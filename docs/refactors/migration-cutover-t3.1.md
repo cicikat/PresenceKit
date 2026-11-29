@@ -291,3 +291,12 @@ Registry 精确清单仍为原 31 点，只更新 coplay_watch 增加 import 后
 原角色审计读取。保留原 fixture 身份并补公共卡后，设备工具/intent/discovery/browser/
 AR02 消费者组 245 passed。没有将第二轮全量改写为全绿；远端双 Python 全量使用最终提交。
 独立架构环境及 debt convergence 另行核对；没有生产部署。
+
+最终交付：[PR #50](https://github.com/cicikat/PresenceKit/pull/50) head
+`c576e6bc288cfe6eeae9147c2efa0228e75f6f72`，合并 `50fba954c9cd3d3c0d9ae6a898b61b4451db592d`。
+[最终 CI](https://github.com/cicikat/PresenceKit/actions/runs/46281022675) 全绿：Python 3.10/3.12
+各 9034 passed / 71 skipped / 13 subtests（按 CI 范围排除跨仓与平台项），状态隔离各 82 passed，
+Smoke 各 457 passed，Architecture 199 passed、Browser success；
+[Offline](https://github.com/cicikat/PresenceKit/actions/runs/46281022632) success。
+本地无 conftest/无配置架构 199 passed，debt convergence 0→0。
+C1–C5 已实际关闭，T3.2 complete；T4 的原生设备与独立审查缺口另见现有 T4 报告，不能据此标 verified。
