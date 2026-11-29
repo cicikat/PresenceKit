@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """
 tests/test_dream_memory_access_tiers.py — memory_access 档位（card_only /
 relationship_summary / full_snapshot）契约
@@ -32,9 +33,9 @@ _FAKE_CHARACTER.gender = "male"
 _FAKE_CHARACTER.jailbreak_entries = []
 
 _FAKE_PIPELINE = MagicMock()
-_FAKE_PIPELINE.character = _FAKE_CHARACTER
-_FAKE_PIPELINE.lore_engine = MagicMock()
-_FAKE_PIPELINE.lore_engine.match.return_value = ([], [])
+_FAKE_PIPELINE.character_state.character = _FAKE_CHARACTER
+_FAKE_PIPELINE.character_state.lore_engine = MagicMock()
+_FAKE_PIPELINE.character_state.lore_engine.match.return_value = ([], [])
 
 
 def _make_fake_llm(reply: str = "梦境回复文本") -> AsyncMock:

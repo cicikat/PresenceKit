@@ -36,7 +36,7 @@ def _active_character_id() -> str | None:
         from core import pipeline_registry
 
         pipeline = pipeline_registry.get()
-        return getattr(pipeline, "_active_character_id", None) if pipeline is not None else None
+        return pipeline.character_state.current_character_id() if pipeline is not None else None
     except Exception:
         # Character loading is used during startup, before the pipeline is registered.
         return None
@@ -201,7 +201,7 @@ def is_proactive_disabled(char_id: str | None = None) -> bool:
         else:
             from core import pipeline_registry
             pl = pipeline_registry.get()
-            char = pl.character if pl is not None else None
+            char = pl.character_state.character if pl is not None else None
         if char is None:
             return False
         return (char.presence_ext or {}).get("proactive") == "off"

@@ -1,5 +1,6 @@
 """Dream settings are per-character; live active / default dirs are not shared authority."""
 from __future__ import annotations
+from core.character_session import CharacterSession
 from tests.fixtures.runtime_capabilities import read_registered_character
 
 import json
@@ -35,7 +36,7 @@ def test_mid_task_active_switch_does_not_rewrite_owned_settings_path(sandbox, mo
     from core.pipeline_registry import register
 
     class _Fake:
-        _active_character_id = TEST_THIRD_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_THIRD_CHAR_ID)
 
     register(_Fake())
     save(_UID, {"memory_access": "card_only"}, char_id=TEST_CHAR_ID)
@@ -103,7 +104,7 @@ def test_http_settings_follow_active_character_not_peer_bucket(sandbox, monkeypa
 
     class _Fake:
         def __init__(self, char_id):
-            self._active_character_id = char_id
+            self.character_state = CharacterSession(None, None, char_id)
 
     save(_UID, {"world_layer": "abo"}, char_id=TEST_CHAR_ID)
     save(_UID, {"world_layer": "vampire"}, char_id=TEST_PEER_CHAR_ID)
@@ -128,7 +129,7 @@ def test_http_settings_explicit_char_id_ignores_active(sandbox, monkeypatch):
 
     class _Fake:
         def __init__(self, char_id):
-            self._active_character_id = char_id
+            self.character_state = CharacterSession(None, None, char_id)
 
     save(_UID, {"world_layer": "abo"}, char_id=TEST_CHAR_ID)
     save(_UID, {"world_layer": "vampire"}, char_id=TEST_PEER_CHAR_ID)
@@ -152,7 +153,7 @@ def test_world_rename_does_not_rewrite_peer_character_settings(sandbox, monkeypa
     from core.pipeline_registry import register
 
     class _Fake:
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     register(_Fake())
     monkeypatch.setattr('admin.routers.dream_common._owner_uid', lambda: _UID)
@@ -190,7 +191,7 @@ async def test_observability_http_returns_effective_char(sandbox, monkeypatch):
     from core.pipeline_registry import register
 
     class _Fake:
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     register(_Fake())
     save(_UID, {"world_layer": "abo"}, char_id=TEST_CHAR_ID)

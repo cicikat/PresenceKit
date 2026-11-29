@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from admin_static_assets import assert_versioned_admin_asset
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,8 +21,7 @@ def test_character_can_enable_tool_loop_when_global_default_is_off(monkeypatch):
     from core import pipeline_registry, tool_dispatcher
 
     monkeypatch.setattr(tool_dispatcher, "tool_loop_active", lambda uid: True)
-    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(
-        character=SimpleNamespace(presence_ext={"tool_loop": "on"})))
+    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=CharacterSession(SimpleNamespace(presence_ext={'tool_loop': 'on'}), None, '')))
     row = _tool_loop_row({"tool_loop": {"enabled": False}}, "owner")
     assert row["configured_value"] is False
     assert row["effective_value"] is True

@@ -1,9 +1,8 @@
-"""Explicit composition for tests which install a legacy runtime double.
+"""Explicit composition for tests which install a runtime with CharacterSession.
 
 Production HTTP dependencies are bound by main; these tests bypass startup.
 Keep this adapter in tests and pass it explicitly at the tested entry point.
 """
-from core.character_session import CharacterContextSnapshot
 
 
 def read_registered_character():
@@ -11,11 +10,7 @@ def read_registered_character():
     instance = get()
     if instance is None:
         return None
-    return CharacterContextSnapshot(
-        getattr(instance, "character", None),
-        getattr(instance, "lore_engine", None),
-        getattr(instance, "_active_character_id", ""),
-    )
+    return instance.character_state.context_snapshot()
 
 
 def bind_character_http(app):

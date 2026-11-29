@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 import io
 import asyncio
 from unittest.mock import AsyncMock
@@ -201,7 +202,7 @@ def test_http_upload_keeps_trusted_caption_separate_and_offers_full_document_ref
 
     monkeypatch.setattr('core.owner_chat.service.run_owner_chat_turn', chat)
     monkeypatch.setattr("core.config_loader.get_config", lambda: {"scheduler": {"owner_id": "reader"}})
-    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(_active_character_id="char-test"))
+    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=CharacterSession(None, None, 'char-test')))
     client = _client(monkeypatch, owner="reader", char="char-test")
     _scoped(sandbox, "emt_chat", ["chat"])
     text = "文档原文" * 3000 + "尾页关键证据"

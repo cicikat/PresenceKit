@@ -14,6 +14,7 @@ coplay_watch trigger — 陪玩模式游戏检测 + 感知轮询 + 收尾链（B
 """
 
 import logging
+from core.data_paths import DEFAULT_CHAR_ID
 
 from core.config_loader import get_config
 
@@ -34,7 +35,7 @@ async def _check_coplay_watch() -> None:
     try:
         from core.pipeline_registry import get as _get_pipeline
         pl = _get_pipeline()
-        char_id = (pl._active_character_id if pl else None) or "yexuan"
+        char_id = (pl.character_state.current_character_id() if pl else None) or DEFAULT_CHAR_ID
 
         from core.coplay import watcher, session
         logger.debug("[coplay_watch] tick uid=%s char_id=%s", uid, char_id)

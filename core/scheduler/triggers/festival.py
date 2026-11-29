@@ -19,7 +19,7 @@ def _active_character_card():
         from core import pipeline_registry
         pl = pipeline_registry.get()
         if pl is not None:
-            return getattr(pl, "character", None)
+            return pl.character_state.character if pl else None
     except Exception:
         pass
     return None

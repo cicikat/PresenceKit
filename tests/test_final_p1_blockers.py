@@ -1,6 +1,7 @@
 """Final P1 blocker contracts: HTTP Bearer-only auth and Watch unified gating."""
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import logging
 from datetime import datetime
@@ -18,7 +19,8 @@ def _mock_pipeline_for_char_name(monkeypatch):
     mock_char = MagicMock()
     mock_char.name = "test_char"
     mock_pl = MagicMock()
-    mock_pl.character = mock_char
+    mock_pl.character_state = CharacterSession(None, None, "")
+    mock_pl.character_state.character = mock_char
     monkeypatch.setattr(_pr, "get", lambda: mock_pl)
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient

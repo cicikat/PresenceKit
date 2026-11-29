@@ -368,7 +368,7 @@ async def handle_message(message: dict, *, ingress=None):
         if _pipeline is None:
             return
         _pipeline.character_state.refresh()
-        group_char_id = _pipeline._active_character_id
+        group_char_id = _pipeline.character_state.current_character_id()
         group_context.append(group_id, sender_name, content, char_id=group_char_id)
         # 群聊走隔离路径，不进 reality 主链
         await _handle_group_message(group_id, sender_name, content, target_id, char_id=group_char_id)
@@ -500,13 +500,13 @@ async def handle_message(message: dict, *, ingress=None):
         tool_result_text = _pretool.prompt_tool_result
         _fast_path_exclude_tools = _pretool.exclude_tools
         if _pretool.selected_tool == "read_diary" and tool_result_text:
-            _pipeline.author_note_extra = (
+            _pipeline.character_state.write_author_note(_char_id, (
                 "【日记回应规则】你刚刚读完了她的日记，这是她真实写下的内心世界。"
                 "回应必须细腻且有分量：①摘取日记中具体的细节或句子来回应，不要泛泛而谈；"
                 "②说出你读完之后真实的感受，可以是心疼、好奇、被击中、想多了解；"
                 "③可以追问日记里没写完的事；"
                 "④回应长度不少于150字，不要因为克制就缩短回应。"
-            )
+            ))
 
         # ── 步骤4：拉取上下文（并发）────────────────────────────────────────
         logger.debug("[handle_message] 并发拉取上下文...")
@@ -549,7 +549,7 @@ async def handle_message(message: dict, *, ingress=None):
                 **({"allowed_tool_names": ingress.allowed_tool_names} if ingress else {}),
             )
         else:
-            raw_reply = await _pipeline.generation.run_llm(messages)
+            raw_reply = await _pipeline.generation.run_llm(messages, char_id=_char_id)
         try:
             from core.observe.prompt_capture import update_llm_output as _upd_prompt_out
             _upd_prompt_out(user_id, raw_reply)
@@ -558,9 +558,9 @@ async def handle_message(message: dict, *, ingress=None):
         logger.debug("[handle_message] LLM 回复长度=%d", len(raw_reply) if raw_reply else 0)
 
         # ── 步骤7：后处理回复 ────────────────────────────────────────────────
-        segments = response_processor.process(raw_reply, _pipeline.character.name)
+        segments = response_processor.process(raw_reply, context["_scoped_character"].name)
         memory_segments = response_processor.process_memory_copy(
-            raw_reply, _pipeline.character.name,
+            raw_reply, context["_scoped_character"].name,
         )
         logger.debug(f"[handle_message] 后处理完成，共 {len(segments)} 段")
         if not segments:
@@ -620,10 +620,16 @@ async def _reply_with_tool_result(
         except (ValueError, RuntimeError) as _char_err:
             log_error("main._reply_with_tool_result.char_refresh", _char_err)
             return
-        _char_id = _pipeline._active_character_id
-        frozen_scope = None  # keep as-is; post_process will freeze internally
+        from core.memory.scope import MemoryScope
+        _char_id = _pipeline.character_state.current_character_id()
+        frozen_scope = MemoryScope.reality_scope(user_id, _char_id)
 
+    from core.character_loader import load as load_character
+    character_snapshot = _pipeline.character_state.context_snapshot()
+    turn_character = (character_snapshot.character if character_snapshot.active_character_id == _char_id
+                      else load_character(_char_id))
     context = {
+        "_scoped_character": turn_character,
         "history":             short_term.load_for_prompt(user_id, char_id=_char_id),
         "profile":             user_profile.load(user_id, char_id=_char_id),
         "relation":            user_relation.get_relation(user_id, char_id=_char_id),
@@ -643,14 +649,14 @@ async def _reply_with_tool_result(
             char_id=_char_id,
         )
         try:
-            raw_reply = await _pipeline.generation.run_llm(messages)
+            raw_reply = await _pipeline.generation.run_llm(messages, char_id=_char_id)
         except Exception as e:
             log_error("main._reply_with_tool_result.llm", e)
             return
 
-        segments = response_processor.process(raw_reply, _pipeline.character.name)
+        segments = response_processor.process(raw_reply, context["_scoped_character"].name)
         memory_segments = response_processor.process_memory_copy(
-            raw_reply, _pipeline.character.name,
+            raw_reply, context["_scoped_character"].name,
         )
         if not segments:
             logger.warning("[_reply_with_tool_result] 处理后回复为空，不发送")
@@ -695,8 +701,10 @@ async def _handle_group_message(
         logger.error("[group_message] pipeline 未初始化，跳过群消息 group=%s", group_id)
         return
 
-    char = _pipeline.character
-    char_id = char_id or _pipeline._active_character_id
+    from core.character_loader import load as load_character
+    snapshot = _pipeline.character_state.context_snapshot()
+    char_id = char_id or snapshot.active_character_id
+    char = snapshot.character if char_id == snapshot.active_character_id else load_character(char_id)
 
     # 组装最简 system prompt：角色卡 + 群聊定位
     parts: list[str] = []
@@ -729,7 +737,7 @@ async def _handle_group_message(
 
     async with conversation_lock(f"group_{group_id}"):
         try:
-            raw_reply = await _pipeline.generation.run_llm(messages)
+            raw_reply = await _pipeline.generation.run_llm(messages, char_id=char_id)
         except Exception as _e:
             _log_error("group_message.run_llm", _e)
             return

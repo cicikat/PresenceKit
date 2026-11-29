@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_tool_reply_reader_scope.py — P1-0A: _reply_with_tool_result reader char_id scope
@@ -24,10 +25,11 @@ import pytest
 
 def _make_pipeline(active_char_id: str, llm_reply: str = "回复", refresh_raises=None):
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "TestChar"
-    fake.author_note_extra = ""
-    fake._active_character_id = active_char_id
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "TestChar"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = active_char_id
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value=llm_reply)
     # Brief 37: record_assistant_turn calls post_process_critical (awaited) then

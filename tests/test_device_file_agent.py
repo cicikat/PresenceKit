@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """Desktop protocol, real dispatcher and same-role work session boundaries."""
 import asyncio
 import json
@@ -21,7 +22,7 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
 
     config = {"device_file_agent": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
-    character = SimpleNamespace(_active_character_id="fixture_char")
+    character = SimpleNamespace(character_state=CharacterSession(None, None, 'fixture_char'))
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
     monkeypatch.setattr(computer_use.pipeline_registry, "get", lambda: character)
     monkeypatch.setattr(service, "_devices", {})
@@ -39,7 +40,7 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
 
     async def model(messages, **kwargs):
         nonlocal invalid_prefix
-        assert kwargs["char_id"] == character._active_character_id
+        assert kwargs["char_id"] == character.character_state.current_character_id()
         if invalid_prefix:
             prefix, invalid_prefix = invalid_prefix, None
             if prefix == "premature":
@@ -60,11 +61,13 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
                 name, args, user, user, False, None, origin=origin, char_id=char,
             )
             if user == 'owner' and char == 'fixture_char' and origin == 'assistant_loop':
-                assert outcome.status == 'tool_executed'
+                assert outcome.status == 'tool_executed', outcome.result
             return outcome.result
 
         async def poll_command():
             for _ in range(40):
+                if progress.done():
+                    await progress
                 response = await client.post(poll_url, json=device)
                 if "command" in response.json():
                     return response.json()["command"]

@@ -124,7 +124,7 @@ def source_active(uid, char_id, signals):
         return True
     from core.pipeline_registry import get as get_pipeline
     pipeline = get_pipeline()
-    active_char = getattr(pipeline, "_active_character_id", None) if pipeline is not None else None
+    active_char = pipeline.character_state.current_character_id() if pipeline is not None else None
     if active_char and active_char != char_id:
         return False
     config, state = policy(uid, char_id)

@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_scenario_stage_turns_offbyone.py — v0.7.1 stage_turns off-by-one 审计
@@ -87,7 +88,8 @@ def test_v071_normal_turn_increments_stage_turns(sandbox):
 
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_EMPTY_SNAPSHOT))),
@@ -111,7 +113,8 @@ def test_v071_first_satisfied_no_advance_increments_turns(sandbox):
 
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_EMPTY_SNAPSHOT))),
@@ -140,7 +143,8 @@ def test_v071_second_satisfied_new_stage_starts_at_zero(sandbox):
 
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_EMPTY_SNAPSHOT))),
@@ -173,7 +177,8 @@ def test_v071_first_turn_in_new_stage_increments_to_one(sandbox):
 
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_EMPTY_SNAPSHOT))),
@@ -210,7 +215,8 @@ def test_v071_mark_completed_does_not_increment_stage_turns(sandbox):
 
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_EMPTY_SNAPSHOT))),

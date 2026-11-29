@@ -317,5 +317,6 @@ def owner_media_scope() -> tuple[str, str]:
     uid = str(_cfg().get("scheduler", {}).get("owner_id", "")).strip()
     if not uid:
         raise SessionScopeError(500, "owner_id not configured")
-    char_id = getattr(pipeline_registry.get(), "_active_character_id", None) or DEFAULT_CHAR_ID
+    runtime = pipeline_registry.get()
+    char_id = runtime.character_state.current_character_id() if runtime else DEFAULT_CHAR_ID
     return uid, char_id

@@ -1,3 +1,4 @@
+from tests.fixtures.public_assets import TEST_CHAR_ID
 import base64
 import json
 from types import SimpleNamespace
@@ -57,13 +58,13 @@ def test_schema_lists_only_visible_connection_names(monkeypatch):
 
     monkeypatch.setattr("core.config_loader.get_config", lambda: CFG)
     monkeypatch.setattr(image_gen, "_char_allowlist", lambda _: {"flux-pro", "hidden"})
-    schemas = get_tools_schema(["media"], char_id="fixture")
+    schemas = get_tools_schema(["media"], char_id=TEST_CHAR_ID)
     image = next(row["function"] for row in schemas if row["function"]["name"] == "generate_image")
     assert image["parameters"]["properties"]["preset"]["enum"] == ["flux-pro"]
     assert "preset" not in image["parameters"]["required"]
 
     monkeypatch.setattr(image_gen, "_char_allowlist", lambda _: set())
-    schemas = get_tools_schema(["media"], char_id="fixture")
+    schemas = get_tools_schema(["media"], char_id=TEST_CHAR_ID)
     assert all(row["function"]["name"] != "generate_image" for row in schemas)
 
 

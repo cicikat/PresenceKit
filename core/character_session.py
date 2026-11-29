@@ -68,7 +68,7 @@ class CharacterSession:
         - File I/O error: raises RuntimeError.
         - active_character field missing or empty: raises ValueError + ERROR log.
         - active_character id unknown to registry: raises ValueError + ERROR log.
-        pipeline.character is left unchanged in all error cases.
+        The loaded CharacterSession state remains unchanged on errors.
         """
         import json as _json
         from core.sandbox import get_paths as _get_paths

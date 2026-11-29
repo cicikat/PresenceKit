@@ -48,7 +48,7 @@ def _active(uid: str, char_id: str) -> bool:
     from core.pipeline_registry import get
     pipeline = get()
     return bool((get_config().get("client_channels") or {}).get("desktop", True)
-                and pipeline and pipeline._active_character_id == char_id
+                and pipeline and pipeline.character_state.current_character_id() == char_id
                 and str((get_config().get("scheduler") or {}).get("owner_id", "")) == uid)
 
 

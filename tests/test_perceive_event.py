@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from core.owner_chat.service import run_owner_chat_turn
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
@@ -382,7 +383,7 @@ async def test_ordinary_owner_chat_unaffected(monkeypatch):
         def refresh(self):
             pass
 
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     import core.pipeline_registry as _preg
     monkeypatch.setattr(_preg, "_pipeline", _FakePipeline())

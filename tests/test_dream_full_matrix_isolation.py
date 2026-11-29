@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_full_matrix_isolation.py — 全开档矩阵下的现实隔离与退出契约
@@ -34,9 +35,9 @@ _FAKE_CHARACTER.gender = "male"
 _FAKE_CHARACTER.jailbreak_entries = ["测试破限条目"]
 
 _FAKE_PIPELINE = MagicMock()
-_FAKE_PIPELINE.character = _FAKE_CHARACTER
-_FAKE_PIPELINE.lore_engine = MagicMock()
-_FAKE_PIPELINE.lore_engine.match.return_value = ([], [])
+_FAKE_PIPELINE.character_state.character = _FAKE_CHARACTER
+_FAKE_PIPELINE.character_state.lore_engine = MagicMock()
+_FAKE_PIPELINE.character_state.lore_engine.match.return_value = ([], [])
 
 _SNAPSHOT = {
     "created_at": 0.0,

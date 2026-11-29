@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_turn_isolation.py — dream_turn 副作用隔离 + reality 硬拒绝
@@ -32,9 +33,9 @@ _FAKE_CHARACTER.gender = "male"
 _FAKE_CHARACTER.jailbreak_entries = []
 
 _FAKE_PIPELINE = MagicMock()
-_FAKE_PIPELINE.character = _FAKE_CHARACTER
-_FAKE_PIPELINE.lore_engine = MagicMock()
-_FAKE_PIPELINE.lore_engine.match.return_value = ([], [])
+_FAKE_PIPELINE.character_state.character = _FAKE_CHARACTER
+_FAKE_PIPELINE.character_state.lore_engine = MagicMock()
+_FAKE_PIPELINE.character_state.lore_engine.match.return_value = ([], [])
 
 
 def _make_fake_llm(reply: str = "梦境回复文本") -> AsyncMock:

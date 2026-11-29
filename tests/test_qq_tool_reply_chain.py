@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 
 from tests.tool_registry import patch_registry
 from tests.fixtures.public_assets import TEST_CHAR_ID
@@ -24,10 +25,12 @@ import pytest
 
 def _make_fake_pipeline(llm_reply: str = "你好") -> MagicMock:
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "TestChar"
-    fake.author_note_extra = ""
-    fake._active_character_id = TEST_CHAR_ID
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "TestChar"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = TEST_CHAR_ID
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value=llm_reply)
     # Brief 37: record_assistant_turn calls post_process_critical (awaited) then
@@ -271,7 +274,7 @@ async def test_handle_message_main_path_intact(sandbox, monkeypatch):
     import main as _main
     from core.memory.scope import MemoryScope
     fake = _make_fake_pipeline("正常回复内容。")
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.character_state.reality_scope = MagicMock(
         return_value=MemoryScope.reality_scope(_UID, TEST_CHAR_ID)
     )

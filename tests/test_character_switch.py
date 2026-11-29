@@ -204,8 +204,8 @@ def test_pipeline_refresh_swaps_character(chars_tree, monkeypatch, sandbox):
     # Start pipeline with yexuan
     yexuan = _load(TEST_CHAR_ID)
     pipeline = Pipeline(yexuan, lore_engine=None, active_character_id=TEST_CHAR_ID)
-    assert pipeline.character.name == "Companion"
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.character.name == "Companion"
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
     # Switch active_prompt_assets.json to character_b
     sandbox.active_prompt_assets().write_text(
@@ -217,8 +217,8 @@ def test_pipeline_refresh_swaps_character(chars_tree, monkeypatch, sandbox):
     # Trigger refresh
     pipeline.character_state.refresh()
 
-    assert pipeline._active_character_id == "character_b"
-    assert pipeline.character.name == "DemoUser", (
+    assert pipeline.character_state.active_character_id == "character_b"
+    assert pipeline.character_state.character.name == "DemoUser", (
         "Pipeline character must be DemoUser after refresh with active_character=character_b"
     )
 
@@ -234,7 +234,7 @@ def test_pipeline_refresh_no_swap_when_same(chars_tree, monkeypatch, sandbox):
 
     yexuan = _load(TEST_CHAR_ID)
     pipeline = Pipeline(yexuan, lore_engine=None, active_character_id=TEST_CHAR_ID)
-    original_char = pipeline.character
+    original_char = pipeline.character_state.character
 
     sandbox.active_prompt_assets().write_text(
         json.dumps({"active_character": TEST_CHAR_ID, "enabled_lorebooks": [],
@@ -244,7 +244,7 @@ def test_pipeline_refresh_no_swap_when_same(chars_tree, monkeypatch, sandbox):
 
     pipeline.character_state.refresh()
 
-    assert pipeline.character is original_char, "Character object must not change when id unchanged"
+    assert pipeline.character_state.character is original_char, "Character object must not change when id unchanged"
 
 
 # ── 7. config.default=yexuan but active_character=character_b → uses character_b ──────
@@ -310,8 +310,8 @@ def test_empty_active_character_raises_in_pipeline(
         pipeline.character_state.refresh()
 
     # Pipeline character must not have changed
-    assert pipeline.character.name == "Companion", "Character must remain unchanged on empty active_character"
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.character.name == "Companion", "Character must remain unchanged on empty active_character"
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
 
 # ── 8. Unknown active_character → fail-loud ───────────────────────────────────
@@ -346,15 +346,15 @@ def test_pipeline_refresh_fail_loud_on_unknown_id(chars_tree, monkeypatch, sandb
         pipeline.character_state.refresh()
 
     # Pipeline must not have swapped to AI fallback or yexuan-override
-    assert pipeline.character.name != "AI", (
+    assert pipeline.character_state.character.name != "AI", (
         "Pipeline must not silently fallback to Character(name='AI') on unknown active_character"
     )
     # The original character must remain (swap was aborted before assignment)
-    assert pipeline.character.name == "Companion", (
+    assert pipeline.character_state.character.name == "Companion", (
         "Pipeline character must stay as original (Companion) after failed swap"
     )
     # active_character_id must NOT have been updated to the bad id
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
 
 # ── 9. Startup: active_prompt_assets absent → auto-created ───────────────────

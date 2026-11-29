@@ -444,7 +444,7 @@
       "source": "core/scheduler/triggers/coplay_watch.py",
       "owner": "_check_coplay_watch",
       "operation": "get",
-      "line": 36,
+      "line": 37,
       "decision": "retain",
       "classification": "background loaded-card gate",
       "chain": "coplay watch tick -> check",

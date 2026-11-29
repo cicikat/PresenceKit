@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.session_grants import issue
 """Canonical chat media identity, live-ref GC, and authenticated download."""
 
@@ -143,7 +144,7 @@ def test_download_and_observability_scopes(sandbox, monkeypatch):
     })
 
     class _Pipe:
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     monkeypatch.setattr(pipeline_registry, "get", lambda: _Pipe())
     client = _client(monkeypatch)

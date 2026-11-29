@@ -199,7 +199,8 @@ def principal() -> TaskPrincipal | None:
     owner = str(config_loader.get_config().get("scheduler", {}).get("owner_id") or "")
     if not owner:
         return None
-    char = getattr(pipeline_registry.get(), "_active_character_id", None) or DEFAULT_CHAR_ID
+    runtime = pipeline_registry.get()
+    char = runtime.character_state.current_character_id() if runtime else DEFAULT_CHAR_ID
     return TaskPrincipal.reality(owner, char)
 
 

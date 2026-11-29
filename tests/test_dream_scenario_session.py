@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_scenario_session.py — Scenario Mode 会话生命周期契约
@@ -55,7 +56,8 @@ def test_scenario_session_created_ok(sandbox):
 
     fake_snapshot = dict(_EMPTY_SNAPSHOT)
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=fake_snapshot)),

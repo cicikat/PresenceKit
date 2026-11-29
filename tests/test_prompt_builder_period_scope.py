@@ -1,6 +1,7 @@
 """Regression coverage for the uid-global period reminder boundary."""
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import asyncio
 import hashlib
@@ -72,7 +73,7 @@ def test_legacy_period_conflict_uses_active_character_and_warns(sandbox, monkeyp
     uid = "legacy-conflict"
     user_profile.save(uid, {"last_period_date": "2026-06-01"}, char_id="character_a")
     user_profile.save(uid, {"last_period_date": "2026-06-02"}, char_id="character_b")
-    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(_active_character_id="character_b"))
+    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=CharacterSession(None, None, 'character_b')))
     with caplog.at_level(logging.WARNING):
         assert health_state.get_period_info(uid) == {"last_period_date": "2026-06-02"}
     assert health_state.get_period_info(uid, char_id="character_a") == {"last_period_date": "2026-06-01"}

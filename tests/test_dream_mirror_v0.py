@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_mirror_v0.py — Dream Mirror Mode v0.1/v0.2 tests
@@ -153,7 +154,7 @@ def test_mirror_enter_freezes_mirror_core(sandbox):
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=snapshot)),
-        patch("core.pipeline_registry.get", return_value=MagicMock(character=_FAKE_CHARACTER)),
+        patch("core.pipeline_registry.get", return_value=MagicMock(character_state=CharacterSession(_FAKE_CHARACTER, None, ''))),
         patch("core.dream.dream_hud.delete_hud_state"),
     ):
         result = asyncio.run(enter_dream(_UID, entry_reason="test", char_id=TEST_CHAR_ID, dream_mode="mirror"))
@@ -184,7 +185,7 @@ def test_mirror_snapshot_frozen_against_later_hs_changes(sandbox):
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=snapshot)),
-        patch("core.pipeline_registry.get", return_value=MagicMock(character=_FAKE_CHARACTER)),
+        patch("core.pipeline_registry.get", return_value=MagicMock(character_state=CharacterSession(_FAKE_CHARACTER, None, ''))),
         patch("core.dream.dream_hud.delete_hud_state"),
     ):
         asyncio.run(enter_dream(_UID, entry_reason="test", char_id=TEST_CHAR_ID, dream_mode="mirror"))
@@ -215,7 +216,7 @@ def test_sandbox_enter_no_mirror_core(sandbox):
     snapshot = dict(_EMPTY_SNAPSHOT)
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=snapshot)),
-        patch("core.pipeline_registry.get", return_value=MagicMock(character=_FAKE_CHARACTER)),
+        patch("core.pipeline_registry.get", return_value=MagicMock(character_state=CharacterSession(_FAKE_CHARACTER, None, ''))),
         patch("core.dream.dream_hud.delete_hud_state"),
     ):
         result = asyncio.run(enter_dream(_UID, entry_reason="test", char_id=TEST_CHAR_ID, dream_mode="sandbox"))
@@ -240,7 +241,7 @@ def test_scenario_enter_no_mirror_core(sandbox):
     snapshot = dict(_EMPTY_SNAPSHOT)
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=snapshot)),
-        patch("core.pipeline_registry.get", return_value=MagicMock(character=_FAKE_CHARACTER)),
+        patch("core.pipeline_registry.get", return_value=MagicMock(character_state=CharacterSession(_FAKE_CHARACTER, None, ''))),
         patch("core.dream.dream_hud.delete_hud_state"),
     ):
         result = asyncio.run(enter_dream(

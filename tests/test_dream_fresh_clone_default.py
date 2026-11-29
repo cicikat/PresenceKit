@@ -1,6 +1,7 @@
 """Brief 101: fresh-clone default-character dream regressions."""
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import asyncio
 import json
@@ -65,8 +66,9 @@ def test_fresh_clone_default_character_enter_chat_exit_chain(tmp_path, sandbox, 
     monkeypatch.setattr(dream_pipeline, "DEFAULT_CHAR_ID", primary_id)
 
     pipeline = MagicMock()
-    pipeline.character = Character(name="Companion", description="test")
-    pipeline._active_character_id = selected_char
+    pipeline.character_state = CharacterSession(None, None, "")
+    pipeline.character_state.character = Character(name="Companion", description="test")
+    pipeline.character_state.active_character_id = selected_char
 
     def discard_background(coro):
         coro.close()

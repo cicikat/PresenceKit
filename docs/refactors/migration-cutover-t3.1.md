@@ -254,3 +254,40 @@ Windows / Python 3.12.13：首轮主组 344 passed、1 个旧无用户路由期�
 补迁移后含角色路由、ACT2、Computer Use、probe/HTTP 合同组 91 passed。
 补充 schema 描述静态守门；最终上述主组加 schema 描述、Computer Use、HTTP 合同，
 `pytest -n 4 ... -q --tb=short` 420 passed（74.98s）。远端 CI 随本项交付继续核对。C5 尚未关闭。
+
+## T3.2 C5：删除 Pipeline 角色属性代理（2026-11-29）
+
+删除 `Pipeline.character / lore_engine / _active_character_id / author_note_extra` 的四组
+getter/setter。正式所有者仍为原 CharacterSession；没有新增同义属性、__getattr__、
+转发 wrapper、兼容 fallback 或第二份状态。结构负例在旧代码实际失败，要求四个属性
+均不出现在 Pipeline 定义中。
+
+真实调用者迁移按职责分为：
+
+- Pipeline prompt 组合、角色显示名/代词、model routing、prompt ablation、tool-loop effective
+  state、资源完整性与角色清理：读取已加载 CharacterSession。
+- QQ 主链：生成和回复清理使用入口冻结角色及 context 的角色对象；author note 走既有
+  write_author_note(char_id, issue)，切换后不再给新角色写旧 turn 的 note。
+- QQ 工具确认与群聊：在 await 前捕获正式 snapshot；同一已加载角色复用其卡，其他显式
+  角色通过正式资产入口读取。模型调用和清理一直使用该角色。
+- Computer Use/设备文件、coplay、phone ambient、health legacy conflict、媒体 owner、
+  thinking voice、工具 legacy scope、Dream chat/retention：在原入口访问 CharacterSession，
+  原授权/realm/生命周期边界保留。独立管理面无运行实例的 thinking preview 仍支持原默认状态。
+- Admin 角色编辑仍由既有 reloader 发布更新；只读 CharacterContextSnapshot 的正式字段
+  未被误改成 Pipeline 属性。没有修改客户端协议、设置、持久格式或新增静态资源。
+
+测试替身同步改为持有 CharacterSession；HTTP 读依赖直接取正式 snapshot，不再用旧属性
+拼兼容快照。旧不存在的 schema 角色改用公共测试角色；共享 Gmail fixture 的合成角色
+保持原身份并显式安装公共卡，未改授权关系。未删测、降低断言、增加 skip/xfail 或白名单。
+设备文件回归的异步结果若先失败，测试会立即抛出原错误并附实际结果，避免背景异常掩盖根因。
+
+Registry 精确清单仍为原 31 点，只更新 coplay_watch 增加 import 后的一处行号，身份集合
+逐项比较未增加。生产源码静态搜索无旧属性运行调用者；历史文档/负向注入样本不代表实际调用。
+
+本地 Windows / Python 3.12.13：首轮并行全量 9055 passed、50 failed、13 subtests，
+暴露旧替身/角色资产前置条件及独立 Admin 空实例读取遗漏。修补后相关组 289 passed，
+设备文件 4 passed，公共角色相关组首轮 96 passed/3 failed，最后两文件 19 passed。
+第二轮全量 9096 passed、9 failed、13 subtests（305.70s）；九项均为共享设备 fixture 的
+原角色审计读取。保留原 fixture 身份并补公共卡后，设备工具/intent/discovery/browser/
+AR02 消费者组 245 passed。没有将第二轮全量改写为全绿；远端双 Python 全量使用最终提交。
+独立架构环境及 debt convergence 另行核对；没有生产部署。

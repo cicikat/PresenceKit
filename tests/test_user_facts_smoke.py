@@ -396,12 +396,12 @@ class TestPipelineFetchContext:
         from core.memory.scope import MemoryScope
 
         pipeline = Pipeline(character=None, lore_engine=None)
-        pipeline.character = Character(name=CHAR_NAMES.get(char_id, char_id))
-        pipeline._active_character_id = char_id
-        pipeline.author_note_extra = ""
+        pipeline.character_state.character = Character(name=CHAR_NAMES.get(char_id, char_id))
+        pipeline.character_state.active_character_id = char_id
+        pipeline.character_state.author_note_extra = ""
         pipeline._last_channel = None
-        pipeline.lore_engine = mock.MagicMock()
-        pipeline.lore_engine.match.return_value = ([], [])
+        pipeline.character_state.lore_engine = mock.MagicMock()
+        pipeline.character_state.lore_engine.match.return_value = ([], [])
 
         # Stub _current_reality_scope to bypass active_prompt_assets.json
         scope = MemoryScope.reality_scope(OWNER_UID, char_id)
