@@ -1,10 +1,10 @@
 # DIARY-01 / T4 后续收口与最终验收记录
 
-日期：2026-11-26。状态：代码已合并，整体验收 **partial / not_verified**。
+日期：2026-11-26；后续更新至 2026-11-30。状态：T4.1 / T3.2 代码已交付，T4 整体验收 **partial / not_verified**。
 同日后续授权：用户要求部署到 VPS，已完成后端程序切换，详情见文末部署记录。
 下文“没有部署”描述本报告原交付检查点，不能据此判断后续 VPS 状态。
 用户最新指令覆盖原工单的 Draft、测试绿灯、设备及独立审查合并门禁；不覆盖如实记录证据的要求。
-本轮没有生产部署、生产数据测试、APK 或桌面正式发布。T3.2、T5–T9、HINT 未施工。
+本后续单没有生产部署、生产数据测试、APK 或桌面正式发布。T3.2 后续施工和 CI 见文末；T5–T9、HINT 未施工。
 
 ## 合并事实与精确源码组合
 
@@ -20,8 +20,8 @@ mobile #22 同步。日记故障补测独立为 backend #40（head `9f64346`）�
 `8982a02`、`a22fb0f`，均已合并。表格记录合同派发时的 main，后续证据文档提交不能自动继承新的精确 SHA 结论。
 
 T3.1/T3.1.1 已由 #37 合并 `d2fe511200b90f55e6dbead72e2a62608b238829`，过期状态已校准。
-T3.2 仍保留：TurnSink 显式角色一致性、LoreEngine 快照、Tool Schema 间接 Registry、宽泛 TypeError
-兼容、Pipeline 旧属性代理五项。T5–T9 与 HINT 继续未开始。
+2026-11-26 时 T3.2 尚有 TurnSink 身份、Lore 快照、Schema 间接 Registry、TypeError 兼容、
+Pipeline 属性代理五项；后续 C1–C5 已逐项交付，见 [T3 报告](migration-cutover-t3.1.md)。T5–T9 与 HINT 未开始。
 
 ## 实际修改、所有者与依赖
 
@@ -169,3 +169,61 @@ Rust 配置写入 11 passed。客户端源码与命令明细见各仓现有 inte
 后端为上述冻结源码的独立公共 fixture；模型和 STT 为合成 HTTP 边界。
 首轮 B-01 等待 UI 回复超时，未观察到聊天 POST，正在排查测试入口；B 项尚不记 PASS。
 这不等于原生录音、真实模型、真实 STT 或全部设备验收通过，亦未部署生产。
+
+## T4.1 / T3.2 最新交付与设备证据（2026-11-30）
+
+T3.2 C1–C5 均已独立提交、push 并合并：[#46](https://github.com/cicikat/PresenceKit/pull/46)、
+[#47](https://github.com/cicikat/PresenceKit/pull/47)、[#48](https://github.com/cicikat/PresenceKit/pull/48)、
+[#49](https://github.com/cicikat/PresenceKit/pull/49)、[#50](https://github.com/cicikat/PresenceKit/pull/50)。
+最后功能 head `c576e6bc288cfe6eeae9147c2efa0228e75f6f72`，合并 `50fba954c9cd3d3c0d9ae6a898b61b4451db592d`。
+[当前功能 CI](https://github.com/cicikat/PresenceKit/actions/runs/46281022675) 全绿：Python 3.10/3.12
+各 9034 passed / 71 skipped / 13 subtests，隔离复核各 82 passed；Architecture 199 passed，Browser success。
+[Offline](https://github.com/cicikat/PresenceKit/actions/runs/46281022632) success。中间本地失败仍保留在 T3 报告。
+
+固定三仓组合经 [合同运行 46281206869](https://github.com/cicikat/PresenceKit/actions/runs/46281206869)
+验证为 compatible；已下载机器 artifact 并核对 requested == actual，三项均 success：
+
+| backend | desktop | mobile |
+|---|---|---|
+| `50fba954c9cd3d3c0d9ae6a898b61b4451db592d` | `0eb449f626ab5eb6a95ee907b819f2bf470d3e8e` | `0585b768fc1fa3d983f63e5e16856a72c804d4fd` |
+
+桌面该 SHA [CI](https://github.com/cicikat/PresenceKit-desktop/actions/runs/46119474942) success；
+手机该 SHA [CI](https://github.com/cicikat/PresenceKit-mobile/actions/runs/45982004861) 与
+[instrumented CI](https://github.com/cicikat/PresenceKit-mobile/actions/runs/46208165983) success。
+后续纯证据提交不自动继承新的精确 SHA 结论；上述合同不是设备 verified 声明。
+
+真机：PJF110 / Android 14，隔离包 `com.presencekit.mobile.dev.t41`。
+初始 archive 为手机 `7930d159ce9691fb4b5f4c0e6b86f9541d917429`；加入
+[#25](https://github.com/cicikat/PresenceKit-mobile/pull/25) 的录音手势修补后，169 个 lib / Android
+运行文件与合并 `6aedfe834ed3853d53901bf48ddcf14b93d6c112` 逐文件比较一致。
+仅测试包后缀、integration_test SDK 依赖及外部 harness 有测试覆盖层；未覆盖正式或原 dev 包。
+测试后端是 `a4157b8269aea0b1413c1c64ff6e4ecd25a5600b` 的独立公共 fixture，
+真实 HTTP/Session/Pipeline/ledger/音频消费，LLM 与 STT 为合成 HTTP 边界。该设备组合与上表合同组合分开记录。
+
+| 编号 | 当前证据 | 结论与范围 |
+|---|---|---|
+| B-01 | 真机输入，实际聊天 POST 200、角色 Session/request_id、可见回复 | PASS（合成模型） |
+| B-02 | 设置页 A→B→A；B 的聊天/历史走 B grant，恢复 A 后仅显示 A 样本 | PASS；实体 integration runner 通过 |
+| B-03 | 实际发现经典布局内层 Tooltip 抢占长按；旧控件测试录音 0 次。#25 修补后原生录到 47,347 字节，转写/聊天均 200，模型边界看见 voice hint | 正常录音链通过；STT 质量未测，迟到/切角色录音生命周期仍待验收。该轮 runner 曾因 ErrorWidget.builder 收尾失败，未写整轮 PASS |
+| B-04 | 实际退后台、再回前台，A 历史恢复；HTTP 恢复活动/历史读取 | 正常恢复 PASS；异常迟到链见 B-09 |
+| B-05 / B-06 | 已准备可控过期/真实进程重启 harness，但安装后设备锁屏，未执行业务步骤 | NOT RUN |
+| B-07 / B-08 | 已准备实际 USB loopback 断链/恢复和 POST 次数核对 | NOT RUN；构建或控制代码不等于验收 |
+| B-09 | 迟到 A→B / A→B→A / 连接变化 | 真机 NOT RUN；三仓自动回归另有证据 |
+| B-10 | owner 共享 poll/ACK / 持久收件箱 | 真机 NOT RUN；固定 SHA 合同通过不替代本项 |
+
+B-02/B-04 的最终实体 runner `physical role history and background recovery` 为 1 passed（26s），
+角色及后台恢复 UI/HTTP 均已核对。没有把模拟器、桌面浏览器或 Flutter widget 用例记为真机。
+后续生命周期 runner 停在安装/锁屏阶段并超时，清理隔离包也被设备拒绝；没有清除正式数据或改变安全设置。
+
+桌面 completed receipt 的单独隔离样本已完成：先真实执行 A 聊天并完成落盘，A 读取返回
+HTTP 200 / completed / result；B 持同一请求号读取返回 HTTP 200 / unknown，且没有 result 或 turn_id。
+请求记录仅保留脱敏摘要 `6212fa53a157`，不记录原始 Session。使用上述 fixture backend，模型合成；
+这是实际完成请求的授权隔离，不是 pending 样本，也不是原生 UI 攻击操作。
+
+另已从当前桌面 SHA 编译隔离原生测试目标：独立 app identifier、窗口标题、开发端口，
+仅公共 loopback 凭据，sensor/visual perception 关闭；没有改现用客户端设置。
+Windows 自动化启动返回 `GetCursorPos failed: 拒绝访问 (0x80070005)`，刷新窗口列表后也无测试窗口。
+因此真实生成大图/较大附件完整原生 UI、桌面语音生命周期仍 NOT RUN，不能用编译通过替代。
+
+已请求用户解锁手机及 Windows 后继续。独立审查仍由用户协调，未代签；overall 保持
+`partial / not_verified`。本批 A/C 修补未部署生产，未发布正式 APK、桌面包或 Release。
