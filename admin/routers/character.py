@@ -486,7 +486,7 @@ async def set_character_model_routing(
         raise HTTPException(status_code=500, detail=f"保存角色卡失败: {e}")
 
     # 缓存边沿：character_loader.load() 每次都重读磁盘，下次路由解析即生效；
-    # 若该卡恰好是当前活跃角色，顺带热重载 pipeline.character 保持一致。
+    # 若该卡恰好是当前活跃角色，由 CharacterSession 正式入口热重载。
     reload_registry()
     _active_id = character_context.configured_character_id()
     if _active_id:

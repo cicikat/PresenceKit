@@ -64,7 +64,7 @@ async def prepare_turn(turn: OwnerChatTurn, *, probe=None) -> PreparedTurn:
     else:
         pretool_result, context = None, await _timed_ctx()
     _turn_char_name = getattr(
-        context.get("_scoped_character"), "name", getattr(pipeline.character, "name", "AI")
+        context.get("_scoped_character"), "name", "AI"
     )
     from core.pretool_router import PreToolRouteResult
     if isinstance(pretool_result, PreToolRouteResult):

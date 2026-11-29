@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """Desktop leases, same-role task orchestration and no-replay transport."""
 from types import SimpleNamespace
 from uuid import uuid4
@@ -21,7 +22,7 @@ from core.pipeline import Pipeline
 def fixture(monkeypatch):
     config = {"computer_use": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
-    pipeline = SimpleNamespace(_active_character_id="fixture_char")
+    pipeline = SimpleNamespace(character_state=CharacterSession(None, None, 'fixture_char'))
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
     monkeypatch.setattr(service.pipeline_registry, "get", lambda: pipeline)
     monkeypatch.setattr(service, "_device", None)
@@ -155,9 +156,9 @@ async def test_agent_session_drives_receipts_after_the_owner_turn(fixture, monke
                 service._device.heartbeat -= service.HEARTBEAT_TTL
                 await poll()
             elif scenario == "role":
-                pipeline._active_character_id = "different_char"
+                pipeline.character_state.active_character_id = "different_char"
                 assert not (await poll())["accepted"]
-                pipeline._active_character_id = actor.char_id
+                pipeline.character_state.active_character_id = actor.char_id
             elif scenario == "restart":
                 from core.agent_runtime import task_store
 
@@ -483,7 +484,7 @@ async def test_cloud_proxy_requires_a_single_live_frozen_target(fixture, monkeyp
                         **poll, "state": "paused" if scenario == "pause" else "closed",
                     })
                 elif scenario == "role":
-                    pipeline._active_character_id = "other_fixture"
+                    pipeline.character_state.active_character_id = "other_fixture"
                 elif scenario == "disable":
                     config["computer_use"]["enabled"] = False
                 else:
@@ -785,7 +786,7 @@ async def test_authorization_changes_end_pending_task_and_reject_replay(fixture,
     packet = service.poll("trusted", initial)
     assert packet["step"]["seq"] == 1
     if event == "role":
-        pipeline._active_character_id = "other_char"
+        pipeline.character_state.active_character_id = "other_char"
     elif event == "disable":
         config["computer_use"]["enabled"] = False
     elif event == "disconnect":

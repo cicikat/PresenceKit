@@ -233,17 +233,14 @@ async def test_run_owner_chat_turn_guard_applied(monkeypatch):
         name = "Companion"
 
     class _FakePipeline:
-        character_state = property(lambda self: self)
+        from core.character_session import CharacterSession
+        character_state = CharacterSession(_FakeCharacter(), None, TEST_CHAR_ID)
         generation = property(lambda self: self)
         context = property(lambda self: self)
         effects = property(lambda self: self)
-        character = _FakeCharacter()
-
-        def reality_scope(self, uid):
-            return type("Scope", (), {"character_id": TEST_CHAR_ID})()
 
         async def fetch(self, uid, message, group_id=None, **kwargs):
-            return {}
+            return {"_scoped_character": self.character_state.character}
 
         def build_prompt(self, uid, message, context, **kwargs):
             return [{"role": "user", "content": message}], {}

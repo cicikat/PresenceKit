@@ -17,6 +17,7 @@ tests/test_fix09_group_at_detection_and_isolation.py — FIX-09
 """
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch, call
@@ -181,12 +182,13 @@ def _make_group_msg(user_id: str = _USER_ID, content: str = "hi", group_id: str 
 def _patch_pipeline_for_group(monkeypatch):
     import main as _main
     fake = MagicMock()
-    fake._active_character_id = "test_char"
-    fake.character = MagicMock()
-    fake.character.name = "Companion"
-    fake.character.system_prompt = "你是一个AI助手。"
-    fake.character.description = ""
-    fake.character.personality = ""
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.active_character_id = "test_char"
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "Companion"
+    fake.character_state.character.system_prompt = "你是一个AI助手。"
+    fake.character_state.character.description = ""
+    fake.character_state.character.personality = ""
     fake.generation.run_llm = AsyncMock(return_value="好的！")
     monkeypatch.setattr(_main, "_pipeline", fake)
     return fake

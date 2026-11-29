@@ -1,5 +1,6 @@
 """Scenario arc director and stage-advance integration contracts."""
 from __future__ import annotations
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import asyncio
@@ -42,7 +43,7 @@ async def _run_two_satisfied_turns(sandbox, *, script_id: str, projected_tension
     character.description = "A companion"
     character.gender = "male"
     character.jailbreak_entries = []
-    pipeline = MagicMock(character=character)
+    pipeline = MagicMock(character_state=CharacterSession(character, None, ''))
     snapshot = {"created_at": 1, "user_id": uid, "entry_reason": "test", "relationship_state": {},
                 "recent_reality_context": "", "episodic_summary": "", "mid_term_context": "", "profile_impression": ""}
     with (

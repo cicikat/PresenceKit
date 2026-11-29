@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """
 tests/test_tool_dispatcher_char_name.py
 
@@ -31,7 +32,8 @@ def _make_pipeline(char_name: str):
     char = MagicMock()
     char.name = char_name
     pl = MagicMock()
-    pl.character = char
+    pl.character_state = CharacterSession(None, None, "")
+    pl.character_state.character = char
     return pl
 
 
@@ -60,7 +62,7 @@ class TestToolRegistryDescriptions:
     def test_get_tools_schema_substitutes_char_name(self):
         from core.tool_dispatcher import get_tools_schema
         from tests.fixtures.public_assets import TEST_CHAR_ID
-        with patch("core.character_loader.load", return_value=_make_pipeline("Fixture A").character):
+        with patch("core.character_loader.load", return_value=_make_pipeline('Fixture A').character_state.character):
             schemas = get_tools_schema(char_id=TEST_CHAR_ID)
         for schema in schemas:
             desc = schema["function"]["description"]
@@ -70,7 +72,7 @@ class TestToolRegistryDescriptions:
     def test_get_tools_schema_hotswap(self):
         from core.tool_dispatcher import get_tools_schema
         from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
-        cards = {TEST_CHAR_ID: _make_pipeline("Fixture A").character, TEST_PEER_CHAR_ID: _make_pipeline("Fixture B").character}
+        cards = {TEST_CHAR_ID: _make_pipeline('Fixture A').character_state.character, TEST_PEER_CHAR_ID: _make_pipeline('Fixture B').character_state.character}
         with patch("core.character_loader.load", side_effect=cards.__getitem__):
             schemas_a = {s["function"]["name"]: s["function"]["description"] for s in get_tools_schema(char_id=TEST_CHAR_ID)}
             schemas_b = {s["function"]["name"]: s["function"]["description"] for s in get_tools_schema(char_id=TEST_PEER_CHAR_ID)}
@@ -85,7 +87,7 @@ class TestToolRegistryDescriptions:
     def test_get_probe_prompt_substitutes_char_name(self):
         from core.tool_dispatcher import get_probe_prompt
         from tests.fixtures.public_assets import TEST_CHAR_ID
-        with patch("core.character_loader.load", return_value=_make_pipeline("Fixture A").character):
+        with patch("core.character_loader.load", return_value=_make_pipeline('Fixture A').character_state.character):
             prompt = get_probe_prompt("Fixture location", char_id=TEST_CHAR_ID)
         assert "{char}" not in prompt
         # At least one tool description with {char} must have been resolved

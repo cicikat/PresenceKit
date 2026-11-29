@@ -241,7 +241,7 @@ def _check_active_character_assets() -> CheckResult:
     """当前活跃角色的资产绑定完整度（TTS预设/表情包/Live2D/3D），非必填但缺失时提示。"""
     from core import pipeline_registry
     pipeline = pipeline_registry.get()
-    char = getattr(pipeline, "character", None) if pipeline is not None else None
+    char = pipeline.character_state.character if pipeline is not None else None
     if char is None:
         return CheckResult(id="char_asset_bindings", label="当前角色资产绑定", status="unknown",
                             detail="pipeline 尚未注册，无法读取活跃角色", category="binding")

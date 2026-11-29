@@ -443,8 +443,8 @@ async def dream_turn(
             "force_exited": False,
             "error": "pipeline_not_initialized",
         }
-    character = _pl2.character
-    if getattr(_pl2, "_active_character_id", char_id) != char_id:
+    character = _pl2.character_state.character
+    if (_pl2.character_state.current_character_id() if _pl2 else char_id) != char_id:
         from core.character_loader import load as load_character
         character = load_character(char_id)
 
@@ -945,7 +945,7 @@ async def enter_dream(
     and writes the new state. Called by the /dream/enter endpoint.
 
     char_id must be passed explicitly by the production caller (admin router reads
-    it from pipeline._active_character_id). The default follows the deployment's
+    it from the loaded CharacterSession). The default follows the deployment's
     configured primary character for legacy/test callers.
 
     dream_mode: "sandbox" | "scenario" | "mirror" — frozen for session lifetime.
@@ -1497,9 +1497,9 @@ async def _generate_retention_line(uid: str, state: dict) -> str | None:
         pl = _get_pipeline()
         if pl is None:
             return None
-        character = pl.character
+        character = pl.character_state.character
         session_char_id = str(state.get("char_id") or DEFAULT_CHAR_ID)
-        if getattr(pl, "_active_character_id", session_char_id) != session_char_id:
+        if pl.character_state.current_character_id() != session_char_id:
             from core.character_loader import load as load_character
             character = load_character(session_char_id)
         char_name = getattr(character, "name", "你") if character else "你"

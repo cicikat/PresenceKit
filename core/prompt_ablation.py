@@ -50,7 +50,7 @@ def _active_char_disabled_layers() -> set:
     try:
         from core import pipeline_registry
         pl = pipeline_registry.get()
-        char = pl.character if pl is not None else None
+        char = pl.character_state.character if pl is not None else None
         if char is None:
             return set()
         return set(getattr(char, "presence_ext", {}).get("disabled_layers") or [])

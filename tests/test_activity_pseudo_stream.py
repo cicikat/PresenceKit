@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """Dream pseudo-stream remains isolated; Reality uses canonical local responses."""
 from tests.fixtures.runtime_capabilities import read_registered_character
 from tests.fixtures.public_assets import TEST_CHAR_ID
@@ -21,7 +22,7 @@ async def test_dream_chat_wires_pseudo_stream_and_msg_id(sandbox, monkeypatch):
 
     class FakePipeline:
         effects = property(lambda self: self)
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     monkeypatch.setattr("core.pipeline_registry.get", lambda: FakePipeline())
 

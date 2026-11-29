@@ -30,6 +30,18 @@ def test_tool_schema_descriptions_do_not_resolve_active_runtime():
             assert node.args or any(keyword.arg == "char_id" for keyword in node.keywords)
 
 
+def test_pipeline_has_no_character_session_attribute_proxies():
+    """Only CharacterSession owns role/lore/note fields; Pipeline cannot reintroduce aliases."""
+    tree = ast.parse((ROOT / "core/pipeline.py").read_text(encoding="utf-8"))
+    pipeline = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Pipeline")
+    retired = {"character", "lore_engine", "_active_character_id", "author_note_extra"}
+    names = {node.name for node in pipeline.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    names.update(target.id for node in pipeline.body if isinstance(node, ast.Assign)
+                 for target in node.targets if isinstance(target, ast.Name))
+    assert retired.isdisjoint(names)
+    assert "__getattr__" not in names
+
+
 T31_COMPONENT_MODULES = {
     "core.memory.reality_context", "core.owner_chat.tool_loop",
     "core.post_process.turn_effects", "core.post_process.handlers",

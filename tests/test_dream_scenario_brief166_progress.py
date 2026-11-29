@@ -1,6 +1,7 @@
 """Brief 166: deterministic Scenario progress normalization and adjudication."""
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import asyncio
@@ -208,7 +209,8 @@ def _enter(uid: str, sandbox) -> MagicMock:
 
     save(uid, {"enable_dream_lorebook": False})
     pipeline = MagicMock()
-    pipeline.character = _CHARACTER
+    pipeline.character_state = CharacterSession(None, None, "")
+    pipeline.character_state.character = _CHARACTER
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=dict(_SNAPSHOT))),
         patch("core.pipeline_registry.get", return_value=pipeline),

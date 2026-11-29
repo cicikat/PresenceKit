@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 
 from tests.tool_registry import patch_registry
 from tests.fixtures.public_assets import TEST_CHAR_ID
@@ -27,11 +28,12 @@ def _make_pipeline(active_char_id: str, refresh_raises=None):
     from core.memory.scope import MemoryScope
 
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "TestChar"
-    fake.author_note_extra = ""
-    fake._active_character_id = active_char_id
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "TestChar"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = active_char_id
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value="回复")
     fake.post_process = AsyncMock(

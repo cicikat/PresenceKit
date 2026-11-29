@@ -9,6 +9,7 @@ tests/test_char_routing.py — Brief 30 · LLM 路由的 char 维度穿线
 5. 缓存：两个 preset 交替解析，client 实例各自稳定复用、互不串。
 """
 from __future__ import annotations
+from core.character_session import CharacterSession
 from core.owner_chat.reply_generation import ReplyGeneration
 
 import types
@@ -50,7 +51,7 @@ class _FakeChar:
 
 @dataclass
 class _FakePipeline:
-    character: object
+    character_state: CharacterSession
 
 
 @pytest.mark.asyncio
@@ -109,7 +110,7 @@ def _register_active_char(**presence_ext_kwargs):
     """注册"活跃角色"——char_id=None 路径读的是它（Brief 29 既有语义）。"""
     from core import pipeline_registry
     char = _FakeChar(presence_ext=presence_ext_kwargs)
-    pipeline_registry.register(_FakePipeline(character=char))
+    pipeline_registry.register(_FakePipeline(character_state=CharacterSession(char, None, "fixture-character")))
     return char
 
 
@@ -354,7 +355,7 @@ async def test_dream_solo_routes_owned_char_after_active_switch(monkeypatch, san
             "profile_impression": "",
         },
     })
-    fake_pipeline = _FakePipeline(character=_FakeChar())
+    fake_pipeline = _FakePipeline(character_state=CharacterSession(_FakeChar(), None, "fixture-character"))
     from core import pipeline_registry
     pipeline_registry.register(fake_pipeline)
 
@@ -711,7 +712,7 @@ def test_coplay_commentator_uses_owned_session_char_not_live_active(monkeypatch,
     session.enter_active("owner1", game_id="g1", game_name="Some Game", char_id=TEST_CHAR_ID)
     observer.push_moment("owner1", GameMoment(kind="idle", summary="停下来了"))
 
-    fake_pl = types.SimpleNamespace(_active_character_id=TEST_THIRD_CHAR_ID)
+    fake_pl = types.SimpleNamespace(character_state=CharacterSession(None, None, TEST_THIRD_CHAR_ID))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: fake_pl)
     monkeypatch.setattr(
         "core.config_loader.get_config",

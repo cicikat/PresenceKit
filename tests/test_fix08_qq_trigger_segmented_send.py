@@ -6,6 +6,7 @@ tests/test_fix08_qq_trigger_segmented_send.py — FIX-08: 触发器路径分段�
 """
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import pytest
 
@@ -23,7 +24,7 @@ class _FakeChar:
 
 class _FakePipeline:
     character = _FakeChar()
-    _active_character_id = None
+    character_state = CharacterSession(None, None, None)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

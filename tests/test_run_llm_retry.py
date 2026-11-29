@@ -15,6 +15,7 @@ run_llm() 把 llm_client.chat() 包一层 core/error_handler.py::with_retry：
 from __future__ import annotations
 
 from dataclasses import dataclass
+from tests.fixtures.public_assets import TEST_CHAR_ID
 from unittest.mock import AsyncMock
 
 import pytest
@@ -48,7 +49,7 @@ def _fast_retry(monkeypatch):
 def _make_pipeline():
     from core.pipeline import Pipeline
 
-    return Pipeline(_MockCharacter(), lore_engine=None)
+    return Pipeline(_MockCharacter(), lore_engine=None, active_character_id=TEST_CHAR_ID)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

@@ -138,7 +138,7 @@ def test_intiface_is_frozen_from_all_default_surfaces(monkeypatch):
     )
     assert all(
         item["function"]["name"] not in tool_policy._INTIFACE_TOOL_NAMES
-        for item in autonomy_policy.allowed_tools("owner", "char", {"config": {"tools": {}}})
+        for item in autonomy_policy.allowed_tools("owner", TEST_CHAR_ID, {"config": {"tools": {}}})
     )
 
 

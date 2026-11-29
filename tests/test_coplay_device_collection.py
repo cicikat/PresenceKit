@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """Remote collection cannot turn missing observations into game exits or OS reads."""
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -21,7 +22,7 @@ def remote(sandbox, monkeypatch):
         "game_whitelist": [{"name": "Fixture Game", "process_name": "fixture.exe"}]})
     monkeypatch.setitem(cfg, "scheduler", {"owner_id": UID})
     monkeypatch.setitem(cfg, "screen_observation", {"enabled": True})
-    monkeypatch.setattr(pipeline_registry, "_pipeline", SimpleNamespace(_active_character_id=TEST_CHAR_ID))
+    monkeypatch.setattr(pipeline_registry, "_pipeline", SimpleNamespace(character_state=CharacterSession(None, None, TEST_CHAR_ID)))
     service._rows.clear()
     session.arm(UID, char_id=TEST_CHAR_ID)
     yield cfg
@@ -165,7 +166,7 @@ def test_role_change_hides_old_observations_without_faking_a_game_exit(remote, m
     key = service.moment_scope(UID, TEST_CHAR_ID)
     observer.push_moment(key, observer.GameMoment(kind="achievement", summary="previous game observation"))
     assert commentator._pick_moment(UID, TEST_CHAR_ID) is not None
-    monkeypatch.setattr(pipeline_registry, "_pipeline", SimpleNamespace(_active_character_id="other"))
+    monkeypatch.setattr(pipeline_registry, "_pipeline", SimpleNamespace(character_state=CharacterSession(None, None, 'other')))
     assert not service.projection(UID, TEST_CHAR_ID)["fresh"]
     assert commentator._pick_moment(UID, TEST_CHAR_ID) is None
     assert game_state.build_coplay_context_text(UID, char_id=TEST_CHAR_ID) == ""

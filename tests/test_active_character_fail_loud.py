@@ -100,8 +100,8 @@ def test_missing_active_character_field_raises(chars_tree, monkeypatch, sandbox,
     with pytest.raises(ValueError, match="active_character"):
         pipeline.character_state.refresh()
 
-    assert pipeline.character.name == "Companion", "character must remain unchanged"
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.character.name == "Companion", "character must remain unchanged"
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
 
 def test_empty_active_character_field_raises(chars_tree, monkeypatch, sandbox, registry):
@@ -116,8 +116,8 @@ def test_empty_active_character_field_raises(chars_tree, monkeypatch, sandbox, r
     with pytest.raises(ValueError, match="active_character"):
         pipeline.character_state.refresh()
 
-    assert pipeline.character.name == "Companion"
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.character.name == "Companion"
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
 
 def test_empty_active_character_no_slow_queue(chars_tree, monkeypatch, sandbox, registry):
@@ -223,13 +223,13 @@ def test_unknown_active_character_raises_valueerror(chars_tree, monkeypatch, san
         pipeline.character_state.refresh()
 
     # Must not have swapped to AI fallback
-    assert pipeline.character.name != "AI"
+    assert pipeline.character_state.character.name != "AI"
     # Must not have fallen back to yexuan (it WAS yexuan; the key point: id unchanged)
-    assert pipeline._active_character_id == TEST_CHAR_ID, (
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID, (
         f'active_character_id must remain {TEST_CHAR_ID}, not updated to the invalid id'
     )
     # The character object must be the original yexuan, not any new object
-    assert pipeline.character.name == "Companion"
+    assert pipeline.character_state.character.name == "Companion"
 
 
 def test_unknown_active_character_no_ai_fallback(chars_tree, monkeypatch, sandbox, registry):
@@ -245,9 +245,9 @@ def test_unknown_active_character_no_ai_fallback(chars_tree, monkeypatch, sandbo
     with pytest.raises(ValueError):
         pipeline.character_state.refresh()
 
-    assert pipeline.character.name != "AI"
-    assert pipeline.character.name == "DemoUser", "must keep character_b, not fallback to AI"
-    assert pipeline._active_character_id == "character_b"
+    assert pipeline.character_state.character.name != "AI"
+    assert pipeline.character_state.character.name == "DemoUser", "must keep character_b, not fallback to AI"
+    assert pipeline.character_state.active_character_id == "character_b"
 
 
 def test_unknown_active_character_no_yexuan_fallback(chars_tree, monkeypatch, sandbox, registry):
@@ -263,8 +263,8 @@ def test_unknown_active_character_no_yexuan_fallback(chars_tree, monkeypatch, sa
     with pytest.raises(ValueError):
         pipeline.character_state.refresh()
 
-    assert pipeline.character.name == "DemoUser", f'must stay as character_b, no fallback to {TEST_CHAR_ID}'
-    assert pipeline._active_character_id == "character_b"
+    assert pipeline.character_state.character.name == "DemoUser", f'must stay as character_b, no fallback to {TEST_CHAR_ID}'
+    assert pipeline.character_state.active_character_id == "character_b"
 
 
 # ── 3. PATCH /settings/prompt-assets with invalid active_character → 422 ─────
@@ -386,8 +386,8 @@ def test_put_active_invalid_id_does_not_update_pipeline(
             set_active_character({"id": "unknown_ghost"}, auth="dummy")
         )
 
-    assert pipeline.character.name == "Companion", "Pipeline character must remain unchanged"
-    assert pipeline._active_character_id == TEST_CHAR_ID
+    assert pipeline.character_state.character.name == "Companion", "Pipeline character must remain unchanged"
+    assert pipeline.character_state.active_character_id == TEST_CHAR_ID
 
 
 # ── 5. active_prompt_assets.active_character overrides config.default ─────────
@@ -412,10 +412,10 @@ def test_active_overrides_config_default_at_pipeline_refresh(
     with patch("core.config_loader.get_config", return_value={"character": {"default": TEST_CHAR_ID}}):
         pipeline.character_state.refresh()
 
-    assert pipeline.character.name == "DemoUser", (
+    assert pipeline.character_state.character.name == "DemoUser", (
         f'Pipeline must use active_prompt_assets (character_b), not config.default ({TEST_CHAR_ID})'
     )
-    assert pipeline._active_character_id == "character_b"
+    assert pipeline.character_state.active_character_id == "character_b"
 
 
 # ── 6. File missing + valid config.default → auto-created correctly ───────────

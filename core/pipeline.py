@@ -50,40 +50,6 @@ class Pipeline:
         )
 
 
-    @property
-    def character(self):
-        return self.character_state.character
-
-    @character.setter
-    def character(self, value):
-        self.character_state.character = value
-
-    @property
-    def lore_engine(self):
-        return self.character_state.lore_engine
-
-    @lore_engine.setter
-    def lore_engine(self, value):
-        self.character_state.lore_engine = value
-
-    @property
-    def _active_character_id(self):
-        return self.character_state.active_character_id
-
-    @_active_character_id.setter
-    def _active_character_id(self, value):
-        self.character_state.active_character_id = value
-
-    @property
-    def author_note_extra(self):
-        return self.character_state.author_note_extra
-
-    @author_note_extra.setter
-    def author_note_extra(self, value):
-        self.character_state.author_note_extra = value
-
-
-
     # ──────────────────────────────────────────────────────────────────────────
     # 步骤 2：组装 prompt
     # ──────────────────────────────────────────────────────────────────────────
@@ -116,7 +82,7 @@ class Pipeline:
             _char_id = char_id
         else:
             self.character_state.refresh()
-            _char_id = self._active_character_id
+            _char_id = self.character_state.current_character_id()
         from core import prompt_builder
         from core.config_loader import get_config
         from datetime import datetime
@@ -143,8 +109,8 @@ class Pipeline:
         if channel:
             self._last_channel = channel
 
-        scoped_character = context.get("_scoped_character", self.character)
-        scoped_author_note = self.author_note_extra if _char_id == self._active_character_id else ""
+        scoped_character = context.get("_scoped_character", self.character_state.character)
+        scoped_author_note = self.character_state.author_note_extra if self.character_state.is_active_character(_char_id) else ""
         _prompt_kwargs = dict(
             character=scoped_character,
             user_id=user_id,
@@ -202,8 +168,8 @@ class Pipeline:
         except Exception:
             _prompt_kwargs["self_agent_md_snapshot"] = None
         messages, debug_info = prompt_builder.build(**_prompt_kwargs)
-        if _char_id == self._active_character_id:
-            self.author_note_extra = ""
+        if self.character_state.is_active_character(_char_id):
+            self.character_state.author_note_extra = ""
         debug_info["pending_paths"] = _pending_paths
 
         try:

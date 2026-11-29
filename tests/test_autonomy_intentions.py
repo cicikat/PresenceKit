@@ -16,7 +16,14 @@ from test_gmail_oauth import mailbox  # noqa: F401
 
 
 @pytest.fixture(autouse=True)
-def unrelated_native_reader_unavailable(monkeypatch):
+def unrelated_native_reader_unavailable(monkeypatch, sandbox):
+    # The shared Gmail fixture binds this synthetic role; give that same role
+    # an actual public card rather than changing its authorization identity.
+    from tests.fixtures.public_assets import public_character_package
+    target = sandbox.character_card_write_path("character")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(public_character_package()[0][1])
+    monkeypatch.setattr("core.asset_registry._registry", None)
     # The intent scenarios do not use the optional local reader.
     monkeypatch.setattr("core.xiaohongshu_service.status", lambda: {"installed": False})
 

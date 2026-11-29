@@ -1,6 +1,7 @@
 """Regression coverage for uid-global health and sensor persistence."""
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 import asyncio
 import hashlib
@@ -176,7 +177,7 @@ def test_legacy_conflict_prefers_active_character(sandbox, monkeypatch, caplog):
     uid = "legacy-conflict"
     user_profile.save(uid, {"heart_rate_events": [{"value": 71}]}, char_id="character_a")
     user_profile.save(uid, {"heart_rate_events": [{"value": 92}]}, char_id="character_b")
-    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(_active_character_id="character_b"))
+    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=CharacterSession(None, None, 'character_b')))
     assert health_state.load(uid)["heart_rate_events"] == [{"value": 92}]
     assert health_state.load(uid, char_id="character_a")["heart_rate_events"] == [{"value": 71}]
     assert health_state.load(uid, char_id="new_character")["heart_rate_events"] == []

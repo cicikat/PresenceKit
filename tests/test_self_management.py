@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests.fixtures.public_assets import TEST_CHAR_ID
 
 from core.self_management.models import CapabilityChange
 
@@ -80,12 +81,12 @@ def test_tool_overlay_applies_to_chat_schema_and_autonomy_allowlist(sandbox):
     from core.self_management.service import user_grant
     from core.tool_dispatcher import get_tools_schema
 
-    assert user_grant("u1", "char_a", capability_id="tool.use:get_time", allowed=False, mutable_by_agent=False, constraints={}, reason="disable").ok
-    names = {schema["function"]["name"] for schema in get_tools_schema(uid="u1", char_id="char_a")}
+    assert user_grant("u1", TEST_CHAR_ID, capability_id="tool.use:get_time", allowed=False, mutable_by_agent=False, constraints={}, reason="disable").ok
+    names = {schema["function"]["name"] for schema in get_tools_schema(uid="u1", char_id=TEST_CHAR_ID)}
     assert "get_time" not in names
-    state = autonomy_store.load("u1", "char_a")
+    state = autonomy_store.load("u1", TEST_CHAR_ID)
     state["config"]["tools"] = {"get_time": {"enabled": True}}
-    assert "get_time" not in {schema["function"]["name"] for schema in autonomy_policy.allowed_tools("u1", "char_a", state)}
+    assert "get_time" not in {schema["function"]["name"] for schema in autonomy_policy.allowed_tools("u1", TEST_CHAR_ID, state)}
 
 
 def test_management_tool_is_hidden_from_regular_schema_and_rejects_regular_origin(sandbox):
@@ -93,9 +94,9 @@ def test_management_tool_is_hidden_from_regular_schema_and_rejects_regular_origi
 
     from core.tool_dispatcher import execute_structured, get_tools_schema
 
-    regular_names = {schema["function"]["name"] for schema in get_tools_schema(uid="u1", char_id="char_a")}
+    regular_names = {schema["function"]["name"] for schema in get_tools_schema(uid="u1", char_id=TEST_CHAR_ID)}
     assert not {"manage_self_capability", "list_self_capabilities", "read_self_action_history"} & regular_names
-    result = asyncio.run(execute_structured("manage_self_capability", {"action": "disable", "capability_id": "autonomy.enabled", "reason": "quiet", "expected_revision": 0, "action_id": "a1"}, "u1", "u1", False, object(), origin="assistant_loop", char_id="char_a"))
+    result = asyncio.run(execute_structured("manage_self_capability", {"action": "disable", "capability_id": "autonomy.enabled", "reason": "quiet", "expected_revision": 0, "action_id": "a1"}, "u1", "u1", False, object(), origin="assistant_loop", char_id=TEST_CHAR_ID))
     assert result.confirmation_request is None
     assert "自主管理" in result.result
 

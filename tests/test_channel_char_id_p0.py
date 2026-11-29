@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_THIRD_CHAR_ID
 import json
 
@@ -132,7 +133,7 @@ async def test_turn_sink_fanout_uses_explicit_character_id():
 
     class Pipeline:
         effects = property(lambda self: self)
-        _active_character_id = TEST_THIRD_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_THIRD_CHAR_ID)
 
         async def capture_critical(self, uid, content, reply, **kwargs):
             return {"turn_id": "turn-1", "critical_written": True}

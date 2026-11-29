@@ -10,6 +10,7 @@ tests/test_presence_ext.py — Brief 29 · "本我"模式：角色卡 presence_e
 """
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 from dataclasses import dataclass, field
 
@@ -91,7 +92,7 @@ class _FakeChar:
 
 @dataclass
 class _FakePipeline:
-    character: object
+    character_state: CharacterSession
 
 
 @pytest.fixture(autouse=True)
@@ -105,7 +106,7 @@ def _clear_pipeline_registry():
 def _register_fake_char(**presence_ext_kwargs):
     from core import pipeline_registry
     char = _FakeChar(presence_ext=presence_ext_kwargs)
-    pipeline_registry.register(_FakePipeline(character=char))
+    pipeline_registry.register(_FakePipeline(character_state=CharacterSession(char, None, "fixture-character")))
     return char
 
 
@@ -307,7 +308,7 @@ class TestRunAgenticLoopToolCategories:
     def _make_pipeline(self, character=None):
         from core.pipeline import Pipeline
         pl = Pipeline(character=None, lore_engine=None)
-        pl.character = character
+        pl.character_state.character = character
         return pl
 
     @pytest.fixture(autouse=True)

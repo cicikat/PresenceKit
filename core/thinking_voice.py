@@ -103,7 +103,7 @@ def preview(char_id: str | None = None) -> dict:
     if char_id is None:
         from core.pipeline_registry import get
         pipeline = get()
-        char_id = getattr(pipeline, "_active_character_id", "") or DEFAULT_CHAR_ID
+        char_id = (pipeline.character_state.current_character_id() if pipeline else None) or DEFAULT_CHAR_ID
     mood = load(char_id=char_id)
     return compose(char_id=char_id, mood=mood if isinstance(mood, dict) else {}, user_name=get_user_display_name())
 

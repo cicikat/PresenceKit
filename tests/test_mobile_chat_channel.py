@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.session_grants import issue
 from core.memory.scope import MemoryScope
 """Contract tests for the separate mobile reality-chat endpoint."""
@@ -245,7 +246,7 @@ async def test_owner_chat_recovers_after_empty_reply(monkeypatch, empty_reply, o
         effects = property(lambda self: self)
         tools = property(lambda self: self)
         character = _Character()
-        _active_character_id = "companion"
+        character_state = CharacterSession(None, None, 'companion')
 
         def reality_scope(self, uid):
             return MemoryScope.reality_scope(uid, "companion")

@@ -18,6 +18,7 @@ Naming: F-prefix = R6-final specific guard.
 """
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 
 from tests.tool_registry import patch_registry
 from tests.fixtures.public_assets import TEST_CHAR_ID
@@ -454,14 +455,15 @@ def test_f6e_assistant_turn_sink_mentions_r1d():
 def _make_pipeline_f7(llm_reply: str = "回复", char_id: str = TEST_CHAR_ID):
     from core.memory.scope import MemoryScope
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "TestChar"
-    fake.author_note_extra = ""
-    fake._active_character_id = char_id
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "TestChar"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = char_id
     fake.character_state.reality_scope = MagicMock(
         return_value=MemoryScope.reality_scope("77777", char_id)
     )
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value=llm_reply)
     # Brief 37: record_assistant_turn calls post_process_critical (awaited) then

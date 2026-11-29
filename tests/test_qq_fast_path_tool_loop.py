@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """QQ fast path and native tool-loop duplication regressions."""
 
 from tests.tool_registry import patch_registry
@@ -18,11 +19,13 @@ def _make_pipeline():
     from core.memory.scope import MemoryScope
 
     pipeline = MagicMock()
-    pipeline.character = MagicMock()
-    pipeline.character.name = "TestChar"
-    pipeline.character.presence_ext = {}
-    pipeline.character_state.reality_scope.return_value = MemoryScope.reality_scope(_USER_ID, "test_char")
-    pipeline.context.fetch = AsyncMock(return_value={})
+    pipeline.character_state = CharacterSession(None, None, "")
+    pipeline.character_state.character = MagicMock()
+    pipeline.character_state.character.name = "TestChar"
+    pipeline.character_state.character.presence_ext = {}
+    pipeline.character_state.active_character_id = "test_char"
+    pipeline.character_state.reality_scope = MagicMock(return_value=MemoryScope.reality_scope(_USER_ID, "test_char"))
+    pipeline.context.fetch = AsyncMock(return_value={"_scoped_character": pipeline.character_state.character})
     pipeline.build_prompt.return_value = ([{"role": "user", "content": "现在几点"}], {"pending_paths": []})
     pipeline.tools.run = AsyncMock(return_value="自然语言回复")
     return pipeline

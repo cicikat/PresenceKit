@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 
 from tests.tool_registry import patch_registry
 from tests.fixtures.public_assets import TEST_CHAR_ID
@@ -46,15 +47,16 @@ def _patch_pipeline(monkeypatch, uid: str = _OWNER_ID):
     from core.memory.scope import MemoryScope
     import main as _main
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "Companion"
-    fake.author_note_extra = ""
-    fake._active_character_id = TEST_CHAR_ID
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "Companion"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = TEST_CHAR_ID
     # N1: _current_reality_scope must return a real MemoryScope so char_id is a string.
     fake.character_state.reality_scope = MagicMock(
         return_value=MemoryScope.reality_scope(str(uid), TEST_CHAR_ID)
     )
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value="回复内容")
     # Brief 37: record_assistant_turn calls post_process_critical (awaited) then
@@ -324,15 +326,16 @@ async def test_stamp_qq_used_in_reality_chat(sandbox, monkeypatch):
     from core.memory.scope import MemoryScope
     import main as _main
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "Companion"
-    fake.author_note_extra = ""
-    fake._active_character_id = TEST_CHAR_ID
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "Companion"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = TEST_CHAR_ID
     # N1 fix: _current_reality_scope must return a real MemoryScope
     fake.character_state.reality_scope = MagicMock(
         return_value=MemoryScope.reality_scope(_OWNER_ID, TEST_CHAR_ID)
     )
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value="回复内容")
 

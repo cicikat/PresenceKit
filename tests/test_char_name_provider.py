@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_THIRD_CHAR_ID
 """
 tests/test_char_name_provider.py
@@ -20,7 +21,8 @@ def _make_pipeline(char_name: str):
     char = MagicMock()
     char.name = char_name
     pl = MagicMock()
-    pl.character = char
+    pl.character_state = CharacterSession(None, None, "")
+    pl.character_state.character = char
     return pl
 
 
@@ -59,7 +61,8 @@ class TestGetActiveCharName:
     def test_returns_placeholder_when_character_is_none(self):
         from core.character_name_provider import get_active_char_name
         pl = MagicMock()
-        pl.character = None
+        pl.character_state = CharacterSession(None, None, "")
+        pl.character_state.character = None
         with patch("core.pipeline_registry.get", return_value=pl):
             result = get_active_char_name()
         assert result == "(角色未加载)"

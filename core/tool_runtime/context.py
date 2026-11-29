@@ -7,7 +7,8 @@ def _active_char_id() -> str:
     try:
         from core.pipeline_registry import get as _get_pipeline
         from core.data_paths import DEFAULT_CHAR_ID
-        return str(getattr(_get_pipeline(), "_active_character_id", None) or DEFAULT_CHAR_ID)
+        runtime = _get_pipeline()
+        return str(runtime.character_state.current_character_id() if runtime else DEFAULT_CHAR_ID)
     except Exception:
         from core.data_paths import DEFAULT_CHAR_ID
         return DEFAULT_CHAR_ID

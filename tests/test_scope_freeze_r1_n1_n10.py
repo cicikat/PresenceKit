@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """
 tests/test_scope_freeze_r1_n1_n10.py — R1 + N1 + N10 regression tests
 
@@ -11,6 +12,7 @@ tests/test_scope_freeze_r1_n1_n10.py — R1 + N1 + N10 regression tests
 """
 
 from tests.tool_registry import patch_registry
+from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch, call
@@ -91,14 +93,15 @@ def _make_pipeline(char_id: str = "char_a", llm_reply: str = "回复"):
     """Build a MagicMock pipeline pre-wired with a frozen scope."""
     from core.memory.scope import MemoryScope
     fake = MagicMock()
-    fake.character = MagicMock()
-    fake.character.name = "测试角色"
-    fake.author_note_extra = ""
-    fake._active_character_id = char_id
+    fake.character_state = CharacterSession(None, None, "")
+    fake.character_state.character = MagicMock()
+    fake.character_state.character.name = "测试角色"
+    fake.character_state.author_note_extra = ""
+    fake.character_state.active_character_id = char_id
     fake.character_state.reality_scope = MagicMock(
         return_value=MemoryScope.reality_scope(_OWNER_ID, char_id)
     )
-    fake.context.fetch = AsyncMock(return_value={})
+    fake.context.fetch = AsyncMock(return_value={"_scoped_character": fake.character_state.character})
     fake.build_prompt = MagicMock(return_value=([], {"pending_paths": []}))
     fake.generation.run_llm = AsyncMock(return_value=llm_reply)
     # Brief 37: record_assistant_turn now calls post_process_critical (awaited,
@@ -140,7 +143,7 @@ async def test_n1_scope_frozen_across_fetch_build_post(sandbox, monkeypatch):
 
     async def _spy_fetch(uid, content, group_id=None, frozen_scope=None):
         frozen_char_ids["fetch"] = frozen_scope.character_id if frozen_scope else None
-        return {}
+        return {"_scoped_character": fake.character_state.character}
 
     def _spy_build(
         uid,
@@ -306,7 +309,7 @@ async def test_reply_with_tool_result_passes_frozen_scope(sandbox, monkeypatch):
     """
     import main as _main
 
-    scope = _make_scope(_OWNER_ID, "char_frozen")
+    scope = _make_scope(_OWNER_ID, TEST_CHAR_ID)
 
     import core.memory.short_term as _st
     import core.memory.user_profile as _up
@@ -327,7 +330,7 @@ async def test_reply_with_tool_result_passes_frozen_scope(sandbox, monkeypatch):
         captured["frozen_scope"] = kwargs.get("frozen_scope")
         return {"turn_id": "t1", "critical_written": True, "emotion": "neutral"}
 
-    fake = _make_pipeline(char_id="char_frozen")
+    fake = _make_pipeline(char_id=TEST_CHAR_ID)
     fake.effects.capture_critical = _spy_post
     monkeypatch.setattr(_main, "_pipeline", fake)
 
@@ -338,7 +341,7 @@ async def test_reply_with_tool_result_passes_frozen_scope(sandbox, monkeypatch):
     assert captured.get("frozen_scope") is scope, (
         "_reply_with_tool_result did not forward frozen_scope to post_process"
     )
-    assert captured["frozen_scope"].character_id == "char_frozen"
+    assert captured["frozen_scope"].character_id == TEST_CHAR_ID
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

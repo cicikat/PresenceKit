@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """
 tests/test_dream_threshold_lucid_gating.py — threshold_break / numbers-visible / non_lucid gating
 
@@ -30,9 +31,9 @@ _FAKE_CHARACTER.gender = "male"
 _FAKE_CHARACTER.jailbreak_entries = ["测试破限条目"]
 
 _FAKE_PIPELINE = MagicMock()
-_FAKE_PIPELINE.character = _FAKE_CHARACTER
-_FAKE_PIPELINE.lore_engine = MagicMock()
-_FAKE_PIPELINE.lore_engine.match.return_value = ([], [])
+_FAKE_PIPELINE.character_state.character = _FAKE_CHARACTER
+_FAKE_PIPELINE.character_state.lore_engine = MagicMock()
+_FAKE_PIPELINE.character_state.lore_engine.match.return_value = ([], [])
 
 _SNAPSHOT = {
     "created_at": 0.0,

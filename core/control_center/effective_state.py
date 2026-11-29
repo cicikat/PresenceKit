@@ -93,7 +93,7 @@ def _tool_loop_row(cfg: dict[str, Any], uid: str) -> dict[str, Any]:
     reason = None
     effective_source = source
     card_override = _safe_call(
-        lambda: (getattr(getattr(pipeline_registry.get(), "character", None), "presence_ext", {}) or {}).get("tool_loop"),
+        lambda: (getattr(getattr(getattr(pipeline_registry.get(), "character_state", None), "character", None), "presence_ext", {}) or {}).get("tool_loop"),
         None,
     )
     if card_override in {"on", "off"}:

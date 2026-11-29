@@ -117,7 +117,8 @@ def test_admin_dream_enter_passes_active_char_id(sandbox, chars_tree, monkeypatc
         return {"ok": True, "dream_id": "mock_dream_id"}
 
     mock_pipeline = MagicMock()
-    mock_pipeline._active_character_id = "character_b"
+    from core.character_session import CharacterSession
+    mock_pipeline.character_state = CharacterSession(None, None, "character_b")
 
     _mock_cfg = {"scheduler": {"owner_id": _UID}}
     with patch("core.pipeline_registry.get", return_value=mock_pipeline), \

@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_dream_scenario_stage_progression.py — stage_turns 计数 + satisfied
@@ -70,7 +71,8 @@ def test_dream_turn_increments_scenario_stage_turns(sandbox):
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_snapshot = dict(_EMPTY_SNAPSHOT)
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=fake_snapshot)),
@@ -118,7 +120,8 @@ def test_dream_turn_stage_turns_increments_twice(sandbox):
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_snapshot = dict(_EMPTY_SNAPSHOT)
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=fake_snapshot)),
@@ -287,7 +290,8 @@ def test_sandbox_dream_turn_not_affected_by_scenario_logic(sandbox):
     save_settings(_UID, {"enable_dream_lorebook": False})
     fake_snapshot = dict(_EMPTY_SNAPSHOT)
     fake_pipeline = MagicMock()
-    fake_pipeline.character = _FAKE_CHARACTER
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = _FAKE_CHARACTER
 
     with (
         patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value=fake_snapshot)),

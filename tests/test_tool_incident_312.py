@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 """Regression coverage for false success, invalid plans and autonomy exposure."""
 import asyncio
 import json
@@ -16,11 +17,17 @@ from core.agent_runtime import computer_use, device_file_agent as service
 
 @pytest.fixture
 def file_device(monkeypatch, sandbox):
+    # The protocol fixtures and their audit consumers share this role identity.
+    from tests.fixtures.public_assets import public_character_package
+    card = sandbox.character_card_write_path("fixture_char")
+    card.parent.mkdir(parents=True, exist_ok=True)
+    card.write_bytes(public_character_package()[0][1])
+    monkeypatch.setattr("core.asset_registry._registry", None)
     config = {"device_file_agent": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
     monkeypatch.setattr(computer_use.pipeline_registry, "get",
-                        lambda: SimpleNamespace(_active_character_id="fixture_char", character=None))
+                        lambda: SimpleNamespace(character_state=CharacterSession(None, None, "fixture_char")))
     monkeypatch.setattr(service, "_devices", {})
     monkeypatch.setattr(service, "_runs", {})
     monkeypatch.setattr(service, "_completed", {})

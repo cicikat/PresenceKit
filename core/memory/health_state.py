@@ -90,7 +90,8 @@ def _resolve_character(char_id: str | None) -> str:
     from core.config_loader import get_config
     try:
         from core.pipeline_registry import get
-        candidate = getattr(get(), "_active_character_id", None)
+        runtime = get()
+        candidate = runtime.character_state.current_character_id() if runtime else None
         if isinstance(candidate, str) and candidate:
             return require_character_id(candidate)
     except Exception:

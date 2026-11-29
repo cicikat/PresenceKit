@@ -25,8 +25,8 @@ def get_char_name(char_id: str | None = None) -> str:
 
     from core import pipeline_registry
     pl = pipeline_registry.get()
-    if pl is not None and pl.character is not None:
-        return pl.character.name
+    if pl is not None and pl.character_state.character is not None:
+        return pl.character_state.character.name
     return "(角色未加载)"
 
 
@@ -58,6 +58,6 @@ def get_char_pronoun(char_id: str | None = None) -> str:
     else:
         from core import pipeline_registry
         pl = pipeline_registry.get()
-        if pl is not None and pl.character is not None:
-            gender = getattr(pl.character, "gender", "neutral")
+        if pl is not None and pl.character_state.character is not None:
+            gender = getattr(pl.character_state.character, "gender", "neutral")
     return _PRONOUN_MAP.get(gender, "ta")

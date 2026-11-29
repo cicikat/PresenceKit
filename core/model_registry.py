@@ -142,7 +142,7 @@ def _active_char_model_routing() -> str | None:
     try:
         from core import pipeline_registry
         pl = pipeline_registry.get()
-        char = pl.character if pl is not None else None
+        char = pl.character_state.character if pl is not None else None
         if char is None:
             return None
         return getattr(char, "presence_ext", {}).get("model_routing") or None

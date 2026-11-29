@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 import json
 import sys
 from types import SimpleNamespace
@@ -14,7 +15,8 @@ def _mock_pipeline_for_char_name(monkeypatch):
     mock_char = MagicMock()
     mock_char.name = "test_char"
     mock_pl = MagicMock()
-    mock_pl.character = mock_char
+    mock_pl.character_state = CharacterSession(None, None, "")
+    mock_pl.character_state.character = mock_char
     monkeypatch.setattr(_pr, "get", lambda: mock_pl)
 
 

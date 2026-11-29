@@ -231,7 +231,7 @@ def _effective_tool_loop_enabled(global_enabled: bool) -> bool:
         from core import pipeline_registry
 
         pipeline = pipeline_registry.get()
-        character = getattr(pipeline, "character", None) if pipeline is not None else None
+        character = pipeline.character_state.character if pipeline is not None else None
         override = (getattr(character, "presence_ext", None) or {}).get("tool_loop")
         if override == "on":
             return True

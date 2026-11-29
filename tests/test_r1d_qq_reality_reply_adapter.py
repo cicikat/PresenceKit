@@ -39,6 +39,7 @@ c2c/c2e/c2f/c4c/c9c 假设的是 adapter 直调 post_process 的旧架构，已�
 """
 
 from __future__ import annotations
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 
 from pathlib import Path
@@ -362,8 +363,9 @@ async def test_d9_adapter_passes_raw_text_and_scrub_occurs(sandbox, monkeypatch)
 
     from core.memory.scope import MemoryScope
     fake_pipeline = MagicMock()
-    fake_pipeline.character = MagicMock()
-    fake_pipeline.character.name = "TestChar"
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = MagicMock()
+    fake_pipeline.character_state.character.name = "TestChar"
 
     captured_memory: list[str] = []
 
@@ -412,8 +414,9 @@ async def test_d9b_adapter_visible_keeps_actions_memory_strips_pure_action_lines
 
     from core.memory.scope import MemoryScope
     fake_pipeline = MagicMock()
-    fake_pipeline.character = MagicMock()
-    fake_pipeline.character.name = "TestChar"
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = MagicMock()
+    fake_pipeline.character_state.character.name = "TestChar"
 
     captured_memory: list[str] = []
 
@@ -473,8 +476,9 @@ async def test_d9c_adapter_group_routing_preserved(sandbox, monkeypatch):
 
     from core.memory.scope import MemoryScope
     fake_pipeline = MagicMock()
-    fake_pipeline.character = MagicMock()
-    fake_pipeline.character.name = "TestChar"
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = MagicMock()
+    fake_pipeline.character_state.character.name = "TestChar"
 
     pp_kwargs: list[dict] = []
 
@@ -522,8 +526,9 @@ async def test_d9d_frozen_scope_forwarded_to_post_process(sandbox, monkeypatch):
 
     from core.memory.scope import MemoryScope
     fake_pipeline = MagicMock()
-    fake_pipeline.character = MagicMock()
-    fake_pipeline.character.name = "TestChar"
+    fake_pipeline.character_state = CharacterSession(None, None, "")
+    fake_pipeline.character_state.character = MagicMock()
+    fake_pipeline.character_state.character.name = "TestChar"
 
     pp_kwargs: list[dict] = []
 

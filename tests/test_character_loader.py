@@ -1,3 +1,4 @@
+from core.character_session import CharacterSession
 from tests.fixtures.public_assets import TEST_CHAR_ID
 """
 tests/test_character_loader.py
@@ -99,7 +100,7 @@ def test_load_logs_only_the_active_character_not_routed_cards(registry_from, mon
     import core.pipeline_registry as pipeline_registry
 
     class _Pipeline:
-        _active_character_id = "other_character"
+        character_state = CharacterSession(None, None, 'other_character')
 
     monkeypatch.setattr(pipeline_registry, "get", lambda: _Pipeline())
     monkeypatch.setattr(_cl_mod, "_last_logged_active_asset_id", None)
@@ -121,7 +122,7 @@ def test_load_logs_active_character_once_until_its_card_changes(registry_from, m
     import core.pipeline_registry as pipeline_registry
 
     class _Pipeline:
-        _active_character_id = TEST_CHAR_ID
+        character_state = CharacterSession(None, None, TEST_CHAR_ID)
 
     monkeypatch.setattr(pipeline_registry, "get", lambda: _Pipeline())
     monkeypatch.setattr(_cl_mod, "_last_logged_active_asset_id", None)

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import core.tool_runtime.policy as _domain_core_tool_runtime_policy
 
@@ -307,7 +308,7 @@ def test_admin_config_rejects_bad_timezone(sandbox, monkeypatch):
 def test_admin_tool_surface_reports_the_effective_decision_matrix(sandbox, monkeypatch):
     import admin.routers.autonomy as api
 
-    monkeypatch.setattr(api, "_scope", lambda: ("owner", "char"))
+    monkeypatch.setattr(api, "_scope", lambda: ("owner", TEST_CHAR_ID))
     data = asyncio.run(api.tools(auth=None))
     assert data["tools"]
     required = {

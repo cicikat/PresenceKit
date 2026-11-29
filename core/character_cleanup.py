@@ -83,7 +83,7 @@ def _active_reasons(char_id: str) -> list[str]:
         if active.get("active_character") == char_id:
             reasons.append("该角色仍是当前角色，请先切换角色")
     pipeline = get()
-    if pipeline and getattr(pipeline, "_active_character_id", None) == char_id:
+    if pipeline and pipeline.character_state.current_character_id() == char_id:
         reasons.append("该角色仍由当前对话运行时使用")
     if (locked_conversation_uids() or locked_uids() or locked_globals()
             or slow_queue.queue_size() or slow_queue.current_task_type()):
