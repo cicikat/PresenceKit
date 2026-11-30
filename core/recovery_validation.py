@@ -3,9 +3,15 @@ from __future__ import annotations
 
 import json
 import os
-from contextlib import contextmanager
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from contextlib import closing, redirect_stdout, redirect_stderr
+from io import StringIO
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import yaml
 
@@ -17,25 +23,6 @@ class RecoveryValidationError(RuntimeError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
-
-
-@contextmanager
-def _restored_cwd(root: Path) -> Iterator[None]:
-    """Temporarily bind path/config singletons to the isolated restored tree."""
-    previous = Path.cwd()
-    import core.config_loader as config_loader
-    import core.sandbox as sandbox
-
-    saved = (config_loader._config, config_loader._base_config, config_loader._config_mtime, config_loader._base_config_mtime, sandbox._instance)
-    os.chdir(root)
-    config_loader._config = config_loader._base_config = None
-    config_loader._config_mtime = config_loader._base_config_mtime = None
-    sandbox._instance = None
-    try:
-        yield
-    finally:
-        os.chdir(previous)
-        config_loader._config, config_loader._base_config, config_loader._config_mtime, config_loader._base_config_mtime, sandbox._instance = saved
 
 
 def _validate_json_states(root: Path) -> tuple[int, int]:
@@ -62,7 +49,57 @@ def _has_live_absolute_reference(payload: object, live_root: Path) -> bool:
     return False
 
 
+def validate_sqlite_states(root: Path) -> dict[str, Any]:
+    """Check disposable DB families, including WAL; never open the evidence DB."""
+    checked = 0
+    try:
+        with tempfile.TemporaryDirectory(prefix="presencekit-sqlite-check-", dir=root.parent) as scratch:
+            for path in paths_for_installation(root).root_dir().rglob("*"):
+                if not path.is_file() or path.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}:
+                    continue
+                with path.open("rb") as stream:
+                    if stream.read(16) != b"SQLite format 3\x00":
+                        raise RecoveryValidationError("sqlite_integrity_failed", "恢复数据库缺少 SQLite 文件头。")
+                family = Path(scratch) / str(checked)
+                family.mkdir()
+                from core.backup_state import _check_space
+                _check_space(family, sum(Path(str(path) + suffix).stat().st_size for suffix in ("", "-wal", "-shm", "-journal") if Path(str(path) + suffix).is_file()))
+                for suffix in ("", "-wal", "-shm", "-journal"):
+                    source = Path(str(path) + suffix)
+                    if source.is_file():
+                        shutil.copy2(source, family / ("check.db" + suffix))
+                with closing(sqlite3.connect((family / "check.db").as_uri() + "?mode=ro", uri=True)) as db:
+                    for pragma in ("quick_check", "integrity_check"):
+                        if db.execute("PRAGMA " + pragma).fetchall() != [("ok",)]:
+                            raise RecoveryValidationError("sqlite_integrity_failed", "恢复 SQLite 完整性检查失败。")
+                    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                        raise RecoveryValidationError("sqlite_foreign_key_failed", "恢复 SQLite 关联检查失败。")
+                checked += 1
+    except (sqlite3.Error, OSError) as exc:
+        raise RecoveryValidationError("sqlite_integrity_failed", "恢复 SQLite 无法检查。") from exc
+    return {"sqlite_validation": "ok", "sqlite_databases_checked": checked}
+
+
 def validate_restored_initialization(restored_root: Path, *, live_root: Path) -> dict[str, Any]:
+    """Fresh imports bind defaults to the restore, with no inherited credentials."""
+    source = Path(__file__).resolve().parents[1]
+    env = {key: value for key, value in os.environ.items() if key.upper() in {
+        "SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "LANG", "LC_ALL",
+    }}
+    env.update(PRESENCEKIT_CONFIG_PATH=str(restored_root / "config.yaml"),
+               PYTHONPATH=str(source), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+    try:
+        result = subprocess.run([sys.executable, "-B", "-m", "core.recovery_validation", str(live_root)],
+            cwd=restored_root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        report = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise RecoveryValidationError("initialization_worker_failed", "隔离恢复校验进程未正常完成。") from exc
+    if result.returncode or not report.get("ok"):
+        raise RecoveryValidationError(report.get("code", "initialization_worker_failed"), "隔离恢复校验失败；未发布恢复目录。")
+    return report["validation"]
+
+
+def _validate_initialization(restored_root: Path, *, live_root: Path) -> dict[str, Any]:
     """Assemble real local dependencies without starting services or writing state."""
     restored_root = restored_root.resolve()
     try:
@@ -74,7 +111,7 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
     if _has_live_absolute_reference(config_payload, live_root):
         raise RecoveryValidationError("configuration_invalid", "恢复配置仍引用当前线上安装路径。")
 
-    with _restored_cwd(restored_root), recovery_no_outbound() as guard:
+    with recovery_no_outbound() as guard:
         try:
             from core.config_loader import get_config
             cfg = get_config()
@@ -102,8 +139,16 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
                 raise ValueError("missing active/default character")
             character = character_loader.load(char_id)
             assets = AssetRegistry()
+            characters = assets.list_all("character")
+            # Validate all registered cards, not just the active one.
+            for entry in characters:
+                candidate = character_loader.load(entry.id)
+                candidate_lore = LoreEngine()
+                candidate_lore.load(char_id=entry.id)
+                if candidate.world_book:
+                    candidate_lore.load_entries(candidate.world_book)
             lore = LoreEngine()
-            lore.load()
+            lore.load(char_id=char_id)
             if character.world_book:
                 lore.load_entries(character.world_book)
         except Exception as exc:
@@ -114,6 +159,20 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
         except Exception as exc:
             raise RecoveryValidationError("pipeline_initialization_failed", "恢复 Pipeline 无法装配。") from exc
         state_files, dream_state_files = _validate_json_states(restored_root)
+        try:
+            from scripts.authored_root_migration_dry_run import build_manifest
+            from core.dream.scenario_loader import load_script
+            from core.dream.world_loader import load_world
+            manifest = build_manifest(restored_root)
+            for item in manifest["resources"]:
+                if item["status"] in {"invalid-canonical", "invalid-legacy", "unresolved-id", "incomplete-canonical-package", "incomplete-legacy-package"}:
+                    raise ValueError("invalid authored input")
+                if item["category"] == "dream_scenario":
+                    load_script(item["logical_id"])
+                elif item["category"] == "dream_world":
+                    load_world(item["logical_id"])
+        except Exception as exc:
+            raise RecoveryValidationError("authored_validation_failed", "恢复 authored 资产校验失败。") from exc
         if guard.attempts:
             raise RecoveryValidationError("outbound_attempted", "恢复验证出现被阻止的外发尝试。")
     return {
@@ -127,4 +186,52 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
         "state_files_checked": state_files,
         "dream_or_stage_state_files_checked": dream_state_files,
         "outbound_attempts_blocked": 0,
+        "startup_check": "ok",
+        "file_read_only": "enforced",
+        "business_validation": "not_run",
     }
+
+
+def _worker() -> int:
+    """The audit hook is confined to this disposable process."""
+    root = Path.cwd().resolve()
+    source = Path(__file__).resolve().parents[1]
+    import core.data_paths as data_paths
+    data_paths._BUNDLED_ROOT = source / "bundled"
+    write_attempts: list[str] = []
+    boundary_attempts: list[str] = []
+    def audit(event, args):
+        if event == "open":
+            filename, mode, flags = args
+            if isinstance(filename, (str, bytes, os.PathLike)):
+                path = Path(os.fsdecode(filename)).resolve()
+                if (isinstance(mode, str) and any(c in mode for c in "wax+")) or flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC):
+                    write_attempts.append("write")
+                    raise PermissionError("recovery read-only boundary")
+                allowed = path.is_relative_to(root) or path.is_relative_to(Path(sys.base_prefix).resolve()) or path.is_relative_to(Path(sys.prefix).resolve()) or path.is_relative_to(source / "bundled") or (path.is_relative_to(source) and path.suffix in {".py", ".pyc", ".pyd"})
+                if not allowed:
+                    boundary_attempts.append("read")
+                    raise RecoveryValidationError("validation_read_denied", "恢复验证尝试访问未授权文件。")
+        if event in {"os.mkdir", "os.remove", "os.rmdir", "os.rename", "os.link", "os.symlink", "os.truncate", "os.chmod", "os.utime"}:
+            write_attempts.append("mutation")
+            raise PermissionError("recovery read-only boundary")
+        if event.startswith(("socket.", "subprocess.", "os.system")):
+            boundary_attempts.append("outbound")
+            raise PermissionError("recovery outbound boundary")
+    sys.addaudithook(audit)
+    try:
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            validation = _validate_initialization(root, live_root=Path(sys.argv[1]))
+        if write_attempts:
+            raise RecoveryValidationError("validation_write_attempted", "恢复验证尝试写入文件。")
+        if boundary_attempts:
+            raise RecoveryValidationError("validation_boundary_attempted", "恢复验证尝试越过读或外发边界。")
+        report = {"ok": True, "validation": validation}
+    except Exception as exc:
+        report = {"ok": False, "code": "validation_write_attempted" if write_attempts else getattr(exc.__cause__, "code", getattr(exc, "code", "initialization_worker_failed")), "failure_type": type(exc.__cause__ or exc).__name__}
+    print(json.dumps(report))
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(_worker())

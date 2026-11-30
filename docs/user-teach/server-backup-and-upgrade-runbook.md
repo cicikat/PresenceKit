@@ -248,46 +248,39 @@ git pull --ff-only origin main
 - 至少保留两种物理介质；任何离开可信设备的副本都应使用操作系统或成熟归档工具加密。
 - 记录每份备份的日期、运行版本、服务器哈希、本地哈希和恢复演练结果。
 
-## 服务器状态同步到本地
+## 服务器状态切换到已有本地安装
 
-服务器备份回传并完成哈希校验后，如需将最新状态同步到已有的 Windows 本地项目，不要替换整个项目目录。源码、`.venv/` 和 `.git/` 保留本地版本，只同步备份中的受保护状态。
+这是实际数据替换操作，须单独批准目标安装、停机窗口与回滚位置。禁止用合并复制
+（包括 `robocopy /E`）把恢复结果叠进已有 data/userdata；它会保留快照中不存在的
+旧 JSON、日志、数据库及 WAL/SHM，形成混合时间点。也不要改用无保护的 `/MIR`。
 
-将回传的 `.tar.gz` 解包到独立的恢复演练目录。
-在本地项目中验证快照：
+1. 在可信受保护卷接收传输包并复算 SHA-256；解包到独立目录，执行 verify，
+   restore 到不存在或完全为空的演练目录。默认 startup check、SQLite、字节校验
+   和业务演练结果分别检查。`--no-startup-check` 的结果只是 bytes_and_structure_only。
+2. 逐项核对同一快照的 protection inventory、旧 authored 文件清单、引用及外部配置。
+   明确 config.yaml/config.local.yaml/secrets.local.yaml 各自采用快照值还是安装特有值；
+   保留值要记录相对快照的差异，不能宣称配置也是同一时间点。未知外部状态须 BLOCKED。
+3. 在批准的停机窗口停掉后端及所有独立写入者，禁止 supervisor/timer 自动拉起。
+   将现有保护根移到同卷独立可回滚位置；按清单整体切换同一时间点的 data、userdata，
+   以及批准采用的 legacy authored 根/文件和配置。禁止只替换主 SQLite 而保留旧 sidecar。
+   legacy 根混有程序文件时按 manifest 文件清单切换，保留并核对全部旧私有文件，不能
+   将整个 characters/content 当作可删除目录。每一步记录完成情况，服务保持停止直至切换完整。
+4. 对切换结果复算 manifest 哈希，检查批准的配置差异及同版本 bundled 依赖；再启动并
+   验证 health、角色引用、历史可见性、删除/恢复和客户端连接。失败时停止服务，移开失败
+   新状态，将全部原保护根与明确配置选择恢复后再启动。不可把部分切换当成功；回滚完成前
+   不清理任何原件。演练目录和正式快照独立保留，历史快照不默认删除。
 
-```powershell
+程序回滚与数据回滚分开记录：实际代码完整 SHA、依赖锁定、私有 overlay、systemd unit /
+EnvironmentFile 和环境变量需另行核查。当前 VPS 有定制 overlay，不能用 checkout main
+或仅切回 tag 冒充旧程序恢复。外部数据库/服务和独立进程必须单独分类，经批准采用其正式
+备份方式；后端快照不覆盖桌面/手机本地存储。禁止默认扩大读取到整个 home。
 
-python main.py backup-state verify "<解包后的快照目录>"
+未加密快照和 ZIP 仅存可信受保护卷；异地介质使用经过审核的系统或成熟加密工具，
+不上传 Git、不自创加密、不在命令行传密码。回传独立于停机窗口，保留独立介质及传输哈希。
 
-```
-
-先恢复到新的空目录并完成恢复验证：
-
-```powershell
-
-python main.py backup-state restore "<解包后的快照目录>" --target "<恢复演练目录>"
-
-```
-
-确认 `.presencekit-recovery/recovery-report.json` 中 `overall_status` 为 `ok` 后，再同步到本地项目。
-
-同步 `data/` 和 `userdata/` 时复制目录内容，而不是将目录本身再次嵌套：
-
-```powershell
-
-robocopy "<恢复演练目录>\data" "<本地项目>\data" /E
-
-robocopy "<恢复演练目录>\userdata" "<本地项目>\userdata" /E
-
-```
-
-不要使用会产生 `data/data/` 或 `userdata/userdata/` 层级的目录复制方式。
-
-`config.yaml`、`config.local.yaml`、`secrets.local.yaml` 按本地部署需求决定是否同步；其中 `config.local.yaml` 和 `secrets.local.yaml` 可能包含本地环境专属配置，不应无条件覆盖。
-
-同步完成后启动本地 PresenceKit 并检查运行状态。确认正常后，可删除本次解包和恢复演练产生的临时目录；已校验的 `.tar.gz` 及其 `.sha256` 应作为正式备份保留。
-\n+Windows 正确校验命令：使用项目依赖所在的 Python 解释器绝对路径，不要使用 WindowsApps 占位的 `python.exe`。命令格式：
+Windows 命令使用项目支持的 Python 解释器，不能使用 WindowsApps 占位入口：
 
 ```powershell
-& "<Python 绝对路径>" main.py backup-state verify "<解压后的快照目录>"
+& "<Python解释器>" main.py backup-state verify "<解包后的快照目录>"
+& "<Python解释器>" main.py backup-state restore "<解包后的快照目录>" --target "<独立空恢复目录>"
 ```
