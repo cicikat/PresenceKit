@@ -1,8 +1,7 @@
 """Offline, integrity-checked private-state snapshots.
 
-This module deliberately handles *only* creation and verification.  It never
-restores a snapshot, modifies source state, or attempts to stop a running
-PresenceKit process.
+Creation, coverage and isolated restore share one protection inventory.
+No operation stops services or replaces live state.
 """
 from __future__ import annotations
 
@@ -32,7 +31,7 @@ MANIFEST_NAME = "manifest.json"
 MANIFEST_CHECKSUM_NAME = "manifest.sha256"
 MANIFEST_VERSION = 1
 PROTECTION_MODE_PROTECTED_VOLUME = "protected_volume"
-PRIVATE_ROOTS_VERSION = 2
+PRIVATE_ROOTS_VERSION = 3
 MAX_RESTORE_FILES = 100_000
 MAX_RESTORE_BYTES = 8 * 1024 * 1024 * 1024
 
@@ -114,10 +113,13 @@ _V1_PROTECTION_ROOTS: tuple[ProtectionRoot, ...] = (
     ProtectionRoot("secrets_local", PurePosixPath("secrets.local.yaml"), False, "file"),
     ProtectionRoot("legacy_private_assets", PurePosixPath("."), False, "legacy_selector"),
 )
-PROTECTION_ROOTS = _V1_PROTECTION_ROOTS + (
+_V2_PROTECTION_ROOTS = _V1_PROTECTION_ROOTS + (
     ProtectionRoot("config_local", PurePosixPath("config.local.yaml"), False, "file"),
 )
-_PROTECTION_ROOTS_BY_VERSION = {1: _V1_PROTECTION_ROOTS, PRIVATE_ROOTS_VERSION: PROTECTION_ROOTS}
+PROTECTION_ROOTS = _V2_PROTECTION_ROOTS + (
+    ProtectionRoot("legacy_jailbreak_presets", PurePosixPath("content/jailbreak_presets"), False, "directory"),
+)
+_PROTECTION_ROOTS_BY_VERSION = {1: _V1_PROTECTION_ROOTS, 2: _V2_PROTECTION_ROOTS, 3: PROTECTION_ROOTS}
 
 # A test or a future audited migration may declare an unresolved write root
 # here.  Creation must never quietly omit one.
@@ -145,7 +147,7 @@ def _is_reparse_point(path: Path) -> bool:
 
 
 def _safe_relative(path: PurePosixPath) -> PurePosixPath:
-    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+    if path.is_absolute() or not path.parts or "\\" in str(path) or any(part in {"", ".", ".."} for part in path.parts):
         raise BackupError("unsafe_path", "备份路径不安全。")
     return path
 
@@ -170,27 +172,62 @@ def _is_excluded_data_path(relative: PurePosixPath) -> bool:
     return relative.match("data/chars/*/memory_index/*")
 
 
+def is_release_seed(installation: Path, relative: PurePosixPath) -> bool:
+    """Only exact bytes of a same-version packaged seed are public evidence."""
+    mapping = {
+        "characters/default.json": "bundled/characters/default/card.json",
+        "characters/default_author_notes.json": "bundled/characters/default/author_notes.json",
+    }
+    name = relative.as_posix()
+    counterpart = mapping.get(name)
+    if name in {"content/characters/default/traits.yaml", "content/characters/default/activity_pool.yaml", "content/characters/default/author_notes.json"}:
+        counterpart = "bundled/characters/default/" + name.removeprefix("content/characters/default/")
+    if relative.parent == PurePosixPath("characters/dream_postcards/templates") and relative.suffix == ".md":
+        counterpart = "bundled/templates/dream_postcards/" + relative.name
+    if counterpart is None:
+        return False
+    source, seed = installation / name, installation / counterpart
+    _assert_no_links(seed)
+    return seed.is_file() and not _is_reparse_point(seed) and _sha256(source) == _sha256(seed)
+
+
+def _assert_no_links(path: Path) -> None:
+    if any(_is_reparse_point(part) for part in (path, *path.parents)):
+        raise BackupError("unsafe_link", "路径或其父目录包含链接或 reparse point。")
+
+
 def _legacy_private_files(installation: Path) -> Iterable[Path]:
-    """Yield only ignored legacy private assets, never tracked defaults/seeds."""
+    """Select effective legacy roots; filenames alone never establish publicity."""
     characters = installation / "characters"
+    _assert_no_links(characters)
     if characters.is_dir():
         for item in characters.iterdir():
-            if item.name in {"default.json", "default_author_notes.json", "dream_postcards"}:
+            _assert_no_links(item)
+            if item.name == "dream_postcards":
+                templates = item / "templates"
+                if templates.is_dir():
+                    for path in _walk_regular_files(templates):
+                        if path.suffix == ".md" and not is_release_seed(installation, PurePosixPath(path.relative_to(installation).as_posix())):
+                            yield path
                 continue
             if item.name in {"reality", "dream_presets", "dream_worlds"}:
                 yield from _walk_regular_files(item)
             elif item.is_file() and item.suffix.lower() in {".json", ".txt", ".md"}:
-                yield item
+                _assert_no_links(item)
+                if not is_release_seed(installation, PurePosixPath(item.relative_to(installation).as_posix())):
+                    yield item
     stickers = installation / "assets" / "stickers"
+    _assert_no_links(stickers)
     if stickers.is_dir():
         yield from (path for path in _walk_regular_files(stickers) if path.name != ".gitkeep")
     content = installation / "content" / "characters"
+    _assert_no_links(content)
     if content.is_dir():
         for character_dir in content.iterdir():
-            if character_dir.name == "default" or not character_dir.is_dir():
+            if not character_dir.is_dir():
                 continue
             for item in _walk_regular_files(character_dir):
-                if ".example." not in item.name:
+                if not is_release_seed(installation, PurePosixPath(item.relative_to(installation).as_posix())):
                     yield item
 
 
@@ -211,6 +248,7 @@ def _walk_regular_files(root: Path, *, installation: Path | None = None) -> Iter
 
 
 def _selected_files(installation: Path) -> tuple[list[tuple[Path, str]], list[str]]:
+    _assert_no_links(installation)
     if UNCLASSIFIED_PRIVATE_ROOTS:
         raise BackupError("unclassified_private_root", "存在未分类的已知私人写入根，已拒绝创建备份。")
     selected: list[tuple[Path, str]] = []
@@ -395,9 +433,31 @@ def _record_belongs_to_root(path: PurePosixPath, root_id: str) -> bool:
     for root in PROTECTION_ROOTS:
         if root.root_id == root_id and root.kind == "file":
             return path == root.relative_path
+        if root.root_id == root_id and root.kind == "directory":
+            return root.relative_path in path.parents
     if root_id == "legacy_private_assets":
-        return path.parts[:2] in {("characters", "reality"), ("characters", "dream_presets"), ("characters", "dream_worlds"), ("assets", "stickers"), ("content", "characters")} or path.parts[0] == "characters"
+        return (len(path.parts) >= 3 and path.parts[:2] in {("characters", "reality"), ("characters", "dream_presets"), ("characters", "dream_worlds"), ("characters", "dream_postcards"), ("assets", "stickers"), ("content", "characters")}) or (len(path.parts) == 2 and path.parts[0] == "characters" and path.suffix.lower() in {".json", ".txt", ".md"})
     return False
+
+
+def _source_inventory(installation: Path, files: list[tuple[Path, str]] | None = None) -> dict[tuple[PurePosixPath, str], tuple[int, str]]:
+    try:
+        if files is None:
+            files, _ = _selected_files(installation)
+        return {(_relative_to_installation(installation, path), root): (path.stat().st_size, _sha256(path)) for path, root in files}
+    except OSError as exc:
+        raise BackupError("source_changed", "源清单读取失败或发生变化。") from exc
+
+
+def _check_limits(inventory: Iterable[tuple[int, str]]) -> None:
+    values = list(inventory)
+    if len(values) > MAX_RESTORE_FILES or sum(size for size, _ in values) > MAX_RESTORE_BYTES:
+        raise BackupError("archive_limit_exceeded", "文件数量或总大小超过恢复安全上限。")
+
+
+def _check_space(parent: Path, size: int) -> None:
+    if shutil.disk_usage(parent).free < size + 1024 * 1024:
+        raise BackupError("insufficient_space", "暂存卷剩余空间不足。")
 
 
 def create_snapshot(
@@ -409,6 +469,8 @@ def create_snapshot(
 ) -> dict[str, Any]:
     if protection_mode != PROTECTION_MODE_PROTECTED_VOLUME:
         raise BackupError("encryption_required", "首版只支持显式声明的受保护卷快照；便携加密归档尚未启用。")
+    _assert_no_links(installation.absolute())
+    _assert_no_links(output.expanduser().absolute())
     installation = installation.resolve()
     final = _validate_output(installation, output)
     state = get_service_state(installation)
@@ -417,6 +479,15 @@ def create_snapshot(
     if state != ServiceState.OFFLINE:
         raise BackupError("service_state_unknown", "无法可靠确认服务已停止；为保护一致性，未创建备份。")
     files, optional_missing = _selected_files(installation)
+    initial = _source_inventory(installation, files)
+    _check_limits(initial.values())
+    _check_space(final.parent, sum(size for size, _ in initial.values()))
+    keys: set[PurePosixPath] = set()
+    for relative, _ in initial:
+        key = _restore_safe_path(relative, final)
+        if key in keys:
+            raise BackupError("path_collision", "源文件存在跨平台路径冲突。")
+        keys.add(key)
     layout = _read_layout_marker(installation)
     temporary = final.parent / f".{final.name}.tmp-{uuid.uuid4().hex}"
     try:
@@ -426,8 +497,7 @@ def create_snapshot(
             relative = _relative_to_installation(installation, source)
             destination = temporary.joinpath(*relative.parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            before_hash = _sha256(source)
-            size = source.stat().st_size
+            size, before_hash = initial[relative, root_id]
             shutil.copy2(source, destination)
             if destination.stat().st_size != size or _sha256(destination) != before_hash:
                 raise BackupError("archive_unreadable", "复制后的快照文件校验失败。")
@@ -449,6 +519,10 @@ def create_snapshot(
         verified = verify_snapshot(temporary)
         if not verified["ok"]:
             raise BackupError(verified["errors"][0]["code"], "临时快照内部校验失败。")
+        if _source_inventory(installation) != initial:
+            raise BackupError("source_changed", "复制窗口内源文件清单或内容发生变化。")
+        if get_service_state(installation) != ServiceState.OFFLINE:
+            raise BackupError("service_not_offline", "发布前无法确认所有服务仍已停止。")
         os.replace(temporary, final)
         return {"ok": True, "backup_id": manifest["backup_id"], "backup_path": str(final), "file_count": len(records), "protection_mode": protection_mode}
     except Exception:
@@ -489,9 +563,10 @@ def _read_manifest(snapshot: Path) -> dict[str, Any]:
 
 
 def verify_snapshot(snapshot: Path) -> dict[str, Any]:
-    snapshot = snapshot.expanduser().resolve()
     errors: list[dict[str, str]] = []
     try:
+        _assert_no_links(snapshot.expanduser().absolute())
+        snapshot = snapshot.expanduser().resolve()
         if not snapshot.is_dir() or _is_reparse_point(snapshot):
             raise BackupError("archive_unreadable", "备份目录不可读取或不是普通目录。")
         manifest = _read_manifest(snapshot)
@@ -549,22 +624,21 @@ def verify_snapshot(snapshot: Path) -> dict[str, Any]:
             errors.append({"code": "manifest_invalid", "path": extra.as_posix()})
     except BackupError as exc:
         errors.append({"code": exc.code})
-    return {"ok": not errors, "errors": errors}
+    # Public diagnostics contain codes/counts only, never private filenames.
+    counts = Counter(error["code"] for error in errors)
+    return {"ok": not errors, "errors": [{"code": code, "count": count} for code, count in sorted(counts.items())]}
 
 
 def snapshot_coverage(installation: Path, snapshot: Path) -> dict[str, Any]:
     """Compare a verified manifest with the offline source without emitting paths."""
+    _assert_no_links(installation.absolute())
     installation = installation.resolve()
     if service_state(installation) != ServiceState.OFFLINE:
         raise BackupError("service_not_offline", "覆盖率核对要求服务完全停止。")
     if not verify_snapshot(snapshot)["ok"]:
         raise BackupError("backup_verify_failed", "备份校验失败，无法核对覆盖率。")
     manifest = _read_manifest(snapshot)
-    selected, _ = _selected_files(installation)
-    source = {
-        (_relative_to_installation(installation, path), root_id): path.stat().st_size
-        for path, root_id in selected if root_id != "data"
-    }
+    source = _source_inventory(installation)
     excluded: dict[str, Counter[str]] = {}
     for path in _walk_regular_files(paths_for_installation(installation).root_dir()):
         relative = _relative_to_installation(installation, path)
@@ -575,29 +649,32 @@ def snapshot_coverage(installation: Path, snapshot: Path) -> dict[str, Any]:
                 "data/runtime/memory/<vector index>" if relative.parts[1] == "runtime" else "data/chars/<legacy memory index>"
             )
             excluded.setdefault(category, Counter()).update(files=1, bytes=size)
-        else:
-            source[relative, "data"] = size
-    records = {(PurePosixPath(item["path"]), item["root"]): item["size"] for item in manifest["files"]}
+    records = {(PurePosixPath(item["path"]), item["root"]): (item["size"], item["sha256"]) for item in manifest["files"]}
     groups = {}
     for root in PROTECTION_ROOTS:
         src = {key: size for key, size in source.items() if key[1] == root.root_id}
         dst = {key: size for key, size in records.items() if key[1] == root.root_id}
         matches = {key: size for key, size in src.items() if dst.get(key) == size}
         groups[root.root_id] = {
-            "source_files": len(src), "source_bytes": sum(src.values()),
-            "matched_files": len(matches), "matched_bytes": sum(matches.values()),
-            "manifest_files": len(dst), "manifest_bytes": sum(dst.values()),
+            "source_files": len(src), "source_bytes": sum(v[0] for v in src.values()),
+            "matched_files": len(matches), "matched_bytes": sum(v[0] for v in matches.values()),
+            "manifest_files": len(dst), "manifest_bytes": sum(v[0] for v in dst.values()),
             "ok": src == dst,
         }
+    within_limits = len(records) <= MAX_RESTORE_FILES and sum(v[0] for v in records.values()) <= MAX_RESTORE_BYTES
+    if service_state(installation) != ServiceState.OFFLINE or _source_inventory(installation) != source:
+        raise BackupError("source_changed", "覆盖率窗口内源状态发生变化。")
+    ok = all(group["ok"] for group in groups.values()) and within_limits
     return {
-        "ok": all(group["ok"] for group in groups.values()),
+        "ok": ok,
+        "errors": [] if ok else [{"code": "coverage_mismatch" if within_limits else "archive_limit_exceeded"}],
         "backup_id": manifest["backup_id"],
         "created_at": manifest["created_at"],
         "manifest_version": manifest["manifest_version"],
         "private_roots_version": manifest["private_roots_version"],
         "roots": groups,
         "excluded": excluded,
-        "within_restore_limits": len(records) <= MAX_RESTORE_FILES and sum(records.values()) <= MAX_RESTORE_BYTES,
+        "within_restore_limits": within_limits,
     }
 
 
@@ -608,7 +685,7 @@ def _restore_safe_path(relative: PurePosixPath, staging: Path) -> PurePosixPath:
     _safe_relative(relative)
     key_parts = []
     for part in relative.parts:
-        if ":" in part or part.endswith((".", " ")) or part.rstrip(". ").upper() in _WINDOWS_RESERVED:
+        if any(c in part for c in ':<>"|?*') or any(ord(c) < 32 for c in part) or part.endswith((".", " ")) or part.split(".")[0].upper() in _WINDOWS_RESERVED:
             raise BackupError("unsafe_archive_path", "归档包含不安全的 Windows 路径。")
         key_parts.append(part.casefold())
     if len(str(staging.joinpath(*relative.parts))) >= 240:
@@ -617,6 +694,7 @@ def _restore_safe_path(relative: PurePosixPath, staging: Path) -> PurePosixPath:
 
 
 def _validate_restore_target(installation: Path, snapshot: Path, target: Path) -> tuple[Path, bool]:
+    _assert_no_links(target.expanduser().absolute())
     resolved = target.expanduser().resolve()
     if not resolved.parent.is_dir():
         raise BackupError("invalid_output_path", "恢复目标的父目录不存在。")
@@ -648,6 +726,8 @@ def _recovery_samples(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startup_check: bool = True) -> dict[str, Any]:
+    _assert_no_links(installation.absolute())
+    _assert_no_links(snapshot.expanduser().absolute())
     installation, snapshot = installation.resolve(), snapshot.expanduser().resolve()
     verified = verify_snapshot(snapshot)
     if not verified["ok"]:
@@ -655,8 +735,8 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
     manifest = _read_manifest(snapshot)
     final, existed_empty = _validate_restore_target(installation, snapshot, target)
     records = manifest["files"]
-    if len(records) > MAX_RESTORE_FILES or sum(item["size"] for item in records) > MAX_RESTORE_BYTES:
-        raise BackupError("archive_limit_exceeded", "备份文件数量或总大小超过恢复安全上限。")
+    _check_limits((item["size"], item["sha256"]) for item in records)
+    _check_space(final.parent, sum(item["size"] for item in records))
     staging = final.parent / f".{final.name}.restore-tmp-{uuid.uuid4().hex}"
     seen: set[PurePosixPath] = set()
     started = datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -675,13 +755,23 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
             shutil.copy2(source, destination)
             if destination.stat().st_size != record["size"] or _sha256(destination) != record["sha256"]:
                 raise BackupError("hash_mismatch", "恢复后的文件 hash 不匹配。")
-        validation = {"startup_check": "skipped"}
+        from core.recovery_validation import RecoveryValidationError, validate_sqlite_states
+        try:
+            sqlite_validation = validate_sqlite_states(staging)
+        except RecoveryValidationError as exc:
+            raise BackupError(exc.code, str(exc)) from exc
+        validation = {"startup_check": "skipped", "business_validation": "not_run"}
         if startup_check:
             from core.recovery_validation import RecoveryValidationError, validate_restored_initialization
             try:
                 validation = validate_restored_initialization(staging, live_root=installation)
             except RecoveryValidationError as exc:
                 raise BackupError(exc.code, str(exc)) from exc
+        # Native libraries may perform I/O below Python's audit boundary.
+        expected_paths = {item["path"] for item in records}
+        actual_paths = {path.relative_to(staging).as_posix() for path in _walk_regular_files(staging)}
+        if actual_paths != expected_paths or any(_sha256(staging / item["path"]) != item["sha256"] for item in records):
+            raise BackupError("validation_modified_state", "恢复检查改变了已校验的文件状态。")
         report = {
             "backup_id": manifest["backup_id"], "manifest_version": manifest["manifest_version"],
             "source_product_version": manifest["product_version"], "source_layout": manifest["data_layout"],
@@ -689,7 +779,8 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
             "restore_completed_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
             "files_expected": len(records), "files_restored": len(records),
             "bytes_restored": sum(item["size"] for item in records), "hash_verification": "ok",
-            "layout_validation": "ok", **validation, "manual_samples": _recovery_samples(records), "overall_status": "ok",
+            "layout_validation": "ok", **sqlite_validation, **validation, "manual_samples": _recovery_samples(records), "overall_status": "ok" if startup_check else "bytes_and_structure_only",
+            "actual_installation_validation": "not_run", "migration_ready": False,
         }
         report_path = staging / ".presencekit-recovery" / "recovery-report.json"
         report_path.parent.mkdir()
@@ -697,17 +788,16 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
         if existed_empty:
             final.rmdir()
             # A pre-existing empty directory cannot be atomically replaced on
-            # Windows.  Publish only after every check, and move its already
-            # verified top-level children; no user content ever existed here.
-            final.mkdir()
-            for child in staging.iterdir():
-                child.rename(final / child.name)
-            staging.rmdir()
+            # Windows. Remove the empty placeholder and publish one directory;
+            # on failure recreate an empty target, never a partially moved tree.
+            staging.rename(final)
         else:
             staging.rename(final)
         return {"ok": True, "backup_id": manifest["backup_id"], "target_path": str(final), "report_path": str(final / ".presencekit-recovery" / "recovery-report.json")}
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
+        if existed_empty and not final.exists():
+            final.mkdir()
         raise
 
 
@@ -742,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.json_output or args.command == "coverage":
             print(json.dumps(result, ensure_ascii=False))
         elif not args.quiet:
-            print("备份已创建并完成内部校验。" if args.command == "create" else ("备份校验通过。" if args.command == "verify" else "恢复完成并通过离线初始化验证。"))
+            print("备份已创建并完成内部校验。" if args.command == "create" else ("备份校验通过。" if args.command == "verify" else ("仅完成字节与结构恢复；启动及业务验证未运行。" if args.no_startup_check else "恢复完成并通过离线初始化验证；实际安装与业务验收另行执行。")))
         return 0 if result["ok"] else 1
     except BackupError as exc:
         result = {"ok": False, "error": {"code": exc.code}}

@@ -33,6 +33,7 @@ def _install(tmp_path: Path) -> Path:
     _write(root / "userdata" / "characters" / "cards" / "private.json", '{"name":"private"}')
     _write(root / "characters" / "legacy.json", '{"private":true}')
     _write(root / "characters" / "default.json", '{"public":true}')
+    _write(root / "bundled" / "characters" / "default" / "card.json", '{"public":true}')
     _write(root / "main.py", "source must not be selected")
     return root
 
@@ -52,6 +53,45 @@ def _create(root: Path, tmp_path: Path) -> Path:
 def _rewrite_manifest_checksum(snapshot: Path) -> None:
     digest = hashlib.sha256((snapshot / backup.MANIFEST_NAME).read_bytes()).hexdigest()
     (snapshot / backup.MANIFEST_CHECKSUM_NAME).write_text(digest + "\n", encoding="ascii")
+
+
+def test_coverage_rejects_same_size_content_change(tmp_path, monkeypatch):
+    """A byte-count match must not certify a different source generation."""
+    root = _install(tmp_path)
+    snapshot = _create(root, tmp_path)
+    monkeypatch.setattr(backup, "service_state", _offline)
+    path = root / "characters/legacy.json"
+    path.write_bytes(b"x" * path.stat().st_size)
+    report = backup.snapshot_coverage(root, snapshot)
+    assert report["ok"] is False
+    assert report["roots"]["legacy_private_assets"]["ok"] is False
+
+
+@pytest.mark.parametrize("mutation", ["modify", "add", "delete", "restart"])
+def test_snapshot_rejects_changes_during_copy(tmp_path, monkeypatch, mutation):
+    """Never publish a mixed generation or a snapshot made across a restart."""
+    root = _install(tmp_path)
+    output = tmp_path / "snapshot"
+    original = backup.shutil.copy2
+    changed = False
+    def copy(source, destination):
+        nonlocal changed
+        result = original(source, destination)
+        if not changed:
+            changed = True
+            if mutation == "modify":
+                Path(source).write_bytes(b"x" * Path(source).stat().st_size)
+            elif mutation == "add":
+                _write(root / "userdata/new.txt", "new")
+            elif mutation == "delete":
+                Path(source).unlink()
+        return result
+    monkeypatch.setattr(backup.shutil, "copy2", copy)
+    with pytest.raises(backup.BackupError):
+        backup.create_snapshot(root, output, protection_mode="protected_volume",
+            get_service_state=lambda _: backup.ServiceState.RUNNING if changed and mutation == "restart" else backup.ServiceState.OFFLINE)
+    assert not output.exists()
+    assert not list(tmp_path.glob(".snapshot.tmp-*"))
 
 
 def test_create_offline_snapshot_and_manifest_excludes_content_and_caches(tmp_path: Path):
@@ -204,14 +244,15 @@ def test_missing_required_root_and_optional_files(tmp_path: Path):
     assert backup.verify_snapshot(target)["ok"]
 
 
-def test_v1_inventory_verifies_and_restores(tmp_path: Path):
+@pytest.mark.parametrize("version", [1, 2])
+def test_versioned_inventory_verifies_and_restores(tmp_path: Path, version):
     root = _install(tmp_path)
     target = _create(root, tmp_path)
     manifest_path = target / backup.MANIFEST_NAME
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["private_roots_version"] = 1
-    manifest["included_roots"] = [item for item in manifest["included_roots"] if item["id"] != "config_local"]
-    manifest["optional_missing_files"] = ["secrets.local.yaml"]
+    manifest["private_roots_version"] = version
+    manifest["included_roots"] = backup._manifest_root_entries(backup._PROTECTION_ROOTS_BY_VERSION[version])
+    manifest["optional_missing_files"] = ["secrets.local.yaml"] + (["config.local.yaml"] if version == 2 else [])
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     _rewrite_manifest_checksum(target)
     assert backup.verify_snapshot(target)["ok"]
@@ -336,3 +377,84 @@ def test_create_runs_internal_verify_and_requires_explicit_protected_volume(tmp_
     monkeypatch.setattr(backup, "verify_snapshot", checked)
     backup.create_snapshot(root, target, protection_mode="protected_volume", get_service_state=_offline)
     assert called is True
+
+
+def test_modified_default_and_example_names_are_not_silently_public(tmp_path):
+    """Publicity follows packaged bytes, never names such as default/example."""
+    root = _install(tmp_path)
+    _write(root / "characters/default.json", '{"private":true}')
+    _write(root / "characters/default_author_notes.json", '["private note"]')
+    _write(root / "content/characters/default/traits.yaml", 'private: true')
+    _write(root / "content/characters/role/knowledge/private.example.md", 'private')
+    _write(root / "characters/dream_postcards/templates/custom.md", 'synthetic template')
+    snapshot = _create(root, tmp_path)
+    paths = {row['path'] for row in json.loads((snapshot / backup.MANIFEST_NAME).read_text())["files"]}
+    assert {"characters/default.json", "characters/default_author_notes.json", "content/characters/default/traits.yaml",
+            "content/characters/role/knowledge/private.example.md", "characters/dream_postcards/templates/custom.md"} <= paths
+
+
+def test_authored_registry_paths_are_covered_by_real_inventory(tmp_path, monkeypatch):
+    """Exercise every authored DataPaths entry; a new unprotected root fails here."""
+    import inspect
+    from core.data_registry import REGISTRY
+    from core.data_paths import DataPaths
+    root = _install(tmp_path)
+    monkeypatch.chdir(root)
+    _write(root / "content/jailbreak_presets/legacy.json", '{}')
+    paths = DataPaths(mode="production", project_root=root)
+    inputs = set()
+    arguments = {"char_id": "role_fixture", "script_id": "script_fixture", "world_id": "world_fixture",
+                 "preset_id": "preset_fixture", "pack_name": "pack_fixture", "filename": "card_fixture.json",
+                 "stem": "lore_fixture", "name": "fixture", "user_id": "owner_fixture"}
+    for name, meta in REGISTRY.items():
+        if meta.durability != "authored":
+            continue
+        method = getattr(paths, name)
+        kwargs = {key: arguments[key] for key in inspect.signature(method).parameters if key in arguments}
+        result = method(**kwargs)
+        for value in result if isinstance(result, tuple) else (result,):
+            if value is None:
+                continue
+            path = Path(value).absolute()
+            if path.is_relative_to(root / "bundled"):
+                continue
+            if not path.suffix:
+                path = path / "inventory_fixture.md"
+            _write(path, "fixture")
+            inputs.add(path.relative_to(root).as_posix())
+    target = _create(root, tmp_path)
+    manifest = json.loads((target / backup.MANIFEST_NAME).read_text())
+    assert inputs <= {row["path"] for row in manifest["files"]}
+
+
+@pytest.mark.parametrize("limit", ["MAX_RESTORE_BYTES", "MAX_RESTORE_FILES"])
+def test_create_refuses_unrestorable_capacity_before_copy(tmp_path, monkeypatch, limit):
+    root = _install(tmp_path)
+    monkeypatch.setattr(backup, limit, 1)
+    with pytest.raises(backup.BackupError) as exc:
+        _create(root, tmp_path)
+    assert exc.value.code == "archive_limit_exceeded"
+    assert not (tmp_path / "backups/snapshot").exists()
+
+
+def test_real_directory_link_in_legacy_parent_is_refused(tmp_path):
+    """A parent junction must not redirect a selected legacy subtree outside the install."""
+    import subprocess
+    root = _install(tmp_path)
+    external = tmp_path / "outside"
+    _write(external / "stickers/private.png", "synthetic")
+    link = root / "assets"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(external)], check=True, capture_output=True)
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    try:
+        with pytest.raises(backup.BackupError) as exc:
+            _create(root, tmp_path)
+        assert exc.value.code == "unsafe_link"
+        assert (external / "stickers/private.png").read_text() == "synthetic"
+    finally:
+        if os.name == "nt":
+            link.rmdir()
+        else:
+            link.unlink()

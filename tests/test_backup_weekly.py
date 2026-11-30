@@ -1,4 +1,6 @@
 import zipfile
+import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -9,6 +11,12 @@ from tests.test_backup_state import _install
 
 def test_weekly_zip_is_restorable_snapshot(tmp_path, monkeypatch):
     root = _install(tmp_path)
+    database = root / "data/runtime/finance.sqlite3"
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(database)) as db:
+        db.execute("CREATE TABLE records(id TEXT)")
+        db.execute("INSERT INTO records VALUES ('synthetic-record')")
+        db.commit()
     sandbox = root / "data" / "test_sandbox"
     sandbox.mkdir()
     (sandbox / "private-test.txt").write_text("not production")
@@ -21,6 +29,11 @@ def test_weekly_zip_is_restorable_snapshot(tmp_path, monkeypatch):
         restored = tmp_path / "unpacked"
         archive.extractall(restored)
     assert backup.verify_snapshot(restored)["ok"]
+    target = tmp_path / "recovery"
+    assert backup.restore_snapshot(root, restored, target, startup_check=False)["ok"]
+    assert (target / "characters/legacy.json").read_bytes() == (root / "characters/legacy.json").read_bytes()
+    with closing(sqlite3.connect(target / database.relative_to(root))) as db:
+        assert db.execute("SELECT id FROM records").fetchall() == [("synthetic-record",)]
     assert not list(root.glob("*.partial"))
 
 
