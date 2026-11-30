@@ -21,6 +21,26 @@
 
 用户默认提交合并规则已覆盖旧的测试/设备/审查合并门禁；验收状态及部署授权仍独立记录。
 
+### 11-30 增补与 T4-CONTROL
+
+原总工单已完整附入 11-30 增补；本次用户明确只执行 T4-CONTROL。
+现有控制库/执行/恢复与两端消费者的审查及测试矩阵见 [独立验收包](t4-control-acceptance.md)，
+整体 partial，不把自动测试或过去的固定三仓合同当作新功能实体双端验收。
+
+| 后续阶段 | 必须保留的增补约束（本单不施工） |
+|---|---|
+| T5-A / B / C | authored 身份、Lore 快照和完整 package 等价；先 dry-run/隔离恢复；真实 apply 和删 reader 须另授权。控制库、归档、事件/历史/outbox 属 runtime 保护范围，不能按父路径迁走或删除；SQLite 备份需一致性边界 |
+| T6 | 比较 owner/char/domain/path 工具暴露与撤权；不恢复 Registry/categories fallback，不自动授予 chat.recovery；以 T5 最终资产哈希制作 manifest |
+| T7-A / B / C | v1 归档升级与旧 parser 消费者先核对；新主召回、迁移重跑、rebuild、慢写均验证 visibility/source fence；恢复保留 ID/CAS/index_pending/recompute_required。正式切换仍 pending_approval，无授权不删除旧证据/reader |
+| T8 | 两套 receipt adapter、无 turn_id 文本去重仍有消费者；先迁移正式合同，再删实现/测试/文档。不得抢删 T7 恢复依赖，Rust bridge 和受控 SDK close 不是名称匹配删除对象 |
+| T9 | control/execution/recovery 正式所有者、数据 registry、功能地图与三仓目录核对；补当前 SHA 合同、桌面启动与实体双端控制矩阵，历史失败和最新结果分开 |
+
+新增审计债务记录（仅登记，不增加机器门禁白名单）：`conversation_recovery._snapshot`
+读取 event_log 私有目录/legacy eligibility 与 short_term 私有路径/块解析；恢复 `_apply` /
+`_restore_apply` 仍消费旧日志与投影。`conversation_execution` 使用 control._path/_mutation/_BOOT，
+recovery 的控制事务也依赖 control 私有辅助；后续应按正式所有者收口，不能借本单新建恢复服务或第二索引。
+退出条件分别为 T7 归档兼容/正式消费者迁移和 T9 所有权审计，未证实无调用前保留。
+
 ## 1. 基线和审计范围
 
 三仓均在原有 main 上检查；执行 `git fetch origin main` 后 HEAD 与 origin/main 完全相同。
