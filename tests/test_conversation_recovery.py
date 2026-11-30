@@ -66,6 +66,24 @@ async def test_exact_delete_restore_keeps_other_identical_turn_and_new_memory(se
 
 
 @pytest.mark.asyncio
+async def test_delete_restore_delete_uses_new_operation_without_replaying_old_delete(seeded):
+    """A restored round needs a new delete operation; old retries remain idempotent."""
+    from core.mobile_realtime import history
+    scope, turn, other, _ = seeded
+    first = await recovery.delete(scope, turn_id=turn, operation_id='first_delete', label='desktop_fixture')
+    await recovery.restore(scope, deletion_id=first['deletion_id'], operation_id='first_restore',
+                           expected_revision=first['revision'])
+    replay = await recovery.delete(scope, turn_id=turn, operation_id='first_delete', label='desktop_fixture')
+    assert replay['deletion_id'] == first['deletion_id']
+    assert not recovery.hidden(scope, turn)
+    second = await recovery.delete(scope, turn_id=turn, operation_id='second_delete', label='desktop_fixture')
+    assert second['deletion_id'] != first['deletion_id']
+    assert second['state'] == 'completed'
+    assert recovery.hidden(scope, turn)
+    assert [row['turn_id'] for row in history(scope)['messages']] == [other]
+
+
+@pytest.mark.asyncio
 async def test_archive_failure_changes_nothing(seeded,monkeypatch):
     """A failed archive serialization must precede every destructive operation."""
     from core.memory import short_term,event_query

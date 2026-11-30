@@ -189,7 +189,8 @@ async def test_stopping_one_credential_from_other_client_uses_exact_execution(sc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('channel', ['desktop', 'mobile'])
-async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monkeypatch, channel):
+@pytest.mark.parametrize('phase', ['generation', 'prepare'])
+async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monkeypatch, channel, phase):
     """Both model branches leave no learned turn and free the owner gate on stop."""
     import asyncio
     from types import SimpleNamespace
@@ -199,11 +200,18 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
     from tests.fixtures.session_grants import issue
     grant = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label=channel+'_fixture')
     entered, closed = asyncio.Event(), asyncio.Event()
+    probe_entered, probe_closed = asyncio.Event(), asyncio.Event()
     class Pipeline:
         character = SimpleNamespace(name='Fixture')
         context = property(lambda self:self)
         generation = property(lambda self:self)
         async def fetch(self,*args,**kwargs):
+            if phase == 'prepare':
+                try:
+                    entered.set()
+                    await asyncio.Event().wait()
+                finally:
+                    closed.set()
             return {'_scoped_character':SimpleNamespace(name='Fixture')}
         def build_prompt(self,*args,**kwargs):
             return [], {}
@@ -224,7 +232,15 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
     monkeypatch.setattr('core.scheduler.state_machine.notify_owner_turn', lambda uid:None)
     monkeypatch.setattr('core.scheduler.proactive_ledger.record_user_message', lambda uid:None)
     monkeypatch.setattr('core.tool_dispatcher.tool_loop_active', lambda uid:False)
-    monkeypatch.setattr('core.owner_chat.prepare._probe_and_execute_tools', lambda *args,**kwargs:asyncio.sleep(0,result=None))
+    async def probe(*args, **kwargs):
+        if phase == 'prepare':
+            try:
+                probe_entered.set()
+                await asyncio.Event().wait()
+            finally:
+                probe_closed.set()
+        return None
+    monkeypatch.setattr('core.owner_chat.prepare._probe_and_execute_tools', probe)
     monkeypatch.setattr('channels.ui_push.any_connected', lambda:channel=='desktop')
     monkeypatch.setattr('channels.desktop_ws._send_json', lambda payload:asyncio.sleep(0,result=True))
     async def run():
@@ -232,14 +248,18 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
             fixed_user_id=scope.uid, pipeline_override=Pipeline(),request_id='req_real_'+channel)
     task=asyncio.create_task(execution.execute(grant=grant,request_id='req_real_'+channel,payload={'message':'fixture question'},executor=run))
     await asyncio.wait_for(entered.wait(),2)
+    if phase == 'prepare':
+        await asyncio.wait_for(probe_entered.wait(), 2)
     execution.stop_execution(scope,control.active(scope)[0]['execution_id'])
     result=await asyncio.wait_for(task,2)
     assert result['state']=='stopped'
     assert closed.is_set()
+    if phase == 'prepare':
+        assert probe_closed.is_set()
     assert not conversation_lock(scope.uid).locked()
     from core.memory import short_term
     assert short_term.load(scope.uid,char_id=scope.character_id)==[]
-    if channel=='desktop':
+    if channel=='desktop' and phase == 'generation':
         assert result['reply']=='safe prefix'
 
 
@@ -282,3 +302,114 @@ async def test_stop_racing_preliminary_lookup_never_starts_executor(scope,monkey
     result=await execution.execute(grant=grant,request_id='racing_fixture',payload={'message':'question'},executor=forbidden)
     assert result['state']=='stopped'
     assert control.active(scope)==[]
+
+
+@pytest.mark.asyncio
+async def test_repeated_stop_waits_for_executor_cleanup_before_stopped(scope, monkeypatch):
+    """Repeated stop cannot cancel provider cleanup or publish a false terminal state."""
+    import asyncio
+    from core import conversation_execution as execution
+    from tests.fixtures.session_grants import issue
+    grant = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label='mobile_fixture')
+    entered, closing, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    closed = []
+
+    async def provider():
+        execution.started()
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            closing.set()
+            await release.wait()
+            closed.append(True)
+
+    task = asyncio.create_task(execution.execute(grant=grant, request_id='cleanup_fixture',
+        payload={'message': 'fixture'}, executor=provider))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        eid = control.active(scope)[0]['execution_id']
+        assert execution.stop_execution(scope, eid)['state'] == 'stop_requested'
+        await asyncio.wait_for(closing.wait(), 2)
+        assert execution.stop_execution(scope, eid)['state'] == 'stop_requested'
+        assert not task.done()
+        assert execution.stopped_turns(scope) == []
+    finally:
+        release.set()
+        result = await asyncio.wait_for(task, 2)
+    assert closed == [True]
+    assert result['state'] == 'stopped'
+    assert execution.stop_execution(scope, eid)['state'] == 'stopped'
+
+
+@pytest.mark.asyncio
+async def test_stop_after_commit_preserves_executor_result(scope, monkeypatch):
+    """A stop during delivery cannot cancel an already committed reply."""
+    import asyncio
+    from core import conversation_execution as execution
+    from tests.fixtures.session_grants import issue
+    grant = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label='desktop_fixture')
+    committing, release = asyncio.Event(), asyncio.Event()
+
+    async def provider():
+        execution.started()
+        execution.begin_commit()
+        committing.set()
+        await release.wait()
+        return {'turn_id': 'committed_fixture', 'reply': 'durable reply'}
+
+    task = asyncio.create_task(execution.execute(grant=grant, request_id='commit_fixture',
+        payload={'message': 'fixture'}, executor=provider))
+    try:
+        await asyncio.wait_for(committing.wait(), 2)
+        eid = control.active(scope)[0]['execution_id']
+        assert execution.stop_execution(scope, eid)['state'] == 'committing'
+    finally:
+        release.set()
+        result = await asyncio.wait_for(task, 2)
+    assert result == {'turn_id': 'committed_fixture', 'reply': 'durable reply'}
+    assert execution.stop_execution(scope, eid)['state'] == 'completed'
+    assert execution.stopped_turns(scope) == []
+
+
+@pytest.mark.parametrize('invalid', ['missing', 'expired', 'credential', 'owner', 'character', 'token'])
+def test_control_stop_rejects_invalid_session_without_changing_execution(scope, monkeypatch, invalid):
+    """Rejected controls must leave the original execution runnable and scoped."""
+    from dataclasses import replace
+    from admin import auth
+    from admin.routers import conversation
+    from core import session_scope
+    from tests.fixtures.session_grants import issue
+    session_scope.reset_for_tests()
+    monkeypatch.setattr(auth, 'resolve_token', lambda token: None if token == 'invalid_fixture' else
+                        auth.TokenInfo(token, frozenset({'chat'})))
+    session = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label='desktop_fixture')
+    row = control.admit(scope, label='desktop_fixture', request_id='protected_fixture', digest='digest')
+    headers = {'Authorization': 'Bearer desktop_fixture', 'X-Presence-Session': session.session_id}
+    expected = 403
+    if invalid == 'missing':
+        headers.pop('X-Presence-Session')
+        expected = 422
+    elif invalid == 'expired':
+        monkeypatch.setitem(session_scope._SESSIONS, session.session_id, replace(session, expires_at=0))
+        expected = 404
+    elif invalid == 'credential':
+        headers['Authorization'] = 'Bearer mobile_fixture'
+    elif invalid == 'owner':
+        monkeypatch.setattr(session_scope, '_owner_id', lambda: 'other_owner')
+    elif invalid == 'character':
+        other = issue(monkeypatch, owner=scope.uid, char='other_fixture', label='desktop_fixture')
+        headers['X-Presence-Session'] = other.session_id
+        expected = 404
+    else:
+        headers['Authorization'] = 'Bearer invalid_fixture'
+        expected = 401
+    app = FastAPI()
+    app.include_router(conversation.router)
+    try:
+        with TestClient(app) as client:
+            response = client.post(f"/conversation/executions/{row['execution_id']}/stop", headers=headers)
+        assert response.status_code == expected
+        assert control.lookup(scope, label='desktop_fixture', request_id='protected_fixture')['state'] == 'queued'
+    finally:
+        session_scope.reset_for_tests()

@@ -1,5 +1,7 @@
 # Reality 聊天控制实施记录（2026-11-27）
 
+> 2026-11-30：下文 14 failed 等是对应历史 SHA 的原始检查点，保留原证据；当前 main CI 与 T4-CONTROL 补测、实体未验收项见 [独立验收包](refactors/t4-control-acceptance.md)。不将历史红灯当作当前红灯，也不将当前基线绿灯当作新增提交或完整双端验收。
+
 ## A：状态/协议底座
 
 current：新增 `/conversation/executions`、`/conversation/requests/{request_id}`、`/conversation/mutations` 只读接口，Bearer chat + Reality session；owner/character 由 grant 决定。请求查询隔离 credential，活动执行允许同 owner/character 的另一客户端发现。输出 `Cache-Control: no-store`，mutation 仅含 ID/状态，不含 prompt、正文、credential。

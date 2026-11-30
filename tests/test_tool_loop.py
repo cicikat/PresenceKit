@@ -98,6 +98,47 @@ def _script_chat_turn(monkeypatch, turns: list[ChatTurn]):
     return calls
 
 
+@pytest.mark.asyncio
+async def test_conversation_stop_cancels_tool_loop_without_retry_or_closing_generation(sandbox, monkeypatch):
+    """Explicit stop propagates out of the real tool runner without a fallback call."""
+    from core import conversation_control as control, conversation_execution as execution
+    from tests.fixtures.session_grants import issue
+    _patch_tool_loop_config(monkeypatch)
+    _patch_tools_schema(monkeypatch, ['read_diary'])
+    grant = issue(monkeypatch, owner='fixture_owner', char=TEST_CHAR_ID, label='desktop_fixture')
+    entered, closed = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def model(*args, **kwargs):
+        calls.append('tool_model')
+        try:
+            entered.set()
+            await asyncio.Event().wait()
+        finally:
+            closed.set()
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail('stopped loop entered closing generation or fallback')
+
+    monkeypatch.setattr('core.llm_client.chat_turn', model)
+    monkeypatch.setattr('core.llm_client.chat', forbidden)
+    pipeline = _make_pipeline()
+
+    async def run():
+        execution.started()
+        return await pipeline.tools.run([{'role': 'user', 'content': 'fixture request'}],
+            uid=grant.owner_id, char_id=grant.char_id, session_state=object())
+
+    task = asyncio.create_task(execution.execute(grant=grant, request_id='loop_stop_fixture',
+        payload={'message': 'fixture request'}, executor=run))
+    await asyncio.wait_for(entered.wait(), 2)
+    execution.stop_execution(grant.memory_scope, control.active(grant.memory_scope)[0]['execution_id'])
+    result = await asyncio.wait_for(task, 2)
+    assert result['state'] == 'stopped'
+    assert closed.is_set()
+    assert calls == ['tool_model']
+
+
 def _script_execute(monkeypatch, results: list[tuple]):
     from core.tool_dispatcher import ToolExecutionOutcome
 

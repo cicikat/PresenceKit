@@ -152,6 +152,23 @@ def test_desktop_receipt_and_generation_are_character_scoped(client, monkeypatch
     assert calls == [("owner", "first"), ("owner", "second")]
 
 
+def test_voice_receipt_survives_same_character_explicit_rebind_only(client, monkeypatch):
+    """Queued voice metadata follows the frozen memory scope, never a grant ID or active role."""
+    from core import audio_perception as audio
+    from core.memory.scope import MemoryScope
+    first = issue(monkeypatch, owner='owner', char='first', label='mobile_fixture')
+    receipt = audio.issue_receipt({'text': 'queued transcript', 'voice_only': True},
+                                 'mobile', scope=first.memory_scope)
+    rebound = issue(monkeypatch, owner='owner', char='first', label='mobile_fixture')
+    assert rebound.session_id != first.session_id
+    for wrong in (MemoryScope.reality_scope('other_owner', 'first'),
+                  MemoryScope.reality_scope('owner', 'second')):
+        assert audio.consume_receipt(receipt, 'queued transcript', 'mobile', scope=wrong) is None
+    assert audio.consume_receipt(receipt, 'queued transcript', 'desktop', scope=rebound.memory_scope) is None
+    assert audio.consume_receipt(receipt, 'queued transcript', 'mobile', scope=rebound.memory_scope) == {'tone': 'unclear', 'voice_only': True}
+    assert audio.consume_receipt(receipt, 'queued transcript', 'mobile', scope=rebound.memory_scope) is None
+
+
 def test_transcription_receipt_uses_grant_instead_of_live_active(client, monkeypatch):
     from core import audio_perception as audio
     from core.memory.scope import MemoryScope
