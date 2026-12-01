@@ -1,5 +1,75 @@
 # Authored 根迁移 dry-run
 
+## T5 2026-12-01 VPS 备份、回传及真实恢复阻塞
+
+本节更新此前 A/A.1 的真实环境状态。用户本次授权执行 T5，并要求先按既有脚本完成
+VPS 数据备份、回传本机再继续。另明确批准损坏 Dream world 的最小 YAML 语法修复；
+生产修复须在隔离恢复通过后执行。当前 T5 **blocked / incomplete**，不是迁移完成。
+
+### 已完成的真实备份
+
+- 验证代码基线：backend `28e2c09`；VPS 无 Git 目录，部署标记为
+  `3aefc4031c9f2027d740a6c3431b98e79df96de6`。该标记不等于全部运行文件同 SHA；
+  已单独保存实际 core/admin/channels/bundled 文件哈希，未覆盖私有 overlay。
+- 通过既有 SSH/sudo 运维入口确认实际进程使用安装内 `config.yaml`。systemd unit、
+  drop-in、EnvironmentFile 及有效进程环境另行精确备份；未输出凭据值。
+- 已检查相关 timer、其他进程的安装 cwd/私有文件句柄；未发现另一数据写入进程。
+  备份持有既有运维锁，并临时 mask 后端防止重启。create→verify→coverage 后恢复服务，
+  停服 67 秒。健康、whoami、记忆 inventory 端点均返回 200。
+- 采用现有 `core.backup_state` inventory v3 脚本；新版本模块只暂存到独立运维目录，
+  未部署到运行安装。保护 5577 文件 / 857080068 bytes：data 5442、userdata 133、
+  config 1、secrets 1。legacy selector 和 jailbreak preset 根没有私有文件。
+  源码、venv、普通日志、可重建向量索引和缓存均未加入数据快照。
+- create、独立 verify、停服期 coverage 全部成功。通过既有 CMS 加密传输流程回传
+  到本机既有可信备份盘；VPS 独立快照和加密包均保留，未做旧备份清理。
+  主加密包 628937317 bytes，SHA-256 为
+  `771e49310709b5523b065b953c4fcf31a021f453d35eadebccc04c9c948584e3`。
+  本机认证解密、归档成员及全部文件大小/SHA-256 比对成功，正式 verify 再次成功。
+  systemd/环境配置小包单独回传并校验；这不代表备份了外部服务数据库、桌面或手机存储。
+- 本机 27 个 bundled 文件与 VPS 逐项哈希一致，无缺失、差异或新增；不把公共依赖
+  复制进产品数据 inventory。实际备份 ID 为 `fc66b655-ae6e-4896-8851-669a528c0f19`。
+  原始 manifest、私有源码清单、恢复报告、加密包和明文证据仅留在可信本机/VPS，未提交。
+
+### 真实数据检查与恢复边界
+
+快照 dry-run 连续两次完全一致：122 资源，92 canonical-only、2 legacy-only scenario、
+1 invalid-canonical Dream world；无 divergence、不完整 package 或 unresolved ID。
+两处非 authored 外部配置引用仍由现有计划器标为 BLOCKED：顶层 diary 旧字段不是
+当前 reader；VPS remote_server 模式使用 diary mirror，桌面本地退出工具被禁用。
+一个按角色配置的日记源在 VPS 不存在且不在保护根内；未扩大扫描或复制其未知原件，
+也未改配置来消除计划拒绝。
+
+正式完整 restore 返回 `validation_write_attempted`，未发布目标目录。只读诊断发现，
+注册表接受一张非 ASCII 文件名角色卡，但全角色 Lore 初始化在
+`prompt_asset_selection.for_character()` 的 `safe_user_id()` 被拒。随后 `log_error()`
+试图创建 `data/logs`，被只读保护截获。这是既有角色 ID 契约不一致，不能改名、删卡、
+跳过角色或关闭审计来使恢复通过。相关详情登记在 [已知问题](known-issues.md#t5-真实恢复角色-id-契约阻塞2026-12-01open)。
+
+另执行显式 `--no-startup-check` 到全新独立目录：5577 文件字节恢复及 27 个 SQLite
+数据库的 quick_check、integrity_check、foreign_key_check 通过。报告准确保留
+`bytes_and_structure_only`、`startup_check=skipped`、`migration_ready=false`；
+不能将这份报告写成完整恢复成功。未对私有数据运行 pytest、模型调用或对话测试。
+
+经用户批准的 world 修复在该隔离副本演练：仅删除 YAML 第 51 行一个多余闭括号，
+文件减少 1 byte，正文其余字节不变；dry-run invalid 从 1 降至 0，正式
+`load_dream_lore_entries()` 返回 6 条。原文件随后按原字节回滚，全部 5577 个恢复文件
+重新对比快照哈希，差异为 0。快照原件与 VPS 文件始终未修改。
+当前迁移计划仍返回 `migration_conflict`，未执行 scenario apply、运行时迁移或旧 reader 删除。
+
+### 后续条件与删除候选
+
+先以独立缺陷工单修复角色卡注册 ID 与 scope/path 校验契约，保持既有 ID、资产绑定、
+历史和运行记录不变；补合成入口回归后重做完整真实恢复。再明确处理非 authored 外部引用，
+重生成计划，并完成真实数据隔离 apply/rollback 与加载等价证据，才能继续生产 T5-B。
+本次仅实现了 world 最小修复候选，完整恢复未通过，故未满足其生产执行条件。
+T5-C 删除候选仍为 authored resolver、DataPaths、registry 的旧 reader 分支及其专用
+测试/文档；待实际安装迁移与加载证据通过后联删。本轮无删除、部署、发布或 T6–T9/HINT。
+
+本轮仓库只更新本报告、迁移 inventory、总工单当前状态和已知问题；未改运行代码、
+设置、静态资源或三端协议，无需客户端构建或浏览器/设备扩展验收。验证采用上述真实
+运维入口和离线恢复检查，以及文档结构、链接、敏感值和 LF 差异检查；未将历史 CI
+或旧合成测试计数当成本次恢复成功证据。
+
 `scripts/authored_root_migration_dry_run.py` 是 C1.3 检查步骤，用于检查安装中是否仍有位于旧位置的私有 authored 资产。它是只读操作：不会复制、移动、删除、覆盖或创建 authored 资产，没有 `--apply` 选项，也不会创建迁移 marker。
 
 在后端仓库根目录运行：

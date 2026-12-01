@@ -1,3 +1,18 @@
+## T5 真实恢复角色 ID 契约阻塞（2026-12-01，open）
+
+真实 VPS 备份已按正式 inventory 创建、校验并回传，本机完整恢复仍失败：资产注册表
+允许非 ASCII 文件名作为既有角色 ID，`character_loader.load()` 可加载该卡；
+`recovery_validation` 逐角色调用 `LoreEngine.load()` 后，
+`prompt_asset_selection.for_character()` 使用 ASCII-only `safe_user_id()` 拒绝该 ID。
+错误记录尝试创建日志目录，随后被恢复只读审计阻止，对外稳定码为
+`validation_write_attempted`。诊断没有关闭只读保护，也未改角色 ID 或私有文件。
+
+应以独立缺陷工单统一注册/授权/scope/path 的角色 ID 契约，并用合成角色卡通过真实
+恢复入口验证；不能重命名既有角色、跳过卡、关闭审计或放宽验收掩盖问题。
+退出条件：保留 ID、资产绑定和历史证据的完整恢复及 T5 隔离迁移/回滚通过。
+字节恢复与 27 个 SQLite 完整性检查成功不代表完整恢复成功。详见
+[T5 真实证据](authored-root-migration.md#t5-2026-12-01-vps-备份回传及真实恢复阻塞)。
+
 ## T4 Session Scope 联合验收（2026-11-25，partial / open）
 
 三仓原 PR 已合并；验收仍 partial。用户同日后续授权 VPS 部署，后端程序已切换，健康与 Session 签发通过。
