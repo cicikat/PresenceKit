@@ -84,7 +84,7 @@ def test_fresh_layout_reads_packaged_default_and_seeds_without_legacy_roots(tmp_
     )["name"] == "Fresh"
 
 
-def test_userdata_overrides_bundled_and_legacy_remains_final_fallback(tmp_path, monkeypatch):
+def test_userdata_overrides_bundled_without_reading_legacy(tmp_path, monkeypatch):
     paths = _production_paths(tmp_path, monkeypatch)
     _seed_bundled(tmp_path)
     _write(tmp_path / "characters/default.json", '{"name": "Legacy default"}')
@@ -99,18 +99,3 @@ def test_userdata_overrides_bundled_and_legacy_remains_final_fallback(tmp_path, 
     _write(tmp_path / "userdata/characters/authored/default/activity_pool.yaml", "activities:\n  - name: user\n")
     assert AssetRegistry().resolve("default", "character").label == "User default"
     assert paths.activity_pool(char_id="default") == Path("userdata/characters/authored/default/activity_pool.yaml")
-
-
-def test_legacy_public_roots_remain_readable_when_bundle_is_absent(tmp_path, monkeypatch):
-    paths = _production_paths(tmp_path, monkeypatch)
-    _write(tmp_path / "characters/default.json", '{"name": "Legacy default"}')
-    _write(tmp_path / "content/characters/default/activity_pool.yaml", "activities:\n  - name: legacy\n")
-    _write(tmp_path / "content/characters/default/traits.yaml", "default_traits: []\n")
-    _write(tmp_path / "characters/default_author_notes.json", "[]\n")
-
-    from core.asset_registry import AssetRegistry
-
-    assert AssetRegistry().resolve("default", "character").label == "Legacy default"
-    assert paths.activity_pool(char_id="default") == Path("content/characters/default/activity_pool.yaml")
-    assert paths.yexuan_traits(char_id="default") == Path("content/characters/default/traits.yaml")
-    assert paths.author_notes_pool(char_id="default") == Path("characters/default_author_notes.json")

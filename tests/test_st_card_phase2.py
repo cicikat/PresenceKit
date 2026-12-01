@@ -30,8 +30,8 @@ XUEYUNJING_MARKER = "严禁简略与早退"  # 薛蕴景 post_history_extra 里�
 @pytest.fixture
 def xueyunjing_card_dir(tmp_path):
     """搭建含薛蕴景卡的最小 characters/ 目录，包含阶段二新字段。"""
-    d = tmp_path / "characters"
-    d.mkdir()
+    d = tmp_path / "userdata/characters/cards"
+    d.mkdir(parents=True, exist_ok=True)
     card = {
         "name": "薛蕴景",
         "description": "186cm，桃花眼，梨涡。",
@@ -52,8 +52,8 @@ def xueyunjing_card_dir(tmp_path):
 @pytest.fixture
 def old_card_dir(tmp_path):
     """老格式卡（无新字段）。"""
-    d = tmp_path / "characters"
-    d.mkdir()
+    d = tmp_path / "userdata/characters/cards"
+    d.mkdir(parents=True, exist_ok=True)
     card = {
         "name": "叶瑄",
         "description": "银白色长发。",

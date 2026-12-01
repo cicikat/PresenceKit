@@ -1,4 +1,4 @@
-"""C1: user-authored assets live under userdata/ with legacy read fallback."""
+"""Canonical user-authored assets stay authoritative despite stale legacy originals."""
 
 import json
 from pathlib import Path
@@ -23,13 +23,13 @@ def test_userdata_is_primary_for_authored_assets(tmp_path, monkeypatch):
 
     paths = DataPaths(mode="production")
     assert paths.user_stickers_dir() == Path("userdata/assets/stickers")
-    assert paths.authored_character_dir(char_id="companion") == (
-        Path("content/characters/companion")
+    assert paths.user_authored_character_dir(char_id="companion") == (
+        Path("userdata/characters/authored/companion")
     )
 
     authored = tmp_path / "userdata" / "characters" / "authored" / "companion"
     authored.mkdir(parents=True)
-    assert paths.authored_character_dir(char_id="companion") == (
+    assert paths.user_authored_character_dir(char_id="companion") == (
         Path("userdata/characters/authored/companion")
     )
 
@@ -37,18 +37,3 @@ def test_userdata_is_primary_for_authored_assets(tmp_path, monkeypatch):
     entry = registry.resolve("companion", "character")
     assert entry.label == "Migrated"
     assert entry.path() == Path("userdata/characters/cards/companion.json")
-
-
-def test_userdata_falls_back_to_legacy_when_not_migrated(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    paths = DataPaths(mode="production")
-
-    legacy_stickers = tmp_path / "assets" / "stickers"
-    legacy_stickers.mkdir(parents=True)
-    assert paths.stickers_dir() == Path("assets/stickers")
-
-    legacy_authored = tmp_path / "content" / "characters" / "companion"
-    legacy_authored.mkdir(parents=True)
-    assert paths.authored_character_dir(char_id="companion") == (
-        Path("content/characters/companion")
-    )

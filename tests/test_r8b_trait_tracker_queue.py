@@ -38,8 +38,8 @@ def public_default_traits(sandbox):
 @pytest.fixture
 def chars_tree(tmp_path):
     """Minimal characters/ tree with yexuan + character_b."""
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True, exist_ok=True)
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "Companion", "description": "test", "world_book": []}),
         encoding="utf-8",
@@ -48,7 +48,7 @@ def chars_tree(tmp_path):
         json.dumps({"name": "DemoUser", "description": "character_b test", "world_book": []}),
         encoding="utf-8",
     )
-    jb = chars / "reality" / "jailbreaks"
+    jb = tmp_path / "userdata/characters/reality/jailbreaks"
     jb.mkdir(parents=True)
     (jb / "base.json").write_text(json.dumps({"entries": []}), encoding="utf-8")
     return tmp_path

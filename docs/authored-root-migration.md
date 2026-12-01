@@ -91,6 +91,15 @@ T5-C 源码验收和生产程序切换的最终 SHA、CI、实际安装检查及
 部署只替换本单程序文件，保留已有私有历史记忆接口补丁和独立程序回滚副本。
 T6–T9/HINT 不在本次范围。下方 A/A.1/ID 各节保留其当时的授权和阻塞历史。
 
+首轮 C 全量 CI 为 134 failed / 8994 passed / 71 classified skips / 13 subtests，
+浏览器、双版本冒烟、架构与离线评估通过。全量暴露的 valid-card fixtures 仍放在旧根，
+现迁往 canonical，保留原 scope/拒绝/副作用断言；仅旧根回读专用用例随分支删除。
+模型路由/资产绑定测试额外保留独立旧原件，验证 canonical 编辑不改原件。安装 CLI 的
+进程状态采用同一 fixture 的外部边界前置条件，避免并行用例启动的相对 main.py 干扰，
+真实 parser、迁移、落盘与只读初始化仍执行；生产 service_state 拒绝规则未改。
+对应 CI 失败所有者组 286 passed / 4 failed，修正四项独立原件前置条件后相关组 18 passed。
+最终 SHA 的双版本全量重新跟进，不将这些定向结果称为全量 PASS。
+
 ## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
 
 开工基线 backend `3541de1bbbcbb3792ca1b28fe628ff2b97daaeb9`，desktop

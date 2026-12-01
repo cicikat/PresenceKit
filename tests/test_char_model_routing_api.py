@@ -11,6 +11,7 @@ from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import asyncio
 import json
+import shutil
 
 import pytest
 from fastapi import HTTPException
@@ -41,8 +42,8 @@ def _clear_pipeline_registry():
 @pytest.fixture
 def chars_tree(tmp_path):
     """最小 characters/ 目录：一个未声明路由的角色 + 一个已绑定 claude-main 的角色。"""
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True, exist_ok=True)
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "叶瑄", "presence_ext": {}, "world_book": []}, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -54,6 +55,7 @@ def chars_tree(tmp_path):
         ),
         encoding="utf-8",
     )
+    shutil.copytree(chars, tmp_path / "characters")  # A stale original remains unchanged, never selected for writing.
     return tmp_path
 
 
@@ -109,7 +111,7 @@ def test_patch_valid_profile_binds_and_writes_file(registry, chars_tree):
     assert saved["presence_ext"]["model_routing"] == "claude-main"
     assert saved["name"] == "叶瑄", "其余字段不受影响"
     legacy = json.loads((chars_tree / "characters" / f'{TEST_CHAR_ID}.json').read_text(encoding="utf-8"))
-    assert legacy["presence_ext"] == {}, "legacy fallback 必须保持只读"
+    assert legacy["presence_ext"] == {}, "历史原件必须保持不变"
 
 
 def test_patch_unknown_profile_rejected_422(registry, chars_tree):
@@ -123,7 +125,7 @@ def test_patch_unknown_profile_rejected_422(registry, chars_tree):
         )
     assert exc.value.status_code == 422
 
-    saved = json.loads((chars_tree / "characters" / f'{TEST_CHAR_ID}.json').read_text(encoding="utf-8"))
+    saved = json.loads((chars_tree / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json').read_text(encoding="utf-8"))
     assert saved["presence_ext"] == {}, "非法值不能写入磁盘（不能静默失效，也不能半写入）"
 
 
