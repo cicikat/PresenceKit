@@ -1,5 +1,39 @@
 # Authored 根迁移 dry-run
 
+## T5-B/C 2026-12-01 执行
+
+用户已授权完成全部 T5，包含已批准的一字节 world 修复、真实 authored 迁移、验证后
+删除旧 authored reader。T6–T9 不在范围内。最新备份和实际执行结果在本节及交付 PR
+记录；下文 A/A.1/ID 为历史证据，不再代表缺少本次执行授权。
+
+`scripts/authored_root_migration.py` 为受控离线安装事务入口。prepare 要求正式 inventory
+快照 verify/coverage 与当前安装一致、独立恢复副本的完整只读无外发初始化通过，逐文件
+核对恢复副本与原快照；只允许操作者用精确路径与替换 SHA-256 批准的 authored 修复。
+随后复用离线计划，apply 保留旧原件、校验输入与输出、写持久日志，complete 在实际安装
+初始化成功后记录完成。rollback 只撤销本次未被后续编辑的输出，修复原件来自原快照，
+不恢复或覆盖任何聊天/运行时数据。status 输出无正文摘要。日志为安装私有 ignored 状态。
+
+```text
+python scripts/authored_root_migration.py prepare --root <installation> --snapshot <verified-snapshot> --restored <verified-recovery> --approved-repairs <private-exact-hashes.json> --plan <private-plan.json>
+python scripts/authored_root_migration.py apply --root <installation> --plan <private-plan.json>
+python scripts/authored_root_migration.py complete --root <installation>
+python scripts/authored_root_migration.py status --root <installation>
+python scripts/authored_root_migration.py rollback --root <installation>
+```
+
+所有写入者须停止；快照下载和副本演练不占停服窗口。源发生新写入时 prepare 拒绝，
+重新创建一致性备份，不以旧快照覆盖新历史。公开 bundled 只作为同版本验证依赖。
+
+外部引用保留原配置，按正式消费者区分：已退役的顶层 `diary.obsidian_path` 不被 scoped
+diary reader 消费；`emerald_desktop.path` 仅在共同 capability policy 判定 remote_server
+时是禁用的本地依赖。按角色日记引用、本地模式的桌面引用和其他未知外部依赖仍要求
+独立保护并拒绝自动迁移。没有通用忽略列表或删除配置来通过检查。
+
+入口回归覆盖真实快照、Unicode 身份、完整恢复、apply 重跑、实际安装初始化、回滚、
+后续编辑拒绝和 source drift/running writer 拒绝；定向备份/恢复/迁移/架构/换行组
+265 passed。首次外部引用 fixture 使用了不适合 Windows 的 POSIX 绝对路径，另有旧
+manifest 断言缺少新增 disposition 字段；修正前置条件/明确字段后通过，未弱化业务断言。
+
 ## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
 
 开工基线 backend `3541de1bbbcbb3792ca1b28fe628ff2b97daaeb9`，desktop
