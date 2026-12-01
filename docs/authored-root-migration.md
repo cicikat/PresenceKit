@@ -35,6 +35,12 @@ diary reader 消费；`emerald_desktop.path` 仅在共同 capability policy 判�
 265 passed。首次外部引用 fixture 使用了不适合 Windows 的 POSIX 绝对路径，另有旧
 manifest 断言缺少新增 disposition 字段；修正前置条件/明确字段后通过，未弱化业务断言。
 
+首次生产事务在 complete 的校验子进程加载旧安装 `core` 时失败，已自动回滚并恢复服务。
+验证入口改为执行所选验证源码的明确文件，不再依赖 cwd 对 `python -m` 的包解析顺序。
+新增含旧 `core` 的真实安装 fixture，原入口复现失败，修复后迁移/备份组 34 passed；
+再验证已完整回滚的事务使用新快照重试（2 passed）。旧日志已纳入新快照后才能替换，
+活动/完成中的另一事务或回滚后被改写的输出仍拒绝，不吞初始化错误。
+
 ## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
 
 开工基线 backend `3541de1bbbcbb3792ca1b28fe628ff2b97daaeb9`，desktop

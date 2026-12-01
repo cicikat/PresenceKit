@@ -90,7 +90,9 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
     env.update(PRESENCEKIT_CONFIG_PATH=str(restored_root / "config.yaml"),
                PYTHONPATH=str(source), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
     try:
-        result = subprocess.run([sys.executable, "-B", "-m", "core.recovery_validation", str(live_root)],
+        # Select the owning validator explicitly. An installation cwd can
+        # contain an older core package and otherwise shadows PYTHONPATH/-m.
+        result = subprocess.run([sys.executable, "-B", str(source / "core/recovery_validation.py"), str(live_root)],
             cwd=restored_root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
         report = json.loads(result.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:

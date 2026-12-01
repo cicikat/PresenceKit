@@ -87,11 +87,16 @@ def apply(root: Path, payload: dict) -> dict:
     root = root.resolve()
     _offline(root)
     journal = _journal(root)
+    fresh = not journal.exists()
     if journal.exists():
         current = json.loads(journal.read_text(encoding="utf-8"))
         if {k: v for k, v in current.items() if k != "state"} != {k: v for k, v in payload.items() if k != "state"}:
-            raise backup.BackupError("migration_plan_changed", "安装迁移日志与计划不一致。")
-    else:
+            if current["state"] != "rolled_back":
+                raise backup.BackupError("migration_plan_changed", "安装迁移日志与计划不一致。")
+            if any(_path(root, i["target"]).exists() for i in current["plan"]["operations"]) or any(_hash(_path(root, i["target"])) != i["before"] for i in current["repairs"]):
+                raise backup.BackupError("migration_conflict", "先前回滚后的输出已改变。")
+            fresh = True
+    if fresh:
         checked = prepare(root, Path(payload["snapshot"]), Path(payload["restored"]), {r["target"]: r["after"] for r in payload["repairs"]})
         if checked != payload:
             raise backup.BackupError("migration_plan_changed", "迁移源或恢复证据发生变化。")
