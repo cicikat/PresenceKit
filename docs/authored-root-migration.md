@@ -6,6 +6,10 @@
 删除旧 authored reader。T6–T9 不在范围内。最新备份和实际执行结果在本节及交付 PR
 记录；下文 A/A.1/ID 为历史证据，不再代表缺少本次执行授权。
 
+**完成状态：T5-A/A.1/ID/B/C 均已完成，2026-12-01 VPS 已生效。** B 的真实迁移、
+C 的旧 reader 删除、当前程序切换与实际安装检查均已执行。旧私有原件和历史备份保留；
+T6–T9/HINT 未启动。下方早期 blocked / incomplete 为各阶段当时的记录。
+
 `scripts/authored_root_migration.py` 为受控离线安装事务入口。prepare 要求正式 inventory
 快照 verify/coverage 与当前安装一致、独立恢复副本的完整只读无外发初始化通过，逐文件
 核对恢复副本与原快照；只允许操作者用精确路径与替换 SHA-256 批准的 authored 修复。
@@ -52,7 +56,7 @@ active/running，正式鉴权 `/system/health` 返回 200。最初健康探针�
 两次未完成的事务均已回滚后再重试：第一次为验证源码加载问题，第二次为执行端把
 迁移日志的合法状态变化误判为数据变化。最终只容许 world 修复和自身日志变更，所有
 其他既有文件仍逐项核对；对应 fresh-backup/retry/completion 回归 2 passed，引用分类
-12 passed。最终迁移前补充快照的本机回传证据和 T5-C 部署结果继续在本节/交付 PR 更新。
+12 passed。最终迁移前补充快照已完整回传，T5-C 部署结果如下。
 
 ### T5-C 正式 reader 切断与旧快照升级
 
@@ -87,9 +91,41 @@ python scripts/authored_root_migration.py rehearse --root <isolated-recovery>
 通过正式 reader 对比，28 作用域、595 条历史、4 事件库及 scenario/notes/sticker 投影
 完全一致，原快照未变。此为明确修复/迁移后的派生证据，不声称损坏原快照原样恢复成功。
 
-T5-C 源码验收和生产程序切换的最终 SHA、CI、实际安装检查及健康结果在交付 PR 记录；
-部署只替换本单程序文件，保留已有私有历史记忆接口补丁和独立程序回滚副本。
-T6–T9/HINT 不在本次范围。下方 A/A.1/ID 各节保留其当时的授权和阻塞历史。
+程序切换前再次复用正式 inventory 创建一致性快照
+`9744cbc6-ca14-4c69-97c9-aca7b3c5f0c6`，5676 文件；备份停服窗口约 50 秒，
+恢复服务后才加密回传。本机复用已校验的相同文件并验证所有变化文件及完整 snapshot，
+不是另做整个安装目录或 data/userdata 归档。此快照已含 B 的正式修复/迁移，原样完整
+隔离恢复通过：27 SQLite、全部角色/Pipeline、只读保护、外发 0；28 作用域、596 条
+历史、4 事件库、2 scenario、3 notes pool、24 sticker 与 T5-ID 基线 reader 投影一致。
+原快照和恢复文件逐项哈希不变。旧部署 reader 的身份错误单独保留，未冒称旧程序通过。
+
+VPS 已部署源码 `84cc3ec277196854f7c5999d1bdde2fa9b3f0901` 对应的 82 个本单
+程序文件，停服切换约 35.19 秒。部署是基于既有安装的 scoped overlay，不是整个 main
+部署：原 `DEPLOYED_COMMIT` 保持，`DEPLOYED_T5.json` 单独记录源码、逐文件哈希、
+4 项与既有调用合同的合并及 2 项私有历史记忆补丁保留。独立程序回滚副本只含被替换
+程序文件。配置和凭据未改，公开 bundled 未删。
+
+停服后先用候选程序验证当前实际数据，再替换程序，并在独立子进程用**实际安装程序**
+完成全部角色/Pipeline/authored 初始化；只读与无外发保护有效。重启前正式 inventory
+所有受保护数据哈希不变。重启后服务 active，正式鉴权 `/system/health` 为 200；
+`/characters` 与 `/dream/scenarios` 的列表投影前后一致。后续逐项复核 82 个部署哈希、
+迁移日志 complete、实际安装无退休 accessor。完整 app 的合成隔离聊天通过，正式卡
+HTTP 200、删除 canonical 后旧同 ID 卡不复活（404）、scenario HTTP 200，模型角色
+保持冻结；仅模型/embedding 外部边界被替换，无真实模型或设备验收声明。
+
+[C 源码 #66](https://github.com/cicikat/PresenceKit/pull/66) 与
+[fixture 收口 #67](https://github.com/cicikat/PresenceKit/pull/67) 已合并。
+`#67` head `3c2bace0eb22137a44746c758a998269d82a4bca` 的
+[双版本 CI](https://github.com/cicikat/PresenceKit/actions/runs/46625751640) 全部通过，
+Python 3.12 为 9126 passed、71 classified skips、13 subtests，串行隔离组 82 passed；
+Python 3.10 全量、双版本 smoke、架构、浏览器与
+[离线评估](https://github.com/cicikat/PresenceKit/actions/runs/46625751653) 均通过。
+[三仓合同](https://github.com/cicikat/PresenceKit/actions/runs/46627499773) 通过，固定
+backend `84cc3ec277196854f7c5999d1bdde2fa9b3f0901`、desktop
+`98b840db035ffe9d3ad732a242996ad08b6d349f`、mobile
+`51ed607f06f1a1c9afd585c618f34aa60f28d41c`。最后的证据/静态守卫提交单列其当前 SHA
+CI，不借用上述结果。本单无前端静态资源修改，无需新缓存版本；原生端和真实供应商
+未追加测试。T6–T9/HINT 不在本次范围。
 
 首轮 C 全量 CI 为 134 failed / 8994 passed / 71 classified skips / 13 subtests，
 浏览器、双版本冒烟、架构与离线评估通过。全量暴露的 valid-card fixtures 仍放在旧根，
@@ -98,7 +134,7 @@ T6–T9/HINT 不在本次范围。下方 A/A.1/ID 各节保留其当时的授权
 进程状态采用同一 fixture 的外部边界前置条件，避免并行用例启动的相对 main.py 干扰，
 真实 parser、迁移、落盘与只读初始化仍执行；生产 service_state 拒绝规则未改。
 对应 CI 失败所有者组 286 passed / 4 failed，修正四项独立原件前置条件后相关组 18 passed。
-最终 SHA 的双版本全量重新跟进，不将这些定向结果称为全量 PASS。
+修正后的双版本全量结果见上方，不将这些定向结果称为全量 PASS。
 
 ## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
 
