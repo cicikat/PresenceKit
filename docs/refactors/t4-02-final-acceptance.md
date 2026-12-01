@@ -227,3 +227,10 @@ Windows 自动化启动返回 `GetCursorPos failed: 拒绝访问 (0x80070005)`�
 
 已请求用户解锁手机及 Windows 后继续。独立审查仍由用户协调，未代签；overall 保持
 `partial / not_verified`。本批 A/C 修补未部署生产，未发布正式 APK、桌面包或 Release。
+## 2026-12-01 桌面 Session 后续修复（partial）
+
+原文后端重启需重开窗口为历史验收结果。桌面后续修改原 RealitySessions：过期新操作续建、
+临时绑定失败释放、明确失效按代际清除，下一次新操作重新绑定；当前失败请求不自动重放。
+权限拒绝、冻结媒体与未知 request_id/receipt 对账合同保留。21 项定向桌面测试通过；
+真实后端重启、断网/丢响应与双设备尚未复验，不能将新的代码行为写作实机 PASS。
+
