@@ -62,7 +62,6 @@ BARE_NAME_ALLOWLIST: frozenset[str] = frozenset({
     # docstring parameter samples) — the underlying code takes no character name
     # as a hardcoded default; the literal is illustrative only.
     "core/asset_registry.py",
-    "core/character_loader.py",
     "core/memory/character_growth.py",
     "admin/routers/character.py",
     "admin/routers/settings_prompt_assets.py",

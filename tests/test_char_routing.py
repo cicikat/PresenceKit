@@ -25,12 +25,27 @@ async def test_unicode_owner_turn_runs_real_pipeline_and_scoped_persistence(sand
     from copy import deepcopy
     from unittest.mock import AsyncMock
     from core import asset_registry, character_loader, config_loader, session_scope, conversation_execution
+    from core import conversation_activity, session_state
+    from core.scheduler import state_machine, proactive_ledger
+    from collections import deque
     from core.pipeline import Pipeline
     from core.lore_engine import LoreEngine
     from core.safe_write import safe_write_json
     from core.memory import short_term
     from core.owner_chat.service import run_owner_chat_turn
     monkeypatch.chdir(tmp_path)
+    # Exercise the real state owners, but restore their process-local state at teardown.
+    # Otherwise mark_user_active() suppresses unrelated scheduler tests for 120 seconds.
+    monkeypatch.setattr(conversation_activity, "_last_user_message_time", 0.0)
+    monkeypatch.setattr(session_state, "_states", {})
+    monkeypatch.setattr(state_machine, "_machine", None)
+    monkeypatch.setattr(state_machine, "_machine_path_token", None)
+    monkeypatch.setattr(proactive_ledger, "_loaded", False)
+    monkeypatch.setattr(proactive_ledger, "_loaded_path_token", None)
+    monkeypatch.setattr(proactive_ledger, "_state", deepcopy(proactive_ledger._state))
+    for name in ("_SESSIONS", "_REQUESTS", "_REQUEST_LOCKS", "_RUNNING"):
+        monkeypatch.setattr(session_scope, name, {})
+    monkeypatch.setattr(session_scope, "_TRACE", deque(maxlen=500))
     config = deepcopy(config_loader.get_config())
     config.setdefault("scheduler", {})["owner_id"] = "fixture_owner"
     monkeypatch.setattr(config_loader, "get_config", lambda: config)

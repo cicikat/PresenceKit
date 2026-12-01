@@ -71,6 +71,22 @@ Browser、Offline 与三仓精确 SHA 合同单独跟进当前交付，不复用
 桌面本地全量前端 680 passed、Rust 117 passed/4 个既有 ignored、production build 通过；
 手机协议/Session 13 passed。原生手工窗口/设备验收未执行，不将单元测试写成原生 UI PASS。
 
+后端 [#58](https://github.com/cicikat/PresenceKit/pull/58)、桌面
+[#24](https://github.com/cicikat/PresenceKit-desktop/pull/24) 已合并。后端首轮 CI
+Python 3.12 为 9131 passed / 4 failed / 71 skipped / 13 subtests；smoke、Architecture、
+Browser、Offline 通过。四个失败顺序复现为 4 failed / 1 passed：新增真实对话回归留下
+活动时钟使后续 gating 静默，另一个是 loader 文档移除名字面量后的过期白名单。
+后续修补仅恢复测试自有的活动时钟、会话及调度缓存，并删除已无字面量的白名单条目；
+不改运行时 gating、不降低断言。同序列 16 passed，最终 SHA 双版本全量重新跟进。
+
+桌面 [CI 46578030699](https://github.com/cicikat/PresenceKit-desktop/actions/runs/46578030699)
+的前端、Windows Rust、macOS Rust 全部成功。首轮
+[三仓合同 46578127915](https://github.com/cicikat/PresenceKit/actions/runs/46578127915)
+成功，精确组合为 backend `282adc2352bb8aee713a533d969e280d405f2d8a` / desktop
+`98b840db035ffe9d3ad732a242996ad08b6d349f` / mobile
+`51ed607f06f1a1c9afd585c618f34aa60f28d41c`。测试隔离修补后的新 backend SHA 另行触发
+合同，不把这份成功自动移植到新提交；最终 run URL/结果补在对应 PR 交付记录。
+
 ### 可信本地真实恢复与读侧等价
 
 既有备份 ID `fc66b655-ae6e-4896-8851-669a528c0f19` 的原件再次 verify 通过。
