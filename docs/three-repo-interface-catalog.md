@@ -1517,4 +1517,3 @@ current：session_request 与桌面持久 receipt 的实际 executor 已接入�
 compare-and-invalidate 旧代际，下一次操作恢复。原失败操作不重放，未知结果沿原 request_id/receipt，
 旧媒体身份不迁移，401/403 与 scope 不匹配继续拒绝。后端/手机 schema、设置、落盘和权限不变。
 本轮只改桌面生命周期，无后端运行时及手机改动；真实重启/丢响应/双设备验收 open。
-
