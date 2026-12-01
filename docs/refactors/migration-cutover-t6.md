@@ -1,5 +1,8 @@
 # T6：工具暴露配置切断（2026-12-01）
 
+**当前状态：T6 代码已通过 PR #69 合并，用户后续授权的 VPS 程序部署已完成。**
+配置迁移和程序上线分开记录；下文配置迁移阶段的“未部署”是历史检查点，最新上线证据见文末。
+
 ## 交付范围
 
 源码只消费 `tool_exposure.path_a/path_c` 与角色分路字段；删除
@@ -79,4 +82,49 @@ python scripts/migrate_tool_exposure.py --config config.yaml --card userdata/cha
 - 不涉及客户端协议或设置字段变更，未修改另外两仓；实体设备与真实 provider 调用未执行，
   不将隔离测试、浏览器或配置等价比较计为真实设备/模型验收。
 
-独立审查尚未执行。T7–T9/HINT 未启动。最终提交和 CI 以本单交付 PR 为准；合并不代表生产部署。
+独立审查尚未执行。T7–T9/HINT 未启动。原代码交付与后续生产部署的证据分别如下。
+
+## 用户后续授权：VPS 程序部署
+
+2026-12-01，用户明确授权将 T6 部署到既有 VPS，并要求跳过本次数据备份。
+复用既有运维目录的可信主机记录、专用密钥和 Tailscale SSH 入口；未修改 SSH 信任配置。
+
+部署来源为 [PR #69](https://github.com/cicikat/PresenceKit/pull/69) 的合并提交
+`d8576e8f005e7d1f9fc4e58686432f45679acbdf`（代码提交 `6f93bd1`），更新本单
+15 个 core/admin/bundled 程序文件。实际安装是既有程序上的局部 overlay，不声称整个
+main 字节一致：generation/models 的私有历史记忆接线及 service 的既有差异经三方合并
+保留；工具循环和工具暴露采用已合并的正式实现，移除重叠的 categories-only TypeError
+降级及活跃角色反查。原 DEPLOYED_COMMIT 和 T5 receipt 保留，以 `DEPLOYED_T6.json`
+单独记录本单源码、逐文件前后哈希和部署结果。
+
+本次未执行数据备份；回滚副本仅包含被替换的 15 个程序文件。部署脚本未改写配置、
+角色卡、凭据或记忆数据，未执行数据迁移或客户端发布。私有 manifest、原件、stage
+和详细运维证据仅保存在可信运维目录及服务器，不入库私有路径或正文。
+
+### 部署验证
+
+- 候选程序使用公开配置和隔离数据运行
+  `pytest -n 4 -q tests/test_tool_exposure.py tests/test_settings_tools.py tests/test_settings_tool_loop.py tests/test_tool_loop.py tests/test_presence_ext.py`：
+  **132 passed，209.45 秒，退出码 0**。此前两次前台运行被 60 秒工具时限中断，
+  未计通过；最终独立后台运行完整完成。
+- PR #69 head 的 [CI](https://github.com/cicikat/PresenceKit/actions/runs/46638636964)：
+  Python 3.10/3.12 全量与 smoke、架构、浏览器均通过；
+  [离线评估](https://github.com/cicikat/PresenceKit/actions/runs/46638636961) 通过。
+  opt-in 跳过项不记为通过；这些结果对应原代码交付，不冒充本次文档提交的 CI。
+- 切换前重新校验 1 份配置和 11 张角色卡的新 schema 与 SHA-256，确认未被旧 writer
+  写回旧字段。当前 VPS 旧解析器与候选新解析器在 global + 11 角色、Path A/C 共
+  **24 个组合**上 categories（含顺序）、tools、exclude_tools 一致。
+  此处为单套 VPS 配置比较，区别于前文本机与 VPS 合计 48 个组合。
+- 旧全局 categories/exclude_tools 和旧角色 tool_categories 在候选解析器上均明确拒绝；
+  检查使用内存中的合成非法输入，没有向生产配置写入旧字段。
+- 停服至鉴权健康恢复耗时 **6.27 秒**；systemd 为 active/running，NRestarts 为 0。
+- `/system/health` 鉴权返回 **200**，未鉴权返回 **401**；`/settings/tools`、
+  `/settings/tool-loop`、`/characters`、`/dream/scenarios` 切换前后均返回 **200**。
+- 启动窗口内 ImportError、ModuleNotFoundError、SyntaxError、NameError、AttributeError、
+  ToolExposureConfigError 计数均为 0。
+- 独立 SSH 回读确认 15 个安装文件 after hash、15 个程序回滚副本 before hash、
+  12 个配置/角色卡 hash 全部一致；配置、凭据及受保护的历史记忆程序哈希检查通过。
+
+生产设置保存、真实 provider 调用和实体桌面/手机交互未追加执行；本次接口读验证及
+隔离测试不替代这些业务验收。无静态资源或客户端协议改动，不新增跨端验收声明。
+独立审查仍未执行，T7–T9/HINT 未启动。
