@@ -364,7 +364,7 @@ thinking 前处理和无工具最终生成维持原预算边界。只读 `runtim
 `/settings/tool-loop` 的 HTTP categories/exclude_tools 字段保留为新 schema 的读写投影，不再写回旧 YAML。`GET/PUT /settings/tools` 读写全局 `tool_exposure`，
 `GET /observability/character-permissions` 回显两条路径的解析结果与来源。显式快速路径白名单当前仅
 `get_time`，不由设置页或工具 keywords 扩大；Path C 激活时只跳过普通 probe，快速成功会从本轮 loop schema 排除同名工具。
-角色资产无法加载时，普通对话仍保留既有加载失败诊断；配置类型错误或旧字段直接抛错，不进入此分支。phone-control 只读诊断使用同一解析器并 fail-closed，
+角色资产无法加载时，普通对话仍可返回文本，但 Path A/C 工具面与 self-management 网关均关闭；配置类型错误或旧字段直接抛错。上传、保存、绑定编辑和管理面配置写入在持久化之前校验，非法输入返回 422，不自动转换旧配置。phone-control 只读诊断使用同一解析器并 fail-closed，
 不会把全局默认误报成当前角色已授权。
 
 DIST-03 的 GPT-SoVITS 私网节点由既有 TTS 管理页配置。节点 URL 默认留空，清空后恢复 Gradio。角色、版本和情绪的资源选择在主后端映射为逻辑 ID。`/tts-config` 展示 transport 与配置有效状态，`/tts-config/test` 报告节点请求结果。详见 [部署步骤](distributed-inference.md#dist-03-gpt-sovits-私网节点)。

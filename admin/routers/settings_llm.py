@@ -1000,6 +1000,8 @@ def _rewrite_character_model_routing(*, old_name: str, new_name: str | None) -> 
             continue
         try:
             data = json.loads(read_path.read_text(encoding="utf-8"))
+            from core.character_loader import validate_card_document
+            validate_card_document(data)
         except Exception as exc:
             logger.warning(
                 "[model_presets] 读取角色卡 %s 失败，跳过 model_routing 改写: %s",

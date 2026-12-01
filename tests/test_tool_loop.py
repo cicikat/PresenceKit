@@ -104,6 +104,45 @@ def _script_chat_turn(monkeypatch, turns: list[ChatTurn]):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("self_enabled", [False, True])
+async def test_missing_role_cannot_inherit_global_tool_surface_or_execute(sandbox, monkeypatch, self_enabled):
+    """Unavailable role policy must not expose or execute globally enabled tools."""
+    from core import asset_registry, character_loader
+    from tests.fixtures.public_assets import install_public_character_cards
+    install_public_character_cards(sandbox)
+    monkeypatch.setattr(asset_registry, "_registry", None)
+    monkeypatch.setattr(character_loader, "_character_cache", {})
+    cfg = _patch_tool_loop_config(monkeypatch, categories=["info"], exclude_tools=[])
+    cfg["self_management"] = {"enabled": self_enabled}
+    path = asset_registry.get_registry().resolve(TEST_CHAR_ID, "character").path()
+    path.unlink()
+    executed = []
+    observed = []
+    requested = set()
+    async def invoke(invocation):
+        executed.append(invocation)
+        return "executed"
+    patch_registry(monkeypatch, {"fixture_policy_read": {
+        "category": "info", "description": "Synthetic read", "effect": "read", "func": invoke, "invoke": invoke,
+        "parameters": {"type": "object", "properties": {}},
+    }})
+    async def model(messages, tools, **kwargs):
+        names = [s["function"]["name"] for s in tools]
+        observed.extend(names)
+        name = "fixture_policy_read" if "fixture_policy_read" in names else "load_tools_info"
+        if name in names and name not in requested:
+            requested.add(name)
+            return ChatTurn(content="", tool_calls=[{"id": "probe", "name": name, "arguments": {}}], assistant_message={})
+        return ChatTurn(content="done", tool_calls=[], assistant_message={})
+    monkeypatch.setattr("core.llm_client.chat_turn", model)
+    async def closing(*args, **kwargs):
+        return "done"
+    monkeypatch.setattr("core.llm_client.chat", closing)
+    await _make_pipeline().tools.run([{"role": "user", "content": "hi"}], uid="owner", char_id=TEST_CHAR_ID, session_state=object())
+    assert executed == []
+    assert observed == []
+
+
 async def test_conversation_stop_cancels_tool_loop_without_retry_or_closing_generation(sandbox, monkeypatch):
     """Explicit stop propagates out of the real tool runner without a fallback call."""
     from core import conversation_control as control, conversation_execution as execution
@@ -981,7 +1020,7 @@ async def test_nudge_hint_derives_opaque_mcp_parameter_guidance_from_current_reg
     _script_execute(monkeypatch, [])
 
     await _make_pipeline().tools.run(
-        [{"role": "user", "content": "play"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "play"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
     )
 
     nudge = next(m for m in chat_turn_calls[0]["messages"] if m.get("_layer") == "11.5_tool_nudge")
@@ -1255,7 +1294,7 @@ async def test_model_tool_preset_narrows_schema_for_its_chat_preset(monkeypatch)
     _script_execute(monkeypatch, [])
 
     result = await _make_pipeline().tools.run(
-        [{"role": "user", "content": "查一下"}], uid="u1", char_id="c1", session_state=None,
+        [{"role": "user", "content": "查一下"}], uid="u1", char_id=TEST_CHAR_ID, session_state=None,
     )
 
     assert result == "done"
@@ -1281,7 +1320,7 @@ async def test_model_tool_preset_does_not_recatalogue_dynamic_mcp_tools(monkeypa
     _script_execute(monkeypatch, [])
 
     await _make_pipeline().tools.run(
-        [{"role": "user", "content": "查一下"}], uid="u1", char_id="c1", session_state=None,
+        [{"role": "user", "content": "查一下"}], uid="u1", char_id=TEST_CHAR_ID, session_state=None,
     )
 
     assert [tool["function"]["name"] for tool in chat_turn_calls[0]["tools"]] == ["web_search", "dynamic_mcp_tool"]

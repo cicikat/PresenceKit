@@ -6,6 +6,11 @@
 
 # docs/tools.md — 工具系统
 
+T6.1：JSON 卡必须是对象，存在的顶层 `presence_ext` 也必须是对象；上传、保存、
+模板新建和绑定写入复用 loader 的同一校验。旧工具字段与非法分路策略在落盘前返回
+422。一般角色加载失败时返回空工具面，不继承全局工具或开放 self-management 网关；
+普通文本回复和失败诊断保留。独立管理面配置写入在三方合并后再次验证 T6 schema。
+
 329：`read_life_records` 的 `cursor` 续索引、`record_id/offset` 读详情及正文续页；
 结果区分索引、empty、detail、denied、not_found，不把空筛选当作全部资料不存在。
 购物数量/份量可直接支撑生活问题分析，不要求先创建 self_db。聊天和自主链共用轮内

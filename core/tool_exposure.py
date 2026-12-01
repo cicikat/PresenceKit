@@ -74,10 +74,8 @@ class ToolExposure:
     tools: frozenset[str] | None
     exclude_tools: frozenset[str]
     source: str
-    # ``resolve`` deliberately keeps ordinary chat fail-soft when an authored
-    # card cannot be loaded.  Read-only capability diagnostics can still use
-    # this bit to fail closed instead of mistaking global defaults for a
-    # successfully loaded character policy.
+    # Ordinary text can remain available when a card is missing, but tools
+    # must stay closed until its policy can be read.
     character_load_failed: bool = False
 
 
@@ -116,8 +114,11 @@ def resolve(path: str, *, char_id: str | None = None) -> ToolExposure:
         except ToolExposureConfigError:
             raise
         except Exception:
-            # Character loading must not make ordinary chat unavailable.
+            # A global tool surface cannot replace an unreadable role policy.
             character_load_failed = True
+            categories = []
+            tools = []
+            source = "character_load_failed"
 
     return ToolExposure(
         path=path,

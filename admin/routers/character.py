@@ -95,6 +95,12 @@ from core import character_context, character_loader
 _char_logger = _logging.getLogger(__name__)
 
 
+def _validate_card(document: object) -> None:
+    try:
+        character_loader.validate_card_document(document)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="invalid_character_card") from exc
+
 
 
 
@@ -229,6 +235,7 @@ async def new_character(body: Dict[str, Any], auth=Depends(require_scopes("perso
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"读取角色卡模板失败: {e}")
 
+    _validate_card(template)
     label = (body.get("name") or "").strip() or raw_id
     template["name"] = label
 
@@ -265,9 +272,10 @@ async def upload_character(file: UploadFile = File(...), auth=Depends(require_sc
     # JSON 文件额外验证合法性
     if suffix == ".json":
         try:
-            json.loads(content)
-        except json.JSONDecodeError as e:
-            raise HTTPException(status_code=422, detail=f"JSON 解析失败: {e}")
+            document = json.loads(content)
+        except (ValueError, UnicodeError) as exc:
+            raise HTTPException(status_code=422, detail="invalid_character_card") from exc
+        _validate_card(document)
     # Reading an upload awaits: repeat admission before the exclusive publication.
     _new_identity(cid)
     try:
@@ -362,15 +370,20 @@ async def save_character(name: str, request: Request, _auth=Depends(require_scop
     if entry.filename != name:
         raise HTTPException(status_code=409, detail="同一角色已有不同扩展名的有效角色卡")
     path = _write_path(name)
+    suffix = path.suffix.lower()
+    raw = await request.body()
+    if suffix not in (".txt", ".md"):
+        try:
+            body = json.loads(raw)
+        except (ValueError, UnicodeError) as exc:
+            raise HTTPException(status_code=422, detail="invalid_character_card") from exc
+        _validate_card(body)
     path.parent.mkdir(parents=True, exist_ok=True)
     _log_card_write(read_path=read_path, canonical=path, operation="save")
-    suffix = path.suffix.lower()
     try:
-        raw = await request.body()
         if suffix in (".txt", ".md"):
             path.write_text(raw.decode("utf-8"), encoding="utf-8")
         else:
-            body: Dict[str, Any] = json.loads(raw)
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(body, f, ensure_ascii=False, indent=2)
     except Exception as e:
@@ -498,6 +511,7 @@ async def set_character_model_routing(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"读取角色卡失败: {e}")
 
+    _validate_card(data)
     # 就地改 presence_ext.model_routing，其余键/顺序不动（角色卡是 authored 资产）。
     presence_ext = data.setdefault("presence_ext", {})
     if body.model_routing is None:
@@ -623,6 +637,7 @@ async def set_character_asset_bindings(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"读取角色卡失败: {e}")
 
+    _validate_card(data)
     presence_ext = data.setdefault("presence_ext", {})
     updates = body.model_dump(exclude_unset=True)
     for field_name in _ASSET_BINDING_FIELDS:
@@ -640,6 +655,7 @@ async def set_character_asset_bindings(
         else:
             presence_ext[field_name] = value
 
+    _validate_card(data)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         _log_card_write(read_path=read_path, canonical=path, operation="asset_bindings")
