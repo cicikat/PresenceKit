@@ -633,10 +633,9 @@ async def test_agentic_final_run_llm_forwards_owned_char(monkeypatch):
         "tool_loop": {
             "max_steps": 5,
             "total_timeout_s": 90,
-            "categories": ["info"],
-            "exclude_tools": [],
             "nudge_hint": False,
         },
+        "tool_exposure": {"path_c": {"categories": ["info"], "exclude_tools": []}},
         "presets": {},
         "active_routing": "default",
         "routing_profiles": {"default": {"chat": "ds"}},

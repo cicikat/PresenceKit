@@ -18,7 +18,7 @@
       "11_jailbreak"
     ],
     "model_routing": "claude-main",
-    "tool_categories": ["info", "desktop", "memory", "fs"],
+    "tool_categories_path_c": ["info", "desktop", "memory", "fs", "self", "schedule", "life", "qzone"],
     "proactive": "off",
     "tool_loop": "on"
   }

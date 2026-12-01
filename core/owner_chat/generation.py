@@ -15,7 +15,7 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
     message = turn.message
     provenance_channel = turn.provenance_channel
     live_origin_channel = turn.live_origin_channel
-    allowed_tool_categories = turn.allowed_tool_categories
+    allowed_tool_categories = turn.allowed_tool_categories_path_c
     allowed_tool_names = turn.allowed_tool_names
     pipeline = turn.pipeline
     user_id = turn.user_id

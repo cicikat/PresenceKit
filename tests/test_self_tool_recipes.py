@@ -113,7 +113,7 @@ async def test_define_rejects_illegal_steps(env):
     # t_desktop is a real category but this character's whitelist excludes it
     import core.character_loader as loader
     orig = loader.load
-    loader.load = lambda _c: SimpleNamespace(name="Fixture role", presence_ext={"tool_categories": ["info", "self"]})
+    loader.load = lambda _c: SimpleNamespace(name="Fixture role", presence_ext={"tool_categories_path_c": ["info", "self"]})
     try:
         for code, step_sets in cases.items():
             for step in step_sets:

@@ -20,7 +20,8 @@
 | T5-A / A.1 | 备份/恢复前置收口；A.1 修复贴图相对路径/目录可见性、有效配置与公开依赖准入 | 历史交付保留；12-01 已完成 VPS 实际配置核对、inventory 备份、校验和本机回传，详见下行 |
 | T5-ID | 安全 Unicode/ASCII exact ID 贯穿注册、Session、scope/path、Lore、工具与恢复；桌面日记绑定同步 | 身份恢复门槛已解：带批准的一字节 YAML 修复的真实派生快照完整恢复通过，原快照不变；见 [T5-ID](../authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻) |
 | T5-B/C | completed：B 完成真实备份回传/恢复/可逆演练、2 项 scenario 复制及批准的一字节 world 修复；C 删除正式 legacy reader 与专用测试，保留 bundled、离线升级及旧删除归档的 canonical 恢复 | VPS 已切换本单 82 项程序；实际安装完整只读初始化、保护数据哈希、健康 200、双版本全量与固定三仓 SHA 合同通过，详见 authored 报告 |
-| T6/T7/T8/T9、HINT | 未开始 | 保留原依赖、数据迁移和独立授权条件 |
+| T6 | 源码旧解析/旧写入/隐式 info 扩展已切断；本机及 VPS 各 12 文件核对、各转换 4 个，48 个分路策略组合等价 | [T6 报告](migration-cutover-t6.md)；VPS 未部署新程序，部署前复查配置哈希并验证线上 reader/writer |
+| T7/T8/T9、HINT | 未开始 | 保留原依赖、数据迁移和独立授权条件 |
 
 用户默认提交合并规则已覆盖旧的测试/设备/审查合并门禁；验收状态及部署授权仍独立记录。
 
@@ -106,7 +107,7 @@ Scheduler 门禁保护已识别的活动/身份 API，不能自动判定任意�
 | T3 `pipeline_registry` | main 注册；character_loader/name_provider/cleanup、model_registry、资源完整性、tool policy/context、owner chat、autonomy、dream、stage 周边、scheduler、channels.qq、admin settings/character 等读取 | main 生命周期持有运行实例；是否显式注入须在 T3 对每类读者确定，T0 不盲改 | 内部 Service Locator 仍实际使用；recovery_validation 和 stage.views 还独立构造 Pipeline | 保留/删除结论须附完整注册/读取扫描；`test_r7b_scheduler_pipeline_registry.py`、启动/热切换/恢复回归 |
 | T4 无 Session → active character | 后端 chat/history/media、sensor、video-call 的隐式 scope；桌面 Rust send_chat/get_chat_request/computer_use 等 HTTP 调用 | core.session_scope 签发的固定 grant；客户端按角色/连接持有 | 桌面是真实未迁移消费者；手机已有 session 支持但也有无 session 分支测试，不能写成已强制 | 客户端先改再删服务端 fallback；session/receipt/media/history 回归；桌面 build/UI、手机合同；三仓协议文档 |
 | T5 authored legacy read roots / resolver（源码已切断） | character_loader/asset_registry、Dream world/preset/scenario、lorebook/jailbreak、voice、stickers、traits/activity/notes、letter/knowledge 已切 canonical/bundled | 唯一正式 userdata 根与 release-owned bundled；旧根只由离线备份/迁移分类 | B 真实 apply/回滚演练及生产迁移通过，原件保留；C 新旧 reader 真实投影一致 | 已联删 accessor/registry/resolver 旧分支与专用测试；test_authored_root_cutover 的真实入口与 AST 守卫防复活，旧快照经显式 rehearse 升级 |
-| T6 tool_loop.categories/exclude_tools、presence_ext.tool_categories、info 扩展 | core.tool_exposure 的路径选择与 owner_chat.tool_loop 的分类扩展；config.example.yaml；bundled/examples 两张角色卡；真实配置尚待单独私有审计 | `tool_exposure.path_a/path_c`，角色分路字段遵循正式校验 schema | 有受管模板实际使用，不是假想消费者；先迁移配置、验证分类等价，再拒绝旧字段 | 删除 fallback 和 expand_legacy_categories 的所有调用；`test_tool_exposure.py`、权限/schema 回归；model-presets/tools/控制面文档 |
+| T6 已切断：tool_loop.categories/exclude_tools、presence_ext.tool_categories、info 扩展 | 运行时旧解析及管理面/self-management 旧写入口已删除；本机和 VPS 各 12 文件纳入哈希清单 | `tool_exposure.path_a/path_c` 与角色分路字段；一次性脚本仅离线调用 | 48 个真实分路策略组合等价；配置迁移与程序部署分开记录 | [T6 报告](migration-cutover-t6.md)；旧字段拒绝、工具循环/撤权/停止及 AST 门禁 |
 | T7 旧主召回 episodic/event-log/vector 与 shadow 比较 | reality_context.fetch_reality_context 的正式召回；event_shadow_recall 比较 | Event Store 证据 + 具备全部正式能力的新主召回所有者（尚未完成） | 用户私有历史及生产主路径；pending_approval、used_as_gate=False 仍属现状；必须观测、迁移、恢复及用户明确批准 | 仅达到门槛后删除旧主召回与已无用途 shadow；保留离线恢复/原始证据；event migration/retirement、scope/source/ranking/token 回归；memory 文档 |
 | T8 根 test_garden_injector.py → scripts.garden_injector_smoke | 文件仅转调 main；仓内文档 round2-p2-delivery 明确旧命令保留至 v1.3 系列结束 | `scripts/garden_injector_smoke.py` | 未发现其他仓内执行调用；历史发布承诺不是外部使用证据，外部使用情况未核实，不批准永久保留 | 后续独立审查给出删除日期再联删包装/旧命令文档；保留正式脚本的隔离 smoke |
 | T8 其他薄入口候选 | CharacterLoader.load 方法只是调用模块 load；dispatcher register_send_callback 等曾记为兼容，需后续逐消费者扫描 | 实际领域所有者；不能仅按 wrapper 名称删除正式 API | 目前未证明可删，仍为待核对候选；四个 AA*.bat/run_test.py 有现有工作流记载，不能按薄脚本统一删除 | 对应迁移完成后逐项查调用、联删守卫/fixture/文档；不得提前宣称无外部消费者 |
@@ -123,7 +124,7 @@ git rev-parse HEAD origin/main
 rg -n 'admin\.routers|core.scheduler.loop' core admin main.py channels --glob '*.py'
 rg -n 'Pipeline|pipeline_registry|fetch_context\(|run_agentic_loop\(|post_process\(' core admin main.py channels --glob '*.py'
 rg -n 'legacy|fallback' core/data_paths.py core/authored_asset_resolver.py core/asset_registry.py
-rg -n 'categories|tool_categories|expand_legacy_categories' core/tool_exposure.py core/owner_chat/tool_loop.py config.example.yaml bundled
+pytest tests/test_tool_exposure.py tests/test_ar02_dependency_directions.py tests/test_settings_tools.py
 rg -n 'pending_approval|used_as_gate' core/memory/event_retirement.py
 rg -n 'X-Presence-Session|/v1/sessions|desktop/chat' src src-tauri
 rg -n 'X-Presence-Session|createPresenceSession|sessionId' lib test

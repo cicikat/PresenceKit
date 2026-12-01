@@ -42,7 +42,8 @@ def _patch_handle_message_dependencies(monkeypatch, pipeline, execute_result):
 
     monkeypatch.setattr(config_loader, "get_config", lambda: {
         "scheduler": {"owner_id": _USER_ID},
-        "tool_loop": {"enabled": True, "categories": ["info"], "exclude_tools": []},
+        "tool_loop": {"enabled": True},
+        "tool_exposure": {"path_c": {"categories": ["info"], "exclude_tools": []}},
     })
     monkeypatch.setattr("core.conversation_activity.mark_user_active", lambda: None)
     monkeypatch.setattr(state_machine, "notify_owner_turn", lambda uid: None)

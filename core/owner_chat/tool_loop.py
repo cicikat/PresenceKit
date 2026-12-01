@@ -124,16 +124,12 @@ class ToolTurnRunner:
         cfg = get_config().get("tool_loop", {})
         max_steps = int(cfg.get("max_steps", 5))
         total_timeout_s = float(cfg.get("total_timeout_s", 300))
-        # Path C exposure is shared across all owner-facing channels.  The
-        # resolver preserves the legacy presence_ext.tool_categories and
-        # tool_loop.categories fallbacks while adding explicit path-local
-        # categories/tools/excludes.
+        # All owner channels consume the same explicit Path C exposure.
         from core.tool_exposure import filter_schemas as _filter_exposure, resolve as _resolve_exposure
         from core.agent_runtime import computer_use as _computer_use
         from core.tools.device_file_tools import NAMES as device_file_tools
         _exposure = _resolve_exposure("path_c", char_id=char_id)
-        from core.tool_exposure import expand_legacy_categories as _expand_cats
-        categories = _expand_cats(allowed_tool_categories) if allowed_tool_categories is not None else list(_exposure.categories)
+        categories = sorted(allowed_tool_categories) if allowed_tool_categories is not None else list(_exposure.categories)
         excluded_tool_names = set(_exposure.exclude_tools)
         excluded_tool_names.update(exclude_tools or ())
         pin_tool = "pin_character_image_reference"

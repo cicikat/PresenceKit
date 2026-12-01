@@ -244,7 +244,7 @@ Dream settings 归属为 per-character：`GET/PATCH /dream/settings` 读写当�
 
 ## 聊天产物文件（2026-09-16）
 
-Path C `artifacts` 类（`write_artifact` / `update_artifact` / `read_artifact` / `list_artifacts`）写出沙盒文本文件；不进 Path A 探针。没有独立客户端开关，暴露面由 tool loop categories / 角色 `presence_ext.tool_categories` 决定。管理面产物观测页已退役；后端元数据接口仍为 state.read，下载/预览仍走 chat scope。桌面气泡消费 live payload，不新增设置。手机 UI 为 roadmap。
+Path C `artifacts` 类（`write_artifact` / `update_artifact` / `read_artifact` / `list_artifacts`）写出沙盒文本文件；不进 Path A 探针。没有独立客户端开关，暴露面由 `tool_exposure.path_c.categories` / 角色 `presence_ext.tool_categories_path_c` 决定。管理面产物观测页已退役；后端元数据接口仍为 state.read，下载/预览仍走 chat scope。桌面气泡消费 live payload，不新增设置。手机 UI 为 roadmap。
 
 ## 资料接续（2026-09-13）
 
@@ -357,13 +357,14 @@ thinking 前处理和无工具最终生成维持原预算边界。只读 `runtim
 
 工具暴露面按路径而非端区分：QQ、desktop、mobile 都经 `core.pretool_router.route_pretool()`，共享
 `tool_exposure.path_a`；Path C 共享 `tool_exposure.path_c`。每条路径都可设置 `categories`、精确
-`tools` 白名单和 `exclude_tools`，后两者只会收窄 schema，不能授予执行权限。Path C 缺少新配置时兼容
-`tool_loop.categories/exclude_tools`，且既有模型 `tool_preset` 仍是最终的内置工具收窄层。角色卡可用
+`tools` 白名单和 `exclude_tools`，后两者只会收窄 schema，不能授予执行权限。旧
+`tool_loop.categories/exclude_tools` 已拒绝，既有模型 `tool_preset` 仍是最终的内置工具收窄层。角色卡可用
 `tool_categories_path_a/path_c`、`tool_tools_path_a/path_c`、`tool_exclude_path_a/path_c` 覆盖；旧
-`tool_categories` 仅保留为 Path C 兼容别名。`GET/PUT /settings/tools` 读写全局 `tool_exposure`，
+`tool_categories` 已拒绝。info 不再隐式扩展其他分类；迁移时显式保留旧有效集合。
+`/settings/tool-loop` 的 HTTP categories/exclude_tools 字段保留为新 schema 的读写投影，不再写回旧 YAML。`GET/PUT /settings/tools` 读写全局 `tool_exposure`，
 `GET /observability/character-permissions` 回显两条路径的解析结果与来源。显式快速路径白名单当前仅
 `get_time`，不由设置页或工具 keywords 扩大；Path C 激活时只跳过普通 probe，快速成功会从本轮 loop schema 排除同名工具。
-角色加载失败时，普通对话解析保持兼容回落；phone-control 只读诊断则使用同一解析器并 fail-closed，
+角色资产无法加载时，普通对话仍保留既有加载失败诊断；配置类型错误或旧字段直接抛错，不进入此分支。phone-control 只读诊断使用同一解析器并 fail-closed，
 不会把全局默认误报成当前角色已授权。
 
 DIST-03 的 GPT-SoVITS 私网节点由既有 TTS 管理页配置。节点 URL 默认留空，清空后恢复 Gradio。角色、版本和情绪的资源选择在主后端映射为逻辑 ID。`/tts-config` 展示 transport 与配置有效状态，`/tts-config/test` 报告节点请求结果。详见 [部署步骤](distributed-inference.md#dist-03-gpt-sovits-私网节点)。

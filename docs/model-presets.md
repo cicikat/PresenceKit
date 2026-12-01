@@ -1,5 +1,9 @@
 # docs/model-presets.md — 多模型 Preset 系统
 
+T6：全局工具分类与排除项只从 `tool_exposure.path_a/path_c` 解析；旧 tool_loop 分类字段拒绝。
+角色采用分路字段，info 不隐式展开。动态模型 tool_preset 的收窄、MCP 与执行撤权保持原合同。
+见 [配置迁移及验证](refactors/migration-cutover-t6.md)。
+
 第一轮可靠性修复：工具回合冻结首次解析的 category/char/显式 preset 主备上下文。
 备用接管后在同一 turn 驻留；热重载只影响新回合，已租用连接池在最后一个回合结束后关闭。
 工具回执不重跑，协议不兼容的历史仍按现有守卫拒绝。

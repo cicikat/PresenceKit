@@ -592,9 +592,13 @@ tool_loop:
   enabled: true            # 工具权限默认可用；外部服务和客户端仍需单独配置并启用
   max_steps: 5               # 单轮最多调用工具的步数，前端可调 1-8
   total_timeout_s: 720       # 整个 loop 墙钟超时，超时按步数耗尽处理
-  categories: ["info", "desktop", "memory", "mcp", "gmail"]
-  exclude_tools: ["toy_vibrate", "toy_stop", "toy_pattern", "write_toy_file"]  # 硬件写类默认排除
   nudge_hint: true           # 首步注入"别凭记忆编造，需要就调工具"的软提示（Brief 29 · 5）
+
+# 分路工具暴露；info 不再隐式包含其他分类。
+tool_exposure:
+  path_c:
+    categories: ["info", "desktop", "memory", "mcp", "gmail", "self", "schedule", "life", "qzone"]
+    exclude_tools: ["toy_vibrate", "toy_stop", "toy_pattern", "write_toy_file"]
 
 # Brief 32 · 内部思考链：主生成前一段不输出给用户的内心思考，缓解"不带思考有些生硬"。
 # 两条路按 preset 能力自动选（mode: auto）：preset.reasoning_native=true → native
@@ -683,7 +687,7 @@ mcp_servers:
 
 # fs 只读浏览工具（工单 256 B）：fs_list / fs_read。backend 默认可读；
 # allow_roots 是外部常用目录/发现提示，不是外部普通文件的唯一准入。
-# 与 MCP 同策略——只经 tool loop 暴露，角色卡 presence_ext.tool_categories 含 "fs" 才看得见。
+# 与 MCP 同策略——只经 tool loop 暴露，角色卡 presence_ext.tool_categories_path_c 含 "fs" 才看得见。
 fs_access:
   enabled: true                   # 工具授权可用；外部文件仍需单独授权根目录
   backend_read: true              # 后端代码/配置/日志默认开；显式 false 关闭

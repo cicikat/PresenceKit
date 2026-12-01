@@ -16,8 +16,8 @@ def _patch_loop(monkeypatch):
     monkeypatch.setitem(_TOOL_REGISTRY, "p0_tool", {"category": "info"})
     monkeypatch.setattr("core.model_registry._get_preset_config", lambda: {"presets": {}})
     monkeypatch.setattr("core.config_loader.get_config", lambda: {
-        "tool_loop": {"max_steps": 3, "total_timeout_s": 30, "categories": ["info"]},
-        "tool_exposure": {"path_a": {"categories": ["info", "desktop"]}},
+        "tool_loop": {"max_steps": 3, "total_timeout_s": 30},
+        "tool_exposure": {"path_c": {"categories": ["info"]}, "path_a": {"categories": ["info", "desktop"]}},
     })
     monkeypatch.setattr("core.tool_dispatcher.get_tools_schema", lambda categories=None, **kwargs: [
         {"type": "function", "function": {"name": "p0_tool", "description": "", "parameters": {}}},
@@ -125,7 +125,7 @@ async def test_desktop_probe_reads_both_buckets_with_frozen_char_id(monkeypatch)
     assert all(
         call == {
             "location": "杭州",
-            "categories": ["info", "desktop", "self", "schedule", "life", "qzone"],
+            "categories": ["info", "desktop"],
             "allowed_tool_names": {"p0_tool"},
             "char_id": "frozen_char",
         }

@@ -24,8 +24,6 @@ _DEFAULTS = {
     "enabled": False,
     "max_steps": 5,
     "total_timeout_s": 300,
-    "categories": ["info", "desktop", "memory", "artifacts"],
-    "exclude_tools": ["toy_vibrate", "toy_stop", "toy_pattern", "write_toy_file"],
     "nudge_hint": "",
 }
 
@@ -65,8 +63,8 @@ async def get_tool_loop(auth=Depends(require_scopes("persona"))):
         "enabled": bool(cfg.get("enabled", _DEFAULTS["enabled"])),
         "max_steps": int(cfg.get("max_steps", _DEFAULTS["max_steps"])),
         "total_timeout_s": cfg.get("total_timeout_s", _DEFAULTS["total_timeout_s"]),
-        "categories": cfg.get("categories", _DEFAULTS["categories"]),
-        "exclude_tools": cfg.get("exclude_tools", _DEFAULTS["exclude_tools"]),
+        "categories": list(path_c.categories),
+        "exclude_tools": sorted(path_c.exclude_tools),
         "nudge_hint": cfg.get("nudge_hint", _DEFAULTS["nudge_hint"]),
         "chat_preset_supports_fc": _chat_preset_supports_fc(),
         "path_exposure": {
@@ -96,16 +94,19 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
     if body.max_steps is not None:
         tl["max_steps"] = max(_MAX_STEPS_MIN, min(_MAX_STEPS_MAX, body.max_steps))
     if body.categories is not None:
-        tl["categories"] = body.categories
         full_cfg.setdefault("tool_exposure", {}).setdefault("path_c", {})["categories"] = body.categories
     if body.exclude_tools is not None:
-        tl["exclude_tools"] = body.exclude_tools
         full_cfg.setdefault("tool_exposure", {}).setdefault("path_c", {})["exclude_tools"] = body.exclude_tools
     if body.total_timeout_s is not None:
         tl["total_timeout_s"] = max(5, min(720, body.total_timeout_s))
     if body.nudge_hint is not None:
         tl["nudge_hint"] = body.nudge_hint[:1000]
 
+    from core.tool_exposure import validate_config, ToolExposureConfigError
+    try:
+        validate_config(full_cfg)
+    except ToolExposureConfigError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
@@ -116,7 +117,8 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
     path_c = resolve("path_c")
     return {
         "message": "tool loop 配置已更新",
-        "tool_loop": full_cfg["tool_loop"],
+        "tool_loop": {**full_cfg["tool_loop"], "categories": list(path_c.categories),
+                      "exclude_tools": sorted(path_c.exclude_tools)},
         "chat_preset_supports_fc": _chat_preset_supports_fc(),
         "path_exposure": {
             "path_a": {"categories": list(path_a.categories), "tools": sorted(path_a.tools) if path_a.tools is not None else None, "exclude_tools": sorted(path_a.exclude_tools), "source": path_a.source},

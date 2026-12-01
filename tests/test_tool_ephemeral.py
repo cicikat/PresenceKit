@@ -19,7 +19,7 @@ def _configure_loop(monkeypatch):
     monkeypatch.setattr("core.model_registry._get_preset_config", lambda: {"presets": {}})
     monkeypatch.setattr(
         "core.config_loader.get_config",
-        lambda: {"tool_loop": {"max_steps": 3, "total_timeout_s": 1, "categories": ["mcp"]}},
+        lambda: {"tool_loop": {"max_steps": 3, "total_timeout_s": 1}, "tool_exposure": {"path_c": {"categories": ["mcp"]}}},
     )
     monkeypatch.setattr(
         "core.tool_dispatcher.get_tools_schema",

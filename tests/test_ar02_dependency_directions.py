@@ -19,6 +19,28 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_t6_retired_tool_configuration_cannot_return_to_runtime():
+    """Offline conversion must never become a runtime fallback or a second writer."""
+    errors = []
+    for folder in ("core", "admin"):
+        for path in (ROOT / folder).rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, (ast.Name, ast.FunctionDef)) and (
+                    getattr(node, "id", getattr(node, "name", "")) == "expand_legacy_categories"
+                ):
+                    errors.append(f"{path.relative_to(ROOT)}:{node.lineno}: legacy expansion")
+                if isinstance(node, ast.ImportFrom) and node.module == "scripts.migrate_tool_exposure":
+                    errors.append(f"{path.relative_to(ROOT)}:{node.lineno}: offline import")
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+                    if node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value == "tool_categories":
+                        errors.append(f"{path.relative_to(ROOT)}:{node.lineno}: legacy card read")
+                if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+                    if isinstance(node.value, ast.Name) and node.value.id in {"tool_loop", "tl", "legacy"} and isinstance(node.slice, ast.Constant) and node.slice.value in {"categories", "exclude_tools"}:
+                        errors.append(f"{path.relative_to(ROOT)}:{node.lineno}: legacy config write")
+    assert not errors, "\n".join(errors)
+
+
 def test_tool_schema_descriptions_do_not_resolve_active_runtime():
     """Schema/probe descriptions may only resolve an explicitly supplied role."""
     tree = ast.parse((ROOT / "core/tool_runtime/exposure.py").read_text(encoding="utf-8"))
