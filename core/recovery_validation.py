@@ -163,7 +163,7 @@ def _validate_initialization(restored_root: Path, *, live_root: Path) -> dict[st
             from scripts.authored_root_migration_dry_run import build_manifest
             from core.dream.scenario_loader import load_script
             from core.dream.world_loader import load_world
-            manifest = build_manifest(restored_root)
+            manifest = build_manifest(restored_root, bundled_root=Path(__file__).resolve().parents[1] / "bundled")
             for item in manifest["resources"]:
                 if item["status"] in {"invalid-canonical", "invalid-legacy", "unresolved-id", "incomplete-canonical-package", "incomplete-legacy-package"}:
                     raise ValueError("invalid authored input")

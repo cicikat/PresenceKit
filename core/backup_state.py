@@ -172,7 +172,7 @@ def _is_excluded_data_path(relative: PurePosixPath) -> bool:
     return relative.match("data/chars/*/memory_index/*")
 
 
-def is_release_seed(installation: Path, relative: PurePosixPath) -> bool:
+def is_release_seed(installation: Path, relative: PurePosixPath, *, bundled_root: Path | None = None) -> bool:
     """Only exact bytes of a same-version packaged seed are public evidence."""
     mapping = {
         "characters/default.json": "bundled/characters/default/card.json",
@@ -186,7 +186,8 @@ def is_release_seed(installation: Path, relative: PurePosixPath) -> bool:
         counterpart = "bundled/templates/dream_postcards/" + relative.name
     if counterpart is None:
         return False
-    source, seed = installation / name, installation / counterpart
+    source = installation / name
+    seed = (bundled_root / counterpart.removeprefix("bundled/")) if bundled_root is not None else installation / counterpart
     _assert_no_links(seed)
     return seed.is_file() and not _is_reparse_point(seed) and _sha256(source) == _sha256(seed)
 
@@ -466,12 +467,15 @@ def create_snapshot(
     *,
     protection_mode: str,
     get_service_state: Callable[[Path], ServiceState] = service_state,
+    effective_config_path: Path | None = None,
 ) -> dict[str, Any]:
     if protection_mode != PROTECTION_MODE_PROTECTED_VOLUME:
         raise BackupError("encryption_required", "首版只支持显式声明的受保护卷快照；便携加密归档尚未启用。")
     _assert_no_links(installation.absolute())
     _assert_no_links(output.expanduser().absolute())
     installation = installation.resolve()
+    if effective_config_path is not None and effective_config_path.resolve() != (installation / "config.yaml").resolve():
+        raise BackupError("effective_config_unprotected", "实际生效配置不在固定保护位置；须独立分类并审核，未创建备份。")
     final = _validate_output(installation, output)
     state = get_service_state(installation)
     if state == ServiceState.RUNNING:
@@ -524,7 +528,7 @@ def create_snapshot(
         if get_service_state(installation) != ServiceState.OFFLINE:
             raise BackupError("service_not_offline", "发布前无法确认所有服务仍已停止。")
         os.replace(temporary, final)
-        return {"ok": True, "backup_id": manifest["backup_id"], "backup_path": str(final), "file_count": len(records), "protection_mode": protection_mode}
+        return {"ok": True, "backup_id": manifest["backup_id"], "backup_path": str(final), "file_count": len(records), "protection_mode": protection_mode, "effective_configuration": "fixed_root_confirmed" if effective_config_path is not None else "not_audited", "migration_ready": False}
     except Exception:
         shutil.rmtree(temporary, ignore_errors=True)
         raise
@@ -629,10 +633,12 @@ def verify_snapshot(snapshot: Path) -> dict[str, Any]:
     return {"ok": not errors, "errors": [{"code": code, "count": count} for code, count in sorted(counts.items())]}
 
 
-def snapshot_coverage(installation: Path, snapshot: Path) -> dict[str, Any]:
+def snapshot_coverage(installation: Path, snapshot: Path, *, effective_config_path: Path | None = None) -> dict[str, Any]:
     """Compare a verified manifest with the offline source without emitting paths."""
     _assert_no_links(installation.absolute())
     installation = installation.resolve()
+    if effective_config_path is not None and effective_config_path.resolve() != (installation / "config.yaml").resolve():
+        raise BackupError("effective_config_unprotected", "实际生效配置未被固定根保护；不能声明完整覆盖。")
     if service_state(installation) != ServiceState.OFFLINE:
         raise BackupError("service_not_offline", "覆盖率核对要求服务完全停止。")
     if not verify_snapshot(snapshot)["ok"]:
@@ -675,6 +681,8 @@ def snapshot_coverage(installation: Path, snapshot: Path) -> dict[str, Any]:
         "roots": groups,
         "excluded": excluded,
         "within_restore_limits": within_limits,
+        "effective_configuration": "fixed_root_confirmed" if effective_config_path is not None else "not_audited",
+        "migration_ready": False,
     }
 
 
@@ -782,6 +790,8 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
             "layout_validation": "ok", **sqlite_validation, **validation, "manual_samples": _recovery_samples(records), "overall_status": "ok" if startup_check else "bytes_and_structure_only",
             "actual_installation_validation": "not_run", "migration_ready": False,
         }
+        from scripts.authored_root_migration_dry_run import _package_fingerprint
+        report["public_resources"] = {"provider": "validation_code_bundled", "sha256": _package_fingerprint(Path(__file__).resolve().parents[1] / "bundled")[0]}
         report_path = staging / ".presencekit-recovery" / "recovery-report.json"
         report_path.parent.mkdir()
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -820,13 +830,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "create":
-            result = create_snapshot(Path.cwd(), Path(args.output), protection_mode=args.protection_mode)
+            result = create_snapshot(Path.cwd(), Path(args.output), protection_mode=args.protection_mode,
+                effective_config_path=Path(os.environ.get("PRESENCEKIT_CONFIG_PATH", "config.yaml")))
         elif args.command == "verify":
             result = verify_snapshot(Path(args.backup_path))
             if not result["ok"]:
                 raise BackupError(result["errors"][0]["code"], "备份校验失败。")
         elif args.command == "coverage":
-            result = snapshot_coverage(Path.cwd(), Path(args.backup_path).expanduser().resolve())
+            result = snapshot_coverage(Path.cwd(), Path(args.backup_path).expanduser().resolve(),
+                effective_config_path=Path(os.environ.get("PRESENCEKIT_CONFIG_PATH", "config.yaml")))
         else:
             result = restore_snapshot(Path.cwd(), Path(args.backup_path), Path(args.target), startup_check=not args.no_startup_check)
         if args.json_output or args.command == "coverage":

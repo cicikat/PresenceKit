@@ -364,8 +364,7 @@ def _scan_worlds(
         records.append(record)
 
 
-def _seed_records(repo_root: Path, userdata_root: Path, legacy_root: Path) -> list[dict[str, Any]]:
-    bundled_root = repo_root / "bundled"
+def _seed_records(repo_root: Path, userdata_root: Path, legacy_root: Path, bundled_root: Path) -> list[dict[str, Any]]:
     roots = [
         bundled_root,
         repo_root / "characters" / "default.json", repo_root / "characters" / "default_author_notes.json",
@@ -377,7 +376,7 @@ def _seed_records(repo_root: Path, userdata_root: Path, legacy_root: Path) -> li
         entries = [root] if root.is_file() else _files(root)
         for path in entries:
             is_bundled = path.is_relative_to(bundled_root) if bundled_root.exists() else False
-            if not is_bundled and not is_release_seed(repo_root, PurePosixPath(path.relative_to(repo_root).as_posix())):
+            if not is_bundled and not is_release_seed(repo_root, PurePosixPath(path.relative_to(repo_root).as_posix()), bundled_root=bundled_root):
                 continue
             record = _base_record(category="public_seed", logical_id=path.name, key=_path_alias(path, repo_root=repo_root, userdata_root=userdata_root, legacy_root=legacy_root),
                                   canonical=path if is_bundled else None, legacy=None if is_bundled else path,
@@ -400,10 +399,12 @@ def _seed_records(repo_root: Path, userdata_root: Path, legacy_root: Path) -> li
     return records
 
 
-def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy_root: Path | None = None) -> dict[str, Any]:
+def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy_root: Path | None = None, bundled_root: Path | None = None) -> dict[str, Any]:
     """Return the complete dry-run result without writing anything."""
     _assert_no_links(repo_root.absolute())
     repo_root = repo_root.resolve()
+    bundled_root = bundled_root or repo_root / "bundled"
+    _assert_no_links(bundled_root.absolute())
     _assert_no_links((userdata_root or repo_root / "userdata").absolute())
     _assert_no_links((legacy_root or repo_root).absolute())
     userdata_root = (userdata_root or repo_root / "userdata").resolve()
@@ -423,7 +424,7 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
                         legacy_kind="content/characters", repo_root=repo_root, userdata_root=userdata_root, active=active)
     records[:] = [record for record in records if not (
         record["legacy_path"] and not record["canonical_exists"] and record["category"] in {"character_card", "authored_character"}
-        and is_release_seed(repo_root, PurePosixPath(record["legacy_path"].removeprefix("legacy/"))))]
+        and is_release_seed(repo_root, PurePosixPath(record["legacy_path"].removeprefix("legacy/")), bundled_root=bundled_root))]
     # Notes have a different canonical filename and two ordered legacy locations.
     note_sources: dict[str, list[Path]] = {}
     for path in _files(legacy_root / "characters", (".json",), recursive=False):
@@ -443,7 +444,7 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
     for char_id, candidates in sorted(note_sources.items()):
         canonical = userdata_root / "characters/authored" / char_id / "author_notes.json"
         legacy = candidates[0] if candidates else None
-        if legacy and not canonical.is_file() and is_release_seed(repo_root, PurePosixPath(legacy.relative_to(legacy_root).as_posix())):
+        if legacy and not canonical.is_file() and is_release_seed(repo_root, PurePosixPath(legacy.relative_to(legacy_root).as_posix()), bundled_root=bundled_root):
             continue
         record = _base_record(category="author_notes", logical_id=char_id, key=char_id,
             canonical=canonical if canonical.is_file() else None, legacy=legacy,
@@ -458,7 +459,7 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
             (record["category"] == "character_card" and record["logical_id"] == "default") or
             (record["category"] == "author_notes" and record["logical_id"] == "default") or
             (record["category"] == "authored_character" and record["logical_id"] in {"default/traits.yaml", "default/activity_pool.yaml"})
-        ) and (repo_root / "bundled/characters/default").is_dir():
+        ) and (bundled_root / "characters/default").is_dir():
             record.update(effective_read_source="bundled", status="diverged", reason="packaged-default-shadows-legacy", recommended_action="manual-review")
     for category, name, suffix in (("reality_lorebook", "lorebooks", (".yaml", ".yml")), ("reality_jailbreak", "jailbreaks", (".json",))):
         _scan_layered_files(records, category=category, user_root=userdata_root / "characters" / "reality" / name,
@@ -508,11 +509,12 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
                         legacy_root=legacy_root / "assets" / "stickers", suffixes=None,
                         logical_id=lambda relative: relative.as_posix(), canonical_kind="userdata/assets/stickers", legacy_kind="assets/stickers",
                         repo_root=repo_root, userdata_root=userdata_root, active=active)
+    records[:] = [item for item in records if not (item["category"] == "sticker" and PurePosixPath(item["relative_resource_key"]).name == ".gitkeep")]
     _scan_layered_files(records, category="avatar", user_root=userdata_root / "characters" / "reality" / "avatars",
                         legacy_root=legacy_root / "characters" / "reality" / "avatars", suffixes=(".png", ".jpg", ".jpeg", ".webp"),
                         logical_id=lambda relative: relative.stem, canonical_kind="userdata/characters/reality/avatars",
                         legacy_kind="characters/reality/avatars", repo_root=repo_root, userdata_root=userdata_root, active=active)
-    records.extend(_seed_records(repo_root, userdata_root, legacy_root))
+    records.extend(_seed_records(repo_root, userdata_root, legacy_root, bundled_root))
     for category, relative in (("live2d", "assets/live2d"), ("model3d", "assets/model3d")):
         root = userdata_root / relative
         _assert_no_links(root)
@@ -538,7 +540,7 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
         record.update(recommended_action="manual-review", reason="no-canonical-writer")
         records.append(record)
     for path in _files(legacy_root / "characters/dream_postcards/templates", (".md",)):
-        if is_release_seed(repo_root, PurePosixPath(path.relative_to(legacy_root).as_posix())):
+        if is_release_seed(repo_root, PurePosixPath(path.relative_to(legacy_root).as_posix()), bundled_root=bundled_root):
             continue
         record = _base_record(category="dream_postcard_template", logical_id=path.stem, key=path.name,
             canonical=None, legacy=path, canonical_kind="not-applicable", legacy_kind="legacy-postcard-template",
@@ -576,7 +578,14 @@ def migration_plan(restored_root: Path) -> dict[str, Any]:
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("hash_verification") != "ok" or report.get("sqlite_validation") != "ok":
         raise BackupError("isolated_restore_required", "恢复副本未通过字节和 SQLite 校验。")
-    manifest = build_manifest(root)
+    bundled = _SOURCE_ROOT / "bundled"
+    public_sha256 = _package_fingerprint(bundled)[0]
+    if public_sha256 is None or report.get("public_resources") != {"provider": "validation_code_bundled", "sha256": public_sha256}:
+        raise BackupError("public_dependency_mismatch", "恢复演练与迁移计划的公开依赖不一致；需重新验证。")
+    manifest = build_manifest(root, bundled_root=bundled)
+    sticker_root = root / "userdata/assets/stickers"
+    if sticker_root.exists() and any(item["category"] == "sticker" and item["status"] == "legacy-only" for item in manifest["resources"]):
+        raise BackupError("sticker_visibility_conflict", "canonical 贴图根已存在；迁入隐藏 legacy 素材会改变可见集合。")
     blocked = {"diverged", "invalid-canonical", "invalid-legacy", "unresolved-id", "incomplete-canonical-package", "incomplete-legacy-package"}
     if any(item["status"] in blocked for item in manifest["resources"]) or any(item["source"] != "user" for item in manifest["config_references"]):
         raise BackupError("migration_conflict", "资产或引用存在未解决问题；拒绝演练 apply。")
@@ -590,7 +599,7 @@ def migration_plan(restored_root: Path) -> dict[str, Any]:
         canonical = item["canonical_path_kind"]
         if canonical == "not-applicable" or not canonical.startswith("userdata/"):
             raise BackupError("migration_conflict", "迁移目标未分类。")
-        if item["category"] == "authored_character":
+        if item["category"] in {"authored_character", "sticker"}:
             target = canonical + "/" + item["relative_resource_key"]
         elif item["category"] == "author_notes":
             target = canonical + "/author_notes.json"
@@ -609,8 +618,17 @@ def migration_plan(restored_root: Path) -> dict[str, Any]:
         target = root / item["target"]
         if target.exists() or target.with_name(target.name + ".migration-tmp").exists():
             raise BackupError("migration_conflict", "迁移目标或暂存已存在。")
-    return {"schema_version": "presencekit.authored-offline-plan.v1", "backup_id": report["backup_id"],
-            "operations": operations, "completion_marker_supported": False}
+    sticker_directories = set()
+    for item in operations:
+        if item["category"] == "sticker":
+            parent = (root / item["target"]).parent
+            while parent == sticker_root or sticker_root in parent.parents:
+                if not parent.exists():
+                    sticker_directories.add(parent.relative_to(root).as_posix())
+                parent = parent.parent
+    return {"schema_version": "presencekit.authored-offline-plan.v2", "backup_id": report["backup_id"],
+            "sticker_created_directories": sorted(sticker_directories),
+            "operations": operations, "completion_marker_supported": False, "production_apply_supported": False}
 
 
 def _operation_hash(path: Path, package: bool) -> str | None:
@@ -630,11 +648,16 @@ def apply_to_restored_fixture(restored_root: Path, plan: dict[str, Any]) -> dict
     root = restored_root.resolve()
     _assert_no_links(restored_root.absolute())
     journal = root / ".presencekit-recovery/authored-migration.json"
+    if plan.get("schema_version") != "presencekit.authored-offline-plan.v2":
+        raise BackupError("migration_plan_unsupported", "请用当前版本重新生成演练计划。")
     if service_state(root) != ServiceState.OFFLINE:
         raise BackupError("service_not_offline", "演练要求所有写入者保持停止。")
     if journal.is_file():
-        if json.loads(journal.read_text(encoding="utf-8"))["plan"] != plan:
+        journal_payload = json.loads(journal.read_text(encoding="utf-8"))
+        if journal_payload["plan"] != plan:
             raise BackupError("migration_plan_changed", "演练日志与计划不一致。")
+        if journal_payload.get("state") == "rolled_back" and plan.get("sticker_created_directories") and (root / "userdata/assets/stickers").exists():
+            raise BackupError("sticker_visibility_conflict", "rollback 后贴图根发生变化；需重新审核计划。")
     else:
         if migration_plan(root) != plan:
             raise BackupError("migration_plan_changed", "源内容或计划已改变。")
@@ -678,7 +701,7 @@ def apply_to_restored_fixture(restored_root: Path, plan: dict[str, Any]) -> dict
             elif temporary.exists():
                 temporary.unlink()
     _write_journal(journal, plan, "applied")
-    return {"ok": True, "copied": len(plan["operations"]), "installation_complete": False}
+    return {"ok": True, "copied": len(plan["operations"]), "installation_complete": False, "production_admission": "not_granted"}
 
 
 def rollback_restored_fixture(restored_root: Path) -> dict[str, Any]:
@@ -690,6 +713,16 @@ def rollback_restored_fixture(restored_root: Path) -> dict[str, Any]:
     if service_state(root) != ServiceState.OFFLINE:
         raise BackupError("service_not_offline", "rollback 要求离线副本。")
     payload = json.loads(journal.read_text(encoding="utf-8"))
+    sticker_directories = payload["plan"].get("sticker_created_directories", [])
+    if sticker_directories:
+        sticker_root = root / "userdata/assets/stickers"
+        expected = {item["target"] for item in payload["plan"]["operations"] if item["category"] == "sticker"}
+        expected |= {name + ".migration-tmp" for name in expected}
+        for path in sticker_root.rglob("*") if sticker_root.exists() else []:
+            _assert_no_links(path)
+            relative = path.relative_to(root).as_posix()
+            if relative not in (sticker_directories if path.is_dir() else expected):
+                raise BackupError("migration_conflict", "贴图根包含计划之外的后续内容；拒绝 rollback。")
     targets = []
     for item in payload["plan"]["operations"]:
         relative = _safe_relative(PurePosixPath(item["target"]))
@@ -714,6 +747,13 @@ def rollback_restored_fixture(restored_root: Path) -> dict[str, Any]:
             shutil.rmtree(temporary)
         elif temporary.exists():
             temporary.unlink()
+    for relative in sorted(sticker_directories, key=lambda name: len(PurePosixPath(name).parts), reverse=True):
+        path = root / _safe_relative(PurePosixPath(relative))
+        if not path.is_relative_to(root / "userdata/assets/stickers"):
+            raise BackupError("unsafe_path", "rollback 目录越界。")
+        _assert_no_links(path)
+        if path.exists():
+            path.rmdir()
     _write_journal(journal, payload["plan"], "rolled_back")
     return {"ok": True, "removed": len(targets)}
 
