@@ -56,6 +56,9 @@ owner/opaque ID。合成完整恢复保留 startup_check，所有快照文件逐
 早期定向组 246 passed；迁移/选择/清理组 36 passed；最后旧 loader 导入边界及选择负例
 复验 26 passed。一次定向组的跨盘 relpath 前置失败通过同盘临时目录复验；架构清单仅
 更新行号，31 个保留 Registry 点及其理由/退出条件不变，债务扫描 0→0。
+最终补齐真实 Unicode grant 的 mounted HTTP 回归：媒体、产物、历史 URL 和语音 receipt
+均经真实 registry/Session 准入；同角色可读、另一角色拒绝。仅 STT 外部边界合成，
+没有 mock 身份验证或路径 resolver，该回归本地通过。
 
 相关命令（使用项目支持的解释器，临时目录位于独立可写位置）：
 
