@@ -79,6 +79,10 @@ def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path,
     plan2 = migration.prepare(root, snapshot2, restored2, approved)
     assert plan2["backup_id"] != plan["backup_id"]
     assert migration.apply(root, plan2)["ok"]
+    assert migration.complete(root)["installation_complete"]
+    records = json.loads((snapshot2 / "manifest.json").read_text())["files"]
+    changed = {i["path"] for i in records if migration._hash(root / i["path"]) != i["sha256"]}
+    assert changed == set(approved) | {migration._journal(root).relative_to(root).as_posix()}
     target.write_text("subsequent user edit", encoding="utf-8")
     with pytest.raises(backup.BackupError):
         migration.rollback(root)

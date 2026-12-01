@@ -292,7 +292,8 @@ def _active_references(repo_root: Path) -> tuple[dict[tuple[str, str], set[str]]
             config_records.append({
                 "reference_type": ".".join(key_path), "source": source,
                 "disposition": disposition,
-                "status": "canonical-reference" if source == "user" else ("BLOCKED" if source == "external" else "active-legacy-reference"),
+                "status": ("excluded-inactive-reference" if disposition != "requires-protection" else
+                           ("canonical-reference" if source == "user" else ("BLOCKED" if source == "external" else "active-legacy-reference"))),
                 "path": "userdata/<redacted>" if source == "user" else ("external/<redacted>" if source == "external" else "legacy/<redacted>"),
             })
     return refs, sorted(config_records, key=lambda item: item["reference_type"])
