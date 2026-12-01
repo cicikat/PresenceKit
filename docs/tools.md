@@ -218,7 +218,7 @@ hello 字段或协商流程。
     瞬态帧投递，绝不进入持久移动端队列；配对桌宠客户端在动向 NOW 区域原位展示。MCP 的用户可见标签
     来自本地 `tool_policy.<tool>.ui_label`（最长 48 字符）；未填写时动态工具只显示“外部工具”，
     绝不退回远端工具名、description、参数或结果。
-    - 暴露面：统一的 `tool_exposure.path_c`（缺省兼容 `tool_loop.categories/exclude_tools`）先按
+    - 暴露面：统一的 `tool_exposure.path_c`（严格校验分路配置）先按
       category、显式 tools 白名单和 exclude_tools 收窄；三端完全相同。其后模型专属 preset 仍可继续收窄。
     - 模型专属预设：若 chat model preset 绑定了 `tool_preset`，再按
       `tool_loop.tool_presets` 的同名白名单收窄；未绑定时保持上述旧语义。
@@ -276,9 +276,11 @@ hello 字段或协商流程。
 
 - `tool_categories_path_a` / `tool_categories_path_c`：分别覆盖角色的 Path A/Path C category。
   `tool_tools_path_a` / `tool_tools_path_c` 是进一步的精确白名单，`tool_exclude_path_a` /
-  `tool_exclude_path_c` 只能继续排除。旧 `tool_categories` 保留为 Path C 的兼容别名。全局默认在
-  `tool_exposure.path_a` / `tool_exposure.path_c`；Path C 未配置新块时继续回落
-  `tool_loop.categories/exclude_tools`。角色覆盖遵循用户显式工具权限及 MCP local policy。
+  `tool_exclude_path_c` 只能继续排除。全局默认在 `tool_exposure.path_a` /
+  `tool_exposure.path_c`；旧 `tool_loop.categories/exclude_tools` 与角色 `tool_categories`
+  均明确拒绝。`info` 只代表其本类，不隐式包含 self/schedule/life/qzone。
+  一次性转换及真实清单见 [T6 迁移报告](refactors/migration-cutover-t6.md)。
+  角色覆盖遵循用户显式工具权限及 MCP local policy。
   示例卡 `examples/benwo.example.json` 把 `mcp` 类加入暴露面；
   角色 authored 文件的 canonical 路径是 `userdata/characters/cards/<char_id>.json`，
   根目录不放模板/示例文件，见 `tests/test_authored_assets.py::test_no_template_files_in_characters_root`；
@@ -869,7 +871,7 @@ worker 在到期、异常、断线、显式取消和进程关闭时尝试停止�
 | `GET /phone_control/status` | `chat` | 只读诊断：兼容字段 `tool_enabled`（Path C）以及 `path_a_enabled`/`path_c_enabled`，均按角色覆盖后的共享暴露策略解析；另含 `vision_configured` 和 `char_id`，供手机端能力页展示 |
 | `POST /phone_control/debug/start` | `chat` | 跳过 LLM 工具选择，复用角色权限与实际任务调度直接发起任务 |
 
-视觉模型走 `image_presets` 的 `screen` 路由（主连接 + 可选备用连接，`core/phone_control/vision_client.py::phone_vision_chain()`），与影子观测、按需看屏幕共用同一条配置；调用方式与 `core/perception/vlm_client.py` 相同（OpenAI-compatible）。专用 `phone_control_vision` 覆盖已退役。角色级手机控制授权使用正式的 `presence_ext.tool_categories_path_a/path_c` 字段；旧 `tool_categories` 只作为 Path C 兼容别名。
+视觉模型走 `image_presets` 的 `screen` 路由（主连接 + 可选备用连接，`core/phone_control/vision_client.py::phone_vision_chain()`），与影子观测、按需看屏幕共用同一条配置；调用方式与 `core/perception/vlm_client.py` 相同（OpenAI-compatible）。专用 `phone_control_vision` 覆盖已退役。角色级手机控制授权使用正式的 `presence_ext.tool_categories_path_a/path_c` 字段；旧 `tool_categories` 已拒绝，由一次性离线工具转换。
 
 ### fs 类（默认不暴露）
 

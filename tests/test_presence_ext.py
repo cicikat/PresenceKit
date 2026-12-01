@@ -46,7 +46,7 @@ class TestCharacterLoaderPresenceExt:
             "presence_ext": {
                 "disabled_layers": ["0_jailbreak"],
                 "model_routing": "claude-main",
-                "tool_categories": ["info", "mcp"],
+                "tool_categories_path_c": ["info", "mcp"],
                 "proactive": "off",
             },
         }), encoding="utf-8")
@@ -60,7 +60,7 @@ class TestCharacterLoaderPresenceExt:
         char = load("benwo")
         assert char.presence_ext["disabled_layers"] == ["0_jailbreak"]
         assert char.presence_ext["model_routing"] == "claude-main"
-        assert char.presence_ext["tool_categories"] == ["info", "mcp"]
+        assert char.presence_ext["tool_categories_path_c"] == ["info", "mcp"]
         assert char.presence_ext["proactive"] == "off"
 
     def test_non_dict_presence_ext_ignored(self, tmp_path, monkeypatch):
@@ -318,8 +318,7 @@ class TestRunAgenticLoopToolCategories:
     def test_char_tool_categories_path_c_override_global(self, monkeypatch):
         from core.llm_client import ChatTurn
 
-        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90,
-                              "categories": ["info", "desktop", "memory"], "exclude_tools": []}}
+        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90}, "tool_exposure": {"path_c": {"categories": ["info", "desktop", "memory"], "exclude_tools": []}}}
         monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
 
         seen_categories = []
@@ -349,13 +348,12 @@ class TestRunAgenticLoopToolCategories:
             pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
         )
         assert result == "done"
-        assert seen_categories == [["info", "mcp", "self", "schedule", "life", "qzone"]]
+        assert seen_categories == [["info", "mcp"]]
 
     def test_no_char_override_uses_global_categories(self, monkeypatch):
         from core.llm_client import ChatTurn
 
-        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90,
-                              "categories": ["info", "desktop", "memory"], "exclude_tools": []}}
+        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90}, "tool_exposure": {"path_c": {"categories": ["info", "desktop", "memory"], "exclude_tools": []}}}
         monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
 
         seen_categories = []
@@ -383,13 +381,12 @@ class TestRunAgenticLoopToolCategories:
             pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
         )
         assert result == "done"
-        assert seen_categories == [["info", "desktop", "memory", "self", "schedule", "life", "qzone"]]
+        assert seen_categories == [["info", "desktop", "memory"]]
 
     def test_nudge_hint_injected_before_last_message(self, monkeypatch):
         from core.llm_client import ChatTurn
 
-        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90,
-                              "categories": ["info"], "exclude_tools": [], "nudge_hint": True}}
+        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90, "nudge_hint": True}, "tool_exposure": {"path_c": {"categories": ["info"], "exclude_tools": []}}}
         monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
         monkeypatch.setattr("core.tool_dispatcher.get_tools_schema", lambda categories=None, *, char_id=None, uid=None, only_names=None, autonomy=False: [])
 
@@ -420,8 +417,7 @@ class TestRunAgenticLoopToolCategories:
     def test_nudge_hint_disabled_by_config(self, monkeypatch):
         from core.llm_client import ChatTurn
 
-        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90,
-                              "categories": ["info"], "exclude_tools": [], "nudge_hint": False}}
+        cfg = {"tool_loop": {"max_steps": 5, "total_timeout_s": 90, "nudge_hint": False}, "tool_exposure": {"path_c": {"categories": ["info"], "exclude_tools": []}}}
         monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
         monkeypatch.setattr("core.tool_dispatcher.get_tools_schema", lambda categories=None, *, char_id=None, uid=None, only_names=None, autonomy=False: [])
 

@@ -92,8 +92,7 @@ def test_tool_page_hides_transient_mcp_tools_and_reports_only_global_state(tmp_p
     cfg["mcp_servers"] = {"enabled": True}
     cfg["tool_loop"].update({
         "tool_presets": [{"name": "mixed", "tools": ["builtin", "dynamic"]}],
-        "categories": ["info", "mcp"],
-        "exclude_tools": [],
+
     })
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
@@ -120,7 +119,7 @@ def test_global_default_tools_compile_to_categories_and_exclusions_without_touch
     from core import tool_dispatcher
 
     cfg = _config()
-    cfg["tool_loop"].update({"categories": ["mcp", "info"], "exclude_tools": ["legacy_dynamic"]})
+    cfg["tool_exposure"] = {"path_c": {"categories": ["mcp", "info"], "exclude_tools": ["legacy_dynamic"]}}
     path = tmp_path / "config.yaml"
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     monkeypatch.setattr(st, "CONFIG_FILE", path)
@@ -139,8 +138,8 @@ def test_global_default_tools_compile_to_categories_and_exclusions_without_touch
 
     assert response.status_code == 200
     saved = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert saved["tool_loop"]["categories"] == ["mcp", "info"]
-    assert saved["tool_loop"]["exclude_tools"] == ["legacy_dynamic", "read_two"]
+    assert saved["tool_exposure"]["path_c"]["categories"] == ["mcp", "info"]
+    assert saved["tool_exposure"]["path_c"]["exclude_tools"] == ["legacy_dynamic", "read_two"]
 
 
 def test_weather_defaults_to_direct_and_can_enable_proxy(tmp_path, monkeypatch):
@@ -201,3 +200,9 @@ def test_path_exposure_can_be_saved_independently_for_a_and_c(tmp_path, monkeypa
     assert saved["tool_exposure"]["path_a"] == {"categories": ["info"], "tools": ["get_time"]}
     assert saved["tool_exposure"]["path_c"] == {"categories": ["fs"], "exclude_tools": ["fs_list"]}
     assert response.json()["path_exposure"]["path_a"]["tools"] == ["get_time"]
+    original = path.read_bytes()
+    rejected = TestClient(app).put("/settings/tools", headers=_auth(), json={
+        "exposure": {"path_c": {"categories": [" "]}},
+    })
+    assert rejected.status_code == 422
+    assert path.read_bytes() == original

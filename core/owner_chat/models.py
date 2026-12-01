@@ -22,6 +22,7 @@ class OwnerChatTurn:
     durable_mobile_mirror: bool
     _probe_text: str
     allowed_tool_categories: frozenset[str] | None
+    allowed_tool_categories_path_c: frozenset[str] | None
     allowed_tool_names: frozenset[str] | None
     audit_extras: dict[str, Any] | None
     pipeline: Pipeline

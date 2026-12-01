@@ -153,32 +153,18 @@ def _response(cfg: dict) -> dict:
     model_presets = cfg.get("model_presets", {}).get("presets", {})
     rows = _registry_rows(cfg)
     builtin_names = {row["name"] for row in rows}
-    global_categories = tool_loop.get("categories", ["info", "desktop", "memory", "artifacts"])
-    global_excluded = tool_loop.get("exclude_tools", [])
-    if not isinstance(global_categories, list):
-        global_categories = []
-    if not isinstance(global_excluded, list):
-        global_excluded = []
+    from core.tool_exposure import global_exposure
+    path_exposure = {path: global_exposure(cfg, path) for path in ("path_a", "path_c")}
+    global_categories = path_exposure["path_c"]["categories"]
+    global_excluded = path_exposure["path_c"]["exclude_tools"]
+    allowed_names = path_exposure["path_c"]["tools"]
     global_default_tools = [
         row["name"] for row in rows
         if row["category"] in global_categories
         and row["name"] not in global_excluded
+        and (allowed_names is None or row["name"] in allowed_names)
         and not row.get("frozen")
     ]
-    exposure_cfg = cfg.get("tool_exposure") if isinstance(cfg.get("tool_exposure"), dict) else {}
-    path_c_legacy = tool_loop.get("categories", ["info", "desktop", "memory", "artifacts"])
-    path_c_excludes = tool_loop.get("exclude_tools", [])
-    path_exposure = {}
-    for path, defaults in {
-        "path_a": {"categories": ["info", "desktop"], "tools": None, "exclude_tools": []},
-        "path_c": {"categories": path_c_legacy, "tools": None, "exclude_tools": path_c_excludes},
-    }.items():
-        block = exposure_cfg.get(path) if isinstance(exposure_cfg.get(path), dict) else {}
-        path_exposure[path] = {
-            "categories": block.get("categories", defaults["categories"]),
-            "tools": block.get("tools", defaults["tools"]),
-            "exclude_tools": block.get("exclude_tools", defaults["exclude_tools"]),
-        }
     tool_presets = [
         {"name": item["name"], "tools": [tool for tool in item["tools"] if tool in builtin_names]}
         for item in normalize_tool_presets(tool_loop.get("tool_presets"))
@@ -290,9 +276,10 @@ async def update_tool_controls(body: ToolControlUpdate, auth=Depends(require_sco
         # (for example a currently enabled external category), without making
         # MCP a special case in the tool-control contract.
         builtin_categories = {row["category"] for row in rows}
-        previous_categories = tool_loop.get("categories", ["info", "desktop", "memory"])
-        if not isinstance(previous_categories, list):
-            previous_categories = []
+        from core.tool_exposure import global_exposure
+        previous = global_exposure(full_cfg, "path_c")
+        path_c = full_cfg.setdefault("tool_exposure", {}).setdefault("path_c", {})
+        previous_categories = previous["categories"]
         preserved_categories = [
             category for category in previous_categories
             if category not in builtin_categories
@@ -301,18 +288,20 @@ async def update_tool_controls(body: ToolControlUpdate, auth=Depends(require_sco
             category for category in dict.fromkeys(row["category"] for row in rows)
             if any(row["category"] == category and row["name"] in selected for row in rows)
         ]
-        tool_loop["categories"] = preserved_categories + selected_categories
+        path_c["categories"] = preserved_categories + selected_categories
 
-        previous_excluded = tool_loop.get("exclude_tools", [])
-        if not isinstance(previous_excluded, list):
-            previous_excluded = []
+        previous_excluded = previous["exclude_tools"]
         preserved_excluded = [name for name in previous_excluded if name not in builtin_names]
         selected_category_set = set(selected_categories)
         derived_excluded = [
             row["name"] for row in rows
             if row["category"] in selected_category_set and row["name"] not in selected
         ]
-        tool_loop["exclude_tools"] = list(dict.fromkeys(preserved_excluded + derived_excluded))
+        path_c["exclude_tools"] = list(dict.fromkeys(preserved_excluded + derived_excluded))
+        if previous["tools"] is not None:
+            path_c["tools"] = list(dict.fromkeys(
+                [name for name in previous["tools"] if name not in builtin_names] + body.global_default_tools
+            ))
 
     if body.exposure is not None:
         from core.tool_dispatcher import _TOOL_REGISTRY
@@ -322,6 +311,11 @@ async def update_tool_controls(body: ToolControlUpdate, auth=Depends(require_sco
         for path, update in body.exposure.items():
             if path not in {"path_a", "path_c"}:
                 raise HTTPException(status_code=422, detail=f"未知工具路径: {path}")
+            from core.tool_exposure import validate_config, ToolExposureConfigError
+            try:
+                validate_config({"tool_exposure": {path: update.model_dump(exclude_none=True)}})
+            except ToolExposureConfigError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
             block = exposure_cfg.setdefault(path, {})
             if update.categories is not None:
                 block["categories"] = list(dict.fromkeys(str(v).strip() for v in update.categories if str(v).strip()))

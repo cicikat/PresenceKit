@@ -82,6 +82,8 @@ def reload_config() -> dict:
     """
     global _base_config, _base_config_mtime, _config, _config_mtime
     base, revision = _read_snapshot()
+    from core.tool_exposure import validate_config
+    validate_config(base)
     runtime = deepcopy(base)
     env_prefix = os.environ.get(_DATA_PREFIX_ENV)
     if env_prefix:

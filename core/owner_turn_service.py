@@ -35,6 +35,7 @@ class TurnCallerContext:
     live_origin_channel: str
     durable_mobile_mirror: bool
     allowed_tool_categories: frozenset[str] | None = None
+    allowed_tool_categories_path_c: frozenset[str] | None = None
     allowed_tool_names: frozenset[str] | None = None
 
     def __post_init__(self) -> None:
@@ -70,6 +71,7 @@ def owner_input_context(token_label: str, token_profile: str = "owner-input") ->
         provenance_channel="mobile", live_origin_channel="mobile",
         durable_mobile_mirror=True,
         allowed_tool_categories=frozenset({"info", "memory"}),
+        allowed_tool_categories_path_c=frozenset({"info", "memory", "self", "schedule", "life", "qzone"}),
     )
 
 
@@ -125,6 +127,8 @@ async def run_legacy_owner_turn(
         kwargs["trusted_user_text"] = trusted_user_text
     if context.allowed_tool_categories is not None:
         kwargs["allowed_tool_categories"] = context.allowed_tool_categories
+    if context.allowed_tool_categories_path_c is not None:
+        kwargs["allowed_tool_categories_path_c"] = context.allowed_tool_categories_path_c
     if context.allowed_tool_names is not None:
         kwargs["allowed_tool_names"] = context.allowed_tool_names
     if ingress_event_id:

@@ -94,6 +94,11 @@ def _validate_value(capability_id: str, value: Any, spec) -> tuple[bool, str]:
         unknown = set(value) - {"categories", "tools", "exclude_tools"}
         if unknown:
             return False, "unknown_setting_field"
+        from core.tool_exposure import validate_config, ToolExposureConfigError
+        try:
+            validate_config({"tool_exposure": {cid.split(":", 1)[1]: value}})
+        except ToolExposureConfigError:
+            return False, "invalid_value_type"
         for field in ("categories", "tools", "exclude_tools"):
             if field in value and (not isinstance(value[field], list) or any(not isinstance(item, str) for item in value[field])):
                 return False, "invalid_value_type"
@@ -103,11 +108,6 @@ def _validate_value(capability_id: str, value: Any, spec) -> tuple[bool, str]:
     if cid.startswith("setting.tool_loop.preset:"):
         unknown = set(value) - _tool_names()
         if unknown:
-            return False, "unknown_tool"
-    if cid.startswith("setting.tool_loop.") and cid.endswith((".categories", ".exclude_tools")):
-        if any(not isinstance(item, str) for item in value):
-            return False, "invalid_value_type"
-        if cid.endswith(".exclude_tools") and set(value) - _tool_names():
             return False, "unknown_tool"
     if cid.startswith("setting.mcp.server:") and cid.endswith(".allowlist"):
         rest = cid[len("setting.mcp.server:"):-len(".allowlist")]

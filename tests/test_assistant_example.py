@@ -10,7 +10,7 @@ def test_assistant_example_declares_human_direct_tool_loop_profile():
 
     assert ext["tool_loop"] == "on"
     assert ext["model_routing"] == "claude-main"
-    assert ext["tool_categories"] == ["info", "desktop", "memory", "fs"]
+    assert ext["tool_categories_path_c"] == ["info", "desktop", "memory", "fs", "self", "schedule", "life", "qzone"]
     assert ext["proactive"] == "off"
     assert {"0_jailbreak", "2_jailbreak", "11_jailbreak", "11_author_note"} <= set(
         ext["disabled_layers"]

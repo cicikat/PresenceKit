@@ -221,7 +221,7 @@ def get_tool_loop_relay_prompt(
 
     解析模型自己在自然语言回复末尾用 ``{true: 意图}`` 标注过的干净意图文本，判断对应
     哪个工具、什么参数。categories 覆盖 run_agentic_loop 当前实际暴露给这一轮的
-    tool_loop.categories（含 mcp），而不是探针默认的 info/desktop 两类——否则钓鱼/
+    tool_exposure.path_c.categories（含 mcp），而不是探针默认的 info/desktop 两类——否则钓鱼/
     海龟汤这类 mcp 工具还是够不着。
     """
     return _build_probe_prompt(

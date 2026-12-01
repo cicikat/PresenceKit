@@ -38,10 +38,15 @@ def _patch_tool_loop_config(monkeypatch, **overrides):
         "tool_loop": {
             "max_steps": 5,
             "total_timeout_s": 90,
+        },
+        "tool_exposure": {"path_c": {
             "categories": ["info", "desktop", "memory"],
             "exclude_tools": ["toy_vibrate", "toy_stop", "toy_pattern", "write_toy_file"],
-        }
+        }},
     }
+    for key in ("categories", "exclude_tools"):
+        if key in overrides:
+            cfg["tool_exposure"]["path_c"][key] = overrides.pop(key)
     cfg["tool_loop"].update(overrides)
     monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
     # model_registry imports get_config at module scope.  Isolate these loop

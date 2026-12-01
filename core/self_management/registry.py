@@ -142,10 +142,10 @@ def _dynamic_setting(capability_id: str) -> CapabilitySpec | None:
         return _management(value, value_type="object") if path in {"path_a", "path_c"} else None
     if value.startswith("setting.tool_loop."):
         field = value.rsplit(".", 1)[-1]
-        allowed_fields = {"enabled", "max_steps", "total_timeout_s", "nudge_hint", "categories", "exclude_tools"}
+        allowed_fields = {"enabled", "max_steps", "total_timeout_s", "nudge_hint"}
         if field not in allowed_fields:
             return None
-        return _management(value, value_type="integer" if field in {"max_steps", "total_timeout_s"} else "string_list" if field in {"categories", "exclude_tools"} else "bool")
+        return _management(value, value_type="integer" if field in {"max_steps", "total_timeout_s"} else "bool")
     if value.startswith("setting.tool.") and value.endswith(".enabled"):
         tool_name = value[len("setting.tool."):-len(".enabled")]
         from core.tool_runtime.registry import _TOOL_REGISTRY
@@ -274,7 +274,7 @@ def list_available() -> list[CapabilitySpec]:
     from core.config_loader import get_config
     cfg = get_config()
     loop = cfg.get("tool_loop") or {}
-    for field in ("max_steps", "total_timeout_s", "nudge_hint", "categories", "exclude_tools"):
+    for field in ("max_steps", "total_timeout_s", "nudge_hint"):
         spec = resolve(f"setting.tool_loop.{field}")
         if spec:
             items.append(spec)
