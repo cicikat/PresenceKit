@@ -24,6 +24,36 @@ import pytest
 from core.asset_registry import AssetRegistry, AssetEntry
 
 
+@pytest.mark.parametrize("legacy,canonical", [("CaseRole", "caserole"), ("Café", "Cafe\u0301")])
+def test_character_layers_reject_equivalent_different_identities(tmp_path, monkeypatch, legacy, canonical):
+    """Layer precedence must not silently choose between distinct portable-equivalent IDs."""
+    monkeypatch.chdir(tmp_path)
+    for directory, cid in (("characters", legacy), ("userdata/characters/cards", canonical)):
+        root = tmp_path / directory
+        root.mkdir(parents=True, exist_ok=True)
+        (root / f"{cid}.json").write_text('{"name":"Synthetic"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="ambiguous_character_id"):
+        AssetRegistry()
+
+
+def test_character_exact_dotted_id_and_legacy_label_ambiguity(tmp_path, monkeypatch):
+    """Dots in canonical IDs are preserved; ambiguous display labels never select a role."""
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "userdata/characters/cards"
+    root.mkdir(parents=True, exist_ok=True)
+    for cid in ("fixture", "fixture.v1", "角色测试"):
+        (root / f"{cid}.json").write_text('{"name":"Shared label"}', encoding="utf-8")
+    reg = AssetRegistry()
+    assert reg.resolve("fixture.v1", "character").id == "fixture.v1"
+    assert reg.normalize_legacy("fixture.v1", "character") == "fixture.v1"
+    assert reg.normalize_legacy("fixture.v1.json", "character") == "fixture.v1"
+    with pytest.raises(ValueError, match="ambiguous character label"):
+        reg.normalize_legacy("Shared label", "character")
+    (root / "fixture.v1.txt").write_text("another card", encoding="utf-8")
+    with pytest.raises(ValueError, match="ambiguous_character_id"):
+        AssetRegistry()
+
+
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture

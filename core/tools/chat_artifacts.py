@@ -6,6 +6,7 @@ or file bodies.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -150,7 +151,7 @@ def _require_scope(user_id: str | None, char_id: str | None) -> tuple[str, str]:
         raise ArtifactError("当前对话没有可用的用户与角色范围，无法访问产物文件")
     try:
         uid = safe_user_id(user_id)
-        cid = safe_user_id(char_id)
+        cid = safe_character_id(char_id)
     except ValueError as exc:
         raise ArtifactError("用户或角色标识不合法") from exc
     return uid, cid

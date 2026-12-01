@@ -375,16 +375,16 @@ def _diary_char_ids() -> list[str]:
 def _resolve_diary_character(value: str) -> str:
     """Resolve an explicit ID, exact label or registered filename; never guess."""
     from core.asset_registry import get_registry
-    from core.data_paths import safe_user_id
+    from core.data_paths import safe_character_id
 
     entries = get_registry().list_all("character")
     for entry in entries:
         if entry.id == value:
-            return safe_user_id(entry.id)
+            return safe_character_id(entry.id)
     matches = {entry.id for entry in entries if value in (entry.label, entry.filename)}
     if len(matches) != 1:
         raise ValueError(f"diary character reference is unknown or ambiguous: {value!r}")
-    return safe_user_id(matches.pop())
+    return safe_character_id(matches.pop())
 
 
 def _diary_status(status: str, *, character: str = "", **fields) -> None:

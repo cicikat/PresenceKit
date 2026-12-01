@@ -27,7 +27,7 @@ def _active_char_id() -> str:
     import json as _json
     try:
         data = _json.loads(get_paths().active_prompt_assets().read_text(encoding="utf-8"))
-        cid = (data.get("active_character") or "").strip()
+        cid = data.get("active_character") or ""
         if cid:
             return cid
     except Exception:

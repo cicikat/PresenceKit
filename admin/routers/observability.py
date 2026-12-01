@@ -29,7 +29,7 @@ async def dream_settings_observability(
     owner = uid.strip() or str(get_config().get("scheduler", {}).get("owner_id", "") or "").strip()
     if not owner:
         raise HTTPException(status_code=422, detail="uid 未提供且 owner_id 未配置")
-    selected = char_id.strip()
+    selected = char_id
     if not selected:
         pl = read_character()
         selected = str((getattr(pl, "active_character_id", None) if pl else None) or DEFAULT_CHAR_ID)
@@ -386,7 +386,7 @@ async def character_file_autonomy_observability(
     from core.tools.fs_browse import observability_snapshot as backend_snapshot
 
     owner = uid.strip() or str((get_config().get("scheduler") or {}).get("owner_id") or "").strip()
-    selected = char_id.strip()
+    selected = char_id
     if not selected:
         pipeline = read_character()
         selected = str(

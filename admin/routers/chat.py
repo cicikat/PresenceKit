@@ -685,7 +685,7 @@ async def desktop_wake(
     # The role scope is the exact value used by perceive_event to construct its
     # dedupe key. No second active-character lookup is allowed between gate and
     # persistence.
-    char_id = str(getattr(_pe_result, "char_id", None) or "").strip()
+    char_id = str(getattr(_pe_result, "char_id", None) or "")
     if not char_id:
         logger.error(
             "[desktop_wake] accepted event has no character scope uid=%s event_id=%s",

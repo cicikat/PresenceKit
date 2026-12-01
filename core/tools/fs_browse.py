@@ -5,6 +5,7 @@ Writes stay out of this module. Sensitive export goes through
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import os
 import stat
@@ -232,12 +233,12 @@ def _final_path(path: Path) -> Path:
 
 def _principal(user_id: str | None, char_id: str | None) -> tuple[str, str]:
     uid = str(user_id or "").strip()
-    cid = str(char_id or "").strip()
+    cid = str(char_id or "")
     if not uid or not cid:
         raise FsAccessError("grant_principal_mismatch")
     from core.data_paths import safe_user_id
     try:
-        return safe_user_id(uid), safe_user_id(cid)
+        return safe_user_id(uid), safe_character_id(cid)
     except ValueError as exc:
         raise FsAccessError("grant_principal_mismatch") from exc
 

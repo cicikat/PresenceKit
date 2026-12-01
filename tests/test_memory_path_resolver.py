@@ -15,9 +15,30 @@ Covers:
 """
 
 import pytest
+import inspect
 
 from core.memory.scope import MemoryScope
 from core.memory.path_resolver import resolve_path
+
+
+@pytest.mark.parametrize("invalid", ["../x", "a/b", "a\\b", "C:\\x", "global", "reading", "NUL.log", "bad.", "bad ", "a%2fb"])
+def test_all_character_path_entries_reject_identity_before_side_effects(sandbox, invalid):
+    """Every public character path entry must reject an unsafe single component."""
+    from core.data_paths import CharacterIdError
+    before = {p for p in sandbox._project_root.rglob("*")}
+    for name in dir(sandbox):
+        method = getattr(sandbox, name)
+        if name.startswith("_") or not callable(method):
+            continue
+        signature = inspect.signature(method)
+        if "char_id" not in signature.parameters:
+            continue
+        args = {key: "fixture_value" for key, parameter in signature.parameters.items()
+                if parameter.default is inspect.Parameter.empty}
+        args["char_id"] = invalid
+        with pytest.raises(CharacterIdError):
+            method(**args)
+    assert {p for p in sandbox._project_root.rglob("*")} == before
 
 
 # ---------------------------------------------------------------------------

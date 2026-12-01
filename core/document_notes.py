@@ -1,5 +1,6 @@
 """Persistent, source-anchored annotations; never a user-memory write."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import uuid
 import json
@@ -20,7 +21,7 @@ def entries(row: dict) -> list[dict]:
 
 
 def read(uid: str, char_id: str, document_id: str = "", query: str = "", offset: int = 0) -> dict:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     matches = []
     needle = query.strip().casefold()
     for row in library._load(uid, char_id):
@@ -44,7 +45,7 @@ def read(uid: str, char_id: str, document_id: str = "", query: str = "", offset:
 def write(uid: str, char_id: str, document_id: str, content: str, start_offset: int,
           end_offset: int, note_id: str = "", expected_revision: int = 0,
           mode: str = "replace") -> dict:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     if (mode not in {"append", "replace"} or not content.strip() or len(content) > 1500
             or len(json.dumps(content, ensure_ascii=False)) > 6000):
         return {"ok": False, "error": "invalid_content_or_mode", "content_limit": 1500}

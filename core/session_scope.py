@@ -19,6 +19,7 @@ from contextvars import ContextVar
 from typing import Any, Awaitable, Callable
 
 from core.memory.scope import MemoryScope
+from core.data_paths import safe_character_id
 
 SESSION_SCOPE_VERSION = "v1"
 SESSION_TTL_SECONDS = 24 * 60 * 60
@@ -87,7 +88,9 @@ def _owner_id() -> str:
 
 
 def _validate_character(char_id: object) -> str:
-    if not isinstance(char_id, str) or not _OPAQUE_RE.fullmatch(char_id):
+    try:
+        safe_character_id(char_id)
+    except ValueError:
         raise SessionScopeError(422, "character_unavailable")
     try:
         from core.asset_registry import get_registry

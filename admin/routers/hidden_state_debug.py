@@ -51,7 +51,7 @@ def _active_char_id() -> str:
     from core.sandbox import get_paths
     p = get_paths().active_prompt_assets()
     data = _json.loads(p.read_text(encoding="utf-8"))
-    char_id = (data.get("active_character") or "").strip()
+    char_id = data.get("active_character") or ""
     if not char_id:
         raise ValueError(
             "[hidden_state_debug] active_prompt_assets.json has empty active_character"

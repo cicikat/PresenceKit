@@ -7,6 +7,7 @@ evidence.  Artifact writers remain capability-owned callables.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -85,7 +86,7 @@ def _validate_principal(principal: TaskPrincipal) -> TaskPrincipal:
     try:
         from core.data_paths import safe_user_id
         safe_user_id(principal.uid)
-        safe_user_id(principal.char_id)
+        safe_character_id(principal.char_id)
     except ValueError as exc:
         raise WorkSessionError("invalid_session_scope") from exc
     return principal
@@ -437,7 +438,7 @@ def observability_snapshot(*, uid: str | None = None, char_id: str | None = None
     if uid is not None:
         uid = safe_user_id(uid)
     if char_id is not None:
-        char_id = safe_user_id(char_id)
+        char_id = safe_character_id(char_id)
     if not isinstance(limit, int) or not 1 <= limit <= 200:
         raise WorkSessionError("invalid_limit")
     entries: list[dict[str, Any]] = []

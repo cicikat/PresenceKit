@@ -1,6 +1,7 @@
 """
 杂项设置接口：工具开关、上下文轮数、破限预设、TTS 配置
 """
+from core.data_paths import safe_character_id
 
 import base64
 from typing import Literal, Optional
@@ -818,7 +819,7 @@ class DiarySettingsUpdate(BaseModel):
 async def get_diary_settings(char_id: str | None = None, auth=Depends(require_scopes("admin"))):
     from core.prompt_asset_selection import active_character
     from core.data_paths import safe_user_id
-    char_id = safe_user_id(char_id) if char_id else active_character()
+    char_id = safe_character_id(char_id) if char_id else active_character()
     path = str(get_config().get("diary", {}).get("by_character", {}).get(char_id, {}).get("obsidian_path") or "")
     return {"obsidian_path": path, "configured": bool(path.strip()), "char_id": char_id}
 
@@ -827,7 +828,7 @@ async def get_diary_settings(char_id: str | None = None, auth=Depends(require_sc
 async def update_diary_settings(body: DiarySettingsUpdate, char_id: str | None = None, auth=Depends(require_scopes("admin"))):
     from core.prompt_asset_selection import active_character
     from core.data_paths import safe_user_id
-    char_id = safe_user_id(char_id) if char_id else active_character()
+    char_id = safe_character_id(char_id) if char_id else active_character()
     path = body.obsidian_path.strip()
     if not path:
         raise HTTPException(status_code=422, detail="obsidian_path 不能为空")

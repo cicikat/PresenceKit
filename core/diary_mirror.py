@@ -1,6 +1,7 @@
 """Bounded, private server mirror for dated Obsidian diary entries."""
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import asyncio
 import hashlib
@@ -157,7 +158,7 @@ def _status_from_manifest(manifest: dict[str, Any], status: dict[str, Any]) -> d
 async def apply_batch(*, generation: str, entries: list[dict[str, Any]], char_id: str | None = None) -> dict[str, Any]:
     from core.prompt_asset_selection import active_character
     from core.data_paths import safe_user_id
-    char_id = safe_user_id(char_id) if char_id else active_character()
+    char_id = safe_character_id(char_id) if char_id else active_character()
     generation = _validate_generation(generation)
     if not isinstance(entries, list) or not entries or len(entries) > MAX_BATCH_ENTRIES:
         raise DiarySyncError("batch_limit")

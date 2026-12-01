@@ -41,7 +41,7 @@ def _scope() -> tuple[str, str]:
         raise HTTPException(status_code=503, detail="owner_id_not_configured")
     try:
         from core.character_context import selected_character_id_or_none
-        char_id = str(selected_character_id_or_none() or "").strip()
+        char_id = str(selected_character_id_or_none() or "")
     except Exception:
         char_id = ""
     if not char_id:

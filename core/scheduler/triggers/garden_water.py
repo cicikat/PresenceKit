@@ -22,7 +22,7 @@ def _active_char_id() -> str | None:
             __import__("core.sandbox", fromlist=["get_paths"]).get_paths()
             .active_prompt_assets().read_text(encoding="utf-8")
         )
-        cid = (raw.get("active_character") or "").strip()
+        cid = raw.get("active_character") or ""
     except Exception:
         logger.warning("[garden_water] active_prompt_assets 读取失败，跳过本次 tick")
         return None

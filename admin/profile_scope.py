@@ -17,7 +17,7 @@ def resolve_profile_character_id(char_id: str | None) -> str:
     if char_id is None:
         try:
             data = _json.loads(get_paths().active_prompt_assets().read_text(encoding="utf-8"))
-            char_id = (data.get("active_character") or "").strip()
+            char_id = data.get("active_character") or ""
         except Exception as e:
             raise HTTPException(status_code=503, detail=f"读取 active_prompt_assets.json 失败: {e}")
         if not char_id:

@@ -1,3 +1,18 @@
+## T5-ID 角色 ID 贯穿（2026-12-01）
+
+后端 `core.data_paths.safe_character_id` 是角色语法所有者：canonical ID 保留原 Unicode，
+不 trim、归一化、slug 或转拼音；注册表仍负责存在性，Session 严格 exact resolve。
+owner UID 与 session/request opaque ID 的现行规则保持，wire 字段、scope、grant 生命周期
+及停止/删除/恢复语义不变。后端拒绝首尾空白、路径/设备/共享命名空间冲突及等价 ID。
+
+桌面日记目录绑定移除 ASCII-only 限制，computer-use 的 UTF-8 byte 上限对齐 128；
+JSON、Rust URI query 与 TypeScript scope/cache 保留 exact ID。手机现有 URI/JSON/缓存
+消费者无需源码迁移；合法 ID 不含首尾空白或分隔符 `|`，不会被现有处理改名或串键。
+本单的合成/本地证据、三仓 SHA 和真实恢复结果见
+[T5-ID](authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻)。
+原有协议矩阵记录的旧精确 SHA 证据继续只适用于其原组合，不自动视为本单组合已验证。
+无生产部署或正式客户端发布。
+
 ## T4 Session Scope 切断验收（2026-11-25，partial / open）
 
 本地后端相关聊天、回执、上传、wake、媒体、产物、历史、思考与转写入口要求

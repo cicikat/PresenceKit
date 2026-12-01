@@ -1,5 +1,6 @@
 """Character data inventory and a portable authored trait configuration."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import json
 import yaml
@@ -7,7 +8,7 @@ import sqlite3
 from contextlib import closing
 
 from core.sandbox import get_paths
-from core.data_paths import DEFAULT_CHAR_ID, safe_user_id
+from core.data_paths import DEFAULT_CHAR_ID
 from core.safe_write import safe_write_text
 
 
@@ -30,7 +31,7 @@ def validate_traits(value: object) -> list[dict]:
 
 
 def load_traits(char_id: str) -> list[dict]:
-    char_id = safe_user_id(char_id)
+    char_id = safe_character_id(char_id)
     path = get_paths().yexuan_traits(char_id=char_id)
     if not path.exists():
         return []
@@ -53,14 +54,14 @@ def load_traits(char_id: str) -> list[dict]:
 
 
 def save_traits(char_id: str, traits: list[dict]) -> None:
-    path = get_paths().user_authored_character_dir(char_id=safe_user_id(char_id)) / "traits.yaml"
+    path = get_paths().user_authored_character_dir(char_id=safe_character_id(char_id)) / "traits.yaml"
     value = validate_traits(traits)
     if not safe_write_text(path, yaml.safe_dump({"traits": value}, allow_unicode=True, sort_keys=False)):
         raise OSError("trait save failed")
 
 
 def inventory(char_id: str) -> dict:
-    char_id = safe_user_id(char_id)
+    char_id = safe_character_id(char_id)
     paths = get_paths()
     entries = []
     # The cleanup contract enumerates scoped ownership, including self, memory,

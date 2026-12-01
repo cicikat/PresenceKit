@@ -25,6 +25,44 @@ def _grant(monkeypatch, *, label="desktop-token", char_id="character_a"):
 
 
 @pytest.mark.asyncio
+async def test_real_unicode_session_identity_replay_and_revocation(tmp_path, monkeypatch):
+    """Real registry/loader admission preserves Unicode grants and isolates late retries."""
+    import json
+    from core import session_scope, asset_registry, config_loader, sandbox
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sandbox, "_instance", sandbox.paths_for_installation(tmp_path))
+    monkeypatch.setattr(config_loader, "get_config", lambda: {"scheduler": {"owner_id": "fixture_owner"}})
+    root = tmp_path / "userdata/characters/cards"
+    root.mkdir(parents=True, exist_ok=True)
+    for cid in ("fixture_ascii", "角色测试", "Cafe\u0301", "fixture.v1", "fixture_template"):
+        (root / f"{cid}.json").write_text(json.dumps({"name": "Display " + cid}), encoding="utf-8")
+    monkeypatch.setattr(asset_registry, "_registry", asset_registry.AssetRegistry())
+    grants = {cid: session_scope.create_session(token_label="synthetic-token", char_id=cid)
+              for cid in ("fixture_ascii", "角色测试", "Cafe\u0301", "fixture.v1")}
+    assert {g.char_id for g in grants.values()} == set(grants)
+    calls = []
+    async def execute():
+        calls.append("executed")
+        return {"turn_id": "fixture_turn", "reply": "synthetic reply"}
+    a, b = grants["fixture_ascii"], grants["角色测试"]
+    for grant in (a, b, a):
+        _, response = await session_scope.execute_request(grant=grant, request_id="fixture_request", payload={}, executor=execute)
+        assert response["char_id"] == grant.char_id
+    assert calls == ["executed", "executed"]
+    for invalid in ("Display 角色测试", "fixture_template", "missing", "../fixture", "角色测试 "):
+        with pytest.raises(session_scope.SessionScopeError):
+            session_scope.create_session(token_label="synthetic-token", char_id=invalid)
+    with pytest.raises(session_scope.SessionScopeError):
+        session_scope.resolve_session(b.session_id, token_label="another-token")
+    with pytest.raises(session_scope.SessionScopeError):
+        await session_scope.execute_request(grant=b, request_id="请求", payload={}, executor=execute)
+    monkeypatch.setattr(config_loader, "get_config", lambda: {"scheduler": {"owner_id": "other_owner"}})
+    with pytest.raises(session_scope.SessionScopeError):
+        session_scope.resolve_session(b.session_id, token_label="synthetic-token")
+    assert calls == ["executed", "executed"]
+
+
+@pytest.mark.asyncio
 async def test_rebinding_same_scope_replays_request_without_second_execution(monkeypatch):
     from core import session_scope
     first = _grant(monkeypatch)

@@ -1,5 +1,6 @@
 """Model reply generation and output governance; no character/runtime ownership."""
 import logging
+from core.data_paths import safe_character_id
 
 logger = logging.getLogger("core.pipeline")
 
@@ -27,6 +28,7 @@ class ReplyGeneration:
             char_id = self._resolve_active_character_id()
         if not isinstance(char_id, str) or not char_id.strip():
             raise ValueError("reply generation requires a loaded character ID")
+        char_id = safe_character_id(char_id)
 
         async def _call():
             return await llm_client.chat(messages, char_id=char_id, is_proactive=is_proactive)
@@ -254,6 +256,7 @@ class ReplyGeneration:
             char_id = self._resolve_active_character_id()
         if not isinstance(char_id, str) or not char_id.strip():
             raise ValueError("reply generation requires a loaded character ID")
+        char_id = safe_character_id(char_id)
         got_any = False
         pieces: list[str] = []
         marker_filter = ControlMarkerStreamFilter()

@@ -100,6 +100,9 @@ class LoreEngine:
         """
         import json
         from core.sandbox import get_paths
+        from core.data_paths import safe_character_id
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         paths = get_paths()
 
         # 重置已有条目，再重新加载（防止热重载时重复）

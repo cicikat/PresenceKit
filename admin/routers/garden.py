@@ -19,7 +19,7 @@ router = APIRouter()
 def _active_char_id() -> str:
     try:
         raw = json.loads(_get_paths().active_prompt_assets().read_text(encoding="utf-8"))
-        cid = (raw.get("active_character") or "").strip()
+        cid = raw.get("active_character") or ""
     except Exception:
         raise HTTPException(status_code=503, detail="active character unavailable")
 

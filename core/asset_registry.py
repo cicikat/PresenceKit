@@ -2,7 +2,7 @@
 Asset registry and resolver for authored prompt assets.
 
 Unified model:
-  id       — stable machine identifier (ASCII-safe, never the Chinese filename stem)
+  id       — exact canonical identifier (characters preserve portable Unicode stems)
   label    — display name shown in UI (may be Chinese)
   filename — bare filename on disk (with extension, may be Chinese)
   kind     — "character" | "reality_lorebook" | "reality_jailbreak" | "dream_preset"
@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
+from core.data_paths import safe_character_id, character_id_collision_key, _checked_character_path
 
 from core.authored_asset_resolver import resolve_layered_files
 
@@ -128,6 +129,22 @@ def _avatar_info_for(char_id: str) -> tuple[str | None, bool]:
             return (f"/settings/character-avatar/{char_id}?v={mtime}", False)
     return (None, False)
 
+def _character_files(root: Path) -> list[Path]:
+    """Reject same-layer ambiguity before selecting any character or reading a card."""
+    if not root.exists():
+        return []
+    files = sorted(p for p in root.iterdir() if p.suffix.lower() in {".json", ".txt", ".md"} and p.is_file())
+    seen = set()
+    for path in files:
+        safe_character_id(path.stem)
+        _checked_character_path(root, path.name)
+        key = character_id_collision_key(path.stem)
+        if key in seen:
+            raise ValueError("ambiguous_character_id")
+        seen.add(key)
+    return files
+
+
 def _scan_characters() -> list[AssetEntry]:
     # Scan legacy first, then the packaged public default, then user overrides.
     result: dict[str, AssetEntry] = {}
@@ -135,7 +152,7 @@ def _scan_characters() -> list[AssetEntry]:
     for root in (_CHARACTERS_DIR,):
         if not root.exists():
             continue
-        for p in sorted(root.glob("*.json")):
+        for p in (p for p in _character_files(root) if p.suffix.lower() == ".json"):
             stem_lower = p.stem.lower()
             hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
             label = p.stem
@@ -151,7 +168,7 @@ def _scan_characters() -> list[AssetEntry]:
                                         has_runtime_avatar=has_runtime,
                                         source_path=p)
         for ext in ("*.txt", "*.md"):
-            for p in sorted(root.glob(ext)):
+            for p in (p for p in _character_files(root) if p.suffix.lower() == ext[1:]):
                 stem_lower = p.stem.lower()
                 hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
                 avatar_url, has_runtime = _avatar_info_for(p.stem)
@@ -176,7 +193,7 @@ def _scan_characters() -> list[AssetEntry]:
         )
     root = paths.user_character_cards_dir()
     if root.exists():
-        for p in sorted(root.glob("*.json")):
+        for p in (p for p in _character_files(root) if p.suffix.lower() == ".json"):
             stem_lower = p.stem.lower()
             hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
             label = p.stem
@@ -192,7 +209,7 @@ def _scan_characters() -> list[AssetEntry]:
                                         has_runtime_avatar=has_runtime,
                                         source_path=p)
         for ext in ("*.txt", "*.md"):
-            for p in sorted(root.glob(ext)):
+            for p in (p for p in _character_files(root) if p.suffix.lower() == ext[1:]):
                 stem_lower = p.stem.lower()
                 hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
                 avatar_url, has_runtime = _avatar_info_for(p.stem)
@@ -201,6 +218,12 @@ def _scan_characters() -> list[AssetEntry]:
                                             avatar_url=avatar_url,
                                             has_runtime_avatar=has_runtime,
                                             source_path=p)
+    identities = {}
+    for cid in result:
+        key = character_id_collision_key(cid)
+        if key in identities and identities[key] != cid:
+            raise ValueError("ambiguous_character_id")
+        identities[key] = cid
     return list(result.values())
 
 
@@ -371,6 +394,8 @@ class AssetRegistry:
 
     def resolve(self, asset_id: str, kind: str) -> AssetEntry:
         """Return AssetEntry for (id, kind). Raises ValueError if unknown."""
+        if kind == "character":
+            safe_character_id(asset_id)
         entry = self._by_id_kind.get((asset_id, kind))
         if entry is None:
             valid = sorted(
@@ -405,6 +430,19 @@ class AssetRegistry:
 
         Returns the stem unchanged if no match is found (caller decides).
         """
+        if kind == "character":
+            # Legacy configuration/import only. Runtime grants always resolve exact IDs.
+            safe_character_id(value)
+            if (value, kind) in self._by_id_kind:
+                return safe_character_id(value)
+            stem = value[:-len(Path(value).suffix)] if Path(value).suffix.lower() in {".json", ".txt", ".md"} else value
+            if (stem, kind) in self._by_id_kind:
+                return safe_character_id(stem)
+            matches = {aid for (aid, akind), entry in self._by_id_kind.items()
+                       if akind == kind and entry.label in {value, stem}}
+            if len(matches) != 1:
+                raise ValueError("ambiguous character label" if matches else "unknown character id")
+            return safe_character_id(matches.pop())
         if not value:
             return value
 

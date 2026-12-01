@@ -18,7 +18,7 @@ from typing import Any
 
 from core.agent_runtime.models import CausationRef, TaskPrincipal
 from core.agent_runtime.scheduler_capability import create_schedule, import_index
-from core.data_paths import DEFAULT_CHAR_ID, safe_user_id
+from core.data_paths import DEFAULT_CHAR_ID, safe_user_id, safe_character_id
 from core.safe_write import safe_write_json
 from core.sandbox import get_paths
 
@@ -37,8 +37,8 @@ def _sha256_bytes(data: bytes) -> str:
 
 def _configured_default_char_id() -> str:
     from core.config_loader import get_config
-    default = str((get_config().get("character") or {}).get("default") or "").strip()
-    return default or DEFAULT_CHAR_ID
+    default = (get_config().get("character") or {}).get("default") or DEFAULT_CHAR_ID
+    return safe_character_id(default)
 
 
 def _configured_owner_uid() -> str | None:
@@ -71,7 +71,7 @@ def _read_frozen_owner() -> dict[str, Any] | None:
         return None
     if not isinstance(raw, dict) or raw.get("schema") != OWNER_SCHEMA:
         return None
-    char_id = str(raw.get("char_id") or "").strip()
+    char_id = str(raw.get("char_id") or "")
     uid = str(raw.get("uid") or "").strip()
     if not char_id:
         return None
@@ -83,7 +83,7 @@ def freeze_legacy_reminder_owner(*, char_id: str | None = None, uid: str | None 
     existing = _read_frozen_owner()
     if existing:
         return existing
-    cid = str(char_id or "").strip() or _configured_default_char_id()
+    cid = safe_character_id(char_id if char_id is not None else _configured_default_char_id())
     owner_uid = str(uid or "").strip() or (_configured_owner_uid() or "")
     if owner_uid:
         try:

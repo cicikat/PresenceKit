@@ -6,6 +6,7 @@ proposal/gating/execution outlet.  It never calls the LLM or turn sink itself.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import asyncio
 import hashlib
@@ -784,7 +785,7 @@ class WakeBridge:
     @staticmethod
     def _validate_scope_values(uid: str, char_id: str) -> None:
         uid = safe_user_id(uid)
-        char_id = safe_user_id(char_id)
+        char_id = safe_character_id(char_id)
         from core.config_loader import get_config
         from core.character_context import selected_character_id_or_none
 

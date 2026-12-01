@@ -7,6 +7,7 @@ Creating executable text is not a process grant.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -113,11 +114,11 @@ def _lock_for(uid: str, char_id: str) -> threading.RLock:
 
 def _principal(user_id: str | None, char_id: str | None) -> TaskPrincipal:
     uid = str(user_id or "").strip()
-    cid = str(char_id or "").strip()
+    cid = str(char_id or "")
     if not uid or not cid:
         raise SelfError("grant_principal_mismatch")
     try:
-        return TaskPrincipal.reality(safe_user_id(uid), safe_user_id(cid))
+        return TaskPrincipal.reality(safe_user_id(uid), safe_character_id(cid))
     except ValueError as exc:
         raise SelfError("grant_principal_mismatch") from exc
 

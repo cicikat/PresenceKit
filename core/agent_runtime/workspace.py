@@ -6,6 +6,7 @@ continues to serve legacy callers, while this adapter owns all mutations.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -191,7 +192,7 @@ def _principal(value: TaskPrincipal) -> TaskPrincipal:
     from core.data_paths import safe_user_id
     try:
         safe_user_id(value.uid)
-        safe_user_id(value.char_id)
+        safe_character_id(value.char_id)
     except ValueError as exc:
         raise WorkspaceError("invalid_workspace_principal") from exc
     return value

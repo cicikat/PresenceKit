@@ -56,11 +56,12 @@ def _refuse(reason: str, **extra: Any) -> ToolResult:
 
 
 def _require_owner(user_id: str | None, char_id: str | None) -> tuple[str, str] | ToolResult:
+    from core.data_paths import safe_character_id
     uid = str(user_id or "").strip()
-    cid = str(char_id or "").strip()
+    cid = str(char_id or "")
     if not uid or not cid:
         return _refuse("missing_principal")
-    return uid, cid
+    return uid, safe_character_id(cid)
 
 
 def _compact_track(track: dict[str, Any] | None) -> dict[str, Any] | None:

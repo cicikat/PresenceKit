@@ -1,5 +1,6 @@
 """Typed models for a multi-character Stage session."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -145,7 +146,7 @@ class Stage:
         if len(set(self.roster)) != len(self.roster):
             raise ValueError("stage roster must not contain duplicate char_id values")
         for char_id in self.roster:
-            safe_user_id(char_id)
+            safe_character_id(char_id)
 
     def to_dict(self) -> dict:
         return {

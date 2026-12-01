@@ -6,6 +6,7 @@ can explain a turn without exposing user input, replies, authored script text, o
 private truths.
 """
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import json
 import logging
@@ -13,7 +14,7 @@ import re
 import time
 from typing import Any
 
-from core.data_paths import DEFAULT_CHAR_ID, safe_user_id
+from core.data_paths import DEFAULT_CHAR_ID
 from core.safe_write import safe_write_json
 from core.sandbox import get_paths
 
@@ -144,7 +145,7 @@ def _safe_record(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _path(char_id: str) -> Any:
-    return get_paths().dreams_scenario_progress_audit_path(char_id=safe_user_id(char_id))
+    return get_paths().dreams_scenario_progress_audit_path(char_id=safe_character_id(char_id))
 
 
 def _load(char_id: str) -> list[dict[str, Any]]:

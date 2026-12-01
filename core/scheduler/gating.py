@@ -540,7 +540,7 @@ def _record_dream_exit_gate(
     for proposal in dream_proposals:
         metadata = proposal.metadata or {}
         dream_id = str(metadata.get("dream_id") or "").strip()
-        char_id = str(proposal.char_id or "").strip()
+        char_id = str(proposal.char_id or "")
         if not dream_id or not char_id:
             continue
         try:

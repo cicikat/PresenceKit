@@ -53,7 +53,7 @@ def propose(ctx: dict | None = None):
         return None
 
     dream_id = str(state.get("last_dream_id") or "").strip()
-    char_id = str(state.get("char_id") or "").strip()
+    char_id = str(state.get("char_id") or "")
     if not dream_id or not char_id:
         logger.debug("[dream_exit] propose: missing dream_id=%r char_id=%r", dream_id, char_id)
         return None

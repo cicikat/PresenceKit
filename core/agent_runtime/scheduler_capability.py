@@ -5,6 +5,7 @@ runnable lifecycle; a completed lease is never revived. Recurrence starts a
 new task. Character tools see schedule_id, never delete by text match.
 """
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import json
 import threading
@@ -71,7 +72,7 @@ def _require_principal(principal: TaskPrincipal) -> TaskPrincipal:
         raise ScheduleError("realm_forbidden")
     try:
         safe_user_id(principal.uid)
-        safe_user_id(principal.char_id)
+        safe_character_id(principal.char_id)
     except ValueError as exc:
         raise ScheduleError("grant_principal_mismatch") from exc
     return principal
@@ -834,7 +835,7 @@ def iter_schedule_scopes(*, uid: str | None = None) -> list[tuple[str, str]]:
             continue
         try:
             safe_user_id(owner)
-            safe_user_id(char_id)
+            safe_character_id(char_id)
         except ValueError:
             continue
         scopes.append((owner, char_id))

@@ -1,5 +1,6 @@
 """Scoped, non-memory storage for material a character may look up on demand."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ _locks_guard = threading.Lock()
 
 def scope_lock(uid: str, char_id: str):
     with _locks_guard:
-        return _locks.setdefault((safe_user_id(uid), safe_user_id(char_id)), threading.RLock())
+        return _locks.setdefault((safe_user_id(uid), safe_character_id(char_id)), threading.RLock())
 
 
 def _query_terms(query: str) -> list[str]:
@@ -109,7 +110,7 @@ def _record_failure(uid: str, char_id: str, reason: str) -> None:
 def record_failure(*, uid: str, char_id: str, reason: str) -> None:
     """Record import failure telemetry without making media ingestion fail closed."""
     try:
-        _record_failure(safe_user_id(uid), safe_user_id(char_id), str(reason)[:64] or "unknown")
+        _record_failure(safe_user_id(uid), safe_character_id(char_id), str(reason)[:64] or "unknown")
     except Exception:
         logger.debug("[character_library] failure telemetry unavailable", exc_info=True)
 
@@ -126,7 +127,7 @@ def store_upload(
     raw_bytes: bytes | None = None,
 ) -> str | None:
     """Store a bounded derived representation; raw bytes require explicit opt-in."""
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     name = Path(filename or source).name or source
     text = str(searchable_text or "")
     if len(text) > _SEARCH_TEXT_CAP:
@@ -183,7 +184,7 @@ def store_upload(
 def search(
     uid: str, char_id: str, query: str = "", *, media_type: str = "", source: str = "", sha256: str = "",
 ) -> list[dict]:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     terms = _query_terms(query)
     results = []
     for row in _load(uid, char_id):
@@ -207,7 +208,7 @@ def search(
 
 
 def get_record(uid: str, char_id: str, document_id: str) -> dict | None:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     return next((row for row in _load(uid, char_id) if row.get("document_id") == document_id
                  and row.get("uid") == uid and row.get("char_id") == char_id and not row.get("deleted_at")), None)
 
@@ -245,7 +246,7 @@ def pending_overviews(uid: str, char_id: str) -> list[dict]:
 
 
 def read(uid: str, char_id: str, document_id: str, *, offset: int = 0, mode: str = "context", query: str = "", limit: int = _READ_CAP) -> dict | None:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     if not document_id.startswith("doc_"):
         return None
     for row in _load(uid, char_id):
@@ -291,7 +292,7 @@ def read(uid: str, char_id: str, document_id: str, *, offset: int = 0, mode: str
 
 def candidates(uid: str, char_id: str) -> list[dict]:
     """Bounded current material metadata; tombstones and character notes stay out."""
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     rows = [row for row in _load(uid, char_id) if row.get('uid') == uid and row.get('char_id') == char_id
             and not row.get('deleted_at') and row.get('source') in {'upload_file', 'upload_image'}]
     from core.document_reading import progress
@@ -307,7 +308,7 @@ def delete(uid: str, char_id: str, document_id: str) -> bool:
 
 
 def _delete_locked(uid: str, char_id: str, document_id: str) -> bool:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     rows = _load(uid, char_id)
     changed = False
     for row in rows:
@@ -333,7 +334,7 @@ def _delete_locked(uid: str, char_id: str, document_id: str) -> bool:
 
 
 def observability(uid: str, char_id: str) -> dict:
-    uid, char_id = safe_user_id(uid), safe_user_id(char_id)
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     rows = _load(uid, char_id)
     active = [row for row in rows if not row.get("deleted_at")]
     deleted = len(rows) - len(active)

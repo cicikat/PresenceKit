@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal
+from core.data_paths import safe_character_id
 
 MemoryDomain = Literal["global", "reality", "dream"]
 _VALID_DOMAINS = {"global", "reality", "dream"}
@@ -31,12 +32,14 @@ class MemoryScope:
                 raise ValueError("reality scope requires a non-empty character_id")
             if self.world_id is not None:
                 raise ValueError("reality scope must not have world_id")
+            safe_character_id(self.character_id)
 
         elif self.domain == "dream":
             if not isinstance(self.character_id, str) or not self.character_id:
                 raise ValueError("dream scope requires a non-empty character_id")
             if not isinstance(self.world_id, str) or not self.world_id:
                 raise ValueError("dream scope requires a non-empty world_id")
+            safe_character_id(self.character_id)
 
     # ------------------------------------------------------------------
     # Convenience constructors
@@ -91,4 +94,4 @@ def require_character_id(char_id: object) -> str:
         raise ValueError(
             f"character_id must be a non-empty string, got {char_id!r}"
         )
-    return char_id
+    return safe_character_id(char_id)

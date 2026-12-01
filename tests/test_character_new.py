@@ -59,6 +59,54 @@ def _new_character(body):
     return asyncio.run(new_character(body, auth="dummy"))
 
 
+@pytest.mark.parametrize("invalid", [" bad", "bad ", "CON.txt", "LPT1", "global", "reading", "_lookup", "_stage", "a:b", "a%2fb", "a\x00b", "bad.", "a/b", "a\\b", "../x", "C:\\x", "\\\\server\\share", "a\nb", "x" * 129])
+def test_character_http_rejects_unsafe_identity_before_writing(registry, chars_tree, invalid, monkeypatch):
+    """Invalid identities may not be normalized or leave a card/config side effect."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin.routers.character import router
+    import core.sandbox as sandbox
+    import admin.routers.character as module
+    monkeypatch.setattr(sandbox, "_instance", sandbox.paths_for_installation(chars_tree))
+    monkeypatch.setattr(module, "CHARACTERS_DIR", sandbox.get_paths().user_character_cards_dir())
+    app = FastAPI()
+    app.include_router(router)
+    for route in router.routes:
+        for dependency in route.dependant.dependencies:
+            app.dependency_overrides[dependency.call] = lambda: "synthetic-auth"
+    before = {str(p.relative_to(chars_tree)): p.read_bytes() for p in chars_tree.rglob("*") if p.is_file()}
+    with TestClient(app) as client:
+        response = client.post("/characters/new", json={"id": invalid})
+    assert response.status_code == 422
+    assert {str(p.relative_to(chars_tree)): p.read_bytes() for p in chars_tree.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("cid", ["角色测试", "Cafe\u0301", "fixture.v1"])
+def test_character_http_creates_exact_unicode_and_rejects_collision(registry, chars_tree, monkeypatch, cid):
+    """Registration persists the exact Unicode ID and refuses equivalent/reimported cards."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from core import sandbox
+    from admin.routers import character as module
+    monkeypatch.setattr(sandbox, "_instance", sandbox.paths_for_installation(chars_tree))
+    monkeypatch.setattr(module, "CHARACTERS_DIR", sandbox.get_paths().user_character_cards_dir())
+    app = FastAPI()
+    app.include_router(module.router)
+    for route in module.router.routes:
+        for dependency in route.dependant.dependencies:
+            app.dependency_overrides[dependency.call] = lambda: "synthetic-auth"
+    with TestClient(app) as client:
+        response = client.post("/characters/new", json={"id": cid, "name": "Synthetic"})
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == cid
+        path = sandbox.get_paths().character_card_write_path(cid)
+        before = path.read_bytes()
+        response = client.post("/characters/upload", files={"file": (cid + ".txt", b"other card", "text/plain")})
+        assert response.status_code == 409
+        assert path.read_bytes() == before
+        assert not path.with_suffix(".txt").exists()
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # ① 合法 id → 落盘，name 取传入值
 # ═══════════════════════════════════════════════════════════════════════════════

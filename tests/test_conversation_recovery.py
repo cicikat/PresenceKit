@@ -13,11 +13,11 @@ from core.memory.path_resolver import resolve_path
 from core.safe_write import safe_write_json
 
 
-@pytest.fixture
-def seeded(sandbox):
+@pytest.fixture(params=["character_fixture", "角色测试"])
+def seeded(sandbox, request):
     from core.memory import event_store,short_term,event_log
     from core.mobile_realtime import remember_final
-    scope=MemoryScope.reality_scope('owner_fixture','character_fixture')
+    scope=MemoryScope.reality_scope('owner_fixture',request.param)
     now=time.time();turn='turn_fixture';other='other_fixture'
     entries=[]
     for tid in (turn,other):
@@ -231,10 +231,10 @@ sandbox._instance=paths
 from core.memory import short_term
 from core.memory.scope import MemoryScope
 from core.conversation_recovery import hidden
-scope=MemoryScope.reality_scope('owner_fixture','character_fixture')
+scope=MemoryScope.reality_scope('owner_fixture',sys.argv[2])
 assert hidden(scope,'turn_fixture')
 assert {item['_turn_id'] for item in short_term.load(scope.uid,char_id=scope.character_id)}=={'other_fixture'}
 """
-    result=subprocess.run([sys.executable,'-c',code,str(sandbox._base)],capture_output=True,text=True,timeout=30)
+    result=subprocess.run([sys.executable,'-c',code,str(sandbox._base),scope.character_id],capture_output=True,text=True,timeout=30)
     assert result.returncode==0,result.stderr
     assert (await recovery.repair(scope,(recovery.list_deleted(scope)['deletions'][0]['deletion_id'])))['state']=='completed'

@@ -18,7 +18,8 @@
 | T3.2 | C1–C5 complete；#50 双 Python 全量、Architecture、Browser、Offline 全绿 | 无新增 facade/fallback 或 Registry 点；精确证据见 T3 报告 |
 | T4 | 原三仓已合并，T4.1 语音归属及手机长按缺陷也已修补；当前固定 SHA 合同通过 | partial：手机已测正常聊天、角色切换/历史、正常录音链、普通前后台；余项待解锁，桌面原生受访问拒绝，独立审查未记录 |
 | T5-A / A.1 | 备份/恢复前置收口；A.1 修复贴图相对路径/目录可见性、有效配置与公开依赖准入 | 历史交付保留；12-01 已完成 VPS 实际配置核对、inventory 备份、校验和本机回传，详见下行 |
-| T5-B/C | 用户授权 T5；已完成真实备份与只读调查、world 最小语法修复隔离演练 | blocked：完整恢复被既有非 ASCII 角色 ID 契约不一致阻断；27 SQLite 仅字节/结构恢复成功。未生产 apply 或删 reader；见 [真实证据](../authored-root-migration.md#t5-2026-12-01-vps-备份回传及真实恢复阻塞) |
+| T5-ID | 安全 Unicode/ASCII exact ID 贯穿注册、Session、scope/path、Lore、工具与恢复；桌面日记绑定同步 | 身份恢复门槛已解：带批准的一字节 YAML 修复的真实派生快照完整恢复通过，原快照不变；见 [T5-ID](../authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻) |
+| T5-B/C | 真实备份与调查完成，ID 缺陷已修复；原快照仍有已知 YAML 损坏，派生快照恢复成功 | 两处外部引用需审核；现有计划仍拒绝真实 apply。生产 world 修复、资产迁移和 reader 删除未执行；生产新写入须新快照与回滚点 |
 | T6/T7/T8/T9、HINT | 未开始 | 保留原依赖、数据迁移和独立授权条件 |
 
 用户默认提交合并规则已覆盖旧的测试/设备/审查合并门禁；验收状态及部署授权仍独立记录。

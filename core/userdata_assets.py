@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
-from core.data_paths import DEFAULT_CHAR_ID
+from core.data_paths import DEFAULT_CHAR_ID, safe_character_id as validate_character_id
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_PACKAGE_BYTES = 250 * 1024 * 1024
@@ -57,15 +57,6 @@ def validate_id(value: str, *, field: str = "logical_id") -> str:
     value = str(value or "").strip()
     if not _ID_RE.fullmatch(value):
         raise ValueError(f"invalid {field}")
-    return value
-
-
-def validate_character_id(value: str) -> str:
-    """Allow existing Unicode character IDs while rejecting path syntax."""
-    value = str(value or "").strip()
-    if not (value and len(value) <= 64 and value[0].isalnum()
-            and all(char.isalnum() or char in "_-" for char in value)):
-        raise ValueError("invalid char_id")
     return value
 
 
