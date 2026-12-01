@@ -15,9 +15,6 @@ def cleanup_env(sandbox, monkeypatch):
     monkeypatch.setattr('core.memory.locks.locked_globals', lambda: [])
     monkeypatch.setattr('core.post_process.slow_queue.queue_size', lambda: 0)
     monkeypatch.setattr('core.post_process.slow_queue.current_task_type', lambda: None)
-    monkeypatch.setattr(sandbox, 'legacy_character_cards_dir', lambda: sandbox._base / 'legacy-cards')
-    monkeypatch.setattr(sandbox, 'legacy_authored_character_dir', lambda *, char_id: sandbox._base / 'legacy-authored' / char_id)
-    monkeypatch.setattr(sandbox, 'legacy_reality_dir', lambda: sandbox._base / 'legacy-reality')
     from core.asset_registry import AssetRegistry
     registry = AssetRegistry()
     monkeypatch.setattr('core.asset_registry.get_registry', lambda: registry)
@@ -54,16 +51,40 @@ def test_delete_restore_scope_and_shared_data(cleanup_env, char_id):
     assert cleanup.history()[0]['status'] == 'restored'
 
 
-def test_card_only_keeps_memory_and_removes_both_card_layers(cleanup_env):
+def test_card_only_keeps_memory_and_removes_canonical_card(cleanup_env):
     card, memory = seed(cleanup_env)
-    legacy = cleanup_env.legacy_character_cards_dir() / card.name
-    legacy.parent.mkdir(parents=True)
-    legacy.write_bytes(b'{}')
     plan = cleanup.preview('role-remove', False)
     result = cleanup.remove('role-remove', False, plan['fingerprint'])
-    assert not card.exists() and not legacy.exists() and memory.exists()
+    assert not card.exists() and memory.exists()
     cleanup.restore(result['id'])
-    assert card.exists() and legacy.exists() and memory.exists()
+    assert card.exists() and memory.exists()
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_historical_cleanup_archive_restores_only_canonical_targets(cleanup_env, ambiguous):
+    """Old archive keys stay recoverable without recreating retired roots or merging cards."""
+    p = cleanup_env
+    operation = "a" * 32
+    folder = p.character_cleanup_archive_dir() / operation
+    folder.mkdir(parents=True)
+    keys = ["card_legacy_json"] + (["card_user_json"] if ambiguous else [])
+    content = b'{"name":"Archived synthetic role"}'
+    for key in keys:
+        (folder / key).write_bytes(content)
+    manifest = {"id": operation, "char_id": "archived_fixture", "include_data": False,
+                "status": "deleted", "sources": {key: "untrusted-old-location" for key in keys}}
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    target = p.character_card_write_path("archived_fixture")
+    if ambiguous:
+        with pytest.raises(cleanup.CleanupConflict, match="多个同目标"):
+            cleanup.restore(operation)
+        assert not target.exists()
+        assert all((folder / key).read_bytes() == content for key in keys)
+        assert json.loads((folder / "manifest.json").read_text())["status"] == "deleted"
+    else:
+        assert cleanup.restore(operation)["status"] == "restored"
+        assert target.read_bytes() == content
+        assert not (folder / "card_legacy_json").exists()
 
 
 def test_preview_change_rejects_without_deleting(cleanup_env):

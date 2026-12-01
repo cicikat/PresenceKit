@@ -154,12 +154,19 @@ userdata/
     └── dream/{worlds,presets,scenarios}/
 ```
 
-访问必须经 `DataPaths` 或 `AssetRegistry`。读取优先 `userdata/`，再读发行内置的 `bundled/`，仅在旧安装目录仍存在且前两层缺失时回退到 `assets/stickers/`、`characters/` 和 `content/characters/`。新建角色、梦境世界及其他可写资产只写 `userdata/`。
+访问必须经 `DataPaths` 或 `AssetRegistry`。T5-C 后正式读取只使用 `userdata/` 和发行内置的
+`bundled/` 公共素材，不再回读 `assets/stickers/`、`characters/`、`content/characters/`、
+`defaults/` 或 `examples/`。新建角色、梦境世界及其他可写资产只写 `userdata/`。
 
-Dream scenario 剧本使用单独的 userdata-first 分层：新写入走
-`userdata/characters/dream/scenarios/{id}.yaml`，历史
-`data/dream/scenarios/{id}.yaml` 只作只读回退。同 ID 时 userdata 胜出；编辑 legacy-only
-剧本会创建 userdata 覆盖副本，不会改写或删除旧文件。
+Dream scenario 剧本的正式读写根为 `userdata/characters/dream/scenarios/{id}.yaml`。
+历史 `data/dream/scenarios/{id}.yaml` 只由离线迁移/备份工具分类和保护，不能进入运行时
+列表、加载、编辑或删除。迁移保留旧原件，不将父目录内其他 runtime 内容当 authored 搬走。
+旧快照须显式恢复到独立目录、执行 authored 离线演练，再完整验证；流程见
+[Authored Root 迁移](authored-root-migration.md#t5-c-正式-reader-切断与旧快照升级)。
+
+安装迁移的完成与回滚日志由 `DataPaths.authored_migration_journal()` 定位到
+`runtime/migrations/authored-root.json`，属于正式 inventory 保护的运行状态。CLI `status`
+提供不含正文和私有路径的只读状态；日志存在本身不能替代输出哈希和完整初始化验证。
 
 Scenario 运行时的进度审计是独立的正文无关台账：
 `data/runtime/dreams/{char_id}/scenario_progress_audit.json`。它由

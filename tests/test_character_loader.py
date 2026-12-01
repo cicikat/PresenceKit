@@ -38,8 +38,8 @@ def chars_dir(tmp_path):
     the tmp_path.  Tests should monkeypatch.chdir(tmp_path) so that
     relative Path("characters") resolves correctly.
     """
-    d = tmp_path / "characters"
-    d.mkdir()
+    d = tmp_path / "userdata/characters/cards"
+    d.mkdir(parents=True, exist_ok=True)
     (d / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({
             "name": "Companion",
@@ -89,7 +89,7 @@ def test_load_caches_unchanged_card_but_reloads_after_mtime_change(registry_from
     assert loader.load(TEST_CHAR_ID).personality == "温柔"
     assert read_count == 1
 
-    card = Path(f'characters/{TEST_CHAR_ID}.json')
+    card = Path(f'userdata/characters/cards/{TEST_CHAR_ID}.json')
     card.write_text(json.dumps({"name": "Companion", "personality": "克制"}), encoding="utf-8")
     assert loader.load(TEST_CHAR_ID).personality == "克制"
     assert read_count == 2
@@ -175,7 +175,7 @@ def test_file_missing_raises_file_not_found(chars_dir, monkeypatch):
     monkeypatch.setattr(_reg_mod, "_registry", reg)
 
     # Delete the file after the registry scanned it
-    (chars_dir / "characters" / f'{TEST_CHAR_ID}.json').unlink()
+    (chars_dir / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json').unlink()
 
     with pytest.raises(FileNotFoundError, match=TEST_CHAR_ID):
         load(TEST_CHAR_ID)
@@ -188,7 +188,7 @@ def test_corrupt_json_raises_decode_error(chars_dir, monkeypatch):
     reg = AssetRegistry()
     monkeypatch.setattr(_reg_mod, "_registry", reg)
 
-    (chars_dir / "characters" / f'{TEST_CHAR_ID}.json').write_text(
+    (chars_dir / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json').write_text(
         "{broken json", encoding="utf-8"
     )
 
@@ -215,7 +215,7 @@ def test_load_never_returns_ai_fallback(registry_from):
 # ── 8. .txt character card loads without AI fallback ─────────────────────────
 
 def test_load_txt_character(chars_dir, monkeypatch):
-    (chars_dir / "characters" / "simple.txt").write_text(
+    (chars_dir / "userdata/characters/cards" / "simple.txt").write_text(
         "简单角色描述", encoding="utf-8"
     )
     monkeypatch.chdir(chars_dir)
@@ -258,7 +258,7 @@ def test_authored_asset_missing_raises_not_silently_skipped(chars_dir, monkeypat
     monkeypatch.setattr(_reg_mod, "_registry", reg)
 
     # Remove the authored asset after registry scan
-    (chars_dir / "characters" / f'{TEST_CHAR_ID}.json').unlink()
+    (chars_dir / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json').unlink()
 
     with pytest.raises(FileNotFoundError):
         load(TEST_CHAR_ID)

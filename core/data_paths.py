@@ -236,12 +236,9 @@ class DataPaths:
     def user_stickers_dir(self) -> Path:
         return self.userdata_root() / "assets" / "stickers"
 
-    def legacy_stickers_dir(self) -> Path:
-        return Path("assets") / "stickers"
 
     def stickers_dir(self) -> Path:
-        primary = self.user_stickers_dir()
-        return primary if primary.exists() else self.legacy_stickers_dir()
+        return self.user_stickers_dir()
 
     def sticker_packs_root(self) -> Path:
         """角色专属表情包池根目录（角色资产路由：presence_ext.sticker_pack）。
@@ -258,23 +255,15 @@ class DataPaths:
     def user_character_voice_dir(self, *, char_id: str) -> Path:
         """Canonical authored voice assets for one character.
 
-        This is a writer target.  Consumers that support legacy installations
-        should use ``character_voice_dirs`` and keep the effective source in
-        their own metadata rather than exposing a filesystem path.
+        Readers and writers use this canonical root. Historical assets are
+        imported only by the explicit offline migration tool.
         """
         char_id = safe_character_id(char_id)
         return self.user_authored_character_dir(char_id=char_id) / "voice"
 
-    def legacy_character_voice_dir(self, *, char_id: str) -> Path:
-        char_id = safe_character_id(char_id)
-        return self.legacy_authored_character_dir(char_id=char_id) / "voice"
 
-    def character_voice_dirs(self, *, char_id: str) -> tuple[Path, Path]:
-        char_id = safe_character_id(char_id)
-        return (
-            self.user_character_voice_dir(char_id=char_id),
-            self.legacy_character_voice_dir(char_id=char_id),
-        )
+    def character_voice_dirs(self, *, char_id: str) -> tuple[Path, None]:
+        return self.user_character_voice_dir(char_id=char_id), None
 
     def user_live2d_root(self) -> Path:
         """Canonical authored Live2D package root (backend-only in v1)."""
@@ -291,7 +280,7 @@ class DataPaths:
         """Canonical writer target for a JSON character card.
 
         This is intentionally separate from ``character_card_dirs()``: callers
-        resolving a legacy fallback must never reuse that read path for writes.
+        reading a public bundled seed must never reuse that path for writes.
         Character cards are authored assets rather than runtime state, so tests
         isolate this relative root by changing into ``tmp_path``.
         """
@@ -307,42 +296,18 @@ class DataPaths:
         safe_character_id(name.stem)
         return _checked_character_path(self.user_character_cards_dir(), name.name)
 
-    def legacy_character_cards_dir(self) -> Path:
-        return Path("characters")
 
-    def character_card_dirs(self) -> tuple[Path, Path, Path]:
-        """Card read layers: user-authored, packaged public, then legacy."""
-        return (
-            self.user_character_cards_dir(),
-            self.bundled_default_character_dir(),
-            self.legacy_character_cards_dir(),
-        )
+    def character_card_dirs(self) -> tuple[Path, Path]:
+        return self.user_character_cards_dir(), self.bundled_default_character_dir()
 
     def user_authored_character_dir(self, *, char_id: str) -> Path:
         char_id = safe_character_id(char_id)
         return _checked_character_path(self.userdata_root() / "characters" / "authored", safe_character_id(char_id))
 
-    def legacy_authored_character_dir(self, *, char_id: str) -> Path:
-        char_id = safe_character_id(char_id)
-        return _checked_character_path(Path("content") / "characters", safe_character_id(char_id))
 
-    def authored_character_dir(self, *, char_id: str) -> Path:
-        """Compatibility single-directory resolver.
 
-        Resource-level consumers must use ``authored_character_dirs`` so an
-        empty or partial userdata directory cannot shadow legacy files.
-        """
-        char_id = safe_character_id(char_id)
-        primary = self.user_authored_character_dir(char_id=char_id)
-        return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id)
-
-    def authored_character_dirs(self, *, char_id: str) -> tuple[Path, Path | None]:
-        """Return (user, legacy) read layers for one character's authored files."""
-        char_id = safe_character_id(char_id)
-        return (
-            self.user_authored_character_dir(char_id=char_id),
-            self.legacy_authored_character_dir(char_id=char_id),
-        )
+    def authored_character_dirs(self, *, char_id: str) -> tuple[Path, None]:
+        return self.user_authored_character_dir(char_id=char_id), None
 
     def user_reality_dir(self) -> Path:
         return self.userdata_root() / "characters" / "reality"
@@ -375,8 +340,6 @@ class DataPaths:
             return self._base / "reality" / "jailbreaks"
         return self.user_reality_dir() / "jailbreaks"
 
-    def legacy_reality_dir(self) -> Path:
-        return Path("characters") / "reality"
 
     def user_dream_worlds_dir(self) -> Path:
         return self.userdata_root() / "characters" / "dream" / "worlds"
@@ -388,8 +351,6 @@ class DataPaths:
             return self._base / "dream_worlds" / safe_id
         return self.user_dream_worlds_dir() / safe_id
 
-    def legacy_dream_worlds_dir(self) -> Path:
-        return Path("characters") / "dream_worlds"
 
     def user_dream_presets_dir(self) -> Path:
         return self.userdata_root() / "characters" / "dream" / "presets"
@@ -401,8 +362,6 @@ class DataPaths:
             return self._base / "dream_presets" / f"{safe_id}.md"
         return self.user_dream_presets_dir() / f"{safe_id}.md"
 
-    def legacy_dream_presets_dir(self) -> Path:
-        return Path("characters") / "dream_presets"
 
     def user_dream_scenarios_dir(self) -> Path:
         """Canonical private authored root for Dream scenario scripts."""
@@ -415,9 +374,6 @@ class DataPaths:
             return self._base / "dream" / "scenarios" / f"{safe_id}.yaml"
         return self.user_dream_scenarios_dir() / f"{safe_id}.yaml"
 
-    def legacy_dream_scenarios_dir(self) -> Path:
-        """Historical authored root retained as a read-only fallback."""
-        return Path("data") / "dream" / "scenarios"
 
     # ── 桌宠端轮询文件（方案A：前缀同步到 config.yaml 的 data_prefix 字段）──────
     def channel_queue(self) -> Path:
@@ -825,18 +781,8 @@ class DataPaths:
     def activity_pool(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "activity_pool.yaml"
-        legacy = self.legacy_authored_character_dir(char_id=char_id) / "activity_pool.yaml"
         bundled = self.bundled_default_character_dir() / "activity_pool.yaml"
-        legacy_default = self.legacy_authored_character_dir(char_id="default") / "activity_pool.yaml"
-        if primary.exists():
-            return primary
-        if char_id == "default" and bundled.exists():
-            return bundled
-        if legacy.exists():
-            return legacy
-        if char_id == _DEFAULT_CHAR_ID and legacy_default.exists():
-            return legacy_default
-        return primary
+        return bundled if char_id == "default" and not primary.exists() and bundled.exists() else primary
 
     def activity_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
@@ -965,26 +911,11 @@ class DataPaths:
     def author_notes_pool(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "author_notes.json"
-        new = self.legacy_authored_character_dir(char_id=char_id) / f"{char_id}_author_notes.json"
-        legacy = Path(f"characters/{char_id}_author_notes.json")
         bundled = self.bundled_default_character_dir() / "author_notes.json"
-        legacy_default = Path("characters/default_author_notes.json")
-        if primary.exists():
-            return primary
-        if char_id == "default" and bundled.exists():
-            return bundled
-        if new.exists():
-            return new
-        if legacy.exists():
-            return legacy
-        if char_id == "default" and bundled.exists():
-            return bundled
-        return legacy_default if char_id == "default" else primary
+        return bundled if char_id == "default" and not primary.exists() and bundled.exists() else primary
 
     def _bundled_seed(self, name: str) -> Path:
-        """Prefer the packaged canonical seed, retaining one legacy read period."""
-        bundled = self.bundled_reality_seed_dir() / name
-        return bundled if bundled.exists() else Path("defaults") / name
+        return self.bundled_reality_seed_dir() / name
 
     def _seed_if_missing(self, runtime_path: Path, seed_name: str) -> Path:
         """Seed missing runtime state from bundled public assets, then return it."""
@@ -999,18 +930,9 @@ class DataPaths:
         return runtime_path
 
     def _reality_p(self, filename: str) -> Path:
-        """Authored reality prompt assets 路径。
-        production → characters/reality/{filename}
-        test       → data/test_sandbox/{id}/reality/{filename}（沙盒隔离）
-        不 fallback 到 data/。
-        """
         if self.mode == "test":
             return self._base / "reality" / filename
-        primary = self.user_reality_dir() / filename
-        legacy = self.legacy_reality_dir() / filename
-        if primary.exists() or not legacy.exists():
-            return primary
-        return legacy
+        return self.user_reality_dir() / filename
 
     # ── Runtime prompt asset selection config ────────────────────────────────
     def authored_migration_journal(self) -> Path:
@@ -1060,50 +982,34 @@ class DataPaths:
         return p
 
     def lorebooks_dir(self) -> Path:
-        """characters/reality/lorebooks/ 目录（authored，不走 data/ 沙盒偏移）"""
         if self.mode == "test":
             return self._base / "reality" / "lorebooks"
-        primary = self.user_reality_dir() / "lorebooks"
-        return primary if primary.exists() else self.legacy_reality_dir() / "lorebooks"
+        return self.user_reality_dir() / "lorebooks"
 
-    def lorebook_read_dirs(self) -> tuple[Path, Path | None]:
-        if self.mode == "test":
-            return self._base / "reality" / "lorebooks", None
-        return self.user_reality_dir() / "lorebooks", self.legacy_reality_dir() / "lorebooks"
+    def lorebook_read_dirs(self) -> tuple[Path, None]:
+        return self.lorebooks_dir(), None
 
     def dream_worlds_dir(self) -> Path:
-        """Dream world read root, with packaged seed on a fresh v1 install."""
         if self.mode == "test":
             return self._base / "dream_worlds"
         primary = self.user_dream_worlds_dir()
-        if primary.exists():
-            return primary
-        legacy = self.legacy_dream_worlds_dir()
-        return legacy if legacy.exists() else self.bundled_dream_seed_dir() / "worlds"
+        return primary if primary.exists() else self.bundled_dream_seed_dir() / "worlds"
 
     def dream_world_read_dirs(self) -> tuple[Path, Path | None]:
         if self.mode == "test":
             return self._base / "dream_worlds", None
-        legacy = self.legacy_dream_worlds_dir()
-        fallback = legacy if legacy.exists() else self.bundled_dream_seed_dir() / "worlds"
-        return self.user_dream_worlds_dir(), fallback
+        return self.user_dream_worlds_dir(), self.bundled_dream_seed_dir() / "worlds"
 
     def dream_presets_dir(self) -> Path:
-        """Dream preset read root, with packaged seed on a fresh v1 install."""
         if self.mode == "test":
             return self._base / "dream_presets"
         primary = self.user_dream_presets_dir()
-        if primary.exists():
-            return primary
-        legacy = self.legacy_dream_presets_dir()
-        return legacy if legacy.exists() else self.bundled_dream_preset_seed_dir()
+        return primary if primary.exists() else self.bundled_dream_preset_seed_dir()
 
     def dream_preset_read_dirs(self) -> tuple[Path, Path | None]:
         if self.mode == "test":
             return self._base / "dream_presets", None
-        legacy = self.legacy_dream_presets_dir()
-        fallback = legacy if legacy.exists() else self.bundled_dream_preset_seed_dir()
-        return self.user_dream_presets_dir(), fallback
+        return self.user_dream_presets_dir(), self.bundled_dream_preset_seed_dir()
 
     def dream_scenarios_dir(self) -> Path:
         """Backward-compatible alias for the canonical scenario write root."""
@@ -1111,28 +1017,19 @@ class DataPaths:
             return self._base / "dream" / "scenarios"
         return self.user_dream_scenarios_dir()
 
-    def dream_scenario_read_dirs(self) -> tuple[Path, Path | None]:
-        """Layered scenario roots: userdata first, historical data/ fallback."""
-        if self.mode == "test":
-            return self._base / "dream" / "scenarios", None
-        return self.user_dream_scenarios_dir(), self.legacy_dream_scenarios_dir()
+    def dream_scenario_read_dirs(self) -> tuple[Path, None]:
+        return self.dream_scenarios_dir(), None
 
     def default_dream_world_template_dir(self) -> Path:
-        """Read-only packaged Dream world seed, with legacy fallback."""
-        bundled = self.bundled_dream_seed_dir() / "worlds" / "_default"
-        return bundled if bundled.exists() else Path("defaults") / "dream_worlds" / "_default"
+        return self.bundled_dream_seed_dir() / "worlds" / "_default"
 
     def jailbreaks_dir(self) -> Path:
-        """characters/reality/jailbreaks/ 目录（authored，不走 data/ 沙盒偏移）"""
         if self.mode == "test":
             return self._base / "reality" / "jailbreaks"
-        primary = self.user_reality_dir() / "jailbreaks"
-        return primary if primary.exists() else self.legacy_reality_dir() / "jailbreaks"
+        return self.user_reality_dir() / "jailbreaks"
 
-    def jailbreak_read_dirs(self) -> tuple[Path, Path | None]:
-        if self.mode == "test":
-            return self._base / "reality" / "jailbreaks", None
-        return self.user_reality_dir() / "jailbreaks", self.legacy_reality_dir() / "jailbreaks"
+    def jailbreak_read_dirs(self) -> tuple[Path, None]:
+        return self.jailbreaks_dir(), None
 
     # ── authored reality prompt assets（characters/reality/，不走 data/ 沙盒偏移）
     def jailbreak_entries(self, *, char_id: str | None = None) -> Path:
@@ -1175,22 +1072,11 @@ class DataPaths:
     def yexuan_traits(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "traits.yaml"
-        legacy = self.legacy_authored_character_dir(char_id=char_id) / "traits.yaml"
         bundled = self.bundled_default_character_dir() / "traits.yaml"
-        legacy_default = self.legacy_authored_character_dir(char_id="default") / "traits.yaml"
-        if primary.exists():
-            return primary
-        if char_id == "default" and bundled.exists():
-            return bundled
-        if legacy.exists():
-            return legacy
-        if char_id == "default" and legacy_default.exists():
-            return legacy_default
-        return primary
+        return bundled if char_id == "default" and not primary.exists() and bundled.exists() else primary
 
     def jailbreak_presets_dir(self) -> Path:
-        new = Path("content/jailbreak_presets")
-        return new if new.exists() else Path("data/jailbreak_presets")
+        return self.user_reality_dir() / "jailbreak_presets"
 
     def author_note_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
@@ -1239,26 +1125,16 @@ class DataPaths:
 
     # ── 信件内容资产（authored static content）────────────────────────────────
     def letter_samples_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
-        """示范信件库目录（静态内容）: content/characters/{char_id}/letter_samples/"""
-        char_id = safe_character_id(char_id)
-        primary = self.user_authored_character_dir(char_id=char_id) / "letter_samples"
-        return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id) / "letter_samples"
+        return self.user_authored_character_dir(char_id=char_id) / "letter_samples"
 
-    def letter_samples_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, Path]:
-        char_id = safe_character_id(char_id)
-        user, legacy = self.authored_character_dirs(char_id=char_id)
-        return user / "letter_samples", legacy / "letter_samples"
+    def letter_samples_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, None]:
+        return self.letter_samples_dir(char_id=char_id), None
 
     def letter_knowledge_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
-        """知识库目录（静态内容）: content/characters/{char_id}/knowledge/"""
-        char_id = safe_character_id(char_id)
-        primary = self.user_authored_character_dir(char_id=char_id) / "knowledge"
-        return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id) / "knowledge"
+        return self.user_authored_character_dir(char_id=char_id) / "knowledge"
 
-    def letter_knowledge_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, Path]:
-        char_id = safe_character_id(char_id)
-        user, legacy = self.authored_character_dirs(char_id=char_id)
-        return user / "knowledge", legacy / "knowledge"
+    def letter_knowledge_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, None]:
+        return self.letter_knowledge_dir(char_id=char_id), None
 
     def stream_collapse_signal(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """ACT-2：流式路径反坍缩一次性降级信号，下一轮 build_prompt 读到后立即消费清除。"""

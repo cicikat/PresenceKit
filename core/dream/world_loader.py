@@ -53,10 +53,10 @@ def _world_layers() -> tuple[Path, Path | None]:
 
 
 def resolve_dream_worlds() -> list[LayeredAsset]:
-    user_dir, legacy_dir = _world_layers()
+    user_dir, bundled_dir = _world_layers()
     return resolve_layered_directories(
         user_dir,
-        legacy_dir,
+        bundled_dir,
         logical_asset="dream_world",
     )
 

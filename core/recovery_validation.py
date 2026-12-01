@@ -127,6 +127,10 @@ def _validate_initialization(restored_root: Path, *, live_root: Path) -> dict[st
             token_count = len(list_records())
         except Exception as exc:
             raise RecoveryValidationError("auth_initialization_failed", "恢复鉴权配置无法初始化。") from exc
+        from scripts.authored_root_migration_dry_run import build_manifest
+        inventory = build_manifest(restored_root, bundled_root=Path(__file__).resolve().parents[1] / "bundled")
+        if any(item["status"] == "legacy-only" for item in inventory["resources"]):
+            raise RecoveryValidationError("authored_migration_required", "旧资产须先在离线恢复副本显式迁移。", stage="authored_migration")
         try:
             from core.sandbox import get_paths
             import core.character_loader as character_loader

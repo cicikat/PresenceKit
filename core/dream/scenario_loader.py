@@ -3,7 +3,7 @@ Scenario script loader.
 
 Scripts are private authored content. Canonical writes live in
 userdata/characters/dream/scenarios/{script_id}.yaml; the historical
-data/dream/scenarios root remains a read-only fallback.
+Legacy scenario import is available only through the offline migration tool.
 _SCRIPTS_BASE can still be monkeypatched in focused tests.
 
 Minimal schema (v0):
@@ -46,13 +46,7 @@ def _script_path(script_id: str) -> Path:
         return _SCRIPTS_BASE / f"{script_id}.yaml"
     from core.sandbox import get_paths
 
-    primary, fallback = get_paths().dream_scenario_read_dirs()
-    candidate = primary / f"{script_id}.yaml"
-    if candidate.exists():
-        return candidate
-    if fallback is not None:
-        return fallback / f"{script_id}.yaml"
-    return candidate
+    return get_paths().dream_scenarios_dir() / f"{script_id}.yaml"
 
 
 def load_script(script_id: str) -> dict[str, Any]:

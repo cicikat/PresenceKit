@@ -24,11 +24,16 @@ import pytest
 from core.asset_registry import AssetRegistry, AssetEntry
 
 
-@pytest.mark.parametrize("legacy,canonical", [("CaseRole", "caserole"), ("Café", "Cafe\u0301")])
+@pytest.mark.parametrize("legacy,canonical", [("Default", "default"), ("Café", "Cafe\u0301")])
 def test_character_layers_reject_equivalent_different_identities(tmp_path, monkeypatch, legacy, canonical):
     """Layer precedence must not silently choose between distinct portable-equivalent IDs."""
     monkeypatch.chdir(tmp_path)
-    for directory, cid in (("characters", legacy), ("userdata/characters/cards", canonical)):
+    for directory, cid in (("userdata/characters/cards", legacy), ("userdata/characters/cards", canonical)):
+        if cid == "default":
+            bundled = tmp_path / "bundled/characters/default/card.json"
+            bundled.parent.mkdir(parents=True)
+            bundled.write_text('{"name":"Public default"}', encoding="utf-8")
+            continue
         root = tmp_path / directory
         root.mkdir(parents=True, exist_ok=True)
         (root / f"{cid}.json").write_text('{"name":"Synthetic"}', encoding="utf-8")
@@ -59,8 +64,8 @@ def test_character_exact_dotted_id_and_legacy_label_ambiguity(tmp_path, monkeypa
 @pytest.fixture
 def fake_characters(tmp_path):
     """Create a minimal characters/ tree for registry scanning."""
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True)
 
     # Real character card
     (chars / f'{TEST_CHAR_ID}.json').write_text(
@@ -76,7 +81,7 @@ def fake_characters(tmp_path):
     )
 
     # Lorebooks
-    lb = chars / "reality" / "lorebooks"
+    lb = tmp_path / "userdata/characters/reality/lorebooks"
     lb.mkdir(parents=True)
     (lb / "base.yaml").write_text(
         "entries:\n- keyword: [圣塞西尔, 学院]\n  content: campus\n",
@@ -89,7 +94,7 @@ def fake_characters(tmp_path):
     (lb / "template_lb.yaml").write_text("entries: []", encoding="utf-8")  # hidden
 
     # Jailbreaks
-    jb = chars / "reality" / "jailbreaks"
+    jb = tmp_path / "userdata/characters/reality/jailbreaks"
     jb.mkdir(parents=True)
     (jb / "base.json").write_text(
         json.dumps({"entries": [{"title": "性张力", "content": "x", "enabled": True, "layer": 0}]}),
@@ -101,8 +106,8 @@ def fake_characters(tmp_path):
     )
 
     # Dream presets
-    dp = chars / "dream_presets"
-    dp.mkdir()
+    dp = tmp_path / "userdata/characters/dream/presets"
+    dp.mkdir(parents=True)
     (dp / "default.md").write_text("default preset", encoding="utf-8")
     (dp / "custom.md").write_text("custom preset", encoding="utf-8")
     (dp / "审讯.md").write_text("interrogation", encoding="utf-8")   # non-ASCII → id: interrogation
@@ -117,6 +122,8 @@ def registry(fake_characters, monkeypatch):
     """Asset registry scanning fake_characters tree."""
     import core.asset_registry as _mod
     monkeypatch.chdir(fake_characters)
+    import core.sandbox as sandbox
+    monkeypatch.setattr(sandbox, "_instance", sandbox.paths_for_installation(fake_characters))
     reg = AssetRegistry()
     return reg
 
@@ -134,7 +141,7 @@ def test_yexuan_resolves_to_filename_and_label(registry):
 
 def test_yexuan_path(registry, fake_characters):
     entry = registry.resolve(TEST_CHAR_ID, "character")
-    assert entry.path() == Path("characters") / f'{TEST_CHAR_ID}.json'
+    assert entry.path() == fake_characters / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json'
 
 
 # ── 2. Active config stores id, not label/filename ────────────────────────────

@@ -54,6 +54,43 @@ active/running，正式鉴权 `/system/health` 返回 200。最初健康探针�
 其他既有文件仍逐项核对；对应 fresh-backup/retry/completion 回归 2 passed，引用分类
 12 passed。最终迁移前补充快照的本机回传证据和 T5-C 部署结果继续在本节/交付 PR 更新。
 
+### T5-C 正式 reader 切断与旧快照升级
+
+正式消费者已删除旧 authored 根的读取：角色注册/加载/管理及头像、Reality 模块、
+Dream world/preset/scenario、voice/model/sticker 发现、traits/activity/notes、信件/知识
+及模板播种均只读 canonical 用户根和对应公共 bundled。旧单目录兼容 accessor、
+注册表旧目录别名、分层 resolver 的 legacy 分支及其专用测试同步删除；新守卫禁止
+重新引入旧 accessor，实际 registry/HTTP/scenario/voice/sticker 回归验证旧原件不复活。
+
+公共 `_default`、`reality_derived` 和 bundled 资源保持正式语义。旧根仍由保护 inventory
+和离线工具扫描，供原备份恢复与显式升级；这些不是运行时 fallback。旧角色删除归档的
+legacy 键只在明确 restore 请求中映射到 canonical 目标，同目标多份资产拒绝覆盖。
+
+旧快照包含 legacy-only 资产时，完整 restore 返回稳定的 `authored_migration_required`
+和 `authored_migration` 阶段，不跳过资产或关闭审计。升级需单独派生副本：
+
+```text
+python main.py backup-state restore <verified-snapshot> --target <isolated-recovery> --no-startup-check
+python scripts/authored_root_migration.py rehearse --root <isolated-recovery>
+```
+
+第一步只算字节/SQLite 恢复。rehearse 复用离线 manifest/plan/apply，在副本复制所需 authored
+文件，然后用正式 canonical reader 做完整、只读、无外发初始化，记录独立演练证据。
+原恢复报告及其原始哈希不被改写。存在损坏资产或冲突仍拒绝，不能自动修复。
+将迁移后副本用正式 `backup-state create` 制作为新的派生快照，再完整 restore 验证。
+生产 prepare 逐项重新核对演练源/目标、公开依赖、原快照与批准修复、新增输出集合和
+完整初始化，不能只信完成 marker；当前实例没有再次调用生产 apply。
+
+迁移前最终快照 `212636d1-d3df-4e9e-9d0e-bb6de42bfb70` 的 5644 个文件已在本机复算
+并 verify。独立副本只应用批准修复及两项 scenario 复制，派生快照完整恢复通过：
+27 SQLite、全部角色/Pipeline、只读与无外发边界成功。删除前后代码在同一迁移副本上
+通过正式 reader 对比，28 作用域、595 条历史、4 事件库及 scenario/notes/sticker 投影
+完全一致，原快照未变。此为明确修复/迁移后的派生证据，不声称损坏原快照原样恢复成功。
+
+T5-C 源码验收和生产程序切换的最终 SHA、CI、实际安装检查及健康结果在交付 PR 记录；
+部署只替换本单程序文件，保留已有私有历史记忆接口补丁和独立程序回滚副本。
+T6–T9/HINT 不在本次范围。下方 A/A.1/ID 各节保留其当时的授权和阻塞历史。
+
 ## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
 
 开工基线 backend `3541de1bbbcbb3792ca1b28fe628ff2b97daaeb9`，desktop

@@ -81,7 +81,7 @@ def _category_root(category: str, *, char_id: str = DEFAULT_CHAR_ID, emotion: st
         return user, legacy
     if category == "sticker":
         emotion = validate_id(emotion or "neutral", field="emotion")
-        return paths.user_stickers_dir() / emotion, paths.legacy_stickers_dir() / emotion
+        return paths.user_stickers_dir() / emotion, None
     if category == "sticker_pack":
         pack = validate_id(pack, field="pack")
         emotion = validate_id(emotion or "neutral", field="emotion")
@@ -112,17 +112,16 @@ def _listing_roots(category: str, *, char_id: str) -> tuple[tuple[Path, str], ..
     """Return broad, read-only roots for a category's asset inventory."""
     paths = _paths()
     if category == "sticker":
-        return ((paths.user_stickers_dir(), "user"), (paths.legacy_stickers_dir(), "legacy"))
+        return ((paths.user_stickers_dir(), "user"),)
     if category == "sticker_pack":
         return ((paths.sticker_packs_root(), "user"),)
     if category in {"gpt_model", "sovits_model"}:
         char_id = validate_character_id(char_id)
         return (
             (paths.user_authored_character_dir(char_id=char_id), "user"),
-            (paths.legacy_authored_character_dir(char_id=char_id), "legacy"),
         )
     user_root, legacy_root = _category_root(category, char_id=char_id)
-    return ((user_root, "user"), (legacy_root, "legacy"))
+    return ((user_root, "user"),)
 
 
 def _asset_scope(category: str, relative: str) -> dict[str, str]:
@@ -249,7 +248,7 @@ def list_assets(*, category: str | None = None, char_id: str = DEFAULT_CHAR_ID) 
                     "size": stat.st_size,
                     "updated_at": stat.st_mtime,
                     "valid": path.suffix.lower() in spec.extensions,
-                    "availability": "available" if source == "user" and spec.desktop_available else ("legacy_read_only" if source == "legacy" else "partial"),
+                    "availability": "available" if source == "user" and spec.desktop_available else "partial",
                     "desktop_available": bool(spec.desktop_available and source == "user"),
                     "bindings": _configured_tts_bindings(logical_id) if cat in {"reference_audio", "gpt_model", "sovits_model"} else [],
                 })

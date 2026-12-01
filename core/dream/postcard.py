@@ -221,7 +221,7 @@ def _template_text(template_id: str) -> str:
     from core.sandbox import get_paths
 
     bundled = get_paths().bundled_templates_dir() / "dream_postcards" / f"{template_id}.md"
-    path = bundled if bundled.exists() else Path("characters") / "dream_postcards" / "templates" / f"{template_id}.md"
+    path = bundled
     return path.read_text(encoding="utf-8") if path.exists() else "写一封克制的梦后短笺。"
 
 async def deliver_due_postcards(*, char_id: str = DEFAULT_CHAR_ID, today: date | None = None) -> int:

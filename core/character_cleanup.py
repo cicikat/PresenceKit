@@ -32,7 +32,7 @@ def _targets(char_id: str, include_data: bool) -> dict[str, Path]:
     char_id = validate_character_id(char_id)
     p = get_paths()
     result = {}
-    for layer, root in (("card_user", p.user_character_cards_dir()), ("card_legacy", p.legacy_character_cards_dir())):
+    for layer, root in (("card_user", p.user_character_cards_dir()),):
         for ext in ("json", "txt", "md"):
             target = _checked(root / f"{char_id}.{ext}", root)
             if target.exists():
@@ -41,11 +41,10 @@ def _targets(char_id: str, include_data: bool) -> dict[str, Path]:
         result.update(p.character_cleanup_runtime_roots(char_id=char_id))
         result.update({
             "authored_user": p.user_authored_character_dir(char_id=char_id),
-            "authored_legacy": p.legacy_authored_character_dir(char_id=char_id),
             "live2d": p.user_live2d_root() / char_id,
             "model3d": p.user_model3d_root() / char_id,
         })
-        for layer, root in (("avatar_user", p.user_reality_dir()), ("avatar_legacy", p.legacy_reality_dir())):
+        for layer, root in (("avatar_user", p.user_reality_dir()),):
             for ext in ("png", "jpg", "jpeg", "webp"):
                 result[f"{layer}_{ext}"] = root / "avatars" / f"{char_id}.{ext}"
         schedules = p.agent_runtime_schedules_root()
@@ -177,7 +176,6 @@ def candidates() -> list[dict]:
     p = get_paths()
     roots = [*p.character_cleanup_runtime_roots(char_id="cleanup-anchor").values(),
              p.user_authored_character_dir(char_id="cleanup-anchor"),
-             p.legacy_authored_character_dir(char_id="cleanup-anchor"),
              p.user_live2d_root() / "cleanup-anchor", p.user_model3d_root() / "cleanup-anchor"]
     for anchor in roots:
         if anchor.parent.exists():
@@ -300,16 +298,25 @@ def _restore_targets(char_id: str, include_data: bool, sources: dict) -> dict[st
     # Rebuild the complete allowlist using the same accessors as removal.
     p = get_paths()
     allowed = p.character_cleanup_runtime_roots(char_id=char_id) if include_data else {}
-    for layer, root in (("card_user", p.user_character_cards_dir()), ("card_legacy", p.legacy_character_cards_dir())):
+    for layer, root in (("card_user", p.user_character_cards_dir()),):
         for ext in ("json", "txt", "md"):
             allowed[f"{layer}_{ext}"] = root / f"{char_id}.{ext}"
     if include_data:
         allowed.update({"authored_user": p.user_authored_character_dir(char_id="cleanup-anchor").parent / char_id,
-                        "authored_legacy": p.legacy_authored_character_dir(char_id="cleanup-anchor").parent / char_id,
                         "live2d": p.user_live2d_root() / char_id, "model3d": p.user_model3d_root() / char_id})
-        for layer, root in (("avatar_user", p.user_reality_dir()), ("avatar_legacy", p.legacy_reality_dir())):
+        for layer, root in (("avatar_user", p.user_reality_dir()),):
             for ext in ("png", "jpg", "jpeg", "webp"):
                 allowed[f"{layer}_{ext}"] = root / "avatars" / f"{char_id}.{ext}"
+    # Old archive keys are an explicit recovery format, never a read fallback.
+    for extension in ("json", "txt", "md"):
+        allowed[f"card_legacy_{extension}"] = p.user_character_cards_dir() / f"{char_id}.{extension}"
+    if include_data:
+        allowed["authored_legacy"] = p.user_authored_character_dir(char_id=char_id)
+        for extension in ("png", "jpg", "jpeg", "webp"):
+            allowed[f"avatar_legacy_{extension}"] = p.user_reality_dir() / "avatars" / f"{char_id}.{extension}"
+    selected = [allowed[key] for key in sources if key in allowed]
+    if len(set(selected)) != len(selected):
+        raise CleanupConflict("旧归档含多个同目标资产，需离线审核，不能合并覆盖")
     if not set(sources).issubset(allowed):
         raise CleanupConflict("备份范围不符合清理合同")
     return {key: allowed[key] for key in sources}

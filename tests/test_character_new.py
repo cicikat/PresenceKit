@@ -22,8 +22,8 @@ from fastapi import HTTPException
 @pytest.fixture
 def chars_tree(tmp_path):
     """最小工作目录：characters/（含既有 yexuan 卡）+ examples/character_template.json。"""
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True)
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "叶瑄", "world_book": []}, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -31,8 +31,8 @@ def chars_tree(tmp_path):
     (tmp_path / "config.yaml").write_text(
         f'character:\n  default: {TEST_CHAR_ID}\n', encoding="utf-8",
     )
-    examples = tmp_path / "examples"
-    examples.mkdir()
+    examples = tmp_path / "bundled/templates"
+    examples.mkdir(parents=True)
     (examples / "character_template.json").write_text(
         json.dumps({
             "name": "角色",
@@ -150,7 +150,7 @@ def test_new_character_rejects_illegal_id(registry, chars_tree, bad_id):
         _new_character({"id": bad_id})
     assert exc.value.status_code == 422
     # 正控：目录下除了预置的 yexuan.json，没有任何新文件被创建
-    assert sorted(p.name for p in (chars_tree / "characters").glob("*.json")) == [f'{TEST_CHAR_ID}.json']
+    assert sorted(p.name for p in (chars_tree / "userdata/characters/cards").glob("*.json")) == [f'{TEST_CHAR_ID}.json']
 
 
 @pytest.mark.parametrize("path_flavor", ["posix", "windows"])
@@ -173,7 +173,7 @@ def test_new_character_conflict_returns_409_and_does_not_overwrite(registry, cha
         _new_character({"id": TEST_CHAR_ID})
     assert exc.value.status_code == 409
     # 正控：原有 yexuan.json 内容未被模板覆盖
-    data = json.loads((chars_tree / "characters" / f'{TEST_CHAR_ID}.json').read_text(encoding="utf-8"))
+    data = json.loads((chars_tree / "userdata/characters/cards" / f'{TEST_CHAR_ID}.json').read_text(encoding="utf-8"))
     assert data["name"] == "叶瑄"
 
 

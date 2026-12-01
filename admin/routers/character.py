@@ -35,7 +35,7 @@ CONFIG_FILE = Path("config.yaml")
 # ─── 工具函数 ──────────────────────────────────────────────────────────────────
 
 def _safe_path(name: str) -> Path:
-    """Resolve a card for reading only, retaining legacy compatibility."""
+    """Resolve a canonical user card or the release-owned default seed."""
     if name != Path(name).name:
         raise HTTPException(status_code=400, detail="非法文件名")
     _write_path(name)
@@ -46,10 +46,6 @@ def _safe_path(name: str) -> Path:
         bundled = get_paths().bundled_default_character_card().resolve()
         if bundled.is_file():
             return bundled
-    legacy = _checked_character_path(get_paths().legacy_character_cards_dir(), name).resolve()
-    legacy_base = get_paths().legacy_character_cards_dir().resolve()
-    if legacy.exists() and legacy.is_relative_to(legacy_base):
-        return legacy
     return primary
 
 
@@ -82,7 +78,7 @@ def _card_source(path: Path, canonical: Path) -> str:
         return "user"
     if path == get_paths().bundled_default_character_card():
         return "bundled"
-    return "legacy"
+    return "bundled"
 
 
 def _log_card_write(*, read_path: Path, canonical: Path, operation: str) -> None:
@@ -227,7 +223,7 @@ async def new_character(body: Dict[str, Any], auth=Depends(require_scopes("perso
 
     paths = get_paths()
     bundled_template = paths.bundled_templates_dir() / "character_template.json"
-    template_path = bundled_template if bundled_template.exists() else Path("examples") / "character_template.json"
+    template_path = bundled_template
     try:
         template = json.loads(template_path.read_text(encoding="utf-8"))
     except Exception as e:
@@ -411,7 +407,7 @@ async def rename_character(name: str, body: Dict[str, Any], auth=Depends(require
     if src != canonical_src:
         raise HTTPException(
             status_code=409,
-            detail="legacy fallback 角色卡为只读；请先保存为 userdata override 后再重命名",
+            detail="发行版公共角色卡为只读；请先保存为用户角色卡后再重命名",
         )
     dst.parent.mkdir(parents=True, exist_ok=True)
     src.rename(dst)
@@ -431,12 +427,10 @@ async def rename_character(name: str, body: Dict[str, Any], auth=Depends(require
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"更新配置失败: {e}")
     reload_registry()
-    legacy_reappeared = (get_paths().legacy_character_cards_dir() / name).is_file()
     return {
         "message": f"已重命名为 {new_name}",
         "new_name": new_name,
         "new_id": new_id,
-        "legacy_fallback_reappeared": legacy_reappeared,
     }
 
 

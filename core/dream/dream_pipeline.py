@@ -1567,9 +1567,9 @@ def _load_preset_text(preset_name: str) -> tuple[str, str]:
         except Exception:
             from core.authored_asset_resolver import resolve_layered_file
             from core.sandbox import get_paths
-            user_dir, legacy_dir = get_paths().dream_preset_read_dirs()
+            user_dir, bundled_dir = get_paths().dream_preset_read_dirs()
             item = resolve_layered_file(
-                user_dir, legacy_dir, f"{name}.md", logical_asset="dream_preset"
+                user_dir, bundled_dir, f"{name}.md", logical_asset="dream_preset"
             )
             return item.path if item is not None else get_paths().dream_preset_write_path(name)
 

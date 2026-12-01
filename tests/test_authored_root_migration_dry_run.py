@@ -176,7 +176,9 @@ def test_scenarios_use_loader_validation_precedence_and_active_ids(tmp_path, mon
     import core.sandbox as sandbox
     monkeypatch.chdir(repo)
     monkeypatch.setattr(sandbox, "_instance", DataPaths(mode="production", project_root=repo))
-    before = scenario_loader.load_script("demo")
+    before = module.yaml.safe_load(script)
+    with pytest.raises(FileNotFoundError):
+        scenario_loader.load_script("demo")
     record = _records(module.build_manifest(repo), "dream_scenario")
     assert record["demo"]["status"] == "legacy-only"
     assert record["demo"]["active_reference"] == ["active-dream-scenario"]
@@ -221,19 +223,9 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     monkeypatch.chdir(restored)
     monkeypatch.setattr(sandbox, "_instance", DataPaths(mode="production", project_root=restored))
     monkeypatch.setattr(scenario_loader, "_SCRIPTS_BASE", None)
-    before = scenario_loader.load_script("demo")
-    from core.asset_registry import AssetRegistry
-    identity = AssetRegistry().resolve(character_id, "character").id
-    from core.character_loader import load
-    from core.character_session import CharacterSession
-    from core.lore_engine import LoreEngine
-    from core.dream.world_loader import load_world
-    lore = LoreEngine()
-    lore.load(char_id=identity)
-    session = CharacterSession(load(identity), lore, identity)
-    frozen = session.context_snapshot()
-    world_before = load_world("world_fixture")
-    notes_before = json.loads(sandbox.get_paths().author_notes_pool(char_id=identity).read_text())
+    before = module.yaml.safe_load(script)
+    with pytest.raises(FileNotFoundError):
+        scenario_loader.load_script("demo")
     plan = module.migration_plan(restored)
     assert any(row["category"] == "dream_scenario" for row in plan["operations"])
     original_copy = module.shutil.copy2
@@ -249,6 +241,20 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     assert (restored / "data/dream/scenarios/demo.yaml").read_bytes() == script
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
+    from core.asset_registry import AssetRegistry
+    identity = AssetRegistry().resolve(character_id, "character").id
+    from core.character_loader import load
+    from core.character_session import CharacterSession
+    from core.lore_engine import LoreEngine
+    from core.dream.world_loader import load_world
+    lore = LoreEngine()
+    lore.load(char_id=identity)
+    session = CharacterSession(load(identity), lore, identity)
+    frozen = session.context_snapshot()
+    world_before = load_world("world_fixture")
+    assert world_before.ruleset == "synthetic rules"
+    notes_before = json.loads(sandbox.get_paths().author_notes_pool(char_id=identity).read_text())
+    assert notes_before == json.loads(notes)
     assert scenario_loader.load_script("demo") == before
     assert AssetRegistry().resolve(character_id, "character").id == identity
     assert json.loads(sandbox.get_paths().author_notes_pool(char_id=identity).read_text()) == notes_before
@@ -262,7 +268,9 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     assert session.lore_engine.match("trigger") == ["synthetic lore"]
     assert module.rollback_restored_fixture(restored)["ok"]
     assert module.rollback_restored_fixture(restored)["removed"] == 0
-    assert scenario_loader.load_script("demo") == before
+    with pytest.raises(FileNotFoundError):
+        scenario_loader.load_script("demo")
+    assert frozen.lore_engine.match("trigger") == ["synthetic lore"]
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
     target = restored / "userdata/characters/dream/scenarios/demo.yaml"
     target.write_text("edited", encoding="utf-8")
@@ -308,14 +316,15 @@ def test_sticker_plan_preserves_picker_set_and_rollback(tmp_path, monkeypatch, f
                     values.add(Path(sticker._pick_sticker(emotion)).read_bytes())
             result[emotion] = values
         return result
-    before = visible()
+    before = {emotion: {name.encode() for name in files if Path(name).parts[0] == emotion} for emotion in {Path(name).parts[0] for name in files}}
+    assert all(not values for values in visible().values())
     manifest = module.build_manifest(restored)
     assert not any(item["category"] == "sticker" and item["logical_id"].endswith(".gitkeep") for item in manifest["resources"])
     plan = module.migration_plan(restored)
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
     assert visible() == before
     assert module.rollback_restored_fixture(restored)["ok"]
-    assert visible() == before
+    assert all(not values for values in visible().values())
     assert not (restored / "userdata/assets/stickers").exists()
     assert all((restored / "assets/stickers" / name).is_file() for name in files)
     report_path = restored / ".presencekit-recovery/recovery-report.json"
@@ -365,6 +374,7 @@ def test_restored_plan_uses_worker_public_dependency_and_keeps_shadowed_default(
     from tests.test_backup_state import _install
     module = _module()
     install = _install(tmp_path)
+    (install / "characters/legacy.json").unlink()  # Unrelated legacy-only card from byte-backup fixture.
     source = Path(__file__).resolve().parents[1]
     shutil.rmtree(install / "bundled")
     shutil.copytree(source / "bundled", install / "bundled")

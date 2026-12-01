@@ -341,7 +341,7 @@ stages:
     assert "duplicate stage" in exc.value.detail.lower()
 
 
-def test_new_or_edited_scenario_must_have_completion_signals_but_legacy_is_marked(sandbox, tmp_path, monkeypatch):
+def test_new_or_edited_scenario_requires_signals_existing_canonical_is_marked(sandbox, tmp_path, monkeypatch):
     from admin.routers.dream import create_dream_scenario, list_dream_scenarios
 
     stuck = {
@@ -360,60 +360,18 @@ def test_new_or_edited_scenario_must_have_completion_signals_but_legacy_is_marke
     assert exc.value.status_code == 422
     assert "cannot progress" in exc.value.detail
 
-    legacy_dir = tmp_path / "legacy-scenarios"
-    legacy_dir.mkdir()
+    legacy_dir = sandbox.dream_scenarios_dir()
+    legacy_dir.mkdir(parents=True, exist_ok=True)
     legacy = dict(stuck)
     legacy["id"] = "stuck_legacy"
     import yaml
     (legacy_dir / "stuck_legacy.yaml").write_text(yaml.safe_dump(legacy), encoding="utf-8")
-    monkeypatch.setattr(sandbox, "dream_scenario_read_dirs", lambda: (tmp_path / "user-scenarios", legacy_dir))
     with _as(_UID):
         listed = _run(list_dream_scenarios())
     assert listed["scenarios"] == [{
         "id": "stuck_legacy",
         "title": "Stuck Demo",
-        "source": "legacy",
+        "source": "user",
         "progressable": False,
         "unprogressable_stage_ids": ["opening"],
     }]
-
-
-def test_legacy_scenario_is_read_only_and_update_creates_userdata_override(sandbox, tmp_path, monkeypatch):
-    from admin.routers.dream import (
-        delete_dream_scenario,
-        get_dream_scenario,
-        list_dream_scenarios,
-        update_dream_scenario,
-    )
-
-    user_dir = tmp_path / "userdata" / "characters" / "dream" / "scenarios"
-    legacy_dir = tmp_path / "data" / "dream" / "scenarios"
-    legacy_dir.mkdir(parents=True)
-    legacy_path = legacy_dir / "legacy_demo.yaml"
-    legacy_path.write_text(_VALID_YAML.replace("crud_demo", "legacy_demo"), encoding="utf-8")
-    monkeypatch.setattr(sandbox, "dream_scenario_read_dirs", lambda: (user_dir, legacy_dir))
-    monkeypatch.setattr(sandbox, "dream_scenario_write_path", lambda script_id: user_dir / f"{script_id}.yaml")
-
-    with _as(_UID):
-        listed = _run(list_dream_scenarios())
-        assert listed["scenarios"] == [{
-            "id": "legacy_demo",
-            "title": "CRUD Demo",
-            "source": "legacy",
-            "progressable": True,
-            "unprogressable_stage_ids": [],
-        }]
-        detail = _run(get_dream_scenario("legacy_demo"))
-        assert detail["source"] == "legacy"
-
-        with pytest.raises(HTTPException) as exc:
-            _run(delete_dream_scenario("legacy_demo"))
-        assert exc.value.status_code == 409
-
-        updated = dict(detail["document"])
-        updated["title"] = "User Override"
-        result = _run(update_dream_scenario("legacy_demo", {"document": updated}))
-        assert result["source"] == "user"
-
-    assert user_dir.joinpath("legacy_demo.yaml").exists()
-    assert "CRUD Demo" in legacy_path.read_text(encoding="utf-8")

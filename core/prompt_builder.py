@@ -252,9 +252,9 @@ def _load_jailbreak(layer: int | None = None, *, char_id: str | None = None) -> 
 
         for stem in enabled_jailbreaks:
             from core.authored_asset_resolver import resolve_layered_file
-            user_dir, legacy_dir = paths.jailbreak_read_dirs()
+            user_dir, bundled_dir = paths.jailbreak_read_dirs()
             resolved = resolve_layered_file(
-                user_dir, legacy_dir, f"{stem}.json", logical_asset="reality_jailbreak"
+                user_dir, bundled_dir, f"{stem}.json", logical_asset="reality_jailbreak"
             )
             if resolved is None:
                 logger.warning("[prompt_builder] logical_asset=reality_jailbreak logical_id=%s missing", stem)

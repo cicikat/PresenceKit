@@ -132,9 +132,9 @@ class LoreEngine:
 
         for stem in enabled_lorebooks:
             from core.authored_asset_resolver import resolve_layered_file
-            user_dir, legacy_dir = paths.lorebook_read_dirs()
+            user_dir, bundled_dir = paths.lorebook_read_dirs()
             resolved = resolve_layered_file(
-                user_dir, legacy_dir, f"{stem}.yaml", logical_asset="reality_lorebook"
+                user_dir, bundled_dir, f"{stem}.yaml", logical_asset="reality_lorebook"
             )
             if resolved is None:
                 logger.warning("[lore_engine] logical_asset=reality_lorebook logical_id=%s missing", stem)

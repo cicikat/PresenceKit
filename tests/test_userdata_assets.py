@@ -92,20 +92,6 @@ def test_category_contract_groups_upload_fields_and_never_exposes_paths():
     assert all("path" not in key for item in contract.values() for key in item)
 
 
-def test_legacy_asset_is_read_only_in_impact_and_delete(sandbox, monkeypatch):
-    from core import userdata_assets
-
-    legacy_root = sandbox._base / "legacy-stickers"
-    monkeypatch.setattr(sandbox, "legacy_stickers_dir", lambda: legacy_root)
-    legacy_file = legacy_root / "happy" / "legacy-wave.png"
-    legacy_file.parent.mkdir(parents=True)
-    legacy_file.write_bytes(b"png")
-
-    impact = userdata_assets.deletion_impact(category="sticker", logical_id="legacy-wave")
-    assert impact["can_delete"] is False
-    with pytest.raises(PermissionError, match="read-only"):
-        userdata_assets.delete_asset(category="sticker", logical_id="legacy-wave", emotion="happy")
-    assert legacy_file.exists()
 
 
 def test_tts_preview_passes_selected_character_to_real_synthesis(monkeypatch):
