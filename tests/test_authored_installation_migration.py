@@ -50,6 +50,10 @@ def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path,
     assert len(plan["plan"]["operations"]) == 1
     assert migration.apply(root, plan)["copied"] == 1
     assert migration.apply(root, plan)["ok"]
+    # A real installation contains an older core package; it must not replace
+    # the explicitly selected validation implementation in the child process.
+    write(root / "core/__init__.py", "")
+    write(root / "core/recovery_validation.py", "raise SystemExit(0)\n")
     assert migration.complete(root)["installation_complete"]
     assert {name: (root / name).read_bytes() for name in before} == before
     assert migration._journal(root).is_relative_to(root / "data/runtime")
@@ -60,7 +64,21 @@ def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path,
     for item in json.loads((snapshot / "manifest.json").read_text())["files"]:
         assert migration._hash(root / item["path"]) == item["sha256"]
     assert json.loads(migration._journal(root).read_text())["state"] == "rolled_back"
-    assert migration.apply(root, plan)["ok"]
+    # A later offline window gets a fresh backup and supersedes only a fully
+    # rolled-back transaction; the earlier journal remains in that backup.
+    snapshot2 = tmp_path / "snapshot2"
+    backup.create_snapshot(root, snapshot2, protection_mode="protected_volume")
+    staged2 = tmp_path / "staged2"
+    backup.restore_snapshot(root, snapshot2, staged2)
+    for name in approved:
+        shutil.copy2(restored / name, staged2 / name)
+    derived2 = tmp_path / "derived2"
+    backup.create_snapshot(staged2, derived2, protection_mode="protected_volume")
+    restored2 = tmp_path / "restored2"
+    backup.restore_snapshot(root, derived2, restored2)
+    plan2 = migration.prepare(root, snapshot2, restored2, approved)
+    assert plan2["backup_id"] != plan["backup_id"]
+    assert migration.apply(root, plan2)["ok"]
     target.write_text("subsequent user edit", encoding="utf-8")
     with pytest.raises(backup.BackupError):
         migration.rollback(root)
