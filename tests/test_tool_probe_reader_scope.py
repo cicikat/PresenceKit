@@ -1,7 +1,7 @@
 from core.character_session import CharacterSession
 
 from tests.tool_registry import patch_registry
-from tests.fixtures.public_assets import TEST_CHAR_ID
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
 """
 tests/test_tool_probe_reader_scope.py — P1-0B: handle_message probe reader char_id scope
 
@@ -9,7 +9,7 @@ Verifies that the probe path in handle_message reads user_profile using the
 active character's bucket (not the default TEST_CHAR_ID fallback).
 
 Covers:
-  1. probe calls user_profile.load with char_id="character_b"
+  1. probe calls user_profile.load with char_id=TEST_PEER_CHAR_ID
   2. active switches yexuan → character_b; second probe reads character_b bucket
   3. active invalid → fail-loud, user_profile.load never called
   4. Content isolation: character_b active → yexuan profile sentinel absent from probe context
@@ -88,7 +88,7 @@ def _patch_env(monkeypatch):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# 1. probe calls user_profile.load with char_id="character_b"
+# 1. probe calls user_profile.load with char_id=TEST_PEER_CHAR_ID
 # ═══════════════════════════════════════════════════════════════════════════════
 
 async def test_probe_passes_active_char_id(sandbox, monkeypatch):
@@ -96,7 +96,7 @@ async def test_probe_passes_active_char_id(sandbox, monkeypatch):
     import core.memory.user_profile as _up
 
     _patch_env(monkeypatch)
-    monkeypatch.setattr(_main, "_pipeline", _make_pipeline("character_b"))
+    monkeypatch.setattr(_main, "_pipeline", _make_pipeline(TEST_PEER_CHAR_ID))
 
     up_calls: list[dict] = []
 
@@ -110,7 +110,7 @@ async def test_probe_passes_active_char_id(sandbox, monkeypatch):
 
     probe_calls = [c for c in up_calls if c]  # filter empty-kw calls if any
     assert probe_calls, "user_profile.load should have been called in the probe path"
-    assert probe_calls[0].get("char_id") == "character_b", (
+    assert probe_calls[0].get("char_id") == TEST_PEER_CHAR_ID, (
         f"expected char_id='character_b', got {probe_calls[0]}"
     )
 
@@ -136,12 +136,12 @@ async def test_char_switch_probe_follows_new_bucket(sandbox, monkeypatch):
     monkeypatch.setattr(_main, "_pipeline", _make_pipeline(TEST_CHAR_ID))
     await _main.handle_message(_MSG)
 
-    monkeypatch.setattr(_main, "_pipeline", _make_pipeline("character_b"))
+    monkeypatch.setattr(_main, "_pipeline", _make_pipeline(TEST_PEER_CHAR_ID))
     await _main.handle_message(_MSG)
 
     assert len(received) >= 2, f"expected at least 2 load calls, got {received}"
     assert received[0] == TEST_CHAR_ID, f"first probe expected yexuan, got {received[0]}"
-    assert received[1] == "character_b", (
+    assert received[1] == TEST_PEER_CHAR_ID, (
         f"second probe expected character_b (not yexuan), got {received[1]}"
     )
 
@@ -198,7 +198,7 @@ async def test_content_isolation_yexuan_sentinel_not_in_probe(sandbox, monkeypat
         return ""
 
     monkeypatch.setattr(_td, "get_probe_prompt", _capture_probe_prompt)
-    monkeypatch.setattr(_main, "_pipeline", _make_pipeline("character_b"))
+    monkeypatch.setattr(_main, "_pipeline", _make_pipeline(TEST_PEER_CHAR_ID))
 
     await _main.handle_message(_MSG)
 

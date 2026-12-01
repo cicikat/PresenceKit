@@ -14,6 +14,8 @@ from core.character_session import CharacterSession
 
 from dataclasses import dataclass, field
 
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
+
 import pytest
 
 
@@ -63,7 +65,7 @@ class TestCharacterLoaderPresenceExt:
         assert char.presence_ext["tool_categories_path_c"] == ["info", "mcp"]
         assert char.presence_ext["proactive"] == "off"
 
-    def test_non_dict_presence_ext_ignored(self, tmp_path, monkeypatch):
+    def test_non_dict_presence_ext_rejected(self, tmp_path, monkeypatch):
         import json
         d = tmp_path / "userdata/characters/cards"
         d.mkdir(parents=True, exist_ok=True)
@@ -75,8 +77,9 @@ class TestCharacterLoaderPresenceExt:
         monkeypatch.setattr(_reg_mod, "_registry", AssetRegistry())
 
         from core.character_loader import load
-        char = load("bad")
-        assert char.presence_ext == {}
+        from core.tool_exposure import ToolExposureConfigError
+        with pytest.raises(ToolExposureConfigError):
+            load("bad")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -345,7 +348,7 @@ class TestRunAgenticLoopToolCategories:
             status = "idle"
 
         result = asyncio.run(
-            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
+            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id=TEST_CHAR_ID, session_state=_Sess())
         )
         assert result == "done"
         assert seen_categories == [["info", "mcp"]]
@@ -378,7 +381,7 @@ class TestRunAgenticLoopToolCategories:
             status = "idle"
 
         result = asyncio.run(
-            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
+            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id=TEST_CHAR_ID, session_state=_Sess())
         )
         assert result == "done"
         assert seen_categories == [["info", "desktop", "memory"]]
@@ -408,7 +411,7 @@ class TestRunAgenticLoopToolCategories:
             status = "idle"
 
         asyncio.run(
-            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
+            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id=TEST_CHAR_ID, session_state=_Sess())
         )
         msgs = seen_messages[0]
         assert msgs[-1]["role"] == "user"
@@ -439,7 +442,7 @@ class TestRunAgenticLoopToolCategories:
             status = "idle"
 
         asyncio.run(
-            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id="c1", session_state=_Sess())
+            pl.tools.run([{"role": "user", "content": "hi"}], uid="u1", char_id=TEST_CHAR_ID, session_state=_Sess())
         )
         msgs = seen_messages[0]
         assert all(m.get("_layer") != "11.5_tool_nudge" for m in msgs)

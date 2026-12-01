@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import core.owner_chat.prepare as _domain_core_owner_chat_prepare
 
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
+
 import pytest
 
 
@@ -62,7 +64,7 @@ async def test_path_c_native_result_is_framed_and_truncated(monkeypatch):
     monkeypatch.setattr("core.llm_client.chat", _chat)
 
     result = await _make_pipeline().tools.run(
-        [{"role": "user", "content": "查一下"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "查一下"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
     )
 
     assert result == "最终回复"
@@ -115,19 +117,19 @@ async def test_desktop_probe_reads_both_buckets_with_frozen_char_id(monkeypatch)
     result = await _domain_core_owner_chat_prepare._probe_and_execute_tools(
         "你好",
         "u1",
-        char_id="frozen_char",
+        char_id=TEST_PEER_CHAR_ID,
         provenance_channel="desktop",
     )
     assert result.execution_status == "no_tool_selected"
-    assert profile_calls == [{"char_id": "frozen_char"}]
-    assert history_calls == [{"char_id": "frozen_char"}]
+    assert profile_calls == [{"char_id": TEST_PEER_CHAR_ID}]
+    assert history_calls == [{"char_id": TEST_PEER_CHAR_ID}]
     assert probe_prompt_calls
     assert all(
         call == {
             "location": "杭州",
             "categories": ["info", "desktop"],
             "allowed_tool_names": {"p0_tool"},
-            "char_id": "frozen_char",
+            "char_id": TEST_PEER_CHAR_ID,
         }
         for call in probe_prompt_calls
     )
