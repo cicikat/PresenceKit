@@ -32,15 +32,6 @@ from core.authored_asset_resolver import resolve_layered_files
 
 logger = logging.getLogger(__name__)
 
-_LEGACY_CHARACTERS_DIR = Path("characters")
-# Compatibility aliases retained for extensions and test fixtures that still
-# refer to the pre-C1 names. Runtime discovery itself uses DataPaths.
-_CHARACTERS_DIR = _LEGACY_CHARACTERS_DIR
-_LOREBOOKS_DIR = _LEGACY_CHARACTERS_DIR / "reality" / "lorebooks"
-_JAILBREAKS_DIR = _LEGACY_CHARACTERS_DIR / "reality" / "jailbreaks"
-_DREAM_PRESETS_DIR = _LEGACY_CHARACTERS_DIR / "dream_presets"
-_AVATARS_DIR = _LEGACY_CHARACTERS_DIR / "reality" / "avatars"
-
 # Stem substrings that mark non-rolecard / scaffold files
 _NON_CARD_KEYWORDS = frozenset({"template", "author_notes", "example"})
 
@@ -85,15 +76,13 @@ class AssetEntry:
     def path(self) -> Path:
         if self.source_path is not None:
             return self.source_path
-        # Compatibility for direct construction in older callers/tests.
-        if self.kind == "character":
-            return _LEGACY_CHARACTERS_DIR / self.filename
-        if self.kind == "reality_lorebook":
-            return _LEGACY_CHARACTERS_DIR / "reality" / "lorebooks" / self.filename
-        if self.kind == "reality_jailbreak":
-            return _LEGACY_CHARACTERS_DIR / "reality" / "jailbreaks" / self.filename
-        if self.kind == "dream_preset":
-            return _LEGACY_CHARACTERS_DIR / "dream_presets" / self.filename
+        paths = _paths()
+        roots = {"character": paths.user_character_cards_dir(),
+                 "reality_lorebook": paths.user_reality_dir() / "lorebooks",
+                 "reality_jailbreak": paths.user_reality_dir() / "jailbreaks",
+                 "dream_preset": paths.user_dream_presets_dir()}
+        if self.kind in roots:
+            return roots[self.kind] / self.filename
         raise ValueError(f"unknown asset kind: {self.kind!r}")
 
 
@@ -122,7 +111,7 @@ def _avatar_info_for(char_id: str) -> tuple[str | None, bool]:
             mtime = int(p.stat().st_mtime)
             return (f"/settings/character-avatar/{char_id}?v={mtime}", True)
     paths = _paths()
-    for root in (paths.user_reality_dir() / "avatars", paths.legacy_reality_dir() / "avatars"):
+    for root in (paths.user_reality_dir() / "avatars",):
         authored = root / f"{char_id}.png"
         if authored.exists():
             mtime = int(authored.stat().st_mtime)
@@ -146,37 +135,8 @@ def _character_files(root: Path) -> list[Path]:
 
 
 def _scan_characters() -> list[AssetEntry]:
-    # Scan legacy first, then the packaged public default, then user overrides.
     result: dict[str, AssetEntry] = {}
     paths = _paths()
-    for root in (_CHARACTERS_DIR,):
-        if not root.exists():
-            continue
-        for p in (p for p in _character_files(root) if p.suffix.lower() == ".json"):
-            stem_lower = p.stem.lower()
-            hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
-            label = p.stem
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                label = data.get("name") or p.stem
-            except Exception:
-                pass
-            avatar_url, has_runtime = _avatar_info_for(p.stem)
-            result[p.stem] = AssetEntry(id=p.stem, label=label, filename=p.name,
-                                        kind="character", hidden=hidden,
-                                        avatar_url=avatar_url,
-                                        has_runtime_avatar=has_runtime,
-                                        source_path=p)
-        for ext in ("*.txt", "*.md"):
-            for p in (p for p in _character_files(root) if p.suffix.lower() == ext[1:]):
-                stem_lower = p.stem.lower()
-                hidden = any(kw in stem_lower for kw in _NON_CARD_KEYWORDS)
-                avatar_url, has_runtime = _avatar_info_for(p.stem)
-                result[p.stem] = AssetEntry(id=p.stem, label=p.stem, filename=p.name,
-                                            kind="character", hidden=hidden,
-                                            avatar_url=avatar_url,
-                                            has_runtime_avatar=has_runtime,
-                                            source_path=p)
     bundled_card = paths.bundled_default_character_card()
     if bundled_card.is_file():
         label = "default"
@@ -294,7 +254,7 @@ def _scan_lorebooks() -> list[AssetEntry]:
     result = []
     for item in resolve_layered_files(
         paths.user_reality_dir() / "lorebooks",
-        _LOREBOOKS_DIR,
+        None,
         logical_asset="reality_lorebook",
         suffixes=(".yaml",),
         logical_id=lambda relative: relative.stem,
@@ -312,7 +272,7 @@ def _scan_jailbreaks() -> list[AssetEntry]:
     result = []
     for item in resolve_layered_files(
         paths.user_reality_dir() / "jailbreaks",
-        _JAILBREAKS_DIR,
+        None,
         logical_asset="reality_jailbreak",
         suffixes=(".json",),
         logical_id=lambda relative: relative.stem,
@@ -329,12 +289,7 @@ def _scan_dream_presets() -> list[AssetEntry]:
     paths = _paths()
     result = []
     seen_ids: set[str] = set()
-    # Keep the legacy relative-root seam for tests that build a fake authored
-    # tree without replacing the process-wide sandbox singleton.
-    if paths.mode == "test":
-        user_dir, fallback_dir = paths.user_dream_presets_dir(), _DREAM_PRESETS_DIR
-    else:
-        user_dir, fallback_dir = paths.dream_preset_read_dirs()
+    user_dir, fallback_dir = paths.dream_preset_read_dirs()
     for item in resolve_layered_files(
         user_dir,
         fallback_dir,

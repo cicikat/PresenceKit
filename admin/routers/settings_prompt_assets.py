@@ -183,7 +183,6 @@ async def get_character_avatar(char_id: str, v: Optional[str] = None, auth=Depen
     paths = get_paths()
     for avatars_dir in (
         paths.user_reality_dir() / "avatars",
-        paths.legacy_reality_dir() / "avatars",
     ):
         authored = avatars_dir / f"{char_id}.png"
         if authored.exists():

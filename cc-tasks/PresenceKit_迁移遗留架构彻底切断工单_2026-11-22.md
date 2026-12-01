@@ -339,6 +339,12 @@ CI，避免后续迁移又被兼容代码污染。
 
 ## T5：完成 Authored Asset Root 真实迁移并删除旧读路径
 
+2026-12-01 执行：T5-A/A.1/ID 已交付；T5-B 已完成 VPS 备份回传校验、完整恢复及
+真实可逆演练，生产迁移 2 项 scenario 并应用已批准的一字节 world 修复，服务健康 200。
+T5-C 已切断旧 authored reader 并联删专用测试；当前 SHA 验证、程序部署和实际安装结果
+以 [Authored 迁移报告](../docs/authored-root-migration.md#t5-bc-2026-12-01-执行)
+与对应交付 PR 为准。bundled 公共素材和历史备份原件保留，T6–T9/HINT 不在本次范围。
+
 **仓库：** `cicikat/PresenceKit`
 
 ### 当前情况

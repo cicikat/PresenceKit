@@ -67,8 +67,8 @@ def _preset_path(world: str):
     if not _SAFE_WORLD_RE.match(world) or world in (".", ".."):
         raise HTTPException(status_code=422, detail=f"世界名称不合法: {world!r}")
     from core.authored_asset_resolver import resolve_layered_file
-    user_dir, legacy_dir = sandbox.get_paths().dream_preset_read_dirs()
-    item = resolve_layered_file(user_dir, legacy_dir, f"{world}.md", logical_asset="dream_preset")
+    user_dir, bundled_dir = sandbox.get_paths().dream_preset_read_dirs()
+    item = resolve_layered_file(user_dir, bundled_dir, f"{world}.md", logical_asset="dream_preset")
     return item.path if item is not None else sandbox.get_paths().dream_preset_write_path(world)
 
 
@@ -171,7 +171,7 @@ async def rename_dream_world(world: str, body: dict, _auth=Depends(require_scope
         raise HTTPException(status_code=409, detail="该世界正被进行中的梦境使用，梦醒后再重命名")
 
     if src != _world_write_dir(world):
-        raise HTTPException(status_code=409, detail="legacy fallback Dream 世界为只读，不能重命名")
+        raise HTTPException(status_code=409, detail="发行版公共Dream 世界为只读，不能重命名")
     world_authoring.rename_world(src, dst)
 
     _reset_world_layer_setting_if(world, new_name, read_character=read_character)
@@ -194,22 +194,18 @@ async def delete_dream_world(world: str, _auth=Depends(require_scopes("activity"
 
     target = _world_dir(world)
     if not target.is_dir():
-        legacy = sandbox.get_paths().legacy_dream_worlds_dir() / world
-        if legacy.is_dir():
-            raise HTTPException(status_code=409, detail="legacy fallback Dream 世界为只读，不能删除")
         raise HTTPException(status_code=404, detail=f"世界 {world} 不存在")
 
     canonical = _world_write_dir(world)
     if target != canonical:
-        raise HTTPException(status_code=409, detail="legacy fallback Dream 世界为只读，不能删除")
+        raise HTTPException(status_code=409, detail="发行版公共Dream 世界为只读，不能删除")
     if _dream_active_referencing_world(world):
         raise HTTPException(status_code=409, detail="该世界正被进行中的梦境使用，梦醒后再删除")
     world_authoring.delete_world(target)
 
     _reset_world_layer_setting_if(world, "_default", read_character=read_character)
 
-    legacy_reappeared = (sandbox.get_paths().legacy_dream_worlds_dir() / world).is_dir()
-    return {"ok": True, "deleted": world, "legacy_fallback_reappeared": legacy_reappeared}
+    return {"ok": True, "deleted": world}
 
 
 @router.get("/dream/worlds/{world}/lorebook", summary="读取梦境世界书条目列表")

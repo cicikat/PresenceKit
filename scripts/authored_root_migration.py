@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path, PurePosixPath
@@ -14,6 +15,7 @@ from pathlib import Path, PurePosixPath
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core import backup_state as backup
 from core.safe_write import safe_write_json
+from core.recovery_validation import RecoveryValidationError
 from scripts import authored_root_migration_dry_run as offline
 
 def _journal(root: Path) -> Path:
@@ -41,27 +43,98 @@ def _offline(root: Path) -> None:
         raise backup.BackupError("service_not_offline", "所有安装写入者必须停止。")
 
 
+def _owner(path: Path, target: Path) -> None:
+    if hasattr(os, "chown"):
+        info = path.stat()
+        os.chown(target, info.st_uid, info.st_gid)
+
+
+def _parents(path: Path) -> None:
+    missing = []
+    current = path
+    while not current.exists():
+        missing.append(current)
+        current = current.parent
+    path.mkdir(parents=True, exist_ok=True)
+    for created in reversed(missing):
+        _owner(current, created)
+
+
 def _save(root: Path, payload: dict) -> None:
     path = _journal(root)
+    _parents(path.parent)
     if not safe_write_json(path, payload, keep_bak=False):
         raise backup.BackupError("migration_journal_failed", "无法持久化迁移状态。")
+    _owner(path.parent.parent, path)
+
+
+def rehearse(root: Path) -> dict:
+    """Explicitly upgrade an offline recovery before invoking canonical-only readers."""
+    root = root.resolve()
+    _offline(root)
+    journal = _path(root, ".presencekit-recovery/authored-migration.json")
+    if journal.is_file():
+        plan = json.loads(journal.read_text(encoding="utf-8"))["plan"]
+    else:
+        plan = offline.migration_plan(root)
+    offline.apply_to_restored_fixture(root, plan)
+    from core.recovery_validation import validate_restored_initialization
+    validation = validate_restored_initialization(root, live_root=Path(__file__).resolve().parents[1])
+    proof = {"plan": plan, "validation": validation, "config_sha256": _hash(root / "config.yaml")}
+    if not safe_write_json(_path(root, ".presencekit-recovery/authored-rehearsal.json"), proof, keep_bak=False):
+        raise backup.BackupError("migration_journal_failed", "无法持久化恢复演练证据。")
+    return {"ok": True, "operations": len(plan["operations"]), "validation": validation}
+
+
+def _rehearsed_plan(root: Path) -> dict:
+    """Re-derive every recorded copy from current inventory; do not trust a marker."""
+    proof = json.loads(_path(root, ".presencekit-recovery/authored-rehearsal.json").read_text(encoding="utf-8"))
+    if proof["config_sha256"] != _hash(root / "config.yaml"):
+        raise backup.BackupError("source_changed", "恢复配置已改变。")
+    plan = proof["plan"]
+    report = json.loads(_path(root, ".presencekit-recovery/recovery-report.json").read_text(encoding="utf-8"))
+    if plan.get("schema_version") != "presencekit.authored-offline-plan.v2" or plan["backup_id"] != report["backup_id"]:
+        raise backup.BackupError("migration_plan_changed", "恢复演练代际不一致。")
+    manifest = offline.build_manifest(root, bundled_root=Path(__file__).resolve().parents[1] / "bundled")
+    public = {"provider": "validation_code_bundled", "sha256": offline._package_fingerprint(Path(__file__).resolve().parents[1] / "bundled")[0]}
+    if report.get("public_resources") != public:
+        raise backup.BackupError("public_dependency_mismatch", "恢复演练的公开依赖已改变。")
+    if any(i["status"] in {"diverged", "legacy-only", "invalid-canonical", "invalid-legacy", "unresolved-id", "incomplete-canonical-package", "incomplete-legacy-package"} for i in manifest["resources"]) or any(i["source"] != "user" and i["disposition"] == "requires-protection" for i in manifest["config_references"]):
+        raise backup.BackupError("migration_conflict", "恢复演练仍有未解决资产或依赖。")
+    possible = [offline._resource_operation(item, root) for item in manifest["resources"]
+                if item["status"] == "exact-duplicate" and item["canonical_path_kind"].startswith("userdata/")]
+    for item in plan["operations"]:
+        if item not in possible:
+            raise backup.BackupError("migration_plan_changed", "恢复演练的源/目标不再等价。")
+        for key in ("source", "target"):
+            if offline._operation_hash(_path(root, item[key]), item["package"]) != item["sha256"]:
+                raise backup.BackupError("source_changed", "恢复演练的文件已改变。")
+    return plan
 
 
 def prepare(root: Path, snapshot: Path, restored: Path, approved_repairs: dict[str, str]) -> dict:
     """Admit exactly one backed-up source generation and reviewed replacement hashes."""
     root, snapshot, restored = root.resolve(), snapshot.resolve(), restored.resolve()
     _offline(root)
-    if root == restored or root.is_relative_to(snapshot) or snapshot.is_relative_to(root):
+    if any(a.is_relative_to(b) or b.is_relative_to(a) for a, b in ((root, snapshot), (root, restored), (snapshot, restored))):
         raise backup.BackupError("unsafe_path", "安装、独立备份及恢复副本必须分离。")
     if not backup.verify_snapshot(snapshot)["ok"] or not backup.snapshot_coverage(root, snapshot)["ok"]:
         raise backup.BackupError("backup_verify_failed", "当前安装与备份不一致；重新备份。")
-    report = json.loads((restored / ".presencekit-recovery/recovery-report.json").read_text(encoding="utf-8"))
-    if report.get("startup_check") != "ok" or report.get("file_read_only") != "enforced" or report.get("outbound_attempts_blocked") != 0:
+    report = json.loads(_path(restored, ".presencekit-recovery/recovery-report.json").read_text(encoding="utf-8"))
+    if report.get("hash_verification") != "ok" or report.get("sqlite_validation") != "ok":
+        raise backup.BackupError("isolated_restore_required", "恢复字节/SQLite 校验尚未通过。")
+    rehearsed = _path(restored, ".presencekit-recovery/authored-rehearsal.json").is_file()
+    if not rehearsed and (report.get("startup_check") != "ok" or report.get("file_read_only") != "enforced" or report.get("outbound_attempts_blocked") != 0):
         raise backup.BackupError("isolated_restore_required", "恢复副本尚未完整通过只读无外发验证。")
-    plan = offline.migration_plan(restored)
+    plan = _rehearsed_plan(restored) if rehearsed else offline.migration_plan(restored)
     manifest = json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))
     selected = {str(backup._relative_to_installation(restored, p)) for p, _ in backup._selected_files(restored)[0]}
-    if selected != {item["path"] for item in manifest["files"]}:
+    outputs = set()
+    if rehearsed:
+        for item in plan["operations"]:
+            target = _path(restored, item["target"])
+            outputs.update(p.relative_to(restored).as_posix() for p in (offline._files(target) if item["package"] else [target]))
+    if selected != {item["path"] for item in manifest["files"]} | outputs:
         raise backup.BackupError("unapproved_recovery_change", "恢复副本的保护文件集合已改变。")
     repairs = []
     seen = set()
@@ -72,7 +145,9 @@ def prepare(root: Path, snapshot: Path, restored: Path, approved_repairs: dict[s
             continue
         if not name.startswith("userdata/") or approved_repairs.get(name) != actual:
             raise backup.BackupError("unapproved_recovery_change", "恢复副本与原备份存在未批准差异。")
-        repairs.append({"target": name, "before": item["sha256"], "after": actual})
+        info = _path(root, name).stat()
+        repairs.append({"target": name, "before": item["sha256"], "after": actual,
+                        "owner": [info.st_uid, info.st_gid]})
         seen.add(name)
     if seen != set(approved_repairs):
         raise backup.BackupError("repair_plan_mismatch", "修复审批与实际差异不一致。")
@@ -121,6 +196,7 @@ def apply(root: Path, payload: dict) -> dict:
             if temporary.exists():
                 temporary.unlink()  # Exclusive name was checked before the durable intent.
             shutil.copy2(source, temporary)
+            _owner(target, temporary)
             if _hash(temporary) != repair["after"]:
                 raise backup.BackupError("source_changed", "修复复制校验失败。")
             _offline(root)
@@ -139,11 +215,15 @@ def apply(root: Path, payload: dict) -> dict:
             shutil.rmtree(temporary)
         elif temporary.exists():
             temporary.unlink()  # Owned by this journal, including interrupted copies.
-        target.parent.mkdir(parents=True, exist_ok=True)
+        _parents(target.parent)
         if item["package"]:
             shutil.copytree(source, temporary)
         else:
             shutil.copy2(source, temporary)
+        _owner(source, temporary)
+        if item["package"]:
+            for child in temporary.rglob("*"):
+                _owner(source / child.relative_to(temporary), child)
         if offline._operation_hash(temporary, item["package"]) != item["sha256"] or offline._operation_hash(source, item["package"]) != item["sha256"]:
             raise backup.BackupError("source_changed", "复制校验失败。")
         _offline(root)
@@ -195,6 +275,8 @@ def rollback(root: Path) -> dict:
             target.unlink()
     for item in payload["repairs"]:
         shutil.copy2(_path(Path(payload["snapshot"]), item["target"]), _path(root, item["target"]))
+        if hasattr(os, "chown") and "owner" in item:
+            os.chown(_path(root, item["target"]), *item["owner"])
     payload["state"] = "rolled_back"
     _save(root, payload)
     return {"ok": True, "state": "rolled_back"}
@@ -202,7 +284,7 @@ def rollback(root: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "apply", "complete", "rollback", "status"))
+    parser.add_argument("action", choices=("rehearse", "prepare", "apply", "complete", "rollback", "status"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--snapshot", type=Path)
     parser.add_argument("--restored", type=Path)
@@ -218,16 +300,24 @@ def main() -> int:
             args.plan.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
             result = {"ok": True, "state": "prepared", "operations": len(payload["plan"]["operations"]), "repairs": len(payload["repairs"])}
         elif args.action == "apply":
+            if not args.plan:
+                parser.error("apply requires --plan")
             result = apply(args.root, json.loads(args.plan.read_text(encoding="utf-8")))
         elif args.action == "status":
             state = json.loads(_journal(args.root.resolve()).read_text(encoding="utf-8"))
             result = {"ok": True, "state": state["state"], "backup_id": state["backup_id"]}
         else:
-            result = {"complete": complete, "rollback": rollback}[args.action](args.root)
+            result = {"complete": complete, "rollback": rollback, "rehearse": rehearse}[args.action](args.root)
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except backup.BackupError as exc:
         print(json.dumps({"ok": False, "code": exc.code}))
+        return 1
+    except RecoveryValidationError as exc:
+        print(json.dumps({"ok": False, "code": exc.code, "stage": exc.stage}))
+        return 1
+    except (OSError, ValueError, KeyError):
+        print(json.dumps({"ok": False, "code": "migration_input_invalid"}))
         return 1
 
 

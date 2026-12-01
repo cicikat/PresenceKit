@@ -7,7 +7,7 @@
 门禁的单向收敛与动态访问加固见 [T0.1 报告](migration-cutover-gate-hardening.md)。
 本单最后一节的“现在只执行 T0”为原始授权快照；后续 T3.1/T3.1.1 合并为 PR #37
 `d2fe511200b90f55e6dbead72e2a62608b238829`。T4 当前状态见 [后续验收](t4-02-final-acceptance.md)。
-下文是 T0 调用者快照，不能用其历史文字判断当前消费者；T3.2 已关闭，当前 T5-A 证据见 [authored 迁移报告](../authored-root-migration.md#t5-a-2026-11-30-施工与阻塞)。
+下文是 T0 调用者快照，不能用其历史文字判断当前消费者；T3.2 已关闭，当前 T5-B/C 证据见 [authored 迁移报告](../authored-root-migration.md#t5-bc-2026-12-01-执行)。
 
 ## 当前阶段状态（2026-12-01）
 
@@ -19,7 +19,7 @@
 | T4 | 原三仓已合并，T4.1 语音归属及手机长按缺陷也已修补；当前固定 SHA 合同通过 | partial：手机已测正常聊天、角色切换/历史、正常录音链、普通前后台；余项待解锁，桌面原生受访问拒绝，独立审查未记录 |
 | T5-A / A.1 | 备份/恢复前置收口；A.1 修复贴图相对路径/目录可见性、有效配置与公开依赖准入 | 历史交付保留；12-01 已完成 VPS 实际配置核对、inventory 备份、校验和本机回传，详见下行 |
 | T5-ID | 安全 Unicode/ASCII exact ID 贯穿注册、Session、scope/path、Lore、工具与恢复；桌面日记绑定同步 | 身份恢复门槛已解：带批准的一字节 YAML 修复的真实派生快照完整恢复通过，原快照不变；见 [T5-ID](../authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻) |
-| T5-B/C | 真实备份与调查完成，ID 缺陷已修复；原快照仍有已知 YAML 损坏，派生快照恢复成功 | 两处外部引用需审核；现有计划仍拒绝真实 apply。生产 world 修复、资产迁移和 reader 删除未执行；生产新写入须新快照与回滚点 |
+| T5-B/C | B 已完成真实备份回传/恢复/可逆演练、2 项 scenario 复制及批准的一字节 world 修复；C 删除正式 legacy reader 与专用测试，保留 bundled、离线升级及旧删除归档的 canonical 恢复 | 当前交付的程序部署、完整实际安装与健康证据在 authored 报告/PR 单列；不以旧 SHA CI 或 marker 代替验收 |
 | T6/T7/T8/T9、HINT | 未开始 | 保留原依赖、数据迁移和独立授权条件 |
 
 用户默认提交合并规则已覆盖旧的测试/设备/审查合并门禁；验收状态及部署授权仍独立记录。
@@ -105,7 +105,7 @@ Scheduler 门禁保护已识别的活动/身份 API，不能自动判定任意�
 | T3 `Pipeline.fetch_context/run_agentic_loop/post_process*` 门面 | main、owner_chat prepare/generation、scheduler.loop、stage.views、dream.reality_continuation、turn_sink | 已有 reality_context / owner_chat.tool_loop / turn_effects；prompt 归 prompt_builder、模型传输归 llm_client；生成防护和会话持有需明确生命周期设计 | 内部消费者确实存在，不能现在删；turn_sink 仍调用组合 post_process，不能误判无调用者 | 逐方法迁移并联删测试 patch；`test_pipeline_*scope*.py`、tool loop、scheduler、owner chat 集成；ARCHITECTURE/prompt/memory 文档 |
 | T3 `pipeline_registry` | main 注册；character_loader/name_provider/cleanup、model_registry、资源完整性、tool policy/context、owner chat、autonomy、dream、stage 周边、scheduler、channels.qq、admin settings/character 等读取 | main 生命周期持有运行实例；是否显式注入须在 T3 对每类读者确定，T0 不盲改 | 内部 Service Locator 仍实际使用；recovery_validation 和 stage.views 还独立构造 Pipeline | 保留/删除结论须附完整注册/读取扫描；`test_r7b_scheduler_pipeline_registry.py`、启动/热切换/恢复回归 |
 | T4 无 Session → active character | 后端 chat/history/media、sensor、video-call 的隐式 scope；桌面 Rust send_chat/get_chat_request/computer_use 等 HTTP 调用 | core.session_scope 签发的固定 grant；客户端按角色/连接持有 | 桌面是真实未迁移消费者；手机已有 session 支持但也有无 session 分支测试，不能写成已强制 | 客户端先改再删服务端 fallback；session/receipt/media/history 回归；桌面 build/UI、手机合同；三仓协议文档 |
-| T5 authored legacy read roots / resolver | character_loader/asset_registry、Dream world/preset/scenario、lorebook/jailbreak、voice、stickers、traits/activity/author notes、letter_samples/knowledge 消费者 | 正式 userdata authored root；bundled 公共发行素材独立保留 | 真实私有资产是否迁移未核验，不能删除；需 dry-run manifest、冲突决策、inventory 备份、hash/apply/恢复演练 | data_paths/data_registry/resolver/asset_registry 旧读分支及旧 fixture 联删；`test_authored_root_migration_dry_run.py`、`test_authored_resource_resolver.py`、`test_authored_legacy_writer_gate.py`；authored-root 文档 |
+| T5 authored legacy read roots / resolver（源码已切断） | character_loader/asset_registry、Dream world/preset/scenario、lorebook/jailbreak、voice、stickers、traits/activity/notes、letter/knowledge 已切 canonical/bundled | 唯一正式 userdata 根与 release-owned bundled；旧根只由离线备份/迁移分类 | B 真实 apply/回滚演练及生产迁移通过，原件保留；C 新旧 reader 真实投影一致 | 已联删 accessor/registry/resolver 旧分支与专用测试；test_authored_root_cutover 的真实入口与 AST 守卫防复活，旧快照经显式 rehearse 升级 |
 | T6 tool_loop.categories/exclude_tools、presence_ext.tool_categories、info 扩展 | core.tool_exposure 的路径选择与 owner_chat.tool_loop 的分类扩展；config.example.yaml；bundled/examples 两张角色卡；真实配置尚待单独私有审计 | `tool_exposure.path_a/path_c`，角色分路字段遵循正式校验 schema | 有受管模板实际使用，不是假想消费者；先迁移配置、验证分类等价，再拒绝旧字段 | 删除 fallback 和 expand_legacy_categories 的所有调用；`test_tool_exposure.py`、权限/schema 回归；model-presets/tools/控制面文档 |
 | T7 旧主召回 episodic/event-log/vector 与 shadow 比较 | reality_context.fetch_reality_context 的正式召回；event_shadow_recall 比较 | Event Store 证据 + 具备全部正式能力的新主召回所有者（尚未完成） | 用户私有历史及生产主路径；pending_approval、used_as_gate=False 仍属现状；必须观测、迁移、恢复及用户明确批准 | 仅达到门槛后删除旧主召回与已无用途 shadow；保留离线恢复/原始证据；event migration/retirement、scope/source/ranking/token 回归；memory 文档 |
 | T8 根 test_garden_injector.py → scripts.garden_injector_smoke | 文件仅转调 main；仓内文档 round2-p2-delivery 明确旧命令保留至 v1.3 系列结束 | `scripts/garden_injector_smoke.py` | 未发现其他仓内执行调用；历史发布承诺不是外部使用证据，外部使用情况未核实，不批准永久保留 | 后续独立审查给出删除日期再联删包装/旧命令文档；保留正式脚本的隔离 smoke |

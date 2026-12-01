@@ -2,6 +2,8 @@
 from pathlib import Path
 import json
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -30,13 +32,23 @@ def fixture(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
     snapshot = tmp_path / "snapshot"
     backup.create_snapshot(root, snapshot, protection_mode="protected_volume")
+    with pytest.raises(backup.BackupError) as exc:
+        backup.restore_snapshot(root, snapshot, tmp_path / "requires-offline-upgrade")
+    assert exc.value.code == "authored_migration_required"
     staged = tmp_path / "staged"
-    backup.restore_snapshot(root, snapshot, staged)
+    backup.restore_snapshot(root, snapshot, staged, startup_check=False)
     write(staged / name, "reviewed synthetic text")
     derived = tmp_path / "derived"
     backup.create_snapshot(staged, derived, protection_mode="protected_volume")
     restored = tmp_path / "restored"
-    backup.restore_snapshot(root, derived, restored)
+    backup.restore_snapshot(root, derived, restored, startup_check=False)
+    result = subprocess.run([sys.executable, "-B", str(Path(migration.__file__)), "rehearse", "--root", str(restored)],
+                            capture_output=True, text=True, encoding="utf-8", timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    proof = json.loads(result.stdout)
+    assert proof["ok"] and proof["operations"] == 1
+    assert proof["validation"]["file_read_only"] == "enforced"
+    assert proof["validation"]["outbound_attempts_blocked"] == 0
     return root, snapshot, restored, {name: migration._hash(restored / name)}
 
 
@@ -69,13 +81,14 @@ def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path,
     snapshot2 = tmp_path / "snapshot2"
     backup.create_snapshot(root, snapshot2, protection_mode="protected_volume")
     staged2 = tmp_path / "staged2"
-    backup.restore_snapshot(root, snapshot2, staged2)
+    backup.restore_snapshot(root, snapshot2, staged2, startup_check=False)
     for name in approved:
         shutil.copy2(restored / name, staged2 / name)
     derived2 = tmp_path / "derived2"
     backup.create_snapshot(staged2, derived2, protection_mode="protected_volume")
     restored2 = tmp_path / "restored2"
-    backup.restore_snapshot(root, derived2, restored2)
+    backup.restore_snapshot(root, derived2, restored2, startup_check=False)
+    assert migration.rehearse(restored2)["ok"]
     plan2 = migration.prepare(root, snapshot2, restored2, approved)
     assert plan2["backup_id"] != plan["backup_id"]
     assert migration.apply(root, plan2)["ok"]

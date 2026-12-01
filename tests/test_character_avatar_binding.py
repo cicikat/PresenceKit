@@ -32,15 +32,15 @@ from pathlib import Path
 
 import pytest
 
-from core.asset_registry import AssetRegistry, _AVATARS_DIR
+from core.asset_registry import AssetRegistry
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture
 def char_dir(tmp_path):
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True, exist_ok=True)
 
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "Companion"}), encoding="utf-8"
@@ -53,11 +53,11 @@ def char_dir(tmp_path):
     )
 
     # Lorebooks/jailbreaks dirs (required by scanner)
-    (chars / "reality" / "lorebooks").mkdir(parents=True)
-    (chars / "reality" / "jailbreaks").mkdir(parents=True)
+    (tmp_path / "userdata/characters/reality" / "lorebooks").mkdir(parents=True)
+    (tmp_path / "userdata/characters/reality" / "jailbreaks").mkdir(parents=True)
 
     # Authored avatars dir — only yexuan has one
-    avatars = chars / "reality" / "avatars"
+    avatars = tmp_path / "userdata/characters/reality" / "avatars"
     avatars.mkdir(parents=True)
     (avatars / f'{TEST_CHAR_ID}.png').write_bytes(b"\x89PNG\r\n\x1a\n")  # minimal PNG header
 
@@ -288,7 +288,7 @@ def test_authored_only_has_runtime_avatar_false(registry):
 # ── 12. DELETE removes runtime override; authored default served again ─────────
 
 def test_delete_removes_runtime_and_falls_back_to_authored(char_dir, client_with_avatars):
-    authored_bytes = (char_dir / "characters" / "reality" / "avatars" / f'{TEST_CHAR_ID}.png').read_bytes()
+    authored_bytes = (char_dir / "userdata/characters/reality" / "avatars" / f'{TEST_CHAR_ID}.png').read_bytes()
 
     # Upload an override
     client_with_avatars.post(

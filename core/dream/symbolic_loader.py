@@ -31,10 +31,10 @@ def _world_path(world_id: str) -> Path:
 def _anchor_weights_path() -> Path:
     from core.authored_asset_resolver import resolve_layered_file
     paths = get_paths()
-    user_dir, legacy_dir = paths.dream_world_read_dirs()
+    user_dir, bundled_dir = paths.dream_world_read_dirs()
     item = resolve_layered_file(
         user_dir,
-        legacy_dir,
+        bundled_dir,
         "anchor_weights.json",
         logical_asset="dream_anchor_weights",
     )

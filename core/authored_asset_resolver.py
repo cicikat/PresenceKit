@@ -1,4 +1,4 @@
-"""Deterministic resource-level read resolution for authored user/legacy roots.
+"""Deterministic resource-level read resolution for authored user/bundled roots.
 
 Writers deliberately do not use this module: canonical writer targets remain
 owned by ``DataPaths``.  These helpers only merge discovery and resolve an
@@ -7,14 +7,12 @@ effective read path without ever copying, moving, or modifying assets.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Literal
 
-logger = logging.getLogger(__name__)
 
-Source = Literal["user", "legacy"]
+Source = Literal["user", "bundled"]
 
 
 @dataclass(frozen=True)
@@ -36,45 +34,18 @@ def _iter_files(root: Path | None, *, suffixes: Iterable[str] | None, recursive:
     )
 
 
-def _observe(logical_asset: str, item: LayeredAsset) -> None:
-    if item.source == "legacy" or item.shadowed_source is not None:
-        fields = [
-            f"logical_asset={logical_asset}",
-            f"logical_id={item.logical_id}",
-            f"effective_read_source={item.source}",
-        ]
-        if item.shadowed_source is not None:
-            fields.append(f"shadowed_source={item.shadowed_source}")
-        from core.runtime_signal_observability import record
-
-        is_new = record(
-            category="authored_assets",
-            code="layered_asset_resolution",
-            status="ok",
-            context={
-                "asset": logical_asset,
-                "source": item.source,
-                "shadowed": item.shadowed_source or "",
-            },
-        )
-        if is_new:
-            logger.info("[authored-resolver] %s", " ".join(fields))
-        else:
-            logger.debug("[authored-resolver] repeated %s", " ".join(fields))
-
-
 def resolve_layered_files(
     user_dir: Path | None,
-    legacy_dir: Path | None,
+    bundled_dir: Path | None,
     *,
     logical_asset: str,
     suffixes: Iterable[str] | None = None,
     recursive: bool = False,
     logical_id: Callable[[Path], str] | None = None,
 ) -> list[LayeredAsset]:
-    """Merge files from both roots; user wins only the same logical resource."""
+    """Merge files from the canonical and bundled roots; user wins only the same logical resource."""
     records: dict[str, LayeredAsset] = {}
-    for source, root in (("legacy", legacy_dir), ("user", user_dir)):
+    for source, root in (("bundled", bundled_dir), ("user", user_dir)):
         if root is None:
             continue
         for path in _iter_files(root, suffixes=suffixes, recursive=recursive):
@@ -88,21 +59,19 @@ def resolve_layered_files(
                 shadowed_source=previous.source if previous is not None else None,
             )
     result = sorted(records.values(), key=lambda item: (item.logical_id.casefold(), item.logical_id))
-    for item in result:
-        _observe(logical_asset, item)
     return result
 
 
 def resolve_layered_directories(
     user_dir: Path | None,
-    legacy_dir: Path | None,
+    bundled_dir: Path | None,
     *,
     logical_asset: str,
     include: Callable[[Path], bool] | None = None,
 ) -> list[LayeredAsset]:
     """Merge immediate package directories; a selected package is never mixed."""
     records: dict[str, LayeredAsset] = {}
-    for source, root in (("legacy", legacy_dir), ("user", user_dir)):
+    for source, root in (("bundled", bundled_dir), ("user", user_dir)):
         if root is None or not root.is_dir():
             continue
         for path in sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: (p.name.casefold(), p.name)):
@@ -116,22 +85,20 @@ def resolve_layered_directories(
                 shadowed_source=previous.source if previous is not None else None,
             )
     result = sorted(records.values(), key=lambda item: (item.logical_id.casefold(), item.logical_id))
-    for item in result:
-        _observe(logical_asset, item)
     return result
 
 
 def resolve_layered_file(
     user_dir: Path | None,
-    legacy_dir: Path | None,
+    bundled_dir: Path | None,
     filename: str,
     *,
     logical_asset: str,
 ) -> LayeredAsset | None:
-    """Resolve one relative file without allowing an empty user root to shadow legacy."""
+    """Resolve one relative file without allowing an empty user root to shadow bundled."""
     for item in resolve_layered_files(
         user_dir,
-        legacy_dir,
+        bundled_dir,
         logical_asset=logical_asset,
         recursive=False,
     ):

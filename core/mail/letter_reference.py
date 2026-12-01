@@ -32,12 +32,12 @@ def sample_style(
 
     from core.authored_asset_resolver import resolve_layered_files
 
-    user_dir, legacy_dir = get_paths().letter_samples_read_dirs(char_id=char_id)
+    user_dir, bundled_dir = get_paths().letter_samples_read_dirs(char_id=char_id)
     all_files = [
         item.path
         for item in resolve_layered_files(
             user_dir,
-            legacy_dir,
+            bundled_dir,
             logical_asset="letter_sample",
             suffixes=(_SAMPLE_EXTENSION,),
             recursive=True,
@@ -68,12 +68,12 @@ def sample_reference(char_id: str) -> str:
 
     from core.authored_asset_resolver import resolve_layered_files
 
-    user_dir, legacy_dir = get_paths().letter_knowledge_read_dirs(char_id=char_id)
+    user_dir, bundled_dir = get_paths().letter_knowledge_read_dirs(char_id=char_id)
     all_files = [
         item.path
         for item in resolve_layered_files(
             user_dir,
-            legacy_dir,
+            bundled_dir,
             logical_asset="letter_knowledge",
             suffixes=(_KNOWLEDGE_EXTENSION,),
             recursive=True,

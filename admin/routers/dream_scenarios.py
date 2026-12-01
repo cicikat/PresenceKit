@@ -31,14 +31,10 @@ def _scenario_write_path(script_id: str) -> Path:
 def _scenario_read_path(script_id: str) -> tuple[Path, str] | None:
     from core import sandbox
     safe_id = _validate_scenario_id(script_id)
-    primary, fallback = sandbox.get_paths().dream_scenario_read_dirs()
+    primary = sandbox.get_paths().dream_scenarios_dir()
     primary_path = primary / f"{safe_id}.yaml"
     if primary_path.exists():
         return primary_path, "user"
-    if fallback is not None:
-        fallback_path = fallback / f"{safe_id}.yaml"
-        if fallback_path.exists():
-            return fallback_path, "legacy"
     return None
 
 
@@ -82,9 +78,9 @@ async def list_dream_scenarios(_auth=Depends(require_scopes("activity"))):
     from core import sandbox
     import yaml as _yaml
 
-    primary, fallback = sandbox.get_paths().dream_scenario_read_dirs()
+    primary = sandbox.get_paths().dream_scenarios_dir()
     merged: dict[str, dict] = {}
-    for directory, source in ((primary, "user"), (fallback, "legacy")):
+    for directory, source in ((primary, "user"),):
         if directory is None or not directory.exists():
             continue
         for p in sorted(directory.glob("*.yaml")):

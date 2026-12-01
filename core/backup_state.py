@@ -106,8 +106,8 @@ class ProtectionRoot:
 
 
 # This is the versioned, centralized private-write inventory for backup.  The
-# legacy selector is intentionally explicit: those paths remain compatibility
-# readers/writers for installations not yet fully materialized into userdata.
+# historical selector remains explicit for old backup recovery and offline
+# upgrade inputs. Runtime authored readers never consume these locations.
 _V1_PROTECTION_ROOTS: tuple[ProtectionRoot, ...] = (
     ProtectionRoot("data", PurePosixPath("data"), True, "directory"),
     ProtectionRoot("userdata", PurePosixPath("userdata"), False, "directory"),

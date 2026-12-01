@@ -185,7 +185,7 @@ def test_startup_worker_ignores_live_config_and_does_not_write(tmp_path, monkeyp
     shutil.copytree(source / "bundled", install / "bundled")
     _write(install / "data/runtime/active_prompt_assets.json", '{"active_character":"default","enabled_lorebooks":[],"enabled_jailbreaks":[]}')
     if normalizing_lore:
-        _write(install / "characters/reality/lorebooks/base.yaml", "entries:\n- keywords: [trigger]\n  content: synthetic content\n  enabled: true\n")
+        _write(install / "userdata/characters/reality/lorebooks/base.yaml", "entries:\n- keywords: [trigger]\n  content: synthetic content\n  enabled: true\n")
         _write(install / "data/runtime/active_prompt_assets.json", '{"active_character":"default","enabled_lorebooks":["base"],"enabled_jailbreaks":[]}')
     snapshot = tmp_path / "startup-snapshot"
     backup.create_snapshot(install, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)

@@ -71,7 +71,7 @@ def _validated_dream_id(dream_id: str) -> str:
 
 
 def _authored_source(read_path: Path, canonical: Path) -> str:
-    return "user" if read_path == canonical else "legacy"
+    return "user" if read_path == canonical else "bundled"
 
 
 def _log_dream_write(

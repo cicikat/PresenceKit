@@ -30,7 +30,7 @@ except ModuleNotFoundError:  # pragma: no cover - production installs include Py
     yaml = None
 
 from core.asset_registry import _dream_preset_logical_id
-from core.authored_asset_resolver import resolve_layered_directories, resolve_layered_files
+from scripts.authored_inventory_layers import resolve_layered_directories, resolve_layered_files
 from core.backup_state import is_release_seed, _assert_no_links
 from pathlib import PurePosixPath
 
@@ -497,7 +497,7 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
     _scan_worlds(records, user_root=userdata_root / "characters" / "dream" / "worlds", legacy_root=legacy_root / "characters" / "dream_worlds",
                  repo_root=repo_root, userdata_root=userdata_root, active=active)
     from core.sandbox import paths_for_installation
-    scenario_legacy = paths_for_installation(legacy_root).legacy_dream_scenarios_dir()
+    scenario_legacy = paths_for_installation(legacy_root).root_dir() / "dream" / "scenarios"
     # The historical accessor is cwd-relative; anchor it to this explicit installation.
     scenario_legacy = legacy_root / scenario_legacy
     _scan_layered_files(records, category="dream_scenario", user_root=userdata_root / "characters/dream/scenarios",
@@ -579,6 +579,24 @@ def build_manifest(repo_root: Path, *, userdata_root: Path | None = None, legacy
     }
 
 
+def _resource_operation(item: dict, root: Path) -> dict:
+    from core.backup_state import BackupError
+    source = item["legacy_path"].removeprefix("legacy/")
+    source_path = root / source
+    canonical = item["canonical_path_kind"]
+    if not canonical.startswith("userdata/"):
+        raise BackupError("migration_conflict", "迁移目标未分类。")
+    if item["category"] in {"authored_character", "sticker"}:
+        target = canonical + "/" + item["relative_resource_key"]
+    elif item["category"] == "author_notes":
+        target = canonical + "/author_notes.json"
+    else:
+        target = canonical + "/" + source_path.name
+    return {"logical_id": item["logical_id"], "category": item["category"],
+            "source": source, "target": target, "sha256": item["legacy_sha256"],
+            "package": source_path.is_dir(), "active_reference": item["active_reference"]}
+
+
 def migration_plan(restored_root: Path) -> dict[str, Any]:
     """Build an offline fixture plan; no live install or completion marker support."""
     from core.backup_state import BackupError, service_state, ServiceState, _selected_files, _relative_to_installation
@@ -606,23 +624,12 @@ def migration_plan(restored_root: Path) -> dict[str, Any]:
     for item in manifest["resources"]:
         if item["status"] != "legacy-only":
             continue
-        source = item["legacy_path"].removeprefix("legacy/")
-        source_path = root / source
-        canonical = item["canonical_path_kind"]
-        if canonical == "not-applicable" or not canonical.startswith("userdata/"):
-            raise BackupError("migration_conflict", "迁移目标未分类。")
-        if item["category"] in {"authored_character", "sticker"}:
-            target = canonical + "/" + item["relative_resource_key"]
-        elif item["category"] == "author_notes":
-            target = canonical + "/author_notes.json"
-        else:
-            target = canonical + "/" + source_path.name
+        operation = _resource_operation(item, root)
+        source_path = root / operation["source"]
         paths = _files(source_path) if source_path.is_dir() else [source_path]
         if not paths or any(PurePosixPath(path.relative_to(root).as_posix()) not in protected for path in paths):
             raise BackupError("migration_input_unprotected", "迁移输入未被正式备份 inventory 覆盖。")
-        operations.append({"logical_id": item["logical_id"], "category": item["category"],
-            "source": source, "target": target, "sha256": item["legacy_sha256"],
-            "package": source_path.is_dir(), "active_reference": item["active_reference"]})
+        operations.append(operation)
     targets = [item["target"].casefold() for item in operations]
     if len(targets) != len(set(targets)):
         raise BackupError("migration_conflict", "多个输入指向同一迁移目标。")

@@ -83,9 +83,9 @@ def _preset_asset_path(preset: str) -> Path:
         return get_registry().resolve(preset, "dream_preset").path()
     except ValueError:
         from core.authored_asset_resolver import resolve_layered_file
-        user_dir, legacy_dir = sandbox.get_paths().dream_preset_read_dirs()
+        user_dir, bundled_dir = sandbox.get_paths().dream_preset_read_dirs()
         item = resolve_layered_file(
-            user_dir, legacy_dir, f"{preset}.md", logical_asset="dream_preset"
+            user_dir, bundled_dir, f"{preset}.md", logical_asset="dream_preset"
         )
         return item.path if item is not None else sandbox.get_paths().dream_preset_write_path(preset)
 
@@ -156,9 +156,6 @@ async def delete_standalone_dream_preset(
 ):
     path = _preset_asset_path(preset)
     if not path.is_file():
-        legacy = sandbox.get_paths().legacy_dream_presets_dir() / f"{preset}.md"
-        if legacy.is_file():
-            raise HTTPException(status_code=409, detail="legacy fallback Dream 预设为只读，不能删除")
         raise HTTPException(status_code=404, detail=f"预设 {preset} 不存在")
 
     from core.dream.dream_settings import load as _load_settings
@@ -167,11 +164,10 @@ async def delete_standalone_dream_preset(
 
     canonical = _preset_write_path(preset)
     if path != canonical:
-        raise HTTPException(status_code=409, detail="legacy fallback Dream 预设为只读，不能删除")
+        raise HTTPException(status_code=409, detail="发行版公共Dream 预设为只读，不能删除")
     world_authoring.delete_preset(path)
     reload_registry()
-    legacy_reappeared = (sandbox.get_paths().legacy_dream_presets_dir() / path.name).is_file()
-    return {"ok": True, "deleted": preset, "legacy_fallback_reappeared": legacy_reappeared}
+    return {"ok": True, "deleted": preset}
 
 
 @router.get("/dream/settings", summary="读取梦境设置（全字段）")

@@ -20,8 +20,8 @@ from core.asset_registry import AssetRegistry
 
 @pytest.fixture
 def chars_tree(tmp_path):
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True)
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "Companion", "description": "test", "world_book": []}),
         encoding="utf-8",
@@ -30,7 +30,7 @@ def chars_tree(tmp_path):
         json.dumps({"name": "DemoUser", "description": "character_b test", "world_book": []}),
         encoding="utf-8",
     )
-    jb = chars / "reality" / "jailbreaks"
+    jb = tmp_path / "userdata/characters/reality/jailbreaks"
     jb.mkdir(parents=True)
     (jb / "base.json").write_text(json.dumps({"entries": []}), encoding="utf-8")
     return tmp_path
@@ -38,12 +38,7 @@ def chars_tree(tmp_path):
 
 @pytest.fixture
 def registry(chars_tree, monkeypatch):
-    import core.asset_registry as _ar
-    monkeypatch.setattr(_ar, "_CHARACTERS_DIR", chars_tree / "characters")
-    monkeypatch.setattr(_ar, "_LOREBOOKS_DIR", chars_tree / "characters" / "reality" / "lorebooks")
-    monkeypatch.setattr(_ar, "_JAILBREAKS_DIR", chars_tree / "characters" / "reality" / "jailbreaks")
-    monkeypatch.setattr(_ar, "_DREAM_PRESETS_DIR", chars_tree / "characters" / "dream_presets")
-    monkeypatch.setattr(_ar, "_AVATARS_DIR", chars_tree / "characters" / "reality" / "avatars")
+    monkeypatch.chdir(chars_tree)
     reg = AssetRegistry()
     monkeypatch.setattr(_reg_mod, "_registry", reg)
     return reg

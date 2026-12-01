@@ -15,7 +15,6 @@ from core.error_handler import log_error
 
 logger = logging.getLogger(__name__)
 
-CHARACTERS_DIR = Path("characters")
 
 # 一致性检测计数器：{character_name: 轮次计数}
 _consistency_counter: dict[str, int] = {}
