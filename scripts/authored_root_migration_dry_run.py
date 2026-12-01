@@ -279,8 +279,19 @@ def _active_references(repo_root: Path) -> tuple[dict[tuple[str, str], set[str]]
                 source = "external"
             else:
                 continue
+            # These exclusions follow the actual consumers, not path spelling:
+            # scoped diary never consumes the retired top-level source; the
+            # desktop exit tool is denied by the shared remote capability policy.
+            disposition = "requires-protection"
+            if key_path == ("diary", "obsidian_path"):
+                disposition = "retired-unconsumed-field"
+            elif key_path == ("emerald_desktop", "path"):
+                from core.deployment_capabilities import is_remote_server
+                if is_remote_server(config):
+                    disposition = "disabled-remote-local-capability"
             config_records.append({
                 "reference_type": ".".join(key_path), "source": source,
+                "disposition": disposition,
                 "status": "canonical-reference" if source == "user" else ("BLOCKED" if source == "external" else "active-legacy-reference"),
                 "path": "userdata/<redacted>" if source == "user" else ("external/<redacted>" if source == "external" else "legacy/<redacted>"),
             })
@@ -587,7 +598,7 @@ def migration_plan(restored_root: Path) -> dict[str, Any]:
     if sticker_root.exists() and any(item["category"] == "sticker" and item["status"] == "legacy-only" for item in manifest["resources"]):
         raise BackupError("sticker_visibility_conflict", "canonical 贴图根已存在；迁入隐藏 legacy 素材会改变可见集合。")
     blocked = {"diverged", "invalid-canonical", "invalid-legacy", "unresolved-id", "incomplete-canonical-package", "incomplete-legacy-package"}
-    if any(item["status"] in blocked for item in manifest["resources"]) or any(item["source"] != "user" for item in manifest["config_references"]):
+    if any(item["status"] in blocked for item in manifest["resources"]) or any(item["source"] != "user" and item["disposition"] == "requires-protection" for item in manifest["config_references"]):
         raise BackupError("migration_conflict", "资产或引用存在未解决问题；拒绝演练 apply。")
     protected = {_relative_to_installation(root, path) for path, _ in _selected_files(root)[0]}
     operations = []

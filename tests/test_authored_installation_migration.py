@@ -1,0 +1,77 @@
+"""Installation transaction preserves runtime bytes and refuses unreviewed changes."""
+from pathlib import Path
+import json
+import shutil
+
+import pytest
+
+from core import backup_state as backup
+from scripts import authored_root_migration as migration
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value, encoding="utf-8")
+
+
+def fixture(tmp_path, monkeypatch):
+    root = tmp_path / "install"
+    write(root / "config.yaml", 'character:\n  default: 角色测试\nadmin:\n  secret_key: synthetic-key\n  token: synthetic-token\ndeployment:\n  mode: remote_server\ndiary:\n  obsidian_path: /unused/retired\nemerald_desktop:\n  path: /unused/desktop\n')
+    write(root / "data/layout_version.json", '{"data_layout_schema_version":1}')
+    write(root / "data/runtime/active_prompt_assets.json", json.dumps({"active_character": "角色测试", "enabled_lorebooks": [], "enabled_jailbreaks": []}))
+    write(root / "data/runtime/memory/角色测试/fixture_owner/history.json", '[]')
+    write(root / "userdata/characters/cards/角色测试.json", '{"name":"Synthetic"}')
+    source = Path(__file__).resolve().parents[1]
+    shutil.copytree(source / "bundled", root / "bundled")
+    script = (source / "tests/fixtures/dream_scenarios/test_short.yaml").read_text(encoding="utf-8")
+    write(root / "data/dream/scenarios/demo.yaml", script)
+    name = "userdata/characters/authored/角色测试/knowledge/reviewed.md"
+    write(root / name, "original synthetic text")
+    monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
+    snapshot = tmp_path / "snapshot"
+    backup.create_snapshot(root, snapshot, protection_mode="protected_volume")
+    staged = tmp_path / "staged"
+    backup.restore_snapshot(root, snapshot, staged)
+    write(staged / name, "reviewed synthetic text")
+    derived = tmp_path / "derived"
+    backup.create_snapshot(staged, derived, protection_mode="protected_volume")
+    restored = tmp_path / "restored"
+    backup.restore_snapshot(root, derived, restored)
+    return root, snapshot, restored, {name: migration._hash(restored / name)}
+
+
+def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path, monkeypatch):
+    """Real protected snapshots/readers, repair and scenario copy, no runtime rewrite."""
+    root, snapshot, restored, approved = fixture(tmp_path, monkeypatch)
+    before = {p.relative_to(root): p.read_bytes() for p in (root / "data/runtime").rglob("*") if p.is_file()}
+    with pytest.raises(backup.BackupError, match="恢复副本与原备份"):
+        migration.prepare(root, snapshot, restored, {})
+    plan = migration.prepare(root, snapshot, restored, approved)
+    assert len(plan["plan"]["operations"]) == 1
+    assert migration.apply(root, plan)["copied"] == 1
+    assert migration.apply(root, plan)["ok"]
+    assert migration.complete(root)["installation_complete"]
+    assert {p.relative_to(root): p.read_bytes() for p in (root / "data/runtime").rglob("*") if p.is_file()} == before
+    target = root / "userdata/characters/dream/scenarios/demo.yaml"
+    assert target.read_bytes() == (root / "data/dream/scenarios/demo.yaml").read_bytes()
+    assert migration.rollback(root)["ok"]
+    assert not target.exists()
+    assert backup.snapshot_coverage(root, snapshot)["ok"]
+    assert migration.apply(root, plan)["ok"]
+    target.write_text("subsequent user edit", encoding="utf-8")
+    with pytest.raises(backup.BackupError):
+        migration.rollback(root)
+    assert target.read_text() == "subsequent user edit"
+
+
+def test_installation_admission_rejects_source_drift_and_running_writer(tmp_path, monkeypatch):
+    """A recovered report cannot authorize a different source or an active writer."""
+    root, snapshot, restored, approved = fixture(tmp_path, monkeypatch)
+    write(root / "data/runtime/memory/角色测试/fixture_owner/history.json", '[{"role":"user","content":"new turn"}]')
+    with pytest.raises(backup.BackupError) as exc:
+        migration.prepare(root, snapshot, restored, approved)
+    assert exc.value.code == "backup_verify_failed"
+    monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.RUNNING)
+    with pytest.raises(backup.BackupError) as exc:
+        migration.prepare(root, snapshot, restored, approved)
+    assert exc.value.code == "service_not_offline"

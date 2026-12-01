@@ -33,6 +33,21 @@ def _records(manifest: dict, category: str) -> dict[str, dict]:
     return {record["logical_id"]: record for record in manifest["resources"] if record["category"] == category}
 
 
+@pytest.mark.parametrize("remote", [True, False])
+def test_reference_dispositions_follow_actual_consumers(tmp_path, remote):
+    """Retired diary field is unused; local desktop and scoped diary stay protected."""
+    module = _module()
+    config = {"deployment": {"mode": "remote_server" if remote else "local"},
+              "diary": {"obsidian_path": str(tmp_path / "retired"), "by_character": {"fixture": {"obsidian_path": str(tmp_path / "current")}}},
+              "emerald_desktop": {"path": str(tmp_path / "desktop")}}
+    _write(tmp_path / "config.yaml", module.yaml.safe_dump(config))
+    refs = {r["reference_type"]: r for r in module.build_manifest(tmp_path)["config_references"]}
+    assert refs["diary.obsidian_path"]["disposition"] == "retired-unconsumed-field"
+    assert refs["diary.by_character.fixture.obsidian_path"]["disposition"] == "requires-protection"
+    assert refs["emerald_desktop.path"]["disposition"] == ("disabled-remote-local-capability" if remote else "requires-protection")
+    assert module.yaml.safe_load((tmp_path / "config.yaml").read_text()) == config
+
+
 def test_dry_run_classifies_assets_completeness_and_keeps_inputs_unchanged(tmp_path):
     module = _module()
     repo = tmp_path / "install"
@@ -99,6 +114,7 @@ def test_dry_run_classifies_assets_completeness_and_keeps_inputs_unchanged(tmp_p
     assert sticker["canonical_size"] == len(b"\x89PNG\r\n\x1a\nasset")
     assert len(sticker["canonical_sha256"]) == 64
     assert manifest["config_references"] == [{
+        "disposition": "requires-protection",
         "path": "legacy/<redacted>", "reference_type": "tts.gpt_model_path",
         "source": "legacy", "status": "active-legacy-reference",
     }]
