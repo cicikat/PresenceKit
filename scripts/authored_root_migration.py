@@ -6,7 +6,6 @@ snapshot remain intact. Run with every installation writer stopped.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import sys
@@ -17,12 +16,15 @@ from core import backup_state as backup
 from core.safe_write import safe_write_json
 from scripts import authored_root_migration_dry_run as offline
 
-JOURNAL = ".presencekit-migration/authored-root.json"
+def _journal(root: Path) -> Path:
+    from core.sandbox import paths_for_installation
+    path = paths_for_installation(root).authored_migration_journal()
+    backup._assert_no_links(path)
+    return path
 
 
 def _hash(path: Path) -> str:
-    with path.open("rb") as handle:
-        return hashlib.file_digest(handle, "sha256").hexdigest()
+    return backup._sha256(path)
 
 
 def _path(root: Path, name: str) -> Path:
@@ -40,7 +42,7 @@ def _offline(root: Path) -> None:
 
 
 def _save(root: Path, payload: dict) -> None:
-    path = _path(root, JOURNAL)
+    path = _journal(root)
     if not safe_write_json(path, payload, keep_bak=False):
         raise backup.BackupError("migration_journal_failed", "无法持久化迁移状态。")
 
@@ -84,7 +86,7 @@ def prepare(root: Path, snapshot: Path, restored: Path, approved_repairs: dict[s
 def apply(root: Path, payload: dict) -> dict:
     root = root.resolve()
     _offline(root)
-    journal = _path(root, JOURNAL)
+    journal = _journal(root)
     if journal.exists():
         current = json.loads(journal.read_text(encoding="utf-8"))
         if {k: v for k, v in current.items() if k != "state"} != {k: v for k, v in payload.items() if k != "state"}:
@@ -150,7 +152,7 @@ def complete(root: Path) -> dict:
     """Record completion only after the actual installed readers initialize safely."""
     root = root.resolve()
     _offline(root)
-    payload = json.loads(_path(root, JOURNAL).read_text(encoding="utf-8"))
+    payload = json.loads(_journal(root).read_text(encoding="utf-8"))
     if payload["state"] not in {"applied", "complete"}:
         raise backup.BackupError("migration_incomplete", "迁移尚未成功。")
     if _hash(root / "config.yaml") != payload["config_sha256"]:
@@ -171,7 +173,7 @@ def complete(root: Path) -> dict:
 def rollback(root: Path) -> dict:
     root = root.resolve()
     _offline(root)
-    payload = json.loads(_path(root, JOURNAL).read_text(encoding="utf-8"))
+    payload = json.loads(_journal(root).read_text(encoding="utf-8"))
     # Preflight every target before removing or replacing any output.
     for item in payload["plan"]["operations"]:
         target = _path(root, item["target"])
@@ -213,7 +215,7 @@ def main() -> int:
         elif args.action == "apply":
             result = apply(args.root, json.loads(args.plan.read_text(encoding="utf-8")))
         elif args.action == "status":
-            state = json.loads(_path(args.root.resolve(), JOURNAL).read_text(encoding="utf-8"))
+            state = json.loads(_journal(args.root.resolve()).read_text(encoding="utf-8"))
             result = {"ok": True, "state": state["state"], "backup_id": state["backup_id"]}
         else:
             result = {"complete": complete, "rollback": rollback}[args.action](args.root)

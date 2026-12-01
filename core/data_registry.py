@@ -260,6 +260,7 @@ REGISTRY: dict[str, PathMeta] = {
 
     # ── runtime config: active prompt asset selection ─────────────────────────
     "active_prompt_assets":   PathMeta("runtime",   "shared",          "global",        "ignore"),
+    "authored_migration_journal": PathMeta("runtime", "shared", "global", "ignore"),
 
     # ── runtime: global safe/danger mode flag ─────────────────────────────────
 

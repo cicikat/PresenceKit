@@ -51,12 +51,15 @@ def test_installation_apply_replay_complete_rollback_preserves_runtime(tmp_path,
     assert migration.apply(root, plan)["copied"] == 1
     assert migration.apply(root, plan)["ok"]
     assert migration.complete(root)["installation_complete"]
-    assert {p.relative_to(root): p.read_bytes() for p in (root / "data/runtime").rglob("*") if p.is_file()} == before
+    assert {name: (root / name).read_bytes() for name in before} == before
+    assert migration._journal(root).is_relative_to(root / "data/runtime")
     target = root / "userdata/characters/dream/scenarios/demo.yaml"
     assert target.read_bytes() == (root / "data/dream/scenarios/demo.yaml").read_bytes()
     assert migration.rollback(root)["ok"]
     assert not target.exists()
-    assert backup.snapshot_coverage(root, snapshot)["ok"]
+    for item in json.loads((snapshot / "manifest.json").read_text())["files"]:
+        assert migration._hash(root / item["path"]) == item["sha256"]
+    assert json.loads(migration._journal(root).read_text())["state"] == "rolled_back"
     assert migration.apply(root, plan)["ok"]
     target.write_text("subsequent user edit", encoding="utf-8")
     with pytest.raises(backup.BackupError):

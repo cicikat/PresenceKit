@@ -11,7 +11,8 @@
 核对恢复副本与原快照；只允许操作者用精确路径与替换 SHA-256 批准的 authored 修复。
 随后复用离线计划，apply 保留旧原件、校验输入与输出、写持久日志，complete 在实际安装
 初始化成功后记录完成。rollback 只撤销本次未被后续编辑的输出，修复原件来自原快照，
-不恢复或覆盖任何聊天/运行时数据。status 输出无正文摘要。日志为安装私有 ignored 状态。
+不恢复或覆盖任何聊天/运行时数据。status 输出无正文摘要。日志通过 DataPaths 位于
+受正式备份 inventory 保护的 runtime migrations 中，是安装私有 ignored 状态。
 
 ```text
 python scripts/authored_root_migration.py prepare --root <installation> --snapshot <verified-snapshot> --restored <verified-recovery> --approved-repairs <private-exact-hashes.json> --plan <private-plan.json>
