@@ -19,7 +19,13 @@ from core.pipeline import Pipeline
 
 
 @pytest.fixture
-def fixture(monkeypatch):
+def fixture(monkeypatch, sandbox):
+    from core import asset_registry
+    for cid in ("fixture_char", "other_char"):
+        path = sandbox.character_card_write_path(cid)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(json.dumps({"name": "Synthetic role", "presence_ext": {}}).encode())
+    monkeypatch.setattr(asset_registry, "_registry", None)
     config = {"computer_use": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
     pipeline = SimpleNamespace(character_state=CharacterSession(None, None, 'fixture_char'))

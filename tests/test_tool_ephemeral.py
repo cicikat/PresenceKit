@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
+
 import pytest
 
 from core.llm_client import ChatTurn
@@ -77,7 +79,7 @@ async def test_confirmation_emits_no_prelude(monkeypatch):
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", _execute)
 
     result = await _make_pipeline().tools.run(
-        [{"role": "user", "content": "执行"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "执行"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
         tool_event_observer=observed.append,
     )
 
@@ -103,7 +105,7 @@ async def test_waiting_is_emitted_once_after_threshold(monkeypatch):
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", _execute)
 
     result = await _make_pipeline().tools.run(
-        [{"role": "user", "content": "执行"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "执行"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
         tool_event_observer=observed.append,
     )
 
@@ -130,7 +132,7 @@ async def test_retry_updates_one_status_instance(monkeypatch):
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", _execute)
 
     await _make_pipeline().tools.run(
-        [{"role": "user", "content": "执行"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "执行"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
         tool_event_observer=observed.append,
     )
 
@@ -154,7 +156,7 @@ async def test_outcome_unknown_never_becomes_finished(monkeypatch):
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", _execute)
 
     await _make_pipeline().tools.run(
-        [{"role": "user", "content": "执行"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "执行"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
         tool_event_observer=observed.append,
     )
 
@@ -189,7 +191,7 @@ async def test_multiple_tools_keep_serial_index_and_final_reply(monkeypatch):
     monkeypatch.setattr("core.turn_sink.record_assistant_turn", lambda *args, **kwargs: memory_writes.append(args))
 
     result = await _make_pipeline().tools.run(
-        [{"role": "user", "content": "执行两项"}], uid="u1", char_id="c1", session_state=object(),
+        [{"role": "user", "content": "执行两项"}], uid="u1", char_id=TEST_CHAR_ID, session_state=object(),
         tool_event_observer=observed.append,
     )
 
@@ -238,7 +240,7 @@ async def test_dispatcher_executes_legacy_dangerous_tools_and_rejects_invalid_ar
     statuses = []
 
     invalid = await tool_dispatcher.execute_structured(
-        "ephemeral_test", {}, "u1", "u1", False, _State(), origin="assistant_loop", char_id="c1",
+        "ephemeral_test", {}, "u1", "u1", False, _State(), origin="assistant_loop", char_id=TEST_CHAR_ID,
         tool_status_observer=lambda kind, **kwargs: statuses.append(kind),
     )
     assert invalid.result.startswith("工具参数不完整")
@@ -246,7 +248,7 @@ async def test_dispatcher_executes_legacy_dangerous_tools_and_rejects_invalid_ar
     assert statuses == []
 
     result = await tool_dispatcher.execute_structured(
-        "ephemeral_test", {"value": "x"}, "u1", "u1", False, _State(), origin="assistant_loop", char_id="c1",
+        "ephemeral_test", {"value": "x"}, "u1", "u1", False, _State(), origin="assistant_loop", char_id=TEST_CHAR_ID,
         tool_status_observer=lambda kind, **kwargs: statuses.append(kind),
     )
     assert "executed" in result.result

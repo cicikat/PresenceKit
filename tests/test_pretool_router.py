@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
+
 import pytest
 
 
@@ -115,7 +117,7 @@ async def test_default_path_a_exposure_filters_schemas_without_channel_branching
     monkeypatch.setattr("core.self_management.policy.tool_allowed", lambda *args, **kwargs: True)
 
     result = await route_pretool(
-        "列一下文件", "u1", "c1", "qq", "u1", False, _State(),
+        "列一下文件", "u1", TEST_CHAR_ID, "qq", "u1", False, _State(),
         tool_loop_enabled=True,
     )
 
@@ -148,7 +150,7 @@ async def test_get_time_fast_match_is_channel_consistent(monkeypatch, channel, c
     ))
 
     result = await route_pretool(
-        "现在几点了", "u1", "c1", channel, "u1", False, _State(),
+        "现在几点了", "u1", TEST_CHAR_ID, channel, "u1", False, _State(),
         tool_loop_enabled=False, categories=categories,
     )
 
@@ -177,7 +179,7 @@ async def test_path_c_skips_probe_but_fast_success_excludes_duplicate(monkeypatc
     monkeypatch.setattr(llm_client, "chat", probe)
 
     result = await route_pretool(
-        "几点了", "u1", "c1", "desktop", "u1", False, _State(),
+        "几点了", "u1", TEST_CHAR_ID, "desktop", "u1", False, _State(),
         tool_loop_enabled=True, categories=["info", "desktop"],
     )
     assert result.exclude_tools == {"get_time"}
@@ -185,7 +187,7 @@ async def test_path_c_skips_probe_but_fast_success_excludes_duplicate(monkeypatc
     probe.assert_not_awaited()
 
     skipped = await route_pretool(
-        "你好", "u1", "c1", "desktop", "u1", False, _State(),
+        "你好", "u1", TEST_CHAR_ID, "desktop", "u1", False, _State(),
         tool_loop_enabled=True, categories=["info", "desktop"],
     )
     assert skipped.route == "skipped_for_tool_loop"
@@ -209,7 +211,7 @@ async def test_failed_fast_match_allows_loop_retry_and_marks_observation(monkeyp
     ))
 
     result = await route_pretool(
-        "几点了", "u1", "c1", "qq", "u1", False, _State(),
+        "几点了", "u1", TEST_CHAR_ID, "qq", "u1", False, _State(),
         tool_loop_enabled=True, categories=["info"],
     )
     assert result.exclude_tools == set()
@@ -257,7 +259,7 @@ async def test_probe_parse_failure_is_fail_soft_and_raw_never_becomes_prompt_res
     monkeypatch.setattr(tool_dispatcher, "execute_structured", execute)
 
     result = await route_pretool(
-        "天气呢", "u1", "c1", "qq", "u1", False, _State(),
+        "天气呢", "u1", TEST_CHAR_ID, "qq", "u1", False, _State(),
         tool_loop_enabled=False, categories=["info"],
     )
     assert result.route == "probe"
@@ -287,7 +289,7 @@ async def test_probe_calls_try_in_order_until_one_produces_a_result(monkeypatch)
     monkeypatch.setattr(tool_dispatcher, "execute_structured", execute)
 
     result = await route_pretool(
-        "执行可用操作", "u1", "c1", "desktop", "u1", False, _State(),
+        "执行可用操作", "u1", TEST_CHAR_ID, "desktop", "u1", False, _State(),
         tool_loop_enabled=False, categories=["info", "desktop"],
     )
 
@@ -320,7 +322,7 @@ async def test_missing_parameters_and_confirmation_are_distinct(monkeypatch):
         )
     ))
     missing = await route_pretool(
-        "查天气", "u1", "c1", "qq", "u1", False, state,
+        "查天气", "u1", TEST_CHAR_ID, "qq", "u1", False, state,
         tool_loop_enabled=False, categories=["info"],
     )
     assert missing.missing_parameter_request
@@ -339,7 +341,7 @@ async def test_missing_parameters_and_confirmation_are_distinct(monkeypatch):
         '__TOOL_CALL__:[{"name":"weather","arguments":{"city":"A"}}]'
     ))
     confirmation = await route_pretool(
-        "查 A 天气", "u1", "c1", "desktop", "u1", False, state,
+        "查 A 天气", "u1", TEST_CHAR_ID, "desktop", "u1", False, state,
         tool_loop_enabled=False, categories=["info"],
     )
     assert confirmation.confirmation_request == "confirm?"

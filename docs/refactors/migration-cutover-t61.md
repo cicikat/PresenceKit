@@ -61,5 +61,14 @@ registry、活跃 CharacterSession/Lore、Session grant 或绑定。模型 profi
 - 非静态资产改动；双 Python full、Architecture、Browser、Offline 的最终证据以本单 PR
   当前 SHA 为准。独立审查、真实 provider/实体设备未执行。
 
+### 首轮 full CI 后的测试前提收口
+
+#71 的双版本 full CI 各有 23 个失败，其余通过（3.12 为 9136 passed、71 个已分类 skip）。
+失败涉及工具预探针、瞬时状态、电脑工具及按角色读取的测试：使用了未安装角色卡的
+占位 ID，或仍要求非对象 presence_ext 被静默忽略。正例改用已有公开角色 ID；电脑授权
+矩阵按其原 scope 安装两张合成卡，保留 owner/other-role 断言。旧静默忽略断言改为正式
+schema 的明确拒绝。没有修改产品 fail-closed 修复或新增 skip/白名单。
+该六模块定向复查 123 passed，最终双版本 full CI 仍须对应后续提交核对。
+
 本单按规则独立提交、push、merge 后才推进 T7。用户允许后续 T7 调查与隔离验证；正式
 召回切换仍须满足 T7 数据/恢复/观察窗口及明确批准门槛，不改 pending_approval 绕过门槛。
