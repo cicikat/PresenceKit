@@ -180,6 +180,7 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     _write(root / "data/runtime/memory/character/owner/history.json", '[]')
     # Avoid the intentionally non-card fixtures used by the byte-level backup tests.
     (root / "characters/legacy.json").unlink()
+    (root / "characters/default.json").unlink()
     _write(root / "characters/role_fixture.json", '{"name":"Fixture","description":"public synthetic card"}')
     _write(root / "characters/other_fixture.json", '{"name":"Other Fixture"}')
     notes = '[{"text":"synthetic note","weight":1}]'
@@ -250,3 +251,126 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
         module.rollback_restored_fixture(restored)
     assert exc.value.code == "migration_conflict"
     assert target.read_text() == "edited"
+
+
+@pytest.mark.parametrize("files", [
+    ("happy/cat.png", "sad/cat.png", "happy/dog.png"),
+    ("happy/only.png",),
+])
+def test_sticker_plan_preserves_picker_set_and_rollback(tmp_path, monkeypatch, files):
+    """Migration must preserve the directory-level reader before and after rollback."""
+    from core import backup_state as backup
+    from core.data_paths import DataPaths
+    from core.output import sticker
+    import core.sandbox as sandbox
+    from tests.test_backup_state import _install
+    module = _module()
+    install = _install(tmp_path)
+    (install / "characters/default.json").unlink()
+    for name in files:
+        _write(install / "assets/stickers" / name, name)
+    _write(install / "assets/stickers/.gitkeep", "")
+    assert not any(item["category"] == "sticker" and item["logical_id"].endswith(".gitkeep") for item in module.build_manifest(install)["resources"])
+    snapshot = tmp_path / "snapshot"
+    backup.create_snapshot(install, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)
+    restored = tmp_path / "restored"
+    backup.restore_snapshot(install, snapshot, restored, startup_check=False)
+    monkeypatch.chdir(restored)
+    monkeypatch.setattr(sandbox, "_instance", DataPaths(mode="production", project_root=restored))
+    monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
+    def visible():
+        result = {}
+        for emotion in {Path(name).parts[0] for name in files}:
+            choices = sticker._list_images(sandbox.get_paths().stickers_dir() / emotion)
+            values = set()
+            for candidate in choices:
+                with monkeypatch.context() as choice:
+                    choice.setattr(sticker.random, "choice", lambda _, selected=candidate: selected)
+                    values.add(Path(sticker._pick_sticker(emotion)).read_bytes())
+            result[emotion] = values
+        return result
+    before = visible()
+    manifest = module.build_manifest(restored)
+    assert not any(item["category"] == "sticker" and item["logical_id"].endswith(".gitkeep") for item in manifest["resources"])
+    plan = module.migration_plan(restored)
+    assert module.apply_to_restored_fixture(restored, plan)["ok"]
+    assert visible() == before
+    assert module.rollback_restored_fixture(restored)["ok"]
+    assert visible() == before
+    assert not (restored / "userdata/assets/stickers").exists()
+    assert all((restored / "assets/stickers" / name).is_file() for name in files)
+    report_path = restored / ".presencekit-recovery/recovery-report.json"
+    report = json.loads(report_path.read_text())
+    report["public_resources"]["sha256"] = "0" * 64
+    _write(report_path, json.dumps(report))
+    with pytest.raises(backup.BackupError) as exc:
+        module.migration_plan(restored)
+    assert exc.value.code == "public_dependency_mismatch"
+
+
+def test_partial_canonical_sticker_root_cannot_expose_hidden_legacy(tmp_path, monkeypatch):
+    """The runtime selects a whole root; resource-level merging would expose hidden files."""
+    from core import backup_state as backup
+    from tests.test_backup_state import _install
+    from core.data_paths import DataPaths
+    from core.output import sticker
+    import core.sandbox as sandbox
+    module = _module()
+    install = _install(tmp_path)
+    (install / "characters/default.json").unlink()
+    _write(install / "assets/stickers/happy/cat.png", b"same")
+    _write(install / "assets/stickers/sad/hidden.png", b"hidden")
+    _write(install / "userdata/assets/stickers/happy/cat.png", b"same")
+    snapshot = tmp_path / "snapshot"
+    backup.create_snapshot(install, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)
+    restored = tmp_path / "restored"
+    backup.restore_snapshot(install, snapshot, restored, startup_check=False)
+    monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
+    monkeypatch.chdir(restored)
+    monkeypatch.setattr(sandbox, "_instance", DataPaths(mode="production", project_root=restored))
+    assert Path(sticker._pick_sticker("happy")).read_bytes() == b"same"
+    assert sticker._pick_sticker("sad") is None
+    with pytest.raises(backup.BackupError) as exc:
+        module.migration_plan(restored)
+    assert exc.value.code == "sticker_visibility_conflict"
+    assert not (restored / "userdata/assets/stickers/sad").exists()
+    assert Path(sticker._pick_sticker("happy")).read_bytes() == b"same"
+    assert sticker._pick_sticker("sad") is None
+
+
+def test_restored_plan_uses_worker_public_dependency_and_keeps_shadowed_default(tmp_path, monkeypatch):
+    """A snapshot omits bundled; a plan must still honor the same public card precedence."""
+    import shutil
+    from core import backup_state as backup, character_loader, data_paths
+    import core.sandbox as sandbox
+    from tests.test_backup_state import _install
+    module = _module()
+    install = _install(tmp_path)
+    source = Path(__file__).resolve().parents[1]
+    shutil.rmtree(install / "bundled")
+    shutil.copytree(source / "bundled", install / "bundled")
+    _write(install / "characters/default.json", '{"name":"Private Shadowed Fixture"}')
+    _write(install / "config.yaml", "character:\n  default: default\nadmin:\n  secret_key: synthetic-recovery-secret\n")
+    _write(install / "data/runtime/active_prompt_assets.json", '{"active_character":"default","enabled_lorebooks":[],"enabled_jailbreaks":[]}')
+    _write(install / "data/runtime/memory/character/owner/history.json", "[]")
+    monkeypatch.chdir(install)
+    monkeypatch.setattr(sandbox, "_instance", data_paths.DataPaths(mode="production", project_root=install))
+    public_name = character_loader.load("default").name
+    assert public_name != "Private Shadowed Fixture"
+    snapshot = tmp_path / "snapshot"
+    backup.create_snapshot(install, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)
+    restored = tmp_path / "restored"
+    backup.restore_snapshot(install, snapshot, restored)
+    assert not (restored / "bundled").exists()
+    report = json.loads((restored / ".presencekit-recovery/recovery-report.json").read_text())
+    assert report["migration_ready"] is False and report["business_validation"] == "not_run"
+    monkeypatch.chdir(restored)
+    monkeypatch.setattr(data_paths, "_BUNDLED_ROOT", source / "bundled")
+    monkeypatch.setattr(sandbox, "_instance", data_paths.DataPaths(mode="production", project_root=restored))
+    assert character_loader.load("default").name == public_name
+    monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
+    with pytest.raises(backup.BackupError) as exc:
+        module.migration_plan(restored)
+    assert exc.value.code == "migration_conflict"
+    assert not (restored / "userdata/characters/cards/default.json").exists()
+    assert (restored / "characters/default.json").is_file()

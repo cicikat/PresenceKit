@@ -17,6 +17,13 @@
 
 inventory 集中在 `core.backup_state.PROTECTION_ROOTS`。未来经过审计的私有根目录必须在这里分类；已知但未分类的根目录会导致创建失败，而不是被静默省略。
 
+T5-A.1：CLI create/coverage 和 weekly ZIP 显式核对实际 `PRESENCEKIT_CONFIG_PATH`。
+若生效配置不在安装 config.yaml 的固定保护位置，返回 `effective_config_unprotected`，
+拒绝创建或宣称完整覆盖；不会自动复制未知外部配置/凭据。显式离线 Python API 可传
+`effective_config_path` 做同一检查，未传则结果为 `effective_configuration=not_audited`。
+这只说明固定文件清单的字节保护，不证明运行进程/systemd/外部状态全部覆盖，
+`migration_ready` 始终为 false；生产准入还须独立核对所有实际生效配置和写入者。
+
 ## 创建与验证
 
 ### Windows 每周 ZIP
@@ -91,3 +98,8 @@ python main.py backup-state restore <snapshot> --target <new-empty-directory>
 它会拒绝不安全/绝对路径、reparse point、Windows 大小写冲突、ADS/device name、过长路径、超出文件数量/大小限制的输入以及哈希不匹配。每个恢复文件都会重新计算哈希。所有模式对隔离副本内的 SQLite family（含 WAL）运行 quick_check、integrity_check、foreign_key_check；检查使用可丢弃副本，不修改证据。默认 startup check 在独立子进程中显式绑定恢复 config/cwd，清除继承的配置覆盖和凭据环境，使用同版本正式 bundled 依赖；加载全部注册角色与 Lore、active Pipeline、Dream world/scenario，并解析 JSON。文件 audit 拒绝写入和外部私有文件读取，Lore 缺失 ID 导致的规范化写入也会失败，不会无声改写快照。no-outbound guard 阻止正式外发边界，进程 audit 另阻止 socket/子进程；不启动服务或消费 queue。它是受信源码的恢复检查边界，不是对抗任意恶意扩展的 OS 沙箱。
 
 恢复目录收到 `.presencekit-recovery/recovery-report.json`，分别记录哈希、SQLite、startup、只读与外发保证；business_validation 和 actual_installation_validation 未运行则明确 not_run，migration_ready=false。`--no-startup-check` 结果为 bytes_and_structure_only，不是完整恢复 PASS。空目录目标也只在所有检查完成后一次 rename 发布；失败不留下部分已发布内容。最终切换依照服务器手册停机、移开旧根、整体切换、验哈希、健康检查或回滚，不做合并复制。
+
+报告另记录恢复验证所用公开 bundled 的 package SHA-256。离线 authored 计划只允许使用
+同一公开依赖；旧报告缺少依赖或摘要不匹配时须重新恢复验证，不能在报告中补造成功。
+bundled 是验证代码的明确公开依赖，不复制线上私有数据，不加入产品备份 inventory。
+报告存在、哈希成功或 fixture apply 成功均不授予生产 apply 权限。

@@ -129,3 +129,92 @@ git diff --check
 改为正式本地入口 `--baseline-ref origin/main`，债务 0→0 通过。逐文件普通与忽略 CR 的
 numstat 一致，差异检查通过。当前 SHA 双 Python CI 单独跟进，不沿用 T4 的 9047 passed
 或旧 GitHub run 作为本次证据。
+
+## T5-A.1 2026-12-01 迁移计划修补与真实准入
+
+基线 `dad49bb1493a17855fa569a3c3f6682c58444676` / PR #54。该提交的双 Python
+9067 passed、71 skipped、13 subtests 与 Architecture/Browser/Offline success 是历史
+T5-A 交付证据；A.1 当前提交的 CI 单独跟进。范围仅离线计划、备份入口准入和只读调查，
+未变更运行时贴图 reader、客户端、工具权限、生产数据或部署。
+
+### 修补与故障证明
+
+贴图目标保留完整 `relative_resource_key`，如 `happy/cat.png` 与 `sad/cat.png` 各自迁往
+canonical 情绪子目录。其他类别继续遵守其正式 reader/writer：按角色 authored 文件保留
+相对路径，notes 归一成 `author_notes.json`，Dream world 整包复制，cards/presets/scenario/
+Reality 模块/头像保留既有文件名和稳定 ID。没有机械替换所有类别的路径规则。
+
+贴图的运行时是目录级优先：只要 canonical 根存在，legacy 素材就整体被遮蔽。因此
+canonical 部分覆盖且仍有 legacy-only 文件时返回 `sticker_visibility_conflict`，不合并
+隐藏素材。纯 legacy 根才可按原完整目录结构迁入；rollback 清理日志拥有的空情绪目录
+与根，使 picker 再次看到原 legacy 集合。后续额外内容导致 rollback 拒绝；rollback 后
+根被另行创建也拒绝重放旧计划。公共 `.gitkeep` 与 legacy 保护 selector 一样排除。
+
+计划 schema 升为 `presencekit.authored-offline-plan.v2`，旧 v1 apply 须重新生成；这不改变
+backup manifest 或旧 v1/v2 快照离线恢复支持。计划显式 `production_apply_supported=false`，
+apply 返回 `production_admission=not_granted`，不会因恢复报告存在而获得生产许可。
+
+恢复报告记录验证代码同版本 bundled 的 package SHA-256。计划核对该依赖，显式传入
+同一 bundled 根供 dry-run 分类；worker 也用这一根。未向产品备份 inventory 加入公共
+bundled，没有从 live 私有根补资源，也没有增加运行时 fallback。依赖缺失、摘要变化或
+旧报告未记录依赖均拒绝计划，须重新隔离恢复验证。真实 round trip 中，私改 legacy
+default 在恢复前后都仍由公共 default 遮蔽，计划标冲突，不擅自将私改卡升为有效卡。
+
+CLI create/coverage 与 weekly ZIP 显式核对 `PRESENCEKIT_CONFIG_PATH`；它不指向受保护
+安装 config.yaml 时返回 `effective_config_unprotected`，不自动复制外部配置，也不标完整
+覆盖。面向显式离线根的 Python API 若未传 effective_config_path，仅返回
+`effective_configuration=not_audited`，不是实际运行配置证明；所有结果保持
+`migration_ready=false`。环境凭据、EnvironmentFile 和其他外部状态仍须独立核清。
+
+先在原行为复现 3 个贴图负例：同名文件目标冲突、单文件迁后 picker 集合变空、部分
+canonical 未拒绝。另短暂撤下 A2 修补，真实 CLI create/coverage 对外部配置返回成功，
+以及 round trip 私改 default 被误列可迁，共 3 个业务负例失败；随后恢复修补并验证。
+测试通过 build_manifest→migration_plan→apply→真实 picker→rollback，覆盖同名、不同名、
+单文件和部分覆盖；random.choice 只用于确定抽样，不替换 reader/文件系统。
+
+### A3 只读问题清单与实际安装差异
+
+本地当前 clone 的只读清单仍为 122 资源、92 canonical-only、2 legacy-only scenario、
+1 invalid-canonical Dream world；无 divergence/incomplete/unresolved。下列记录不含私有
+逻辑 ID、绝对路径、正文或凭据，未自动修复任何私有资源。
+
+| 项目 | 已核实事实 | 可选决策 / 未满足条件 |
+|---|---|---|
+| Dream world | `lorebook.yaml` 为 YAML ParserError | 由作者修正后重新校验，或明确暂停该 package；禁止用另一版本拼包 |
+| 顶层 `diary.obsidian_path` 引用 | 正式 diary reader 读取按角色 `diary.by_character.<id>.obsidian_path`；远端走 diary mirror。顶层旧字段不能直接证明有外部私有有效内容 | 核对实际角色绑定及日记原件/镜像所有权，明确独立保护或认定无消费者；不凭旧字段扩大备份 |
+| `emerald_desktop.path` 引用 | 本地 legacy 工具 consumer 可写其 data 下的退出 signal；remote 模式禁用此本地能力 | 核对实际运行模式与本地桌面状态，决定另行保护或排除该端；不是后端 authored 素材，不能盲目复制 |
+| 2 个历史 scenario | 仍在旧 authored 例外位置；A.1 未改私有文件 | 后续完整备份与真实 reader 证据通过后，另获 apply 授权 |
+
+使用既有 SSH key / known-hosts 入口只读查询现有 VPS `presencekit.service`：服务 active，
+MainPID 存在，声明了 EnvironmentFile；当前 SSH 账户读取进程 environ/cwd 和该配置文件
+遇到 PermissionError。非交互只读 sudo 探测也未获准，未更改权限或服务状态。因而实际
+PRESENCEKIT_CONFIG_PATH、环境凭据、实际源码完整 SHA/overlay 均 NOT VERIFIED；没有将
+Git 读取失败或缺少输出解释为“无 overlay”。仅查询了明确的 unit、进程与配置文件，
+没有递归搜索 home。进程名采样不能证明已穷尽写入者/外部数据库或服务。
+
+本地 clone 清单不是 VPS 清单，不能拿本地 4492 文件/容量或旧来源 `3aefc403...` 充当
+当前服务器备份/源码证据。独立写入者、外部挂载、两处可信介质、程序依赖/overlay
+回滚点仍 BLOCKED / NOT VERIFIED。本次未执行生产 create、restore、apply、停服或发布。
+
+### T5-B 申请准备状态
+
+目标为上面已访问的现有 VPS 服务，当前只申请材料补齐，不申请停机或 apply。正式
+T5-B 申请须填齐：有权限的只读配置/源码清单、用户批准的停机窗口、两处独立可信介质
+及具体备份目录、源 SHA/overlay 与程序回滚依赖、world/外部引用决策、所有写入者停止
+方案和数据整体切换回滚位置。当前缺这些实证，不发出可误认为准入通过的停服申请。
+真实 create→verify→增强 coverage→回传复算 hash→隔离恢复及业务验证通过后才可
+单独申请真实 apply；T5-C 删除与 T6–T9/HINT 均未启动。
+
+### A.1 验证
+
+Python 3.12.13 / Windows，隔离合成 fixture；下列定向组最终 295 passed，无 skip/xfail。
+
+```powershell
+python -m pytest tests/test_backup_state.py tests/test_backup_restore.py tests/test_backup_weekly.py tests/test_authored_root_migration_dry_run.py tests/test_authored_resource_resolver.py tests/test_authored_legacy_writer_gate.py tests/test_authored_assets.py tests/test_sticker_config.py tests/test_sticker_broadcast.py tests/test_ar02_dependency_directions.py tests/test_ar02_extension_boundaries.py tests/test_line_endings.py -n 4 -q --tb=short
+python scripts/check_architecture_debt.py --baseline-ref origin/main
+git diff --check
+```
+
+首次指定了不存在的 test_sticker.py，未运行用例，不计 PASS；按真实文件入口修正。
+Architecture debt 仍 0→0。客户端、协议、设置面和静态 UI 未改变，无跨仓或本地浏览器
+验收扩展；GitHub 当前 head/main CI 结果单独记录，不能复用上轮成功计数。

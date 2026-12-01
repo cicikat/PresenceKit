@@ -10,6 +10,7 @@ from tests.test_backup_state import _install
 
 
 def test_weekly_zip_is_restorable_snapshot(tmp_path, monkeypatch):
+    monkeypatch.delenv("PRESENCEKIT_CONFIG_PATH", raising=False)
     root = _install(tmp_path)
     database = root / "data/runtime/finance.sqlite3"
     database.parent.mkdir(parents=True, exist_ok=True)
@@ -44,4 +45,16 @@ def test_weekly_running_service_leaves_no_archive(tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "create_snapshot", refuse)
     with pytest.raises(backup.BackupError, match="stop first"):
         create_zip(root)
+    assert not list(root.glob("*.zip*"))
+
+
+def test_weekly_external_effective_config_leaves_no_archive(tmp_path, monkeypatch):
+    """Weekly ZIP must enforce the same effective-config boundary as the CLI."""
+    root = _install(tmp_path)
+    external = tmp_path / "external.yaml"
+    external.write_text("synthetic: config", encoding="utf-8")
+    monkeypatch.setenv("PRESENCEKIT_CONFIG_PATH", str(external))
+    with pytest.raises(backup.BackupError) as exc:
+        create_zip(root)
+    assert exc.value.code == "effective_config_unprotected"
     assert not list(root.glob("*.zip*"))

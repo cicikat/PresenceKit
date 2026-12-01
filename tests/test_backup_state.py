@@ -278,6 +278,7 @@ def test_coverage_detects_missing_source_path_despite_valid_manifest(tmp_path: P
     _write(root / "data/inbox/original.jpg", "abc")
     target = _create(root, tmp_path)
     monkeypatch.chdir(root)
+    monkeypatch.delenv("PRESENCEKIT_CONFIG_PATH", raising=False)
     monkeypatch.setattr(backup, "service_state", _offline)
 
     assert backup.main(["coverage", str(target)]) == 0
@@ -458,3 +459,24 @@ def test_real_directory_link_in_legacy_parent_is_refused(tmp_path):
             link.rmdir()
         else:
             link.unlink()
+
+
+@pytest.mark.parametrize("command", ["create", "coverage"])
+def test_cli_external_effective_config_is_not_silently_certified(tmp_path, monkeypatch, capsys, command):
+    """A fixed-root snapshot cannot certify an environment-selected external config."""
+    root = _install(tmp_path)
+    external = _write(tmp_path / "external/config.yaml", "private: synthetic")
+    snapshot = _create(root, tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("PRESENCEKIT_CONFIG_PATH", str(external))
+    monkeypatch.setattr(backup, "service_state", _offline)
+    # The source liveness probe is already covered; only isolate that OS boundary.
+    original = backup.create_snapshot
+    monkeypatch.setattr(backup, "create_snapshot", lambda *args, **kwargs: original(*args, **kwargs, get_service_state=_offline))
+    target = tmp_path / "external-snapshot"
+    args = ["--json", "create", "--output", str(target), "--protection-mode", "protected_volume"] if command == "create" else ["--json", "coverage", str(snapshot)]
+    assert backup.main(args) == 1
+    output = capsys.readouterr().out
+    assert json.loads(output)["error"]["code"] == "effective_config_unprotected"
+    assert str(external) not in output and "private: synthetic" not in output
+    assert not target.exists()

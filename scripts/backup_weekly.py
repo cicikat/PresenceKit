@@ -25,7 +25,8 @@ def create_zip(installation: Path) -> Path:
         with tempfile.TemporaryDirectory(prefix="presencekit-weekly-", dir=installation.parent) as temp:
             snapshot = Path(temp) / "snapshot"
             print("正在检查服务状态并创建离线快照，请稍候……", flush=True)
-            backup.create_snapshot(installation, snapshot, protection_mode="protected_volume")
+            backup.create_snapshot(installation, snapshot, protection_mode="protected_volume",
+                effective_config_path=Path(os.environ.get("PRESENCEKIT_CONFIG_PATH", str(installation / "config.yaml"))))
             print("离线快照已完成，正在压缩 ZIP……", flush=True)
             manifest = json.loads((snapshot / backup.MANIFEST_NAME).read_text(encoding="utf-8"))
             backup._check_space(installation, sum(row["size"] for row in manifest["files"]) * 11 // 10)
