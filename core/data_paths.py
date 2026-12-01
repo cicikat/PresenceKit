@@ -1013,6 +1013,10 @@ class DataPaths:
         return legacy
 
     # ── Runtime prompt asset selection config ────────────────────────────────
+    def authored_migration_journal(self) -> Path:
+        """Protected installation migration provenance and completion state."""
+        return self._p("runtime", "migrations", "authored-root.json")
+
     def active_prompt_assets(self) -> Path:
         """Runtime config: data/runtime/active_prompt_assets.json
 
