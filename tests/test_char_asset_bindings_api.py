@@ -12,6 +12,7 @@ from tests.fixtures.public_assets import TEST_CHAR_ID
 
 import asyncio
 import json
+import shutil
 
 import pytest
 from fastapi import HTTPException
@@ -27,8 +28,8 @@ def _clear_pipeline_registry():
 
 @pytest.fixture
 def chars_tree(tmp_path):
-    chars = tmp_path / "characters"
-    chars.mkdir()
+    chars = tmp_path / "userdata/characters/cards"
+    chars.mkdir(parents=True, exist_ok=True)
     (chars / f'{TEST_CHAR_ID}.json').write_text(
         json.dumps({"name": "叶瑄", "presence_ext": {}, "world_book": []}, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -46,6 +47,7 @@ def chars_tree(tmp_path):
         ),
         encoding="utf-8",
     )
+    shutil.copytree(chars, tmp_path / "characters")  # Retained originals must not be edited by canonical writes.
     return tmp_path
 
 

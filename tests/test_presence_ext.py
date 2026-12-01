@@ -24,8 +24,8 @@ import pytest
 class TestCharacterLoaderPresenceExt:
     def test_missing_presence_ext_defaults_to_empty_dict(self, tmp_path, monkeypatch):
         import json
-        d = tmp_path / "characters"
-        d.mkdir()
+        d = tmp_path / "userdata/characters/cards"
+        d.mkdir(parents=True, exist_ok=True)
         (d / "plain.json").write_text(json.dumps({"name": "Plain"}), encoding="utf-8")
         monkeypatch.chdir(tmp_path)
 
@@ -39,8 +39,8 @@ class TestCharacterLoaderPresenceExt:
 
     def test_presence_ext_parsed(self, tmp_path, monkeypatch):
         import json
-        d = tmp_path / "characters"
-        d.mkdir()
+        d = tmp_path / "userdata/characters/cards"
+        d.mkdir(parents=True, exist_ok=True)
         (d / "benwo.json").write_text(json.dumps({
             "name": "本我",
             "presence_ext": {
@@ -65,8 +65,8 @@ class TestCharacterLoaderPresenceExt:
 
     def test_non_dict_presence_ext_ignored(self, tmp_path, monkeypatch):
         import json
-        d = tmp_path / "characters"
-        d.mkdir()
+        d = tmp_path / "userdata/characters/cards"
+        d.mkdir(parents=True, exist_ok=True)
         (d / "bad.json").write_text(json.dumps({"name": "Bad", "presence_ext": "oops"}), encoding="utf-8")
         monkeypatch.chdir(tmp_path)
 

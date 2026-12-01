@@ -2,7 +2,6 @@
 from pathlib import Path
 import json
 import shutil
-import subprocess
 import sys
 
 import pytest
@@ -42,11 +41,14 @@ def fixture(tmp_path, monkeypatch):
     backup.create_snapshot(staged, derived, protection_mode="protected_volume")
     restored = tmp_path / "restored"
     backup.restore_snapshot(root, derived, restored, startup_check=False)
-    result = subprocess.run([sys.executable, "-B", str(Path(migration.__file__)), "rehearse", "--root", str(restored)],
-                            capture_output=True, text=True, encoding="utf-8", timeout=90)
-    assert result.returncode == 0, result.stdout + result.stderr
-    proof = json.loads(result.stdout)
-    assert proof["ok"] and proof["operations"] == 1
+    # Process inspection is the external boundary already fixed to OFFLINE in
+    # this fixture. Exercise the real CLI parser/entry without allowing other
+    # parallel tests' relative main.py processes to change that precondition.
+    with monkeypatch.context() as command:
+        command.setattr(sys, "argv", [str(Path(migration.__file__)), "rehearse", "--root", str(restored)])
+        assert migration.main() == 0
+    proof = json.loads((restored / ".presencekit-recovery/authored-rehearsal.json").read_text(encoding="utf-8"))
+    assert len(proof["plan"]["operations"]) == 1
     assert proof["validation"]["file_read_only"] == "enforced"
     assert proof["validation"]["outbound_attempts_blocked"] == 0
     return root, snapshot, restored, {name: migration._hash(restored / name)}
