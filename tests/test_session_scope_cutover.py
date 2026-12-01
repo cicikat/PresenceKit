@@ -43,6 +43,50 @@ CASES = [
 ]
 
 
+def test_real_unicode_grant_http_media_voice_artifact_and_history(client, sandbox, monkeypatch):
+    """Real Unicode admission must survive HTTP receipts and reject another role's reads."""
+    import hashlib
+    from copy import deepcopy
+    from core import asset_registry, config_loader, session_scope, audio_perception
+    from core.safe_write import safe_write_json
+    from core.memory.event_store import append_event
+    from core.memory.scope import MemoryScope
+    from core.tools import chat_artifacts
+    from tests.test_chat_media import PNG
+    cfg = deepcopy(config_loader.get_config())
+    cfg.setdefault("scheduler", {})["owner_id"] = "fixture_owner"
+    monkeypatch.setattr(config_loader, "get_config", lambda: cfg)
+    for cid in ("fixture_ascii", "角色测试"):
+        safe_write_json(sandbox.character_card_write_path(cid), {"name": "Synthetic " + cid})
+    monkeypatch.setattr(asset_registry, "_registry", asset_registry.AssetRegistry())
+    grants = {cid: session_scope.create_session(token_label="fixture", char_id=cid)
+              for cid in ("fixture_ascii", "角色测试")}
+    headers = lambda cid: {"Authorization": "Bearer fixture", "X-Presence-Session": grants[cid].session_id}
+    digest = hashlib.sha256(PNG).hexdigest()
+    (sandbox.inbox_dir() / "unicode.png").write_bytes(PNG)
+    scope = MemoryScope.reality_scope("fixture_owner", "角色测试")
+    assert append_event(scope, {"event_id": "unicode_media", "turn_id": "unicode_turn", "kind": "user_message",
+        "actor": "user", "visible_text": "fixture image", "memory_text": "fixture image",
+        "media_refs_json": [{"kind": "image", "filename": "unicode.png", "sha256": digest}]}).ok
+    assert client.get("/chat/media/" + digest, headers=headers("角色测试")).content == PNG
+    assert client.get("/chat/media/" + digest, headers=headers("fixture_ascii")).status_code == 410
+    artifact = json.loads(chat_artifacts.write_artifact("note.md", "unicode fixture note", user_id=scope.uid, char_id=scope.character_id))
+    assert client.get("/chat/artifacts/" + artifact["id"], headers=headers("角色测试")).text == "unicode fixture note"
+    assert client.get("/chat/artifacts/" + artifact["id"], headers=headers("fixture_ascii")).status_code == 404
+    assert client.get("/chat-log/dates", params={"char_id": "角色测试"}, headers=headers("fixture_ascii")).status_code == 403
+    assert client.get("/chat-log/dates", params={"char_id": "角色测试"}, headers=headers("角色测试")).status_code == 200
+    monkeypatch.setattr(audio_perception, "uses_local_transcribe", lambda config: False)
+    async def transcribe(*args):
+        return {"text": "fixture transcript", "tone": "unclear", "voice_only": True}
+    monkeypatch.setattr(audio_perception, "ingest_audio_bytes", transcribe)
+    response = client.post("/transcribe", files={"file": ("voice.wav", b"synthetic audio")},
+        data={"channel": "desktop"}, headers=headers("角色测试"))
+    assert response.status_code == 200, response.text
+    receipt = response.json()["audio_perception_id"]
+    assert audio_perception.consume_receipt(receipt, "fixture transcript", "desktop", scope=grants["fixture_ascii"].memory_scope) is None
+    assert audio_perception.consume_receipt(receipt, "fixture transcript", "desktop", scope=scope)["voice_only"] is True
+
+
 @pytest.mark.parametrize("method,path,arguments", CASES)
 @pytest.mark.parametrize("case,expected", [("missing", (422, "session_scope_required")),
     ("unknown", (404, "session_not_found")), ("expired", (404, "session_not_found")),
