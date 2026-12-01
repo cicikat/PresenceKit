@@ -166,7 +166,7 @@ class ToolTurnRunner:
         try:
             from core.self_management.service import view as _self_management_view
             from core.self_management.policy import can_agent_manage as _can_agent_manage, feature_enabled as _self_management_enabled
-            _self_management_state = _self_management_view(uid, char_id) if _self_management_enabled() else {"capabilities": []}
+            _self_management_state = _self_management_view(uid, char_id) if not _exposure.character_load_failed and _self_management_enabled() else {"capabilities": []}
             _rows = _self_management_state.get("capabilities", [])
             _mutable_rows = [row for row in _rows if _can_agent_manage(uid, char_id, row["capability_id"])[0]]
             _gateway_name = "manage_self_capability"
@@ -184,7 +184,7 @@ class ToolTurnRunner:
                     "revision": _self_management_state.get("revision", 0),
                     "capabilities": [{"id": row["capability_id"], "current": row.get("agent_selected_state"), "effective": row.get("effective"), "effective_value": row.get("effective_value"), "constraints": (row.get("grant") or {}).get("constraints", {})} for row in _mutable_rows],
                 }
-            if _self_management_enabled():
+            if not _exposure.character_load_failed and _self_management_enabled():
                 for _read_name in ("list_self_capabilities", "read_self_action_history"):
                     if (_read_name not in excluded_tool_names
                             and (caller_allowed_tool_names is None or _read_name in caller_allowed_tool_names)):

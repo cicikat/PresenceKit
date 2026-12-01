@@ -54,6 +54,101 @@ def registry(chars_tree, monkeypatch):
     return reg
 
 
+@pytest.fixture
+def card_client(registry, chars_tree, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from core import sandbox, character_loader, pipeline_registry, session_scope
+    from core.character_session import CharacterSession
+    from core.lore_engine import LoreEngine
+    from types import SimpleNamespace
+    from admin.routers import character as module
+    monkeypatch.setattr(sandbox, "_instance", sandbox.paths_for_installation(chars_tree))
+    monkeypatch.setattr(module, "CHARACTERS_DIR", sandbox.get_paths().user_character_cards_dir())
+    monkeypatch.setattr(character_loader, "_character_cache", {})
+    session = CharacterSession(character_loader.load(TEST_CHAR_ID), LoreEngine(), TEST_CHAR_ID)
+    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=session))
+    monkeypatch.setattr(module.character_context, "configured_character_id", lambda: TEST_CHAR_ID)
+    for field in ("_SESSIONS", "_REQUESTS", "_REQUEST_LOCKS", "_RUNNING"):
+        monkeypatch.setattr(session_scope, field, {})
+    monkeypatch.setattr(session_scope, "_TRACE", type(session_scope._TRACE)(maxlen=500))
+    grant = session_scope.create_session(token_label="synthetic-owner", char_id=TEST_CHAR_ID)
+    app = FastAPI()
+    app.include_router(module.router)
+    for route in module.router.routes:
+        for dependency in route.dependant.dependencies:
+            app.dependency_overrides[dependency.call] = lambda: "synthetic-auth"
+    with TestClient(app) as client:
+        yield client, session, grant
+
+
+@pytest.mark.parametrize("document", [
+    {"presence_ext": {"tool_categories": ["info"]}},
+    {"presence_ext": {"tool_categories_path_c": "info"}},
+    {"presence_ext": {"tool_categories_path_x": ["info"]}},
+    {"presence_ext": []},
+    [],
+])
+@pytest.mark.parametrize("operation", ["upload", "save"])
+def test_http_card_validation_precedes_all_publication(card_client, chars_tree, document, operation):
+    """A rejected upload/save must leave files, cache, registry and the live grant intact."""
+    from core import character_loader, asset_registry, session_scope
+    client, session, grant = card_client
+    original_card = session.character
+    original_lore = session.lore_engine
+    original_registry = asset_registry.get_registry()
+    cached = dict(character_loader._character_cache)
+    before = {str(p.relative_to(chars_tree)): p.read_bytes() for p in chars_tree.rglob("*") if p.is_file()}
+    response = client.post("/characters/upload", files={"file": (
+        "rejected.json", json.dumps(document).encode(), "application/json",
+    )}) if operation == "upload" else client.put(f"/characters/{TEST_CHAR_ID}.json", json=document)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "invalid_character_card"
+    assert {str(p.relative_to(chars_tree)): p.read_bytes() for p in chars_tree.rglob("*") if p.is_file()} == before
+    assert character_loader.load(TEST_CHAR_ID).name == original_card.name
+    assert character_loader._character_cache == cached
+    assert asset_registry.get_registry() is original_registry
+    assert session.character is original_card and session.lore_engine is original_lore
+    assert session_scope.resolve_session(grant.session_id, token_label="synthetic-owner") == grant
+
+
+@pytest.mark.parametrize("cid", ["角色测试", "Cafe\u0301", "fixture.v1"])
+def test_http_valid_card_upload_and_save_keep_exact_identity(card_client, chars_tree, cid):
+    from core.character_loader import load
+    client, session, grant = card_client
+    card = {"name": "Synthetic", "presence_ext": {"tool_categories_path_c": ["info"]}}
+    response = client.post("/characters/upload", files={"file": (cid + ".json", json.dumps(card).encode(), "application/json")})
+    assert response.status_code == 200, response.text
+    assert load(cid).presence_ext["tool_categories_path_c"] == ["info"]
+    card["name"] = "Edited synthetic"
+    assert client.put(f"/characters/{cid}.json", json=card).status_code == 200
+    assert load(cid).name == "Edited synthetic"
+    assert (chars_tree / "userdata/characters/cards" / (cid + ".json")).exists()
+
+
+@pytest.mark.parametrize("endpoint,payload", [
+    ("model-routing", {"model_routing": None}),
+    ("asset-bindings", {"live2d_model": "synthetic"}),
+])
+def test_binding_edits_do_not_republish_invalid_existing_card(card_client, chars_tree, endpoint, payload):
+    client, session, grant = card_client
+    path = chars_tree / "userdata/characters/cards" / (TEST_CHAR_ID + ".json")
+    original = json.dumps({"name": "Synthetic", "presence_ext": {"tool_categories": ["info"]}}).encode()
+    path.write_bytes(original)
+    result = client.patch(f"/character/{TEST_CHAR_ID}/{endpoint}", json=payload)
+    assert result.status_code == 422
+    assert path.read_bytes() == original
+
+
+def test_new_character_rejects_invalid_template_before_publication(card_client, chars_tree):
+    client, session, grant = card_client
+    template = chars_tree / "bundled/templates/character_template.json"
+    template.write_bytes(b'{"presence_ext":{"tool_categories":["info"]}}')
+    response = client.post("/characters/new", json={"id": "rejected_template"})
+    assert response.status_code == 422
+    assert not (chars_tree / "userdata/characters/cards/rejected_template.json").exists()
+
+
 def _new_character(body):
     from admin.routers.character import new_character
     return asyncio.run(new_character(body, auth="dummy"))

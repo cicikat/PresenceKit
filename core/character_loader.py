@@ -105,6 +105,17 @@ class Character:
     presence_ext: dict = field(default_factory=dict)
 
 
+def validate_card_document(document: object) -> None:
+    """Validate the JSON shape and the top-level policy consumed by this loader."""
+    from core.tool_exposure import ToolExposureConfigError, validate_character
+    if not isinstance(document, dict):
+        raise ToolExposureConfigError("character card: expected an object")
+    ext = document.get("presence_ext", {})
+    if not isinstance(ext, dict):
+        raise ToolExposureConfigError("presence_ext: expected an object")
+    validate_character(ext)
+
+
 def load(char_id: str) -> Character:
     """
     按 exact canonical ID 加载角色卡，保留 Unicode 与带点 ID。
@@ -156,6 +167,7 @@ def load(char_id: str) -> Character:
     # JSON 格式 — json.JSONDecodeError 直接向上抛
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
+    validate_card_document(data)
 
     char = Character(
         name=data.get("name", path.stem),
@@ -174,10 +186,8 @@ def load(char_id: str) -> Character:
         post_history_instructions=data.get("post_history_instructions") or "",
         post_history_extra=data.get("post_history_extra") or "",
         alternate_greetings=data.get("alternate_greetings") or [],
-        presence_ext=data.get("presence_ext") if isinstance(data.get("presence_ext"), dict) else {},
+        presence_ext=data.get("presence_ext", {}),
     )
-    from core.tool_exposure import validate_character
-    validate_character(char.presence_ext)
     for field_name in ("system_prompt", "description", "personality", "scenario",
                        "post_history_instructions", "post_history_extra"):
         val = getattr(char, field_name)

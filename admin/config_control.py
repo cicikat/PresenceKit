@@ -96,6 +96,11 @@ def write_config_file(path: Path, updated: dict[str, Any]) -> None:
         for changed_path in changed:
             _apply_path(merged, updated, changed_path)
 
+        from core.tool_exposure import validate_config, ToolExposureConfigError
+        try:
+            validate_config(merged)
+        except ToolExposureConfigError as exc:
+            raise HTTPException(status_code=422, detail="invalid_tool_exposure_config") from exc
         payload = dump_config_yaml(
             merged,
             allow_unicode=True,

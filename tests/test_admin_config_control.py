@@ -51,6 +51,21 @@ def test_config_document_three_way_merge_preserves_concurrent_change(tmp_path):
     }
 
 
+@pytest.mark.parametrize("bad", [
+    {"tool_loop": {"categories": ["info"]}},
+    {"tool_exposure": {"path_c": {"categories": None}}},
+])
+def test_invalid_exposure_is_rejected_before_atomic_config_write(tmp_path, bad):
+    """Every admin writer shares validation, including merged current-file edits."""
+    path = tmp_path / "config.yaml"
+    path.write_bytes(b"tool_loop: {}\n")
+    before = path.read_bytes()
+    with pytest.raises(HTTPException) as exc:
+        config_control.write_config_file(path, bad)
+    assert exc.value.status_code == 422
+    assert path.read_bytes() == before
+
+
 def test_settings_routers_do_not_write_config_directly():
     root = Path(__file__).parent.parent / "admin" / "routers"
     violations = []
