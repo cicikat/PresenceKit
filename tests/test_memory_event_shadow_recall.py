@@ -154,6 +154,7 @@ def test_shadow_trace_observability_omits_query_text(sandbox):
             "related_count": 0, "candidate_count": 2, "chars": 30, "tokens": 8,
             "old_chars": 20, "old_tokens": 5, "overlap_rate": 0.25,
             "scope_rejections": 0, "truncation_reason": "", "timeout_reason": "",
+            "withdrawn_event_count": 2,
             "elapsed_ms": 1,
             "timeout_ms": 120, "sqlite_timeout_ms": 40,
         },
@@ -163,6 +164,7 @@ def test_shadow_trace_observability_omits_query_text(sandbox):
     assert "new_event_ids" not in result["records"][0]
     assert "seed_event_ids" not in result["records"][0]
     assert result["records"][0]["sqlite_timeout_ms"] == 40
+    assert result["records"][0]["withdrawn_event_count"] == 2
     assert result["has_run"] is True
     assert result["summary"]["calls"] == 1
     assert "private query must not be projected" not in str(result)

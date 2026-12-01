@@ -152,6 +152,9 @@ def _event_projection_with_topics(
     row: sqlite3.Row,
 ) -> dict[str, Any]:
     projected = _event_projection(row)
+    if projected["tombstoned"]:
+        projected["topics"] = []
+        return projected
     try:
         topic_rows = connection.execute(
             "SELECT topic FROM event_topics WHERE uid = ? AND char_id = ? AND event_id = ? ORDER BY topic ASC LIMIT 20",

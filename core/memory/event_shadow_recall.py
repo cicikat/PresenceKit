@@ -238,6 +238,7 @@ def _run_sync(
     seed_ids: list[str] = []
     new_ids: list[str] = []
     event_turns: dict[str, str] = {}
+    withdrawn_ids: set[str] = set()
     expanded_count = 0
     related_count = 0
     rejected_count = 0
@@ -259,6 +260,10 @@ def _run_sync(
             if not _in_scope(item, scope):
                 return False
             event_id = str(item.get("event_id") or "")
+            if item.get("tombstoned") or item.get("redaction_state") == "tombstoned":
+                if event_id:
+                    withdrawn_ids.add(event_id)
+                return False
             if not event_id or event_id in seen or len(new_ids) >= int(settings["max_trace_ids"]):
                 return False
             seen.add(event_id)
@@ -329,6 +334,7 @@ def _run_sync(
             "new_turn_ids": sorted({turn_id for turn_id in event_turns.values() if turn_id}),
             "new_event_turns": event_turns,
             "scope_rejections": rejected_count,
+            "withdrawn_event_count": len(withdrawn_ids),
             "truncation_reason": truncation_reason,
             "timeout_reason": "",
             "elapsed_ms": int((time.perf_counter() - started) * 1000),
@@ -375,6 +381,7 @@ async def run_shadow_query(
         "new_turn_ids": [],
         "seed_order": "",
         "scope_rejections": 0,
+        "withdrawn_event_count": 0,
         "truncation_reason": "",
         "timeout_reason": "",
         "elapsed_ms": 0,

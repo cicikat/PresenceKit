@@ -1520,6 +1520,13 @@ current：session_request 与桌面持久 receipt 的实际 executor 已接入�
 
 ### 2026-11-27 Conversation control：current / observe
 
+2026-12-01 T7-A/B 源码增量（未部署）：desktop-only deletion detail 增加可选
+`archive: {version, integrity, scope_bound}`，v2 为 `verified/true`，合法 v1 为
+`legacy_unsealed/false`。现有 desktop 消费者按字段读取，不要求该元信息；手机无
+新增恢复权限。未知版本/坏校验和/错 scope 在 detail、restore、repair 统一拒绝。
+shadow 既有 state.read 观测记录增加可选 `withdrawn_event_count`，只计有界查询遇到的
+不同隐藏事件 ID，不含正文。详见 [T7 报告](refactors/migration-cutover-t7.md)。
+
 - current：三个客户端入口合同以 Session grant 冻结 owner/character/reality；`GET /conversation/state` 返回独立 revision、active executions、最近 stopped/interrupted 元信息与 visibility 全快照、`withdrawn_requests` 精确请求关联集合，不含正文。`GET /conversation/mutations` 支持按独立 cursor 顺序补拉，绝不能复用 mobile seq/ACK 或 history_index。
 - current：双端 `POST /conversation/executions/{execution_id}/stop`；原请求未准入时可用本 credential 的 `POST /conversation/requests/{request_id}/stop` 保存停止意图。committing/completed 不回退。手机仍是 final-only WS，并未改成 token streaming。
 - current：双端精确 `POST /conversation/turns/{turn_id}/delete`，body `{operation_id,expected_revision?}`；desktop-only `GET /conversation/deletions`（before/limit）、detail、`POST .../restore`（operation_id + expected_revision）、`POST .../repair`。403 不是网络故障，禁止提权/换 scope 重试。

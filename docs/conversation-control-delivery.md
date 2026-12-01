@@ -54,6 +54,12 @@ B 的远端检查抓到三个本单问题：Python 3.10 没有 Task.cancelling�
 
 ## C：精确删除与独立恢复库（2026-11-27）
 
+2026-12-01 T7-A/B 增量：新归档 version 2 带 scope 与 canonical JSON SHA-256，
+detail/restore/repair 使用同一版本校验；合法 v1 仍按未封存校验和的合同读取。
+detail 的 `archive` 元信息区分 `verified` 与 `legacy_unsealed`，校验和不替代鉴权。
+未知版本、损坏或 scope 不匹配拒绝恢复并保持隐藏。旧日志 parser/恢复根仍保留，
+不据此宣称完成 T7 切换；本单无部署。测试与剩余矩阵见 [T7 报告](refactors/migration-cutover-t7.md)。
+
 - `conversation_control.sqlite3` 独立于事件库与向量库，归属已有受保护的 per-character/user memory 根。删除档案包含精确轮次快照、派生实体补丁和操作状态；不存入普通聊天上下文。
 - 删除先持久化档案，再持久化隐藏栅栏，再处理 history、长消息、日记块、事件正文、mobile finals、队列和向量。中途失败返回 `repair_pending`，读侧与迟到写入继续受栅栏保护；桌面恢复权限支持 repair 重试。
 - 恢复使用实体级 CAS 和相邻轮次锚点，保留后续无关写入；冲突返回 409。恢复中途失败仍隐藏，原操作号可重试。不会重放模型、工具、通知或改变 mobile ACK/seq。

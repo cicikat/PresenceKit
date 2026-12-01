@@ -8,6 +8,7 @@ from copy import deepcopy
 from contextlib import contextmanager
 from datetime import datetime
 import json
+import hashlib
 import re
 import sqlite3
 import threading
@@ -21,6 +22,7 @@ from core.sandbox import get_paths
 from core.safe_write import safe_write_json, safe_write_text
 
 _LOCKS: dict[str, threading.RLock] = {}
+ARCHIVE_VERSION = 2
 
 
 def lock(scope):
@@ -84,6 +86,51 @@ def blocked(scope, source_id) -> bool:
 
 def _dump(value):
     return json.dumps(value,ensure_ascii=False,sort_keys=True)
+
+
+def _archive_scope(scope, turn_id):
+    return {'uid':scope.uid,'char_id':scope.character_id,'realm':scope.domain,'turn_id':turn_id}
+
+
+def _seal_snapshot(snapshot):
+    sealed=deepcopy(snapshot)
+    sealed['sha256']=hashlib.sha256(_dump(sealed).encode('utf-8')).hexdigest()
+    return _dump(sealed)
+
+
+def _load_snapshot(raw, scope, turn_id):
+    """Read the formal v1 archive or verify a scoped, sealed v2 archive."""
+    try:
+        snapshot=json.loads(raw)
+    except (ValueError,TypeError) as exc:
+        raise control.ControlError('invalid_archive_snapshot') from exc
+    if not isinstance(snapshot,dict):
+        raise control.ControlError('invalid_archive_snapshot')
+    version=snapshot.get('version')
+    if type(version) is not int or version not in {1,ARCHIVE_VERSION}:
+        raise control.ControlError('unsupported_archive_version')
+    if version==ARCHIVE_VERSION:
+        digest=snapshot.pop('sha256',None)
+        if not isinstance(digest,str) or digest!=hashlib.sha256(_dump(snapshot).encode('utf-8')).hexdigest():
+            raise control.ControlError('archive_checksum_mismatch')
+        if snapshot.get('scope')!=_archive_scope(scope,turn_id):
+            raise control.ControlError('archive_scope_mismatch')
+    for key in ('history','logs','events','finals','patches','vectors'):
+        if not isinstance(snapshot.get(key),list):
+            raise control.ControlError('invalid_archive_snapshot')
+    for key,kind in (('long_messages',dict),('stopped',list),('request_ids',list)):
+        if key in snapshot and not isinstance(snapshot[key],kind):
+            raise control.ControlError('invalid_archive_snapshot')
+    for event in snapshot['events']:
+        if not isinstance(event,dict) or any(event.get(k)!=v for k,v in _archive_scope(scope,turn_id).items()):
+            raise control.ControlError('archive_scope_mismatch')
+    for saved in snapshot['history']:
+        if not isinstance(saved,dict) or not isinstance(saved.get('entry'),dict) or saved['entry'].get('_turn_id')!=turn_id:
+            raise control.ControlError('archive_scope_mismatch')
+    for item in snapshot.get('stopped',[]):
+        if not isinstance(item,dict) or item.get('turn_id')!=turn_id:
+            raise control.ControlError('archive_scope_mismatch')
+    return snapshot
 
 
 def _read(path, default):
@@ -166,7 +213,7 @@ def _snapshot(scope, turn_id, deletion_id):
             blocks=event_log._split_blocks(path.read_text(encoding='utf-8'))
             matched=[block for block in blocks if event_log._block_key(block)=='turn_id:'+turn_id]
             if matched:
-                logs.append({'relative':str(path.resolve().relative_to(base)),'blocks':matched})
+                logs.append({'relative':path.resolve().relative_to(base).as_posix(),'blocks':matched})
     long_data=_read(short_term._long_messages_path(scope.uid,char_id=scope.character_id),{})
     long_messages={seq:item for seq,item in long_data.get('messages',{}).items() if item.get('turn_id')==turn_id}
     events,finals=_event_rows(scope,turn_id)
@@ -179,7 +226,7 @@ def _snapshot(scope, turn_id, deletion_id):
     requests.update(str(row.get('request_id') or '') for row in stopped)
     requests.discard('')
     patches,vectors,unlinked=_derivatives(scope,turn_id,deletion_id)
-    return {'version':1,'history':selected,'long_messages':long_messages,'logs':logs,'events':events,'finals':finals,
+    return {'version':ARCHIVE_VERSION,'scope':_archive_scope(scope,turn_id),'history':selected,'long_messages':long_messages,'logs':logs,'events':events,'finals':finals,
             'stopped':stopped,'request_ids':sorted(requests),'patches':patches,'vectors':vectors,'unlinked':unlinked,
             'before_turn':next((item.get('_turn_id') for item in reversed(history[:selected[0]['index']]) if item.get('_turn_id')),None) if selected else None,
             'after_turn':next((item.get('_turn_id') for item in history[selected[-1]['index']+1:] if item.get('_turn_id')),None) if selected else None}
@@ -298,7 +345,7 @@ async def delete(scope, *, turn_id, operation_id, label, expected_revision=None)
             snapshot=_snapshot(scope,turn_id,deletion_id)
             snapshot['previous_visibility_revision']=revision
             now=time.time()
-            db.execute('INSERT INTO deletions VALUES(?,?,?,?,?,?,?,?,?)',(deletion_id,operation_id,turn_id,control.credential_id(label),'prepared',_dump(snapshot),now,now,''))
+            db.execute('INSERT INTO deletions VALUES(?,?,?,?,?,?,?,?,?)',(deletion_id,operation_id,turn_id,control.credential_id(label),'prepared',_seal_snapshot(snapshot),now,now,''))
             db.commit()  # Archive must exist before the destructive visibility fence.
             rev=control._mutation(db,'turn_deleted',{'turn_id':turn_id,'deletion_id':deletion_id,'state':'applying'})
             db.execute('INSERT OR REPLACE INTO visibility VALUES(?,?,1,?)',(turn_id,deletion_id,rev))
@@ -334,10 +381,11 @@ def detail(scope, deletion_id):
         row=db.execute('SELECT * FROM deletions WHERE deletion_id=?',(deletion_id,)).fetchone()
         if not row:
             raise control.ControlError('deletion_not_found',404)
-        snapshot=json.loads(row['snapshot'])
+        snapshot=_load_snapshot(row['snapshot'],scope,row['turn_id'])
         visible=db.execute('SELECT revision FROM visibility WHERE deletion_id=?',(deletion_id,)).fetchone()
         return {**_meta(row),'revision':visible['revision'] if visible else 0,'history':snapshot['history'],'events':snapshot['events'],
-                'stopped':snapshot['stopped'],'manual_review':['user_identity','important_facts','user_facts','relationship_facts']}
+                'stopped':snapshot.get('stopped',[]),'manual_review':['user_identity','important_facts','user_facts','relationship_facts'],
+                'archive':{'version':snapshot['version'],'integrity':'verified' if snapshot['version']==ARCHIVE_VERSION else 'legacy_unsealed','scope_bound':snapshot['version']==ARCHIVE_VERSION}}
 
 
 async def restore(scope, *, deletion_id, operation_id, expected_revision):
@@ -364,7 +412,7 @@ async def restore(scope, *, deletion_id, operation_id, expected_revision):
                 raise control.ControlError('revision_conflict')
             if row['state'] not in {'completed','restoring','restore_pending'}:
                 raise control.ControlError('repair_required')
-            snapshot=json.loads(row['snapshot']);turn_id=row['turn_id']
+            turn_id=row['turn_id'];snapshot=_load_snapshot(row['snapshot'],scope,turn_id)
             _validate_restore(scope,turn_id,snapshot)
             db.execute("INSERT OR REPLACE INTO restore_operations VALUES(?,?,?,'restoring')",(operation_id,deletion_id,expected_revision))
             db.execute("UPDATE deletions SET state='restoring' WHERE deletion_id=?",(deletion_id,))
@@ -452,7 +500,7 @@ def _restore_apply(scope,turn_id,snapshot):
                 if not existing:
                     ledger.execute('INSERT INTO mobile_finals('+','.join(keys)+') VALUES('+','.join('?' for key in keys)+')',tuple(final.values()))
     # Stopped display records are not learned turns and stay outside the ledger.
-    if snapshot['stopped']:
+    if snapshot.get('stopped'):
         from core.conversation_execution import _stopped_schema
         with control.connection(scope) as db:
             _stopped_schema(db)
@@ -477,7 +525,7 @@ async def repair(scope, deletion_id):
             if row['state'] not in {'prepared','applying','repair_pending'}:
                 raise control.ControlError('operation_state_conflict')
             visibility=db.execute('SELECT * FROM visibility WHERE turn_id=?',(row['turn_id'],)).fetchone()
-            snapshot=json.loads(row['snapshot'])
+            snapshot=_load_snapshot(row['snapshot'],scope,row['turn_id'])
             if visibility and visibility['deletion_id']!=deletion_id and visibility['revision']!=snapshot.get('previous_visibility_revision',0):
                 raise control.ControlError('revision_conflict')
             if not visibility or not visibility['hidden']:
