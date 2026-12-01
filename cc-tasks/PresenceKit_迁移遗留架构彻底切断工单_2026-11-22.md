@@ -1,4 +1,4 @@
-> 2026-12-01 最新：T5-ID 修复角色 ID 契约，安全既有 Unicode/ASCII ID 原样保留；带已批准一字节 YAML 修复的真实派生快照完整恢复通过，原快照不变。T5-B/C 的外部引用审核及生产执行条件仍独立，未生产 apply、删除 reader、部署或发布；T6–T9/HINT 未启动。详见 [T5-ID 结果](../docs/authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻)。
+> 2026-12-01 最新：T5-A/A.1/ID/B/C 全部完成。先正式备份、校验与本机回传，再完成真实资产迁移及批准的一字节 YAML 修复，删除旧 authored reader 并部署本单 82 项程序。实际安装完整只读初始化、保护数据哈希、服务鉴权健康 200 及双版本 CI/三仓合同通过；旧原件和历史备份保留。T6–T9/HINT 未启动，未发布客户端。详见 [T5 完成报告](../docs/authored-root-migration.md#t5-bc-2026-12-01-执行)。
 >
 > 2026-12-01 前序执行：用户授权执行 T5，要求先完成 VPS 正式脚本数据备份、校验与本机回传。上述备份完成后，完整隔离恢复被非 ASCII 角色 ID 契约不一致阻断。该历史备份和阻塞证据见 [T5 真实报告](../docs/authored-root-migration.md#t5-2026-12-01-vps-备份回传及真实恢复阻塞)。
 >
@@ -341,13 +341,13 @@ CI，避免后续迁移又被兼容代码污染。
 
 2026-12-01 执行：T5-A/A.1/ID 已交付；T5-B 已完成 VPS 备份回传校验、完整恢复及
 真实可逆演练，生产迁移 2 项 scenario 并应用已批准的一字节 world 修复，服务健康 200。
-T5-C 已切断旧 authored reader 并联删专用测试；当前 SHA 验证、程序部署和实际安装结果
+T5-C 已切断旧 authored reader 并联删专用测试，完成程序部署和实际安装验证；详细结果
 以 [Authored 迁移报告](../docs/authored-root-migration.md#t5-bc-2026-12-01-执行)
 与对应交付 PR 为准。bundled 公共素材和历史备份原件保留，T6–T9/HINT 不在本次范围。
 
 **仓库：** `cicikat/PresenceKit`
 
-### 当前情况
+### 原始施工前情况（历史）
 
 `docs/authored-root-migration.md` 描述的是只读
 dry-run，并不代表真实迁移已经完成。

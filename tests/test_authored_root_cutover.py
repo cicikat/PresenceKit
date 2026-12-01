@@ -95,4 +95,10 @@ def test_production_cannot_reintroduce_retired_authored_path_accessors():
                     violations.append((path.relative_to(source).as_posix(), node.lineno, node.attr))
                 if isinstance(node, ast.FunctionDef) and node.name in retired:
                     violations.append((path.relative_to(source).as_posix(), node.lineno, node.name))
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Path"
+                        and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+                    literal = node.args[0].value.replace("\\", "/")
+                    roots = ("characters", "content", "defaults", "examples", "assets/stickers", "data/dream/scenarios", "data/jailbreak_presets")
+                    if any(literal == root or literal.startswith(root + "/") for root in roots):
+                        violations.append((path.relative_to(source).as_posix(), node.lineno, "retired authored literal"))
     assert violations == []
