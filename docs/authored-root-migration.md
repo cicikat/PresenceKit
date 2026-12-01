@@ -15,6 +15,9 @@
 分隔符、控制/格式字符、Windows 非法字符、百分号编码路径、设备名及其扩展名。
 `global`、`reading`、`_lookup`、`_stage` 与现有 memory/activity/artifact/Dream 共享
 目录冲突，不能注册为角色。NFKC/casefold 仅生成冲突比较键，不作为路径或持久 ID。
+现有双角色关系/transcript 用 `__` 连接 ID；`(a__b,c)` 与 `(a,b__c)` 实际碰撞，
+因此该组合为保留分隔符。真实卡只读分类中此组合为 0；没有改写既有 ID 或关系文件。
+旧代码的双角色路径负例已复现失败，修复后连同 HTTP 注册拒绝一起验证。
 
 DataPaths 的角色入口、MemoryScope/require_character_id、prompt selection、Lore、
 Session、角色管理/清理、资料库、媒体、日记、Agent Runtime principal、Stage、scheduler
