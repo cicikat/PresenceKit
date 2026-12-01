@@ -89,7 +89,7 @@ def safe_character_id(value: object) -> str:
         raise CharacterIdError("invalid_character_id")
     key = character_id_collision_key(value)
     device = key.split(".", 1)[0].rstrip(" ")
-    if (key.startswith(".") or key.endswith(".")
+    if (key.startswith(".") or key.endswith(".") or "__" in key
             or key in {"global", "reading", "_lookup", "_stage"}
             or device in {"con", "prn", "aux", "nul", "conin$", "conout$"}
             or re.fullmatch(r"(?:com|lpt)[1-9¹²³]", device)):

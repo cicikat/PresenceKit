@@ -41,6 +41,16 @@ def test_all_character_path_entries_reject_identity_before_side_effects(sandbox,
     assert {p for p in sandbox._project_root.rglob("*")} == before
 
 
+def test_private_exchange_pair_separator_cannot_alias_other_roles(sandbox):
+    """Joined role pairs must not map (a__b,c) and (a,b__c) to the same transcript."""
+    from core.data_paths import CharacterIdError
+    with pytest.raises(CharacterIdError):
+        sandbox.private_exchange_transcript(char_a="a__b", char_b="c")
+    with pytest.raises(CharacterIdError):
+        sandbox.private_exchange_transcript(char_a="a", char_b="b__c")
+    assert sandbox.private_exchange_transcript(char_a="fixture_ascii", char_b="角色测试") != sandbox.private_exchange_transcript(char_a="fixture_ascii", char_b="other_fixture")
+
+
 # ---------------------------------------------------------------------------
 # Shared scopes
 # ---------------------------------------------------------------------------

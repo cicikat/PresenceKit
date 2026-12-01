@@ -59,7 +59,7 @@ def _new_character(body):
     return asyncio.run(new_character(body, auth="dummy"))
 
 
-@pytest.mark.parametrize("invalid", [" bad", "bad ", "CON.txt", "LPT1", "global", "reading", "_lookup", "_stage", "a:b", "a%2fb", "a\x00b", "bad.", "a/b", "a\\b", "../x", "C:\\x", "\\\\server\\share", "a\nb", "x" * 129])
+@pytest.mark.parametrize("invalid", [" bad", "bad ", "CON.txt", "LPT1", "global", "reading", "_lookup", "_stage", "a__b", "a:b", "a%2fb", "a\x00b", "bad.", "a/b", "a\\b", "../x", "C:\\x", "\\\\server\\share", "a\nb", "x" * 129])
 def test_character_http_rejects_unsafe_identity_before_writing(registry, chars_tree, invalid, monkeypatch):
     """Invalid identities may not be normalized or leave a card/config side effect."""
     from fastapi import FastAPI
