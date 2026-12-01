@@ -45,6 +45,8 @@ def test_reference_dispositions_follow_actual_consumers(tmp_path, remote):
     assert refs["diary.obsidian_path"]["disposition"] == "retired-unconsumed-field"
     assert refs["diary.by_character.fixture.obsidian_path"]["disposition"] == "requires-protection"
     assert refs["emerald_desktop.path"]["disposition"] == ("disabled-remote-local-capability" if remote else "requires-protection")
+    assert refs["diary.obsidian_path"]["status"] == "excluded-inactive-reference"
+    assert refs["emerald_desktop.path"]["status"] == ("excluded-inactive-reference" if remote else "BLOCKED")
     assert module.yaml.safe_load((tmp_path / "config.yaml").read_text()) == config
 
 
