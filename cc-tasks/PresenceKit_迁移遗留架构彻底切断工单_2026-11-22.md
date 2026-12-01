@@ -1,4 +1,4 @@
-> 2026-12-01 T6：源码旧工具配置解析及旧 info 扩展已切断；本机/VPS 各 12 个受管文件已核对并转换其中 4 个，48 个分路策略组合等价。原件与哈希清单保留；VPS 服务保持 active，本次未部署程序。线上 reader/writer 切断须另行部署后验证，不能把配置已迁移当作程序已上线。测试与交付见 [T6 报告](../docs/refactors/migration-cutover-t6.md)。T7–T9/HINT 未启动。
+> 2026-12-01 当前：用户已确认 T6 部署完成；T6.1 已由 #71/#72 独立提交合并，未重新部署。T7-A/B 已开展 29 scope 只读调查与隔离修补；T7 整体仍 partial，覆盖/冲突/恢复门槛未满足，T7-C 未切换。新归档 v2 与合法 v1 reader 并存，旧恢复 parser 不提前删除。详见 [T6 报告](../docs/refactors/migration-cutover-t6.md)、[T6.1 收尾](../docs/refactors/migration-cutover-t61.md)、[T7 证据及缺口](../docs/refactors/migration-cutover-t7.md)。T8/T9/HINT 未启动。
 >
 
 > 2026-12-01 最新：T5-A/A.1/ID/B/C 全部完成。先正式备份、校验与本机回传，再完成真实资产迁移及批准的一字节 YAML 修复，删除旧 authored reader 并部署本单 82 项程序。实际安装完整只读初始化、保护数据哈希、服务鉴权健康 200 及双版本 CI/三仓合同通过；旧原件和历史备份保留。T6–T9/HINT 未启动，未发布客户端。详见 [T5 完成报告](../docs/authored-root-migration.md#t5-bc-2026-12-01-执行)。

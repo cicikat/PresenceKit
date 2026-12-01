@@ -277,6 +277,21 @@ read-only Memory Event tools remain the explicit second-phase path: only an
 active owner Path C function-calling turn can request event evidence, while
 automatic shadow results remain disabled for prompt injection.
 
+T7-A/B (2026-12-01): hidden/tombstoned events expose no topics as well as no
+payload. Shadow excludes them at seed/window/related admission; trace and
+the existing observability records include `withdrawn_event_count`, the
+distinct withdrawn IDs encountered by that bounded query, not a global
+deletion count. Older traces may omit the counter. The primary recall path
+is unchanged; see [T7 findings and remaining gates](refactors/migration-cutover-t7.md).
+
+The conversation recovery owner writes archive v2 with canonical JSON
+SHA-256 and uid/char_id/realm/turn_id binding. Detail/restore/repair reject
+unknown versions, corrupt checksums and mismatched scope before applying
+recovery. SHA detects corruption and does not replace authorization. Legal
+v1 remains an explicit unsealed archive contract, never a recall fallback;
+it is not rewritten on read. Both versions still have formal legacy log
+parser/path consumers, so these dependencies cannot yet be retired.
+
 ## Memory Event retirement drafts (2026-09-18)
 
 event_store remains evidence. The current recall path is still episodic /

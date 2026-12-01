@@ -66,6 +66,184 @@ async def test_exact_delete_restore_keeps_other_identical_turn_and_new_memory(se
 
 
 @pytest.mark.asyncio
+async def test_withdrawn_event_topics_stay_hidden_until_restore(seeded):
+    """Payload masking also covers rule topics, including a pending deletion repair."""
+    from core.memory import event_store, event_query
+    scope,turn,other,_=seeded
+    assert event_store.append_topics(scope,turn+':assistant',['private_topic_fixture'])
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='topic_delete',label='desktop_fixture')
+    hidden=event_query.get_event(scope,turn+':assistant')
+    assert hidden['tombstoned']
+    assert hidden['topics']==[]
+    await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='topic_restore',expected_revision=deleted['revision'])
+    assert event_query.get_event(scope,turn+':assistant')['topics']==['private_topic_fixture']
+
+
+@pytest.mark.asyncio
+async def test_shadow_never_counts_withdrawn_events_while_projection_repair_is_pending(seeded,monkeypatch):
+    """A durable visibility fence must apply before shadow seeds/coverage metrics."""
+    from core.memory.event_shadow_recall import run_shadow_recall
+    scope,turn,other,_=seeded
+    with monkeypatch.context() as patch:
+        patch.setattr(recovery,'_write',lambda *args:(_ for _ in ()).throw(OSError('projection unavailable')))
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='shadow_delete',label='desktop_fixture')
+    assert deleted['state']=='repair_pending'
+    result=await run_shadow_recall(scope,'same',settings={
+        'enabled':True,'seed_limit':8,'window_before':2,'window_after':2,
+        'max_related_per_seed':0,'max_trace_ids':24,'timeout_ms':500,
+    })
+    assert result['status']=='ok'
+    assert not {turn+':user',turn+':assistant'} & set(result['new_event_ids'])
+    assert set(result['new_event_ids'])=={other+':user',other+':assistant'}
+    assert result['withdrawn_event_count']==2
+
+
+@pytest.mark.asyncio
+async def test_unknown_snapshot_version_cannot_unhide_a_turn(seeded):
+    """A future/corrupt archive must not be interpreted as a known v1 snapshot."""
+    scope,turn,other,_=seeded
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='version_delete',label='desktop_fixture')
+    with control.connection(scope) as db:
+        snapshot=json.loads(db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0])
+        assert snapshot['version']==recovery.ARCHIVE_VERSION
+        snapshot['version']=999
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(json.dumps(snapshot),deleted['deletion_id']))
+    with pytest.raises(control.ControlError) as exc:
+        await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='version_restore',expected_revision=deleted['revision'])
+    assert exc.value.code=='unsupported_archive_version'
+    assert recovery.hidden(scope,turn)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('corruption',['payload','scope'])
+async def test_v2_archive_integrity_and_scope_are_checked_before_restore(seeded,corruption):
+    import hashlib
+    from core.memory import event_query
+    scope,turn,other,_=seeded
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='sealed_delete',label='desktop_fixture')
+    assert recovery.detail(scope,deleted['deletion_id'])['archive']=={'version':2,'integrity':'verified','scope_bound':True}
+    with control.connection(scope) as db:
+        raw=db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0]
+        snapshot=json.loads(raw)
+        if corruption=='payload':
+            snapshot['history'][0]['entry']['content']='tampered'
+        else:
+            snapshot.pop('sha256')
+            snapshot['scope']['uid']='another_owner'
+            snapshot['sha256']=hashlib.sha256(json.dumps(snapshot,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(json.dumps(snapshot),deleted['deletion_id']))
+    with pytest.raises(control.ControlError) as exc:
+        await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='sealed_restore',expected_revision=deleted['revision'])
+    assert exc.value.code==('archive_checksum_mismatch' if corruption=='payload' else 'archive_scope_mismatch')
+    assert recovery.hidden(scope,turn)
+    assert event_query.get_event(scope,turn+':assistant')['memory_text']==''
+    with control.connection(scope) as db:
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(raw,deleted['deletion_id']))
+    restored=await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='sealed_restore',expected_revision=deleted['revision'])
+    assert restored['state']=='restored'
+
+
+@pytest.mark.asyncio
+async def test_legal_v1_archive_remains_recoverable_without_automatic_conversion(seeded):
+    """V1 is a real archive contract, not a fallback recall source."""
+    from core.memory import event_query
+    scope,turn,other,_=seeded
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='v1_delete',label='desktop_fixture')
+    with control.connection(scope) as db:
+        snapshot=json.loads(db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0])
+        snapshot.pop('scope');snapshot.pop('sha256');snapshot['version']=1
+        raw=json.dumps(snapshot)
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(raw,deleted['deletion_id']))
+    assert recovery.detail(scope,deleted['deletion_id'])['archive']=={'version':1,'integrity':'legacy_unsealed','scope_bound':False}
+    restored=await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='v1_restore',expected_revision=deleted['revision'])
+    assert restored['state']=='restored' and restored['index_state']=='index_pending'
+    assert event_query.get_event(scope,turn+':assistant')['memory_text']=='same answer'
+    with control.connection(scope) as db:
+        assert db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0]==raw
+
+
+@pytest.mark.asyncio
+async def test_old_log_reimport_and_delayed_vector_write_cannot_revive_deleted_turn(seeded,tmp_path,monkeypatch):
+    """The real importer and public vector writer reuse the recovery visibility fence."""
+    from core.memory import event_log,event_migration,event_query,vector_store,embedding
+    scope,turn,other,day=seeded
+    source=event_log._event_log_read_dir(scope.uid,char_id=scope.character_id)/(day+'.md')
+    old=tmp_path/'old-backup-input';old.mkdir()
+    (old/(day+'.md')).write_bytes(source.read_bytes())
+    async def forbid_embedding(*args,**kwargs):
+        pytest.fail('withdrawn source must be rejected before embedding/outbound work')
+    monkeypatch.setattr(embedding,'embed',forbid_embedding)
+    for generation in range(2):
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='migration_delete_'+str(generation),label='desktop_fixture')
+        plan=event_migration.scan_legacy(scope,source_dir=old)
+        assert any(entry.turn_id==turn for entry in plan['entries'])
+        for _ in range(2):
+            event_migration.apply_batch(scope,plan,batch_size=100,backup={'verified':True})
+        await vector_store.upsert(scope.uid,scope.character_id,'event_log',turn+':user',time.time(),'late import')
+        await vector_store.upsert(scope.uid,scope.character_id,'episodic','ep_fixture',time.time(),'mixed lineage')
+        withdrawn=event_query.get_event(scope,turn+':user')
+        assert withdrawn['tombstoned'] and withdrawn['raw_text']==withdrawn['memory_text']==''
+        assert event_query.get_event(scope,other+':user')['raw_text']=='same text'
+        if generation==0:
+            await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='migration_restore',expected_revision=deleted['revision'])
+
+
+@pytest.mark.asyncio
+async def test_history_without_reliable_turn_ids_cannot_be_deleted_by_prose(sandbox):
+    """Unlinked historical text is retained for manual review, never guessed into a turn."""
+    from core.memory import short_term
+    scope=MemoryScope.reality_scope('unlinked_owner','unlinked_role')
+    path=short_term._history_write_path(scope.uid,char_id=scope.character_id)
+    safe_write_json(path,[{'role':'user','content':'same text'},{'role':'assistant','content':'same answer'}])
+    raw=path.read_bytes()
+    with pytest.raises(control.ControlError) as exc:
+        await recovery.delete(scope,turn_id='same text',operation_id='unlinked_delete',label='desktop_fixture')
+    assert exc.value.code=='turn_not_found'
+    assert path.read_bytes()==raw
+
+
+@pytest.mark.asyncio
+async def test_vector_rebuild_and_inflight_embedding_cannot_revive_deleted_sources(seeded,monkeypatch):
+    """Actual vector persistence rejects a write that finishes embedding after deletion."""
+    import asyncio
+    from core.memory import vector_store,embedding
+    scope,turn,other,_=seeded
+    episodes=resolve_path(scope,'episodic')
+    records=json.loads(episodes.read_text(encoding='utf-8'))
+    records.append({'id':'independent_fixture','summary':'independent evidence','status':'open','source_event_ids':[other+':user']})
+    safe_write_json(episodes,records)
+    vector=[0.1,0.2,0.3,0.4]
+    monkeypatch.setattr(vector_store,'_configured_dim',lambda:4)
+    started=asyncio.Event();release=asyncio.Event();seen=[]
+    async def delayed_embed(texts):
+        started.set()
+        await release.wait()
+        return [vector for _ in texts]
+    monkeypatch.setattr(embedding,'embed',delayed_embed)
+    pending=asyncio.create_task(vector_store.upsert(scope.uid,scope.character_id,'episodic','ep_fixture',time.time(),'derived'))
+    try:
+        await asyncio.wait_for(started.wait(),timeout=5)
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='vector_delete',label='desktop_fixture')
+    finally:
+        release.set()
+        await asyncio.wait_for(pending,timeout=5)
+    assert not vector_store._db_path(scope.uid,scope.character_id).exists()
+    async def local_embed(texts):
+        seen.extend(texts)
+        return [vector for _ in texts]
+    monkeypatch.setattr(embedding,'embed',local_embed)
+    await vector_store.rebuild(scope.uid,scope.character_id)
+    assert seen and 'derived' not in seen
+    assert all('turn_id:'+turn not in text for text in seen)
+    ids={source_id for source_id,_,_ in vector_store.query(scope.uid,scope.character_id,vector,k=20)}
+    assert 'ep_fixture' not in ids
+    assert 'independent_fixture' in ids
+    await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='vector_restore',expected_revision=deleted['revision'])
+    await vector_store.rebuild(scope.uid,scope.character_id)
+    assert 'ep_fixture' in {source_id for source_id,_,_ in vector_store.query(scope.uid,scope.character_id,vector,k=20)}
+
+
+@pytest.mark.asyncio
 async def test_delete_restore_delete_uses_new_operation_without_replaying_old_delete(seeded):
     """A restored round needs a new delete operation; old retries remain idempotent."""
     from core.mobile_realtime import history
@@ -210,11 +388,16 @@ async def test_stopped_display_round_can_be_deleted_and_restored_without_learnin
 
 
 @pytest.mark.asyncio
-async def test_partial_delete_fence_survives_fresh_process(seeded,sandbox,monkeypatch):
-    """A fresh interpreter must still hide a failed physical projection."""
+async def test_partial_delete_fence_survives_fresh_process(seeded,sandbox,monkeypatch,tmp_path):
+    """Restore/redelete/restart and reimport cannot bypass a pending visibility fence."""
     import subprocess
     import sys
     scope,turn,other,day=seeded
+    from core.memory import event_log
+    old=tmp_path/'restart-backup-input';old.mkdir()
+    (old/(day+'.md')).write_bytes((event_log._event_log_read_dir(scope.uid,char_id=scope.character_id)/(day+'.md')).read_bytes())
+    first=await recovery.delete(scope,turn_id=turn,operation_id='before_restart_delete',label='desktop_fixture')
+    await recovery.restore(scope,deletion_id=first['deletion_id'],operation_id='before_restart_restore',expected_revision=first['revision'])
     with monkeypatch.context() as patch:
         def fail(*args):
             raise OSError('fixture projection failure')
@@ -228,13 +411,18 @@ import core.sandbox as sandbox
 paths=sandbox.DataPaths(mode='test',test_session_id='restart_fixture')
 paths._base=Path(sys.argv[1]);paths._project_root=paths._base
 sandbox._instance=paths
-from core.memory import short_term
+from core.memory import short_term,event_query,event_migration
 from core.memory.scope import MemoryScope
 from core.conversation_recovery import hidden
 scope=MemoryScope.reality_scope('owner_fixture',sys.argv[2])
 assert hidden(scope,'turn_fixture')
 assert {item['_turn_id'] for item in short_term.load(scope.uid,char_id=scope.character_id)}=={'other_fixture'}
+plan=event_migration.scan_legacy(scope,source_dir=Path(sys.argv[3]))
+for _ in range(2):
+    event_migration.apply_batch(scope,plan,batch_size=100,backup={'verified':True})
+assert event_query.get_event(scope,'turn_fixture:user')['memory_text']==''
+assert event_query.get_event(scope,'other_fixture:user')['memory_text']=='same text'
 """
-    result=subprocess.run([sys.executable,'-c',code,str(sandbox._base),scope.character_id],capture_output=True,text=True,timeout=30)
+    result=subprocess.run([sys.executable,'-c',code,str(sandbox._base),scope.character_id,str(old)],capture_output=True,text=True,timeout=30)
     assert result.returncode==0,result.stderr
     assert (await recovery.repair(scope,(recovery.list_deleted(scope)['deletions'][0]['deletion_id'])))['state']=='completed'
