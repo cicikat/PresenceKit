@@ -1,6 +1,7 @@
 """Durable Reality task lifecycle and metadata-only receipts (Brief 230)."""
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -62,7 +63,7 @@ def _validate_principal(principal: TaskPrincipal) -> TaskPrincipal:
         raise TaskManagerError("realm_forbidden")
     try:
         safe_user_id(principal.uid)
-        safe_user_id(principal.char_id)
+        safe_character_id(principal.char_id)
     except ValueError as exc:
         raise TaskManagerError("invalid_task_scope") from exc
     return principal
@@ -1036,7 +1037,7 @@ def observability_snapshot(
             raise TaskManagerError("invalid_task_scope") from exc
     if char_id is not None:
         try:
-            char_id = safe_user_id(char_id)
+            char_id = safe_character_id(char_id)
         except ValueError as exc:
             raise TaskManagerError("invalid_task_scope") from exc
     if task_id is not None and not _TASK_ID_RE.fullmatch(task_id):

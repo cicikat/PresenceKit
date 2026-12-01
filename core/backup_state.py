@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import uuid
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -39,9 +40,10 @@ MAX_RESTORE_BYTES = 8 * 1024 * 1024 * 1024
 class BackupError(RuntimeError):
     """A safe, non-sensitive backup failure with a stable machine error code."""
 
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, stage: str | None = None):
         super().__init__(message)
         self.code = code
+        self.stage = stage
 
 
 class ServiceState(str, Enum):
@@ -487,8 +489,9 @@ def create_snapshot(
     _check_limits(initial.values())
     _check_space(final.parent, sum(size for size, _ in initial.values()))
     keys: set[PurePosixPath] = set()
+    components: dict[PurePosixPath, PurePosixPath] = {}
     for relative, _ in initial:
-        key = _restore_safe_path(relative, final)
+        key = _restore_safe_path(relative, final, components=components)
         if key in keys:
             raise BackupError("path_collision", "源文件存在跨平台路径冲突。")
         keys.add(key)
@@ -689,13 +692,19 @@ def snapshot_coverage(installation: Path, snapshot: Path, *, effective_config_pa
 _WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 
 
-def _restore_safe_path(relative: PurePosixPath, staging: Path) -> PurePosixPath:
+def _restore_safe_path(relative: PurePosixPath, staging: Path, *, components: dict[PurePosixPath, PurePosixPath] | None = None) -> PurePosixPath:
     _safe_relative(relative)
     key_parts = []
     for part in relative.parts:
         if any(c in part for c in ':<>"|?*') or any(ord(c) < 32 for c in part) or part.endswith((".", " ")) or part.split(".")[0].upper() in _WINDOWS_RESERVED:
             raise BackupError("unsafe_archive_path", "归档包含不安全的 Windows 路径。")
-        key_parts.append(part.casefold())
+        key_parts.append(unicodedata.normalize("NFKC", part).casefold())
+        if components is not None:
+            key = PurePosixPath(*key_parts)
+            original = PurePosixPath(*relative.parts[:len(key_parts)])
+            if key in components and components[key] != original:
+                raise BackupError("path_collision", "存在跨平台等价目录或文件冲突。")
+            components[key] = original
     if len(str(staging.joinpath(*relative.parts))) >= 240:
         raise BackupError("unsafe_archive_path", "归档路径超过恢复目录的安全长度限制。")
     return PurePosixPath(*key_parts)
@@ -747,12 +756,13 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
     _check_space(final.parent, sum(item["size"] for item in records))
     staging = final.parent / f".{final.name}.restore-tmp-{uuid.uuid4().hex}"
     seen: set[PurePosixPath] = set()
+    components: dict[PurePosixPath, PurePosixPath] = {}
     started = datetime.now(UTC).isoformat().replace("+00:00", "Z")
     try:
         staging.mkdir()
         for record in records:
             relative = _safe_relative(PurePosixPath(record["path"]))
-            key = _restore_safe_path(relative, staging)
+            key = _restore_safe_path(relative, staging, components=components)
             if key in seen:
                 raise BackupError("path_collision", "归档包含 Windows 大小写冲突路径。")
             seen.add(key)
@@ -774,7 +784,7 @@ def restore_snapshot(installation: Path, snapshot: Path, target: Path, *, startu
             try:
                 validation = validate_restored_initialization(staging, live_root=installation)
             except RecoveryValidationError as exc:
-                raise BackupError(exc.code, str(exc)) from exc
+                raise BackupError(exc.code, str(exc), stage=exc.stage) from exc
         # Native libraries may perform I/O below Python's audit boundary.
         expected_paths = {item["path"] for item in records}
         actual_paths = {path.relative_to(staging).as_posix() for path in _walk_regular_files(staging)}
@@ -848,6 +858,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if result["ok"] else 1
     except BackupError as exc:
         result = {"ok": False, "error": {"code": exc.code}}
+        if exc.stage:
+            result["error"]["stage"] = exc.stage
         if args.json_output:
             print(json.dumps(result, ensure_ascii=False))
         else:

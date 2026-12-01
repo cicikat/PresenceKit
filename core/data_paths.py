@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import shutil
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def _read_default_char_id() -> str:
     try:
         import yaml as _yaml
         cfg = _yaml.safe_load(_CONFIG_PATH.read_text(encoding="utf-8")) or {}
-        default = (cfg.get("character", {}).get("default") or "").strip()
+        default = cfg.get("character", {}).get("default") or ""
         return default if default else "default"
     except Exception:
         return "default"
@@ -67,6 +68,48 @@ def safe_user_id(value: str | int) -> str:
     if not safe or not _SAFE_USER_ID_RE.fullmatch(safe):
         raise ValueError(f"unsafe user_id: {value!r}")
     return safe
+
+
+class CharacterIdError(ValueError):
+    """Non-sensitive identity syntax error, before filesystem or runtime effects."""
+
+    code = "invalid_character_id"
+
+
+def safe_character_id(value: object) -> str:
+    """A portable single component; preserve the exact canonical Unicode identity.
+
+    Owner, world and opaque request identifiers retain their separate contracts.
+    These names collide with shared runtime namespaces, so cannot be characters.
+    """
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or value.startswith(".") or value.endswith(".")
+            or len(value.encode("utf-8", errors="surrogatepass")) > 128
+            or any(c in '<>:"/\\|?*%' or unicodedata.category(c).startswith("C") for c in value)):
+        raise CharacterIdError("invalid_character_id")
+    key = character_id_collision_key(value)
+    device = key.split(".", 1)[0].rstrip(" ")
+    if (key.startswith(".") or key.endswith(".")
+            or key in {"global", "reading", "_lookup", "_stage"}
+            or device in {"con", "prn", "aux", "nul", "conin$", "conout$"}
+            or re.fullmatch(r"(?:com|lpt)[1-9¹²³]", device)):
+        raise CharacterIdError("reserved_character_id")
+    return value
+
+
+def character_id_collision_key(value: str) -> str:
+    """Comparison only: never use this key as a path, grant or persisted ID."""
+    return unicodedata.normalize("NFKC", value).casefold()
+
+
+def _checked_character_path(root: Path, component: str) -> Path:
+    target = root / component
+    for path in (target, *target.parents):
+        if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+            raise CharacterIdError("character_path_link")
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise CharacterIdError("character_path_escape")
+    return target
 
 
 def _safe_authored_component(value: str) -> str:
@@ -131,6 +174,9 @@ class DataPaths:
             clean_parts.append(path)
 
         target = self._base.joinpath(*clean_parts)
+        for path in (target, *target.parents):
+            if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+                raise ValueError("data path contains a link")
         base_resolved = self._base.resolve()
         target_resolved = target.resolve()
         try:
@@ -216,12 +262,15 @@ class DataPaths:
         should use ``character_voice_dirs`` and keep the effective source in
         their own metadata rather than exposing a filesystem path.
         """
+        char_id = safe_character_id(char_id)
         return self.user_authored_character_dir(char_id=char_id) / "voice"
 
     def legacy_character_voice_dir(self, *, char_id: str) -> Path:
+        char_id = safe_character_id(char_id)
         return self.legacy_authored_character_dir(char_id=char_id) / "voice"
 
     def character_voice_dirs(self, *, char_id: str) -> tuple[Path, Path]:
+        char_id = safe_character_id(char_id)
         return (
             self.user_character_voice_dir(char_id=char_id),
             self.legacy_character_voice_dir(char_id=char_id),
@@ -246,16 +295,17 @@ class DataPaths:
         Character cards are authored assets rather than runtime state, so tests
         isolate this relative root by changing into ``tmp_path``.
         """
-        safe_id = _safe_authored_component(char_id)
-        return self.user_character_cards_dir() / f"{safe_id}.json"
+        char_id = safe_character_id(char_id)
+        safe_id = safe_character_id(char_id)
+        return _checked_character_path(self.user_character_cards_dir(), f"{safe_id}.json")
 
     def character_card_write_file(self, filename: str) -> Path:
         """Canonical writer target for a validated card filename (.json/.txt/.md)."""
         name = Path(filename)
         if name.name != filename or name.suffix.lower() not in {".json", ".txt", ".md"}:
             raise ValueError(f"unsafe character card filename: {filename!r}")
-        _safe_authored_component(name.stem)
-        return self.user_character_cards_dir() / name.name
+        safe_character_id(name.stem)
+        return _checked_character_path(self.user_character_cards_dir(), name.name)
 
     def legacy_character_cards_dir(self) -> Path:
         return Path("characters")
@@ -269,10 +319,12 @@ class DataPaths:
         )
 
     def user_authored_character_dir(self, *, char_id: str) -> Path:
-        return self.userdata_root() / "characters" / "authored" / safe_user_id(char_id)
+        char_id = safe_character_id(char_id)
+        return _checked_character_path(self.userdata_root() / "characters" / "authored", safe_character_id(char_id))
 
     def legacy_authored_character_dir(self, *, char_id: str) -> Path:
-        return Path("content") / "characters" / safe_user_id(char_id)
+        char_id = safe_character_id(char_id)
+        return _checked_character_path(Path("content") / "characters", safe_character_id(char_id))
 
     def authored_character_dir(self, *, char_id: str) -> Path:
         """Compatibility single-directory resolver.
@@ -280,11 +332,13 @@ class DataPaths:
         Resource-level consumers must use ``authored_character_dirs`` so an
         empty or partial userdata directory cannot shadow legacy files.
         """
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id)
         return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id)
 
     def authored_character_dirs(self, *, char_id: str) -> tuple[Path, Path | None]:
         """Return (user, legacy) read layers for one character's authored files."""
+        char_id = safe_character_id(char_id)
         return (
             self.user_authored_character_dir(char_id=char_id),
             self.legacy_authored_character_dir(char_id=char_id),
@@ -294,16 +348,20 @@ class DataPaths:
         return self.userdata_root() / "characters" / "reality"
 
     def reality_lorebook_write_path(self, *, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.user_authored_character_dir(char_id=safe_user_id(char_id)) / "lorebook.yaml"
+        return self.user_authored_character_dir(char_id=safe_character_id(char_id)) / "lorebook.yaml"
 
     def reality_jailbreak_write_path(self, *, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.user_authored_character_dir(char_id=safe_user_id(char_id)) / "jailbreak_entries.json"
+        return self.user_authored_character_dir(char_id=safe_character_id(char_id)) / "jailbreak_entries.json"
 
     def reality_lorebook_write_dir(self) -> Path:
         """Canonical writer root for modular Reality lorebooks."""
@@ -411,31 +469,35 @@ class DataPaths:
 
     def autonomy_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Durable internal-autonomy state, isolated per character and owner."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "autonomy", safe_user_id(char_id), safe_user_id(user_id), "state.json")
+        return self._p("runtime", "autonomy", safe_character_id(char_id), safe_user_id(user_id), "state.json")
 
     def qzone_inbox(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Bounded QZone source baselines and receipt fingerprints, no text."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "qzone", safe_user_id(char_id), safe_user_id(user_id), "inbox.json")
+        return self._p("runtime", "qzone", safe_character_id(char_id), safe_user_id(user_id), "inbox.json")
 
     def agent_runtime_reality_root(self) -> Path:
         """Reality Task Manager root; Dream uses a separate future root."""
         return self._p("runtime", "agent_runtime", "reality")
 
     def agent_runtime_task_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p(
             "runtime", "agent_runtime", "reality", "tasks",
-            safe_user_id(char_id), safe_user_id(user_id), "state.json",
+            safe_character_id(char_id), safe_user_id(user_id), "state.json",
         )
 
     def agent_runtime_work_session_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Durable same-character Reality work-session records, separate from Task state."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p(
             "runtime", "agent_runtime", "reality", "work_sessions",
-            safe_user_id(char_id), safe_user_id(user_id), "state.json",
+            safe_character_id(char_id), safe_user_id(user_id), "state.json",
         )
 
     def agent_runtime_work_sessions_root(self) -> Path:
@@ -450,11 +512,12 @@ class DataPaths:
         self, user_id: str | int, task_id: str, *, char_id: str = _DEFAULT_CHAR_ID
     ) -> Path:
         """Private bounded inputs/results for one executable Agent task."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         safe_task_id = safe_user_id(task_id)
         return self._p(
             "runtime", "agent_runtime", "reality", "agent_tasks",
-            safe_user_id(char_id), safe_user_id(user_id), f"{safe_task_id}.json",
+            safe_character_id(char_id), safe_user_id(user_id), f"{safe_task_id}.json",
         )
 
     def agent_runtime_agent_tasks_root(self) -> Path:
@@ -467,10 +530,11 @@ class DataPaths:
 
     def agent_runtime_workspace_versions_dir(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Private version snapshots for the controlled Reality workspace."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p(
             "runtime", "agent_runtime", "reality", "workspace_versions",
-            safe_user_id(char_id), safe_user_id(user_id),
+            safe_character_id(char_id), safe_user_id(user_id),
         )
 
     def agent_runtime_schedules_root(self) -> Path:
@@ -479,10 +543,11 @@ class DataPaths:
 
     def agent_runtime_schedule_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Durable schedule payload for one Reality owner+character."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p(
             "runtime", "agent_runtime", "reality", "schedules",
-            safe_user_id(user_id), f"{safe_user_id(char_id)}.json",
+            safe_user_id(user_id), f"{safe_character_id(char_id)}.json",
         )
 
     def legacy_reminder_owner_record(self) -> Path:
@@ -495,33 +560,39 @@ class DataPaths:
 
     def self_management_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Character-scoped Self Capability state; never shares autonomy state."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "self_management", safe_user_id(char_id), safe_user_id(user_id), "state.json")
+        return self._p("runtime", "self_management", safe_character_id(char_id), safe_user_id(user_id), "state.json")
 
     def self_management_audit(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Append-only, capability-only audit trail for one character and owner."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "self_management", safe_user_id(char_id), safe_user_id(user_id), "audit.jsonl")
+        return self._p("runtime", "self_management", safe_character_id(char_id), safe_user_id(user_id), "audit.jsonl")
 
     def tool_audit(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID, day: str) -> Path:
         """Daily append-only tool execution receipts for one owner and character."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         if len(day) != 10 or day[4] != "-" or day[7] != "-" or not day.replace("-", "").isdigit():
             raise ValueError("invalid tool audit day")
-        return self._p("runtime", "tool_audit", safe_user_id(char_id), safe_user_id(user_id), f"{day}.jsonl")
+        return self._p("runtime", "tool_audit", safe_character_id(char_id), safe_user_id(user_id), f"{day}.jsonl")
 
     def character_self_root(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Reality owner+char user-content bucket for the character's self files."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "self", safe_user_id(char_id), safe_user_id(user_id))
+        return self._p("runtime", "self", safe_character_id(char_id), safe_user_id(user_id))
 
     def character_self_meta_root(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """System revision/trash/quota for one self bucket; not writable via self tools."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "self_meta", safe_user_id(char_id), safe_user_id(user_id))
+        return self._p("runtime", "self_meta", safe_character_id(char_id), safe_user_id(user_id))
 
     def character_intentions(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Private Reality intention index, outside the character's file tool root."""
+        char_id = safe_character_id(char_id)
         return self.character_self_meta_root(user_id, char_id=char_id) / "intentions.json"
 
     def character_self_db(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
@@ -530,11 +601,13 @@ class DataPaths:
         Deliberately a sibling of, not inside, ``character_self_root`` so the
         text-file ``self_*`` tools can never read or overwrite it.
         """
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "self_db", safe_user_id(char_id), safe_user_id(user_id), "self.db")
+        return self._p("runtime", "self_db", safe_character_id(char_id), safe_user_id(user_id), "self.db")
 
     def character_self_audit(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Append-only self-file operation audit; never prompt-loaded."""
+        char_id = safe_character_id(char_id)
         return self.character_self_meta_root(user_id, char_id=char_id) / "audit.jsonl"
 
     def legacy_toy_owner_record(self) -> Path:
@@ -555,9 +628,10 @@ class DataPaths:
 
     def wake_bridge_state(self, user_id: str | int, *, char_id: str, provider: str) -> Path:
         """Persistent external-stimulus dedupe/cursor state, scoped by char, owner and provider."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return (
-            self.wake_bridge_root() / safe_user_id(char_id) / safe_user_id(user_id)
+            self.wake_bridge_root() / safe_character_id(char_id) / safe_user_id(user_id)
             / f"{safe_user_id(provider)}.json"
         )
 
@@ -566,66 +640,85 @@ class DataPaths:
         # legacy/dead registered artifact（core/memory/path_resolver.py LEGACY_ARTIFACTS）；
         # get_growth 工具与 character_growth.py 模块已随 Brief 35 删除，本方法只为
         # path_resolver 的 legacy 兼容解析与一次性迁移脚本（scripts/migrate_data_v1.py）保留。
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "character_growth")
 
     def diary_context(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "diary_context")
 
     def episodic_memory(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "episodic_memory")
 
     def memory_index(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "memory_index")
 
     def event_log(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "event_log")
 
     def group_context(self, *, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.runtime_character_dir(char_id=safe_user_id(char_id)) / "group_context"
+        return self.runtime_character_dir(char_id=safe_character_id(char_id)) / "group_context"
 
     def legacy_group_context(self) -> Path:
         return self._p("group_context")
 
     def yexuan_inner_diary(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "diary")
 
     def character_inner_diary(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Canonical per-character authored diary path."""
-        return self._p("runtime", "characters", safe_user_id(char_id), "inner", "diary")
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "characters", safe_character_id(char_id), "inner", "diary")
 
     def history(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "history")
 
     def profiles(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "profiles")
 
     def reminders(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "reminders")
 
     def diary_fallback(self, *, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.runtime_character_dir(char_id=safe_user_id(char_id)) / "user_diary"
+        return self.runtime_character_dir(char_id=safe_character_id(char_id)) / "user_diary"
 
     def character_document_root(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Private searchable material, isolated by the Reality uid and character."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "character_library", safe_user_id(char_id), safe_user_id(user_id))
+        return self._p("runtime", "character_library", safe_character_id(char_id), safe_user_id(user_id))
 
     def character_document_index(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self.character_document_root(user_id, char_id=char_id) / "index.json"
 
     def character_document_stats(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self.character_document_root(user_id, char_id=char_id) / "stats.json"
 
     def context_continuity_db(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self.character_document_root(user_id, char_id=char_id) / "context_continuity.sqlite3"
 
     def character_document_blob_dir(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self.character_document_root(user_id, char_id=char_id) / "blobs"
 
     def pending_perception_dir(self) -> Path:
@@ -657,10 +750,12 @@ class DataPaths:
         return self._p("runtime", "integrations", "ime_drafts.sqlite3")
 
     def life_records_db(self, *, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.runtime_character_dir(char_id=safe_user_id(char_id)) / "life_records" / "records.sqlite3"
+        return self.runtime_character_dir(char_id=safe_character_id(char_id)) / "life_records" / "records.sqlite3"
 
     def legacy_life_records_db(self) -> Path:
         """Unassigned old records, available only for explicit migration."""
@@ -692,20 +787,25 @@ class DataPaths:
         return self._p("runtime", "spend", "ledger.jsonl")
 
     def interest_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "interest_state.json")
 
     def growth_works_dir(self, interest_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         safe_interest_id = safe_user_id(interest_id)
         return self._p("runtime", "characters", char_id, "works", safe_interest_id)
 
     def growth_note(self, interest_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         safe_interest_id = safe_user_id(interest_id)
         return self._p("runtime", "characters", char_id, "notes", f"{safe_interest_id}.md")
 
     def activity_snapshot(self, *, char_id: str) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "activity_snapshot.json")
 
     def presence(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "presence.json")
 
     def inbox_dir(self) -> Path:
@@ -719,9 +819,11 @@ class DataPaths:
         return p
 
     def mood_state(self, *, char_id: str) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "mood_state.json")
 
     def activity_pool(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "activity_pool.yaml"
         legacy = self.legacy_authored_character_dir(char_id=char_id) / "activity_pool.yaml"
         bundled = self.bundled_default_character_dir() / "activity_pool.yaml"
@@ -737,75 +839,95 @@ class DataPaths:
         return primary
 
     def activity_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "activity_state.json")
 
     def observations(self, *, char_id: str) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "observations.jsonl")
 
     def mid_term(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "mid_term")
 
     def dreams_tmp_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "tmp")
 
     def dreams_archive_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "archive")
 
     def dreams_summaries_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "summaries")
 
     def dreams_impressions_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "impressions")
 
     def dreams_postcards_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "postcards")
 
     def dreams_exit_lifecycle_path(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Sanitized per-character lifecycle ledger for solo Dream after-exit talk."""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "exit_lifecycle.json")
 
     def dreams_scenario_progress_audit_path(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Bounded, text-free Scenario progression audit ledger."""
-        return self._p("runtime", "dreams", safe_user_id(char_id), "scenario_progress_audit.json")
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "dreams", safe_character_id(char_id), "scenario_progress_audit.json")
 
     def dreams_invariants_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "invariants")
 
     def dream_state_path(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "dreams", char_id, "state", safe_user_id(user_id), "dream_state.json")
 
     def dream_rpg_session_path(self, user_id: str | int, dream_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """RPG session root; later briefs add event/dice/transcript ledgers beside it."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "dreams", safe_user_id(char_id), "rpg", safe_user_id(user_id), safe_user_id(dream_id), "session.json")
+        return self._p("runtime", "dreams", safe_character_id(char_id), "rpg", safe_user_id(user_id), safe_user_id(dream_id), "session.json")
 
     def dream_rpg_archive_path(self, user_id: str | int, dream_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "dreams", safe_user_id(char_id), "rpg_archive", safe_user_id(user_id), safe_user_id(dream_id), "transcript.jsonl")
+        return self._p("runtime", "dreams", safe_character_id(char_id), "rpg_archive", safe_user_id(user_id), safe_user_id(dream_id), "transcript.jsonl")
 
     def dream_rpg_archive_metadata_path(self, user_id: str | int, dream_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "dreams", safe_user_id(char_id), "rpg_archive", safe_user_id(user_id), safe_user_id(dream_id), "metadata.json")
+        return self._p("runtime", "dreams", safe_character_id(char_id), "rpg_archive", safe_user_id(user_id), safe_user_id(dream_id), "metadata.json")
 
     def dream_rpg_archive_owner_dir(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
-        return self._p("runtime", "dreams", safe_user_id(char_id), "rpg_archive", safe_user_id(user_id))
+        return self._p("runtime", "dreams", safe_character_id(char_id), "rpg_archive", safe_user_id(user_id))
 
     def dream_settings_path(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "dreams", char_id, "settings", safe_user_id(user_id) + ".json")
 
     def dream_hud_state_path(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "dreams", char_id, "state", safe_user_id(user_id), "dream_hud_state.json")
 
     def coplay_state_path(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "coplay", char_id, "state", safe_user_id(user_id), "coplay_state.json")
 
     def coplay_games_root(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """data/runtime/coplay/{char_id}/games/{uid}/ — parent of all per-game dirs (Brief 42 listing)."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "coplay", char_id, "games", safe_user_id(user_id))
 
@@ -815,27 +937,33 @@ class DataPaths:
         game_id can contain ':' (e.g. "steam:123", from core.coplay.watcher) which
         is illegal in a Windows path segment — sanitize before it ever reaches _p().
         """
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         safe_game_id = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(game_id)).strip(". ") or "unknown"
         return self.coplay_games_root(user_id, char_id=char_id) / safe_game_id
 
     def coplay_game_state_path(self, user_id: str | int, game_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self.coplay_game_dir(user_id, game_id, char_id=char_id) / "state.json"
 
     def coplay_afterglow_path(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Brief 42 — session 结束后的软提示残留（纯文本 TTL，不挂 hidden_state）。"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "coplay", char_id, "afterglow", f"{safe_user_id(user_id)}.json")
 
     def coplay_game_log_path(self, user_id: str | int, game_id: str, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self.coplay_game_dir(user_id, game_id, char_id=char_id) / "log.md"
 
     def garden(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "garden")
 
     def author_notes_pool(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "author_notes.json"
         new = self.legacy_authored_character_dir(char_id=char_id) / f"{char_id}_author_notes.json"
         legacy = Path(f"characters/{char_id}_author_notes.json")
@@ -903,7 +1031,7 @@ class DataPaths:
                 cfg = _yaml.safe_load(_CONFIG_PATH.read_text(encoding="utf-8")) or {}
             except (FileNotFoundError, OSError, _yaml.YAMLError):
                 cfg = {}
-            raw_default = (cfg.get("character", {}).get("default") or "").strip()
+            raw_default = cfg.get("character", {}).get("default") or ""
             if not raw_default:
                 raise RuntimeError(
                     "[data_paths] active_prompt_assets.json 不存在，"
@@ -911,7 +1039,9 @@ class DataPaths:
                     "请在 config.yaml 中设置 character.default，或手动创建 active_prompt_assets.json。"
                 )
             # Strip .json extension if config.default is a legacy filename
-            char_id = raw_default[:-5] if raw_default.endswith(".json") else raw_default
+            exact = self.user_character_cards_dir() / f"{safe_character_id(raw_default)}.json"
+            char_id = raw_default[:-5] if raw_default.endswith(".json") and not exact.is_file() else raw_default
+            char_id = safe_character_id(char_id)
             p.parent.mkdir(parents=True, exist_ok=True)
             default = {
                 "active_character": char_id,
@@ -1003,17 +1133,22 @@ class DataPaths:
     # ── authored reality prompt assets（characters/reality/，不走 data/ 沙盒偏移）
     def jailbreak_entries(self, *, char_id: str | None = None) -> Path:
         """Owned authored file; missing data is empty, never another role's file."""
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         return self.reality_jailbreak_write_path(char_id=char_id)
 
     def lorebook(self, *, char_id: str | None = None) -> Path:
         """Owned authored file; missing data is empty, never another role's file."""
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         return self.reality_lorebook_write_path(char_id=char_id)
 
     def relations(self) -> Path:
         return self._seed_if_missing(self._p("relations.yaml"), "relations.yaml")
 
     def character_user_relations(self, *, char_id: str) -> Path:
-        return self._p("runtime", "characters", safe_user_id(char_id), "user_relations.yaml")
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "characters", safe_character_id(char_id), "user_relations.yaml")
 
     def legacy_user_facts(self, user_id: str | int) -> Path:
         """Unassigned historical facts; only explicit offline migration reads this."""
@@ -1034,6 +1169,7 @@ class DataPaths:
 
     # ── 只读静态（不偏移，test 与 prod 共享原文件）───────────────────────────
     def yexuan_traits(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "traits.yaml"
         legacy = self.legacy_authored_character_dir(char_id=char_id) / "traits.yaml"
         bundled = self.bundled_default_character_dir() / "traits.yaml"
@@ -1053,9 +1189,11 @@ class DataPaths:
         return new if new.exists() else Path("data/jailbreak_presets")
 
     def author_note_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "author_note_state.json")
 
     def trait_state(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id, "inner", "trait_state.json")
 
     def dead_letter_queue(self) -> Path:
@@ -1065,6 +1203,7 @@ class DataPaths:
         return self._p("runtime", "memory_tasks.sqlite3")
 
     def fixation_state_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "fixation_state")
 
     def fixation_log(self) -> Path:
@@ -1083,53 +1222,64 @@ class DataPaths:
         return self._p("debug", "llm_output")
 
     def user_identity_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "user_identity")
 
     # ── S6: per-user memory 新布局 ────────────────────────────────────────────
     def user_memory_root(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """S6: per-user memory 根目录: data/runtime/memory/{char_id}/{uid}/
         写入前调用方负责 .mkdir(parents=True, exist_ok=True)。"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p("runtime", "memory", char_id, safe_user_id(user_id))
 
     # ── 信件内容资产（authored static content）────────────────────────────────
     def letter_samples_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """示范信件库目录（静态内容）: content/characters/{char_id}/letter_samples/"""
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "letter_samples"
         return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id) / "letter_samples"
 
     def letter_samples_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, Path]:
+        char_id = safe_character_id(char_id)
         user, legacy = self.authored_character_dirs(char_id=char_id)
         return user / "letter_samples", legacy / "letter_samples"
 
     def letter_knowledge_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """知识库目录（静态内容）: content/characters/{char_id}/knowledge/"""
+        char_id = safe_character_id(char_id)
         primary = self.user_authored_character_dir(char_id=char_id) / "knowledge"
         return primary if primary.exists() else self.legacy_authored_character_dir(char_id=char_id) / "knowledge"
 
     def letter_knowledge_read_dirs(self, *, char_id: str = _DEFAULT_CHAR_ID) -> tuple[Path, Path]:
+        char_id = safe_character_id(char_id)
         user, legacy = self.authored_character_dirs(char_id=char_id)
         return user / "knowledge", legacy / "knowledge"
 
     def stream_collapse_signal(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """ACT-2：流式路径反坍缩一次性降级信号，下一轮 build_prompt 读到后立即消费清除。"""
+        char_id = safe_character_id(char_id)
         return self.user_memory_root(user_id, char_id=char_id) / "stream_collapse_signal.json"
 
     def conversation_control(self, user_id: str | int, *, char_id: str) -> Path:
         """Durable execution metadata and recoverable chat mutations (private state)."""
+        char_id = safe_character_id(char_id)
         return self.user_memory_root(user_id, char_id=char_id) / "conversation_control.sqlite3"
 
     def event_store(self, user_id: str | int, *, char_id: str) -> Path:
         """Memory Event evidence ledger for one explicit character/user scope."""
+        char_id = safe_character_id(char_id)
         return self.user_memory_root(user_id, char_id=char_id) / "event_store.sqlite3"
 
     def sent_letters(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """已发送信件归档: data/runtime/memory/{char_id}/{uid}/sent_letters.json"""
+        char_id = safe_character_id(char_id)
         return self.user_memory_root(user_id, char_id=char_id) / "sent_letters.json"
 
     def memory_char_root(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """S6: per-char memory 根目录: data/runtime/memory/{char_id}/
         用于 v1 模式下枚举所有用户（各 uid 是其直接子目录）。"""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "memory", char_id)
 
     def character_cleanup_archive_dir(self) -> Path:
@@ -1138,7 +1288,8 @@ class DataPaths:
 
     def character_cleanup_runtime_roots(self, *, char_id: str) -> dict[str, Path]:
         """Explicit character-only cleanup allowlist; no user-global or group roots."""
-        component = _safe_authored_component(char_id)
+        char_id = safe_character_id(char_id)
+        component = safe_character_id(char_id)
         roots = {name: self._p("runtime", name, component) for name in (
             "memory", "characters", "dreams", "self", "self_meta", "character_library",
             "autonomy", "qzone", "self_management", "tool_audit", "self_db", "coplay", "chat_artifacts", "wake_bridge",
@@ -1165,7 +1316,7 @@ class DataPaths:
             if not child.is_dir():
                 continue
             try:
-                result.append(safe_user_id(child.name))
+                result.append(safe_character_id(child.name))
             except ValueError:
                 continue
         return sorted(set(result))
@@ -1173,19 +1324,24 @@ class DataPaths:
     def runtime_character_dir(self, *, char_id: str) -> Path:
         """Per-character runtime override dir: data/runtime/characters/{char_id}/
         Used for runtime-uploaded assets (e.g. avatar overrides)."""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "characters", char_id)
 
     def character_image_reference(self, user_id: str | int, *, char_id: str) -> Path:
+        char_id = safe_character_id(char_id)
         return self.runtime_character_dir(char_id=char_id) / "image_references" / f"{safe_user_id(user_id)}.jpg"
 
     def chat_artifacts_dir(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Chat-facing product files: data/runtime/chat_artifacts/{char_id}/{uid}/"""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "chat_artifacts", char_id, safe_user_id(user_id))
 
     def drinking_state(self, *, char_id: str) -> Path:
-        return self._p("runtime", "drinking", safe_user_id(char_id) + ".json")
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "drinking", safe_character_id(char_id) + ".json")
 
     def chat_artifacts_index(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
         return self.chat_artifacts_dir(user_id, char_id=char_id) / "index.json"
 
     def chat_artifact_lookup_root(self) -> Path:
@@ -1242,18 +1398,26 @@ class DataPaths:
 
     def diary_mirror_root(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
         """Private server-side mirror of client-owned dated diary entries."""
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         if char_id is None:
             from core.prompt_asset_selection import active_character
             char_id = active_character()
-        return self.runtime_character_dir(char_id=safe_user_id(char_id)) / "diary_mirror" / safe_user_id(owner_id)
+        return self.runtime_character_dir(char_id=safe_character_id(char_id)) / "diary_mirror" / safe_user_id(owner_id)
 
     def diary_mirror_manifest(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "manifest.json"
 
     def diary_mirror_status(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "status.json"
 
     def diary_mirror_entry(self, *, owner_id: str | int, logical_date: str, char_id: str | None = None) -> Path:
+        if char_id is not None:
+            char_id = safe_character_id(char_id)
         return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "entries" / f"{logical_date}.md"
 
     def web_autosearch_state(self) -> Path:
@@ -1293,7 +1457,7 @@ class DataPaths:
 
     def char_relation(self, *, char_a: str, char_b: str) -> Path:
         """Global bilateral Stage relation, keyed by the canonical character pair."""
-        first, second = sorted((safe_user_id(char_a), safe_user_id(char_b)))
+        first, second = sorted((safe_character_id(char_a), safe_character_id(char_b)))
         if first == second:
             raise ValueError("character relation requires two distinct characters")
         return self._p("runtime", "relations", f"{first}__{second}.json")
@@ -1346,7 +1510,7 @@ class DataPaths:
 
     def private_exchange_transcript(self, *, char_a: str, char_b: str) -> Path:
         """data/runtime/groups/_private/{char_a}__{char_b}/transcript.jsonl"""
-        first, second = sorted((safe_user_id(char_a), safe_user_id(char_b)))
+        first, second = sorted((safe_character_id(char_a), safe_character_id(char_b)))
         if first == second:
             raise ValueError("private exchange requires two distinct characters")
         return self.private_exchange_dir() / f"{first}__{second}" / "transcript.jsonl"
@@ -1354,7 +1518,8 @@ class DataPaths:
     def private_exchange_presence(self, *, char_id: str) -> Path:
         """data/runtime/relations/_presence/{char_id}.json — 12h TTL 'just talked
         to X' historical stamp; not a current activity source."""
-        return self._p("runtime", "relations", "_presence", f"{safe_user_id(char_id)}.json")
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "relations", "_presence", f"{safe_character_id(char_id)}.json")
 
     def private_exchange_budget_state(self) -> Path:
         """data/runtime/private_exchange_state.json — daily session-count budget
@@ -1364,15 +1529,18 @@ class DataPaths:
     # ── Activity: reading ─────────────────────────────────────────────────────
     def reading_char_root(self, *, char_id: str) -> Path:
         """data/runtime/activity/reading/{char_id}/  — enumerate all uid subdirs."""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "activity", "reading", char_id)
 
     def reading_sessions_root(self, *, char_id: str, uid: str) -> Path:
         """data/runtime/activity/reading/{char_id}/{uid}/"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(uid, mode=self.mode)
         return self._p("runtime", "activity", "reading", char_id, safe_user_id(uid))
 
     def reading_session_dir(self, *, char_id: str, uid: str, session_id: str) -> Path:
         """data/runtime/activity/reading/{char_id}/{uid}/{session_id}/"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(uid, session_id, mode=self.mode)
         return self._p(
             "runtime", "activity", "reading",
@@ -1399,15 +1567,18 @@ class DataPaths:
     # ── Activity: generic session (char_id-first layout) ─────────────────────
     def activity_char_root(self, *, char_id: str) -> Path:
         """data/runtime/activity/{char_id}/  — enumerate uid subdirs."""
+        char_id = safe_character_id(char_id)
         return self._p("runtime", "activity", char_id)
 
     def activity_sessions_root(self, *, char_id: str, uid: str, activity_type: str) -> Path:
         """data/runtime/activity/{char_id}/{uid}/{activity_type}/"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(uid, mode=self.mode)
         return self._p("runtime", "activity", char_id, safe_user_id(uid), activity_type)
 
     def activity_session_dir(self, *, char_id: str, uid: str, activity_type: str, session_id: str) -> Path:
         """data/runtime/activity/{char_id}/{uid}/{activity_type}/{session_id}/"""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(uid, session_id, mode=self.mode)
         return self._p(
             "runtime", "activity",
@@ -1443,6 +1614,7 @@ class DataPaths:
         self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID,
     ) -> Path:
         """Subjective per-character song notes, isolated from listen counts."""
+        char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
         return self._p(
             "runtime", "characters", char_id, "listening",

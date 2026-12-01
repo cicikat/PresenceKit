@@ -10,7 +10,7 @@ def resolve_observation_character_id(requested: str) -> str:
         from core.sandbox import get_paths
         p = get_paths().active_prompt_assets()
         data = json.loads(p.read_text(encoding="utf-8"))
-        char_id = (data.get("active_character") or "").strip()
+        char_id = data.get("active_character") or ""
         if not char_id:
             raise HTTPException(status_code=503, detail="active_character 未配置")
         return char_id

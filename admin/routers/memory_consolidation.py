@@ -1,5 +1,6 @@
 """Authenticated control and observation for character memory dossiers."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 from pathlib import Path as FilePath
 from typing import Literal
@@ -21,7 +22,7 @@ def _scope(uid: str, char_id: str) -> MemoryScope:
         from core.data_paths import safe_user_id
 
         safe_user_id(uid)
-        safe_user_id(char_id)
+        safe_character_id(char_id)
         get_registry().resolve(char_id, "character")
         return MemoryScope.reality_scope(uid, char_id)
     except (TypeError, ValueError, KeyError):

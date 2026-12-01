@@ -21,7 +21,7 @@ _MAX_MESSAGE_LEN = 1000
 def _active_char_id() -> str:
     try:
         raw = json.loads(get_paths().active_prompt_assets().read_text(encoding="utf-8"))
-        char_id = str(raw.get("active_character") or "").strip()
+        char_id = str(raw.get("active_character") or "")
     except Exception:
         raise HTTPException(status_code=503, detail="active character unavailable")
     if not char_id:

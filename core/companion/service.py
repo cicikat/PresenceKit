@@ -83,7 +83,7 @@ def _runtime_context() -> RuntimeContext:
         if not uid:
             raise CompanionUnavailable("companion owner runtime is not configured")
         scope = pipeline.character_state.reality_scope(uid)
-        char_id = str(getattr(scope, "character_id", "") or "").strip()
+        char_id = str(getattr(scope, "character_id", "") or "")
         if not char_id or pipeline.character_state.character is None:
             raise CompanionUnavailable("companion active character is unavailable")
         return RuntimeContext(pipeline=pipeline, uid=uid, char_id=char_id, scope=scope)

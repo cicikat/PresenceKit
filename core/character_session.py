@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 import logging
 from core.memory.scope import MemoryScope
+from core.data_paths import safe_character_id
 
 logger = logging.getLogger("core.pipeline")
 
@@ -15,6 +16,8 @@ class CharacterContextSnapshot:
 
 class CharacterSession:
     def __init__(self, character, lore_engine, active_character_id: str):
+        if active_character_id:
+            safe_character_id(active_character_id)
         self.character = character
         self.lore_engine = lore_engine
         self.active_character_id = active_character_id
@@ -40,6 +43,7 @@ class CharacterSession:
         return True
 
     def _apply_character(self, character, char_id: str, *, clear_note: bool):
+        char_id = safe_character_id(char_id)
         from core.lore_engine import LoreEngine
         lore_engine = None
         if self.lore_engine is not None:
@@ -57,6 +61,7 @@ class CharacterSession:
 
     def reload_character(self, char_id: str, *, clear_note: bool = False):
         from core.character_loader import load
+        safe_character_id(char_id)
         character = load(char_id)
         self._apply_character(character, char_id, clear_note=clear_note)
         return character
@@ -96,6 +101,8 @@ class CharacterSession:
             raise ValueError(
                 "[pipeline] active_prompt_assets.json missing or empty active_character"
             )
+
+        safe_character_id(new_id)
 
         if new_id == self.active_character_id:
             return  # no change, fast path

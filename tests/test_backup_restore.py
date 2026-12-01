@@ -30,6 +30,64 @@ def _snapshot(tmp_path: Path) -> tuple[Path, Path]:
     return install, backup_dir
 
 
+@pytest.mark.parametrize("active", ["fixture_ascii", "角色测试", "Cafe\u0301"])
+def test_unicode_character_full_recovery_preserves_all_scopes(tmp_path, active):
+    """Registered Unicode cards must survive full read-only startup, even inactive."""
+    import yaml
+    from contextlib import closing
+    from core.sandbox import paths_for_installation
+    install = tmp_path / "unicode-install"
+    _write(install / "config.yaml", yaml.safe_dump({
+        "character": {"default": active},
+        "admin": {"secret_key": "synthetic-recovery-secret", "token": "synthetic-token"},
+    }, allow_unicode=True))
+    _write(install / "data/layout_version.json", json.dumps({"data_layout_schema_version": 1}))
+    selection = {"active_character": active, "by_character": {}}
+    for cid in ("fixture_ascii", "角色测试", "Cafe\u0301"):
+        _write(install / f"userdata/characters/cards/{cid}.json", json.dumps({"name": cid, "world_book": []}))
+        selection["by_character"][cid] = {"enabled_lorebooks": [], "enabled_jailbreaks": []}
+        _write(install / f"data/runtime/memory/{cid}/fixture_owner/history.json", json.dumps([{"role": "user", "content": cid}]))
+        dbpath = install / f"data/runtime/memory/{cid}/fixture_owner/evidence.sqlite3"
+        with closing(sqlite3.connect(dbpath)) as db:
+            db.execute("CREATE TABLE identity(character_id TEXT)")
+            db.execute("INSERT INTO identity VALUES (?)", (cid,))
+            db.commit()
+    _write(install / "data/runtime/active_prompt_assets.json", json.dumps(selection, ensure_ascii=False))
+    shutil.copytree(Path(__file__).resolve().parents[1] / "bundled", install / "bundled")
+    snapshot = tmp_path / "unicode-snapshot"
+    backup.create_snapshot(install, snapshot, protection_mode="protected_volume")
+    assert backup.verify_snapshot(snapshot)["ok"]
+    assert backup.snapshot_coverage(install, snapshot)["ok"]
+    target = tmp_path / "unicode-restored"
+    backup.restore_snapshot(install, snapshot, target)
+    report = json.loads((target / ".presencekit-recovery/recovery-report.json").read_text())
+    assert report["startup_check"] == "ok"
+    assert report["file_read_only"] == "enforced"
+    assert report["outbound_attempts_blocked"] == 0
+    assert report["sqlite_databases_checked"] == 3
+    paths = paths_for_installation(target)
+    assert set(paths._memory_character_ids()) == {"fixture_ascii", "角色测试", "Cafe\u0301"}
+    for cid in ("fixture_ascii", "角色测试", "Cafe\u0301"):
+        path = paths.user_memory_root("fixture_owner", char_id=cid)
+        assert json.loads((path / "history.json").read_text()) == [{"role": "user", "content": cid}]
+        with closing(sqlite3.connect((path / "evidence.sqlite3").as_uri() + "?mode=ro", uri=True)) as db:
+            assert db.execute("SELECT character_id FROM identity").fetchall() == [(cid,)]
+    for record in json.loads((snapshot / "manifest.json").read_text(encoding="utf-8"))["files"]:
+        assert backup._sha256(target / record["path"]) == record["sha256"]
+
+
+def test_snapshot_refuses_unicode_equivalent_character_directories(tmp_path):
+    """Different filenames must not conceal equivalent directory identity collisions."""
+    install, _ = _snapshot(tmp_path)
+    _write(install / "data/runtime/memory/Café/fixture_owner/history.json", "[]")
+    _write(install / "data/runtime/memory/Cafe\u0301/fixture_owner/profile.json", "{}")
+    target = tmp_path / "ambiguous-snapshot"
+    with pytest.raises(backup.BackupError) as exc:
+        backup.create_snapshot(install, target, protection_mode="protected_volume")
+    assert exc.value.code == "path_collision"
+    assert not target.exists()
+
+
 def test_restore_round_trip_to_missing_and_empty_targets(tmp_path: Path):
     install, snapshot = _snapshot(tmp_path)
     target = tmp_path / "restored"
@@ -196,6 +254,9 @@ async def test_restore_preserves_recovery_fences_and_real_repair(backup_conversa
         pending = await recovery.delete(scope, turn_id=turn, operation_id="delete_again_backup", label="desktop_fixture")
     assert pending["state"] == "repair_pending"
     before = control.snapshot(scope)
+    # Offline backup requires all fixture writers/SQLite finalizers to have stopped.
+    import gc
+    gc.collect()
     snapshot = tmp_path / "snapshot"
     backup.create_snapshot(root, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)
     restored = tmp_path / "restored"

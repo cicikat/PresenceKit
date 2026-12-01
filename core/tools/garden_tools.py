@@ -23,7 +23,7 @@ def _active_char_id() -> str | None:
         import json as _j
         from core.sandbox import get_paths
         raw = _j.loads(get_paths().active_prompt_assets().read_text(encoding="utf-8"))
-        cid = (raw.get("active_character") or "").strip()
+        cid = raw.get("active_character") or ""
     except Exception:
         logger.warning("[garden_tools] active_prompt_assets 读取失败")
         return None

@@ -5,6 +5,7 @@ delete inbox / image_cache files that are not still referenced by event
 media_refs or a retained character-library blob.
 """
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import hashlib
 import json
@@ -163,7 +164,7 @@ def resolve_chat_media(sha256: str, *, uid: str, char_id: str) -> ChatMediaRecor
     digest = validate_sha256(sha256)
     try:
         uid = safe_user_id(uid)
-        char_id = safe_user_id(char_id)
+        char_id = safe_character_id(char_id)
     except ValueError as exc:
         raise ChatMediaError("invalid_scope", 422, "用户或角色标识不合法") from exc
 
@@ -375,7 +376,7 @@ def observability_snapshot(*, uid: str = "", char_id: str = "") -> dict:
     if uid and char_id:
         try:
             uid = safe_user_id(uid)
-            char_id = safe_user_id(char_id)
+            char_id = safe_character_id(char_id)
             from core.character_document_library import search
             recoverable = any(row.get("raw_retained") for row in search(uid, char_id))
         except Exception:

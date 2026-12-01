@@ -18,6 +18,56 @@ from dataclasses import dataclass, field
 import pytest
 
 
+@pytest.mark.asyncio
+async def test_unicode_owner_turn_runs_real_pipeline_and_scoped_persistence(sandbox, tmp_path, monkeypatch):
+    """Unicode admission, generation, control and history share one exact identity."""
+    import asyncio
+    from copy import deepcopy
+    from unittest.mock import AsyncMock
+    from core import asset_registry, character_loader, config_loader, session_scope, conversation_execution
+    from core.pipeline import Pipeline
+    from core.lore_engine import LoreEngine
+    from core.safe_write import safe_write_json
+    from core.memory import short_term
+    from core.owner_chat.service import run_owner_chat_turn
+    monkeypatch.chdir(tmp_path)
+    config = deepcopy(config_loader.get_config())
+    config.setdefault("scheduler", {})["owner_id"] = "fixture_owner"
+    monkeypatch.setattr(config_loader, "get_config", lambda: config)
+    for cid in ("fixture_ascii", "角色测试"):
+        safe_write_json(sandbox.character_card_write_path(cid), {"name": "Synthetic " + cid, "world_book": []})
+    monkeypatch.setattr(asset_registry, "_registry", asset_registry.AssetRegistry())
+    session_scope.reset_for_tests()
+    model = AsyncMock(return_value="A calm fixture response.")
+    monkeypatch.setattr("core.llm_client.chat", model)
+    monkeypatch.setattr("core.memory.embedding.embed", AsyncMock(return_value=[[0.1] * 4]))
+    initial_tasks = asyncio.all_tasks()
+    try:
+        for cid in ("fixture_ascii", "角色测试"):
+            safe_write_json(sandbox.active_prompt_assets(), {"active_character": cid, "enabled_lorebooks": [], "enabled_jailbreaks": []})
+            lore = LoreEngine()
+            lore.load(char_id=cid)
+            pipeline = Pipeline(character_loader.load(cid), lore, active_character_id=cid)
+            grant = session_scope.create_session(token_label="synthetic-token", char_id=cid)
+            async def execute():
+                return await run_owner_chat_turn("A neutral fixture greeting.", "desktop", pipeline_override=pipeline,
+                    fixed_user_id=grant.owner_id, frozen_scope=grant.memory_scope, tool_execution_enabled=False,
+                    fanout=[], schedule_slow=False, durable_mobile_mirror=False)
+            result = await conversation_execution.execute(grant=grant, request_id="fixture_request", payload={"message": "greeting"}, executor=execute)
+            assert result["reply"] == "A calm fixture response."
+            assert {row["content"] for row in short_term.load("fixture_owner", char_id=cid)} == {"A neutral fixture greeting.", "A calm fixture response."}
+            assert short_term.load("other_owner", char_id=cid) == []
+        assert [call.kwargs["char_id"] for call in model.await_args_list] == ["fixture_ascii", "角色测试"]
+    finally:
+        tasks = asyncio.all_tasks() - initial_tasks
+        if tasks:
+            _done, pending = await asyncio.wait(tasks, timeout=3)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        session_scope.reset_for_tests()
+
+
 _MP_CONFIG = {
     "active_routing": "default",
     "defaults": {},

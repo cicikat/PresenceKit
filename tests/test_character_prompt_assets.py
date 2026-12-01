@@ -2,12 +2,40 @@ from tests.fixtures.runtime_capabilities import read_registered_character
 from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID
 import asyncio
 import json
+import pytest
 
 from core.prompt_asset_selection import read_document, update, for_character
 from core.prompt_builder import _load_jailbreak
 from core.lore_engine import LoreEngine
 from admin.routers import jailbreak_entries, lorebook
 from scripts.migrate_character_user_facts import migrate
+
+
+@pytest.mark.parametrize("other", ["角色测试", "Cafe\u0301", "fixture.v1"])
+def test_unicode_switch_keeps_detached_lore_and_owned_bindings(tmp_path, monkeypatch, other):
+    """A→B→A keeps exact IDs, old turn Lore snapshots and per-character bindings."""
+    from core import asset_registry, character_loader, sandbox
+    from core.character_session import CharacterSession
+    from core.safe_write import safe_write_json
+    monkeypatch.chdir(tmp_path)
+    paths = sandbox.paths_for_installation(tmp_path)
+    monkeypatch.setattr(sandbox, "_instance", paths)
+    for cid in ("fixture_ascii", other):
+        card = paths.character_card_write_path(cid)
+        safe_write_json(card, {"name": "Synthetic " + cid, "world_book": [{"keywords": ["trigger"], "content": cid}]})
+    monkeypatch.setattr(asset_registry, "_registry", asset_registry.AssetRegistry())
+    safe_write_json(paths.active_prompt_assets(), {"active_character": "fixture_ascii", "enabled_lorebooks": [], "enabled_jailbreaks": []})
+    state = CharacterSession(character_loader.load("fixture_ascii"), LoreEngine(), "fixture_ascii")
+    state.reload_character("fixture_ascii")
+    old = state.context_snapshot()
+    for cid in (other, "fixture_ascii"):
+        update(read_document(), {"active_character": cid})
+        state.refresh()
+        assert state.current_character_id() == cid
+        assert state.context_snapshot().lore_engine.match("trigger") == [cid]
+    assert old.active_character_id == "fixture_ascii"
+    assert old.lore_engine.match("trigger") == ["fixture_ascii"]
+    assert for_character(other, read_document())["enabled_lorebooks"] == []
 
 
 def test_switch_preserves_owned_asset_bindings(sandbox):

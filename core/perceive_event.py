@@ -178,7 +178,7 @@ def _resolve_char_id(uid: str, char_id: Optional[str]) -> Optional[str]:
     try:
         from core.sandbox import get_paths as _gp
         apa = json.loads(_gp().active_prompt_assets().read_text(encoding="utf-8"))
-        cid = (apa.get("active_character") or "").strip()
+        cid = apa.get("active_character") or ""
         return cid or None
     except Exception:
         logger.warning("[perceive_event] char_id 无法从 active_prompt_assets 解析 uid=%s", uid)

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from fastapi import HTTPException
 
 from core import character_context
+from core.data_paths import safe_character_id
 
 
 
@@ -28,8 +29,12 @@ def requested_char_id(char_id: object | None = None) -> str | None:
     """
     if not isinstance(char_id, str):
         return None
-    cid = char_id.strip()
-    return cid or None
+    if not char_id:
+        return None
+    try:
+        return safe_character_id(char_id)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="character_unavailable") from None
 
 
 def resolve_requested_char_id(

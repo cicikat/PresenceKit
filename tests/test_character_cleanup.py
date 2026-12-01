@@ -35,16 +35,17 @@ def seed(p, cid='role-remove'):
     return card, memory
 
 
-def test_delete_restore_scope_and_shared_data(cleanup_env):
+@pytest.mark.parametrize("char_id", ["role-remove", "角色测试", "Cafe\u0301"])
+def test_delete_restore_scope_and_shared_data(cleanup_env, char_id):
     p = cleanup_env
-    card, memory = seed(p)
+    card, memory = seed(p, char_id)
     other, other_memory = seed(p, 'role-keep')
     shared = p.user_stickers_dir() / 'happy' / 'shared.png'
     shared.parent.mkdir(parents=True)
     shared.write_bytes(b'png')
-    plan = cleanup.preview('role-remove')
+    plan = cleanup.preview(char_id)
     assert plan['can_delete'] and plan['include_data']
-    result = cleanup.remove('role-remove', True, plan['fingerprint'])
+    result = cleanup.remove(char_id, True, plan['fingerprint'])
     assert not card.exists() and not memory.exists()
     assert other.exists() and other_memory.exists() and shared.exists()
     assert cleanup.history()[0]['status'] == 'deleted'

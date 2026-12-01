@@ -142,15 +142,21 @@ def test_load_logs_active_character_once_until_its_card_changes(registry_from, m
 # ── 2. Legacy: filename "yexuan.json" normalizes to id and loads ──────────────
 
 def test_load_by_legacy_filename(registry_from):
-    char = load(f'{TEST_CHAR_ID}.json')
+    from core.asset_registry import get_registry
+    char = load(get_registry().normalize_legacy(f'{TEST_CHAR_ID}.json', "character"))
     assert char.name == "Companion"
+    with pytest.raises(ValueError, match="unknown character"):
+        load(f'{TEST_CHAR_ID}.json')
 
 
 # ── 3. Legacy: Chinese label "Companion" normalizes to id and loads ───────────────
 
 def test_load_by_chinese_label(registry_from):
-    char = load("Companion")
+    from core.asset_registry import get_registry
+    char = load(get_registry().normalize_legacy("Companion", "character"))
     assert char.name == "Companion"
+    with pytest.raises(ValueError, match="unknown character"):
+        load("Companion")
 
 
 # ── 4. Unknown id → ValueError (fail-loud) ───────────────────────────────────
@@ -262,8 +268,11 @@ def test_authored_asset_missing_raises_not_silently_skipped(chars_dir, monkeypat
 # ── 11. Chinese label with .json extension normalizes correctly ───────────────
 
 def test_chinese_label_with_extension(registry_from):
-    char = load("Companion.json")
+    from core.asset_registry import get_registry
+    char = load(get_registry().normalize_legacy("Companion.json", "character"))
     assert char.name == "Companion"
+    with pytest.raises(ValueError, match="unknown character"):
+        load("Companion.json")
 
 
 # ── 12. World-book field is a list ────────────────────────────────────────────

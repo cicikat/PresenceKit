@@ -39,11 +39,9 @@ def _targets(char_id: str, include_data: bool) -> dict[str, Path]:
                 result[f"{layer}_{ext}"] = target
     if include_data:
         result.update(p.character_cleanup_runtime_roots(char_id=char_id))
-        # Authored path accessors use ASCII runtime IDs; cleanup also supports
-        # historical Unicode card stems without relaxing normal writer policy.
         result.update({
-            "authored_user": p.user_authored_character_dir(char_id="cleanup-anchor").parent / char_id,
-            "authored_legacy": p.legacy_authored_character_dir(char_id="cleanup-anchor").parent / char_id,
+            "authored_user": p.user_authored_character_dir(char_id=char_id),
+            "authored_legacy": p.legacy_authored_character_dir(char_id=char_id),
             "live2d": p.user_live2d_root() / char_id,
             "model3d": p.user_model3d_root() / char_id,
         })
@@ -195,7 +193,7 @@ def candidates() -> list[dict]:
                     except ValueError:
                         pass
     return [{"id": cid, "label": entries[cid].label if cid in entries else cid,
-             "orphan": cid not in entries} for cid in sorted(ids) if cid not in {"_stage", "_private"}]
+             "orphan": cid not in entries} for cid in sorted(ids) if cid not in {"_stage", "_private"} or cid in entries]
 
 
 def _write_manifest(folder: Path, value: dict) -> None:

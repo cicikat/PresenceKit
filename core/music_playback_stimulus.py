@@ -171,7 +171,7 @@ async def maybe_emit_after_ledger(
         return {"queued": False, "reason": "music_autonomy_disabled"}
 
     session = load_session(uid)
-    char_id = str(session.get("participant_char_id") or "").strip()
+    char_id = str(session.get("participant_char_id") or "")
     if not char_id:
         return {"queued": False, "reason": "no_participant"}
 

@@ -36,11 +36,12 @@ def mapped_self_path(file_key: str) -> str:
 
 
 def _require_scope(user_id: str | None, char_id: str | None) -> tuple[str, str]:
+    from core.data_paths import safe_character_id
     uid = str(user_id or "").strip()
-    cid = str(char_id or "").strip()
+    cid = str(char_id or "")
     if not uid or not cid:
         raise ValueError("玩具文件需要冻结的用户与角色范围")
-    return uid, cid
+    return uid, safe_character_id(cid)
 
 
 def _denied_message(payload: dict[str, Any]) -> str:

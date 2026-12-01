@@ -168,7 +168,8 @@ def test_scenarios_use_loader_validation_precedence_and_active_ids(tmp_path, mon
     assert _records(module.build_manifest(repo), "dream_scenario")["demo"]["status"] == "exact-duplicate"
 
 
-def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, monkeypatch):
+@pytest.mark.parametrize("character_id", ["role_fixture", "角色测试", "Cafe\u0301"])
+def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, monkeypatch, character_id):
     """Only backed-up authored inputs move; replay and rollback preserve real readers."""
     from core import backup_state as backup
     from tests.test_backup_state import _install
@@ -181,18 +182,18 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     # Avoid the intentionally non-card fixtures used by the byte-level backup tests.
     (root / "characters/legacy.json").unlink()
     (root / "characters/default.json").unlink()
-    _write(root / "characters/role_fixture.json", '{"name":"Fixture","description":"public synthetic card"}')
+    _write(root / f"characters/{character_id}.json", '{"name":"Fixture","description":"public synthetic card"}')
     _write(root / "characters/other_fixture.json", '{"name":"Other Fixture"}')
     notes = '[{"text":"synthetic note","weight":1}]'
-    _write(root / "characters/role_fixture_author_notes.json", notes)
-    _write(root / "content/characters/role_fixture/role_fixture_author_notes.json", notes)
+    _write(root / f"characters/{character_id}_author_notes.json", notes)
+    _write(root / f"content/characters/{character_id}/{character_id}_author_notes.json", notes)
     _write(root / "characters/reality/lorebooks/base.yaml", 'entries:\n- id: stable_fixture\n  keywords: [trigger]\n  content: synthetic lore\n  enabled: true\n')
-    _write(root / "data/runtime/active_prompt_assets.json", json.dumps({"active_character":"role_fixture", "enabled_lorebooks":["base"], "by_character":{"other_fixture":{"enabled_lorebooks":[]}}}))
+    _write(root / "data/runtime/active_prompt_assets.json", json.dumps({"active_character":character_id, "enabled_lorebooks":["base"], "by_character":{"other_fixture":{"enabled_lorebooks":[]}}}))
     for filename, content in (("ruleset.md", "synthetic rules"), ("mes_example.md", "synthetic example"), ("vocab.json", "[]")):
         _write(root / "characters/dream_worlds/world_fixture" / filename, content)
     script = Path("tests/fixtures/dream_scenarios/test_short.yaml").read_bytes()
     _write(root / "data/dream/scenarios/demo.yaml", script)
-    _write(root / "content/characters/role_fixture/knowledge/private.example.md", "synthetic knowledge")
+    _write(root / f"content/characters/{character_id}/knowledge/private.example.md", "synthetic knowledge")
     snapshot = tmp_path / "snapshot"
     backup.create_snapshot(root, snapshot, protection_mode="protected_volume", get_service_state=lambda _: backup.ServiceState.OFFLINE)
     monkeypatch.setattr(backup, "service_state", lambda _: backup.ServiceState.OFFLINE)
@@ -204,7 +205,7 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     monkeypatch.setattr(scenario_loader, "_SCRIPTS_BASE", None)
     before = scenario_loader.load_script("demo")
     from core.asset_registry import AssetRegistry
-    identity = AssetRegistry().resolve("role_fixture", "character").id
+    identity = AssetRegistry().resolve(character_id, "character").id
     from core.character_loader import load
     from core.character_session import CharacterSession
     from core.lore_engine import LoreEngine
@@ -231,7 +232,7 @@ def test_verified_restore_apply_rollback_preserves_loader_identity(tmp_path, mon
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
     assert module.apply_to_restored_fixture(restored, plan)["ok"]
     assert scenario_loader.load_script("demo") == before
-    assert AssetRegistry().resolve("role_fixture", "character").id == identity
+    assert AssetRegistry().resolve(character_id, "character").id == identity
     assert json.loads(sandbox.get_paths().author_notes_pool(char_id=identity).read_text()) == notes_before
     assert load_world("world_fixture") == world_before
     session.reload_character(identity)

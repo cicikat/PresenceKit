@@ -106,10 +106,10 @@ class Character:
     presence_ext: dict = field(default_factory=dict)
 
 
-def load(filename_or_id: str) -> Character:
+def load(char_id: str) -> Character:
     """
-    加载角色卡。参数可以是 id ("yexuan")、legacy filename ("yexuan.json")
-    或 legacy 中文 label ("叶瑄")，均通过 asset registry 规范化。
+    按 exact canonical ID 加载角色卡，保留 Unicode 与带点 ID。
+    历史导入调用者须先显式使用 registry.normalize_legacy；运行时不按 label 绑定身份。
 
     出错时抛出异常，不静默兜底：
     - ValueError:          id 在 registry 中不存在（unknown character id）
@@ -121,8 +121,7 @@ def load(filename_or_id: str) -> Character:
 
     reg = get_registry()
 
-    # Step 1: 规范化 legacy 形式 → 标准 id
-    asset_id = reg.normalize_legacy(filename_or_id, "character")
+    asset_id = char_id
 
     # Step 2: registry resolve — 失败直接 raise ValueError
     entry = reg.resolve(asset_id, "character")

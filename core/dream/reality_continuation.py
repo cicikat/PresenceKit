@@ -64,7 +64,7 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
     """
     uid = str(uid or "").strip()
     dream_id = str(dream_id or "").strip()
-    char_id = str(char_id or "").strip()
+    char_id = str(char_id or "")
     if not uid or not dream_id or not char_id:
         return False
 

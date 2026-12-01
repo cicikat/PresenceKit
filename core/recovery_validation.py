@@ -20,9 +20,10 @@ from core.sandbox import paths_for_installation
 
 
 class RecoveryValidationError(RuntimeError):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str, *, stage: str | None = None):
         super().__init__(message)
         self.code = code
+        self.stage = stage
 
 
 def _validate_json_states(root: Path) -> tuple[int, int]:
@@ -95,7 +96,7 @@ def validate_restored_initialization(restored_root: Path, *, live_root: Path) ->
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         raise RecoveryValidationError("initialization_worker_failed", "隔离恢复校验进程未正常完成。") from exc
     if result.returncode or not report.get("ok"):
-        raise RecoveryValidationError(report.get("code", "initialization_worker_failed"), "隔离恢复校验失败；未发布恢复目录。")
+        raise RecoveryValidationError(report.get("code", "initialization_worker_failed"), "隔离恢复校验失败；未发布恢复目录。", stage=report.get("stage"))
     return report["validation"]
 
 
@@ -152,7 +153,7 @@ def _validate_initialization(restored_root: Path, *, live_root: Path) -> dict[st
             if character.world_book:
                 lore.load_entries(character.world_book)
         except Exception as exc:
-            raise RecoveryValidationError("character_initialization_failed", "恢复角色或 authored 资产无法初始化。") from exc
+            raise RecoveryValidationError("character_initialization_failed", "恢复角色或 authored 资产无法初始化。", stage="character_initialization") from exc
         try:
             from core.pipeline import Pipeline
             Pipeline(character, lore, active_character_id=char_id)
@@ -172,7 +173,7 @@ def _validate_initialization(restored_root: Path, *, live_root: Path) -> dict[st
                 elif item["category"] == "dream_world":
                     load_world(item["logical_id"])
         except Exception as exc:
-            raise RecoveryValidationError("authored_validation_failed", "恢复 authored 资产校验失败。") from exc
+            raise RecoveryValidationError("authored_validation_failed", "恢复 authored 资产校验失败。", stage="authored_validation") from exc
         if guard.attempts:
             raise RecoveryValidationError("outbound_attempted", "恢复验证出现被阻止的外发尝试。")
     return {
@@ -228,7 +229,7 @@ def _worker() -> int:
             raise RecoveryValidationError("validation_boundary_attempted", "恢复验证尝试越过读或外发边界。")
         report = {"ok": True, "validation": validation}
     except Exception as exc:
-        report = {"ok": False, "code": "validation_write_attempted" if write_attempts else getattr(exc.__cause__, "code", getattr(exc, "code", "initialization_worker_failed")), "failure_type": type(exc.__cause__ or exc).__name__}
+        report = {"ok": False, "code": "validation_write_attempted" if write_attempts else getattr(exc.__cause__, "code", getattr(exc, "code", "initialization_worker_failed")), "stage": getattr(exc, "stage", None), "failure_type": type(exc.__cause__ or exc).__name__}
     print(json.dumps(report))
     return 0 if report["ok"] else 1
 

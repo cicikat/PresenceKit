@@ -1,10 +1,10 @@
 """Character-owned prompt bindings over the installation asset catalog."""
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import json
 from threading import RLock
 
-from core.data_paths import safe_user_id
 from core.sandbox import get_paths
 from core.safe_write import safe_write_json
 
@@ -23,11 +23,11 @@ def active_character() -> str:
     value = read_document().get("active_character")
     if not isinstance(value, str) or not value.strip():
         raise ValueError("active character is not configured")
-    return safe_user_id(value)
+    return safe_character_id(value)
 
 
 def for_character(char_id: str, document: dict | None = None) -> dict:
-    char_id = safe_user_id(char_id)
+    char_id = safe_character_id(char_id)
     document = read_document() if document is None else document
     bindings = document.get("by_character") or {}
     value = bindings.get(char_id) if isinstance(bindings, dict) else None
@@ -42,7 +42,7 @@ def for_character(char_id: str, document: dict | None = None) -> dict:
 
 def update(document: dict, patch: dict) -> dict:
     previous = document.get("active_character")
-    target = safe_user_id(patch.get("active_character") or previous)
+    target = safe_character_id(patch["active_character"] if "active_character" in patch else previous)
     bindings = dict(document.get("by_character") or {})
     if previous:
         bindings[previous] = for_character(previous, document)

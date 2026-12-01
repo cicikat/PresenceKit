@@ -1,5 +1,109 @@
 # Authored 根迁移 dry-run
 
+## T5-ID 2026-12-01 角色身份收口与真实恢复解阻
+
+开工基线 backend `3541de1bbbcbb3792ca1b28fe628ff2b97daaeb9`，desktop
+`0da1af375c9a35e75e709d8ae81d1e4c0fb58806`，mobile
+`51ed607f06f1a1c9afd585c618f34aa60f28d41c`。本单修复身份契约；不授权 T5-B/C
+生产资产迁移、安装完成 marker、reader 删除、部署或发布。
+
+### 唯一语法所有者与消费者
+
+`core.data_paths.safe_character_id()` 负责角色 ID 的纯语法校验。保留原字符串，接受
+中文、安全非 ASCII 字符、组合字符、带点 ID 和原 ASCII；不 trim、改大小写、归一化、
+转拼音、slug 或 hash。最多 128 UTF-8 bytes，拒绝首尾空白、前导/尾点、双平台路径
+分隔符、控制/格式字符、Windows 非法字符、百分号编码路径、设备名及其扩展名。
+`global`、`reading`、`_lookup`、`_stage` 与现有 memory/activity/artifact/Dream 共享
+目录冲突，不能注册为角色。NFKC/casefold 仅生成冲突比较键，不作为路径或持久 ID。
+
+DataPaths 的角色入口、MemoryScope/require_character_id、prompt selection、Lore、
+Session、角色管理/清理、资料库、媒体、日记、Agent Runtime principal、Stage、scheduler
+及工具消费者使用这一语法所有者。`userdata_assets.validate_character_id` 直接导入同一
+函数；没有第二套 validator、alias map 或 registry。owner UID、world、task、Session/
+request opaque ID 的原规则保留。字符路径拒绝 symlink/junction；新注册还检查已有关联
+状态，禁止把新角色静默附到同名或等价旧桶。注册表拒绝跨层不同等价 ID、同层同 stem
+多扩展名；同一 exact ID 的正式 canonical/legacy 层级覆盖仍保留。备份/恢复同时检查
+中间目录的 Unicode/大小写等价冲突，不能借不同子文件名漏过目录冲突。
+
+Registry 保留资产存在性所有权。Session 与 loader 均 exact resolve；未知 ID、label、
+filename 不会重新绑定另一个角色。显式历史导入仍可先调用已有 normalize_legacy，
+该入口 exact ID 优先、只移除已知文件后缀，并拒绝未知/多义 label。角色新建、上传、
+保存、重命名和激活在持久副作用前拒绝非法身份/扩展名冲突；身份错误不被裁剪或
+替换成默认角色。既有 grant、owner/domain 鉴权、隐藏角色拒绝、Lore 快照及回执生命周期保持。
+恢复失败诊断新增脱敏 stage，保留只读与无外发保护。
+
+桌面实际发现日记目录绑定的 ASCII-only 过滤，以及 computer-use 的 80-byte 上限。
+前者改为保留后端签发/注册的原 ID，后者对齐 128-byte wire 上限；不增加客户端语法
+权威、别名或缓存。日记原配置/manifest 状态所有者不变，Rust URL query 编码往返及
+TypeScript A→B→A 精确比较覆盖中文、组合字符、带点 ID。手机现有 URI 编码、JSON 和
+Session/cache 比较支持这些合法 ID；因后端拒绝首尾空白和 `|`，现有 trim/分隔缓存键
+不会改变合法身份，本单未改手机源码。未变更 wire schema、权限 scope 或配置开关。
+
+### 负例与合成验证
+
+改产品前，三个完整恢复场景（ASCII active/Unicode inactive、中文 active、组合字符
+active）及恶意注册入口共复现 12 个失败、1 个通过。失败覆盖完整恢复、身份被 trim、
+保留名/百分号路径获准及 NUL 进入文件系统。修复后原断言保留。
+后续新增/扩展真实 registry/loader、mounted HTTP 注册、真实 Session issuance/重放与撤权、
+真实 owner-chat Pipeline（仅 LLM/embedding 外部边界合成）、MemoryScope/路径、Unicode
+角色删除/恢复/repair/重启、SQLite 与向量重建、A→B→A/Lore 冻结及 authored apply/rollback。
+路径负例逐一调用公开 DataPaths 角色入口，验证拒绝且无目录副作用。
+
+本地 Python 3.12.13 / Windows 首轮全量：9197 passed、4 failed、13 subtests。
+其中旧测试把合法中文当非法角色，或要求 trim/静默忽略非法选择；按新正式契约改为
+真正的非法输入、明确拒绝及原字节不变断言。没有删卡、跳过测试、降低断言或改宽
+owner/opaque ID。合成完整恢复保留 startup_check，所有快照文件逐项 hash 不变。
+早期定向组 246 passed；迁移/选择/清理组 36 passed；最后旧 loader 导入边界及选择负例
+复验 26 passed。一次定向组的跨盘 relpath 前置失败通过同盘临时目录复验；架构清单仅
+更新行号，31 个保留 Registry 点及其理由/退出条件不变，债务扫描 0→0。
+
+相关命令（使用项目支持的解释器，临时目录位于独立可写位置）：
+
+```text
+python -m pytest tests/test_backup_restore.py tests/test_character_new.py tests/test_asset_registry.py tests/test_character_loader.py tests/test_character_switch.py tests/test_character_prompt_assets.py tests/test_memory_path_resolver.py tests/test_session_scope.py -n 4 -q --tb=short
+python -m pytest tests/test_conversation_recovery.py tests/test_character_cleanup.py tests/test_authored_root_migration_dry_run.py tests/test_char_routing.py -n 4 -q --tb=short
+python -m pytest -n auto -q --tb=short
+python scripts/check_architecture_debt.py --baseline-ref origin/main
+```
+
+本地全量使用 `-n auto`，环境把 auto worker 数限制为 4。最终双 Python 全量、Architecture、
+Browser、Offline 与三仓精确 SHA 合同单独跟进当前交付，不复用 #56 的 CI。
+桌面本地全量前端 680 passed、Rust 117 passed/4 个既有 ignored、production build 通过；
+手机协议/Session 13 passed。原生手工窗口/设备验收未执行，不将单元测试写成原生 UI PASS。
+
+### 可信本地真实恢复与读侧等价
+
+既有备份 ID `fc66b655-ae6e-4896-8851-669a528c0f19` 的原件再次 verify 通过。
+只读分类：11 张卡含 1 个非 ASCII ID，未发现不安全 ID 或等价冲突；没有重命名卡、
+目录、数据库主键、绑定、历史或 receipt。原快照完整 restore 现已越过身份阻塞，
+准确返回 `authored_validation_failed / authored_validation`，原因仍是已知损坏 world。
+
+另从正式字节恢复得到独立输入，仅删除已批准 YAML 的一个多余闭括号，减少 1 byte；
+不改原始快照。原文件 SHA-256 为
+`daa3a4c909f41ffe855a9856aea283fb4c27644972bf608b69665abbde9f7c24`，修复候选为
+`3069d74a8e3eb94d7876763ea87abce4c97884ee63b0849ac546da896f4be2da`。
+派生快照 ID `cc1a7915-bb3c-4943-90c7-2f37db8dd412`，独立 create/verify/coverage 后
+完整 restore：全部角色、Pipeline、authored、JSON、27 SQLite、只读与无外发检查通过。
+这是**带一字节修复的派生快照恢复**，不能写成原快照原样完整恢复成功；
+`actual_installation_validation=not_run`、`migration_ready=false` 保留。
+
+独立只读/无外发进程对比原快照与修复恢复副本：28 个作用域、597 条历史、4 个事件库，
+2 个 scenario、3 个 notes pool、24 个贴图的正式 reader 投影完全一致。没有 control
+数据库文件，故真实 control 库读取不适用，相关写入/删除/恢复只在合成 fixture 验证。
+读取后再次核对全部恢复文件 hash，原快照 verify 再次通过；无写入/外发尝试。
+私有副本未运行通用 pytest、真实模型、外部工具或通知。
+
+修复副本 dry-run：122 资源、93 canonical-only、2 legacy-only scenario、invalid=0，
+无 divergence/incomplete/unresolved。顶层 diary 旧字段不是按角色 reader 的数据源；
+remote_server 模式使用受保护的 diary mirror。旧桌面路径是 remote 模式禁用的本地
+工具依赖，不是 authored 迁移输入。分类证据单独保存，未删配置或复制外部目录；
+现有计划器仍将两处 external 引用作为 `migration_conflict` 拒绝，真实 apply/rollback
+未执行。合成 Unicode authored、scenario、notes、Dream package、贴图的演练保持原语义。
+
+T5-ID 已解除身份这一恢复门槛；T5-B/C 仍须处理外部引用审核、生产 world 修复/资产
+迁移的各自执行条件，生产有新写入时先重新备份、回传并恢复验证，保留独立程序回滚点。
+旧 reader 删除候选仍与 T5-C 的专用测试、守卫、文档联删，本单不执行。
+
 ## T5 2026-12-01 VPS 备份、回传及真实恢复阻塞
 
 本节更新此前 A/A.1 的真实环境状态。用户本次授权执行 T5，并要求先按既有脚本完成
@@ -43,7 +147,7 @@ VPS 数据备份、回传本机再继续。另明确批准损坏 Dream world 的
 注册表接受一张非 ASCII 文件名角色卡，但全角色 Lore 初始化在
 `prompt_asset_selection.for_character()` 的 `safe_user_id()` 被拒。随后 `log_error()`
 试图创建 `data/logs`，被只读保护截获。这是既有角色 ID 契约不一致，不能改名、删卡、
-跳过角色或关闭审计来使恢复通过。相关详情登记在 [已知问题](known-issues.md#t5-真实恢复角色-id-契约阻塞2026-12-01open)。
+跳过角色或关闭审计来使恢复通过。历史阻塞及 T5-ID 修复见 [已知问题](known-issues.md#t5-真实恢复角色-id-契约2026-12-01fixed)。
 
 另执行显式 `--no-startup-check` 到全新独立目录：5577 文件字节恢复及 27 个 SQLite
 数据库的 quick_check、integrity_check、foreign_key_check 通过。报告准确保留

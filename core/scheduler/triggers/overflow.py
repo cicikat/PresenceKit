@@ -29,7 +29,7 @@ def propose(ctx: dict | None = None):
     if not uid:
         return None
 
-    char_id = str(ctx.get("char_id") or _active_char_id_or_none() or "").strip()
+    char_id = str(ctx.get("char_id") or _active_char_id_or_none() or "")
     if not char_id:
         return None
     if not _is_ready("overflow", char_id=char_id):

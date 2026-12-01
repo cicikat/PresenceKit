@@ -4,8 +4,8 @@ GET  /settings/prompt-assets  — 读取可用资产列表 + 当前激活配置
 PATCH /settings/prompt-assets — 部分更新激活配置，并热重载 lore_engine
 
 Asset identity contract:
-- All values in active config and PATCH bodies are IDs (file stems, ASCII).
-- Labels, filenames, and Chinese names must NOT appear in config or PATCH bodies.
+- All active character values are exact IDs, including portable Unicode stems.
+- Display labels and card filenames must NOT replace canonical character IDs.
 - Hidden/template/example assets are excluded from UI lists.
 - PATCH with a label or filename will be rejected with a clear error.
 """
@@ -37,7 +37,7 @@ def _validate_id(value: str, kind: str, field: str):
     Rejects path separators, dots (extensions / traversal), and unknown ids.
     Also rejects if value looks like a label or filename (contains Chinese, dots).
     """
-    if "/" in value or "\\" in value or "." in value:
+    if kind != "character" and ("/" in value or "\\" in value or "." in value):
         raise HTTPException(
             status_code=422,
             detail=f"{field}: 不接受路径分隔符或扩展名——请提交 id 而非 filename（拒绝：{value!r}）",
@@ -46,6 +46,8 @@ def _validate_id(value: str, kind: str, field: str):
     try:
         reg.resolve(value, kind)
     except ValueError:
+        if kind == "character" and Path(value).suffix.lower() in {".json", ".txt", ".md"}:
+            raise HTTPException(status_code=422, detail="请提交 exact character id，不能提交 filename") from None
         valid = sorted(e.id for e in reg.list_all(kind))
         raise HTTPException(
             status_code=422,

@@ -1,4 +1,5 @@
 """Life record v1 API; owner comes from the authenticated single-owner deployment."""
+from core.data_paths import safe_character_id
 import asyncio
 import base64
 from datetime import date, datetime, timezone
@@ -13,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from admin.auth import require_scopes
 from core import life_records as store
 from core.config_loader import get_config
-from core.data_paths import safe_user_id
 from core.prompt_asset_selection import active_character
 
 router = APIRouter()
@@ -71,7 +71,7 @@ class Sync(BaseModel):
 
 def character(char_id):
     try:
-        return safe_user_id(char_id) if char_id else active_character()
+        return safe_character_id(char_id) if char_id else active_character()
     except ValueError as exc:
         raise HTTPException(422, "invalid_character") from exc
 

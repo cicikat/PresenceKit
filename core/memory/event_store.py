@@ -492,7 +492,7 @@ def initialize_existing_ledgers(*, max_ledgers: int = 1000) -> dict[str, Any]:
     only ``runtime/memory/{char_id}/{uid}/event_store.sqlite3`` files are
     accepted. Callers decide whether failures should block startup.
     """
-    from core.data_paths import safe_user_id
+    from core.data_paths import safe_user_id, safe_character_id
     from core.sandbox import get_paths
 
     root = get_paths().memory_char_root().parent
@@ -506,7 +506,9 @@ def initialize_existing_ledgers(*, max_ledgers: int = 1000) -> dict[str, Any]:
         if not char_dir.is_dir() or char_dir.is_symlink():
             continue
         try:
-            char_id = safe_user_id(char_dir.name)
+            if char_dir.name == "global":
+                continue
+            char_id = safe_character_id(char_dir.name)
             user_dirs = sorted(char_dir.iterdir())
         except (OSError, ValueError):
             continue

@@ -6,6 +6,7 @@ schedule. Frozen uid/char come from the dispatcher, never from model JSON.
 """
 
 from __future__ import annotations
+from core.data_paths import safe_character_id
 
 import json
 import logging
@@ -46,11 +47,11 @@ def dumps(payload: dict[str, Any] | list[dict[str, Any]]) -> str:
 
 def _principal(user_id: str | None, char_id: str | None) -> TaskPrincipal:
     uid = str(user_id or "").strip()
-    cid = str(char_id or "").strip()
+    cid = str(char_id or "")
     if not uid or not cid:
         raise ScheduleError("grant_principal_mismatch")
     try:
-        return TaskPrincipal.reality(safe_user_id(uid), safe_user_id(cid))
+        return TaskPrincipal.reality(safe_user_id(uid), safe_character_id(cid))
     except ValueError as exc:
         raise ScheduleError("grant_principal_mismatch") from exc
 

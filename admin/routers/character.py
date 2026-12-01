@@ -22,6 +22,7 @@ from admin.config_control import read_config_file, write_config_file
 from core.asset_registry import get_registry, reload_registry
 from core.config_loader import get_config
 from core.sandbox import get_paths
+from core.data_paths import safe_character_id, character_id_collision_key, _checked_character_path
 
 router = APIRouter()
 
@@ -37,14 +38,15 @@ def _safe_path(name: str) -> Path:
     """Resolve a card for reading only, retaining legacy compatibility."""
     if name != Path(name).name:
         raise HTTPException(status_code=400, detail="非法文件名")
-    primary = (CHARACTERS_DIR / name).resolve()
+    _write_path(name)
+    primary = _checked_character_path(CHARACTERS_DIR, name).resolve()
     if primary.exists():
         return primary
     if name == "default.json":
         bundled = get_paths().bundled_default_character_card().resolve()
         if bundled.is_file():
             return bundled
-    legacy = (get_paths().legacy_character_cards_dir() / name).resolve()
+    legacy = _checked_character_path(get_paths().legacy_character_cards_dir(), name).resolve()
     legacy_base = get_paths().legacy_character_cards_dir().resolve()
     if legacy.exists() and legacy.is_relative_to(legacy_base):
         return legacy
@@ -59,6 +61,20 @@ def _write_path(name: str) -> Path:
         return get_paths().character_card_write_file(name)
     except ValueError as e:
         raise HTTPException(status_code=422, detail="角色卡文件名不合法") from e
+
+
+def _new_identity(char_id: str) -> None:
+    """Registration rejects equivalent IDs and same-stem extension ambiguity."""
+    key = character_id_collision_key(char_id)
+    for entry in get_registry().list_all("character"):
+        if character_id_collision_key(entry.id) == key:
+            raise HTTPException(status_code=409, detail="角色 ID 已存在或存在跨平台等价冲突")
+    paths = get_paths()
+    roots = [*paths.character_cleanup_runtime_roots(char_id=char_id).values(),
+             paths.user_authored_character_dir(char_id=char_id)]
+    for target in roots:
+        if target.parent.is_dir() and any(character_id_collision_key(p.name) == character_id_collision_key(target.name) for p in target.parent.iterdir()):
+            raise HTTPException(status_code=409, detail="角色 ID 已有关联状态，需明确恢复或迁移")
 
 
 def _card_source(path: Path, canonical: Path) -> str:
@@ -122,13 +138,17 @@ async def set_active_character(body: Dict[str, Any], auth=Depends(require_scopes
     Rejects: label strings ("叶瑄") and unknown ids — fail-loud.
     """
     # Accept both "id" (new) and "name" (legacy filename form)
-    raw = (body.get("id") or body.get("name") or "").strip()
+    raw = body.get("id") if "id" in body else body.get("name")
     if not raw:
         raise HTTPException(status_code=422, detail="id 不能为空")
 
     reg = get_registry()
     # Normalize legacy filename to id ("yexuan.json" → "yexuan")
-    char_id = reg.normalize_legacy(raw, "character")
+    try:
+        # The ID field is an exact authority; only the explicit old filename field resolves legacy syntax.
+        char_id = safe_character_id(raw) if "id" in body else reg.normalize_legacy(raw, "character")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="character_unavailable") from None
 
     # Validate: id must be known, and must not be a hidden template/example
     try:
@@ -144,6 +164,10 @@ async def set_active_character(body: Dict[str, Any], auth=Depends(require_scopes
             status_code=422,
             detail=f"角色 {char_id!r} 是 template/example 资产，不能设为活跃角色。",
         )
+
+    # Parse the selected card and validate scope/path before persisting selection.
+    character_loader.load(char_id)
+    get_paths().user_authored_character_dir(char_id=char_id)
 
     full_cfg = read_config_file(CONFIG_FILE)
 
@@ -184,20 +208,17 @@ async def new_character(body: Dict[str, Any], auth=Depends(require_scopes("perso
     - id 即文件名 stem，禁止包含路径分隔符/以 . 开头；已存在同名卡返回 409。
     - 新卡不写 config.yaml，不切换活跃角色（由用户在既有激活机制里手动切换）。
     """
-    raw_id = (body.get("id") or "").strip()
+    raw_id = body.get("id")
     if not raw_id:
         raise HTTPException(status_code=422, detail="id 不能为空")
     # Do not delegate this contract to pathlib: on POSIX, ``a\\b`` is a
     # normal filename while Windows treats it as a separator.  Character ids
     # are portable logical ids, so reject both separators on every platform.
-    if (
-        raw_id in {".", ".."}
-        or raw_id.startswith(".")
-        or "/" in raw_id
-        or "\\" in raw_id
-        or raw_id != Path(raw_id).name
-    ):
-        raise HTTPException(status_code=422, detail=f"非法角色 id: {raw_id!r}")
+    try:
+        safe_character_id(raw_id)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="invalid_character_id") from None
+    _new_identity(raw_id)
 
     read_path = _safe_path(f"{raw_id}.json")
     dest = get_paths().character_card_write_path(raw_id)
@@ -217,8 +238,10 @@ async def new_character(body: Dict[str, Any], auth=Depends(require_scopes("perso
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with open(dest, "w", encoding="utf-8") as f:
+        with open(dest, "x", encoding="utf-8", newline="\n") as f:
             json.dump(template, f, ensure_ascii=False, indent=2)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="角色卡已存在") from None
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"创建角色卡失败: {e}")
 
@@ -238,10 +261,10 @@ async def upload_character(file: UploadFile = File(...), auth=Depends(require_sc
     suffix = Path(filename).suffix.lower()
     if suffix not in (".json", ".txt", ".md"):
         raise HTTPException(status_code=422, detail="只接受 .json / .txt / .md 文件")
-    CHARACTERS_DIR.mkdir(parents=True, exist_ok=True)
-    # 只取文件名部分，防止路径穿越
-    safe_name = Path(filename).name
+    safe_name = filename
     dest = _write_path(safe_name)
+    cid = safe_character_id(Path(safe_name).stem)
+    _new_identity(cid)
     content = await file.read()
     # JSON 文件额外验证合法性
     if suffix == ".json":
@@ -249,10 +272,17 @@ async def upload_character(file: UploadFile = File(...), auth=Depends(require_sc
             json.loads(content)
         except json.JSONDecodeError as e:
             raise HTTPException(status_code=422, detail=f"JSON 解析失败: {e}")
+    # Reading an upload awaits: repeat admission before the exclusive publication.
+    _new_identity(cid)
     try:
-        dest.write_bytes(content)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as stream:
+            stream.write(content)
+    except FileExistsError:
+        raise HTTPException(status_code=409, detail="角色卡已存在") from None
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"保存失败: {e}")
+    reload_registry()
     return {"message": f"角色卡 {safe_name} 已上传", "filename": safe_name}
 
 
@@ -332,6 +362,9 @@ async def save_character(name: str, request: Request, _auth=Depends(require_scop
     read_path = _safe_path(name)
     if not read_path.exists():
         raise HTTPException(status_code=404, detail=f"角色卡 {name} 不存在")
+    entry = get_registry().resolve(safe_character_id(Path(name).stem), "character")
+    if entry.filename != name:
+        raise HTTPException(status_code=409, detail="同一角色已有不同扩展名的有效角色卡")
     path = _write_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     _log_card_write(read_path=read_path, canonical=path, operation="save")
@@ -364,11 +397,12 @@ async def save_character(name: str, request: Request, _auth=Depends(require_scop
 
 @router.post("/characters/{name}/rename", summary="重命名角色卡")
 async def rename_character(name: str, body: Dict[str, Any], auth=Depends(require_scopes("persona"))):
-    new_name = (body.get("new_name") or "").strip()
+    new_name = body.get("new_name")
     if not new_name:
         raise HTTPException(status_code=422, detail="new_name 不能为空")
     src = _safe_path(name)
     dst = _write_path(new_name)
+    _new_identity(safe_character_id(Path(new_name).stem))
     if not src.exists():
         raise HTTPException(status_code=404, detail=f"角色卡 {name} 不存在")
     if _safe_path(new_name).exists():

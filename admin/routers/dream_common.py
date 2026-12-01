@@ -31,7 +31,7 @@ def _active_dream_char_id(
 ) -> str:
 
     pl = read_character()
-    cid = str((getattr(pl, "active_character_id", None) if pl else None) or "").strip()
+    cid = str((getattr(pl, "active_character_id", None) if pl else None) or "")
     if cid:
         return resolve_requested_char_id(cid)
     from admin.routers._common import active_char_id

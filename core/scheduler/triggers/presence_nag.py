@@ -33,7 +33,7 @@ def propose(ctx: dict | None = None):
     from core.scheduler.loop import _active_char_id_or_none, _is_ready, _owner_id
 
     uid = str(ctx.get("uid") or _owner_id()).strip()
-    char_id = str(ctx.get("char_id") or _active_char_id_or_none() or "").strip()
+    char_id = str(ctx.get("char_id") or _active_char_id_or_none() or "")
     if not uid or not char_id:
         return None
     if not _is_ready("presence_nag", char_id=char_id):
