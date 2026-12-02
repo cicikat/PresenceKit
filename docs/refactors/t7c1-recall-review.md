@@ -1,0 +1,12 @@
+# T7-C.1 主召回切换后复核
+
+基线：`cb90ced`（2026-12-02）。只使用隔离数据和 provider 替身；T7-C 保持已切换，运行时唯一主召回仍为 Event Store reader。
+
+## T7C-2：CONFIRMED / P1
+
+- 负例：`tests/test_t7c1_recall_failures.py`，对话、主动消息、Agent 三种入口分别注入 visibility、SQLite、episodic 和 embedding 故障。修复前 10 failed / 2 passed；主动 SQLite 注入最初只命中 seed 分支，后改为读取会话边界以覆盖 spontaneous。
+- 修复：统一 reader 隔离 canonical-context 异常，显式返回 `trace.status=failed` 与错误类型；embedding 异常保留本地 lexical 召回并标注 `embedding_unavailable`。日志只写边界和类型，失败轮次不记录 query。独立 facts、relationship 等继续组装。
+- 验证：Python 3.12，故障矩阵、`test_memory_event_recall_candidate.py`、`test_t7c_primary_recall_cutover.py` 与 AR02 两项门禁共 235 passed（129.54s，含日志/query 断言）。
+- 范围：后端内部召回与诊断，未修改跨端协议、设置或静态页面。无生产迁移或部署。
+
+其他八项仍待逐项复核；review 线索数量不代表确认缺陷数量。

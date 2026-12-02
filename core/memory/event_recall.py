@@ -11,9 +11,12 @@ import sqlite3
 import math
 import threading
 import time
+import logging
 from typing import Any
 from core.memory import event_query
 from core.memory.scope import MemoryScope
+
+logger = logging.getLogger(__name__)
 
 DEFAULTS: dict[str, Any] = {
     'enabled':False,'uids':[],'char_ids':[],
@@ -420,6 +423,30 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
                 occurred_after=None, occurred_before=None, query_vec=None,
                 embed_if_missing: bool = True, semantic_status_override: str = '',
                 max_chars=2000, token_budget=512, recall_policy='seed') -> dict[str, Any]:
+    """Isolate recall failures; independent context remains available to all callers."""
+    if recall_policy not in {'seed', 'none', 'spontaneous'}:
+        raise ValueError('invalid_recall_policy')
+    try:
+        return await _fetch(scope, query, char_name=char_name, history=history, long_term=long_term,
+            occurred_after=occurred_after, occurred_before=occurred_before, query_vec=query_vec,
+            embed_if_missing=embed_if_missing, semantic_status_override=semantic_status_override,
+            max_chars=max_chars, token_budget=token_budget, recall_policy=recall_policy)
+    except Exception as exc:
+        # Exception messages can contain provider input, SQL parameters or memory text.
+        error_type = type(exc).__name__
+        logger.warning('primary recall failed boundary=canonical_context error_type=%s', error_type)
+        return {'prompt_text': '', 'event_search_result': '', 'episodic_result': '',
+            'memory_dossier_context': '', 'event_ids': [], 'episode_ids': [],
+            'chars': 0, 'estimated_tokens': 0, 'episodic_top_bucket': '',
+            'retrieval_mode': 'event_evidence_unified', 'history_state': 'not_evaluated',
+            'semantic_status': 'not_evaluated',
+            'trace': {'status': 'failed', 'failure_boundary': 'canonical_context', 'error_type': error_type}}
+
+
+async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), long_term=None,
+                 occurred_after=None, occurred_before=None, query_vec=None,
+                 embed_if_missing=True, semantic_status_override='',
+                 max_chars=2000, token_budget=512, recall_policy='seed') -> dict[str, Any]:
     """Unified primary reader for Reality recall.
 
     Only the existing embedding provider is external; all local selection and
@@ -462,11 +489,12 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
         if semantic_status_override:
             semantic_error = semantic_status_override
         elif embed_if_missing:
-            from core.memory.embedding import embed, EmbeddingUnavailable
+            from core.memory.embedding import embed
             try:
                 query_vec=(await embed([query]))[0]
-            except EmbeddingUnavailable:
+            except Exception as exc:
                 semantic_error='embedding_unavailable'
+                logger.warning('primary recall failed boundary=embedding error_type=%s', type(exc).__name__)
     from core.memory.user_facts import get_user_pronoun
     from core.memory.mood_state import get_current
     settings={'query_vec':query_vec,'char_name':char_name,
