@@ -1,3 +1,19 @@
+## T9 Control / Execution / Recovery（2026-12-02）
+
+三仓共享 fixture 的唯一所有者仍为后端 `tests/protocol_fixtures/v1/`；新增
+`conversation_control.json` 覆盖 running 优先停止、withdrawn request 与 turn visibility，
+以及 mobile 禁止 archive/restore、desktop 要求 `chat.recovery` 的服务端权限。
+固定 SHA workflow 同时运行真实挂载路由的 recovery 用例和两端生产消费者。
+这属于合同验证，不代表完整原生端到端或生产部署验收。
+
+`GET /conversation/state`、`POST /conversation/executions/{id}/stop`、
+`POST /conversation/requests/{id}/stop`、`POST /conversation/turns/{id}/delete`
+使用 frozen Reality Session 和 `chat`；`GET /conversation/deletions`、
+`GET /conversation/deletions/{id}`、`POST /conversation/deletions/{id}/restore`
+额外要求 `chat.recovery`。控制 revision 与 mobile poll 的 ACK/seq 分属独立账本；
+恢复不得重跑生成或移动 ACK。正式归档/历史 parser 与执行 receipt 保留理由、
+精确版本和实际设备范围见 [T9 报告](refactors/migration-cutover-t9.md)。
+
 ## T5-ID 角色 ID 贯穿（2026-12-01）
 
 后端 `core.data_paths.safe_character_id` 是角色语法所有者：canonical ID 保留原 Unicode，

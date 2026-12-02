@@ -1,23 +1,23 @@
 {
   "matrix_version": "1",
   "fixture_version": "v1",
-  "captured_at": "2026-11-30",
-  "compatibility_window": "Exact snapshots verified by workflow 46281206869. Requested and actual SHAs match; all three contract suites succeeded. Later evidence-only commits do not inherit exact-SHA results. Physical mobile evidence uses the separately recorded 6aedfe8 runtime and a4157b8 fixture backend; overall acceptance remains not_verified.",
+  "captured_at": "2026-12-02",
+  "compatibility_window": "Exact snapshots verified by workflow 46869791384, including conversation control/recovery. All three requested/actual SHAs match. Later source/report commits are not covered. Native end-to-end and production uniqueness remain OPEN.",
   "classification": "compatible",
   "repositories": {
     "backend": {
       "repository": "cicikat/PresenceKit",
-      "sha": "50fba954c9cd3d3c0d9ae6a898b61b4451db592d",
+      "sha": "781f9b63f6c852a259a10903291965e696af54fc",
       "runner": "ubuntu-latest"
     },
     "desktop": {
       "repository": "cicikat/PresenceKit-desktop",
-      "sha": "0eb449f626ab5eb6a95ee907b819f2bf470d3e8e",
+      "sha": "86838e16c6e613f2df7ecc1e9b9af36903726be7",
       "runner": "ubuntu-latest"
     },
     "mobile": {
       "repository": "cicikat/PresenceKit-mobile",
-      "sha": "0585b768fc1fa3d983f63e5e16856a72c804d4fd",
+      "sha": "9e76ebead1550aa576b98ff6db67fc49cda94c98",
       "runner": "ubuntu-latest"
     }
   },
@@ -25,7 +25,7 @@
     {
       "name": "backend protocol provider",
       "level": "contract",
-      "command": "pytest -n auto -q tests/test_protocol_fixtures.py tests/test_activity_contract.py"
+      "command": "pytest -n 4 -q tests/test_protocol_fixtures.py tests/test_activity_contract.py tests/test_conversation_recovery.py"
     },
     {
       "name": "desktop protocol consumer",
@@ -40,14 +40,14 @@
   ],
   "evidence": {
     "requested_shas": {
-      "backend": "50fba954c9cd3d3c0d9ae6a898b61b4451db592d",
-      "desktop": "0eb449f626ab5eb6a95ee907b819f2bf470d3e8e",
-      "mobile": "0585b768fc1fa3d983f63e5e16856a72c804d4fd"
+      "backend": "781f9b63f6c852a259a10903291965e696af54fc",
+      "desktop": "86838e16c6e613f2df7ecc1e9b9af36903726be7",
+      "mobile": "9e76ebead1550aa576b98ff6db67fc49cda94c98"
     },
     "shas": {
-      "backend": "50fba954c9cd3d3c0d9ae6a898b61b4451db592d",
-      "desktop": "0eb449f626ab5eb6a95ee907b819f2bf470d3e8e",
-      "mobile": "0585b768fc1fa3d983f63e5e16856a72c804d4fd"
+      "backend": "781f9b63f6c852a259a10903291965e696af54fc",
+      "desktop": "86838e16c6e613f2df7ecc1e9b9af36903726be7",
+      "mobile": "9e76ebead1550aa576b98ff6db67fc49cda94c98"
     },
     "results": {
       "backend": "success",
@@ -55,14 +55,14 @@
       "mobile": "success"
     },
     "recorded_results": "compatible",
-    "run_url": "https://github.com/cicikat/PresenceKit/actions/runs/46281206869"
+    "run_url": "https://github.com/cicikat/PresenceKit/actions/runs/46869791384"
   },
   "acceptance": {
     "overall": "not_verified",
-    "desktop_ui": "partial: completed A receipt is hidden from B in actual loopback HTTP; current native test binary built, window automation blocked by GetCursorPos access denied; large generated image/attachment and voice lifecycle pending",
-    "mobile_device": "partial: B01 chat, B02 role/history and normal B04 background recovery observed on physical Android 14; normal native recording/transcription/send observed for B03, lifecycle/late responses and owner-shared inbox pending; device locked",
+    "desktop_ui": "not_verified: current isolated native build failed three times due to disk space; HTTP cross-client is not native desktop acceptance",
+    "mobile_device": "partial: current isolated physical stop and delete/restore/delete/role isolation passed; voice/offline/restart/shared poll lifecycle not run this round",
     "independent_review": "not recorded; user coordinates reviewer",
-    "report": "docs/refactors/t4-02-final-acceptance.md",
+    "report": "docs/refactors/migration-cutover-t9-handoff.md",
     "merged": true,
     "deployed": false,
     "deployment_note": "Only the historical source in deployment was deployed. T4.1 and T3.2 changes were not deployed or formally released."

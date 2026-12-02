@@ -17,6 +17,13 @@ T8 继承 #76，已删除无消费者类/导入包装、dead callback、根脚�
 保留的正式 receipt/历史 parser 及实际验证。T9/HINT 未启动；T8 未部署。
 最新运行版本与完整安装树哈希须由 T9 实证，不用历史 91 文件收据代替。
 
+2026-12-02 后续：T8-F/G 已分别合并，最终 CI 成功；T9 已获授权并执行，
+当前 partial/OPEN。最新三仓合同、实体手机、VPS 残留及原生桌面未完成项见
+[T9 接手记录](migration-cutover-t9-handoff.md)。上段“T9 未启动”是此前检查点。
+新增待迁债务：execution/recovery 对 control 私有事务/路径，以及 recovery 对 event_log
+块解析/旧归档 reader 和 short_term 私有历史读写；真实职责及退出条件见该记录第 5 节。
+没有扩张白名单，不能删除仍服务 UI 历史和合法归档恢复的 parser。
+
 ## 历史阶段状态（2026-12-01）
 
 | 阶段 | 当前事实 | 仍待处理 |

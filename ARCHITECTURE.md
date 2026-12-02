@@ -17,6 +17,17 @@ runtime；`letter_writer` 的 Task/副链产物迁移。Brief 229 本身仍是�
 
 ## 系统全貌
 
+Reality 对话控制的正式所有者是 `core/conversation_control.py`（持久执行/可见性事务）、
+`core/conversation_execution.py`（生成执行、停止与提交仲裁）和
+`core/conversation_recovery.py`（archive-first 删除、冲突安全恢复/repair）。
+HTTP `admin/routers/conversation.py` 只做 frozen Session Scope 准入和权限映射；
+desktop 的恢复额外要求 `chat.recovery`，mobile 的 `chat` 不能读取归档或恢复。
+`core/data_registry.py` 的 `conversation_control` 是 per-char/user、Reality canonical 数据，
+不属于 authored 迁移或可清理缓存。request receipt 负责幂等与响应恢复，不能替代执行控制。
+依赖关系为 Router → execution/recovery → control + Event Store/既有投影；
+旧 Markdown/short-term parser 仍服务 UI 历史和合法归档恢复，不再拥有主召回。
+当前私有访问及退出条件见 [T9 审计](docs/refactors/migration-cutover-t9.md)。
+
 AR-02（327）依赖方向：`core/tool_dispatcher.py` 只提供稳定向外 API；
 `core/tool_runtime/state.py` 持有唯一注册表，`registry.py` 组合领域定义与已有
 register_tools，MCP 在同一对象增删。exposure 与 execution 共享 policy 的主体授权，
