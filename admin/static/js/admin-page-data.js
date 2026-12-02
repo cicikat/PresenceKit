@@ -153,7 +153,7 @@ const AdminPageData = (() => {
         'observe-visual': loadObserveVisual,
       },
       'observe-dream': {
-        'observe-dream-operations': loadObserveDreamOperations,
+        'observe-dream-operations': () => AdminActions.invoke('loadObserveDreamOperations'),
         'observe-listening': loadObserveListening,
         'observe-mood': loadObserveMood,
         'observe-hidden': loadObserveHidden,

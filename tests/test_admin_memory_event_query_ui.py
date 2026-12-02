@@ -9,14 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_memory_event_query_page_is_registered_and_cache_busted():
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin/static/js/core.js").read_text(encoding="utf-8")
-    script = (ROOT / "admin/static/js/observability.js").read_text(encoding="utf-8")
+    script = (ROOT / "admin/static/js/observe-memory.js").read_text(encoding="utf-8")
     fragment = (ROOT / "admin/static/pages/observe-vector.html").read_text(encoding="utf-8")
 
     assert 'data-page="observe-vector"' in index
     assert 'id="page-observe-vector"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
-    assert_versioned_admin_asset('js/observability.js', index)
+    assert_versioned_admin_asset('js/observe-memory.js', index)
     assert_versioned_admin_asset('i18n.js', index)
     assert "loadMemoryEventSearch" in script
     assert "/memory-events/query-trace" in script
@@ -32,7 +32,7 @@ def test_memory_event_control_ui_has_effective_route_and_redacted_metrics():
     routing = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
 
     assert_admin_fragment_version_consistent()
-    assert_versioned_admin_asset('js/settings.js', index)
+    assert_versioned_admin_asset('js/settings-auth-network.js', index)
     assert_versioned_admin_asset('js/runtime-config.js', index)
     assert_versioned_admin_asset('js/memory-event-control.js', index)
     assert "effective_state" in control

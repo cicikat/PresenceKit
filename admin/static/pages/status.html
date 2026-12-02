@@ -30,7 +30,7 @@
     <h3 data-i18n="status.data_environment.title">当前数据环境</h3>
     <button class="btn btn-ghost btn-sm" data-action="loadStatus" data-i18n="common.refresh">刷新</button>
   </div>
-  <p class="admin-inline-087" data-i18n="status.data_environment.description">只读确认当前使用正式数据还是测试沙箱，帮助避免测试数据污染正式数据。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="status.data_environment.description">只读确认当前使用正式数据还是测试沙箱，帮助避免测试数据污染正式数据。</p>
   <div class="status-summary-grid">
     <div class="status-summary-item"><span data-i18n="status.data_environment.mode">模式</span><strong id="s-data-mode" class="badge">-</strong><small data-i18n="status.data_environment.source">来源：运行时数据路径</small></div>
     <div class="status-summary-item"><span data-i18n="status.data_environment.session">测试会话</span><strong id="s-test-session">-</strong><small data-i18n="status.data_environment.effective">生效：当前进程隔离范围</small></div>
@@ -97,7 +97,7 @@
 <section class="card behavior-section" data-layout-key="observe-resource-completeness">
   <div class="card-header"><h2>资源完整性</h2></div>
   <div class="behavior-section-body">
-<div class="admin-inline-047">
+<div class="pk-row-center-sm-mb-md">
         <button class="btn btn-ghost btn-sm" data-action="loadResourceCompleteness" data-i18n="common.refresh">刷新</button>
       </div>
       <div id="resource-completeness-content"></div>
@@ -122,7 +122,7 @@
           <h3 data-i18n="scheduler.ledger_title">主动发言账本</h3>
           <button class="btn btn-ghost btn-sm" data-action="loadProactiveLedger" data-i18n="common.refresh">刷新</button>
         </div>
-        <div id="sc-ledger-body" class="admin-inline-098" data-i18n="common.loading">加载中…</div>
+        <div id="sc-ledger-body" class="pk-text-sm" data-i18n="common.loading">加载中…</div>
       </div>
   </div>
 </section>
@@ -130,9 +130,9 @@
 <section class="card behavior-section" data-layout-key="observe-char-permissions">
   <div class="card-header"><h2 data-i18n="nav.page.observe-char-permissions">角色当前可用的能力</h2></div>
   <div class="behavior-section-body">
-<div class="admin-inline-044">
-        <select id="obs-charperm-char" class="admin-inline-149"></select>
-        <input type="text" id="obs-charperm-uid" class="admin-inline-151" placeholder="uid（选填，用于身份固化管线状态）" data-i18n-placeholder="observe.char_permissions.uid_placeholder">
+<div class="pk-toolbar-md">
+        <select id="obs-charperm-char" class="pk-max-200"></select>
+        <input type="text" id="obs-charperm-uid" class="pk-max-260" placeholder="uid（选填，用于身份固化管线状态）" data-i18n-placeholder="observe.char_permissions.uid_placeholder">
         <button class="btn btn-ghost btn-sm" data-action="loadCharPermissions" data-i18n="common.refresh">刷新</button>
       </div>
       <div id="char-permissions-content"></div>

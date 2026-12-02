@@ -24,7 +24,7 @@ const root=path.resolve(__dirname,'../admin/static');
         if(!root || descriptor.fragment!=='pages/'+descriptor.id+'.html') missing.push(descriptor.id);
         for(const node of root.querySelectorAll('[data-action]')) {
           const name=node.dataset.action;
-          if(name!=='focus-element' && typeof window[name]!=='function') missing.push(descriptor.id+':'+name);
+          if(name!=='focus-element' && !AdminActions.has(name)) missing.push(descriptor.id+':'+name);
         }
       }
       const scripts=[...document.scripts].filter(node=>node.src).map(node=>new URL(node.src).pathname);

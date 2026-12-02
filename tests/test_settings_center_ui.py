@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_creation_assets_are_split_setting_rows():
     page = (ROOT / "admin/static/pages/data-management.html").read_text(encoding="utf-8")
-    source = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
+    source = (ROOT / "admin/static/js/settings-feature-center.js").read_text(encoding="utf-8")
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     assert 'id="data-reality-assets"' in page
     assert 'class="behavior-section-body"' in page
@@ -23,14 +23,14 @@ def test_creation_assets_are_split_setting_rows():
     assert "data-action=\"saveCreationAssets\"" in source
     assert "data-action=\"uploadCreationAvatar\"" in source
     assert "PATCH','/settings/prompt-assets'" in source
-    assert_versioned_admin_asset('js/settings-center.js', index)
+    assert_versioned_admin_asset('js/settings-feature-center.js', index)
 
 
 def test_thinking_controls_live_on_model_routing_not_conversation_page():
     routing = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
     conversation = (ROOT / "admin/static/pages/character-behavior.html").read_text(encoding="utf-8")
-    source = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
-    settings = (ROOT / "admin/static/js/settings.js").read_text(encoding="utf-8")
+    source = (ROOT / "admin/static/js/settings-conversation-thinking.js").read_text(encoding="utf-8")
+    settings = (ROOT / "admin/static/js/settings-llm-routing.js").read_text(encoding="utf-8")
     assert 'id="mr-thinking-card"' in routing
     assert 'data-action="saveThinkingSettings"' in routing
     assert 'data-action="saveThinkingSettings"' not in conversation
@@ -53,7 +53,7 @@ def test_thinking_controls_live_on_model_routing_not_conversation_page():
 
 def test_feature_center_groups_category_switches():
     page = (ROOT / "admin/static/pages/feature-center.html").read_text(encoding="utf-8")
-    source = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
+    source = (ROOT / "admin/static/js/settings-feature-center.js").read_text(encoding="utf-8")
     device = (ROOT / "admin/static/pages/character-behavior.html").read_text(encoding="utf-8")
     assert "CENTER_GROUPED_FLAGS" in source
     assert "screen_peek" in source

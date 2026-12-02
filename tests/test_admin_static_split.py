@@ -158,8 +158,8 @@ def test_split_pages_have_no_inline_style_or_onclick_and_actions_are_bound():
         assert re.search(rf"(?:async )?function {re.escape(action)}\(", source), action
 
     utility_classes = set(re.findall(r"\b(admin-inline-\d+)\b", html))
-    assert utility_classes
-    assert all(f".{name}{{" in css for name in utility_classes)
+    assert not utility_classes, sorted(utility_classes)
+    assert not re.findall(r"\.((?:admin-inline)-\d+)\{", css)
 
 
 def test_migrated_utility_css_has_no_orphaned_rules():
@@ -168,4 +168,5 @@ def test_migrated_utility_css_has_no_orphaned_rules():
 
     defined = set(re.findall(r"\.((?:admin-inline)-\d+)\{", css))
     used = set(re.findall(r"\b(admin-inline-\d+)\b", source))
-    assert defined <= used
+    assert not defined
+    assert not used

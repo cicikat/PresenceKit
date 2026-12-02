@@ -146,7 +146,7 @@ def test_resource_completeness_ui_shows_missing_dep_badge():
     from pathlib import Path
 
     script = (
-        Path(__file__).resolve().parents[1] / "admin" / "static" / "js" / "observability.js"
+        Path(__file__).resolve().parents[1] / "admin" / "static" / "js" / "observe-runtime.js"
     ).read_text(encoding="utf-8")
     assert "missing_dep:" in script
     assert "缺依赖" in script

@@ -5,7 +5,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 PAGE = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
-SCRIPT = (ROOT / "admin/static/js/settings.js").read_text(encoding="utf-8")
+SCRIPT = (
+    (ROOT / "admin/static/js/settings-llm-routing.js").read_text(encoding="utf-8")
+    + "\n"
+    + (ROOT / "admin/static/js/settings-llm-modals.js").read_text(encoding="utf-8")
+)
 
 
 def test_preset_create_action_has_a_dedicated_entrypoint():
@@ -33,7 +37,7 @@ def test_preset_editor_exposes_native_reasoning_escape_hatch():
 def test_thinking_card_exposes_live_monologue_route():
     assert 'id="mr-thinking-route"' in PAGE
     assert "function showThinkingRouteStatus" in SCRIPT or True
-    center = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
+    center = (ROOT / "admin/static/js/settings-conversation-thinking.js").read_text(encoding="utf-8")
     assert "function showThinkingRouteStatus" in center
     assert "jumpToMonologueCategory" in center
     assert "last_monologue" in center

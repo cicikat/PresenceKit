@@ -106,8 +106,10 @@ def test_i18n_runtime_is_wired_with_persistent_chinese_default():
     assert 'data-i18n="settings_center.character_reminders"' in vector
     assert "/observability/character-file-autonomy" in vector
     assert 'data-i18n="settings_center.character_file_autonomy"' in vector
-    assert_versioned_admin_asset('js/observability.js', index)
-    assert_versioned_admin_asset('js/settings-center.js', index)
+    assert_versioned_admin_asset('js/observe-memory.js', index)
+    assert_versioned_admin_asset('js/observe-runtime.js', index)
+    assert_versioned_admin_asset('js/settings-feature-center.js', index)
+    assert_versioned_admin_asset('js/settings-llm-routing.js', index)
     assert_versioned_admin_asset('js/character.js', index)
     assert 'id="ds-private-truths"' in read_admin_page("dream-settings")
     assert "dream.scenario.policy_reveal_required" in runtime

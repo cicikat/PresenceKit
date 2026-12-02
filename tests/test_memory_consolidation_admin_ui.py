@@ -9,14 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_memory_consolidation_page_is_registered_and_cache_busted():
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin/static/js/core.js").read_text(encoding="utf-8")
-    script = (ROOT / "admin/static/js/observability.js").read_text(encoding="utf-8")
+    script = (ROOT / "admin/static/js/observe-memory-consolidation.js").read_text(encoding="utf-8")
     page = (ROOT / "admin/static/pages/data-management.html").read_text(encoding="utf-8")
 
     assert 'data-page="data-management"' in index
     assert 'id="page-data-management"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
-    assert_versioned_admin_asset('js/observability.js', index)
+    assert_versioned_admin_asset('js/observe-memory-consolidation.js', index)
     assert "loadMemoryConsolidationStatus" in script
     assert "/observability/memory-consolidation" in script
     assert "/settings/memory-consolidation" in script

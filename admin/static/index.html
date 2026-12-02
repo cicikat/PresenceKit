@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>His Presence 管理面板</title>
 <script src="/static/js/admin-theme-boot.js?v=theme-first-paint-295"></script>
-<link rel="stylesheet" href="/static/style.css?v=289-first-run-20261013">
+<link rel="stylesheet" href="/static/style.css?v=phase-c-split-v1">
 <link rel="stylesheet" href="/static/admin-design.css?v=admin-design-1">
 <link rel="stylesheet" href="/static/admin-tokens.css?v=ar03-tokens-328">
 <link rel="stylesheet" href="/static/admin-v2.css?v=ar03-tokens-328">
-<link rel="stylesheet" href="/static/admin-components-v2.css?v=ar03-tokens-328">
+<link rel="stylesheet" href="/static/admin-components-v2.css?v=phase-c-split-v1">
 <link rel="stylesheet" href="/static/admin-theme.css?v=theme-first-paint-295">
 <script defer src="/static/js/admin-theme.js?v=theme-first-paint-295"></script>
 </head>
@@ -30,12 +30,12 @@
     <input type="password" id="key-input" placeholder="secret_key" autocomplete="current-password">
     <div id="auth-progress" role="status" aria-live="polite"></div>
     <div class="err" id="auth-err" role="alert"></div>
-    <button class="btn btn-primary admin-inline-188" data-action="doLogin" data-i18n="auth.login">登录</button>
+    <button class="btn btn-primary pk-w-full" data-action="doLogin" data-i18n="auth.login">登录</button>
   </div>
 </div>
 
 <!-- Main app -->
-<div id="app" class="admin-inline-056">
+<div id="app" class="is-hidden">
   <button
     id="nav-menu-toggle"
     class="nav-menu-toggle"
@@ -103,7 +103,7 @@
     <div class="nav-bottom">
 <a href="#page-guide" data-page="guide" data-action="goto" data-action-args='["guide"]'><span data-i18n="nav.page.guide">使用文档与页面指南</span></a>
       <div class="key-hint" id="nav-key-hint"></div>
-      <button class="btn btn-ghost btn-sm admin-inline-191" data-action="logout" data-i18n="nav.logout">退出登录</button>
+      <button class="btn btn-ghost btn-sm pk-w-full-top" data-action="logout" data-i18n="nav.logout">退出登录</button>
     </div>
   </nav>
 
@@ -135,32 +135,32 @@
 
     <!-- 梦境世界书编辑 Modal -->
     <div class="modal-backdrop" id="dream-lore-modal">
-      <div class="modal admin-inline-155">
+      <div class="modal pk-max-560">
         <div class="modal-header">
           <h3 id="dream-lore-modal-title">新增世界书条目</h3>
           <button class="btn btn-ghost btn-sm" data-action="closeDreamLoreModal">✕</button>
         </div>
-        <div class="admin-inline-179">
+        <div class="pk-modal-body">
           <label class="field">
             <span>Keywords（触发关键词，逗号分隔）</span>
             <input type="text" id="dl-keywords" placeholder="关键词1, 关键词2">
           </label>
           <label class="field">
             <span>Content</span>
-            <textarea id="dl-content" rows="8" class="admin-inline-075"></textarea>
+            <textarea id="dl-content" rows="8" class="pk-mono-textarea"></textarea>
           </label>
-          <div class="admin-inline-036">
-            <label class="field admin-inline-061">
+          <div class="pk-row-center-xl">
+            <label class="field pk-flex-1">
               <span>Insertion Order</span>
               <input type="number" id="dl-insertion-order" value="0" min="0">
             </label>
-            <label class="checkbox-row admin-inline-138">
+            <label class="checkbox-row pk-mt-18">
               <input type="checkbox" id="dl-regex">
               <span>Regex 匹配</span>
             </label>
           </div>
         </div>
-        <div class="admin-inline-174">
+        <div class="pk-modal-actions">
           <button class="btn btn-ghost" data-action="closeDreamLoreModal">取消</button>
           <button class="btn btn-primary" data-action="saveDreamLoreEntry" data-i18n="settings_center.save">保存</button>
         </div>
@@ -184,7 +184,7 @@
 
     <!-- Preset 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="mr-preset-modal">
-      <div class="modal admin-inline-206">
+      <div class="modal pk-w-560">
         <h3 id="mr-preset-modal-title">新建 Preset</h3>
         <div class="form-row col-1">
           <label class="field">
@@ -194,7 +194,7 @@
         </div>
         <div class="form-row">
           <label class="field">
-            <span>provider_kind <span class="admin-inline-077">（按服务商选，决定怎么拼请求）</span></span>
+            <span>provider_kind <span class="pk-muted-xs">（按服务商选，决定怎么拼请求）</span></span>
             <select id="mr-preset-kind">
               <option value="openai">openai（OpenAI 官方 / 兼容 OpenAI 协议的中转、代理）</option>
               <option value="deepseek">deepseek（DeepSeek 官方 / 兼容 DeepSeek 协议）</option>
@@ -204,14 +204,14 @@
             </select>
           </label>
           <label class="field">
-            <span>tool_call_mode <span class="admin-inline-077">（模型支不支持"工具调用"）</span></span>
+            <span>tool_call_mode <span class="pk-muted-xs">（模型支不支持"工具调用"）</span></span>
             <select id="mr-preset-tool-mode">
               <option value="function_calling">function_calling（大多数新模型选这个）</option>
               <option value="xml_fallback">xml_fallback（模型不支持函数调用时选这个，退化用文字协议模拟）</option>
             </select>
           </label>
           <label class="field">
-            <span>api_protocol <span class="admin-inline-077" data-i18n="routing.preset.api_protocol_hint">（网关实际接受的 API 协议）</span></span>
+            <span>api_protocol <span class="pk-muted-xs" data-i18n="routing.preset.api_protocol_hint">（网关实际接受的 API 协议）</span></span>
             <select id="mr-preset-api-protocol">
               <option value="chat_completions">chat_completions</option>
               <option value="responses">responses</option>
@@ -250,19 +250,19 @@
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>base_url <span class="admin-inline-077">（服务商文档里的 API 地址，不是网页地址）</span></span>
+            <span>base_url <span class="pk-muted-xs">（服务商文档里的 API 地址，不是网页地址）</span></span>
             <input type="text" id="mr-preset-base-url" placeholder="https://api.deepseek.com">
           </label>
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>api_key <span class="admin-inline-077">（服务商给你的密钥，通常 sk- 开头；留空=不修改已有值）</span></span>
+            <span>api_key <span class="pk-muted-xs">（服务商给你的密钥，通常 sk- 开头；留空=不修改已有值）</span></span>
             <input type="password" id="mr-preset-api-key" placeholder="sk-...">
           </label>
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>model <span class="admin-inline-077">（具体模型名，照抄服务商文档，不能瞎填）</span></span>
+            <span>model <span class="pk-muted-xs">（具体模型名，照抄服务商文档，不能瞎填）</span></span>
             <input type="text" id="mr-preset-model" placeholder="claude-sonnet-4-6">
             <button type="button" class="btn btn-ghost" id="mr-discover-button" data-action="discoverPresetModels" data-i18n="routing.discover_available">获取可用模型</button>
             <select id="mr-discovered-models" aria-label="可用模型" data-i18n-aria-label="routing.available_models" hidden></select>
@@ -284,13 +284,13 @@
         <details id="preset-parameters"><summary>params</summary>
         <div class="form-row col-1">
           <label class="field">
-            <span>params <span class="admin-inline-077">（可选，覆盖生成参数；新手不填就用默认值）</span></span>
-            <div id="mr-preset-params" class="admin-inline-074"></div><button type="button" class="btn btn-ghost btn-sm" data-action="addPresetParam">Add parameter</button>
+            <span>params <span class="pk-muted-xs">（可选，覆盖生成参数；新手不填就用默认值）</span></span>
+            <div id="mr-preset-params" class="pk-mono-sm"></div><button type="button" class="btn btn-ghost btn-sm" data-action="addPresetParam">Add parameter</button>
           </label>
         </div>
         </details>
         <details id="preset-import-panel" class="preset-import"><summary>JSON</summary><p>JSON → base_url / api_key / model / params</p><label class="field"><span>JSON</span><textarea id="preset-import-json" rows="5" autocomplete="off" spellcheck="false" aria-label="Preset JSON"></textarea></label><div class="settings-footer"><button type="button" class="btn btn-ghost" data-action="importPresetJson">JSON → <span data-i18n="common.edit">编辑</span></button></div><p id="preset-import-result" role="status"></p></details>
-        <div id="mr-preset-err" class="admin-inline-011"></div>
+        <div id="mr-preset-err" class="pk-err-hint"></div>
         <div class="modal-footer">
           <button class="btn btn-ghost" data-action="closePresetModal">取消</button>
           <button class="btn btn-primary" data-action="submitPresetModal" data-i18n="settings_center.save">保存</button>
@@ -300,7 +300,7 @@
 
     <!-- Routing Profile 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="mr-profile-modal">
-      <div class="modal admin-inline-204">
+      <div class="modal pk-w-480">
         <h3>新建/编辑 Routing Profile</h3>
         <div class="form-row col-1">
           <label class="field">
@@ -309,7 +309,7 @@
           </label>
         </div>
         <div id="mr-profile-categories"></div>
-        <div id="mr-profile-err" class="admin-inline-011"></div>
+        <div id="mr-profile-err" class="pk-err-hint"></div>
         <div class="modal-footer">
           <button class="btn btn-ghost" data-action="closeProfileModal">取消</button>
           <button class="btn btn-primary" data-action="submitProfileModal" data-i18n="settings_center.save">保存</button>
@@ -319,11 +319,11 @@
 
     <!-- 关系事实 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="rf-fact-modal">
-      <div class="modal admin-inline-206">
+      <div class="modal pk-w-560">
         <h3 id="rf-fact-modal-title">添加关系事实</h3>
         <div class="form-row col-1">
           <label class="field">
-            <span>关键词 <span class="admin-inline-077">（逗号分隔）</span></span>
+            <span>关键词 <span class="pk-muted-xs">（逗号分隔）</span></span>
             <input type="text" id="rf-fact-keywords" placeholder="姐姐, 亲爱的">
           </label>
         </div>
@@ -343,7 +343,7 @@
             <input type="number" id="rf-fact-order" value="60">
           </label>
         </div>
-        <div id="rf-fact-err" class="admin-inline-011"></div>
+        <div id="rf-fact-err" class="pk-err-hint"></div>
         <div class="modal-footer">
           <button class="btn btn-ghost" data-action="closeFactModal">取消</button>
           <button class="btn btn-primary" data-action="submitFactModal" data-i18n="settings_center.save">保存</button>
@@ -354,7 +354,7 @@
 </div>
 
 <!-- 密钥本快捷入口悬浮按钮（Brief 93 §2）：desktop / mobile 客户端要的 token 都在这个文件里 -->
-<button id="secrets-book-fab" class="btn btn-primary admin-inline-060" data-action="openSecretsBook"
+<button id="secrets-book-fab" class="btn btn-primary pk-floating-fab" data-action="openSecretsBook"
         title="desktop / mobile 客户端要的 token 都在这个文件里"
        >
   🔑 打开密钥本
@@ -362,9 +362,9 @@
 
 <!-- User Memory Modal -->
 <div class="modal-backdrop" id="mem-modal">
-  <div class="modal admin-inline-207">
+  <div class="modal pk-w-640">
     <h3 id="mem-modal-title">用户记忆</h3>
-    <div id="mem-tabs" class="admin-inline-049">
+    <div id="mem-tabs" class="pk-row-wrap-mb-md">
       <button class="btn btn-ghost btn-sm" id="mt-profile" data-action="memTab" data-action-args='["profile"]'>画像</button>
       <button class="btn btn-ghost btn-sm" id="mt-history" data-action="memTab" data-action-args='["history"]'>对话历史</button>
       <button class="btn btn-ghost btn-sm" id="mt-rag"     data-action="memTab" data-action-args='["rag"]'>RAG 搜索</button>
@@ -373,28 +373,28 @@
     <!-- Profile tab -->
     <div id="mem-profile-panel">
       <div id="profile-view"></div>
-      <div class="admin-inline-136">
+      <div class="pk-actions-top-14">
         <button class="btn btn-ghost btn-sm" data-action="editProfile">编辑画像</button>
         <button class="btn btn-danger btn-sm" data-action="clearMemoryPart" data-action-args='["profile"]'>清空画像</button>
       </div>
     </div>
 
     <!-- History tab -->
-    <div id="mem-history-panel" class="admin-inline-056">
+    <div id="mem-history-panel" class="is-hidden">
       <div class="msg-list" id="msg-list"></div>
-      <div class="admin-inline-135">
+      <div class="pk-mt-14">
         <button class="btn btn-danger btn-sm" data-action="clearMemoryPart" data-action-args='["short-term"]'>清空短期历史</button>
       </div>
     </div>
 
     <!-- RAG tab -->
-    <div id="mem-rag-panel" class="admin-inline-056">
-      <div class="admin-inline-045">
-        <input type="text" id="rag-query" placeholder="输入关键词语义搜索…" class="admin-inline-061">
+    <div id="mem-rag-panel" class="is-hidden">
+      <div class="pk-row-gap-sm-mb-sm">
+        <input type="text" id="rag-query" placeholder="输入关键词语义搜索…" class="pk-flex-1">
         <button class="btn btn-primary btn-sm" data-action="searchRAG">搜索</button>
       </div>
-      <div id="rag-results" class="admin-inline-099">输入关键词后点击搜索</div>
-      <div class="admin-inline-135">
+      <div id="rag-results" class="pk-muted-md">输入关键词后点击搜索</div>
+      <div class="pk-mt-14">
         <button class="btn btn-danger btn-sm" data-action="clearMemoryPart" data-action-args='["rag"]'>清空 RAG 记忆</button>
       </div>
     </div>
@@ -423,7 +423,7 @@
     </div>
     <div class="form-row col-1">
       <label class="field"><span>重要事实（每行一条）</span>
-        <textarea id="pe-facts" class="admin-inline-166"></textarea>
+        <textarea id="pe-facts" class="pk-minh-80"></textarea>
       </label>
     </div>
     <div class="modal-footer">
@@ -435,7 +435,7 @@
 
 <!-- Lorebook Edit Modal -->
 <div class="modal-backdrop" id="lore-modal">
-  <div class="modal admin-inline-206">
+  <div class="modal pk-w-560">
     <h3 id="lore-modal-title">新增世界书条目</h3>
     <div class="form-row col-1">
       <label class="field">
@@ -446,21 +446,21 @@
     <div class="form-row col-1">
       <label class="field">
         <span>注入内容</span>
-        <textarea id="lore-content" placeholder="当关键词命中时注入到 prompt 的世界观描述…" class="admin-inline-159"></textarea>
+        <textarea id="lore-content" placeholder="当关键词命中时注入到 prompt 的世界观描述…" class="pk-minh-100"></textarea>
       </label>
     </div>
     <div class="form-row">
       <label class="field">
         <span>注入顺序（数字越小越靠前）</span>
-        <input type="number" id="lore-insertion-order" value="100" min="0" max="9999" class="admin-inline-198">
+        <input type="number" id="lore-insertion-order" value="100" min="0" max="9999" class="pk-w-120">
       </label>
-      <div class="admin-inline-029">
+      <div class="pk-col-end">
         <div class="checkbox-row">
-          <input type="checkbox" id="lore-regex" class="admin-inline-201">
+          <input type="checkbox" id="lore-regex" class="pk-chk-sm">
           <span>正则模式（keyword 作为正则表达式）</span>
         </div>
         <div class="checkbox-row">
-          <input type="checkbox" id="lore-enabled" checked class="admin-inline-201">
+          <input type="checkbox" id="lore-enabled" checked class="pk-chk-sm">
           <span>启用此条目</span>
         </div>
       </div>
@@ -474,7 +474,7 @@
 
 <!-- Token: Create -->
 <div class="modal-backdrop" id="at-create-modal">
-  <div class="modal admin-inline-204">
+  <div class="modal pk-w-480">
     <h3>创建 Token</h3>
     <div class="form-row col-1">
       <label class="field">
@@ -488,8 +488,8 @@
         <select id="at-create-profile" onchange="renderAtCreateScopesHint()"></select>
       </label>
     </div>
-    <div id="at-create-scopes-hint" class="admin-inline-089"></div>
-    <div id="at-create-err" class="admin-inline-011"></div>
+    <div id="at-create-scopes-hint" class="pk-muted-sm-mb-8"></div>
+    <div id="at-create-err" class="pk-err-hint"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-action="closeCreateTokenModal">取消</button>
       <button class="btn btn-primary" data-action="submitCreateToken">创建</button>
@@ -499,9 +499,9 @@
 
 <!-- Token: 通用确认弹窗（Rotate / Disable，自我保护红字视目标动态附加） -->
 <div class="modal-backdrop" id="at-confirm-modal">
-  <div class="modal admin-inline-204">
+  <div class="modal pk-w-480">
     <h3 id="at-confirm-title">确认操作</h3>
-    <div id="at-confirm-body" class="admin-inline-109"></div>
+    <div id="at-confirm-body" class="pk-prose-compact"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-action="closeAtConfirmModal">取消</button>
       <button class="btn btn-danger" id="at-confirm-btn">确认</button>
@@ -511,10 +511,10 @@
 
 <!-- Token: 创建/轮换成功（明文仅显示一次） -->
 <div class="modal-backdrop" id="at-success-modal">
-  <div class="modal admin-inline-205">
+  <div class="modal pk-w-520">
     <h3>新的 Token（仅显示一次）</h3>
-    <div id="at-success-token" class="admin-inline-004"></div>
-    <div class="admin-inline-037">
+    <div id="at-success-token" class="pk-token-box"></div>
+    <div class="pk-row-gap-sm">
       <button class="btn btn-ghost btn-sm" data-action="copyAtToken">复制 Token</button>
       <button class="btn btn-ghost btn-sm" data-action="copyAtPasswordEntry">复制密码本条目</button>
     </div>
@@ -530,43 +530,57 @@
 <script defer src="/static/js/i18n-runtime.js?v=ar01-modules-325"></script>
 <script defer src="/static/js/admin-page-registry.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/core.js?v=phase-b-single-ui-v1"></script>
-<script defer src="/static/js/shared/api-client.js?v=ar03-services-328"></script>
+<script defer src="/static/js/shared/api-client.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/shared/observers.js?v=ar03-services-328"></script>
-<script defer src="/static/js/shared/events.js?v=ar03-components-328"></script>
+<script defer src="/static/js/shared/observe-utils.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/shared/events.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/shared/shell.js?v=ar03-services-328"></script>
-<script defer src="/static/js/shared/form-editors.js?v=ar03-services-328"></script>
+<script defer src="/static/js/shared/form-editors.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/shared/modal.js?v=ar03-components-328"></script>
 <script defer src="/static/js/shared/feedback.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/page-lifecycle.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/overview.js?v=brief-180-admin-static-1"></script>
 <script defer src="/static/js/setup.js?v=ar03-services-328"></script>
-<script defer src="/static/js/mcp.js?v=288-permissions-final-20261013"></script>
-<script defer src="/static/js/admin-page-data.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/mcp.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/admin-page-data.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/shared/presentation.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/tools.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/status-users.js?v=ar03-components-328"></script>
 <script defer src="/static/js/runtime-config.js?v=288-experiments-20261013"></script>
 <script defer src="/static/js/lorebook.js?v=ar03-components-328"></script>
-<script defer src="/static/js/settings.js?v=t7c-primary-recall-v1"></script>
-<script defer src="/static/js/image-generation.js?v=gmail-304"></script>
+<script defer src="/static/js/settings-auth-network.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-vision-image.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-vision-ocr.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/image-generation.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/owner-turn-api.js?v=brief-173-owner-turn-1"></script>
 <script defer src="/static/js/agent-runtime-browser.js?v=brief-239-browser-admin-1"></script>
 <script defer src="/static/js/relationship.js?v=ar03-components-328"></script>
-<script defer src="/static/js/character.js?v=dist-04-stt"></script>
+<script defer src="/static/js/character.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/scheduler.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/integrations.js?v=brief-160-garden-freeze-1"></script>
-<script defer src="/static/js/observability.js?v=t8-recall-owner-v1"></script>
+<script defer src="/static/js/observe-listening-mood.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-memory.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-memory-consolidation.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-autonomy.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-prompt-debug.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-dream-probe.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-runtime.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/observe-traces.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/memory-event-control.js?v=t7c-primary-recall-v1"></script>
-<script defer src="/static/js/dream-operations.js?v=brief-175-scenario-reconciler-1"></script>
-<script defer src="/static/js/user-data.js?v=asset-partial-20261011"></script>
+<script defer src="/static/js/dream-operations.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/user-data.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/character-cleanup.js?v=admin-editor-20261011"></script>
 <script defer src="/static/js/dream-settings.js?v=ar03-components-328"></script>
 <script defer src="/static/js/provenance-vector.js?v=brief-251-thinking-cache-mcp-1"></script>
-<script defer src="/static/js/settings-center.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/settings-feature-center.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-role-bindings.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/settings-conversation-thinking.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/admin-design.js?v=phase-b-single-ui-v1"></script>
-<script defer src="/static/js/listening-player.js?v=v1-260-admin-surface-1"></script>
-<script defer src="/static/js/local-runtime.js?v=v1-stt-sherpa-1"></script>
-<script defer src="/static/js/video-call-presence.js?v=v1-call-presence-1"></script>
+<script defer src="/static/js/listening-player.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/local-runtime.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/video-call-presence.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/client-settings.js?v=mobile-r2-20261025"></script>
 <script defer src="/static/js/minecraft.js?v=289-first-run-20261013"></script>
 <script defer src="/static/js/admin-copy.js?v=admin-latency-20261115"></script>

@@ -8,9 +8,9 @@
           <div class="admin-action-group">
             <button class="btn btn-ghost btn-sm" data-action="loadCharacterList" data-i18n="common.refresh">刷新</button>
             <button class="btn btn-primary btn-sm" data-action="newCharacter" data-i18n="character.new">➕ 新建角色卡</button>
-            <label class="admin-inline-186">
+            <label class="pk-rel">
               <input type="file" id="char-upload-file" accept=".json,.txt,.md"
-                     onchange="uploadCharacterFile(event)" class="admin-inline-056">
+                     onchange="uploadCharacterFile(event)" class="is-hidden">
               <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["char-upload-file"]' data-i18n="character.upload">
                 ⬆ 上传角色卡
               </button>
@@ -19,14 +19,14 @@
           </div>
         </div>
         <div class="admin-toolbar">
-          <select id="char-select" onchange="onCharSelectChange()" class="admin-inline-064">
+          <select id="char-select" onchange="onCharSelectChange()" class="pk-flex-1-max-280">
             <option value="" data-i18n="character.loading_option">-- 加载中 --</option>
           </select>
           <button class="btn btn-primary btn-sm" data-action="setActiveCharacter" data-i18n="character.set_current">设为当前</button>
 
           <button class="btn btn-ghost btn-sm" data-action="renameCharacter" data-i18n="character.rename">✏️ 重命名</button>
 
-          <span id="char-active-badge" class="badge badge-accent admin-inline-056"></span>
+          <span id="char-active-badge" class="badge badge-accent is-hidden"></span>
         </div>
         <p class="admin-source-note" data-i18n="character.file_hint_bindings">支持 .json / .txt / .md。模型、声音和形象绑定在服务配置中管理。</p>
         <button class="btn btn-ghost" data-action="goto" data-action-args='["role-bindings"]' data-i18n="settings_center.view_character_bindings">查看角色绑定</button>
@@ -40,14 +40,14 @@
           <button class="btn btn-primary btn-sm" data-action="saveCharacter" data-i18n="settings_center.save">保存</button>
         </div>
         <!-- txt/md 纯文本编辑区 -->
-        <div id="char-text-form" class="admin-inline-056">
-          <textarea id="char-text-content" class="admin-inline-194"></textarea>
-          <div class="admin-inline-140">
+        <div id="char-text-form" class="is-hidden">
+          <textarea id="char-text-content" class="pk-code-editor-tall"></textarea>
+          <div class="pk-mt-8">
             <button class="btn btn-primary" data-action="saveCharacter" data-i18n="character.save">保存角色卡</button>
           </div>
         </div>
         <!-- json 多字段表单 -->
-        <div id="char-edit-form" class="admin-inline-056">
+        <div id="char-edit-form" class="is-hidden">
           <h3 data-i18n="character.section.basic">基础</h3>
           <p class="admin-source-hint" data-i18n="character.section.basic_hint">进入提示词的角色名、人称和当前场景。</p>
           <div class="form-row">
@@ -57,7 +57,7 @@
             </label>
             <label class="field">
               <span data-i18n="character.field.gender">性别（人称）</span>
-              <select id="char-gender" class="admin-inline-181">
+              <select id="char-gender" class="pk-ctl-md">
                 <option value="neutral" data-i18n="character.gender.neutral">中性（ta）</option>
                 <option value="female" data-i18n="character.gender.female">女性（她）</option>
                 <option value="male" data-i18n="character.gender.male">男性（他）</option>
@@ -67,7 +67,7 @@
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.scenario">场景</span>
-              <textarea id="char-scenario" class="admin-inline-164"></textarea>
+              <textarea id="char-scenario" class="pk-minh-60"></textarea>
             </label>
           </div>
 
@@ -76,19 +76,19 @@
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.system_prompt">人设核心（系统提示）</span>
-              <textarea id="char-system-prompt" class="admin-inline-163"></textarea>
+              <textarea id="char-system-prompt" class="pk-minh-200"></textarea>
             </label>
           </div>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.description">外貌与背景</span>
-              <textarea id="char-description" class="admin-inline-161"></textarea>
+              <textarea id="char-description" class="pk-minh-120"></textarea>
             </label>
           </div>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.personality">性格</span>
-              <textarea id="char-personality" class="admin-inline-165"></textarea>
+              <textarea id="char-personality" class="pk-minh-72"></textarea>
             </label>
           </div>
 
@@ -97,13 +97,13 @@
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.example">对话示例</span>
-              <textarea id="char-mes-example" class="admin-inline-161"></textarea>
+              <textarea id="char-mes-example" class="pk-minh-120"></textarea>
             </label>
           </div>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.first_message">开场白</span>
-              <textarea id="char-first-mes" class="admin-inline-164"></textarea>
+              <textarea id="char-first-mes" class="pk-minh-60"></textarea>
             </label>
           </div>
           <div class="form-row col-1">
@@ -124,13 +124,13 @@
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.post_history">历史之后指令</span>
-              <textarea id="char-post-history" class="admin-inline-164"></textarea>
+              <textarea id="char-post-history" class="pk-minh-60"></textarea>
             </label>
           </div>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.post_history_extra">常驻补充（after 型世界书）</span>
-              <textarea id="char-post-history-extra" class="admin-inline-164"></textarea>
+              <textarea id="char-post-history-extra" class="pk-minh-60"></textarea>
             </label>
           </div>
 
@@ -144,14 +144,14 @@
               <span data-i18n="character.birthday_day">生日日</span>
               <input type="number" id="char-birthday-day" min="1" max="31" placeholder="1–31">
             </label>
-            <label class="field admin-inline-070">
+            <label class="field pk-flex-2">
               <span data-i18n="character.birthday_prompt">生日提示</span>
               <input type="text" id="char-birthday-prompt" placeholder="留空表示未设置" data-i18n-placeholder="character.birthday_prompt_placeholder">
             </label>
           </div>
           <label class="field">
             <span data-i18n="character.anniversaries">纪念日</span>
-            <div id="char-anniversaries" class="admin-inline-160"></div>
+            <div id="char-anniversaries" class="pk-minh-100-mono"></div>
             <button type="button" class="btn btn-ghost btn-sm" data-action="addCharacterAnniversary" data-i18n="character.add_anniversary">添加纪念日</button>
           </label>
 
@@ -177,9 +177,9 @@
           </div>
           <p class="admin-source-note" data-i18n="character.dream_behavior.source">保存随角色卡写入 presence_ext.dream_behavior；Scenario 身份投影只影响 Dream Scenario，不影响 Reality chat；留空字段不注入 Prompt。</p>
 
-          <details class="admin-inline-134">
-            <summary class="admin-inline-014" data-i18n="static.character.advanced">高级</summary>
-            <div class="admin-inline-132">
+          <details class="pk-box-top">
+            <summary class="pk-clickable-label" data-i18n="static.character.advanced">高级</summary>
+            <div class="pk-mt-10">
               <label class="field">
                 <span data-i18n="character.proactive">主动发言</span>
                 <select id="char-proactive">
@@ -198,7 +198,7 @@
             </div>
           </details>
 
-          <div class="admin-inline-133">
+          <div class="pk-mt-12">
             <button class="btn btn-primary" data-action="saveCharacter" data-i18n="character.save">保存角色卡</button>
           </div>
         </div>
@@ -207,7 +207,7 @@
 
 <div class="card">
   <div class="card-header"><h3 data-i18n="status.pronoun.title">用户称谓</h3></div>
-  <p class="admin-inline-087" data-i18n="runtime_config.pronoun_hint">未选择时默认“她”。保存后，后续对话的第三人称称谓立即生效；这是称谓偏好，不代表生理性别。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="runtime_config.pronoun_hint">未选择时默认“她”。保存后，后续对话的第三人称称谓立即生效；这是称谓偏好，不代表生理性别。</p>
   <div class="form-row">
     <label class="field"><span data-i18n="status.pronoun.user">用户</span><select id="pn-uid-select" onchange="loadUserPronoun()"></select></label>
     <label class="field"><span data-i18n="status.pronoun.value">称谓</span><select id="pn-value"><option value="她" data-i18n="status.pronoun.she">她</option><option value="他" data-i18n="status.pronoun.he">他</option><option value="祂" data-i18n="status.pronoun.deity">祂</option><option value="TA" data-i18n="status.pronoun.they">TA</option><option value="它" data-i18n="status.pronoun.it">它</option></select></label>

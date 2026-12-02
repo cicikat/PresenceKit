@@ -28,14 +28,14 @@ function renderImageGenerationPresets() {
         <td><strong>${escapedName}</strong> ${defaultBadge}<div>${accessBadge} ${readyBadge}</div></td>
         <td>${badge(preset.provider_kind || 'openai_compatible', true)}</td>
         <td><code>${escapeHtml(preset.model || '')}</code></td>
-        <td class="admin-inline-087">${escapeHtml(preset.base_url || '')}</td>
+        <td class="pk-muted-sm-mb-12">${escapeHtml(preset.base_url || '')}</td>
         <td style="white-space:nowrap">
           <button class="btn btn-ghost btn-sm" data-ig-test data-preset-name="${escapedName}" onclick="testImageGeneration(this.dataset.presetName)" ${testDisabled}>${testLabel}</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" onclick="editImageGeneration(this.dataset.presetName, this)">${igText('编辑', 'Edit')}</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" onclick="deleteImageGeneration(this.dataset.presetName)">${igText('删除', 'Delete')}</button>
         </td>
       </tr>
-      <tr id="ig-test-row-${escapedName}" hidden><td colspan="5" id="ig-test-${escapedName}" class="admin-inline-087" role="status"></td></tr>
+      <tr id="ig-test-row-${escapedName}" hidden><td colspan="5" id="ig-test-${escapedName}" class="pk-muted-sm-mb-12" role="status"></td></tr>
     `;
   }).join('');
   igEl('list').innerHTML = `<div class="tbl-wrap"><table>
@@ -278,7 +278,7 @@ async function loadImageGenerationCharacter() {
     const names = [...new Set([...Object.keys(imageGenerationCatalog.presets), ...allowed])];
     for (const name of names) {
       const label = document.createElement('label');
-      label.className = 'admin-inline-019';
+      label.className = 'pk-row-center-wrap-lg';
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.value = name;

@@ -15,7 +15,14 @@ const context = vm.createContext({
   api: async (method, path, body) => { writes.push({method,path,body}); return respond(method,path,body); },
   loadOutputSegmentEnforce: () => {}, loadContextConfig: () => {}, loadLlmParams: () => {},
 });
-vm.runInContext(fs.readFileSync('admin/static/js/settings-center.js', 'utf8'), context);
+for (const file of [
+  'admin/static/js/shared/form-editors.js',
+  'admin/static/js/settings-feature-center.js',
+  'admin/static/js/settings-role-bindings.js',
+  'admin/static/js/settings-conversation-thinking.js',
+]) {
+  vm.runInContext(fs.readFileSync(file, 'utf8'), context);
+}
 const run = expression => vm.runInContext(expression, context);
 const plain = value => JSON.parse(JSON.stringify(value));
 (async () => {

@@ -8,7 +8,7 @@ ROOT = Path(__file__).parents[1]
 
 def test_network_config_exposes_model_connection_mode():
     page = (ROOT / "admin" / "static" / "pages" / "setup.html").read_text(encoding="utf-8")
-    settings = (ROOT / "admin" / "static" / "js" / "settings.js").read_text(encoding="utf-8")
+    settings = (ROOT / "admin" / "static" / "js" / "settings-auth-network.js").read_text(encoding="utf-8")
     index = (ROOT / "admin" / "static" / "index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin" / "static" / "js" / "core.js").read_text(encoding="utf-8")
 
@@ -22,7 +22,7 @@ def test_network_config_exposes_model_connection_mode():
     assert "status.proxy.model_need_url" in settings
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
-    assert_versioned_admin_asset('js/settings.js', index)
+    assert_versioned_admin_asset('js/settings-auth-network.js', index)
     assert_versioned_admin_asset('i18n.js', index)
     assert_versioned_admin_asset('js/status-users.js', index)
 

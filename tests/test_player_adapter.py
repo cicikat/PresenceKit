@@ -339,7 +339,7 @@ def test_observe_listening_page_is_registered_and_cache_busted():
     root = Path(__file__).resolve().parents[1]
     index = (root / "admin/static/index.html").read_text(encoding="utf-8")
     core = (root / "admin/static/js/core.js").read_text(encoding="utf-8")
-    script = (root / "admin/static/js/observability.js").read_text(encoding="utf-8")
+    script = (root / "admin/static/js/observe-listening-mood.js").read_text(encoding="utf-8")
     fragment = (root / "admin/static/pages/observe-dream.html").read_text(encoding="utf-8")
     i18n = (root / "admin/static/i18n.js").read_text(encoding="utf-8")
 
@@ -347,7 +347,7 @@ def test_observe_listening_page_is_registered_and_cache_busted():
     assert 'id="page-observe-dream"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
-    assert_versioned_admin_asset('js/observability.js', index)
+    assert_versioned_admin_asset('js/observe-listening-mood.js', index)
     assert_versioned_admin_asset('js/listening-player.js', index)
     assert "loadObserveListening" in script
     registry = (root / "admin/static/js/admin-page-registry.js").read_text(encoding="utf-8")

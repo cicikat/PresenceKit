@@ -6,7 +6,7 @@
 <div class="card">
   <div class="card-header"><h3 data-i18n="status.screen.title">屏幕内容查看</h3><button class="btn btn-ghost btn-sm" data-action="loadScreenPeekSettings" data-i18n="common.refresh">刷新</button></div>
   <div class="form-row">
-    <label class="checkbox-row admin-inline-117"><input type="checkbox" id="sp-enabled" class="admin-inline-202"><span data-i18n="status.vision.enable">启用</span></label>
+    <label class="checkbox-row pk-gap-text-md"><input type="checkbox" id="sp-enabled" class="pk-chk-md"><span data-i18n="status.vision.enable">启用</span></label>
     <label class="field"><span data-i18n="status.screen.cooldown">冷却分钟数</span><input type="number" id="sp-cooldown" min="5" max="240" step="1" value="30"></label>
   </div>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局 screen_peek 配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
@@ -62,7 +62,7 @@
 <div class="card">
   <div class="card-header"><h3 data-i18n="status.sticker.title">表情包</h3><button class="btn btn-ghost btn-sm" data-action="loadStickerConfig" data-i18n="common.refresh">刷新</button></div>
   <div class="form-row">
-    <label class="checkbox-row admin-inline-117"><input type="checkbox" id="sticker-enabled" class="admin-inline-202"><span data-i18n="status.sticker.enable">启用</span></label>
+    <label class="checkbox-row pk-gap-text-md"><input type="checkbox" id="sticker-enabled" class="pk-chk-md"><span data-i18n="status.sticker.enable">启用</span></label>
     <label class="field"><span data-i18n="status.sticker.trigger_prob">触发概率（0–1）</span><input type="number" id="sticker-trigger-prob" min="0" max="1" step="0.01" value="0.06"></label>
   </div>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局 sticker 配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
@@ -76,12 +76,12 @@
   <div class="behavior-section-body">
 <div class="card">
         <div class="card-header"><h3><span data-i18n="setup.coplay.title">Coplay 后台游戏检测白名单</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div>
-        <p class="admin-inline-087" data-i18n="static.setup.coplay_hint">陪玩模式按进程名识别非 Steam 游戏。名称和进程名必填，存档目录可选；远程部署时填写用户电脑上的目录，由电脑采集。</p>
+        <p class="pk-muted-sm-mb-12" data-i18n="static.setup.coplay_hint">陪玩模式按进程名识别非 Steam 游戏。名称和进程名必填，存档目录可选；远程部署时填写用户电脑上的目录，由电脑采集。</p>
         <p id="setup-coplay-collection-status" role="status"></p>
         <button type="button" class="btn btn-ghost btn-sm" data-action="refreshSetupCoplayStatus" data-i18n="common.refresh">刷新采集状态</button>
         <div id="setup-coplay-games-list"></div>
         <button type="button" class="btn btn-ghost btn-sm" data-action="addSetupCoplayGame">Add game</button>
-        <div class="modal-footer admin-inline-124">
+        <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupCoplayGames" data-i18n="common.save">保存</button>
         </div>
       </div>
@@ -181,7 +181,7 @@
     <h3 data-i18n="listening_player.host">宿主与开关</h3>
     <button type="button" class="btn btn-ghost btn-sm" data-action="refreshListeningPlayer" data-i18n="common.refresh">刷新</button>
   </div>
-  <p id="listening-control-state" class="admin-inline-087"></p>
+  <p id="listening-control-state" class="pk-muted-sm-mb-12"></p>
   <div class="form-row">
     <label class="field"><span data-i18n="listening_player.uid">Owner uid</span><input id="listening-uid" type="text" autocomplete="off"></label>
     <label class="field"><span data-i18n="listening_player.host_id">Host id</span><input id="listening-host-id" type="text" value="admin-html-audio"></label>
@@ -190,12 +190,12 @@
     <button type="button" class="btn btn-primary btn-sm" data-action="bindListeningHost" data-i18n="listening_player.bind">绑定本页宿主</button>
     <button type="button" class="btn btn-ghost btn-sm" data-action="disconnectListeningHost" data-i18n="listening_player.disconnect">标记离线</button>
   </div>
-  <pre id="listening-session" class="admin-inline-157"></pre>
+  <pre id="listening-session" class="pk-pre-compact"></pre>
 </div>
 
 <div class="card">
   <div class="card-header"><h3 data-i18n="listening_player.library">受控曲库</h3></div>
-  <p class="admin-inline-087" data-i18n="listening_player.library_hint">只接受用户提供的受控上传。任意本机路径或 URL 不会变成通用读文件。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="listening_player.library_hint">只接受用户提供的受控上传。任意本机路径或 URL 不会变成通用读文件。</p>
   <div class="form-row">
     <label class="field"><span data-i18n="listening_player.file">音频文件</span><input id="listening-file" type="file" accept="audio/wav,audio/mpeg,audio/ogg,audio/flac,audio/mp4,audio/webm,.wav,.mp3,.ogg,.flac,.m4a,.webm"></label>
     <label class="field"><span data-i18n="listening_player.title_field">标题</span><input id="listening-title" type="text"></label>
@@ -206,7 +206,7 @@
 
 <div class="card">
   <div class="card-header"><h3 data-i18n="listening_player.now">当前播放</h3></div>
-  <p id="listening-now" class="admin-inline-087" data-i18n="listening_player.empty">尚未选择曲目。</p>
+  <p id="listening-now" class="pk-muted-sm-mb-12" data-i18n="listening_player.empty">尚未选择曲目。</p>
   <audio id="listening-audio" controls="" preload="metadata"></audio>
   <div class="admin-action-group">
     <button type="button" class="btn btn-primary btn-sm" data-action="listeningPlay" data-i18n="listening_player.play">播放</button>
@@ -220,7 +220,7 @@
 
 <div class="card">
   <div class="card-header"><h3 data-i18n="listening_player.debug">连接与事件</h3></div>
-  <pre id="listening-events" class="admin-inline-157"></pre>
+  <pre id="listening-events" class="pk-pre-compact"></pre>
 </div>
   </div>
 </section>
@@ -240,7 +240,7 @@
   </div>
   <p data-i18n="gmail.oauth.callback_help">请填写公开 HTTPS 地址，路径必须是 /settings/gmail/oauth/callback，并在 Google Cloud 中登记完全相同的回调地址。</p>
   <p id="setup-gmail-oauth-source"></p>
-  <div class="modal-footer admin-inline-124">
+  <div class="modal-footer pk-footer-start-xs">
     <button class="btn btn-primary" id="setup-gmail-oauth-save" data-action="saveSetupGmailOAuth" data-i18n="common.save">保存</button>
     <button class="btn btn-ghost" id="setup-gmail-oauth-validate" data-action="validateSetupGmailOAuth" data-i18n="gmail.oauth.validate">验证格式</button>
     <button class="btn btn-ghost" data-action="copySetupGmailCallback" data-i18n="gmail.oauth.copy">复制回调地址</button>
@@ -266,7 +266,7 @@
     <button type="button" id="setup-gmail-pending-next" class="btn btn-ghost" hidden="" data-i18n="gmail.pending.next">下一页</button>
   </details>
   <details id="setup-gmail-unknown" hidden=""><summary data-i18n="gmail.unknown">需要人工核查的投递</summary><p id="setup-gmail-unknown-ids"></p></details>
-  <div class="modal-footer admin-inline-124">
+  <div class="modal-footer pk-footer-start-xs">
     <button class="btn btn-primary" id="setup-gmail-connect" data-action="connectSetupGmail" data-i18n="gmail.connect">连接 / 重新授权</button>
     <button class="btn btn-ghost" id="setup-gmail-test" data-action="testSetupGmail" data-i18n="gmail.test">测试连接</button>
     <button class="btn btn-ghost" id="setup-gmail-save" data-action="saveSetupGmailSync" data-i18n="gmail.save_sync">保存同步设置</button>
@@ -277,12 +277,12 @@
 <div class="card">
         <div class="card-header">
           <h3><span data-i18n="setup.mail.title">邮件通道</span> <span class="badge" data-i18n="common.optional">可选</span></h3>
-          <span id="setup-mail-status" class="admin-inline-082"></span>
+          <span id="setup-mail-status" class="pk-muted-sm"></span>
         </div>
-        <p class="admin-inline-087" data-i18n="mail.delivery_hint">角色写信和梦境明信片的投递设置。</p>
+        <p class="pk-muted-sm-mb-12" data-i18n="mail.delivery_hint">角色写信和梦境明信片的投递设置。</p>
         <div class="form-row">
-          <label class="checkbox-row admin-inline-117">
-            <input type="checkbox" id="setup-mail-enabled" class="admin-inline-202">
+          <label class="checkbox-row pk-gap-text-md">
+            <input type="checkbox" id="setup-mail-enabled" class="pk-chk-md">
             <span data-i18n="setup.mail.enable">启用邮件通道</span>
           </label>
         </div>
@@ -302,7 +302,7 @@
             <input type="text" id="setup-mail-user" placeholder="发信邮箱账号" data-i18n-placeholder="setup.mail.user_placeholder">
           </label>
           <label class="field">
-            <span>smtp_password <span id="setup-mail-password-state" class="admin-inline-077"></span></span>
+            <span>smtp_password <span id="setup-mail-password-state" class="pk-muted-xs"></span></span>
             <input type="password" id="setup-mail-password" placeholder="留空=不修改已有值" data-i18n-placeholder="setup.secret.keep">
           </label>
         </div>
@@ -349,7 +349,7 @@
             <input type="text" id="setup-mail-proxy-url" placeholder="http://127.0.0.1:7897">
           </label>
         </div>
-        <div class="modal-footer admin-inline-124">
+        <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupMail" data-i18n="common.save">保存</button>
         </div>
       </div>
@@ -362,16 +362,16 @@
 <div class="card">
         <div class="card-header">
           <h3><span data-i18n="setup.diary.title">Obsidian 日记路径</span> <span class="badge" data-i18n="common.optional">可选</span></h3>
-          <span id="setup-diary-status" class="admin-inline-082"></span>
+          <span id="setup-diary-status" class="pk-muted-sm"></span>
         </div>
-        <p data-i18n="setup.diary.description" class="admin-inline-087">为当前角色设置日记数据源。读取此目录下按 YYYY-MM-DD.md 命名的日记文件；未配置时只读取该角色自己的本地日记目录，不继承其他角色的路径。</p>
+        <p data-i18n="setup.diary.description" class="pk-muted-sm-mb-12">为当前角色设置日记数据源。读取此目录下按 YYYY-MM-DD.md 命名的日记文件；未配置时只读取该角色自己的本地日记目录，不继承其他角色的路径。</p>
         <div class="form-row col-1">
           <label class="field">
             <span>obsidian_path</span>
             <input type="text" id="setup-diary-path" placeholder="例如 E:\obsidian_note\Psychology\Calendar" data-i18n-placeholder="setup.diary.placeholder">
           </label>
         </div>
-        <div class="modal-footer admin-inline-124">
+        <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupDiary" data-i18n="common.save">保存</button>
         </div>
       </div>
@@ -383,10 +383,10 @@
   <div class="behavior-section-body">
 <div class="card">
         <div class="card-header"><h3><span data-i18n="setup.anniversaries.title">自定义纪念日</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div>
-        <p class="admin-inline-087">letter_writer / festival 消费；命中当天会主动提起。每条填写 key、月、日；其余提示字段可选。</p>
+        <p class="pk-muted-sm-mb-12">letter_writer / festival 消费；命中当天会主动提起。每条填写 key、月、日；其余提示字段可选。</p>
         <div id="setup-anniversaries-list"></div>
         <button type="button" class="btn btn-ghost btn-sm" data-action="addSetupAnniversary">Add anniversary</button>
-        <div class="modal-footer admin-inline-124">
+        <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupAnniversaries" data-i18n="common.save">保存</button>
         </div>
       </div>
@@ -399,18 +399,18 @@
 <div id="conversation-settings-fields"></div>
 <div class="card">
   <div class="card-header"><h3 data-i18n="status.context.title">上下文长度</h3><button class="btn btn-ghost btn-sm" data-action="loadContextConfig" data-i18n="common.refresh">刷新</button></div>
-  <p class="admin-inline-087" data-i18n="status.context.hint">影响后续新请求使用的上下文窗口。</p>
-  <label class="field config-range-field"><span data-i18n="status.context.max_rounds">最大轮数（每轮 = 一问一答）</span><span class="config-range-value"><output id="ctx-val">20</output><span data-i18n="status.context.rounds">轮</span></span><input type="range" id="ctx-slider" min="5" max="50" value="20" class="admin-inline-189"></label>
+  <p class="pk-muted-sm-mb-12" data-i18n="status.context.hint">影响后续新请求使用的上下文窗口。</p>
+  <label class="field config-range-field"><span data-i18n="status.context.max_rounds">最大轮数（每轮 = 一问一答）</span><span class="config-range-value"><output id="ctx-val">20</output><span data-i18n="status.context.rounds">轮</span></span><input type="range" id="ctx-slider" min="5" max="50" value="20" class="pk-range-full"></label>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_legacy">来源：legacy memory 配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveContextConfig" data-i18n="common.save">保存</button>
 </div><div class="card">
   <div class="card-header"><h3 data-i18n="status.llm.title">LLM 生成参数</h3><button class="btn btn-ghost btn-sm" data-action="loadLlmParams" data-i18n="common.refresh">刷新</button></div>
-  <p class="admin-inline-087" data-i18n="status.llm.hint">这是当前 chat preset 的兼容编辑入口；多模型场景优先在模型路由页编辑 preset。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="status.llm.hint">这是当前 chat preset 的兼容编辑入口；多模型场景优先在模型路由页编辑 preset。</p>
   <div class="config-parameter-grid">
-    <label class="field"><span>max_tokens <small data-i18n="status.llm.max_tokens">单次回复最大 token 数</small></span><output id="llm-max-tokens-val">1500</output><input type="range" id="llm-max-tokens" min="200" max="4000" step="100" value="1500" class="admin-inline-189"></label>
-    <label class="field"><span>temperature <small data-i18n="status.llm.temperature">值越高回复越随机，越低越保守</small></span><output id="llm-temp-val">0.70</output><input type="range" id="llm-temperature" min="0" max="2" step="0.05" value="0.7" class="admin-inline-189"></label>
-    <label class="field"><span>top_p <small data-i18n="status.llm.top_p">核采样概率，配合 temperature 控制多样性</small></span><output id="llm-topp-val">0.90</output><input type="range" id="llm-top-p" min="0" max="1" step="0.05" value="0.9" class="admin-inline-189"></label>
-    <label class="field"><span>frequency_penalty <small data-i18n="status.llm.frequency_penalty">惩罚重复词</small></span><output id="llm-fp-val">0.00</output><input type="range" id="llm-frequency-penalty" min="0" max="2" step="0.05" value="0" class="admin-inline-189"></label>
+    <label class="field"><span>max_tokens <small data-i18n="status.llm.max_tokens">单次回复最大 token 数</small></span><output id="llm-max-tokens-val">1500</output><input type="range" id="llm-max-tokens" min="200" max="4000" step="100" value="1500" class="pk-range-full"></label>
+    <label class="field"><span>temperature <small data-i18n="status.llm.temperature">值越高回复越随机，越低越保守</small></span><output id="llm-temp-val">0.70</output><input type="range" id="llm-temperature" min="0" max="2" step="0.05" value="0.7" class="pk-range-full"></label>
+    <label class="field"><span>top_p <small data-i18n="status.llm.top_p">核采样概率，配合 temperature 控制多样性</small></span><output id="llm-topp-val">0.90</output><input type="range" id="llm-top-p" min="0" max="1" step="0.05" value="0.9" class="pk-range-full"></label>
+    <label class="field"><span>frequency_penalty <small data-i18n="status.llm.frequency_penalty">惩罚重复词</small></span><output id="llm-fp-val">0.00</output><input type="range" id="llm-frequency-penalty" min="0" max="2" step="0.05" value="0" class="pk-range-full"></label>
   </div>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_chat_preset">来源：当前 chat preset</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveLlmParams" data-i18n="common.save">保存</button>
@@ -501,7 +501,7 @@
       <label class="field"><span data-i18n="video_call_presence.signal_interval">摄像头信号最小间隔（秒，15–600）</span><input id="vcp-signal-interval" type="number" min="15" max="600" step="1"></label>
     </div>
     <p class="autonomy-hint" id="vcp-stats" role="status"></p>
-    <div class="modal-footer admin-inline-124">
+    <div class="modal-footer pk-footer-start-xs">
       <button class="btn btn-ghost" data-action="loadVideoCallPresence" data-i18n="common.refresh">刷新</button>
       <button class="btn btn-primary" data-action="saveVideoCallPresence" data-i18n="common.save">保存</button>
     </div>

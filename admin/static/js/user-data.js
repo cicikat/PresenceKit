@@ -230,8 +230,7 @@ async function loadUserDataPage() {
     }
   };
 
-  window.reloadUserData = render;
-  window.uploadUserDataAsset = async () => {
+  const uploadUserDataAsset = async () => {
     const category = document.getElementById('user-data-upload-category')?.value;
     const meta = findCategory(category);
     if (!meta) return toast(ui('upload.no_category', 'Choose an asset category first.'), 'error');
@@ -262,7 +261,7 @@ async function loadUserDataPage() {
     }
   };
 
-  window.deleteUserDataAsset = async (category, logicalId, scope = {}) => {
+  const deleteUserDataAsset = async (category, logicalId, scope = {}) => {
     const query = new URLSearchParams(scope).toString();
     try {
       const impact = await api('GET', `/user-data/assets/${encodeURIComponent(category)}/${encodeURIComponent(logicalId)}/impact${query ? `?${query}` : ''}`);
@@ -276,6 +275,12 @@ async function loadUserDataPage() {
       toast(ui('delete.failed', 'Delete failed: {error}', {error: e.message}), 'error');
     }
   };
+
+  AdminActions.register({
+    reloadUserData: render,
+    uploadUserDataAsset,
+    deleteUserDataAsset,
+  });
 
   await render();
 }

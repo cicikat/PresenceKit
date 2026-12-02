@@ -87,7 +87,7 @@ def main() -> None:
                 page.evaluate("""async () => {
                     document.getElementById('auth-overlay').style.display = 'none';
                     const app = document.getElementById('app');
-                    app.classList.remove('admin-inline-056');
+                    app.classList.remove('is-hidden');
                     app.style.display = 'flex';
                     await goto('network-config');
                     await loadProxy();

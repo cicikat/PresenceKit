@@ -31,7 +31,7 @@ def test_status_page_is_read_only_summary_with_explicit_configuration_entries():
     assert not re.search(r'data-action="(?:save|toggle|reloadConfig)|<input\b|<textarea\b', status_base)
     assert 'data-action="saveTtsConfig"' not in status
 
-    assert 'onchange="saveCenterSwitch(this)"' in (static / 'js' / 'settings-center.js').read_text(encoding='utf-8')
+    assert 'data-change-action="saveCenterSwitch"' in (static / 'js' / 'settings-feature-center.js').read_text(encoding='utf-8')
     assert 'data-action="saveProxy"' in (static / 'pages' / 'setup.html').read_text(encoding='utf-8')
     assert 'data-action="reloadConfig"' in runtime
     assert 'data-action="saveTtsConfig"' in tts

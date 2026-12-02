@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 PAGE = (ROOT / "admin/static/pages/observe-prompt.html").read_text(encoding="utf-8")
-SOURCE = (ROOT / "admin/static/js/observability.js").read_text(encoding="utf-8")
+SOURCE = (ROOT / "admin/static/js/observe-dream-probe.js").read_text(encoding="utf-8")
 
 
 def test_dream_prompt_inspector_exposes_ablation_controls():

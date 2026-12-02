@@ -180,5 +180,5 @@
     }
   }
 
-  window.loadObserveDreamOperations = loadObserveDreamOperations;
+  AdminActions.register({ loadObserveDreamOperations });
 }());

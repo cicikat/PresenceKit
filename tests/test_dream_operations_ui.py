@@ -1,6 +1,8 @@
 """Admin Dream operations page is wired into the versioned static shell."""
 from pathlib import Path
 
+from admin_static_assets import assert_versioned_admin_asset
+
 
 ROOT = Path(__file__).parents[1]
 
@@ -11,7 +13,7 @@ def test_admin_dream_operations_static_wiring():
     i18n = (ROOT / "admin/static/i18n.js").read_text(encoding="utf-8")
     assert "observe-dream" in index
     assert "dream-operations" in index
-    assert "brief-175-scenario-reconciler-1" in index
+    assert_versioned_admin_asset("js/dream-operations.js", index)
     assert "observe-dream" in registry
     assert "dream_ops.title" in i18n
     assert "dream_ops.scenario_progress" in i18n

@@ -35,6 +35,3 @@ async function saveVideoCallPresence() {
     toast(t('common.save_failed', '保存失败: {error}', {error: error.message}), 'err');
   }
 }
-
-window.loadVideoCallPresence = loadVideoCallPresence;
-window.saveVideoCallPresence = saveVideoCallPresence;

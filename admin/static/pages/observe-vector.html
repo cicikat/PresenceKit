@@ -3,14 +3,14 @@
 <section class="card behavior-section" data-layout-key="observe-vector-base">
   <div class="card-header"><h2 data-i18n="section.search_index">搜索索引</h2></div>
   <div class="behavior-section-body">
-<div class="admin-inline-043">
-        <select id="vec-uid" class="admin-inline-148"></select>
-        <select id="vec-source" class="admin-inline-147"><option value="">全部 source</option></select>
+<div class="pk-toolbar-sm">
+        <select id="vec-uid" class="pk-max-180"></select>
+        <select id="vec-source" class="pk-max-160"><option value="">全部 source</option></select>
         <button class="btn btn-ghost btn-sm" data-action="loadVector">刷新</button>
       </div>
-      <div id="vec-stats" class="admin-inline-126"></div>
-      <div class="admin-inline-045">
-        <input type="text" id="vec-q" class="admin-inline-061" placeholder="语义检索：输入一句话，找最相近的记忆…">
+      <div id="vec-stats" class="pk-mb-sm"></div>
+      <div class="pk-row-gap-sm-mb-sm">
+        <input type="text" id="vec-q" class="pk-flex-1" placeholder="语义检索：输入一句话，找最相近的记忆…">
         <button class="btn btn-ghost btn-sm" data-action="searchVector">检索</button>
       </div>
       <div id="vec-content"></div>
@@ -20,11 +20,11 @@
 <section class="card behavior-section" data-layout-key="observe-provenance">
   <div class="card-header"><h2 data-i18n="nav.page.observe-provenance">印象从哪里来</h2></div>
   <div class="behavior-section-body">
-<div class="admin-inline-044">
-        <select id="prov-uid" class="admin-inline-148"></select>
-        <input type="text" id="prov-artifact" class="admin-inline-149" placeholder="artifact（如 identity，可空）">
-        <input type="text" id="prov-field" class="admin-inline-149" placeholder="field（如 trust_pattern，可空）">
-        <label class="admin-inline-083"><input type="checkbox" id="prov-scope"> 仅叶瑄自身漂移</label>
+<div class="pk-toolbar-md">
+        <select id="prov-uid" class="pk-max-180"></select>
+        <input type="text" id="prov-artifact" class="pk-max-200" placeholder="artifact（如 identity，可空）">
+        <input type="text" id="prov-field" class="pk-max-200" placeholder="field（如 trust_pattern，可空）">
+        <label class="pk-muted-sm-flex"><input type="checkbox" id="prov-scope"> 仅叶瑄自身漂移</label>
         <button class="btn btn-ghost btn-sm" data-action="loadProvenance">查询</button>
       </div>
       <div id="prov-content"></div>
@@ -34,7 +34,7 @@
 <section class="card behavior-section" data-layout-key="observe-memory-summary">
   <div class="card-header"><h2 data-i18n="nav.page.observe-memory-summary">记忆摘要</h2></div>
   <div class="behavior-section-body">
-<div class="card"><div class="card-header"><h3>用户记忆</h3><div class="admin-inline-037"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div>
+<div class="card"><div class="card-header"><h3>用户记忆</h3><div class="pk-row-gap-sm"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div>
   </div>
 </section>
 
@@ -63,7 +63,7 @@
 
 <section class="card">
   <div class="card-header"><h3>Edge proposer evidence</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div>
-  <p class="admin-inline-087">Proposals are unreviewed candidates. They do not change deterministic edges, recall, or memory facts.</p>
+  <p class="pk-muted-sm-mb-12">Proposals are unreviewed candidates. They do not change deterministic edges, recall, or memory facts.</p>
   <div id="event-proposer-observability" class="empty">Not run</div>
 </section>
 
@@ -79,12 +79,12 @@
 <div class="card">
         <div class="card-header">
           <h3>短期记忆</h3>
-          <div class="admin-inline-038">
-            <input type="text" id="obs-mem-uid" placeholder="uid (QQ号)" class="admin-inline-199">
+          <div class="pk-row-center-sm">
+            <input type="text" id="obs-mem-uid" placeholder="uid (QQ号)" class="pk-ctl-w140">
             <button class="btn btn-ghost btn-sm" data-action="loadObserveMemory">读取</button>
           </div>
         </div>
-        <pre id="obs-memory-raw" class="admin-inline-096">输入 uid 后点击「读取」</pre>
+        <pre id="obs-memory-raw" class="pk-pre-box-500">输入 uid 后点击「读取」</pre>
       </div>
   </div>
 </section>
@@ -92,10 +92,10 @@
 <section class="card behavior-section" data-layout-key="observe-tools">
   <div class="card-header"><h2 data-i18n="nav.page.observe-tools">工具执行记录</h2></div>
   <div class="behavior-section-body">
-<div data-i18n="observe.tools.subtitle" class="admin-inline-102">只读 · action_trace · 探针、意图解析与 Tool Loop</div>
-      <div class="admin-inline-046">
-        <input type="text" id="obs-tools-uid" placeholder="uid" class="admin-inline-200">
-        <select id="obs-tools-category" class="admin-inline-180">
+<div data-i18n="observe.tools.subtitle" class="pk-muted-lead">只读 · action_trace · 探针、意图解析与 Tool Loop</div>
+      <div class="pk-toolbar-compact">
+        <input type="text" id="obs-tools-uid" placeholder="uid" class="pk-ctl-w150">
+        <select id="obs-tools-category" class="pk-ctl-sm">
           <option value="" data-i18n="observe.tools.all">全部类目</option>
           <option value="info" data-i18n="observe.tools.info">信息</option>
           <option value="self" data-i18n="tools.category.self">自有空间</option>
@@ -110,11 +110,11 @@
           <option value="phone_control" data-i18n="observe.tools.phone">手机控制</option>
           <option value="probe" data-i18n="observe.tools.probe">探针决策</option>
         </select>
-        <input type="number" id="obs-tools-limit" value="30" min="1" max="30" class="admin-inline-208">
+        <input type="number" id="obs-tools-limit" value="30" min="1" max="30" class="pk-ctl-w64">
         <button class="btn btn-ghost btn-sm" data-action="loadObserveTools" data-i18n="common.refresh">刷新</button>
         <button class="btn btn-ghost btn-sm" data-action="loadObserveToolUidList" data-i18n="observe.list_uid">列出 uid</button>
       </div>
-      <div id="obs-tools-uid-list" class="admin-inline-086"></div>
+      <div id="obs-tools-uid-list" class="pk-muted-sm-mb-10"></div>
       <div id="obs-tools-content"></div>
   </div>
 </section>
@@ -146,7 +146,7 @@
 <section class="card behavior-section" data-layout-key="observe-visual">
   <div class="card-header"><h2 data-i18n="nav.page.observe-visual">屏幕与图片感知记录</h2></div>
   <div class="behavior-section-body">
-<div class="card"><div class="card-header"><h3>图像识别结果</h3><div class="admin-inline-037"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden="">更早的记录</button></div>
+<div class="card"><div class="card-header"><h3>图像识别结果</h3><div class="pk-row-gap-sm"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden="">更早的记录</button></div>
   </div>
 </section>
 

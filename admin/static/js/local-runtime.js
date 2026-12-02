@@ -330,7 +330,3 @@ async function saveLocalSttRuntime() {
     if (button) button.disabled = false;
   }
 }
-
-window.loadLocalModelRuntime = loadLocalModelRuntime;
-window.saveLocalSttRuntime = saveLocalSttRuntime;
-window.downloadSherpaModel = downloadSherpaModel;

@@ -17,6 +17,15 @@ async function withAdminDeadline(run, timeoutMs, parentSignal) {
   }
 }
 
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function authHeaders(extra) {
   return { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json', ...extra };
 }

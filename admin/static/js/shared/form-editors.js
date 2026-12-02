@@ -153,3 +153,16 @@ function readKeyValueEditor(id) {
   });
   return result;
 }
+
+async function withFormSave(rootOrControl, save, {statusEl = null, savedText = ''} = {}) {
+  const scope = typeof rootOrControl === 'string' ? document.getElementById(rootOrControl) : rootOrControl;
+  const controls = scope?.querySelectorAll ? [...scope.querySelectorAll('button,input,select')] : (scope ? [scope] : []);
+  controls.forEach(el => { el.disabled = true; });
+  try {
+    const result = await save();
+    if (statusEl) statusEl.textContent = savedText || t('settings_center.saved', '已保存');
+    return result;
+  } finally {
+    controls.forEach(el => { el.disabled = false; });
+  }
+}

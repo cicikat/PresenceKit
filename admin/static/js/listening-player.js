@@ -348,14 +348,3 @@ async function listeningNext() {
     _listeningStatus(error.message);
   }
 }
-
-window.refreshListeningPlayer = refreshListeningPlayer;
-window.bindListeningHost = bindListeningHost;
-window.disconnectListeningHost = disconnectListeningHost;
-window.uploadListeningTrack = uploadListeningTrack;
-window.selectListeningTrack = selectListeningTrack;
-window.listeningPlay = listeningPlay;
-window.listeningPause = listeningPause;
-window.listeningResume = listeningResume;
-window.listeningStop = listeningStop;
-window.listeningNext = listeningNext;

@@ -17,7 +17,7 @@
   </div>
   <p class="admin-description" data-i18n="routing.thinking_hint">原生思考使用角色当前的聊天模型；前置独白使用对应的模型路由。</p>
   <div id="mr-thinking-fields"></div>
-  <div id="mr-thinking-route" class="admin-inline-087"></div>
+  <div id="mr-thinking-route" class="pk-muted-sm-mb-12"></div>
   <div class="admin-card-actions">
     <button class="btn btn-primary btn-sm" data-action="saveThinkingSettings" data-i18n="common.save">保存</button>
     <p role="status" id="mr-thinking-status"></p>
@@ -29,20 +29,20 @@
           <button class="btn btn-ghost btn-sm" data-action="loadModelRouting">刷新</button>
         </div>
         <p class="admin-description" data-i18n="routing.global_hint">切换全局方案；已有角色绑定不受影响。</p>
-        <div class="admin-inline-019">
-          <select id="mr-active-routing-select" class="admin-inline-171"></select>
+        <div class="pk-row-center-wrap-lg">
+          <select id="mr-active-routing-select" class="pk-input-min-200"></select>
           <button class="btn btn-primary btn-sm" data-action="switchActiveRouting">切换</button>
-          <span id="mr-active-routing-current" class="admin-inline-082"></span>
+          <span id="mr-active-routing-current" class="pk-muted-sm"></span>
         </div>
-        <label class="field admin-inline-019">
+        <label class="field pk-row-center-wrap-lg">
           <span data-i18n="routing.default_preset">默认 Preset</span>
-          <select id="mr-default-preset-select" class="admin-inline-171"></select>
+          <select id="mr-default-preset-select" class="pk-input-min-200"></select>
           <button class="btn btn-primary btn-sm" data-action="saveDefaultPreset" data-i18n="routing.save_default_preset">保存默认</button>
         </label>
-        <p class="admin-inline-087" data-i18n="routing.default_preset_hint">未分配的用途依次使用默认 Preset、当前方案的 chat、首个 Preset。</p>
-        <p class="admin-inline-087" data-i18n="routing.failover.hint">主路由重试失败后，可改用一次指定的兜底 Preset。</p>
-        <p class="admin-inline-087" data-i18n="routing.active_binding_hint">只有清除角色卡的模型绑定后才会跟随全局；名为 <code>default</code> 的 profile 也属于固定绑定。</p>
-        <div id="mr-active-character-routing-warning" role="status" aria-live="polite" class="admin-inline-087 admin-routing-warning"></div>
+        <p class="pk-muted-sm-mb-12" data-i18n="routing.default_preset_hint">未分配的用途依次使用默认 Preset、当前方案的 chat、首个 Preset。</p>
+        <p class="pk-muted-sm-mb-12" data-i18n="routing.failover.hint">主路由重试失败后，可改用一次指定的兜底 Preset。</p>
+        <p class="pk-muted-sm-mb-12" data-i18n="routing.active_binding_hint">只有清除角色卡的模型绑定后才会跟随全局；名为 <code>default</code> 的 profile 也属于固定绑定。</p>
+        <div id="mr-active-character-routing-warning" role="status" aria-live="polite" class="pk-muted-sm-mb-12 admin-routing-warning"></div>
         <div id="mr-event-proposer-route-status" class="config-item-meta">event_edge_proposer: -</div>
       </div>
 <div class="card">
@@ -50,7 +50,7 @@
           <h3>Presets</h3>
           <button class="btn btn-primary btn-sm" data-action="openCreatePresetModal">+ 新建 Preset</button>
         </div>
-        <p class="admin-inline-087">
+        <p class="pk-muted-sm-mb-12">
           一个 preset 就是一个"模型连接"：填好服务商地址、密钥、模型名，就能在下方 Routing Profiles 里被指派任务。
           新建后建议先点「测试」，确认这组配置真的能打通再拿去用。
         </p>
@@ -62,23 +62,23 @@
           <button class="btn btn-primary btn-sm" data-action="openProfileModal">+ 新建/编辑 Profile</button>
         </div>
         <p class="admin-description" data-i18n="routing.profile_short">为每项用途选择主 Preset 和可选的兜底 Preset。</p>
-        <details class="admin-inline-126">
-          <summary class="admin-inline-013">各 category 是干什么的？点开看</summary>
-          <div class="admin-inline-141">
-            <div><code class="admin-inline-073">event_edge_proposer</code> - Generates bounded, unreviewed relation candidates in the background; it never changes deterministic edges or recall.</div>
-            <div><code class="admin-inline-073">chat</code> —— 角色的正式回复，用户实际看到的每一句话。质量要求最高，建议配主力模型。</div>
-            <div><code class="admin-inline-073">intent</code> —— 判断"要不要触发某个动作"的轻量辅助判断，不面向用户，配便宜模型即可。</div>
-            <div><code class="admin-inline-073">probe</code> —— 每轮先判断要不要调用工具的轻量"探针"调用，配便宜模型即可。</div>
-            <div><code class="admin-inline-073">summary</code> —— 生成摘要（压缩长对话、总结一局陪玩/一场梦），配便宜模型即可。</div>
-            <div><code class="admin-inline-073">detect_emotion</code> <span data-i18n="routing.affective_hint">—— 发送后评价真实对话的混合情绪与认知重评；爱意探针也复用此路由，支持闭合决策模型。</span></div>
-            <div><code class="admin-inline-073">consolidation</code> —— 把短期记忆整理沉淀为长期记忆、提炼关系事实等后台整理，配便宜模型即可。</div>
-            <div><code class="admin-inline-073">perform</code> —— 把回复文字映射成动作/表情演出指令（只有开启"表演意图映射"功能时才会用到）。</div>
-            <div><code class="admin-inline-073">monologue</code> <span data-i18n="routing.category.monologue">—— 前置独白：角色说话前的内心独白草稿（只有开启思考链时才会用到）。未单独映射时按 default_preset → chat → 第一个 preset 解析，不是“直接回落 chat”。</span></div>
-            <div><code class="admin-inline-073">sensor_judge</code> <span data-i18n="routing.category.sensor_judge">—— 后台 sensor 裁决；未配置时沿用 intent / chat。短超时、零 SDK 重试。</span></div>
-            <div><code class="admin-inline-073">ime_judge</code> <span data-i18n="routing.category.ime_judge">—— IME 活动和有价值线索判断；未配置时沿用 sensor_judge / intent / chat。</span></div>
-            <div><code class="admin-inline-073">minecraft_reaction</code> <span>—— Minecraft 快速动作判断，可选小模型 JSON 或 Jev 原生 systemone 预设；3秒总预算、零SDK重试，主模型负责角色表达。</span></div>
-            <div><code class="admin-inline-073">rpg_kp</code> <span data-i18n="routing.category.rpg_kp">—— RPG Dream 中立裁决（KP）；未配置时回退 chat。30 秒超时、零 SDK 重试。</span></div>
-            <div><code class="admin-inline-073">scenario_reconcile</code> <span data-i18n="routing.category.scenario_reconcile">—— 场景梦回合后的语义阶段校准；只允许保守地停留或推进相邻阶段。</span></div>
+        <details class="pk-mb-sm">
+          <summary class="pk-clickable-muted">各 category 是干什么的？点开看</summary>
+          <div class="pk-muted-list">
+            <div><code class="pk-mono">event_edge_proposer</code> - Generates bounded, unreviewed relation candidates in the background; it never changes deterministic edges or recall.</div>
+            <div><code class="pk-mono">chat</code> —— 角色的正式回复，用户实际看到的每一句话。质量要求最高，建议配主力模型。</div>
+            <div><code class="pk-mono">intent</code> —— 判断"要不要触发某个动作"的轻量辅助判断，不面向用户，配便宜模型即可。</div>
+            <div><code class="pk-mono">probe</code> —— 每轮先判断要不要调用工具的轻量"探针"调用，配便宜模型即可。</div>
+            <div><code class="pk-mono">summary</code> —— 生成摘要（压缩长对话、总结一局陪玩/一场梦），配便宜模型即可。</div>
+            <div><code class="pk-mono">detect_emotion</code> <span data-i18n="routing.affective_hint">—— 发送后评价真实对话的混合情绪与认知重评；爱意探针也复用此路由，支持闭合决策模型。</span></div>
+            <div><code class="pk-mono">consolidation</code> —— 把短期记忆整理沉淀为长期记忆、提炼关系事实等后台整理，配便宜模型即可。</div>
+            <div><code class="pk-mono">perform</code> —— 把回复文字映射成动作/表情演出指令（只有开启"表演意图映射"功能时才会用到）。</div>
+            <div><code class="pk-mono">monologue</code> <span data-i18n="routing.category.monologue">—— 前置独白：角色说话前的内心独白草稿（只有开启思考链时才会用到）。未单独映射时按 default_preset → chat → 第一个 preset 解析，不是“直接回落 chat”。</span></div>
+            <div><code class="pk-mono">sensor_judge</code> <span data-i18n="routing.category.sensor_judge">—— 后台 sensor 裁决；未配置时沿用 intent / chat。短超时、零 SDK 重试。</span></div>
+            <div><code class="pk-mono">ime_judge</code> <span data-i18n="routing.category.ime_judge">—— IME 活动和有价值线索判断；未配置时沿用 sensor_judge / intent / chat。</span></div>
+            <div><code class="pk-mono">minecraft_reaction</code> <span>—— Minecraft 快速动作判断，可选小模型 JSON 或 Jev 原生 systemone 预设；3秒总预算、零SDK重试，主模型负责角色表达。</span></div>
+            <div><code class="pk-mono">rpg_kp</code> <span data-i18n="routing.category.rpg_kp">—— RPG Dream 中立裁决（KP）；未配置时回退 chat。30 秒超时、零 SDK 重试。</span></div>
+            <div><code class="pk-mono">scenario_reconcile</code> <span data-i18n="routing.category.scenario_reconcile">—— 场景梦回合后的语义阶段校准；只允许保守地停留或推进相邻阶段。</span></div>
           </div>
         </details>
         <div id="mr-profiles-body"><div class="loading">加载中…</div></div>
@@ -89,14 +89,14 @@
           <button class="btn btn-ghost btn-sm" data-action="loadLlmFailoverStats" data-i18n="common.refresh">刷新</button>
         </div>
         <p class="admin-description" data-i18n="routing.failover.stats_hint">查看尝试失败率、最终失败率和兜底成功率。</p>
-        <label class="field admin-inline-019">
+        <label class="field pk-row-center-wrap-lg">
           <span data-i18n="routing.failover.window">时间窗</span>
-          <select id="mr-failover-window" class="admin-inline-171" data-action="loadLlmFailoverStats">
+          <select id="mr-failover-window" class="pk-input-min-200" data-action="loadLlmFailoverStats">
             <option value="24" selected="">24h</option>
             <option value="168">7d</option>
           </select>
         </label>
-        <div id="mr-failover-stats" role="status" class="admin-inline-087" data-i18n="common.loading">加载中…</div>
+        <div id="mr-failover-stats" role="status" class="pk-muted-sm-mb-12" data-i18n="common.loading">加载中…</div>
       </div>
   </div>
 </section>
@@ -154,16 +154,16 @@
     <h3 data-i18n="ig.routing">当前生效的生图路由</h3>
     <button class="btn btn-ghost btn-sm" data-action="loadImageGeneration" data-i18n="common.refresh">刷新</button>
   </div>
-  <label class="admin-inline-019">
+  <label class="pk-row-center-wrap-lg">
     <input id="ig-enabled" type="checkbox">
     <span data-i18n="ig.enabled">启用角色生图</span>
   </label>
-  <div class="admin-inline-019">
+  <div class="pk-row-center-wrap-lg">
     <label for="ig-default" data-i18n="ig.default">默认生图连接</label>
-    <select id="ig-default" class="admin-inline-171"></select>
+    <select id="ig-default" class="pk-input-min-200"></select>
     <button class="btn btn-primary btn-sm" data-action="saveImageGenerationRouting" data-i18n="ig.saveRouting">保存开关与默认连接</button>
   </div>
-  <p class="admin-inline-087" data-i18n="ig.routingHint">默认连接对该角色不可用时，会选择其首个可用连接。角色调用还需聊天模型支持函数调用，并启用媒体工具。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="ig.routingHint">默认连接对该角色不可用时，会选择其首个可用连接。角色调用还需聊天模型支持函数调用，并启用媒体工具。</p>
   <p id="ig-routing-status" role="status"></p>
 </section>
 <section class="card" id="image-generation-card" data-image-generation-card="">
@@ -171,21 +171,21 @@
     <h3 data-i18n="ig.presets">Presets · 生图连接</h3>
     <button class="btn btn-primary btn-sm" data-action="editImageGeneration" data-i18n="ig.new">+ 新建 Preset</button>
   </div>
-  <p class="admin-inline-087" data-i18n="ig.hint">配置服务商、地址、密钥与模型。测试会真实生成一张图片，可能计费；若配置了低成本测试模型，测试结果仅适用于该模型。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="ig.hint">配置服务商、地址、密钥与模型。测试会真实生成一张图片，可能计费；若配置了低成本测试模型，测试结果仅适用于该模型。</p>
   <div id="ig-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
   <p id="ig-status" role="status"></p>
 </section>
 <section class="card" id="image-generation-character" data-image-generation-card="">
   <div class="card-header"><h3 data-i18n="ig.character">角色可用生图连接</h3></div>
-  <div class="admin-inline-019">
+  <div class="pk-row-center-wrap-lg">
     <label for="ig-character" data-i18n="ig.characterLabel">角色</label>
-    <select id="ig-character" class="admin-inline-171" onchange="loadImageGenerationCharacter()"></select>
+    <select id="ig-character" class="pk-input-min-200" onchange="loadImageGenerationCharacter()"></select>
   </div>
-  <label class="admin-inline-019">
+  <label class="pk-row-center-wrap-lg">
     <input id="ig-inherit" type="checkbox">
     <span data-i18n="ig.inherit">跟随全局（取消勾选后使用下方白名单；空列表禁止生图）</span>
   </label>
-  <div id="ig-allowlist" class="admin-inline-019"></div>
+  <div id="ig-allowlist" class="pk-row-center-wrap-lg"></div>
   <fieldset>
     <legend data-i18n="ig.reference">角色形象参考图</legend>
     <p data-i18n="ig.referenceHint">生成自己的形象时，角色应勾选参考图。只有勾选时才会把图片交给选中的生图连接。</p>
@@ -203,7 +203,7 @@
 </section>
 <section class="card" id="image-generation-constraints" data-image-generation-card="">
   <div class="card-header"><h3 data-i18n="ig.constraints">生图提示词约束</h3></div>
-  <p class="admin-inline-087" data-i18n="ig.constraintsHint">选中的约束会附加到文生图和参考图的提示词末尾。可选预设、直接手写，或选择不附加。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="ig.constraintsHint">选中的约束会附加到文生图和参考图的提示词末尾。可选预设、直接手写，或选择不附加。</p>
   <div class="form-row col-1">
     <label class="field"><span data-i18n="ig.constraintSelection">当前约束</span><select id="ig-constraint" onchange="editImageConstraint()"></select></label>
     <label class="field"><span data-i18n="ig.constraintContent">约束内容（可修改或直接手写）</span><textarea id="ig-constraint-text" rows="4" maxlength="4000"></textarea></label>
@@ -222,7 +222,7 @@
   <div class="behavior-section-body">
 <div class="card" id="stt-config-card">
   <div class="card-header"><h3 data-i18n="stt.title">语音识别（STT）</h3><button class="btn btn-ghost btn-sm" data-action="loadSttConfig" data-i18n="common.refresh">刷新</button></div>
-  <p class="admin-inline-087" data-i18n="stt.hint">保存识别连接，再选择语音消息的转写连接。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="stt.hint">保存识别连接，再选择语音消息的转写连接。</p>
   <label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="stt-saved" onchange="selectSttConnection()"></select></label>
   <label class="field"><span data-i18n="stt.name">连接名</span><input id="stt-name" type="text"></label>
   <label class="field"><span data-i18n="stt.base_url">Base URL</span><input id="stt-url" type="url" placeholder="https://api.example.com/v1"></label>
@@ -247,10 +247,10 @@
 <div class="card">
   <div class="card-header">
     <h3 data-i18n="local_runtime.stt.title">本地语音识别</h3>
-    <span id="local-runtime-stt-status" class="admin-inline-082"></span>
+    <span id="local-runtime-stt-status" class="pk-muted-sm"></span>
   </div>
-  <p class="admin-inline-087" data-i18n="local_runtime.stt.intro">选择本地语音识别引擎、模型和运行参数。</p>
-  <p class="admin-inline-087" id="local-runtime-remote-note" role="status" hidden=""></p>
+  <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.stt.intro">选择本地语音识别引擎、模型和运行参数。</p>
+  <p class="pk-muted-sm-mb-12" id="local-runtime-remote-note" role="status" hidden=""></p>
 
   <div class="card" id="local-runtime-effective">
     <h4 data-i18n="local_runtime.effective.title">实际生效状态</h4>
@@ -272,7 +272,7 @@
       <input type="number" id="local-runtime-timeout" min="5" max="120" step="1">
     </label>
   </div>
-  <p class="admin-inline-087" id="local-runtime-engine-note"></p>
+  <p class="pk-muted-sm-mb-12" id="local-runtime-engine-note"></p>
 
   <div id="local-runtime-whisper-group">
     <div class="form-row">
@@ -285,8 +285,8 @@
         <select id="local-runtime-device"></select>
       </label>
     </div>
-    <p class="admin-inline-087" id="local-runtime-size-note"></p>
-    <p class="admin-inline-087" id="local-runtime-device-note"></p>
+    <p class="pk-muted-sm-mb-12" id="local-runtime-size-note"></p>
+    <p class="pk-muted-sm-mb-12" id="local-runtime-device-note"></p>
     <div class="form-row">
       <label class="field">
         <span data-i18n="local_runtime.field.compute_type">计算精度</span>
@@ -297,15 +297,15 @@
         <input type="number" id="local-runtime-beam-size" min="1" max="10" step="1">
       </label>
     </div>
-    <p class="admin-inline-087" id="local-runtime-compute-note"></p>
-    <p class="admin-inline-087" data-i18n="local_runtime.beam_note">beam_size 越大越准但越慢；延迟要紧时可调小。第一次换更大的模型可能要联网下载权重，保存会等到加载完成，可能需要几分钟。</p>
+    <p class="pk-muted-sm-mb-12" id="local-runtime-compute-note"></p>
+    <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.beam_note">beam_size 越大越准但越慢；延迟要紧时可调小。第一次换更大的模型可能要联网下载权重，保存会等到加载完成，可能需要几分钟。</p>
   </div>
 
   <div id="local-runtime-sherpa-group" hidden="">
     <div class="card" id="local-runtime-sherpa-assets">
       <h4 data-i18n="local_runtime.sherpa.assets_title">sherpa-onnx 模型文件</h4>
       <div id="local-runtime-sherpa-assets-body" role="status" aria-live="polite"></div>
-      <div class="modal-footer admin-inline-124">
+      <div class="modal-footer pk-footer-start-xs">
         <button class="btn btn-ghost" id="local-runtime-sherpa-download" data-action="downloadSherpaModel" data-i18n="local_runtime.sherpa.download">下载模型</button>
       </div>
     </div>
@@ -319,7 +319,7 @@
         <select id="local-runtime-sherpa-decoding"></select>
       </label>
     </div>
-    <p class="admin-inline-087" id="local-runtime-sherpa-decoding-note"></p>
+    <p class="pk-muted-sm-mb-12" id="local-runtime-sherpa-decoding-note"></p>
     <div class="form-row">
       <label class="field">
         <span data-i18n="local_runtime.sherpa.num_threads">计算线程数（1–16）</span>
@@ -348,11 +348,11 @@
       <span data-i18n="local_runtime.sherpa.download_base">模型下载源（访问 HuggingFace 不通时可填镜像地址；下载内容仍会按 SHA-256 校验）</span>
       <input type="text" id="local-runtime-sherpa-base" autocomplete="off" spellcheck="false">
     </label>
-    <p class="admin-inline-087" data-i18n="local_runtime.sherpa.note">sherpa-onnx 只做整段离线转写，不是边说边出字。它会按停顿切句、用束搜索解码，并折叠异常连续重复；专有名词词表会作为热词偏置（只在束搜索下生效）。选了它而加载失败时不会偷偷换回 Whisper，会明确报错。</p>
+    <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.sherpa.note">sherpa-onnx 只做整段离线转写，不是边说边出字。它会按停顿切句、用束搜索解码，并折叠异常连续重复；专有名词词表会作为热词偏置（只在束搜索下生效）。选了它而加载失败时不会偷偷换回 Whisper，会明确报错。</p>
   </div>
 
   <div id="local-runtime-result" role="status" aria-live="polite"></div>
-  <div class="modal-footer admin-inline-124">
+  <div class="modal-footer pk-footer-start-xs">
     <button class="btn btn-ghost" data-action="loadLocalModelRuntime" data-i18n="local_runtime.refresh">刷新状态</button>
     <button class="btn btn-primary" id="local-runtime-save" data-action="saveLocalSttRuntime" data-i18n="local_runtime.save">保存并切换</button>
   </div>
@@ -370,9 +370,9 @@
     <label class="field"><span data-i18n="status.tts.binding">当前绑定</span><input type="text" id="tts-character-binding" readonly=""></label>
   </div>
   <div class="form-row config-switch-row">
-    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="admin-inline-202"><span data-i18n="tts_config.enabled">TTS 总开关</span></label>
-    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-emotion-enabled" class="admin-inline-202"><span data-i18n="status.tts.emotion">情绪分档</span></label>
-    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-desktop-enabled" class="admin-inline-202"><span data-i18n="status.tts.desktop">桌面语音条</span></label>
+    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="pk-chk-md"><span data-i18n="tts_config.enabled">TTS 总开关</span></label>
+    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-emotion-enabled" class="pk-chk-md"><span data-i18n="status.tts.emotion">情绪分档</span></label>
+    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-desktop-enabled" class="pk-chk-md"><span data-i18n="status.tts.desktop">桌面语音条</span></label>
   </div>
   <div class="config-item-meta"><span data-i18n="tts_config.scope_source">默认跟随当前角色；在此切换角色并保存独立 TTS 路由。全局默认供未单独配置的角色回退。</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div>
@@ -382,22 +382,22 @@
     <label class="field"><span data-i18n="status.tts.provider">TTS Provider</span><select id="tts-provider" onchange="onTtsProviderChange()"><option value="gsv" data-i18n="status.tts.provider_gsv">GPT-SoVITS / GSV</option><option value="openai_compatible" data-i18n="status.tts.provider_openai_compatible">OpenAI-compatible（自建/云端，POST /audio/speech）</option></select></label>
     <label class="field"><span data-i18n="status.tts.api_url">API URL</span><input type="url" id="tts-api-url" placeholder="http://tts.example:9880"></label>
   </div>
-  <p class="admin-inline-087" data-i18n="tts_config.resource_hint">选择参考音频及 GPT、SoVITS 模型资源。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.resource_hint">选择参考音频及 GPT、SoVITS 模型资源。</p>
   <label class="field"><span data-i18n="tts_config.gsv_version">GPT-SoVITS 版本路由</span><select id="tts-gsv-version" onchange="onTtsVersionChange()"><option value="auto" data-i18n="tts_config.gsv_auto">自动（沿用旧配置）</option><option value="v2">v2</option><option value="v3">v3</option><option value="v2Pro">v2Pro</option><option value="v2ProPlus">v2ProPlus</option></select></label>
-  <p class="admin-inline-087" data-i18n="tts_config.gsv_version_hint">每个版本分别保存 GPT 与 SoVITS 权重。明确版本须配齐两项；自动沿用旧权重与底模回退。实际模型架构由 GPT-SoVITS 从权重识别。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.gsv_version_hint">每个版本分别保存 GPT 与 SoVITS 权重。明确版本须配齐两项；自动沿用旧权重与底模回退。实际模型架构由 GPT-SoVITS 从权重识别。</p>
   <div class="form-row">
     <label class="field"><span data-i18n="status.tts.ref_audio">参考音频资源</span><select id="tts-ref-audio" onchange="onTtsReferenceAudioChange()"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
     <label class="field"><span data-i18n="status.tts.gpt_model">GPT 模型资源</span><select id="tts-gpt-model-path"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
     <label class="field"><span data-i18n="status.tts.sovits_model">SoVITS 模型资源</span><select id="tts-sovits-model-path"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
   </div>
   <label class="field"><span data-i18n="status.tts.ref_text">参考文本</span><input type="text" id="tts-prompt-text" placeholder="参考音频对应文本" data-i18n-placeholder="status.tts.ref_placeholder"></label>
-  <p class="admin-inline-087" data-i18n="tts_config.reference_text_hint">每份参考音频可保存独立的手填文本；切换音频时自动带出其文本，保存后该角色合成使用这组配对。</p>
-  <label class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="admin-inline-189" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
+  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.reference_text_hint">每份参考音频可保存独立的手填文本；切换音频时自动带出其文本，保存后该角色合成使用这组配对。</p>
+  <label class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="pk-range-full" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
   <div class="config-item-meta"><span data-i18n="tts_config.resource_source">来源：用户私有 authored 资产 / 当前 provider</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div>
 <details class="card tts-advanced" id="tts-advanced-panel">
   <summary data-i18n="tts_config.advanced_title">高级 Provider 参数</summary>
-  <p class="admin-inline-087" data-i18n="tts_config.advanced_hint">填写 Provider 参数和情绪分档。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.advanced_hint">填写 Provider 参数和情绪分档。</p>
   <label class="field"><span data-i18n="tts_config.api_key">Provider API Key（只写入）</span><input type="password" id="tts-provider-api-key" autocomplete="new-password" placeholder="留空则保留已有值" data-i18n-placeholder="setup.secret.keep"></label>
   <label class="field"><span data-i18n="status.tts.provider_params">其他 Provider 参数</span><div id="tts-provider-params"></div></label>
   <label class="field"><span data-i18n="tts_config.gsv_node_url">GPT-SoVITS 私网节点 URL</span><input id="tts-gsv-node-url" type="url"><small data-i18n="tts_config.gsv_node_hint">默认留空，沿用本地 Gradio。配置后须填节点令牌，并在其他 Provider 参数中以 JSON 对象配置 node_resources，将已选资源映射为节点上的逻辑 ID。</small></label>
@@ -406,10 +406,10 @@
 </details>
 <div class="card">
   <div class="card-header"><h3 data-i18n="tts_config.verify_title">试听与调用记录</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsCallLog" data-i18n="status.tts.call_log">最近合成记录</button></div>
-  <p class="admin-inline-087" data-i18n="tts_config.verify_hint">保存声音配置，或生成试听音频。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.verify_hint">保存声音配置，或生成试听音频。</p>
   <button class="btn btn-primary btn-sm" data-action="saveTtsConfig" data-i18n="common.save">保存</button>
   <button class="btn btn-ghost btn-sm" data-action="testTtsConfig" data-i18n="status.tts.test">试听当前 Provider</button>
-  <pre id="tts-call-log" class="admin-inline-157"></pre>
+  <pre id="tts-call-log" class="pk-pre-compact"></pre>
 </div>
   </div>
 </section>
@@ -420,9 +420,9 @@
 <div class="card">
         <div class="card-header">
           <h3><span data-i18n="setup.embedding.title">语义 Embedding</span> <span class="badge" data-i18n="setup.strongly_recommended">强烈建议</span></h3>
-          <span id="setup-embedding-status" class="admin-inline-082"></span>
+          <span id="setup-embedding-status" class="pk-muted-sm"></span>
         </div>
-        <p data-i18n="setup.embedding.description" class="admin-inline-087">用于长期记忆的语义检索。</p>
+        <p data-i18n="setup.embedding.description" class="pk-muted-sm-mb-12">用于长期记忆的语义检索。</p>
         <div class="form-row col-1">
           <label class="field">
             <span>base_url</span>
@@ -441,11 +441,11 @@
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>api_key <span id="setup-embed-key-state" class="admin-inline-077"></span></span>
+            <span>api_key <span id="setup-embed-key-state" class="pk-muted-xs"></span></span>
             <input type="password" id="setup-embed-api-key" placeholder="留空=不修改已有值" data-i18n-placeholder="setup.secret.keep">
           </label>
         </div>
-        <div class="modal-footer admin-inline-124">
+        <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupEmbedding" data-i18n="common.save">保存</button>
         </div>
       </div>
@@ -453,7 +453,7 @@
 </section>
 
 <div class="modal-backdrop" id="ig-editor">
-  <div class="modal admin-inline-206" role="dialog" aria-modal="true" aria-labelledby="ig-editor-title">
+  <div class="modal pk-w-560" role="dialog" aria-modal="true" aria-labelledby="ig-editor-title">
     <h3 id="ig-editor-title" data-i18n="ig.new">+ 新建 Preset</h3>
     <div class="form-row">
       <label class="field"><span data-i18n="ig.name">连接名（字母开头）</span><input id="ig-name" type="text" autocomplete="off" maxlength="64"></label>
@@ -472,8 +472,8 @@
         <p id="ig-model-status" role="status"></p>
       </div>
       <label class="field"><span data-i18n="ig.description">给角色看的用途描述</span><input id="ig-description" type="text" autocomplete="off"></label>
-      <label class="admin-inline-019"><input id="ig-show_to_llm" type="checkbox"><span data-i18n="ig.show_to_llm">向角色公开此连接及描述</span></label>
-      <label class="admin-inline-019"><input id="ig-supports_edits" type="checkbox"><span data-i18n="ig.supports_edits">支持参考图</span></label>
+      <label class="pk-row-center-wrap-lg"><input id="ig-show_to_llm" type="checkbox"><span data-i18n="ig.show_to_llm">向角色公开此连接及描述</span></label>
+      <label class="pk-row-center-wrap-lg"><input id="ig-supports_edits" type="checkbox"><span data-i18n="ig.supports_edits">支持参考图</span></label>
     </div>
     <details id="ig-advanced">
       <summary data-i18n="ig.advanced">高级参数与低成本测试</summary>
@@ -483,7 +483,7 @@
         <label class="field"><span data-i18n="ig.testExtra">测试模型参数（JSON）</span><textarea id="ig-test_extra" rows="2" spellcheck="false"></textarea></label>
       </div>
     </details>
-    <p id="ig-editor-error" class="admin-inline-011" role="alert"></p>
+    <p id="ig-editor-error" class="pk-err-hint" role="alert"></p>
     <div class="modal-footer">
       <button class="btn btn-ghost" id="ig-cancel" data-action="closeImageGeneration" data-i18n="common.cancel">取消</button>
       <button class="btn btn-primary" id="ig-save" data-action="saveImageGeneration" data-i18n="common.save">保存</button>
