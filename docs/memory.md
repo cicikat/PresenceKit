@@ -269,6 +269,9 @@ and narrative formatting are shared domain functions, with no alternate legacy r
 Dossier composition (`memory_dossiers`) runs inside `event_recall.build_candidate_context()`
 using the same canonical visibility snapshot and suppression policy (`global` or `overlap`).
 Bounded raw excerpts reserve space for multiple seeds and retain matching canonical text.
+Low-information backchannels still run bounded mixed episodic selection against visible
+lineage. They request no event seeds, dossier, embedding, web or spontaneous fallback;
+unmatched backchannels remain empty. `recall_policy="none"` skips all primary recall.
 `recall_trace` records content-free `event_recall` metadata (`event_ids`, `episode_ids`,
 `semantic_status`, `history_state`, `withdrawn_event_count`, `elapsed_ms`), never bodies.
 
