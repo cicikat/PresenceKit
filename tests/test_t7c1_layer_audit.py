@@ -37,7 +37,7 @@ def layered_history(sandbox, registry, monkeypatch):
     config['memory_dossiers'] = {'suppression': 'overlap'}
     monkeypatch.setattr(config_loader, 'get_config', lambda *a, **kw: config)
     monkeypatch.setattr(state_composer, 'enabled_for', lambda *a: True)
-    monkeypatch.setattr(embedding, 'embed', AsyncMock(return_value=[None]))
+    monkeypatch.setattr(embedding, 'embed', AsyncMock(return_value=[[0.0] * 1024]))
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     return scope, pipeline, config, dossier_id

@@ -1024,6 +1024,14 @@ score = strength × decay + relevance_bonus     # M4：已删除 emotion_bonus�
 recent 置 0，long / repair 各放宽到 2 条，且词面没命中时直接从 long / repair 桶按「强度×新近度」补足。
 `recall_trace.episodic_hits[*].bucket` 记录每条来自哪个桶。
 
+T7-C.1 的正式 trace 保留无正文的逐命中对象（`id/score/hop/bucket/match` 及
+selector 实际提供的 `strength/sim`），fallback 独立记录。spontaneous 的
+`match=query_free`，不伪造 similarity。raw 的 `event_log_hits` 使用 canonical
+event ID / turn ID，keyword score 为实际索引 token 命中数，其他无词面分数的来源
+记 `null`。各数组只投影实际渲染、未被 dossier 抑制的条目，聚合 evidence IDs
+另存，不能替代分层引用；诊断 query 经敏感值脱敏。管理面读 `memory.read` 接口，
+详细字段见 [Recall audit guide](user-teach/memory-recall-audit.md#功能-3召回检查文件当前合同t7-c1)。
+
 **长期/关系层问题（M5）**：`core/tag_rules.py` 的 `query.relationship_longterm`（认识多久、怎么看我、我们之间、
 一路走来、我们的关系…；不含「我们」「之前」这类过泛单词）命中时，`fetch_context` 强制：
 `retrieve_mixed(long_term=True)`（recent=0、long/repair 各 2，词面没命中也从这两桶补足）；兜底召回不跑；

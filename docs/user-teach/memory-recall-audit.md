@@ -93,8 +93,40 @@
   规模（≤200 条记忆）下 JSON 邻接表完全够，也符合项目"data 走 sandbox、轻量文件"的风格。
 - 一句话：**二跳 = MVP，网状 = 二跳验证有效后的升级**，不要并行造两套。
 
-### 功能 3：召回检查文件 —— **强需求，现在没有，建议立刻做（且应排在 1、2 之前）**
-没有它，你改第一跳/二跳/网状全是盲调。建议：
+### 功能 3：召回检查文件（当前合同，T7-C.1）
+
+正式入口为 `GET /observe/recall/{uid}?char_id={char_id}&date=...&n=...`，要求
+`memory.read`。管理面召回观测页读取此接口并展示命中对象；旧日期的 ID-only
+记录仍能展示，但不代表当前写入合同。以下 trace 由唯一 Event Store reader
+在 scope、canonical visibility、dossier suppression 和总预算之后投影，只记录
+实际渲染的命中；不恢复旧 Markdown reader。
+
+- `episodic_hits`、`episodic_fallback_hits`：`id/score/hop/bucket/match`，以及
+  selector 实际提供的 `strength/sim`。不输出 summary、正文、关键词或原始 query。
+  `query_free` 表示 spontaneous，score 仍是 strength/age 选择分，不能解释为相似度；
+  该路径不添加 `sim`。fallback 与 primary 分开。
+- `event_log_hits`：`id` 是 canonical event ID，另有 `turn_id/score/bucket/match`。
+  `bucket=event`；keyword score 是索引实际使用的 distinct token 命中数，不是归一化
+  相似度。semantic-only、window、related 没有该词面分数时用 `score=null`，match
+  如实区分来源，不填造假的零分或相似度。
+- dossier-only、抑制、预算未渲染的条目不出现在以上命中数组。聚合 lineage 仍在
+  `event_recall.event_ids`，不能用它替代每层命中。
+- 顶层诊断 `query` 经现有敏感值脱敏；canonical 或 embedding 失败时为空。
+  这些诊断按 uid/char 隔离，生成路径不读取 trace。
+
+当前精简示例：
+
+```json
+{
+  "uid": "example-owner", "char_id": "example-character", "query": "coffee",
+  "episodic_hits": [{"id":"episode-42","score":0.62,"hop":1,"bucket":"recent","match":"keyword"}],
+  "episodic_fallback_used": false,
+  "episodic_fallback_hits": [],
+  "event_log_hits": [{"id":"event-42","turn_id":"turn-42","score":4,"bucket":"event","match":"keyword"}]
+}
+```
+
+以下为最初设计建议，字段以以上当前合同为准：
 
 - **让召回函数返回命中明细**：`retrieve()` / `event_log.search()` / `lore_engine.match()` 目前只返回内容，
   需要额外回传 `[{id/block, score, 命中关键词, why}]`（可加一个 `return_trace=True` 参数，避免破坏现有签名）。
@@ -103,12 +135,12 @@
   建议每行 schema：
   ```json
   {
-    "ts": "...", "uid": "...", "char_id": "yexuan", "trigger": "user|scheduler:xxx",
-    "query": "用户原话",
+    "ts": "...", "uid": "...", "char_id": "example-character", "trigger": "user|scheduler:xxx",
+    "query": "脱敏后的诊断查询",
     "tags": ["topic.relation"],
-    "episodic_hits": [{"id":"e_42","score":0.62,"hop":1,"kw":["吵架"],"summary":"..."}],
+    "episodic_hits": [{"id":"e_42","score":0.62,"hop":1,"bucket":"repair","match":"keyword"}],
     "episodic_fallback_used": false,
-    "event_log_hits": [{"date":"...","score":0.4,"kw":["实习"]}],
+    "event_log_hits": [{"id":"event-42","turn_id":"turn-42","score":4,"bucket":"event","match":"keyword"}],
     "lore_hits": ["..."],
     "mood": {"current":"calm","intensity":0.3},
     "layers_activated": ["6c_episodic","6b_event_search",...],

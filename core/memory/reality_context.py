@@ -283,20 +283,21 @@ class RealityContextReader:
         # 放在 X3 之后写入，才能带上 web_recall_hits（A2：CC 任务 23）。
         try:
             from core.recall_trace import write_trace as _write_recall_trace
+            from core.sensitive_redaction import redact_for_export as _redact_trace_query
             from core.memory.mood_state import get_current as _get_mood, get_intensity as _get_intensity
             from datetime import datetime as _dt
             _write_recall_trace(uid, char_id, {
                 "ts": _dt.now().isoformat(timespec="seconds"),
                 "uid": uid,
                 "char_id": char_id,
-                "query": "" if (_er_trace.get("status") == "failed" or _embed_status_override) else content,
-                "episodic_hits": _er_episode_ids,
+                "query": "" if (_er_trace.get("status") == "failed" or _embed_status_override) else _redact_trace_query(content),
+                "episodic_hits": list(_er_trace.get("episodic_hits") or []),
                 "long_term_query": _long_term_query,
                 "relationship_span_source": _span_source,
                 "episodic_fallback_used": bool(episodic_fallback_result),
                 "episodic_fallback_mode": "spontaneous" if episodic_fallback_result else "none",
-                "episodic_fallback_hits": [],
-                "event_log_hits": _er_event_ids,
+                "episodic_fallback_hits": list(_er_trace.get("episodic_fallback_hits") or []),
+                "event_log_hits": list(_er_trace.get("event_log_hits") or []),
                 "lore_hits": _lore_trace,
                 # h = (source_id, distance, ts) — vector_store.query_async() 三元组，
                 # 用下标而非解包，兼容 core/memory/vector_store.py 之后再加字段。

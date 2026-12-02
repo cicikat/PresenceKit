@@ -154,6 +154,7 @@ def collect_recall_events(
     new_ids: list[str] = []
     event_turns: dict[str, str] = {}
     events: list[dict[str, Any]] = []
+    raw_hits: list[dict[str, Any]] = []
     withdrawn_ids: set[str] = set()
     expanded_count = 0
     related_count = 0
@@ -180,11 +181,12 @@ def collect_recall_events(
             scope, query, settings, occurred_after, occurred_before)
         if semantic_ids:
             semantic = event_query.recall_events_by_id(scope, semantic_ids[:int(settings['seed_limit'])])
-            combined = {item['event_id']: item for item in [*semantic, *candidates]}
+            combined = {item['event_id']: item for item in [
+                *({**item, '_recall_match':'semantic'} for item in semantic), *candidates]}
             candidates = list(combined.values())[:int(settings['seed_limit'])]
         seen: set[str] = set()
 
-        def _add(item: dict[str, Any]) -> bool:
+        def _add(item: dict[str, Any], reason: str = 'window') -> bool:
             nonlocal chars
             if not _in_scope(item, scope):
                 return False
@@ -205,6 +207,9 @@ def collect_recall_events(
             new_ids.append(event_id)
             events.append(item)
             event_turns[event_id] = str(item.get("turn_id") or "")
+            raw_hits.append({'id':event_id, 'turn_id':event_turns[event_id],
+                'score':item.get('_recall_score'), 'bucket':'event',
+                'match':item.get('_recall_match') or reason})
             chars += _text_size(item)
             return True
 
@@ -214,7 +219,7 @@ def collect_recall_events(
             if not _in_scope(item, scope):
                 rejected_count += 1
                 continue
-            if _add(item):
+            if _add(item, 'seed'):
                 seed_ids.append(str(item["event_id"]))
             if len(new_ids) >= int(settings["max_trace_ids"]):
                 truncation_reason = "trace_id_limit"
@@ -254,7 +259,7 @@ def collect_recall_events(
                     rejected_count += 1
                     continue
                 related_count += 1
-                _add(event)
+                _add(event, 'related')
 
         if seeds.get("truncation_reason"):
             truncation_reason = truncation_reason or str(seeds["truncation_reason"])
@@ -271,6 +276,7 @@ def collect_recall_events(
             "new_event_ids": evidence_ids,
             "derived_memories": derived,
             "derived_trace": derived_trace,
+            "raw_hits": raw_hits,
             "derived_rejections": rejected_derived,
             "semantic_status": semantic_status,
             "trace_id_limit": int(settings['max_trace_ids']),
@@ -410,9 +416,15 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         turns=dict(result.get('new_event_turns') or {})
         if dossier_refs:
             turns.update({row['event_id']:row['turn_id'] for row in event_query.recall_inventory(scope,event_ids=dossier_refs)})
-        derived_matches=[item.get('match') for item in (result.get('derived_trace') or [])
-                         if isinstance(item,dict) and item.get('selected') and item.get('match')]
-        trace={key:value for key,value in result.items() if key not in {'events','derived_memories','derived_trace'}}
+        # Audit only rendered, admitted hits. Never export summaries or keywords.
+        hit_fields=('id','score','hop','bucket','match','sim','strength')
+        selected_trace={item['id']: {key:item[key] for key in hit_fields if key in item}
+                        for item in (result.get('derived_trace') or [])
+                        if isinstance(item,dict) and item.get('selected')}
+        episode_hits=[selected_trace[key] for key in episode_ids if key in selected_trace]
+        fallback_hits=[selected_trace[key] for key in fallback_ids if key in selected_trace]
+        derived_matches=[item['match'] for item in episode_hits if item.get('match')]
+        trace={key:value for key,value in result.items() if key not in {'events','derived_memories','derived_trace','raw_hits'}}
         trace.update(new_event_ids=ids,new_event_turns={key:turns[key] for key in ids if key in turns},
             new_turn_ids=sorted({turns[key] for key in ids if key in turns}),
             chars=len(text),tokens=(len(text)+3)//4,candidate_count=len(ids),
@@ -422,6 +434,9 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         trace['raw_turn_ids']=sorted({turns[key] for key in raw_event_ids if key in turns})
         trace['derived_event_ids']=list(dict.fromkeys(derived_event_ids))
         trace['derived_matches']=derived_matches
+        trace['episodic_hits']=episode_hits
+        trace['episodic_fallback_hits']=fallback_hits
+        trace['event_log_hits']=[item for item in result.get('raw_hits',[]) if item['id'] in raw_event_ids]
         trace['fallback_ids']=fallback_ids
         trace['fallback_event_ids']=list(dict.fromkeys(fallback_event_ids))
         trace['dossier_ids']=dossier_ids
