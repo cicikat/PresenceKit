@@ -95,7 +95,8 @@ async def test_shadow_never_counts_withdrawn_events_while_projection_repair_is_p
     assert result['status']=='ok'
     assert not {turn+':user',turn+':assistant'} & set(result['new_event_ids'])
     assert set(result['new_event_ids'])=={other+':user',other+':assistant'}
-    assert result['withdrawn_event_count']==2
+    # SQL now excludes withdrawn candidates before shadow can encounter them.
+    assert result['withdrawn_event_count']==0
 
 
 @pytest.mark.asyncio
@@ -160,6 +161,88 @@ async def test_legal_v1_archive_remains_recoverable_without_automatic_conversion
     assert event_query.get_event(scope,turn+':assistant')['memory_text']=='same answer'
     with control.connection(scope) as db:
         assert db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0]==raw
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('version',[1,2])
+@pytest.mark.parametrize('corruption',['cross_scope_log','data_file','bad_date','wrong_block','long_message','final','final_scope','patch','patch_lineage','vector'])
+async def test_archive_references_are_validated_before_any_projection_write(seeded,monkeypatch,version,corruption):
+    """A resealed or unsealed archive cannot use recovery authority for foreign writes."""
+    from core.memory import event_log,short_term
+    scope,turn,other,day=seeded
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='reference_delete',label='desktop_fixture')
+    foreign=MemoryScope.reality_scope('foreign_owner','foreign_role')
+    foreign_path=event_log._event_log_read_dir(foreign.uid,char_id=foreign.character_id)/(day+'.md')
+    foreign_path.parent.mkdir(parents=True,exist_ok=True);foreign_path.write_bytes(b'foreign sentinel')
+    before=foreign_path.read_bytes()
+    history=short_term._history_path(scope.uid,char_id=scope.character_id);history_before=history.read_bytes()
+    with control.connection(scope) as db:
+        snapshot=json.loads(db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0])
+        snapshot.pop('sha256');snapshot['version']=version
+        if version==1:snapshot.pop('scope')
+        if corruption=='cross_scope_log':snapshot['logs'][0]['relative']=foreign_path.relative_to(recovery.get_paths()._base).as_posix()
+        elif corruption=='data_file':snapshot['logs'][0]['relative']=history.relative_to(recovery.get_paths()._base).as_posix()
+        elif corruption=='bad_date':snapshot['logs'][0]['relative']=snapshot['logs'][0]['relative'].replace(day,'2026-99-99')
+        elif corruption=='wrong_block':snapshot['logs'][0]['blocks'][0]=[line.replace(turn,other) for line in snapshot['logs'][0]['blocks'][0]]
+        elif corruption=='long_message':snapshot['long_messages']={'99':{'turn_id':other,'content':'foreign'}}
+        elif corruption=='final':snapshot['finals'][0]['assistant_event_id']=other+':assistant'
+        elif corruption=='final_scope':
+            envelope=json.loads(snapshot['finals'][0]['envelope']);envelope['user_id']='foreign_owner'
+            snapshot['finals'][0]['envelope']=json.dumps(envelope)
+        elif corruption=='patch':snapshot['patches'][0]['artifact']='user_identity'
+        elif corruption=='patch_lineage':
+            snapshot['patches'][0]['before'].pop('source_turn_id',None)
+            snapshot['patches'][0]['before']['source_event_ids']=[other+':user']
+        elif corruption=='vector':snapshot['vectors'].append('foreign_vector')
+        raw=recovery._seal_snapshot(snapshot) if version==2 else json.dumps(snapshot)
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(raw,deleted['deletion_id']))
+    control_path=control._path(scope);control_before=control_path.read_bytes()
+    def forbidden_write(*args,**kwargs):
+        pytest.fail('invalid archive reached projection writes')
+    monkeypatch.setattr(recovery,'_write',forbidden_write)
+    with pytest.raises(control.ControlError):
+        await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='reference_restore',expected_revision=deleted['revision'])
+    assert recovery.hidden(scope,turn)
+    assert control_path.read_bytes()==control_before
+    assert foreign_path.read_bytes()==before and history.read_bytes()==history_before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('legacy',[False,True,'dual'])
+async def test_v1_windows_log_reference_restores_only_canonical_day(seeded,legacy):
+    """A legitimate old separator/root is scoped, never an arbitrary path mapping."""
+    from core.memory import event_log,event_query
+    scope,turn,other,day=seeded
+    deleted=await recovery.delete(scope,turn_id=turn,operation_id='old_path_delete',label='desktop_fixture')
+    retired=event_log._legacy_event_log_dir(scope.uid)
+    if legacy:event_log._freeze_legacy_owner(scope.uid,scope.character_id)
+    with control.connection(scope) as db:
+        snapshot=json.loads(db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0])
+        snapshot.pop('scope');snapshot.pop('sha256');snapshot['version']=1
+        if legacy=='dual':snapshot['logs'].append(dict(snapshot['logs'][0]))
+        if legacy:snapshot['logs'][-1]['relative']=(retired/(day+'.md')).relative_to(recovery.get_paths()._base).as_posix()
+        snapshot['logs'][0]['relative']=snapshot['logs'][0]['relative'].replace('/','\\')
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(json.dumps(snapshot),deleted['deletion_id']))
+    await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='old_path_restore',expected_revision=deleted['revision'])
+    assert event_query.get_event(scope,turn+':assistant')['memory_text']=='same answer'
+    assert 'turn_id:'+turn in (event_log._event_log_read_dir(scope.uid,char_id=scope.character_id)/(day+'.md')).read_text(encoding='utf-8')
+    assert not retired.exists()
+
+
+@pytest.mark.asyncio
+async def test_repair_rejects_corrupt_log_reference_before_reapplying_projection(seeded,monkeypatch):
+    scope,turn,other,_=seeded
+    with monkeypatch.context() as patch:
+        patch.setattr(recovery,'_apply',lambda *args:(_ for _ in ()).throw(OSError('projection failed')))
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='invalid_repair_delete',label='desktop_fixture')
+    with control.connection(scope) as db:
+        snapshot=json.loads(db.execute('SELECT snapshot FROM deletions WHERE deletion_id=?',(deleted['deletion_id'],)).fetchone()[0]);snapshot.pop('sha256')
+        snapshot['logs'][0]['relative']='other.json'
+        db.execute('UPDATE deletions SET snapshot=? WHERE deletion_id=?',(recovery._seal_snapshot(snapshot),deleted['deletion_id']))
+    monkeypatch.setattr(recovery,'_write',lambda *args:pytest.fail('repair reached projection writes'))
+    with pytest.raises(control.ControlError,match='invalid_archive_reference'):
+        await recovery.repair(scope,deleted['deletion_id'])
+    assert recovery.hidden(scope,turn)
 
 
 @pytest.mark.asyncio

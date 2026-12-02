@@ -11,6 +11,7 @@ import base64
 import json
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -98,9 +99,31 @@ def _safe_media_refs(raw: object) -> list[dict[str, str]]:
     return refs
 
 
-def _event_projection(row: sqlite3.Row) -> dict[str, Any]:
+@contextmanager
+def _query_guard(scope, path, connection):
+    """One durable visibility snapshot, in recovery -> ledger lock order.
+
+    The runtime owns one state directory. Offline writers must stop that runtime;
+    this process lock does not authorize concurrent cross-process mutation.
+    """
+    from core.conversation_recovery import lock, hidden_ids
+    try:
+        with lock(scope), event_store._lock_for(path):
+            withdrawn = hidden_ids(scope)
+            connection.create_function("conversation_visible", 1, lambda turn: turn not in withdrawn)
+            yield withdrawn
+    finally:
+        connection.close()
+
+
+def _visible_sql(alias=""):
+    prefix = alias + "." if alias else ""
+    return f"COALESCE({prefix}redaction_state, '') != 'tombstoned' AND conversation_visible({prefix}turn_id)"
+
+
+def _event_projection(row: sqlite3.Row, withdrawn=None) -> dict[str, Any]:
     from core.conversation_recovery import hidden
-    if hidden(MemoryScope.reality_scope(str(row["uid"]), str(row["char_id"])), row["turn_id"]):
+    if (row['turn_id'] in withdrawn if withdrawn is not None else hidden(MemoryScope.reality_scope(str(row["uid"]), str(row["char_id"])), row["turn_id"])):
         row = dict(row)
         row.update(redaction_state="tombstoned",raw_payload_json="",raw_text="",visible_text="",memory_text="",media_refs_json="[]")
     try:
@@ -150,8 +173,9 @@ def _event_projection_with_topics(
     connection: sqlite3.Connection,
     scope: MemoryScope,
     row: sqlite3.Row,
+    withdrawn=None,
 ) -> dict[str, Any]:
-    projected = _event_projection(row)
+    projected = _event_projection(row, withdrawn)
     if projected["tombstoned"]:
         projected["topics"] = []
         return projected
@@ -206,12 +230,12 @@ def get_event(
     if opened is None:
         return None
     path, connection = opened
-    with event_store._lock_for(path):
+    with _query_guard(scope, path, connection) as withdrawn:
         try:
             if not source and not include_isolated:
                 _observe_default_source_filter()
             row = _find(connection, scope, event_id, source=source, include_isolated=include_isolated)
-            return _event_projection_with_topics(connection, scope, row) if row is not None else None
+            return _event_projection_with_topics(connection, scope, row, withdrawn) if row is not None else None
         except sqlite3.Error as exc:
             raise EventQueryError("database_error") from exc
         finally:
@@ -233,12 +257,14 @@ def window(
     if opened is None:
         return None
     path, connection = opened
-    with event_store._lock_for(path):
+    with _query_guard(scope, path, connection) as withdrawn:
         try:
             if not source and not include_isolated:
                 _observe_default_source_filter()
             target = _find(connection, scope, event_id, source=source, include_isolated=include_isolated or messages_only)
             if target is None:
+                return None
+            if target['turn_id'] in withdrawn or target['redaction_state']=='tombstoned':
                 return None
             if messages_only and target['source'] in source_policy.ISOLATED_SOURCES - {'tool_pin'}:
                 return None
@@ -253,6 +279,7 @@ def window(
             exact_source = source or None
             source_clause = " AND source = ?" if exact_source else source_where
             source_values: tuple[Any, ...] = (exact_source,) if exact_source else source_params
+            source_clause += " AND " + _visible_sql()
             if messages_only:
                 source_clause += " AND kind IN ('user_message','assistant_message','trigger_assistant') AND redaction_state != 'tombstoned'"
             params = (scope.uid, scope.character_id, scope.domain, *source_values, target["occurred_at"], target["occurred_at"], target["seq"], target["seq"], target["event_id"])
@@ -275,9 +302,9 @@ def window(
             before_rows = before_rows[:before]
             after_rows = after_rows[:after]
             return {
-                "event": _event_projection_with_topics(connection, scope, target),
-                "before": [_event_projection_with_topics(connection, scope, row) for row in reversed(before_rows)],
-                "after": [_event_projection_with_topics(connection, scope, row) for row in after_rows],
+                "event": _event_projection_with_topics(connection, scope, target, withdrawn),
+                "before": [_event_projection_with_topics(connection, scope, row, withdrawn) for row in reversed(before_rows)],
+                "after": [_event_projection_with_topics(connection, scope, row, withdrawn) for row in after_rows],
                 "truncation_reason": "window_limit" if has_more_before or has_more_after else "",
             }
         except sqlite3.Error as exc:
@@ -324,11 +351,12 @@ def related(
     if opened is None:
         return None
     path, connection = opened
-    with event_store._lock_for(path):
+    with _query_guard(scope, path, connection) as withdrawn:
         try:
             if not source and not include_isolated:
                 _observe_default_source_filter()
-            if _find(connection, scope, event_id, source=source, include_isolated=include_isolated) is None:
+            target = _find(connection, scope, event_id, source=source, include_isolated=include_isolated)
+            if target is None or target['turn_id'] in withdrawn or target['redaction_state']=='tombstoned':
                 return None
             relation_types = relation_types or set()
             relation_sql = ""
@@ -345,6 +373,7 @@ def related(
                 source_clause, source_values = source_policy.sql_predicate(
                     "related.source", include_isolated=include_isolated,
                 )
+            source_clause += " AND (related.event_id IS NULL OR (" + _visible_sql("related") + "))"
             rows = connection.execute(
                 """SELECT e.edge_id, e.edge_type,
                    COALESCE(NULLIF(e.relation_type, ''), e.edge_type) AS relation_type,
@@ -410,7 +439,7 @@ def related(
                     "related_event_id": other_id,
                     "dangling": row["event_id"] is None,
                     "relations": relations,
-                    "event": _event_projection_with_topics(connection, scope, row) if row["event_id"] is not None else None,
+                    "event": _event_projection_with_topics(connection, scope, row, withdrawn) if row["event_id"] is not None else None,
                 })
             return {
                 "items": items,
@@ -479,10 +508,11 @@ def search(
     if opened is None:
         return {"items": [], "next_cursor": "", "truncation_reason": ""}
     path, connection = opened
-    with event_store._lock_for(path):
+    with _query_guard(scope, path, connection) as withdrawn:
         try:
             if not source:
                 _observe_default_source_filter()
+            where.append(_visible_sql())
             direction = "DESC" if order == "desc" else "ASC"
             rows = connection.execute(
                 f"SELECT * FROM events WHERE {' AND '.join(where)} ORDER BY occurred_at {direction}, seq {direction}, event_id {direction} LIMIT ?",
@@ -491,7 +521,7 @@ def search(
             has_more = len(rows) > limit
             rows = rows[:limit]
             return {
-                "items": [_event_projection_with_topics(connection, scope, row) for row in rows],
+                "items": [_event_projection_with_topics(connection, scope, row, withdrawn) for row in rows],
                 "next_cursor": _encode_cursor({"v": 1, "kind": "search", "occurred_at": rows[-1]["occurred_at"], "seq": rows[-1]["seq"], "event_id": rows[-1]["event_id"]}) if has_more and rows else "",
                 "truncation_reason": "limit" if has_more else "",
             }

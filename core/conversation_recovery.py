@@ -5,7 +5,7 @@ visibility fence remains in force if a projection write fails mid-operation.
 """
 from __future__ import annotations
 from copy import deepcopy
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from datetime import datetime
 import json
 import hashlib
@@ -130,11 +130,94 @@ def _load_snapshot(raw, scope, turn_id):
     for item in snapshot.get('stopped',[]):
         if not isinstance(item,dict) or item.get('turn_id')!=turn_id:
             raise control.ControlError('archive_scope_mismatch')
+    _validate_snapshot_references(scope,turn_id,snapshot)
     return snapshot
+
+
+def _validate_snapshot_references(scope, turn_id, snapshot):
+    """Validate every projection reference before any archive-authorized write."""
+    from core.memory import event_log
+    try:
+        event_ids={event['event_id'] for event in snapshot['events']}
+        if len(event_ids)!=len(snapshot['events']):
+            raise ValueError('duplicate events')
+        paths={}
+        for saved in snapshot['logs']:
+            path=event_log.recovery_day_path(scope.uid,scope.character_id,saved['relative'])
+            blocks=saved['blocks']
+            if not isinstance(blocks,list) or not blocks:
+                raise ValueError('invalid blocks')
+            for block in blocks:
+                if not isinstance(block,list) or not block or any(not isinstance(line,str) or '\n' in line or '\r' in line for line in block):
+                    raise ValueError('invalid block lines')
+                ids={match.group(1) for line in block if line.lstrip().startswith('>') for match in event_log._TURN_ID_RE.finditer(line)}
+                if ids!={turn_id} or event_log._block_key(block)!='turn_id:'+turn_id or len(event_log._split_blocks('\n'.join(block)))!=1:
+                    raise ValueError('wrong block turn')
+                if any(line.startswith('# ') and line!='# '+path.stem for line in block):
+                    raise ValueError('wrong block day')
+            signature=['\n'.join(line for line in block if not line.startswith('# ')).strip() for block in blocks]
+            if path in paths and paths[path]!=signature:
+                raise ValueError('conflicting log targets')
+            paths[path]=signature
+        for seq,item in snapshot.get('long_messages',{}).items():
+            if not isinstance(seq,str) or not seq.isdecimal() or not isinstance(item,dict) or item.get('turn_id')!=turn_id:
+                raise ValueError('wrong long message')
+        requests=set()
+        for saved in snapshot['finals']:
+            if not isinstance(saved,dict) or set(saved)!={'history_id','msg_id','assistant_event_id','envelope','created_at'}:
+                raise ValueError('invalid final')
+            if saved['msg_id']!=turn_id or saved['assistant_event_id']!=turn_id+':assistant' or saved['assistant_event_id'] not in event_ids:
+                raise ValueError('wrong final event')
+            envelope=json.loads(saved['envelope'])
+            expected={'uid':scope.uid,'char_id':scope.character_id,'realm':scope.domain,'turn_id':turn_id}
+            projected={'uid':envelope.get('user_id'),'char_id':envelope.get('char_id'),'realm':envelope.get('domain'),'turn_id':envelope.get('turn_id')}
+            if projected!=expected or envelope.get('id')!=turn_id or envelope.get('msg_id')!=turn_id:
+                raise ValueError('wrong final scope')
+            if envelope.get('request_id'):requests.add(envelope['request_id'])
+        for item in snapshot.get('stopped',[]):
+            if item.get('turn_id')!=turn_id:
+                raise ValueError('wrong stopped turn')
+            if item.get('request_id'):requests.add(item['request_id'])
+        if 'request_ids' in snapshot and set(snapshot['request_ids'])!=requests:
+            raise ValueError('wrong request links')
+        allowed_vectors={turn_id,'recent-safe-v2:'+scope.uid}
+        for patch in snapshot['patches']:
+            key={'episodic':'id','mid_term':'mid_id','storyline':'node_id'}.get(patch['artifact'])
+            if not key or patch['key']!=key or not isinstance(patch['id'],str) or not patch['id']:
+                raise ValueError('wrong patch reference')
+            before,after=patch['before'],patch['after']
+            if not isinstance(before,dict) or not isinstance(after,dict) or before.get(key)!=patch['id'] or after.get(key)!=patch['id']:
+                raise ValueError('wrong patch identity')
+            sources=set(before.get('source_event_ids') or before.get('source_ids') or [])
+            if before.get('source_turn_id')!=turn_id and not sources & event_ids:
+                raise ValueError('unlinked patch')
+            if patch['artifact']=='episodic':
+                allowed_vectors.add(patch['id'])
+        if any(not isinstance(key,str) or key not in allowed_vectors for key in snapshot['vectors']):
+            raise ValueError('wrong vector reference')
+    except (KeyError,TypeError,ValueError,AttributeError) as exc:
+        raise control.ControlError('invalid_archive_reference') from exc
 
 
 def _read(path, default):
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else deepcopy(default)
+
+
+@contextmanager
+def _validated_archive_connection(scope, deletion_id):
+    """Reject an invalid archive before even initializing mutation metadata."""
+    path=control._path(scope)
+    if not path.exists():
+        raise control.ControlError('deletion_not_found',404)
+    with closing(sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro',uri=True,timeout=2)) as reader:
+        if not reader.execute("SELECT 1 FROM sqlite_master WHERE name='deletions'").fetchone():
+            raise control.ControlError('deletion_not_found',404)
+        row=reader.execute('SELECT turn_id,snapshot FROM deletions WHERE deletion_id=?',(deletion_id,)).fetchone()
+        if row is None:
+            raise control.ControlError('deletion_not_found',404)
+        _load_snapshot(row[1],scope,row[0])
+    with control.connection(scope) as db:
+        yield db
 
 
 def _write(path, value):
@@ -269,6 +352,7 @@ def _apply_patches(scope, patches, *, restore=False, dry=False):
 
 def _apply(scope, turn_id, snapshot):
     from core.memory import short_term,event_log,vector_store
+    _validate_snapshot_references(scope,turn_id,snapshot)
     history=_read(short_term._history_path(scope.uid,char_id=scope.character_id),[])
     _write(short_term._history_write_path(scope.uid,char_id=scope.character_id),[item for item in history if item.get('_turn_id')!=turn_id])
     long_path=short_term._long_messages_path(scope.uid,char_id=scope.character_id)
@@ -277,11 +361,8 @@ def _apply(scope, turn_id, snapshot):
         for seq in snapshot['long_messages']:
             long_data.get('messages',{}).pop(seq,None)
         _write(long_path,long_data)
-    base=get_paths()._base.resolve()
     for saved in snapshot['logs']:
-        path=(base/saved['relative']).resolve()
-        if not path.is_relative_to(base):
-            raise control.ControlError('unsafe_log_path')
+        path=event_log.recovery_day_path(scope.uid,scope.character_id,saved['relative'])
         blocks=event_log._split_blocks(path.read_text(encoding='utf-8')) if path.exists() else []
         text='\n'.join('\n'.join(block) for block in blocks if event_log._block_key(block)!='turn_id:'+turn_id)
         if not safe_write_text(path,text):
@@ -344,6 +425,7 @@ async def delete(scope, *, turn_id, operation_id, label, expected_revision=None)
             deletion_id=uuid4().hex
             snapshot=_snapshot(scope,turn_id,deletion_id)
             snapshot['previous_visibility_revision']=revision
+            _validate_snapshot_references(scope,turn_id,snapshot)
             now=time.time()
             db.execute('INSERT INTO deletions VALUES(?,?,?,?,?,?,?,?,?)',(deletion_id,operation_id,turn_id,control.credential_id(label),'prepared',_seal_snapshot(snapshot),now,now,''))
             db.commit()  # Archive must exist before the destructive visibility fence.
@@ -376,7 +458,7 @@ def list_deleted(scope, *, before=None, limit=30):
 
 
 def detail(scope, deletion_id):
-    with control.connection(scope) as db:
+    with lock(scope),_validated_archive_connection(scope,deletion_id) as db:
         _schema(db)
         row=db.execute('SELECT * FROM deletions WHERE deletion_id=?',(deletion_id,)).fetchone()
         if not row:
@@ -396,7 +478,7 @@ async def restore(scope, *, deletion_id, operation_id, expected_revision):
     if conversation_lock(scope.uid).locked():
         raise control.ControlError('conversation_busy')
     async with conversation_lock(scope.uid),uid_lock(scope.uid):
-        with lock(scope),control.connection(scope) as db:
+        with lock(scope),_validated_archive_connection(scope,deletion_id) as db:
             _schema(db)
             db.execute('CREATE TABLE IF NOT EXISTS restore_operations (operation_id TEXT PRIMARY KEY,deletion_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL)')
             prior=db.execute('SELECT * FROM restore_operations WHERE operation_id=?',(operation_id,)).fetchone()
@@ -432,6 +514,7 @@ async def restore(scope, *, deletion_id, operation_id, expected_revision):
 
 def _validate_restore(scope,turn_id,snapshot):
     from core.memory import short_term,event_log
+    _validate_snapshot_references(scope,turn_id,snapshot)
     _apply_patches(scope,snapshot['patches'],restore=True,dry=True)
     long_data=_read(short_term._long_messages_path(scope.uid,char_id=scope.character_id),{})
     for seq,item in snapshot.get('long_messages',{}).items():
@@ -449,11 +532,8 @@ def _validate_restore(scope,turn_id,snapshot):
                 tombstone={**saved,'redaction_state':'tombstoned','raw_payload_json':'','raw_text':'','visible_text':'','memory_text':'','media_refs_json':'[]'}
                 if current is None or dict(current) not in (saved,tombstone):
                     raise control.ControlError('restore_conflict')
-    base=get_paths()._base.resolve()
     for saved in snapshot['logs']:
-        path=(base/saved['relative']).resolve()
-        if not path.is_relative_to(base):
-            raise control.ControlError('unsafe_log_path')
+        path=event_log.recovery_day_path(scope.uid,scope.character_id,saved['relative'])
         blocks=event_log._split_blocks(path.read_text(encoding='utf-8')) if path.exists() else []
         present=[b for b in blocks if event_log._block_key(b)=='turn_id:'+turn_id]
         def canonical(blocks):
@@ -464,6 +544,7 @@ def _validate_restore(scope,turn_id,snapshot):
 
 def _restore_apply(scope,turn_id,snapshot):
     from core.memory import short_term,event_log
+    _validate_snapshot_references(scope,turn_id,snapshot)
     history=_read(short_term._history_path(scope.uid,char_id=scope.character_id),[])
     if not any(item.get('_turn_id')==turn_id for item in history):
         before=snapshot.get('before_turn');after=snapshot.get('after_turn')
@@ -477,11 +558,8 @@ def _restore_apply(scope,turn_id,snapshot):
         long_data=_read(long_path,{})
         long_data.setdefault('messages',{}).update(snapshot['long_messages'])
         _write(long_path,long_data)
-    base=get_paths()._base.resolve()
     for saved in snapshot['logs']:
-        path=(base/saved['relative']).resolve()
-        if not path.is_relative_to(base):
-            raise control.ControlError('unsafe_log_path')
+        path=event_log.recovery_day_path(scope.uid,scope.character_id,saved['relative'])
         old=path.read_text(encoding='utf-8') if path.exists() else ''
         restored='\n'.join('\n'.join(block) for block in saved['blocks'])
         if not safe_write_text(path,event_log._merge_day_texts(old,restored)):
@@ -515,7 +593,7 @@ async def repair(scope, deletion_id):
     if conversation_lock(scope.uid).locked():
         raise control.ControlError('conversation_busy')
     async with conversation_lock(scope.uid),uid_lock(scope.uid):
-        with lock(scope),control.connection(scope) as db:
+        with lock(scope),_validated_archive_connection(scope,deletion_id) as db:
             _schema(db)
             row=db.execute('SELECT * FROM deletions WHERE deletion_id=?',(deletion_id,)).fetchone()
             if not row:
