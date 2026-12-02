@@ -228,7 +228,7 @@
       "source": "core/character_loader.py",
       "owner": "reload_active_character",
       "operation": "get",
-      "line": 311,
+      "line": 298,
       "decision": "retain",
       "classification": "authored-asset lifecycle",
       "chain": "character asset edits -> reload_active_character",

@@ -19,6 +19,28 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_t8_retired_wrappers_and_dead_callback_stay_absent():
+    """Prevent restoring forwarding classes, dead startup state or old import paths."""
+    for filename in ("test_garden_injector.py", "core/autonomy/signals.py"):
+        assert not (ROOT / filename).exists(), filename
+    retired = {
+        "core/character_loader.py": {"CharacterLoader"},
+        "core/tool_dispatcher.py": {"ToolDispatcher", "register_send_callback", "_send_callback"},
+    }
+    for filename, names in retired.items():
+        tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
+        definitions = {
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        definitions.update(node.id for node in ast.walk(tree)
+                           if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store))
+        assert names.isdisjoint(definitions), filename
+    startup = ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
+    assert not any(isinstance(node, ast.Attribute) and node.attr == "register_send_callback"
+                   for node in ast.walk(startup))
+
+
 def test_t6_retired_tool_configuration_cannot_return_to_runtime():
     """Offline conversion must never become a runtime fallback or a second writer."""
     errors = []

@@ -116,7 +116,7 @@
     "pruned_layers": []
   }
   ```
-- **加个 admin 只读接口**（仿 `admin/routers/memory.py`）：`GET /debug/recall?date=...&limit=...`
+- **加个 admin 只读接口**（仿 `admin/routers/memory.py`）：`GET /observe/recall/{uid}?date=...&n=...`
   直接看最近 N 轮命中了什么、分数多少、为什么没命中——这就是你要的"专门检查文件"。
 
 ---

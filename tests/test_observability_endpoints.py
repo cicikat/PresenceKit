@@ -41,11 +41,12 @@ def test_visual_spend_digest_and_group_empty_views(sandbox, monkeypatch):
     assert client.get("/memory/digest/u1", headers=_headers()).json()["content"] == ""
 
 
-def test_debug_recall_alias_is_authenticated_and_empty_safe(sandbox, monkeypatch):
+def test_recall_owner_is_authenticated_and_empty_safe(sandbox, monkeypatch):
     _active(sandbox)
     client = _client(monkeypatch)
-    assert client.get("/debug/recall?uid=u1").status_code == 401
-    response = client.get(f'/debug/recall?uid=u1&char_id={TEST_CHAR_ID}', headers=_headers())
+    assert client.get("/observe/recall/u1").status_code == 401
+    assert client.get("/debug/recall?uid=u1", headers=_headers()).status_code == 404
+    response = client.get(f'/observe/recall/u1?char_id={TEST_CHAR_ID}', headers=_headers())
     assert response.status_code == 200
     payload = response.json()
     assert payload["uid"] == "u1"
