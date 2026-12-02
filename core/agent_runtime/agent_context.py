@@ -17,7 +17,9 @@ async def build_agent_context(actor: TaskPrincipal, query: str) -> dict[str, str
     # Work-session instructions have no approval for an extra embedding provider.
     # Keep local lexical/evidence selection under the same scope and visibility rules.
     recall_res = await event_recall.fetch(scope, query, char_name=character.name, embed_if_missing=False)
-    recent = str(recall_res.get("event_search_result") or "")
+    recent = "\n\n".join(str(recall_res.get(layer) or "") for layer in (
+        "memory_dossier_context", "event_search_result", "episodic_result", "episodic_fallback_result",
+    ) if recall_res.get(layer))
     return {
         "character_name": character.name[:100],
         "character_rules": redact_for_export(character.system_prompt.replace("{perception_block}", ""))[:2200],
