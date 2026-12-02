@@ -105,12 +105,23 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
     if _use_stream:
         logger.debug("[owner_chat] stage=stream request_id=%s", request_id)
         _stream_msg_id = _dws._new_msg_id()
-        await _ui_push.push_stream_start(
-            _stream_msg_id,
-            char_id=_frozen_scope.character_id,
-            domain="reality",
-            request_id=request_id or None,
-        )
+        # Chat-ordering Phase B.3: do not occupy a stream bubble before the
+        # first visible text exists. Tool activity runs first in the loop
+        # path; an early message_stream_start made the empty reply bubble
+        # render above the tool cards, then jump below them after refresh.
+        # The start frame is emitted lazily, carrying the request_id slot.
+        _stream_started = False
+
+        async def _ensure_stream_started():
+            nonlocal _stream_started
+            if not _stream_started:
+                _stream_started = True
+                await _ui_push.push_stream_start(
+                    _stream_msg_id,
+                    char_id=_frozen_scope.character_id,
+                    domain="reality",
+                    request_id=request_id or None,
+                )
         _chunks: list[str] = []
         protocol_filter = ToolProtocolStreamFilter()
         _t_stream_launch = time.monotonic()
@@ -151,6 +162,7 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
                 if visible_piece:
                     from core.conversation_execution import prefix
                     prefix(visible_piece)
+                    await _ensure_stream_started()
                     await _ui_push.push_stream_delta(
                         _stream_msg_id,
                         visible_piece,
@@ -163,10 +175,12 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
                 visible_tail = (_stream_paragraph_enforcer.feed(tail)
                                 if _stream_paragraph_enforcer is not None else tail)
                 if visible_tail:
+                    await _ensure_stream_started()
                     await _ui_push.push_stream_delta(_stream_msg_id, visible_tail)
             if _stream_paragraph_enforcer is not None:
                 visible_tail = _stream_paragraph_enforcer.finish()
                 if visible_tail:
+                    await _ensure_stream_started()
                     await _ui_push.push_stream_delta(_stream_msg_id, visible_tail)
         except Exception as exc:
             # Newline lookahead can hold a short trailing segment when
@@ -175,6 +189,7 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
             if _chunks and _stream_paragraph_enforcer is not None:
                 pending_text = _stream_paragraph_enforcer.finish()
                 if pending_text:
+                    await _ensure_stream_started()
                     await _ui_push.push_stream_delta(_stream_msg_id, pending_text)
             # Buffered gateway turns can fail before yielding their first
             # visible delta. Keep safe prose without claiming completion.
@@ -185,12 +200,16 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
                 visible = failed_filter.feed(strip_think_tags(partial))
                 visible += failed_filter.finish()
                 if not failed_filter.blocked and visible.strip():
+                    await _ensure_stream_started()
                     await _ui_push.push_stream_delta(_stream_msg_id, visible)
             raise
         finally:
             close = getattr(_stream_source, "aclose", None)
             if close is not None:
                 await close()
+            # End is always sent (start/end pairing contract): when the
+            # start was deferred and no visible text ever arrived, the end
+            # simply closes a bubble the client never created.
             await _ui_push.push_stream_end(_stream_msg_id)
         if _t_first_delta_ts is not None:
             _t_stream = time.monotonic() - _t_first_delta_ts

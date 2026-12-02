@@ -107,3 +107,9 @@ Android 收到 SSE 后必须回源 `GET /mobile/poll?after=<lastAckedSeq>`，中
 `behavior`。中继断线时由 `AlarmManager` 做补偿 poll；这条补偿路径与前台 poll 共用去重、
 ack 和游标推进，不得另造一套消息真值。
 
+
+### 5.3 对话顺序层字段（2026-12-03 工单 Phase A/B，向后兼容新增）
+
+- `conversation_changed` 提示帧新增 `history_revision` 与 `kind`：`history_revision` 只在真实历史变化（轮次提交完成 `completed`、停止落盘 `stopped`、`turn_deleted`、`turn_restored`）时递增；`queued` / `running` / `committing` 等纯状态流转只递增 `revision`，客户端不得据此整页重拉历史。`GET /conversation/state` 与 `GET /conversation/mutations` 同步返回 `history_revision`，`mutations` 每条新增布尔字段 `history`。
+- `channel_message` 与 `message_segments` 新增可选字段 `turn_id`（落盘后由后端显式透传，包括主动消息与 wake 回复）；老客户端可忽略。客户端应在 WS 到达当下建立 `msg_id ↔ turn_id` 绑定，不要等 HTTP 回包补写。
+- `message_stream_start` 仍携带 `request_id` 顺序槽位；后端改为在首段可见文本到达时才发出该帧（工具活动先行时不再抢占工具卡片上方的位置），`message_stream_end` 仍无条件成对发出。

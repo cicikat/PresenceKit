@@ -249,6 +249,15 @@ def finalize_display(uid: str, char_id: str, event: dict) -> None:
         row['status'] = 'pending'
     path.parent.mkdir(parents=True, exist_ok=True)
     safe_write_json(path, entries[-_MAX_ENTRIES:])
+    # Durable display index (chat-ordering Phase B): the JSON trace above is
+    # a bounded Prompt ring; the SQLite copy in conversation_control is the
+    # authoritative display projection and is never ring-evicted.
+    try:
+        from core import conversation_control as _control
+        from core.memory.scope import MemoryScope as _Scope
+        _control.record_tool_display(_Scope.reality_scope(safe_user_id(uid), char_id), dict(event))
+    except Exception as e:
+        logger.debug("[action_trace] durable display index failed: %s", e)
 
 
 def link_display_turn(events: list[tuple[str, str, str]], turn_id: str, request_id: str) -> None:
@@ -272,6 +281,13 @@ def link_display_turn(events: list[tuple[str, str, str]], turn_id: str, request_
             changed = True
         if changed:
             safe_write_json(path, entries[-_MAX_ENTRIES:])
+        try:
+            from core import conversation_control as _control
+            from core.memory.scope import MemoryScope as _Scope
+            _control.link_tool_displays(_Scope.reality_scope(safe_user_id(uid), char_id),
+                                         identities, turn_id, request_id)
+        except Exception as e:
+            logger.debug("[action_trace] durable display link failed: %s", e)
 
 
 def recent(

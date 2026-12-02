@@ -55,11 +55,11 @@ async def test_push_segments_fires_only_when_desktop_in_fanout(monkeypatch, enab
     push_seg_calls: list[dict] = []
     push_msg_calls: list[dict] = []
 
-    async def fake_push_message(content, msg_id=None):
+    async def fake_push_message(content, msg_id=None, **_kw):
         push_msg_calls.append({"content": content, "msg_id": msg_id})
         return True
 
-    async def fake_push_segments(content, segments, msg_id=None):
+    async def fake_push_segments(content, segments, msg_id=None, **_kw):
         push_seg_calls.append({"content": content, "msg_id": msg_id})
         return True
 
@@ -334,10 +334,10 @@ async def test_push_segments_fires_for_user_chat(monkeypatch, enabled_client_cha
 
     push_seg_calls: list[dict] = []
 
-    async def fake_push_message(content, msg_id=None):
+    async def fake_push_message(content, msg_id=None, **_kw):
         return True
 
-    async def fake_push_segments(content, segments, msg_id=None):
+    async def fake_push_segments(content, segments, msg_id=None, **_kw):
         push_seg_calls.append(content)
         return True
 
