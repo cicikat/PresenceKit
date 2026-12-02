@@ -112,9 +112,26 @@ def _fill_episodic_defaults(now: float, entry: dict) -> dict:
 
 
 def seed_episodic(uid: str, char_id: str, entries: list[dict]) -> None:
-    from core.memory import episodic_memory
+    from core.memory import episodic_memory, event_store
+    from core.memory.scope import MemoryScope
     now = time.time()
-    memories = [_fill_episodic_defaults(now, e) for e in entries]
+    scope = MemoryScope.reality_scope(uid, char_id)
+    memories = []
+    for e in entries:
+        mem = _fill_episodic_defaults(now, e)
+        if not mem.get("source_event_ids"):
+            eid = f"memeval_ep_{mem['id']}:user"
+            assert event_store.append_event(scope, {
+                "event_id": eid,
+                "turn_id": f"memeval_ep_{mem['id']}",
+                "occurred_at": mem["occurred_at"],
+                "actor": "user",
+                "kind": "user_message",
+                "memory_text": f"memeval witness {mem['id']}",
+                "visible_text": f"memeval witness {mem['id']}",
+            }).ok
+            mem["source_event_ids"] = [eid]
+        memories.append(mem)
     episodic_memory._save_memories(uid, memories, char_id=char_id)
 
 
@@ -298,6 +315,31 @@ def apply_event_log_seed(monkeypatch, entries: list[dict] | None, *, char_name: 
     monkeypatch.setattr(_el, "get_recent_days", lambda *a, **kw: blob)
 
 
+def seed_event_store_from_logs(uid: str, char_id: str, entries: list[dict] | None) -> None:
+    if not entries:
+        return
+    from core.memory import event_store
+    from core.memory.scope import MemoryScope
+    scope = MemoryScope.reality_scope(uid, char_id)
+    now = time.time()
+    for day_idx, day_entry in enumerate(entries):
+        occurred_at = now - float(day_entry.get("days_ago", 0)) * 86400
+        turn_id = f"memeval_log_{day_idx}"
+        for line_idx, line in enumerate(day_entry.get("lines", [])):
+            speaker = line["speaker"]
+            text = line["text"]
+            assert event_store.append_event(scope, {
+                "event_id": f"{turn_id}_{line_idx}:{speaker}",
+                "turn_id": turn_id,
+                "seq": line_idx + 1,
+                "occurred_at": occurred_at + line_idx,
+                "actor": speaker,
+                "kind": "owner_chat" if speaker == "user" else "assistant_reply",
+                "memory_text": text,
+                "visible_text": text,
+            }).ok
+
+
 def apply_recall_weights(monkeypatch, mode: str) -> None:
     """两种召回权重模式（Brief 44 §4）：
 
@@ -337,6 +379,7 @@ def _seed_all(case: dict, uid: str, char_id: str, monkeypatch) -> None:
     if seed.get("mid_term"):
         seed_mid_term(uid, char_id, seed["mid_term"])
     apply_event_log_seed(monkeypatch, seed.get("event_log"))
+    seed_event_store_from_logs(uid, char_id, seed.get("event_log"))
 
 
 async def _run_case_async(case: dict, monkeypatch, recall_mode: str, char_id: str) -> CaseResult:

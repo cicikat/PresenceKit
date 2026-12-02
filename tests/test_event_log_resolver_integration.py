@@ -60,16 +60,16 @@ def test_append_writes_to_resolver_day_file(sandbox):
 
 
 # ---------------------------------------------------------------------------
-# 2. search() reads from resolver event_log directory
+# 2. get_highlights() reads from resolver event_log directory
 # ---------------------------------------------------------------------------
 
-async def test_search_reads_from_resolver_dir(sandbox):
+def test_highlights_reads_from_resolver_dir(sandbox):
     import core.memory.event_log as el
 
-    el.append(_UID, "user", "搜索关键词DemoUser测试", char_id="character_b")
+    el.append(_UID, "user", "我今天很开心，去公园玩了很久", char_id="character_b")
 
-    result = await el.search(_UID, "DemoUser测试", char_id="character_b")
-    assert "DemoUser测试" in result or result != ""
+    result = el.get_highlights(_UID, days=1, char_id="character_b")
+    assert "公园" in result or result != ""
 
 
 # ---------------------------------------------------------------------------
@@ -152,10 +152,10 @@ def test_get_recent_days_char_id_none_raises(sandbox):
         el.get_recent_days(_UID, char_id=None)  # type: ignore[arg-type]
 
 
-async def test_search_char_id_none_raises(sandbox):
+def test_highlights_char_id_none_raises(sandbox):
     import core.memory.event_log as el
     with pytest.raises((ValueError, TypeError)):
-        await el.search(_UID, "query", char_id=None)  # type: ignore[arg-type]
+        el.get_highlights(_UID, char_id=None)  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------
@@ -180,10 +180,10 @@ def test_get_recent_days_empty_char_id_raises(sandbox):
         el.get_recent_days(_UID, char_id="")
 
 
-async def test_search_empty_char_id_raises(sandbox):
+def test_highlights_empty_char_id_raises(sandbox):
     import core.memory.event_log as el
     with pytest.raises(ValueError):
-        await el.search(_UID, "query", char_id="")
+        el.get_highlights(_UID, char_id="")
 
 
 # ---------------------------------------------------------------------------
@@ -217,15 +217,15 @@ def test_yexuan_character_b_event_log_isolated(sandbox):
 # 9. character_b search does not return yexuan exclusive content
 # ---------------------------------------------------------------------------
 
-async def test_search_character_b_excludes_yexuan_content(sandbox):
+def test_highlights_character_b_excludes_yexuan_content(sandbox):
     import core.memory.event_log as el
 
-    el.append(_UID2, "user", "Companion独有词YEXUAN_SENTINEL_XYZ", char_id=TEST_CHAR_ID)
+    el.append(_UID2, "user", "我今天很开心YEXUAN_SENTINEL_XYZ去散步", char_id=TEST_CHAR_ID)
     el.append(_UID2, "user", "DemoUser普通内容", char_id="character_b")
 
-    result = await el.search(_UID2, "YEXUAN_SENTINEL_XYZ", char_id="character_b")
+    result = el.get_highlights(_UID2, days=1, char_id="character_b")
     assert "YEXUAN_SENTINEL_XYZ" not in result, (
-        f'character_b search must not find {TEST_CHAR_ID}-bucket content'
+        f'character_b highlights must not find {TEST_CHAR_ID}-bucket content'
     )
 
 
