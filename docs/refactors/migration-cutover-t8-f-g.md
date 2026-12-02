@@ -74,3 +74,7 @@ G #86 合并后的双 Python CI 各 9211 passed、71 skipped、13 subtests passe
 遗漏项为 Bearer HTTP 测试中 `import core.scheduler as scheduler` 后向包根挂替身；
 修正为真实 `core.scheduler.triggers.watch`，同组 6 passed。补原门禁对这种 root 模块
 别名及 `from core import package` 的约束；运行代码没有变化，未恢复 root API。
+
+最终补充由 #87 合并为 `74c348de2a3e40184647100d70331b9a0cf3014b`；
+Tests 46868019827（含双 Python、Architecture、Browser）与 Offline 46868019811
+均成功。F/G 代码与验证闭环完成，生产部署及 T9 全部验收不由此自动通过。

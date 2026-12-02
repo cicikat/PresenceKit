@@ -8,6 +8,10 @@
 
 # Data Taxonomy
 
+`conversation_control` 在 data registry 中为 canonical / reality / per_char_user / ignore；
+执行、visibility、operation_id、repair 和删除归档是私有运行数据，程序同步与 authored
+迁移都不能删除或重置。恢复使用原 ID 与实体 CAS，归档不进入普通主召回。
+
 角色删除归档经 `DataPaths.character_cleanup_archive_dir()` 取得，属私有可恢复运行数据；清理白名单经 `character_cleanup_runtime_roots()` 取得。归档不自动清空，不改写共享历史；合同见 [character-cleanup.md](character-cleanup.md)。
 
 本文记录当前 `data/` 路径治理实现。代码真值在：
