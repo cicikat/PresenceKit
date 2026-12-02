@@ -1,5 +1,13 @@
 # 三仓 Release 制作指南
 
+源码安装的同版本程序修复使用现有更新器：先核对已运行且数据兼容的正式完整 SHA，
+用 `scripts/build_release.py --source-ref <SHA> --program-only` 重建并核对 checksum，
+停服后在安装根执行更新器 `--program-only-sync --source-zip <包> --sha256-file <校验>
+--source-commit <同一SHA>`。该显式运维入口复用正式 manifest、全程序同步、旧文件清理与
+program-only 回滚，不要求伪造 VERSION/data-layout 标记，不执行数据迁移或依赖同步。
+它只用于已独立审计兼容性的源码安装修复；版本升级继续走原 v1/layout 准入，
+不能把此入口当作跨数据版本的捷径。服务必须停止；回滚只恢复程序，不覆盖今日数据。
+
 > 面向人：以后要独立打 release 的你（或接手的人）。覆盖 backend
 > （本仓 PresenceKit）、desktop（PresenceKit-desktop / Emerald-client）、
 > mobile（PresenceKit-mobile / Emerald-mobile）三仓的打包与上传全流程。

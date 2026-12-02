@@ -663,6 +663,36 @@ def update(root: Path, args: argparse.Namespace) -> None:
     print(f"已备份被替换的程序文件：{backup.name}（只保留最近一份）")
 
 
+def sync_program_only(root: Path, archive: Path, checksum: Path, source_commit: str) -> dict:
+    """Adopt/repair an audited source installation without changing its data contract.
+
+    The operator must select the already-compatible runtime commit. This is not
+    a version upgrade or a substitute for baseline/data migrations.
+    """
+    if _service_is_running():
+        raise UpdateError("检测到 PresenceKit 服务仍在运行。请先停止服务后再同步。")
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise UpdateError("程序同步必须指定已核对兼容性的完整 source commit。")
+    verify_sha256(archive, checksum)
+    # Validate outside the installation before creating a rollback or touching it.
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="presencekit-program-") as directory:
+        source = extract_release(archive, Path(directory))
+        manifest = read_program_manifest(source)
+        if manifest["source_commit"] != source_commit:
+            raise UpdateError("发行包 source commit 与指定版本不一致，未修改安装。")
+        _require_program_match(verify_program(source, manifest))
+        same = False
+        if (root / PROGRAM_MANIFEST_NAME).is_file():
+            previous = read_program_manifest(root)
+            same = previous == manifest
+        backup = apply_release(root, source, "source-" + source_commit[:12], reuse_existing_backup=same)
+    result = verify_program(root)
+    result["program_backup"] = backup.name
+    result["data_migration"] = False
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--yes", action="store_true", help="非交互模式：选择最新版本并确认降级")
@@ -672,10 +702,18 @@ def main() -> int:
     parser.add_argument("--skip-sync", action="store_true", help="跳过依赖同步（仅用于离线演练）")
     parser.add_argument("--restore-backup", help="显式从 updater 创建的升级前备份恢复；这是 downgrade/失败后的人工路线")
     parser.add_argument("--verify-program", action="store_true", help="只读核对发行清单、缺失/变更/额外程序；不更新或重启服务")
+    parser.add_argument("--program-only-sync", action="store_true", help="仅修复已核对兼容 commit 的程序树；不升级数据、不同步依赖")
+    parser.add_argument("--source-commit", help="program-only-sync 必需的完整正式源码 SHA")
     args = parser.parse_args()
     root = Path.cwd().resolve()
     try:
-        if args.verify_program:
+        if args.program_only_sync:
+            if not args.source_zip or not args.source_commit:
+                raise UpdateError("program-only-sync 需要 source-zip、checksum 和 source-commit。")
+            archive = Path(args.source_zip).resolve()
+            checksum = Path(args.sha256_file).resolve() if args.sha256_file else archive.with_suffix(archive.suffix + ".sha256")
+            print(json.dumps(sync_program_only(root, archive, checksum, args.source_commit), ensure_ascii=False, sort_keys=True))
+        elif args.verify_program:
             result = verify_program(root)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True))
             _require_program_match(result)
