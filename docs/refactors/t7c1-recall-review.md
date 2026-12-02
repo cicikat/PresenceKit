@@ -9,4 +9,10 @@
 - 验证：Python 3.12，故障矩阵、`test_memory_event_recall_candidate.py`、`test_t7c_primary_recall_cutover.py` 与 AR02 两项门禁共 235 passed（129.54s，含日志/query 断言）。
 - 范围：后端内部召回与诊断，未修改跨端协议、设置或静态页面。无生产迁移或部署。
 
-其他八项仍待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-5：CONFIRMED / P1
+
+- 负例：`test_t7c1_agent_provider.py` 通过真实 Agent context 入口和合成敏感任务，捕获 embedding provider boundary；修复前“不应外发”的断言失败，实际 await 1 次。
+- 修复：Agent 明确传入 `embed_if_missing=False`，保留本地 lexical 检索与统一 evidence 可见性校验。没有新增 provider 授权或放宽 scope。
+- 验证：Agent provider、故障矩阵与 T7-C 切换回归，见本项 PR；所有 provider 均为替身。
+
+其余七项待逐项复核；review 线索数量不代表确认缺陷数量。

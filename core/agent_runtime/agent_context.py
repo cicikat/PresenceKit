@@ -14,7 +14,9 @@ async def build_agent_context(actor: TaskPrincipal, query: str) -> dict[str, str
     uid, char_id = actor.uid, actor.char_id
     identity = await user_identity.format_for_prompt(uid, char_id=char_id)
     scope = MemoryScope.reality_scope(uid, char_id)
-    recall_res = await event_recall.fetch(scope, query, char_name=character.name)
+    # Work-session instructions have no approval for an extra embedding provider.
+    # Keep local lexical/evidence selection under the same scope and visibility rules.
+    recall_res = await event_recall.fetch(scope, query, char_name=character.name, embed_if_missing=False)
     recent = str(recall_res.get("event_search_result") or "")
     return {
         "character_name": character.name[:100],
