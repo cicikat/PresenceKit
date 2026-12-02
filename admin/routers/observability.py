@@ -645,6 +645,8 @@ async def memory_event_shadow_recall(
                         "scope_rejections", "truncation_reason", "timeout_reason",
                         "withdrawn_event_count",
                         "lexical_index_ready", "indexed_event_count",
+                        "semantic_status", "derived_rejections",
+                        "trace_ids_truncated",
                         "elapsed_ms", "timeout_ms", "sqlite_timeout_ms",
                     )
                 })

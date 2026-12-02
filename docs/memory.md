@@ -277,19 +277,54 @@ read-only Memory Event tools remain the explicit second-phase path: only an
 active owner Path C function-calling turn can request event evidence, while
 automatic shadow results remain disabled for prompt injection.
 
-T7 continuation (2026-12-02): shadow and the offline Event Store-only candidate
-share `event_recall.collect_recall_events`. Seeds use bounded n-gram relevance;
-explicit forensic search remains literal. A batch reuses one read-only connection
-and durable visibility snapshot. Canonical SQL still filters scope/source/time/
-withdrawal before budgets. Three additive SQLite query indexes accelerate window
-and edge reads; the in-memory lexical cache is rebuildable, holds at most two
-scopes, and has no evidence authority. Cold preparation remains measurable and
-is not wired as an implicit startup service. Trace metadata exposes
-`recall_algorithm`, `lexical_index_ready`, and `indexed_event_count` through the
-existing state.read endpoint. Budgets, rollout settings and retirement thresholds
-are unchanged. The offline candidate has no legacy fallback and is not connected
-to the live primary path; semantic-vector parity remains unverified. See the
-[T7 continuation evidence](refactors/migration-cutover-t7.md).
+T7 unified candidate (2026-12-02): `event_recall.fetch` provides the prepared
+primary reader; Shadow uses its same selection and renderer. Event Store is the
+evidence authority. Existing sqlite-vec candidates are admitted by actual event
+or turn identity before K; derived narratives require every lineage reference to
+resolve under the same scope/source/time/withdrawal snapshot. Existing M4 ranking,
+buckets, two-hop selection, explicit spontaneous selection and narrative formatting
+are shared domain functions, with no alternate legacy reader on failure. Dossier
+composition reuses its accepted visibility owner and suppression policy. Bounded
+raw excerpts reserve space for multiple seeds and retain matching canonical text.
+Only evidence actually rendered contributes coverage; trace ID truncation follows
+the full lineage comparison. Historical forensic search remains literal.
+
+Lexical n-gram postings now live in a rebuildable FTS projection inside the ledger.
+Startup prepares existing ledgers before traffic; append, withdrawal and restore
+update dirty postings in the evidence transaction. Queries never tokenize a corpus
+or create an index. Startup also initializes semantic dependencies and prepares
+existing index key metadata before the hard local query budget. A bounded 32-index
+metadata cache checks file identity/revision on reuse; it contains no vectors or
+visibility proof. Canonical admission is always fresh. Windows timers recheck the
+original precise wall-clock deadline after early wakeups; completion after that
+deadline still fails. The existing state.read observation adds semantic readiness,
+derived rejection and trace truncation metadata. Budgets, rollout settings and
+retirement thresholds are unchanged; the formal Reality primary remains unchanged
+until authorized T7-C composition.
+
+`scripts/migrate_event_recall.py` defaults to dry-run against a verified restored
+copy or an explicitly selected installation. Apply requires an offline installation
+and a new verified inventory backup. Unknown source/time, unparseable boundaries
+and conflicts retain immutable source bytes and digest-linked holds in
+`memory_migration_sources` / `memory_migration_holds`, outside the events namespace.
+Exact turn/mid lineage is backfilled; unresolved derived records retain preimages
+and become inactive. CAS and preservation receipts make retries safe. Existing
+`GET /observability/memory-event-migration` reports preservation counts and reasons,
+never bodies. Unresolved holds do not satisfy the original migration gate.
+
+The CLI's explicit `--rebuild-semantic` phase fills missing canonical projections
+through the configured embedding provider, without creating conversations. Existing
+exact keys are reused, unresolved projections pruned, completed batches resumable;
+web projections are retained. Explicit maintenance atomically upgrades the same
+sqlite-vec table into physical source partitions while retaining vector bytes;
+reads and chat writes never perform that upgrade. Canonical admission still precedes
+K in each partition, using the same exact L2 distance and quotas. Incremental capture indexes committed canonical turn
+text. Long projection inputs use complete UTF-8 chunks of at most 4096 bytes and
+weighted normalized dense pooling into one actual source key; no tail is discarded
+and no chunk ID becomes evidence. This bounds inputs below the installed BGE-M3
+model's [8192-token sequence length](https://huggingface.co/BAAI/bge-m3); it is an
+internal projection bound, not a recall threshold or provider-specific fallback.
+See the [T7 implementation and authorization boundary](refactors/migration-cutover-t7.md).
 
 T7-A/B (2026-12-01): hidden/tombstoned events expose no topics as well as no
 payload. Shadow excludes them at seed/window/related admission; trace and

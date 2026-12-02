@@ -122,12 +122,7 @@ class RealityContextReader:
                                  return_trace=True, query_vec=_query_vec,
                                  since_ts=_since_ts, until_ts=_until_ts, **_search_extra)
             )
-            from core.memory.event_shadow_recall import run_shadow_query as _run_shadow_query
-            shadow_search_task = asyncio.create_task(
-                _run_shadow_query(
-                    scope, content, occurred_after=_since_ts, occurred_before=_until_ts,
-                )
-            )
+            shadow_search_task = None
         profile_future = loop.run_in_executor(
             None, lambda: user_profile.load(uid, char_id=char_id)
         )
@@ -217,6 +212,13 @@ class RealityContextReader:
         ) if episodic_fallback else ""
 
         # 等待异步任务
+        if not _skip_recall:
+            from core.memory.event_shadow_recall import run_shadow_query as _run_shadow_query
+            shadow_search_task=asyncio.create_task(_run_shadow_query(
+                scope,content,occurred_after=_since_ts,occurred_before=_until_ts,
+                settings={'query_vec':_query_vec,'char_name':scoped_character.name,'long_term':_long_term_query,
+                          'exclusive_until':True,'history':[item.get('content','') for item in history[-10:]],
+                          'current_emotion':recall_emotion,'user_pronoun':_user_pronoun}))
         if event_search_task is None:
             event_search_result, _event_log_trace = "", []
         else:

@@ -1159,8 +1159,9 @@ def apply_batch(scope: MemoryScope, *, backup: dict[str, Any], batch_size: int =
         migration_status = str(result.get("status") or "")
         if migration_status in {"completed", "committed"}:
             conflict_count = int(result.get("conflict") or 0)
-            next_status = "deferred" if conflict_count else "committed"
-            error = "conflict" if conflict_count else ""
+            isolated=bool((result.get('conflict_preservation') or {}).get('all_sources_preserved'))
+            next_status = "deferred" if conflict_count and not isolated else "committed"
+            error = "conflict" if conflict_count and not isolated else ""
         elif migration_status in {"paused", "deferred"}:
             next_status = "deferred"
             error = str(result.get("last_error") or result.get("status") or "deferred")[:128]
@@ -1169,6 +1170,7 @@ def apply_batch(scope: MemoryScope, *, backup: dict[str, Any], batch_size: int =
             error = str(result.get("last_error") or result.get("status") or "apply_failed")[:128]
         for item in event_items:
             item.update({"status": next_status, "attempt": int(item.get("attempt") or 0) + 1, "last_error": error})
+            item['preservation'] = result.get('preservation') or {}
         state["items"] = items
     state["last_apply"] = {"status": result.get("status"), "source_digest": plan.get("source_digest", ""),
                             "updated_at": time.time()}

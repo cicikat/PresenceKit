@@ -73,6 +73,10 @@ main.py
 |
 +-- 清理 pending state
 |
++-- initialize_existing_ledgers：升级可重建 FTS 投影并排空 dirty queue
+|
++-- event_recall.prepare_runtime：初始化语义依赖及现有索引键元数据（无模型/网络/证据正文读取）
+|
 +-- 恢复 Agent Runtime tasks；遗留 running task -> outcome_unknown
 |
 +-- 恢复 Agent Work Sessions；遗留 running session -> outcome_unknown

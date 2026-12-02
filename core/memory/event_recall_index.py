@@ -1,95 +1,63 @@
-"""Bounded, rebuildable in-memory lexical index of immutable ledger events.
+"""Persistent rebuildable lexical projection maintained with ledger writes.
 
-Only query acceleration: canonical SQLite scope/source/visibility/time checks
-still decide eligibility before LIMIT. No evidence file or event ID is written.
+Queries never tokenize the corpus or write. Canonical SQL fences precede LIMIT.
 """
-from collections import OrderedDict
-from dataclasses import dataclass,field
-import threading
 from core.text_match import ngram_tokens
 
-_INDEXES=OrderedDict()
-_GUARD=threading.Lock()
+
+def _terms(body):
+    return ' ' + ' '.join(sorted(token.encode('utf-8').hex() for token in ngram_tokens(body))) + ' '
 
 
-@dataclass
-class _Index:
-    identity: tuple
-    last_row: int=0
-    postings: dict=field(default_factory=dict)
-    ordinals: dict=field(default_factory=dict)
-    withdrawn_rows: set=field(default_factory=set)
-    metadata: list=field(default_factory=list)
+def prepare(connection):
+    """One-time maintenance before admission; restarts drain only dirty rows."""
+    existed = connection.execute("SELECT 1 FROM sqlite_master WHERE name='event_recall_fts'").fetchone()
+    connection.executescript("""
+        CREATE VIRTUAL TABLE IF NOT EXISTS event_recall_fts USING fts5(terms);
+        CREATE VIRTUAL TABLE IF NOT EXISTS event_recall_terms USING fts5vocab(event_recall_fts,'instance');
+        CREATE TABLE IF NOT EXISTS event_recall_dirty(event_rowid INTEGER PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS event_recall_meta(key TEXT PRIMARY KEY,value INTEGER NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS event_recall_insert AFTER INSERT ON events BEGIN
+            INSERT OR IGNORE INTO event_recall_dirty VALUES(new.rowid);
+        END;
+        CREATE TRIGGER IF NOT EXISTS event_recall_update AFTER UPDATE OF memory_text,visible_text,redaction_state ON events BEGIN
+            INSERT OR IGNORE INTO event_recall_dirty VALUES(new.rowid);
+        END;
+        CREATE TRIGGER IF NOT EXISTS event_recall_delete AFTER DELETE ON events BEGIN
+            INSERT OR IGNORE INTO event_recall_dirty VALUES(old.rowid);
+        END;
+    """)
+    if not existed:
+        connection.execute('INSERT OR IGNORE INTO event_recall_dirty SELECT rowid FROM events')
+    if not connection.execute("SELECT 1 FROM event_recall_meta WHERE key='documents'").fetchone():
+        count=connection.execute('SELECT count(*) FROM event_recall_fts').fetchone()[0]
+        connection.execute("INSERT INTO event_recall_meta VALUES('documents',?)",(count,))
+    sync(connection)
 
 
-def score_planes(path,connection,scope,terms,cancelled=None,*,after=None,before=None,ingested_before=None):
-    stat=path.stat();identity=(stat.st_dev,stat.st_ino)
-    key=(str(path.resolve()),scope.uid,scope.character_id,scope.domain)
-    with _GUARD:
-        index=_INDEXES.get(key)
-        if index is None or index.identity!=identity:
-            index=_Index(identity);_INDEXES[key]=index
-        _INDEXES.move_to_end(key)
-        while len(_INDEXES)>2:_INDEXES.popitem(last=False)
-    # The query owner's recovery -> ledger lock serializes this scope. The
-    # immutable ledger permits incremental ingestion; tombstones/restores are
-    # always rechecked in canonical SQL, never trusted to the cache.
-    def add(row):
-        event_id=row['event_id']
-        if row['redaction_state']=='tombstoned':
-            index.withdrawn_rows.add(int(row['rowid']));return
-        if event_id not in index.ordinals:
-            ordinal=len(index.ordinals);bit=1<<ordinal
-            for token in ngram_tokens(row['body']):
-                index.postings[token]=index.postings.get(token,0)|bit
-            index.ordinals[event_id]=ordinal
-            index.metadata.append((event_id,float(row['occurred_at']),int(row['seq']),float(row['ingested_at']),row['source']))
-        index.withdrawn_rows.discard(int(row['rowid']))
-    pending=list(index.withdrawn_rows)
-    for offset in range(0,len(pending),128):
-        ids=pending[offset:offset+128]
-        rows=connection.execute("SELECT rowid,event_id,redaction_state,occurred_at,seq,ingested_at,source,COALESCE(NULLIF(memory_text,''),visible_text,'') AS body FROM events WHERE uid=? AND char_id=? AND realm=? AND rowid IN ("+','.join('?' for _ in ids)+")",
-            (scope.uid,scope.character_id,scope.domain,*ids)).fetchall()
-        for row in rows:
-            if cancelled is not None and cancelled.is_set():return None,len(index.ordinals),[]
-            add(row)
+def append_projection(connection, rowid, record):
+    """Fresh immutable insert: no corpus scan, schema probe or point reread."""
+    if record.redaction_state!='tombstoned':
+        connection.execute('INSERT INTO event_recall_fts(rowid,terms) VALUES(?,?)',
+                           (rowid,_terms(record.memory_text or record.visible_text or '')))
+        connection.execute("UPDATE event_recall_meta SET value=value+1 WHERE key='documents'")
+    connection.execute('DELETE FROM event_recall_dirty WHERE event_rowid=?',(rowid,))
+
+
+def sync(connection):
+    """Run inside the evidence writer's transaction, including formal restore."""
+    if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='event_recall_dirty'").fetchone():
+        return
     while True:
-        rows=connection.execute("""SELECT rowid,event_id,redaction_state,occurred_at,seq,ingested_at,source,
-            COALESCE(NULLIF(memory_text,''),visible_text,'') AS body FROM events
-            WHERE uid=? AND char_id=? AND realm=? AND rowid>? ORDER BY rowid LIMIT 128""",
-            (scope.uid,scope.character_id,scope.domain,index.last_row)).fetchall()
-        for row in rows:
-            if cancelled is not None and cancelled.is_set():
-                return None,len(index.ordinals),[]
-            add(row)
-            index.last_row=int(row['rowid'])
-        if len(rows)<128:break
-    # Bit-sliced integer addition computes all document hit counts in parallel,
-    # preserving the original unique n-gram score without rescanning prose.
-    planes=[]
-    for term in terms:
-        if cancelled is not None and cancelled.is_set():return None,len(index.ordinals),[]
-        carry=index.postings.get(term,0);position=0
-        while carry:
-            if position==len(planes):planes.append(0)
-            planes[position],carry=planes[position]^carry,planes[position]&carry
-            position+=1
-    from core.memory.source_policy import is_isolated
-    union=0
-    for plane in planes:union|=plane
-    ranked=[]
-    # Only representable counts exist. Higher values would alias the low bits
-    # and duplicate lower-scoring documents when a long query has few hits.
-    for value in range(min(len(terms),(1 << len(planes))-1),0,-1):
-        if cancelled is not None and cancelled.is_set():return None,len(index.ordinals),[]
-        mask=union
-        for position,plane in enumerate(planes):mask&=plane if value&(1<<position) else ~plane
-        while mask:
-            bit=mask&-mask;ordinal=bit.bit_length()-1;mask^=bit
-            event_id,occurred,seq,ingested,source=index.metadata[ordinal]
-            if is_isolated(source) or (after is not None and occurred<after) or (before is not None and occurred>before) or (ingested_before is not None and ingested>ingested_before):continue
-            ranked.append((event_id,value,occurred,seq))
-    ranked.sort(key=lambda row:(row[1],row[2],row[3],row[0]),reverse=True)
-    # SQL remains the authority for all eligibility checks. These immutable
-    # fields only avoid fetching future/isolated candidates during offline replay.
-    return True,len(index.ordinals),[row[0] for row in ranked]
+        pending = connection.execute('SELECT event_rowid FROM event_recall_dirty LIMIT 128').fetchall()
+        if not pending:
+            return
+        for (rowid,) in pending:
+            before=bool(connection.execute('SELECT rowid FROM event_recall_fts WHERE rowid=?',(rowid,)).fetchone())
+            connection.execute('DELETE FROM event_recall_fts WHERE rowid=?', (rowid,))
+            row = connection.execute("SELECT COALESCE(NULLIF(memory_text,''),visible_text,''),redaction_state FROM events WHERE rowid=?", (rowid,)).fetchone()
+            if row and row[1] != 'tombstoned':
+                connection.execute('INSERT INTO event_recall_fts(rowid,terms) VALUES(?,?)', (rowid, _terms(row[0])))
+            connection.execute("UPDATE event_recall_meta SET value=value+? WHERE key='documents'",
+                               (int(bool(row and row[1]!='tombstoned'))-int(before),))
+            connection.execute('DELETE FROM event_recall_dirty WHERE event_rowid=?', (rowid,))

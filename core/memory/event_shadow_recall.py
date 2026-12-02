@@ -201,14 +201,14 @@ def compare_legacy_results(
 
 
 def _run_sync(scope, query, settings, cancelled, occurred_after, occurred_before):
-    from core.memory.event_recall import collect_recall_events
+    from core.memory.event_recall import build_candidate_context
     run_lock=_scope_lock(scope)
     if not run_lock.acquire(blocking=False):
         return {"status":"busy","timeout_reason":"prior_run_active","elapsed_ms":0}
     try:
-        result=collect_recall_events(scope,query,settings,cancelled,occurred_after,occurred_before)
-        result.pop('events',None)  # Evidence never enters diagnostic traces.
-        return result
+        context=build_candidate_context(scope,query,settings=settings,cancelled=cancelled,
+            occurred_after=occurred_after,occurred_before=occurred_before)
+        return context['trace']  # The actual primary payload, with all prose removed.
     finally:
         run_lock.release()
 
@@ -249,7 +249,7 @@ async def run_shadow_query(
         "old_tokens": (max(0, int(old_chars)) + 3) // 4,
         "new_turn_ids": [],
         "seed_order": "",
-        "recall_algorithm": "event_ngram_windows_v1",
+        "recall_algorithm": "event_evidence_unified_v2",
         "scope_rejections": 0,
         "withdrawn_event_count": 0,
         "truncation_reason": "",
@@ -268,17 +268,32 @@ async def run_shadow_query(
     cancelled = threading.Event()
     try:
         loop = asyncio.get_running_loop()
-        result = await asyncio.wait_for(
-            loop.run_in_executor(
-                _SHADOW_EXECUTOR, _run_sync, scope, query, cfg, cancelled,
-                occurred_after, occurred_before,
-            ),
-            timeout=float(cfg["timeout_ms"]) / 1000.0,
-        )
+        deadline=time.perf_counter()+float(cfg['timeout_ms'])/1000.0
+        pending=loop.run_in_executor(_SHADOW_EXECUTOR,_run_sync,scope,query,cfg,cancelled,
+                                     occurred_after,occurred_before)
+        while True:
+            remaining=deadline-time.perf_counter()
+            if remaining<=0:
+                pending.cancel()
+                raise asyncio.TimeoutError
+            done,_=await asyncio.wait((pending,),timeout=remaining)
+            if done:
+                if time.perf_counter()>deadline:
+                    pending.cancel()
+                    raise asyncio.TimeoutError
+                result=pending.result()
+                break
+            # Windows loop clocks may wake a timer early by one clock tick.
+            # The original wall-clock deadline remains the only budget.
         result = {**base, **result, "enabled": True}
         result["old_chars"] = max(0, int(old_chars))
         result["old_tokens"] = (max(0, int(old_chars)) + 3) // 4
         return result
+    except asyncio.CancelledError:
+        cancelled.set()
+        if 'pending' in locals():
+            pending.cancel()
+        raise
     except asyncio.TimeoutError:
         cancelled.set()
         base.update({"status": "timeout", "timeout_reason": "budget_exceeded"})
@@ -297,9 +312,13 @@ def finalize_shadow_recall(
     finalized["old_chars"] = max(0, int(old_chars))
     finalized["old_tokens"] = (finalized["old_chars"] + 3) // 4
     if finalized.get("status") == "ok":
-        return compare_legacy_results(
+        finalized = compare_legacy_results(
             finalized, list(old_results) or list(old_ids), scope=scope,
         )
+        limit = int(finalized.pop('trace_id_limit', DEFAULTS['max_trace_ids']))
+        finalized['trace_ids_truncated']=len(finalized.get('new_event_ids',[]))>limit
+        finalized['new_event_ids'] = finalized.get('new_event_ids', [])[:limit]
+        return finalized
     finalized.pop("new_event_turns", None)
     return finalized
 

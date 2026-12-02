@@ -28,10 +28,11 @@ def get_paths() -> DataPaths:
     return _instance
 
 
-def init_paths(mode: str | None = None, test_session_id: str | None = None) -> DataPaths:
+def init_paths(mode: str | None = None, test_session_id: str | None = None,
+               project_root: str | Path | None = None) -> DataPaths:
     """项目启动时调用一次（run_test.py 用），之后所有模块调用 get_paths()。"""
     global _instance
-    _instance = DataPaths(mode=mode, test_session_id=test_session_id)
+    _instance = DataPaths(mode=mode, test_session_id=test_session_id,project_root=project_root)
     if _instance.mode == "test":
         prefix = str(_instance._base).replace("\\", "/")
         os.environ["YEXUAN_DATA_PREFIX"] = prefix

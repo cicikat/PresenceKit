@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,7 +31,7 @@ _TURN_RE = re.compile(r"\bturn_id:([^\s]+)")
 _SOURCE_RE = re.compile(r"\bsource:([^\s]+)")
 _TRIGGER_RE = re.compile(r"\btrigger:([^\s]+)")
 _ALLOWED_SOURCES = frozenset({"", "web", "dream_echo", "coplay", "legacy_migration"})
-STATE_VERSION = 3
+STATE_VERSION = 4
 _LEGACY_ARTIFACTS = (
     ("short_term", "history", "history"),
     ("mid_term", "mid_term", "mid_term"),
@@ -55,6 +55,9 @@ class MigrationEntry:
     trigger: str = ""
     unknown_time: bool = False
     unknown_source: bool = False
+    source_path: Path | None = None
+    source_sha256: str = ''
+    source_variants: tuple[tuple[Path, str, str], ...] = ()
 
     def event(self) -> dict[str, Any]:
         unknown = self.kind == "legacy_unknown"
@@ -123,9 +126,13 @@ def migration_status(scope: MemoryScope) -> dict[str, Any]:
         "artifacts", "already_live", "would_write", "source_isolated",
         "unknown_source", "assistant_trigger_unknown_time", "plan_duplicate",
         "plan_conflict", "ledger_duplicate", "ledger_conflict", "comparison_status",
-        "indeterminate", "indeterminate_statuses", "projection_equivalent",
+        "indeterminate", "indeterminate_statuses", "projection_equivalent", "quarantined",
     }
-    return {key: state[key] for key in allowed if key in state}
+    result = {key: state[key] for key in allowed if key in state}
+    preservation = event_store.migration_preservation_status(scope)
+    if preservation['held_records']:
+        result['preservation'] = preservation
+    return result
 
 
 def _sha(value: str) -> str:
@@ -321,7 +328,22 @@ def _deduplicate_entries(entries: list[MigrationEntry]) -> tuple[list[MigrationE
         else:
             conflict += 1
             conflicted.add(entry.event_id)
+            if entry.source_path is not None:
+                unique[entry.event_id] = replace(existing,source_variants=existing.source_variants+
+                    ((entry.source_path,entry.source_sha256,entry.legacy_ref),))
     return list(unique.values()), duplicate, conflict, conflicted
+
+
+def _uncertainty_reason(entry: MigrationEntry) -> str:
+    if entry.unknown_source:
+        return 'unknown_source'
+    if entry.unknown_time:
+        return 'unknown_time'
+    if entry.kind == 'legacy_unknown':
+        return 'unparsed_legacy'
+    if not entry.turn_id or entry.turn_id.startswith('legacy:'):
+        return 'missing_turn_identity'
+    return ''
 
 
 def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[str, Any]:
@@ -339,13 +361,15 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
             if not path.is_file() or not _DAY_FILE_RE.fullmatch(path.name):
                 continue
             try:
-                content = path.read_text(encoding="utf-8")
+                original = path.read_bytes()
+                content = original.decode('utf-8')
             except (OSError, UnicodeDecodeError):
                 malformed += 1
                 continue
             source_digests.append(f"{source_kind}/{path.name}:{_sha(content)}")
             file_entries, file_parsed, file_malformed = _block_entries(path, content)
-            entries.extend(file_entries)
+            digest = hashlib.sha256(original).hexdigest()
+            entries.extend(replace(entry,source_path=path,source_sha256=digest) for entry in file_entries)
             source_counts[source_kind] += len(file_entries)
             parsed += file_parsed
             malformed += file_malformed
@@ -367,14 +391,20 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
         }
     already_live = ledger_duplicate = ledger_conflict = projection_equivalent = 0
     would_write = 0
+    requires_preservation = 0
     comparison_statuses: list[str] = []
     indeterminate_statuses: set[str] = set()
     ledger_classifications: dict[str, str] = {}
     for entry in entries:
+        if _uncertainty_reason(entry):
+            requires_preservation += 1
         if entry.event_id in conflicted_event_ids:
             continue
         status, existing = event_store.migration_evidence_status(scope, entry.event_id)
         comparison_statuses.append(status)
+        if _uncertainty_reason(entry) and status in {'ok','not_found','missing_ledger'}:
+            ledger_classifications[entry.event_id] = 'requires_preservation'
+            continue
         if status in {"missing_ledger", "not_found"}:
             ledger_classifications[entry.event_id] = "would_write"
             would_write += 1
@@ -415,6 +445,7 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
         "projection_equivalent": projection_equivalent,
         "already_live": already_live,
         "would_write": 0 if indeterminate_statuses else would_write,
+        "requires_preservation": requires_preservation,
         "comparison_status": comparison_status,
         "indeterminate": bool(indeterminate_statuses),
         "indeterminate_statuses": sorted(indeterminate_statuses),
@@ -427,6 +458,20 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
         "sources": source_counts,
         "artifacts": artifacts,
     }
+
+
+def _preserve_entry(scope: MemoryScope, entry: MigrationEntry, reason: str) -> bool:
+    path = entry.source_path
+    if path is None or not entry.source_sha256:
+        raise ValueError('preservation_source_required')
+    changed=False
+    for source,digest,reference in ((path,entry.source_sha256,entry.legacy_ref),*entry.source_variants):
+        content=source.read_bytes()
+        if hashlib.sha256(content).hexdigest()!=digest:
+            raise ValueError('migration_source_changed')
+        changed = event_store.preserve_migration_source(scope,artifact='event_log',source_name=source.name,
+            content=content,reference=reference,reason=reason) or changed
+    return changed
 
 
 def apply_batch(
@@ -448,6 +493,13 @@ def apply_batch(
     if backup.get("verified") is not True:
         raise ValueError("backup_not_verified")
     entries = list(plan["entries"])
+    for path, digest in {(entry.source_path,entry.source_sha256) for entry in entries if entry.source_path is not None}:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError('migration_source_changed')
+    for entry in entries:
+        for path,digest,_reference in entry.source_variants:
+            if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+                raise ValueError('migration_source_changed')
     previous = read_state(scope)
     same_source = (
         previous.get("state_version") == STATE_VERSION
@@ -475,6 +527,7 @@ def apply_batch(
         "indeterminate": bool(plan.get("indeterminate", False)),
         "indeterminate_statuses": list(plan.get("indeterminate_statuses") or []),
         "written": int(previous.get("written", 0)) if same_source else 0,
+        "quarantined": int(previous.get("quarantined", 0)) if same_source else 0,
         "failed": int(previous.get("failed", 0)) if same_source else 0,
         "already_live": int(plan.get("already_live", 0)),
         "would_write": int(plan.get("would_write", len(entries))),
@@ -494,9 +547,15 @@ def apply_batch(
             raise RuntimeError("migration_state_write_failed")
         return migration_status(scope)
     for index, entry in enumerate(entries[start:start + batch_size], start=start):
+        reason = _uncertainty_reason(entry)
+        if reason:
+            state['quarantined'] += int(_preserve_entry(scope, entry, reason))
+            state['next_offset'] = index+1
+            continue
         if entry.event_id in set(plan.get("conflicted_event_ids") or ()):
             state["last_error"] = "plan_conflict"
             if skip_conflicts:
+                state['quarantined'] += int(_preserve_entry(scope,entry,'plan_conflict'))
                 state["next_offset"] = index + 1
                 continue
             break
@@ -525,6 +584,7 @@ def apply_batch(
                 state["would_write"] = max(0, state["would_write"] - 1)
             state["last_error"] = "conflict"
             if skip_conflicts:
+                state['quarantined'] += int(_preserve_entry(scope,entry,_proof))
                 state["next_offset"] = index + 1
                 continue
             break
@@ -550,42 +610,17 @@ def apply_batch(
 
 
 def preserve_conflicts(scope: MemoryScope, plan: dict[str, Any], *, backup: dict[str, Any]) -> dict[str, Any]:
-    """Retain conflicting legacy evidence under isolated, deterministic IDs.
-
-    This never overwrites the live event.  The original Markdown remains the
-    content authority; the inserted row is a tombstone-like reference that is
-    excluded from normal Reality recall until an operator resolves it.
-    """
+    """Retain conflict bytes and provenance outside the canonical event namespace."""
     if backup.get("verified") is not True:
         raise ValueError("backup_not_verified")
     conflict_ids = set(plan.get("conflicted_event_ids") or ())
-    conflict_ids.update(
-        event_id for event_id, classification in (plan.get("ledger_classifications") or {}).items()
-        if classification == "conflict"
-    )
+    conflict_ids.update(event_id for event_id, classification in
+                        (plan.get("ledger_classifications") or {}).items() if classification == "conflict")
+    if not conflict_ids.issubset({entry.event_id for entry in plan.get('entries',())}):
+        raise ValueError('conflict_entry_missing')
     preserved = 0
     for entry in plan.get("entries", ()):
-        if entry.event_id not in conflict_ids:
-            continue
-        conflict_id = f"legacy-conflict-{_sha(f'{entry.event_id}:{entry.block_hash}')[:32]}"
-        event = entry.event()
-        event.update({
-            "event_id": conflict_id,
-            "kind": "legacy_unknown",
-            "actor": "legacy_unknown",
-            "occurred_at": 0.0,
-            "source": "legacy_unknown",
-            "raw_text": "",
-            "visible_text": f"[legacy_conflict:{entry.legacy_ref}]",
-            "memory_text": f"[legacy_conflict:{entry.legacy_ref}]",
-            "raw_payload_json": {
-                "legacy_ref": entry.legacy_ref,
-                "legacy_block_sha256": entry.block_hash,
-                "conflict_of_event_id": entry.event_id,
-                "legacy_conflict": True,
-            },
-        })
-        result = event_store.append_event(scope, event)
-        if result.ok:
-            preserved += int(result.inserted)
-    return {"status": "completed", "conflicts": len(conflict_ids), "preserved": preserved}
+        if entry.event_id in conflict_ids:
+            preserved += int(_preserve_entry(scope, entry, 'unresolved_conflict'))
+    return {"status": "completed", "conflicts": len(conflict_ids), "preserved": preserved,
+            'all_sources_preserved':True}

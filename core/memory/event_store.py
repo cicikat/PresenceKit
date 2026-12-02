@@ -304,6 +304,20 @@ CREATE INDEX IF NOT EXISTS idx_events_turn_partition
     ON events(uid, char_id, realm, turn_id, source, actor);
 CREATE INDEX IF NOT EXISTS idx_events_recall_order
     ON events(uid, char_id, realm, occurred_at, seq, event_id);
+CREATE INDEX IF NOT EXISTS idx_events_recall_identity
+    ON events(uid,char_id,realm,occurred_at,ingested_at,redaction_state,source,turn_id,event_id);
+CREATE INDEX IF NOT EXISTS idx_events_recall_turn_identity
+    ON events(uid,char_id,realm,turn_id,occurred_at,ingested_at,redaction_state,source,event_id);
+CREATE TABLE IF NOT EXISTS memory_migration_sources (
+    artifact TEXT NOT NULL, digest TEXT NOT NULL, source_name TEXT NOT NULL,
+    content BLOB NOT NULL, PRIMARY KEY(artifact,digest)
+);
+CREATE TABLE IF NOT EXISTS memory_migration_holds (
+    artifact TEXT NOT NULL, digest TEXT NOT NULL, reference TEXT NOT NULL,
+    reason TEXT NOT NULL, created_at REAL NOT NULL,
+    PRIMARY KEY(artifact,digest,reference,reason),
+    FOREIGN KEY(artifact,digest) REFERENCES memory_migration_sources(artifact,digest)
+);
 CREATE INDEX IF NOT EXISTS idx_event_edges_outgoing
     ON event_edges(uid, char_id, from_event_id, edge_id);
 CREATE INDEX IF NOT EXISTS idx_event_edges_incoming
@@ -466,6 +480,8 @@ def _initialize(connection: sqlite3.Connection) -> None:
     connection.execute("UPDATE event_edges SET schema_version = ? WHERE schema_version IS NULL OR schema_version = 0", (SCHEMA_VERSION,))
     if version < SCHEMA_VERSION:
         connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    from core.memory.event_recall_index import prepare
+    prepare(connection)
     connection.commit()
 
 
@@ -624,11 +640,13 @@ def _append_event_unfenced(scope: MemoryScope, event: EventRecord | Mapping[str,
                     return _observe_append(AppendResult(False, False, record.event_id, status.error_code or "schema_mismatch"), scope)
                 _VERIFIED_SCHEMA_PATHS.add(str(path))
             with _connect(path) as connection:
-                connection.execute(
+                inserted = connection.execute(
                     f"INSERT INTO events ({', '.join(columns)}) VALUES ({placeholders})",
                     values,
                 )
                 _ensure_deterministic_edges(connection, scope, record)
+                from core.memory.event_recall_index import append_projection
+                append_projection(connection, inserted.lastrowid, record)
                 connection.commit()
             if record.media_refs_json and record.media_refs_json not in {"", "[]"}:
                 try:
@@ -736,6 +754,8 @@ def tombstone_event(scope: MemoryScope, event_id: str) -> TombstoneResult:
                     WHERE uid = ? AND char_id = ? AND realm = ? AND event_id = ?""",
                     (scope.uid, scope.character_id, scope.domain, clean_id),
                 )
+                from core.memory.event_recall_index import sync
+                sync(connection)
                 connection.commit()
             try:
                 from core.chat_media import invalidate_live_media_cache
@@ -1406,6 +1426,48 @@ def edge_proposal_observability_snapshot(
         except Exception:
             result["error_code"] = "database_error"
     return result
+
+
+def preserve_migration_source(scope: MemoryScope, *, artifact: str, source_name: str,
+                              content: bytes, reference: str, reason: str) -> bool:
+    """Preserve original bytes outside the event namespace; never a prompt source."""
+    path = _path(scope)
+    status = initialize(scope)
+    if not status.healthy:
+        raise RuntimeError('preservation_ledger_unavailable')
+    digest = hashlib.sha256(content).hexdigest()
+    with _lock_for(path), _connect(path) as connection:
+        connection.execute('INSERT OR IGNORE INTO memory_migration_sources VALUES(?,?,?,?)',
+                           (artifact, digest, Path(source_name).name, content))
+        changed = connection.execute('INSERT OR IGNORE INTO memory_migration_holds VALUES(?,?,?,?,?)',
+                                    (artifact, digest, reference, reason, time.time())).rowcount
+        connection.commit()
+    return bool(changed)
+
+
+def has_migration_preservation(scope: MemoryScope, *, artifact: str, digest: str,
+                               reference: str, reason: str) -> bool:
+    path=_path(scope)
+    if not path.is_file():
+        return False
+    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='memory_migration_holds'").fetchone():
+            return False
+        return connection.execute('SELECT 1 FROM memory_migration_holds WHERE artifact=? AND digest=? AND reference=? AND reason=?',
+                                  (artifact,digest,reference,reason)).fetchone() is not None
+
+
+def migration_preservation_status(scope: MemoryScope) -> dict[str, Any]:
+    """Metadata-only view of isolated holdings, including scopes without events."""
+    path = _path(scope)
+    if not path.is_file():
+        return {'sources': 0, 'held_records': 0, 'reasons': {}}
+    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_master WHERE name='memory_migration_holds'").fetchone():
+            return {'sources': 0, 'held_records': 0, 'reasons': {}}
+        reasons = dict(connection.execute('SELECT reason,count(*) FROM memory_migration_holds GROUP BY reason'))
+        return {'sources': connection.execute('SELECT count(*) FROM memory_migration_sources').fetchone()[0],
+                'held_records': sum(reasons.values()), 'reasons': reasons}
 
 
 # Short aliases keep the adapter small while retaining one public write path.

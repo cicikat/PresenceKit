@@ -62,13 +62,13 @@ def _index_write_file(user_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> Path:
     return p
 
 
-def _load_memories(user_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> list:
+def _load_memories(user_id: str, *, char_id: str = DEFAULT_CHAR_ID, withdrawn_turns=None) -> list:
     require_character_id(char_id)  # guard before try — ValueError must not be swallowed
     p = _mem_read_file(user_id, char_id=char_id)
     try:
         from core.conversation_recovery import mask_derivatives
         from core.memory.scope import MemoryScope
-        return mask_derivatives(MemoryScope.reality_scope(str(user_id), char_id), json.loads(p.read_text(encoding="utf-8")), "episodic")
+        return mask_derivatives(MemoryScope.reality_scope(str(user_id), char_id), json.loads(p.read_text(encoding="utf-8")), "episodic",withdrawn=withdrawn_turns)
     except FileNotFoundError:
         return []
     except Exception as e:
@@ -345,6 +345,25 @@ def retrieve(
         return ([], []) if return_trace else []
 
     index = _load_index(user_id, char_id=char_id)
+    return select_episodes(memories, index, user_id=user_id, topic=topic, top_k=top_k, char_id=char_id, char_name=char_name, allow_strengthen=allow_strengthen, return_trace=return_trace, query_vec=query_vec, sem_hits=sem_hits, since_ts=since_ts, until_ts=until_ts)
+
+
+def select_episodes(
+    memories: list, index: dict,
+    user_id: str,
+    topic: str = "",
+    top_k: int = 3,
+    *,
+    char_id: str = DEFAULT_CHAR_ID,
+    char_name: str = "",
+    allow_strengthen: bool = True,
+    return_trace: bool = False,
+    query_vec: list | None = None,
+    sem_hits: list | None = None,
+    since_ts: float | None = None,
+    until_ts: float | None = None,
+) -> list | tuple:
+    """Shared domain selection over evidence-admitted derived memories."""
     now = time.time()
 
     # 候选集：n-gram 分别命中 topic_keywords / raw_facts；keyword 为主信号，facts 为弱辅证
@@ -1051,13 +1070,34 @@ def retrieve_mixed(
         logger.error("[episodic.retrieve_mixed] 文件损坏，本轮跳过 episodic uid=%s", user_id)
         return ([], []) if return_trace else []
 
+    index = _load_index(user_id, char_id=char_id)
+    return select_mixed(memories, index, user_id=user_id, topic=topic, char_id=char_id, char_name=char_name, history=history, long_term=long_term, return_trace=return_trace, query_vec=query_vec, sem_hits=sem_hits, since_ts=since_ts, until_ts=until_ts)
+
+
+def select_mixed(
+    memories: list, index: dict,
+    user_id: str,
+    topic: str = "",
+    *,
+    char_id: str = DEFAULT_CHAR_ID,
+    char_name: str = "",
+    history: list[str] | None = None,
+    long_term: bool = False,
+    return_trace: bool = False,
+    query_vec: list | None = None,
+    sem_hits: list | None = None,
+    since_ts: float | None = None,
+    until_ts: float | None = None,
+) -> list | tuple:
+    """Shared domain selection over evidence-admitted derived memories."""
     now = time.time()
     quotas = {"recent": 1, "mid": 1, "long": 1, "repair": 1}
     if long_term:
         quotas = {"recent": 0, "mid": 1, "long": 2, "repair": 2}
 
     pool_size = max(50, len(memories))
-    hits, trace = retrieve(
+    hits, trace = select_episodes(
+        memories, index,
         user_id=user_id, topic=topic, top_k=pool_size, char_id=char_id, char_name=char_name,
         allow_strengthen=False, return_trace=True, query_vec=query_vec, sem_hits=sem_hits,
         since_ts=since_ts, until_ts=until_ts,
@@ -1144,6 +1184,13 @@ def retrieve_fallback(user_id: str, recent_history: list[str], top_k: int = 1, *
     except EpisodicCorruptError:
         logger.error("[episodic.retrieve_fallback] 文件损坏，本轮跳过 episodic uid=%s", user_id)
         return ([], []) if return_trace else []
+    return select_spontaneous(memories,user_id=user_id,recent_history=recent_history,
+                              top_k=top_k,return_trace=return_trace)
+
+
+def select_spontaneous(memories: list, *, user_id: str, recent_history: list[str],
+                       top_k: int = 1, return_trace: bool = False):
+    """Existing explicit proactive-memory selection over admitted narratives."""
     now = time.time()
     candidates = []
     for m in memories:

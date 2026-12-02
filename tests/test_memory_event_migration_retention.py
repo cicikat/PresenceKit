@@ -86,13 +86,18 @@ def test_migration_is_batched_idempotent_and_recovers_after_failure(sandbox, tmp
     assert first["next_offset"] == 1
     completed = event_migration.apply_batch(scope, plan, batch_size=10, backup={"verified": True})
     assert completed["status"] == "completed"
-    assert completed["written"] == 2
+    assert completed["written"] == 1
+    assert completed['quarantined'] == 1
     assert completed["duplicate"] == 1
     unknown = next(entry for entry in plan["entries"] if entry.kind == "legacy_unknown")
     event = event_query.get_event(scope, unknown.event_id, source="legacy_unknown")
-    assert event is not None
-    assert event["raw_text"] == ""
-    assert event["visible_text"].startswith("[legacy_unknown:")
+    assert event is None
+    from core.memory.path_resolver import resolve_path
+    with sqlite3.connect(resolve_path(scope,'event_store')) as ledger:
+        preserved = ledger.execute('SELECT content FROM memory_migration_sources').fetchone()[0]
+        assert preserved == unknown.source_path.read_bytes()
+        assert ledger.execute('SELECT count(*) FROM events').fetchone()[0] == 1
+    assert completed['preservation']['reasons']['unparsed_legacy'] == 1
 
 
 def test_migration_conflict_is_counted_without_overwrite(sandbox, tmp_path):
@@ -121,6 +126,11 @@ def test_conflicts_can_be_preserved_as_isolated_evidence(sandbox, tmp_path):
     assert result["status"] == "completed"
     assert result["conflicts"] == 1
     assert result["preserved"] == 1
+    assert event_store.migration_preservation_status(scope)['held_records'] == 1
+    from core.memory.path_resolver import resolve_path
+    with sqlite3.connect(resolve_path(scope,'event_store')) as ledger:
+        assert ledger.execute('SELECT count(*) FROM events').fetchone()[0] == 1
+        assert ledger.execute('SELECT memory_text FROM events').fetchone()[0] == 'different evidence'
 
 
 def test_migration_counts_existing_live_canonical_event_without_duplicate(sandbox, tmp_path):

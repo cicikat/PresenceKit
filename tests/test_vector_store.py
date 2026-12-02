@@ -28,7 +28,7 @@ def _patch_env(tmp_path):
     return [
         patch("core.memory.vector_store._configured_dim", return_value=_DIM),
         patch("core.memory.vector_store._db_path", return_value=db),
-        patch("core.memory.embedding.embed", new=AsyncMock(return_value=[_FAKE_VEC])),
+        patch("core.memory.embedding.embed", new=AsyncMock(side_effect=lambda texts: [_FAKE_VEC for _ in texts])),
     ]
 
 
@@ -142,26 +142,36 @@ def test_query_dim_mismatch_returns_empty(tmp_path, caplog):
 @pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
 async def test_rebuild_idempotent(tmp_path):
     """rebuild 两次结果一致（幂等）。"""
-    from core.memory.vector_store import rebuild
+    from core.memory.vector_store import rebuild,read_projection_keys
+    from core.memory import event_store,episodic_memory
+    from core.memory.scope import MemoryScope
+    scope=MemoryScope.reality_scope(_UID,_CHAR)
+    assert event_store.append_event(scope,{'event_id':'rebuild:user','turn_id':'rebuild',
+        'actor':'user','kind':'user_message','memory_text':'public rebuild evidence'}).ok
 
     fake_eps = [
-        {"id": "ep_1", "timestamp": 1000.0, "narrative_summary": "episode one"},
-        {"id": "ep_2", "timestamp": 2000.0, "narrative_summary": "episode two"},
+        {"id": "ep_1", "timestamp": 1000.0, "narrative_summary": "episode one",'source_event_ids':['rebuild:user']},
+        {"id": "ep_2", "timestamp": 2000.0, "narrative_summary": "episode two",'source_event_ids':['rebuild:user']},
+        {'id':'orphan','timestamp':1000,'summary':'unresolved narrative','source_event_ids':['absent']},
     ]
 
     patches = _patch_env(tmp_path)
     for p in patches:
         p.start()
     try:
-        with patch("core.memory.episodic_memory._load_memories", return_value=fake_eps), \
-             patch("core.memory.event_log.get_recent_days", return_value=""):
+        episodic_memory._save_memories(_UID,fake_eps,char_id=_CHAR)
+        with patch("core.memory.event_log.get_recent_days",side_effect=AssertionError('legacy source forbidden')):
             count1 = await rebuild(_UID, _CHAR)
             count2 = await rebuild(_UID, _CHAR)
+            assert read_projection_keys(_UID,_CHAR)=={('event_log','rebuild'),('episodic','ep_1'),('episodic','ep_2')}
+            # A resumed maintenance pass reuses complete batches without another provider call.
+            with patch('core.memory.embedding.embed',side_effect=AssertionError('already indexed')):
+                assert await rebuild(_UID,_CHAR,only_missing=True)==3
     finally:
         for p in patches:
             p.stop()
 
-    assert count1 == count2 == 2
+    assert count1 == count2 == 3
 
 
 @pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
@@ -189,6 +199,79 @@ async def test_rebuild_clears_old_db(tmp_path):
             p.stop()
 
     assert all(r[0] != "old_ep" for r in new_results)
+
+
+@pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
+async def test_long_canonical_projection_embeds_all_text_without_inventing_keys(tmp_path):
+    """Provider input limits cannot discard the tail or block a resumed rebuild."""
+    from core.memory import vector_store,event_store
+    from core.memory.scope import MemoryScope
+    scope=MemoryScope.reality_scope(_UID,_CHAR)
+    body='public beginning '*300+'retained final evidence'
+    assert event_store.append_event(scope,{'event_id':'long:user','turn_id':'long',
+        'actor':'user','kind':'user_message','memory_text':body}).ok
+    encoded=[]
+    async def provider(texts):
+        assert all(len(text.encode('utf-8'))<=4096 for text in texts)
+        encoded.extend(texts)
+        return [[1,0,0,0] if 'final evidence' not in text else [0,1,0,0] for text in texts]
+    patches=_patch_env(tmp_path)
+    for item in patches:item.start()
+    try:
+        with patch('core.memory.embedding.embed',side_effect=provider):
+            assert await vector_store.rebuild(_UID,_CHAR,only_missing=True)==1
+        assert ''.join(encoded)==body
+        assert vector_store.read_projection_keys(_UID,_CHAR)=={('event_log','long')}
+        results=vector_store.query(_UID,_CHAR,[0,1,0,0],k=1)
+        # vec0 uses L2: a vector discarding the tail would be sqrt(2) away.
+        assert results[0][0]=='long' and results[0][1]<2**0.5
+    finally:
+        for item in patches:item.stop()
+
+
+@pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
+async def test_existing_projection_upgrade_keeps_vector_bytes_and_other_domains(tmp_path):
+    """Physical partition upgrades reuse vectors without re-embedding or losing web data."""
+    import sqlite3,sqlite_vec
+    from core.memory import vector_store
+    path=tmp_path/'vs.db';original=vector_store._pack(_FAKE_VEC)
+    with sqlite3.connect(path) as db:
+        db.enable_load_extension(True);sqlite_vec.load(db);db.enable_load_extension(False)
+        db.execute(f'CREATE VIRTUAL TABLE vec_items USING vec0(embedding float[{_DIM}])')
+        db.execute('CREATE TABLE vec_meta(rowid INTEGER PRIMARY KEY,source TEXT,source_id TEXT,ts REAL,text_preview TEXT)')
+        db.execute("INSERT INTO vec_meta VALUES(7,'web','public-url',1,'public preview')")
+        db.execute('INSERT INTO vec_items(rowid,embedding)VALUES(7,?)',(original,))
+    patches=_patch_env(tmp_path)
+    for item in patches:item.start()
+    try:
+        with patch('core.memory.embedding.embed',side_effect=AssertionError('no canonical records to embed')):
+            assert await vector_store.rebuild(_UID,_CHAR,only_missing=True)==0
+        with vector_store.evidence_index(_UID,_CHAR,_FAKE_VEC) as (metadata,rank):
+            assert metadata=={7:('web','public-url')}
+            assert rank({7},k=1)[0][:2]==('web','public-url')
+        db=vector_store._open_db(_UID,_CHAR)
+        try:
+            assert db.execute('SELECT embedding FROM vec_items WHERE rowid=7').fetchone()[0]==original
+        finally:db.close()
+    finally:
+        for item in patches:item.stop()
+
+
+@pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
+async def test_prepared_metadata_observes_a_subsequent_committed_projection(tmp_path):
+    """Startup key reuse cannot hide newly committed canonical candidates."""
+    from core.memory import vector_store
+    patches=_patch_env(tmp_path)
+    for item in patches:item.start()
+    try:
+        vector_store._upsert_sync(_UID,_CHAR,'event','earlier:user',1,'old',[0,1,0,0])
+        with vector_store.evidence_index(_UID,_CHAR,[1,0,0,0]) as (metadata,rank):
+            assert rank(set(metadata),k=1)[0][1]=='earlier:user'
+        vector_store._upsert_sync(_UID,_CHAR,'event','latest:user',2,'new',[1,0,0,0])
+        with vector_store.evidence_index(_UID,_CHAR,[1,0,0,0]) as (metadata,rank):
+            assert rank(set(metadata),k=1)[0][1]=='latest:user'
+    finally:
+        for item in patches:item.stop()
 
 
 @pytest.mark.skipif(not HAS_SQLITE_VEC, reason="sqlite_vec extension not installed")
