@@ -107,11 +107,17 @@ def _query_guard(scope, path, connection):
     this process lock does not authorize concurrent cross-process mutation.
     """
     from core.conversation_recovery import lock, hidden_ids
+    from core.conversation_control import ControlError
     try:
         with lock(scope), event_store._lock_for(path):
-            withdrawn = hidden_ids(scope)
+            try:
+                withdrawn = hidden_ids(scope)
+            except ControlError as exc:
+                raise EventQueryError('visibility_unavailable') from exc
             connection.create_function("conversation_visible", 1, lambda turn: turn not in withdrawn)
             yield withdrawn
+    except sqlite3.Error as exc:
+        raise EventQueryError('database_error') from exc
     finally:
         connection.close()
 
@@ -529,6 +535,40 @@ def search(
             raise EventQueryError("database_error") from exc
         finally:
             connection.close()
+
+
+def withdrawn_event_ids(scope: MemoryScope) -> set[str]:
+    """Scoped evidence IDs withdrawn by either ledger or conversation authority."""
+    opened = _connect(scope, busy_timeout_ms=250)
+    if opened is None:
+        return set()
+    path, connection = opened
+    with _query_guard(scope, path, connection):
+        return {row[0] for row in connection.execute(
+            "SELECT event_id FROM events WHERE uid=? AND char_id=? AND realm=? AND NOT (" + _visible_sql() + ")",
+            (scope.uid, scope.character_id, scope.domain),
+        )}
+
+
+def ingested_events(scope: MemoryScope, *, after_sequence: int, limit: int,
+                    terms: list[str] | None = None, descending: bool = False) -> list[dict[str, Any]]:
+    """Bounded visible ledger input for dossier checkpoint/late-evidence readers."""
+    opened = _connect(scope, busy_timeout_ms=250)
+    if opened is None:
+        return []
+    path, connection = opened
+    with _query_guard(scope, path, connection) as withdrawn:
+        source_sql, source_params = source_policy.sql_predicate()
+        words = list(terms or [])
+        query_sql = " AND (" + " OR ".join("LOWER(COALESCE(NULLIF(memory_text,''),visible_text)) LIKE ?" for _ in words) + ")" if words else ""
+        direction = "DESC" if descending else "ASC"
+        rows = connection.execute(
+            "SELECT events.*,rowid AS ingest_sequence FROM events WHERE uid=? AND char_id=? AND realm=? AND rowid>? AND "
+            + _visible_sql() + source_sql + query_sql + f" ORDER BY rowid {direction} LIMIT ?",
+            (scope.uid, scope.character_id, scope.domain, int(after_sequence), *source_params,
+             *(f"%{word}%" for word in words), min(100, max(1, int(limit)))),
+        ).fetchall()
+        return [{**_event_projection(row, withdrawn), "ingest_sequence": int(row['ingest_sequence'])} for row in rows]
 
 
 def record_query_trace(

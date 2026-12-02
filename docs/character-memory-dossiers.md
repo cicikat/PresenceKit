@@ -6,6 +6,15 @@ The evidence ledger remains the evidence authority. A dossier is never evidence
 and must never be dual-written back into event log, episodic memory, identity, or
 storyline.
 
+T7-B (2026-12-02): dossier candidate search and ID reads exclude conclusions
+whose precise event evidence is withdrawn, including repair_pending before
+projection cleanup. Ingest/late-evidence reads use the Event Query owner's
+bounded visibility/source filtering. apply_operations serializes validation
+and commit with recovery; existing occurrence evidence and processing receipts
+are checked alongside new evidence. Committed operation receipts still replay
+their original outcome. Restore requires recomputation and never reinstates a
+stale understanding. See [T7 evidence](refactors/migration-cutover-t7.md).
+
 ## Authority and path census
 
 | data | writer authority | read/prompt path | dossier relationship |
