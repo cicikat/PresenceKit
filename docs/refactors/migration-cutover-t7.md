@@ -431,3 +431,16 @@ python scripts/migrate_event_recall.py --installation-root <安装根> --apply -
 未知保全项、真实分母和实际业务等价必须获得明确处置结论，不能凭代码合并自动豁免。
 达到这些条件后再提交 T7-C 准入报告，等待正式主路径切换与依赖退休授权。
 本轮不申请 T7-C，不把候选部署授权等同于切换授权；旧 reader/parser/adapter/回执入口保留。
+
+### 交付 CI 收口
+
+实现已由 PR #78 合并（运行时代码提交 `71e172731a572662e5b6769d9b3a91fbe391bc23`）。
+该版双 Python Smoke、Browser、Architecture 和 Offline 通过；全量分别为 9257 passed、
+3 failed、71 平台/跨仓 skip，另有 13 subtests passed。三项失败只断言旧 `retrieve()`
+必须被内部调用，未验证实际业务；没有为满足 spy 重加旧包装或运行时分支。
+
+后续仅改这三项测试及相关失效 stub：真实文件建立命中情景，验证 fetch 返回本角色/
+本 owner 叙事、读取前后记忆字节不变，以及默认策略召回而 none 不召回。受控撤销
+读保护或故意换错角色，分别复现实际文件写回和错误 scope 业务断言失败，恢复当前
+运行时代码后两文件 24 项通过。运行时代码及隔离迁移结果未变，不重复迁移和回放；
+收口提交的当前 head 全量结果继续在交付 PR 跟进，PR #78 红灯保留为历史证据。
