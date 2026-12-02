@@ -60,6 +60,7 @@ class DesktopChannel(BaseChannel):
         sticker: dict | None = None,
         artifacts: list[dict] | None = None,
         request_id: str | None = None,
+        turn_id: str | None = None,
     ) -> None:
         from core.client_channels import enabled
         if not enabled(self.name):
@@ -76,6 +77,8 @@ class DesktopChannel(BaseChannel):
                 push_kwargs["artifacts"] = artifacts
             if request_id is not None:
                 push_kwargs["request_id"] = request_id
+            if turn_id is not None:
+                push_kwargs["turn_id"] = turn_id
             ok = await desktop_ws.push_message(content, **push_kwargs)
             if ok:
                 if behavior:

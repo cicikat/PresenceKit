@@ -121,6 +121,7 @@ async def commit_and_deliver(turn: OwnerChatTurn, prepared: PreparedTurn,
             char_id=_frozen_scope.character_id,
             artifacts=turn_result.artifacts or None,
             request_id=request_id or None,
+            turn_id=turn_result.turn_id or None,
         )
         # Optional say-only segments, same msg_id as the canonical channel_message
         # above so the client can correlate them; failure never affects the main
@@ -141,6 +142,7 @@ async def commit_and_deliver(turn: OwnerChatTurn, prepared: PreparedTurn,
                     msg_id=_stream_msg_id,
                     char_id=_frozen_scope.character_id,
                     request_id=request_id or None,
+                    turn_id=turn_result.turn_id or None,
                 )
         except Exception:
             logger.debug("[owner_chat] message_segments push failed", exc_info=True)

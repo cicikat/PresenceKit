@@ -235,7 +235,8 @@ async def serve(websocket) -> None:
                 raise ConnectionError("mobile subscriber overflow")
             envelope, queued_at = item
             if envelope.get('_conversation_control'):
-                await send({'type':'conversation_changed','revision':envelope['revision']})
+                await send({'type':'conversation_changed','revision':envelope['revision'],
+                            'history_revision':envelope.get('history_revision'),'kind':envelope.get('kind','')})
                 continue
             await send({"type": "final", "message": envelope})
             _COUNTS["sent_final"] += 1

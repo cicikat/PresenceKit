@@ -101,6 +101,7 @@ async def _fanout(
     exclude_origin_channel: Optional[str] = None,
     durable_mobile_mirror: bool = True,
     ws_msg_id: Optional[str] = None,
+    turn_id: Optional[str] = None,
     char_id: Optional[str] = None,
     source: Optional[TurnSource] = None,
     artifacts: Optional[list[dict]] = None,
@@ -203,6 +204,12 @@ async def _fanout(
                 send_kwargs["msg_id"] = ws_msg_id
             if request_id and name in ("desktop", "mobile", "device"):
                 send_kwargs["request_id"] = request_id
+            # Explicit turn binding (chat-ordering Phase A): the real desktop
+            # channel forwards it onto channel_message. Other channels (and
+            # test doubles registered under the same name) do not accept the
+            # kwarg, so only the production DesktopChannel receives it.
+            if turn_id and name == "desktop" and channel.__class__.__name__ == "DesktopChannel":
+                send_kwargs["turn_id"] = turn_id
             # Artifacts follow the sticker pattern: desktop/mobile only.
             # QQ and device send() do not accept this kwarg.
             if artifacts and name in ("desktop", "mobile"):
@@ -440,6 +447,7 @@ async def record_assistant_turn(
         exclude_origin_channel=exclude_origin_channel,
         durable_mobile_mirror=durable_mobile_mirror,
         ws_msg_id=_ws_msg_id,
+        turn_id=_persisted_turn_id or None,
         char_id=char_id,
         source=source,
         artifacts=artifacts or None,
@@ -505,6 +513,8 @@ async def record_assistant_turn(
                     segment_kwargs["char_id"] = char_id
                 if request_id:
                     segment_kwargs["request_id"] = request_id
+                if _persisted_turn_id:
+                    segment_kwargs["turn_id"] = _persisted_turn_id
                 from channels import desktop_ws as _dws, device_ws as _dvws
                 if "desktop" in targets and _dws.is_connected():
                     await _dws.push_segments(_say_content, _say_segs, **segment_kwargs)
