@@ -47,4 +47,10 @@
 - 修复：Agent 从 reader 已准入的真实非空层组装 history，统一执行既有 export redaction 后裁剪至 1100 字符。scope、dossier suppression、撤回与禁止额外 embedding policy 不变。
 - 验证：Python 3.12，Agent layers/provider、主召回切换和故障矩阵共 21 passed，包含派生内容脱敏及 tombstone 后为空的业务断言。
 
-其余两项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-7：CONFIRMED / P3
+
+- 负例：`test_t7c1_spontaneous_audit.py` 真实可见 episode 进入 reader 输出，修复前 `derived_matches` 为空，原因断言失败（1 failed）。同时验证真实 fallback 进入 prompt，并在 StatePacket 中显示正确来源、query_free 原因与 episode ID，且不含正文。
+- 修复：spontaneous selector 显式标记 selected / match=query_free，StatePacket 识别该原因。保留原有 strength/age 选择分数，不为 query-free 伪造 similarity。
+- 验证：Python 3.12，新增负例、主动召回、StatePacket 与 M5 共 34 passed。
+
+最后一项逐命中合同待复核；review 线索数量不代表确认缺陷数量。
