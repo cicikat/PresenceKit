@@ -24,13 +24,21 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
       - run: python -m pip install pytest
+      - run: npm install --prefix .tmp/browser acorn@8.15.0 --no-save
       - name: Reject architecture debt expansion against target baseline
         run: python scripts/check_architecture_debt.py --ci
       - name: Check architectural boundaries without runtime configuration
         run: >
           python -m pytest --noconftest -c /dev/null -q
           tests/test_ar02_dependency_directions.py
+      - name: Check static frontend AST architecture gate
+        env:
+          NODE_PATH: ${{ github.workspace }}/.tmp/browser/node_modules
+        run: node tests/admin_architecture_gate.cjs
 
   pytest:
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
@@ -155,6 +163,10 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: npm install --prefix .tmp/browser playwright@1.58.2 acorn@8.15.0
       - run: .tmp/browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Run static frontend architecture gate
+        env:
+          NODE_PATH: ${{ github.workspace }}/.tmp/browser/node_modules
+        run: node tests/admin_architecture_gate.cjs
       - name: Run isolated admin browser contract
         env:
           NODE_PATH: ${{ github.workspace }}/.tmp/browser/node_modules

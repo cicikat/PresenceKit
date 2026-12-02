@@ -111,6 +111,11 @@ const AdminPresentation = (() => {
       sweep();
     }, {attributes: true, attributeFilter: ['style']});
   }
+  function unobserve() {
+    if (!observer) return;
+    observer.disconnect();
+    observer = null;
+  }
   document.addEventListener('DOMContentLoaded', observe);
-  return Object.freeze({enhance(root) { decorate(root); normalizeSignals(root); }, decorate, dispose, sweep, observe, components});
+  return Object.freeze({enhance(root) { decorate(root); normalizeSignals(root); }, decorate, dispose, sweep, observe, unobserve, components});
 })();

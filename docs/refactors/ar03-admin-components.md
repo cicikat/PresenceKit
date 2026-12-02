@@ -1,6 +1,6 @@
 # AR-03 Admin responsibility ledger
 
-Baseline: `36832c6f904fa41b0b922fa69fb4c7354afbe898` (original 67 fragments, 40 scripts). Phase B consolidated to **24 static fragments** (`23` navigable + frozen `integrations`, plus unified fallback `other`) with single-UI architecture (`ui-version-boot.js`, `ui-version.js`, and `admin-page-layout.js` retired). Private state and production credentials are never loaded.
+Baseline: `36832c6f904fa41b0b922fa69fb4c7354afbe898` (original 67 fragments, 40 scripts). Phase B consolidated to **24 static fragments** (`23` navigable + frozen `integrations`, plus unified fallback `other`) with single-UI architecture (`ui-version-boot.js`, `ui-version.js`, and `admin-page-layout.js` retired). Phase C split `observability.js`, `settings.js`, and `settings-center.js` into 16 focused domain scripts (`<= 431` lines each), consolidated shared helpers into `js/shared/`, retired all `.admin-inline-*` classes and business `window.*` exports, and Phase D added the static AST enforcement gate (`tests/admin_architecture_gate.cjs` + `tests/test_admin_architecture_gate.py`) wired into CI (`architecture` and `browser` jobs). Private state and production credentials are never loaded.
 
 ## Baseline and dependency graph
 
