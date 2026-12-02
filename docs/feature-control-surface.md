@@ -581,7 +581,11 @@ path, records only event IDs and content-free metrics in `recall_trace`, and
 never changes prompt injection or memory writes. Use
 `GET /observability/memory-event-shadow-recall` (`state.read`) to inspect
 status, budget, event/turn overlap and coverage, mapped/unmapped results,
-temporal seed ordering, rejection, truncation, and timeout counters.
+lexical-then-temporal seed ordering, rejection, truncation, and timeout counters.
+T7 also projects `recall_algorithm`, `lexical_index_ready`, and
+`indexed_event_count` as content-free metadata. No new flag or threshold is
+introduced; the Event Store-only primary candidate remains offline and does not
+change the active prompt route. Cold index preparation is reported separately.
 `overlap_rate` remains an event-level compatibility alias, never a comparison
 between episodic/vector IDs and ledger IDs. The same endpoint now includes
 `retirement_draft`: denominators are mapped old events, residual unmapped

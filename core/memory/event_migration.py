@@ -123,7 +123,7 @@ def migration_status(scope: MemoryScope) -> dict[str, Any]:
         "artifacts", "already_live", "would_write", "source_isolated",
         "unknown_source", "assistant_trigger_unknown_time", "plan_duplicate",
         "plan_conflict", "ledger_duplicate", "ledger_conflict", "comparison_status",
-        "indeterminate", "indeterminate_statuses",
+        "indeterminate", "indeterminate_statuses", "projection_equivalent",
     }
     return {key: state[key] for key in allowed if key in state}
 
@@ -275,6 +275,38 @@ def _entry_identity(entry: MigrationEntry) -> tuple[Any, ...]:
     )
 
 
+def compare_existing_entry(entry: MigrationEntry, existing: dict[str, Any]) -> tuple[str, str]:
+    """Prove exact canonical rendering coverage; never replace canonical text."""
+    from core.memory.source_policy import is_isolated
+    source_matches = existing['source'] == entry.source or (
+        entry.source == 'legacy_migration' and not is_isolated(existing['source'])
+    )
+    if (existing.get('event_id',entry.event_id) != entry.event_id
+            or existing['turn_id'] != entry.turn_id or existing['actor'] != entry.actor
+            or not source_matches or existing.get('redaction_state') == 'tombstoned'):
+        return 'conflict','identity_or_source_or_withdrawal'
+    selected=str(existing.get('memory_text') or existing.get('visible_text') or existing.get('raw_text') or '')
+    proof='exact_fingerprint'
+    if existing['text_fingerprint'] != event_store.safe_text_fingerprint(entry.event()):
+        if entry.kind!='legacy_message' or entry.actor not in {'user','assistant'} or not selected:
+            return 'conflict','canonical_text_differs'
+        label='用户' if entry.actor=='user' else 'Assistant'
+        source_meta=' source:'+entry.source if entry.source in {'web','dream_echo','coplay'} else ''
+        # Use the real turn ID in the declared legacy representation. This
+        # parses text in memory; no event/ID is created or evidence rewritten.
+        rendered=f'## 12:00\n**{label}**：{selected}\n> speaker:{entry.actor} turn_id:{entry.turn_id}{source_meta}\n---\n'
+        projected=_block_entries(Path(entry.legacy_ref.split('#',1)[0]),rendered)[0]
+        if len(projected)!=1:
+            return 'conflict','ambiguous_legacy_message_boundary'
+        if (projected[0].kind!='legacy_message'
+                or projected[0].event_id!=entry.event_id or projected[0].actor!=entry.actor
+                or projected[0].source!=entry.source or projected[0].text!=entry.text):
+            return 'conflict','canonical_text_differs'
+        proof='canonical_writer_parser_projection'
+    classification='already_live' if entry.source=='legacy_migration' and existing['source']!='legacy_migration' else 'duplicate'
+    return classification,proof
+
+
 def _deduplicate_entries(entries: list[MigrationEntry]) -> tuple[list[MigrationEntry], int, int, set[str]]:
     """Keep the first deterministic event ID and classify duplicate/conflict plans."""
     unique: dict[str, MigrationEntry] = {}
@@ -333,7 +365,7 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
             "legacy_items": legacy_count,
             "malformed": current_invalid + legacy_invalid,
         }
-    already_live = ledger_duplicate = ledger_conflict = 0
+    already_live = ledger_duplicate = ledger_conflict = projection_equivalent = 0
     would_write = 0
     comparison_statuses: list[str] = []
     indeterminate_statuses: set[str] = set()
@@ -351,24 +383,12 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
             ledger_classifications[entry.event_id] = status
             indeterminate_statuses.add(status)
             continue
-        expected = entry.event()
-        same = (
-            existing["turn_id"] == expected["turn_id"]
-            and existing["actor"] == expected["actor"]
-            and existing["source"] == expected["source"]
-            and existing["text_fingerprint"] == event_store.safe_text_fingerprint(expected)
-        )
-        live_equivalent = (
-            expected["source"] == "legacy_migration"
-            and existing["source"] not in {"legacy_migration", "web", "dream_echo", "coplay", "legacy_unknown"}
-            and existing["turn_id"] == expected["turn_id"]
-            and existing["actor"] == expected["actor"]
-            and existing["text_fingerprint"] == event_store.safe_text_fingerprint(expected)
-        )
-        if live_equivalent:
+        classification,proof=compare_existing_entry(entry,existing)
+        if proof=='canonical_writer_parser_projection':projection_equivalent+=1
+        if classification=='already_live':
             ledger_classifications[entry.event_id] = "already_live"
             already_live += 1
-        elif same:
+        elif classification=='duplicate':
             ledger_classifications[entry.event_id] = "duplicate"
             ledger_duplicate += 1
         else:
@@ -392,6 +412,7 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
         "plan_conflict": plan_conflict,
         "ledger_duplicate": ledger_duplicate,
         "ledger_conflict": ledger_conflict,
+        "projection_equivalent": projection_equivalent,
         "already_live": already_live,
         "would_write": 0 if indeterminate_statuses else would_write,
         "comparison_status": comparison_status,
@@ -449,6 +470,7 @@ def apply_batch(
         "plan_conflict": int(plan.get("plan_conflict", 0)),
         "ledger_duplicate": int(plan.get("ledger_duplicate", 0)),
         "ledger_conflict": int(plan.get("ledger_conflict", 0)),
+        "projection_equivalent": int(plan.get("projection_equivalent",0)),
         "comparison_status": str(plan.get("comparison_status") or ""),
         "indeterminate": bool(plan.get("indeterminate", False)),
         "indeterminate_statuses": list(plan.get("indeterminate_statuses") or []),
@@ -484,21 +506,10 @@ def apply_batch(
             state["failed"] += 1
             break
         if existing is not None:
-            expected = entry.event()
-            from core.memory.source_policy import is_isolated
             planned_classification = (plan.get("ledger_classifications") or {}).get(entry.event_id)
-            source_matches = (
-                existing["source"] == expected["source"]
-                or (expected["source"] == "legacy_migration" and not is_isolated(existing["source"]))
-            )
-            same_identity = (
-                existing["turn_id"] == expected["turn_id"]
-                and existing["actor"] == expected["actor"]
-                and source_matches
-                and existing["text_fingerprint"] == event_store.safe_text_fingerprint(expected)
-            )
-            if same_identity:
-                if expected["source"] == "legacy_migration" and existing["source"] != "legacy_migration":
+            classification,_proof=compare_existing_entry(entry,existing)
+            if classification in {'already_live','duplicate'}:
+                if classification=='already_live':
                     if planned_classification != "already_live":
                         state["already_live"] += 1
                         state["would_write"] = max(0, state["would_write"] - 1)

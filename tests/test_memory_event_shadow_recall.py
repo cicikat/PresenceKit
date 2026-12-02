@@ -45,6 +45,33 @@ def test_shadow_recall_is_disabled_without_rollout(sandbox):
     assert result["seed_event_ids"] == []
 
 
+def test_shadow_retrieves_query_terms_instead_of_requiring_the_whole_sentence(sandbox):
+    from core.memory.event_shadow_recall import run_shadow_recall
+    _seed('shadow-natural-query')
+    result=asyncio.run(run_shadow_recall(_scope('shadow-natural-query'),'Please remember that topic we discussed earlier',
+        settings={'enabled':True,'timeout_ms':300}))
+    assert result['status']=='ok'
+    assert result['new_event_ids']
+
+
+def test_shadow_keeps_its_budget_with_real_sqlite_connection_setup_cost(sandbox,monkeypatch):
+    """Repeated connection/schema setup must not consume the unchanged 120ms budget."""
+    import sqlite3
+    from core.memory import event_shadow_recall as shadow
+    _seed('shadow-sqlite-cost')
+    connect=sqlite3.connect
+    clock=[0.0]
+    def storage_setup(*args,**kwargs):
+        clock[0]+=.025
+        return connect(*args,**kwargs)
+    monkeypatch.setattr(sqlite3,'connect',storage_setup)
+    monkeypatch.setattr(time,'perf_counter',lambda:clock[0])
+    result=shadow._run_sync(_scope('shadow-sqlite-cost'),'topic',dict(shadow.DEFAULTS),threading.Event(),None,None)
+    assert result['status']=='ok'
+    assert result['elapsed_ms']<=shadow.DEFAULTS['timeout_ms']
+    assert result['new_event_ids']
+
+
 def test_shadow_recall_collects_scoped_ids_and_metrics(sandbox):
     from core.memory.event_shadow_recall import run_shadow_recall
 
@@ -155,6 +182,8 @@ def test_shadow_trace_observability_omits_query_text(sandbox):
             "old_chars": 20, "old_tokens": 5, "overlap_rate": 0.25,
             "scope_rejections": 0, "truncation_reason": "", "timeout_reason": "",
             "withdrawn_event_count": 2,
+            "recall_algorithm": "event_ngram_windows_v1",
+            "lexical_index_ready": True, "indexed_event_count": 7,
             "elapsed_ms": 1,
             "timeout_ms": 120, "sqlite_timeout_ms": 40,
         },
@@ -165,6 +194,9 @@ def test_shadow_trace_observability_omits_query_text(sandbox):
     assert "seed_event_ids" not in result["records"][0]
     assert result["records"][0]["sqlite_timeout_ms"] == 40
     assert result["records"][0]["withdrawn_event_count"] == 2
+    assert result["records"][0]["recall_algorithm"] == "event_ngram_windows_v1"
+    assert result["records"][0]["lexical_index_ready"] is True
+    assert result["records"][0]["indexed_event_count"] == 7
     assert result["has_run"] is True
     assert result["summary"]["calls"] == 1
     assert "private query must not be projected" not in str(result)
@@ -287,7 +319,7 @@ def test_shadow_runs_different_scopes_in_parallel(monkeypatch):
         barrier.wait()
         return {"items": [], "next_cursor": "", "truncation_reason": ""}
 
-    monkeypatch.setattr(event_shadow_recall.event_query, "search", concurrent_search)
+    monkeypatch.setattr(event_shadow_recall.event_query, "recall_seeds", concurrent_search)
 
     async def run_both():
         cfg = {"enabled": True, "timeout_ms": 300, "max_related_per_seed": 0}

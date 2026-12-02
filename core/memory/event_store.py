@@ -302,6 +302,12 @@ CREATE INDEX IF NOT EXISTS idx_events_stream_adjacency
     ON events(uid, char_id, realm, stream, source, occurred_at, seq, event_id);
 CREATE INDEX IF NOT EXISTS idx_events_turn_partition
     ON events(uid, char_id, realm, turn_id, source, actor);
+CREATE INDEX IF NOT EXISTS idx_events_recall_order
+    ON events(uid, char_id, realm, occurred_at, seq, event_id);
+CREATE INDEX IF NOT EXISTS idx_event_edges_outgoing
+    ON event_edges(uid, char_id, from_event_id, edge_id);
+CREATE INDEX IF NOT EXISTS idx_event_edges_incoming
+    ON event_edges(uid, char_id, to_event_id, edge_id);
 CREATE INDEX IF NOT EXISTS idx_event_edge_proposals_scope ON event_edge_proposals(uid, char_id, realm, created_at);
 CREATE INDEX IF NOT EXISTS idx_event_edge_proposer_runs_scope ON event_edge_proposer_runs(uid, char_id, realm, created_at);
 CREATE INDEX IF NOT EXISTS idx_event_edge_proposer_runs_day ON event_edge_proposer_runs(uid, char_id, realm, day_key);
@@ -839,21 +845,26 @@ def migration_evidence_status(scope: MemoryScope, event_id: str) -> tuple[str, d
             if version != SCHEMA_VERSION:
                 return "schema_mismatch", None
             columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(events)")}
-            required = {"event_id", "turn_id", "actor", "source", "raw_text", "visible_text", "memory_text"}
+            required = {"event_id", "turn_id", "actor", "source", "raw_text", "visible_text", "memory_text", "redaction_state"}
             if not required.issubset(columns):
                 return "schema_mismatch", None
             row = connection.execute(
-                """SELECT turn_id, actor, source, raw_text, visible_text, memory_text
+                """SELECT event_id, turn_id, actor, source, raw_text, visible_text, memory_text, redaction_state
                    FROM events WHERE uid=? AND char_id=? AND realm=? AND event_id=?""",
                 (scope.uid, scope.character_id, scope.domain, str(event_id)),
             ).fetchone()
         if row is None:
             return "not_found", None
         return "ok", {
+            "event_id": str(row["event_id"]),
             "turn_id": str(row["turn_id"] or ""),
             "actor": str(row["actor"] or ""),
             "source": str(row["source"] or ""),
             "text_fingerprint": safe_text_fingerprint(row),
+            "raw_text": str(row["raw_text"] or ""),
+            "visible_text": str(row["visible_text"] or ""),
+            "memory_text": str(row["memory_text"] or ""),
+            "redaction_state": str(row["redaction_state"] or ""),
         }
     except sqlite3.OperationalError as exc:
         message = str(exc).lower()
