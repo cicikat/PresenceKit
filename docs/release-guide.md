@@ -120,8 +120,39 @@ migration engine。
 从 v1.0.0 开始，解压版 updater 只接受 `VERSION >= v1.0.0`、支持范围内的
 `data/layout_version.json` schema，以及 non-downgrade target。preview、未知安装、缺失/无效
 marker、未来 schema 和 downgrade 都会在替换程序前 fail-loud，并提示手动迁移或恢复备份。
-正常 v1+ 更新会创建 `_update_backup_<旧版本>/` 完整快照，替换程序与 `bundled/`，但不会覆盖
+正常 v1+ 更新会创建 `_update_backup_<旧版本>/` 程序回滚点，替换程序与 `bundled/`，但不会覆盖
 `data/`、`userdata/`、配置、secrets、`.venv/` 或 `tools/uv.exe`。
+
+### 确定源码与完整程序同步（T9）
+
+发行包携带 `PROGRAM_MANIFEST.json`，绑定完整 `source_commit` 及程序文件 SHA-256。
+更新前验证清单及每个文件；缺清单、内容不符或越界条目直接拒绝。旧的不带清单发行包
+须从其确定 commit 重新构建，不能作为静默兼容路径安装。
+
+程序范围是 `core/admin/channels/scripts/bundled/integrations/tools`，以及根目录的
+Python/启动脚本、项目与依赖声明、公开配置示例、VERSION 和 LICENSE。
+私人 config、secrets、`.env`、凭据文件、data/userdata、日志、备份、虚拟环境、uv
+与运行缓存不进入程序替换或回滚点。升级后新增用户数据也不会被程序恢复覆盖。
+已退役程序在同一次事务中删除，纳入程序回滚点；不会只覆盖同名文件而留下旧实现。
+该回滚点不等同于数据备份；数据保护仍走正式 backup-state inventory。
+
+复用本脚本从正式仓库的指定 commit 构建已有安装的程序同步包（不下载 uv，不发布）：
+
+```text
+python scripts/build_release.py --source-ref <完整正式commit> --version v1.3.0 --program-only
+```
+
+版本参数须对应所选源码的实际版本。使用现有 updater 的 `--source-zip` / `--sha256-file`
+与 `--target-version` 执行离线包更新；服务停止规则、依赖检查和正式数据备份要求不变。
+同版本重复更新仍校验完整清单，不重置用户状态。安装后的只读一致性检查：
+
+```text
+python scripts/update_release.py --verify-program
+```
+
+输出 source commit、缺失、变更和额外程序列表，任何差异均返回非零。清单内的 SHA
+不是运行进程证明；部署验收仍须独立核对服务 ExecStart、WorkingDirectory、解释器、
+PYTHONPATH 和实际进程来源，并从可信 commit 清单再次比较，不仅相信本地 VERSION。
 
 v1 不支持 downgrade。需恢复时停止服务并运行：
 
