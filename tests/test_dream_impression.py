@@ -661,7 +661,8 @@ def test_reality_pipeline_has_no_impression_imports():
 
     _TARGETS = [
         pathlib.Path("core/pipeline.py"),
-        pathlib.Path("core/memory/fixation_pipeline.py"),
+        # fixation 拆分后：门面 + 全部 fixation_* 子模块都受 I1/I2 隔离约束
+        *sorted(pathlib.Path("core/memory").glob("fixation_*.py")),
     ]
 
     for target in _TARGETS:
