@@ -1,6 +1,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 import hashlib
+import json
 import zipfile
 
 import pytest
@@ -123,6 +124,7 @@ def test_apply_release_keeps_private_paths_and_backs_up_replaced_program_files(t
     (source / "data").mkdir()
     (source / "data" / "state.json").write_text("release state", encoding="utf-8")
 
+    updater.write_program_manifest(source, "a" * 40)
     backup = updater.apply_release(install, source, "v1.0.0")
 
     assert (install / "main.py").read_text(encoding="utf-8") == "new program"
@@ -144,12 +146,13 @@ def test_bundled_update_replaces_release_assets_without_touching_legacy_files(tm
     (source / "bundled").mkdir(parents=True)
     (source / "bundled" / "marker.txt").write_text("bundled", encoding="utf-8")
 
+    updater.write_program_manifest(source, "a" * 40)
     backup = updater.apply_release(install, source, "v1.0.0")
 
     assert (install / "bundled" / "marker.txt").read_text(encoding="utf-8") == "bundled"
     assert (install / "characters" / "default.json").read_text(encoding="utf-8") == "old default"
     assert (install / "characters" / "private.json").read_text(encoding="utf-8") == "keep me"
-    assert (backup / "characters" / "private.json").read_text(encoding="utf-8") == "keep me"
+    assert not (backup / "characters").exists()
 
 
 def test_bundled_update_removes_source_only_release_assets(tmp_path):
@@ -160,6 +163,7 @@ def test_bundled_update_removes_source_only_release_assets(tmp_path):
     (source / "bundled").mkdir(parents=True)
     (source / "bundled" / "target-only.txt").write_text("new", encoding="utf-8")
 
+    updater.write_program_manifest(source, "a" * 40)
     backup = updater.apply_release(install, source, "v1.0.0")
 
     assert not (install / "bundled" / "source-only.txt").exists()
@@ -172,19 +176,20 @@ def test_copy_failure_keeps_complete_backup_and_rolls_back_replaced_files(tmp_pa
     install.mkdir()
     (install / "VERSION").write_text("v1.0.0\n", encoding="utf-8")
     (install / "main.py").write_text("old program", encoding="utf-8")
-    (install / "zzzz_injected_failure").mkdir()
+    (install / "zzzz_injected_failure.py").mkdir()
     source = tmp_path / "staged-release"
     source.mkdir()
     (source / "main.py").write_text("new program", encoding="utf-8")
     # A file cannot atomically replace this source-only directory.  The name
     # sorts after main.py, proving rollback runs after at least one replacement.
-    (source / "zzzz_injected_failure").write_text("trigger", encoding="utf-8")
+    (source / "zzzz_injected_failure.py").write_text("trigger", encoding="utf-8")
 
+    updater.write_program_manifest(source, "a" * 40)
     with pytest.raises(updater.UpdateError, match="_update_backup_v1.0.0"):
         updater.apply_release(install, source, "v1.0.0")
 
     assert (install / "main.py").read_text(encoding="utf-8") == "old program"
-    assert (install / "zzzz_injected_failure").is_dir()
+    assert (install / "zzzz_injected_failure.py").is_dir()
     assert (install / "_update_backup_v1.0.0" / "main.py").read_text(encoding="utf-8") == "old program"
 
 
@@ -231,6 +236,91 @@ def test_restore_rejects_incomplete_backup_before_touching_program_files(tmp_pat
     assert (install / "main.py").read_text(encoding="utf-8") == "target program"
 
 
+def test_program_sync_retires_old_code_repeats_and_restores_without_private_snapshot(tmp_path):
+    """An old importable module must disappear; today's private state survives rollback."""
+    install, source = tmp_path / "installed", tmp_path / "release"
+    (install / "core").mkdir(parents=True)
+    (source / "core").mkdir(parents=True)
+    (install / "core/retired.py").write_text("old", encoding="utf-8")
+    (install / "main.py").write_text("old entry", encoding="utf-8")
+    (source / "main.py").write_text("new entry", encoding="utf-8")
+    (source / "core/current.py").write_text("current", encoding="utf-8")
+    (install / "logs").mkdir()
+    (install / "logs/new.log").write_text("today", encoding="utf-8")
+    (install / ".env").write_text("private environment", encoding="utf-8")
+    updater.write_program_manifest(source, "b" * 40)
+
+    backup = updater.apply_release(install, source, "v1.0.0")
+    assert not (install / "core/retired.py").exists()
+    assert not (backup / "logs").exists()
+    assert not (backup / ".env").exists()
+    assert updater.verify_program(install) == {
+        "source_commit": "b" * 40, "expected_files": 2,
+        "missing": [], "changed": [], "extra": [],
+    }
+    updater.apply_release(install, source, "v1.0.0", reuse_existing_backup=True)
+    (install / "logs/new.log").write_text("newer", encoding="utf-8")
+    updater.restore_installation_from_backup(install, backup)
+    assert (install / "core/retired.py").read_text(encoding="utf-8") == "old"
+    assert not (install / "core/current.py").exists()
+    assert (install / "main.py").read_text(encoding="utf-8") == "old entry"
+    assert (install / "logs/new.log").read_text(encoding="utf-8") == "newer"
+    assert (install / ".env").read_text(encoding="utf-8") == "private environment"
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed", "extra", "traversal"])
+def test_program_manifest_rejects_damage_before_installation_writes(tmp_path, damage):
+    """Neither tampering nor a path outside the program scope may start a backup/update."""
+    install, source = tmp_path / "installed", tmp_path / "release"
+    install.mkdir()
+    source.mkdir()
+    (install / "main.py").write_text("keep", encoding="utf-8")
+    entry = source / "main.py"
+    entry.write_text("new", encoding="utf-8")
+    updater.write_program_manifest(source, "b" * 40)
+    if damage == "missing":
+        entry.unlink()
+    elif damage == "changed":
+        entry.write_text("tampered", encoding="utf-8")
+    elif damage == "extra":
+        (source / "unexpected.py").write_text("unexpected", encoding="utf-8")
+    else:
+        manifest = source / updater.PROGRAM_MANIFEST_NAME
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["files"]["../outside.py"] = "a" * 64
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(updater.UpdateError):
+        updater.apply_release(install, source, "v1.0.0")
+    assert (install / "main.py").read_text(encoding="utf-8") == "keep"
+    assert list(install.iterdir()) == [install / "main.py"]
+
+
+def test_program_build_uses_fixed_commit_and_excludes_private_and_environment(tmp_path, monkeypatch):
+    """A program-only artifact binds its exported bytes to a SHA without fetching uv."""
+    import scripts.build_release as builder
+    import shutil
+    monkeypatch.setattr(builder, "DIST_DIR", tmp_path / "dist")
+    monkeypatch.setattr(builder.subprocess, "check_output", lambda *a, **k: "c" * 40 + "\n")
+
+    def export(staging, source_commit):
+        assert source_commit == "c" * 40
+        (staging / "scripts").mkdir(parents=True)
+        shutil.copyfile(Path(updater.__file__), staging / "scripts/update_release.py")
+        (staging / "main.py").write_bytes(b"committed program")
+        (staging / "config.yaml").write_bytes(b"private fixture")
+        (staging / "data").mkdir()
+        (staging / "data/state.json").write_bytes(b"private state")
+
+    monkeypatch.setattr(builder, "_stage_source", export)
+    archive = builder.build_platform("v1.3.0", "unused", "program", source_ref="selected-commit")
+    with zipfile.ZipFile(archive) as package:
+        assert set(package.namelist()) == {"main.py", "scripts/update_release.py", "VERSION", updater.PROGRAM_MANIFEST_NAME}
+        payload = json.loads(package.read(updater.PROGRAM_MANIFEST_NAME))
+        assert payload["source_commit"] == "c" * 40
+        assert all(hashlib.sha256(package.read(name)).hexdigest() == digest
+                   for name, digest in payload["files"].items())
+
+
 def test_offline_release_rehearsal_updates_program_but_keeps_private_files(tmp_path, monkeypatch):
     install = tmp_path / "PresenceKit"
     install.mkdir()
@@ -250,6 +340,11 @@ def test_offline_release_rehearsal_updates_program_but_keeps_private_files(tmp_p
         package.writestr("config.yaml", "release config")
         package.writestr("data/history.json", "release state")
         package.writestr("scripts/update_release.py", "# packaged updater\n")
+        package.writestr(updater.PROGRAM_MANIFEST_NAME, json.dumps({
+            "schema_version": 1, "source_commit": "a" * 40,
+            "files": {name: hashlib.sha256(package.read(name)).hexdigest()
+                      for name in package.namelist() if updater.is_program_path(Path(name))},
+        }))
     checksum = archive.with_suffix(archive.suffix + ".sha256")
     checksum.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n", encoding="utf-8")
     monkeypatch.setattr(updater, "_service_is_running", lambda: False)

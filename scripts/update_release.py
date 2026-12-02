@@ -32,6 +32,9 @@ PROTECTED_PATHS = frozenset({
 })
 BACKUP_MANIFEST_NAME = "_update_backup_manifest.json"
 BACKUP_MANIFEST_SCHEMA_VERSION = 1
+PROGRAM_MANIFEST_NAME = "PROGRAM_MANIFEST.json"
+PROGRAM_ROOTS = frozenset({"core", "admin", "channels", "scripts", "bundled", "integrations", "tools"})
+PROGRAM_CACHE_DIRS = frozenset({"__pycache__", ".pytest_cache", "node_modules", ".runtime"})
 
 V1_BASELINE_VERSION = "v1.0.0"
 SUPPORTED_DATA_LAYOUT_SCHEMA_VERSION = 1
@@ -54,11 +57,100 @@ def is_protected_relative_path(path: Path) -> bool:
     normalized = PurePosixPath(*(part.lower() for part in path.parts))
     if not normalized.parts:
         return False
+    if any(part in PROGRAM_CACHE_DIRS for part in normalized.parts):
+        return True
+    if normalized.name in {"config.local.yaml", ".env"} or normalized.name.startswith(".env."):
+        return True
+    if normalized.suffix in {".pem", ".key"}:
+        return True
     if normalized.parts[0].lower() in PROTECTED_ROOTS:
         return True
     if len(normalized.parts) == 1 and normalized.name.lower() in PROTECTED_FILES:
         return True
     return normalized in PROTECTED_PATHS
+
+
+def is_program_path(relative: Path) -> bool:
+    """Explicit release namespaces; private/runtime roots never enter this inventory."""
+    if is_protected_relative_path(relative):
+        return False
+    if relative.parts[0] in PROGRAM_ROOTS:
+        return True
+    return len(relative.parts) == 1 and (
+        relative.suffix in {".py", ".pyc", ".pyo", ".bat", ".cmd", ".toml"}
+        or relative.name.startswith("requirements")
+        or relative.name.endswith(".example.yaml")
+        or relative.name in {"VERSION", "LICENSE", PROGRAM_MANIFEST_NAME}
+    )
+
+
+def program_inventory(root: Path) -> dict[str, str]:
+    files = {}
+    candidates = list(root.iterdir())
+    for name in PROGRAM_ROOTS:
+        folder = root / name
+        if folder.is_symlink():
+            raise UpdateError("程序目录含符号链接，拒绝跨越安装边界。")
+        if folder.is_dir():
+            candidates.extend(folder.rglob("*"))
+    for candidate in sorted(candidates):
+        relative = candidate.relative_to(root)
+        if not is_program_path(relative) or relative.name == PROGRAM_MANIFEST_NAME:
+            continue
+        if candidate.is_symlink():
+            raise UpdateError("程序文件含符号链接，拒绝跨越安装边界。")
+        if candidate.is_file():
+            files[relative.as_posix()] = sha256_file(candidate)
+    return files
+
+
+def write_program_manifest(root: Path, source_commit: str) -> dict:
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise UpdateError("发行程序清单必须绑定完整 commit SHA。")
+    payload = {"schema_version": 1, "source_commit": source_commit, "files": program_inventory(root)}
+    (root / PROGRAM_MANIFEST_NAME).write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8", newline="\n",
+    )
+    return payload
+
+
+def read_program_manifest(root: Path) -> dict:
+    if (root / PROGRAM_MANIFEST_NAME).is_symlink():
+        raise UpdateError("发行程序清单不能是符号链接。")
+    try:
+        payload = json.loads((root / PROGRAM_MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise UpdateError("发行程序清单缺失或损坏，拒绝更新；请使用带正式清单的发行包。") from exc
+    if (not isinstance(payload, dict) or payload.get("schema_version") != 1
+        or not re.fullmatch(r"[a-f0-9]{40}", str(payload.get("source_commit", "")))
+        or not isinstance(payload.get("files"), dict) or not payload["files"]):
+        raise UpdateError("发行程序清单格式无效。")
+    for name, digest in payload["files"].items():
+        relative = PurePosixPath(name)
+        if (not relative.parts or relative.is_absolute() or ".." in relative.parts
+            or "\\" in name or ":" in name or name != relative.as_posix()
+            or not is_program_path(Path(*relative.parts)) or name == PROGRAM_MANIFEST_NAME
+            or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+            raise UpdateError("发行程序清单含越界或无效条目。")
+    return payload
+
+
+def verify_program(root: Path, manifest: dict | None = None) -> dict:
+    manifest = read_program_manifest(root) if manifest is None else manifest
+    actual = program_inventory(root)
+    expected = manifest["files"]
+    return {
+        "source_commit": manifest["source_commit"], "expected_files": len(expected),
+        "missing": sorted(set(expected) - set(actual)),
+        "changed": sorted(name for name in set(expected) & set(actual) if expected[name] != actual[name]),
+        "extra": sorted(set(actual) - set(expected)),
+    }
+
+
+def _require_program_match(result: dict) -> None:
+    if any(result[key] for key in ("missing", "changed", "extra")):
+        raise UpdateError("程序文件与正式发行清单不一致：" + json.dumps(result, ensure_ascii=False))
 
 
 def current_version(root: Path) -> str:
@@ -258,12 +350,9 @@ def extract_release(archive: Path, destination: Path) -> Path:
 def _copy_program_files(source: Path, installation: Path, backup: Path) -> list[tuple[Path, bool]]:
     replaced: list[tuple[Path, bool]] = []
     try:
-        for candidate in sorted(source.rglob("*")):
-            if not candidate.is_file():
-                continue
-            relative = candidate.relative_to(source)
-            if is_protected_relative_path(relative):
-                continue
+        for name in sorted([*read_program_manifest(source)["files"], PROGRAM_MANIFEST_NAME]):
+            relative = Path(name)
+            candidate = source / relative
             target = installation / relative
             had_original = target.exists()
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -277,7 +366,7 @@ def _copy_program_files(source: Path, installation: Path, backup: Path) -> list[
                 temporary.unlink(missing_ok=True)
                 raise
             replaced.append((target, had_original))
-        _remove_stale_bundled_files(source, installation, replaced)
+        _remove_stale_program_files(source, installation, replaced)
     except Exception:
         # Keep this local list available for a mid-copy failure.  Returning a
         # list only on success would otherwise lose the already replaced paths.
@@ -286,30 +375,15 @@ def _copy_program_files(source: Path, installation: Path, backup: Path) -> list[
     return replaced
 
 
-def _remove_stale_bundled_files(
+def _remove_stale_program_files(
     source: Path, installation: Path, replaced: list[tuple[Path, bool]],
 ) -> None:
-    """Make the release-owned bundled tree match the verified target package.
-
-    ``bundled/`` is program content, never a protected user root.  Keeping a
-    source-only file there would make an update an incomplete release replace.
-    Removed files join ``replaced`` so the existing copy-failure rollback
-    restores them from the complete pre-update snapshot.
-    """
-    source_bundled = source / "bundled"
-    installed_bundled = installation / "bundled"
-    if not source_bundled.is_dir() or not installed_bundled.is_dir():
-        return
-    for candidate in sorted(
-        installed_bundled.rglob("*"), key=lambda path: (len(path.parts), str(path)), reverse=True,
-    ):
-        if candidate.is_file():
-            relative = candidate.relative_to(installed_bundled)
-            if not (source_bundled / relative).is_file():
-                candidate.unlink()
-                replaced.append((candidate, True))
-        elif candidate.is_dir() and not any(candidate.iterdir()):
-            candidate.rmdir()
+    """Retire absent programs only within the same explicit release inventory."""
+    expected = read_program_manifest(source)["files"]
+    for name in sorted(set(program_inventory(installation)) - set(expected)):
+        candidate = installation / name
+        candidate.unlink()
+        replaced.append((candidate, True))
 
 
 def _rollback_program_files(installation: Path, backup: Path, replaced: list[tuple[Path, bool]]) -> None:
@@ -401,14 +475,12 @@ def _create_installation_backup(installation: Path, backup: Path, source_version
     """Create a complete pre-update snapshot before changing any installation file."""
     try:
         backup.mkdir(parents=True)
-        for candidate in sorted(installation.rglob("*")):
-            relative = candidate.relative_to(installation)
-            # A backup lives under the installation.  Never recursively copy it,
-            # previous backups, or the verified release staging area into itself.
-            if relative.parts and (
-                relative.parts[0].startswith("_update_backup_") or relative.parts[0] == "_update_tmp"
-            ):
-                continue
+        names = list(program_inventory(installation))
+        if (installation / PROGRAM_MANIFEST_NAME).is_file():
+            names.append(PROGRAM_MANIFEST_NAME)
+        for name in sorted(names):
+            candidate = installation / name
+            relative = Path(name)
             destination = backup / relative
             if candidate.is_dir():
                 destination.mkdir(parents=True, exist_ok=True)
@@ -424,7 +496,10 @@ def _create_installation_backup(installation: Path, backup: Path, source_version
 def apply_release(
     installation: Path, source: Path, old_version: str, *, reuse_existing_backup: bool = False,
 ) -> Path:
-    """Overlay verified program files and retain one restorable pre-update backup."""
+    """Synchronize verified release programs; retain a program-only rollback point."""
+    manifest = read_program_manifest(source)
+    _require_program_match(verify_program(source, manifest))
+    program_inventory(installation)  # Reject links before backup or any replacement.
     existing_backups = sorted(path for path in installation.glob("_update_backup_*") if path.is_dir())
     if reuse_existing_backup and existing_backups:
         # A same-version retry must not turn the already-successful update into
@@ -438,6 +513,7 @@ def apply_release(
     replaced: list[tuple[Path, bool]] = []
     try:
         replaced = _copy_program_files(source, installation, backup)
+        _require_program_match(verify_program(installation, manifest))
     except Exception as exc:
         _rollback_program_files(installation, backup, replaced)
         raise UpdateError(
@@ -477,7 +553,7 @@ def restore_installation_from_backup(installation: Path, backup: Path) -> None:
         # both contract-symmetric and necessary on Windows: this command is
         # normally running from .venv\Scripts\python.exe, which cannot delete
         # its own executable while it is open.
-        if is_protected_relative_path(relative):
+        if not is_program_path(relative):
             continue
         if candidate.is_file():
             candidate.unlink()
@@ -488,7 +564,7 @@ def restore_installation_from_backup(installation: Path, backup: Path) -> None:
                 pass
     for candidate in sorted(resolved_backup.rglob("*")):
         relative = candidate.relative_to(resolved_backup)
-        if is_protected_relative_path(relative):
+        if not is_program_path(relative):
             continue
         destination = resolved_installation / relative
         if candidate.is_dir():
@@ -595,10 +671,15 @@ def main() -> int:
     parser.add_argument("--target-version", help="离线演练显示的目标版本")
     parser.add_argument("--skip-sync", action="store_true", help="跳过依赖同步（仅用于离线演练）")
     parser.add_argument("--restore-backup", help="显式从 updater 创建的升级前备份恢复；这是 downgrade/失败后的人工路线")
+    parser.add_argument("--verify-program", action="store_true", help="只读核对发行清单、缺失/变更/额外程序；不更新或重启服务")
     args = parser.parse_args()
     root = Path.cwd().resolve()
     try:
-        if args.restore_backup:
+        if args.verify_program:
+            result = verify_program(root)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+            _require_program_match(result)
+        elif args.restore_backup:
             if _service_is_running():
                 raise UpdateError("检测到 PresenceKit 服务仍在运行。请先停止服务后再恢复备份。")
             restore_installation_from_backup(root, Path(args.restore_backup))

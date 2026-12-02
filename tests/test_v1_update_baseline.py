@@ -79,6 +79,11 @@ def _release(tmp_path: Path, version: str) -> tuple[Path, Path]:
         package.writestr("data/layout_version.json", "release must not overwrite private data")
         package.writestr("userdata/characters/card.json", "release must not overwrite private assets")
         package.writestr("config.yaml", "release must not overwrite config")
+        package.writestr(updater.PROGRAM_MANIFEST_NAME, json.dumps({
+            "schema_version": 1, "source_commit": "a" * 40,
+            "files": {name: hashlib.sha256(package.read(name)).hexdigest()
+                      for name in package.namelist() if updater.is_program_path(Path(name))},
+        }))
     checksum = archive.with_suffix(archive.suffix + ".sha256")
     checksum.write_text(f"{updater.sha256_file(archive)}  {archive.name}\n", encoding="utf-8")
     return archive, checksum
