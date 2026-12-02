@@ -28,4 +28,11 @@
 - 产品语义：可确定历史必须先完成离线 canonical 导入；未知/冲突数据和无可靠 lineage 的派生文本不进入运行时召回。此项确认迁移前的可见性缺口，既有离线路径已能解决，未新增运行时 Markdown fallback。真实安装是否存在这类缺口未经本次隔离测试判定。
 - 验证：Python 3.12，新增用例和既有 isolated migration / migration retention 集成共 26 passed；覆盖冲突、未知来源与正式 CLI 约束。
 
-其余五项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-4：CONFIRMED / P2
+
+- 历史证据：切换前 `640e3f5^` 的 Reality reader 仅对 `recall_policy=none` 跳过 `retrieve_mixed`；低信息仍运行 mixed selection，但跳过 event/web/dossier/fallback。不代表每个 backchannel 都应无条件返回记忆。
+- 负例：`test_t7c1_low_information.py`，有真实可见 lineage 和精确关键词的“收到”丢失 episode，修复前 1 failed / 4 passed。
+- 修复：唯一 reader 内保留有界 mixed selection，低信息不取 event seed、dossier、embedding、web 或 spontaneous。无合格 evidence、无关键词命中和显式 none 仍为空。
+- 验证：Python 3.12，低信息、scheduler、candidate 和 recall gate 共 86 passed。
+
+其余四项待逐项复核；review 线索数量不代表确认缺陷数量。

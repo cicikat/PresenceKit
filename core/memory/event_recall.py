@@ -164,7 +164,7 @@ def collect_recall_events(
     try:
         reads.enter_context(event_query.read_session(scope,busy_timeout_ms=int(settings['sqlite_timeout_ms']),
             as_of_ingested=settings.get('as_of_ingested'),cancelled=cancelled))
-        seeds = {'items':[],'lexical_index_ready':None} if settings.get('spontaneous') else event_query.recall_seeds(
+        seeds = {'items':[],'lexical_index_ready':None} if settings.get('spontaneous') or settings.get('low_information') else event_query.recall_seeds(
             scope, text=str(query or "")[:256],
             occurred_after=occurred_after, occurred_before=occurred_before,
             limit=int(settings["seed_limit"]),
@@ -322,7 +322,7 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         from core.memory import dossiers
         dossier_cfg=get_config().get('memory_dossiers') or {}
         dossier_text=''; dossier_refs=set(); dossier_ids=[]; dossier_suppression=None
-        if dossier_cfg.get('prompt_injection',True) is not False:
+        if not cfg.get('low_information') and dossier_cfg.get('prompt_injection',True) is not False:
             try:
                 dossier=dossiers.build_recall_context(scope,'' if cfg.get('long_term') else query)
             except Exception:
@@ -472,7 +472,8 @@ async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), 
     from core.recall_gate import is_low_information
     if recall_policy not in {'seed','none','spontaneous'}:
         raise ValueError('invalid_recall_policy')
-    skipped=recall_policy=='none' or is_low_information(query)
+    low_information=is_low_information(query)
+    skipped=recall_policy=='none'
     if skipped or not await asyncio.to_thread(event_query.has_recallable_evidence,scope):
         history_state='not_evaluated'
         if not skipped:
@@ -500,7 +501,7 @@ async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), 
         from core.tag_rules import get_tags
         long_term='query.relationship_longterm' in get_tags(query)
     semantic_error = ''
-    if recall_policy=='spontaneous':
+    if low_information or recall_policy=='spontaneous':
         query_vec=None
     elif query_vec is None:
         if semantic_status_override:
@@ -516,8 +517,10 @@ async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), 
     from core.memory.mood_state import get_current
     settings={'query_vec':query_vec,'char_name':char_name,
         'history':[item.get('content','') if isinstance(item,dict) else str(item) for item in list(history)[-10:]],
-        'long_term':long_term,'exclusive_until':True,'spontaneous':recall_policy=='spontaneous',
-        'query_free_fallback':bool(query_free_fallback),
+        'long_term':long_term and not low_information,'exclusive_until':True,
+        'spontaneous':recall_policy=='spontaneous' and not low_information,
+        'low_information':low_information,
+        'query_free_fallback':bool(query_free_fallback) and not low_information,
         'user_pronoun':get_user_pronoun(scope.uid,char_id=scope.character_id),
         'current_emotion':get_current(char_id=scope.character_id)}
     result=await asyncio.to_thread(build_candidate_context,scope,query,settings=settings,
