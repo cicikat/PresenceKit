@@ -9,7 +9,7 @@ Covers:
 2.  user_profile.load       receives char_id=active_character_id
 3.  mid_term.format_for_prompt  receives char_id=active_character_id
 4.  short_term.load_for_prompt  receives char_id=active_character_id
-5.  episodic_memory.retrieve    receives char_id=active_character_id
+5.  Episodic narratives are read only from the active character and owner
 6.  user_identity.format_for_prompt  receives char_id=active_character_id
 7.  impression_loader.load_impression_text  receives char_id=active_character_id
 8.  Character switch: yexuan → character_b, fetch_context uses new id
@@ -18,6 +18,7 @@ Covers:
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -199,7 +200,6 @@ def _apply_base_stubs(monkeypatch):
     monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
     monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
     monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-    monkeypatch.setattr(_ep, "retrieve", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ep, "retrieve_fallback", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
     monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
@@ -359,9 +359,9 @@ def test_fetch_context_passes_char_id_to_short_term_load_for_prompt(
     )
 
 
-# ── 5. episodic_memory.retrieve receives char_id="character_b" ───────────────────
+# ── 5. Episodic narrative ownership ────────────────────────────────────────────
 
-def test_fetch_context_passes_char_id_to_episodic_retrieve(
+def test_fetch_context_recalls_only_active_character_and_owner(
     chars_tree, monkeypatch, sandbox, registry
 ):
     import core.memory.episodic_memory as _ep
@@ -370,20 +370,18 @@ def test_fetch_context_passes_char_id_to_episodic_retrieve(
     _write_active(sandbox, "character_b")
     _apply_base_stubs(monkeypatch)
 
-    captured: list[str] = []
-
-    def _spy_retrieve(user_id, topic="", top_k=3, *, char_id=TEST_CHAR_ID, char_name="", allow_strengthen=True, return_trace=False, query_vec=None, sem_hits=None, since_ts=None, until_ts=None):
-        captured.append(char_id)
-        return ([], []) if return_trace else []
-
-    monkeypatch.setattr(_ep, "retrieve", _spy_retrieve)
-
-    _run_fetch(pipeline)
-
-    assert len(captured) >= 1, "episodic_memory.retrieve should be called"
-    assert captured[0] == "character_b", (
-        f"episodic_memory.retrieve must receive char_id='character_b', got {captured[0]!r}"
-    )
+    for uid,char_id,narrative in (
+        ('u1','character_b','public active character narrative'),
+        ('u1',TEST_CHAR_ID,'foreign character narrative'),
+        ('u2','character_b','foreign owner narrative'),
+    ):
+        _ep._save_memories(uid,[{'id':'scoped-coffee','timestamp':time.time()-3600,
+            'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
+            'narrative_summary':narrative,'strength':0.9}],char_id=char_id)
+    context=_run_fetch(pipeline,content='coffee evidence')
+    assert 'public active character narrative' in context['episodic_result']
+    assert 'foreign character narrative' not in context['episodic_result']
+    assert 'foreign owner narrative' not in context['episodic_result']
 
 
 # ── 6. user_identity.format_for_prompt receives char_id="character_b" ────────────
@@ -625,24 +623,20 @@ def test_event_shadow_trace_stays_out_of_fetch_context_result(
     assert traces[-1]["event_shadow_recall"]["new_event_ids"] == ["event-a", "event-b"]
 
 
-def test_recall_policy_seed_default_still_calls_episodic_retrieve(
+def test_recall_policy_default_recalls_and_none_omits_episodic_memory(
     chars_tree, monkeypatch, sandbox, registry
 ):
-    """默认 recall_policy="seed" 时行为不变：episodic 主检索照常调用（兼容现状）。"""
+    """Default policy recalls actual narrative; explicit none excludes that same memory."""
     import core.memory.episodic_memory as _ep
 
     pipeline = _make_pipeline("character_b", registry)
     _write_active(sandbox, "character_b")
     _apply_base_stubs(monkeypatch)
 
-    retrieve_calls: list = []
-
-    def _spy_retrieve(*args, **kwargs):
-        retrieve_calls.append(1)
-        return ([], []) if kwargs.get("return_trace") else []
-
-    monkeypatch.setattr(_ep, "retrieve", _spy_retrieve)
-
-    asyncio.run(pipeline.context.fetch(user_id="u1", content="今天心情不错"))
-
-    assert retrieve_calls == [1], "默认 recall_policy 不应跳过 episodic_memory.retrieve"
+    _ep._save_memories('u1',[{'id':'policy-coffee','timestamp':time.time()-3600,
+        'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
+        'narrative_summary':'public default policy narrative','strength':0.9}],char_id='character_b')
+    default=_run_fetch(pipeline,content='coffee evidence')
+    disabled=asyncio.run(pipeline.context.fetch(user_id='u1',content='coffee evidence',recall_policy='none'))
+    assert 'public default policy narrative' in default['episodic_result']
+    assert disabled['episodic_result']=='' and disabled['episodic_fallback_result']==''

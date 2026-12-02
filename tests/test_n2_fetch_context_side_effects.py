@@ -6,7 +6,7 @@ N2-A 审计测试：fetch_context 读路径副作用封口验收
 
 验收标准：
 1. Pipeline.context.fetch 是无情绪写入的读路径
-2. Pipeline.context.fetch 调 episodic retrieve 时 allow_strengthen=False，不写回 strength
+2. Pipeline.context.fetch 命中真实情景后不修改持久 strength 或召回元数据
 3. 记忆召回不制造新的角色情绪；时间和工具不强制写入标签。
 
 """
@@ -14,6 +14,7 @@ N2-A 审计测试：fetch_context 读路径副作用封口验收
 import asyncio
 import inspect
 import json
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -92,7 +93,6 @@ def _apply_base_stubs(monkeypatch):
     monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
     monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
     monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-    monkeypatch.setattr(_ep, "retrieve", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ep, "retrieve_fallback", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
     monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
@@ -158,33 +158,30 @@ def test_fetch_context_source_code_has_no_mood_update_call():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 2. fetch_context 调 retrieve 时 allow_strengthen=False
+# 2. fetch_context 命中后保持情景文件不变
 # ══════════════════════════════════════════════════════════════════════════════
 
-def test_fetch_context_calls_retrieve_with_allow_strengthen_false(
+def test_fetch_context_recalls_without_strengthening_memory(
     chars_tree, monkeypatch, sandbox, registry
 ):
-    """N2-A T2: fetch_context 调 episodic.retrieve 必须传 allow_strengthen=False。"""
+    """N2-A: a real recalled narrative must leave all persisted memory fields unchanged."""
     import core.memory.episodic_memory as _ep
+    from core.memory.path_resolver import resolve_path
+    from core.memory.scope import MemoryScope
 
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
 
-    retrieve_kwargs = []
-
-    def _spy_retrieve(*args, **kwargs):
-        retrieve_kwargs.append(kwargs)
-        return ([], []) if kwargs.get("return_trace") else []
-
-    monkeypatch.setattr(_ep, "retrieve", _spy_retrieve)
-    _run_fetch(pipeline)
-
-    assert len(retrieve_kwargs) >= 1, "episodic.retrieve 应被调用至少一次"
-    for kw in retrieve_kwargs:
-        assert kw.get("allow_strengthen") is False, (
-            f"fetch_context 调 retrieve 时必须传 allow_strengthen=False，实际: {kw}"
-        )
+    _ep._save_memories('u1',[{'id':'read-only-coffee','timestamp':time.time()-3600,
+        'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
+        'narrative_summary':'public unchanged coffee narrative','strength':0.8,
+        'retrieval_count':0,'last_retrieved':None}],char_id=TEST_CHAR_ID)
+    path=resolve_path(MemoryScope.reality_scope('u1',TEST_CHAR_ID),'episodic')
+    before=path.read_bytes()
+    context=_run_fetch(pipeline,content='coffee evidence')
+    assert 'public unchanged coffee narrative' in context['episodic_result']
+    assert path.read_bytes()==before
 
 
 def test_retrieve_with_allow_strengthen_false_does_not_save():
