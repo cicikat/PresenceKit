@@ -249,3 +249,137 @@ def test_mixed_stopped_autonomy_proactive_order_is_deterministic(sandbox, monkey
     assert kinds == ['turn_1', 'tool', 'turn_stop', 'turn_pro', 'turn_2']
     stopped = next(row for row in rows if row.get('turn_id') == 'turn_stop')
     assert stopped['state'] == 'stopped' and stopped['request_id'] == 'req_stop'
+
+
+# ── GPT review fixes (PR #103) ───────────────────────────────────────────
+
+def test_no_ts_entry_not_pulled_before_earlier_minute_tool(sandbox, monkeypatch):
+    """GPT review bug: 10:00 ts turn (anchor 10:00:10), 10:02 autonomy
+    tool, 10:05 no-ts turn. Inheriting last_anchor without the minute
+    floor pulled the 10:05 turn back before the 10:02 tool."""
+    from core.memory import action_trace
+    scope = MemoryScope.reality_scope('owner', 'char')
+    base = datetime(2026, 10, 7, 10, 0).timestamp()
+    _ledger_turn(scope, 'turn_a', base + 5, base + 10)
+    autonomy = {'event_id': 'tool_mid', 'chain_id': 'chain_mid', 'char_id': 'char',
+                'source': 'reality', 'origin': 'autonomy', 'tool_name': 'weather',
+                'status': 'success', 'ts': base + 120}
+    monkeypatch.setattr(action_trace, 'recent', lambda *a, **k: [{'display_activity': autonomy}])
+    rows = _get_day(monkeypatch, [
+        {'time': '10:00', 'user': 'q1', 'assistant': 'a1', 'turn_id': 'turn_a'},
+        {'time': '10:05', 'user': 'old q', 'assistant': 'old a', 'turn_id': 'turn_old'},
+    ])
+    kinds = [('tool' if 'tool_activity' in row else row.get('turn_id')) for row in rows]
+    assert kinds == ['turn_a', 'tool', 'turn_old']
+
+
+def test_deleted_turn_tool_cards_are_filtered(sandbox, scope, monkeypatch):
+    """GPT review hole: a turn hidden through the recovery visibility
+    fence must leave no orphan tool cards from the durable tool_display
+    index (its bubbles are already hidden by filter_log)."""
+    from core import conversation_recovery as recovery
+    base = datetime(2026, 10, 7, 10, 0).timestamp()
+    for turn, ev in [('turn_del', 'ev_del'), ('turn_keep', 'ev_keep')]:
+        control.record_tool_display(scope, {
+            'event_id': ev, 'chain_id': 'chain', 'char_id': 'character_fixture',
+            'origin': 'chat', 'tool_name': 'get_time', 'status': 'success',
+            'ts': base + 60, 'turn_id': turn, 'request_id': f'req_{turn}'})
+    with control.connection(scope) as db:
+        recovery._schema(db)
+        db.execute("INSERT INTO visibility(turn_id,deletion_id,hidden,revision) "
+                   "VALUES('turn_del','del_fixture',1,1)")
+    grant = issue(monkeypatch, owner='owner_fixture', char='character_fixture', label='fixture')
+    monkeypatch.setattr(event_log, '_read_day_union', lambda *args: 'fixture')
+    directory = event_log._event_log_read_dir('owner_fixture', char_id='character_fixture')
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / '2026-10-07.md').write_text('fixture', encoding='utf-8')
+    rows = asyncio.run(chat_log.get_day(
+        '2026-10-07', x_presence_session=grant.session_id,
+        auth=SimpleNamespace(label='fixture')))['entries']
+    tools = [row['tool_activity']['event_id'] for row in rows if 'tool_activity' in row]
+    assert tools == ['ev_keep']
+
+
+def test_link_display_turn_binds_sqlite_when_trace_row_evicted(sandbox, scope, monkeypatch):
+    """GPT review edge: with the JSON trace row already evicted the
+    per-bucket `changed` flag stays False, yet link_display_turn must
+    still write the turn/request binding into tool_display."""
+    from core.memory import action_trace
+    monkeypatch.setattr(action_trace, '_enabled', lambda: True)
+    control.record_tool_display(scope, {
+        'event_id': 'ev_gone', 'chain_id': 'chain', 'char_id': 'character_fixture',
+        'origin': 'chat', 'tool_name': 'get_time', 'status': 'success', 'ts': 1760000000.0})
+    # No finalize_display: the JSON trace has no row for ev_gone.
+    action_trace.link_display_turn([('owner_fixture', 'character_fixture', 'ev_gone')],
+                                   'turn_link', 'req_link')
+    rows = {item['event_id']: item for item in control.tool_displays(scope)}
+    assert rows['ev_gone']['turn_id'] == 'turn_link'
+    assert rows['ev_gone']['request_id'] == 'req_link'
+
+
+def test_history_revision_backfill_matches_legacy_count(sandbox, scope):
+    """GPT review perf debt: pre-column mutation rows (raw SQL, as an old
+    database would hold them) are backfilled on first connection, the SQL
+    is_history count matches the legacy payload-scan count, and new
+    writes keep the flag correct."""
+    import json as _json
+    import sqlite3
+    path = control._path(scope)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = sqlite3.connect(path)
+    raw.execute('''CREATE TABLE mutations (
+        revision INTEGER PRIMARY KEY AUTOINCREMENT,
+        mutation_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
+        payload TEXT NOT NULL, created_at REAL NOT NULL)''')
+    legacy = [
+        ('execution_state', {'state': 'queued'}),
+        ('execution_state', {'state': 'completed'}),
+        ('execution_state', {'state': 'running'}),
+        ('turn_deleted', {'turn_id': 't1'}),
+        ('execution_state', {'state': 'stopped'}),
+        ('turn_restored', {'turn_id': 't1'}),
+        ('execution_state', {'state': 'committing'}),
+    ]
+    for i, (kind, payload) in enumerate(legacy):
+        raw.execute('INSERT INTO mutations(mutation_id,kind,payload,created_at) VALUES(?,?,?,?)',
+                    (f'legacy-{i}', kind, _json.dumps(payload), 0.0))
+    raw.commit()
+    raw.close()
+    expected = sum(1 for kind, payload in legacy if control.is_history_mutation(kind, payload))
+    assert expected == 4
+    # First control-API connection performs the migration/backfill.
+    assert control.snapshot(scope)['history_revision'] == expected
+    row = control.admit(scope, label='desktop_fixture', request_id='req_hist', digest='d')
+    control.transition(scope, row['execution_id'], 'running')
+    control.transition(scope, row['execution_id'], 'committing')
+    assert control.snapshot(scope)['history_revision'] == expected
+    control.transition(scope, row['execution_id'], 'completed', turn_id='turn_hist')
+    assert control.snapshot(scope)['history_revision'] == expected + 1
+    page = control.mutations(scope, after=0)
+    assert page['history_revision'] == expected + 1
+    assert sum(1 for m in page['mutations'] if m['history']) == expected + 1
+
+
+def test_unanswered_turn_user_turn_id_anchors_its_tools(sandbox, monkeypatch):
+    """Decided (GPT review, option 1): user_turn_id stays a separate
+    read-only grouping key — a tool carrying the unanswered turn's
+    lineage id anchors to that turn instead of floating at its own
+    later ts, and the entry never gains a canonical turn_id."""
+    from core.memory import action_trace
+    scope = MemoryScope.reality_scope('owner', 'char')
+    base = datetime(2026, 10, 7, 10, 0).timestamp()
+    _ledger_turn(scope, 'turn_next', base + 1800, base + 1830)
+    tool = {'event_id': 'tool_unans', 'chain_id': 'chain_u', 'char_id': 'char',
+            'source': 'reality', 'origin': 'chat', 'tool_name': 'get_time',
+            'status': 'success', 'ts': base + 2700, 'turn_id': 'turn_unans',
+            'request_id': 'req_u'}
+    monkeypatch.setattr(action_trace, 'recent', lambda *a, **k: [{'display_activity': tool}])
+    rows = _get_day(monkeypatch, [
+        {'time': '10:00', 'user': 'q without reply', 'assistant': '', 'user_turn_id': 'turn_unans'},
+        {'time': '10:30', 'user': 'q2', 'assistant': 'a2', 'turn_id': 'turn_next'},
+    ])
+    kinds = [('tool' if 'tool_activity' in row else row.get('turn_id') or row.get('user_turn_id'))
+             for row in rows]
+    assert kinds == ['tool', 'turn_unans', 'turn_next']
+    unans = next(row for row in rows if row.get('user_turn_id') == 'turn_unans')
+    assert 'turn_id' not in unans

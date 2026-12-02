@@ -336,6 +336,15 @@ async def get_day(
                     if item.get(key):
                         existing[key] = item[key]
         activities.sort(key=lambda item: item.get('ts') or 0)
+    # Deleted turns are fenced by the recovery visibility table — the same
+    # hidden source filter_log (above) and stopped_turns() already use.
+    # Durable tool_display rows are never ring-evicted, so without this
+    # filter a deleted turn's tool cards would survive as orphans after
+    # its user/assistant bubbles were hidden (GPT review, PR #103).
+    from core.conversation_recovery import hidden_ids
+    hidden = hidden_ids(grant.memory_scope)
+    if hidden:
+        activities = [item for item in activities if item.get('turn_id') not in hidden]
     activity_ids = {item['event_id'] for item in activities}
     from core.conversation_execution import stopped_turns
     stopped_for_day = [row for row in stopped_turns(grant.memory_scope)
@@ -455,11 +464,24 @@ async def get_day(
             entry['_anchor'] = float(base)
             last_anchor = float(base)
         elif last_anchor is not None:
-            entry['_anchor'] = last_anchor
+            # Inherit the previous anchor, but never below the entry's own
+            # minute: a no-ts 10:05 turn must not be pulled back to a 10:00
+            # anchor and leapfrog a 10:02 autonomy/stopped entry (GPT
+            # review, PR #103). The floored anchor is itself monotonic, so
+            # it becomes the carry-forward anchor for what follows.
+            entry['_anchor'] = max(last_anchor, _minute_epoch(entry))
+            last_anchor = entry['_anchor']
         else:
             entry['_anchor'] = _minute_epoch(entry)
+            last_anchor = entry['_anchor']
     turn_anchors = {entry['turn_id']: entry['_anchor'] for entry in entries
                     if entry.get('turn_id') and 'tool_activity' not in entry}
+    # user_turn_id stays a separate read-only grouping key (never promoted
+    # to the canonical turn_id): tools bound to an unanswered turn's lineage
+    # id still anchor to that turn instead of floating at their own ts.
+    for entry in entries:
+        if entry.get('user_turn_id') and 'tool_activity' not in entry:
+            turn_anchors.setdefault(entry['user_turn_id'], entry['_anchor'])
 
     def order(entry):
         if 'tool_activity' in entry:

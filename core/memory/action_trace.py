@@ -281,6 +281,9 @@ def link_display_turn(events: list[tuple[str, str, str]], turn_id: str, request_
             changed = True
         if changed:
             safe_write_json(path, entries[-_MAX_ENTRIES:])
+        # The durable SQLite link must stay OUTSIDE `if changed:`: when the
+        # JSON trace row was already evicted (changed=False) the binding is
+        # exactly what tool_display still needs (GPT review, PR #103).
         try:
             from core import conversation_control as _control
             from core.memory.scope import MemoryScope as _Scope

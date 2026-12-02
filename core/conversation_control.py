@@ -37,9 +37,13 @@ def is_history_mutation(kind: str, payload: dict | None = None) -> bool:
 
 
 def _history_revision(db) -> int:
-    """Count of history-affecting mutations; the ``history_revision`` cursor."""
-    rows = db.execute('SELECT kind,payload FROM mutations ORDER BY revision').fetchall()
-    return sum(1 for row in rows if is_history_mutation(row['kind'], json.loads(row['payload'])))
+    """Count of history-affecting mutations; the ``history_revision`` cursor.
+
+    Reads the persisted ``is_history`` flag (computed once at insert time,
+    backfilled by the connection migration for pre-column rows) instead of
+    scanning and json-decoding every mutation payload on each 2s poll.
+    """
+    return db.execute('SELECT COUNT(*) FROM mutations WHERE is_history=1').fetchone()[0]
 
 
 def _last_mutation_kind(db, after: int) -> str:
@@ -78,6 +82,16 @@ def connection(scope: MemoryScope):
             revision INTEGER PRIMARY KEY AUTOINCREMENT,
             mutation_id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
             payload TEXT NOT NULL, created_at REAL NOT NULL)''')
+        # is_history migration: stores is_history_mutation() at write time
+        # so _history_revision is an indexed count, not a per-poll full
+        # scan + json.loads of every payload. One-time backfill for rows
+        # written before the column existed; runs only when it is missing.
+        if 'is_history' not in {row[1] for row in db.execute('PRAGMA table_info(mutations)')}:
+            db.execute('ALTER TABLE mutations ADD COLUMN is_history INTEGER NOT NULL DEFAULT 0')
+            for row in db.execute('SELECT revision,kind,payload FROM mutations').fetchall():
+                db.execute('UPDATE mutations SET is_history=? WHERE revision=?',
+                           (1 if is_history_mutation(row['kind'], json.loads(row['payload'])) else 0,
+                            row['revision']))
         # Durable tool-display index (Phase B): unlike the bounded 30-entry
         # Prompt action trace, display rows are never ring-evicted, so a
         # day's tool chains cannot vanish from /chat-log after 30 more calls.
@@ -120,8 +134,9 @@ def credential_id(label: str) -> str:
 
 
 def _mutation(db, kind: str, payload: dict) -> int:
-    cur = db.execute('INSERT INTO mutations(mutation_id,kind,payload,created_at) VALUES(?,?,?,?)',
-                     (uuid4().hex, kind, json.dumps(payload, ensure_ascii=False), time.time()))
+    cur = db.execute('INSERT INTO mutations(mutation_id,kind,payload,created_at,is_history) VALUES(?,?,?,?,?)',
+                     (uuid4().hex, kind, json.dumps(payload, ensure_ascii=False), time.time(),
+                      1 if is_history_mutation(kind, payload) else 0))
     return cur.lastrowid
 
 
@@ -188,7 +203,7 @@ def mutations(scope: MemoryScope, *, after: int = 0, limit: int = 100) -> dict:
     with connection(scope) as db:
         rows = db.execute('SELECT * FROM mutations WHERE revision>? ORDER BY revision LIMIT ?', (after, min(max(limit, 1), 200))).fetchall()
         return {'mutations': [{'revision': row['revision'], 'mutation_id': row['mutation_id'], 'kind': row['kind'],
-                               'history': is_history_mutation(row['kind'], json.loads(row['payload'])),
+                               'history': bool(row['is_history']),
                                **json.loads(row['payload'])} for row in rows],
                 'cursor': rows[-1]['revision'] if rows else after,
                 'history_revision': _history_revision(db),
