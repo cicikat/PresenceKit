@@ -6,6 +6,11 @@
 
 # docs/tools.md — 工具系统
 
+T8-F：通知默认标题及退出状态工具的名称从可信 `Invocation.char_id` 取得，模型参数
+不能选择主体。`frame_tool_result` 由本轮 prompt_builder 传入角色快照名称，不反查活跃
+角色。媒体工具贯穿 uid/char_id，图片缓存签名包含 scope；细节与验证见
+[T8-F/G 收口](refactors/migration-cutover-t8-f-g.md)。
+
 T6.1：JSON 卡必须是对象，存在的顶层 `presence_ext` 也必须是对象；上传、保存、
 模板新建和绑定写入复用 loader 的同一校验。旧工具字段与非法分路策略在落盘前返回
 422。一般角色加载失败时返回空工具面，不继承全局工具或开放 self-management 网关；

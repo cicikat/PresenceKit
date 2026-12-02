@@ -149,6 +149,19 @@
       "line": 58,
       "decision": "removed",
       "replacement": "explicit caller effects"
+    },
+    {
+      "source": "core/scheduler/triggers/festival.py",
+      "owner": "_active_character_card",
+      "operation": "get",
+      "line": 20,
+      "decision": "removed",
+      "classification": "background loaded-card policy",
+      "chain": "festival tick -> active character card",
+      "capability": "loaded card birthday/festival policy",
+      "reason": "The existing active-card override is evaluated outside HTTP or a frozen turn; disk selection can be newer than the running card.",
+      "exit_condition": "Pass an explicit card reader through festival trigger registration and preserve the no-runtime policy.",
+      "replacement": "T8-F: explicit char_id resolves the same scoped character card, no active runtime lookup"
     }
   ],
   "retained": [
@@ -252,7 +265,7 @@
       "source": "core/character_name_provider.py",
       "owner": "get_char_pronoun",
       "operation": "get",
-      "line": 60,
+      "line": 55,
       "decision": "retain",
       "classification": "legacy unscoped presentation",
       "chain": "prompt / presentation -> formal pronoun provider(None)",
@@ -420,7 +433,7 @@
       "source": "core/scheduler/loop.py",
       "owner": "_compose_trigger_reply",
       "operation": "get",
-      "line": 788,
+      "line": 774,
       "decision": "retain",
       "classification": "background generation",
       "chain": "scheduler stimulus executor -> compose trigger reply",
@@ -432,7 +445,7 @@
       "source": "core/scheduler/loop.py",
       "owner": "_pipeline_send",
       "operation": "get",
-      "line": 441,
+      "line": 427,
       "decision": "retain",
       "classification": "background delivery",
       "chain": "legacy execution-only scheduler trigger -> pipeline send",
@@ -451,18 +464,6 @@
       "capability": "live character availability and id",
       "reason": "A polling tick must not propose a watch action for a configured card before its runtime is loaded.",
       "exit_condition": "Bind a loaded-role reader through trigger registration and keep pre-start/role-switch negative coverage."
-    },
-    {
-      "source": "core/scheduler/triggers/festival.py",
-      "owner": "_active_character_card",
-      "operation": "get",
-      "line": 20,
-      "decision": "retain",
-      "classification": "background loaded-card policy",
-      "chain": "festival tick -> active character card",
-      "capability": "loaded card birthday/festival policy",
-      "reason": "The existing active-card override is evaluated outside HTTP or a frozen turn; disk selection can be newer than the running card.",
-      "exit_condition": "Pass an explicit card reader through festival trigger registration and preserve the no-runtime policy."
     },
     {
       "source": "core/session_scope.py",

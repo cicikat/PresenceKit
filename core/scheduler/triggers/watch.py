@@ -2,7 +2,9 @@ import logging
 import time
 from datetime import datetime
 
-from core.scheduler.loop import _owner_id, _cfg, _char_name
+from core.scheduler.loop import _owner_id, _cfg
+from core.character_name_provider import get_char_name
+from core.character_context import selected_character_id_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +48,10 @@ def get_last_sleep_end_event() -> dict | None:
 
 
 def propose(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     event = ctx.get("heart_rate_event") or get_last_heart_rate_event()
     if not event:
         return None
@@ -70,12 +75,16 @@ def propose(ctx: dict | None = None):
         topic_source="mood_match",
         requires_state=[TriggerState.CHATTING, TriggerState.QUIET, TriggerState.RESTLESS],
         bypass_state_machine=True,
-        execute=_make_heart_rate_execute("hr_critical", hr, hour),
+        char_id=char_id,
+        execute=_make_heart_rate_execute("hr_critical", hr, hour, char_id),
     )
 
 
 def propose_hr_high(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     event = ctx.get("heart_rate_event") or get_last_heart_rate_event()
     if not event:
         return None
@@ -99,12 +108,16 @@ def propose_hr_high(ctx: dict | None = None):
         topic_source="mood_match",
         requires_state=[TriggerState.QUIET],
         bypass_state_machine=False,
-        execute=_make_heart_rate_execute("hr_high", hr, hour),
+        char_id=char_id,
+        execute=_make_heart_rate_execute("hr_high", hr, hour, char_id),
     )
 
 
 def propose_sleep_end(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     event = ctx.get("sleep_end_event") or get_last_sleep_end_event()
     if not event:
         return None
@@ -125,7 +138,8 @@ def propose_sleep_end(ctx: dict | None = None):
         topic_source="mood_match",
         requires_state=[TriggerState.QUIET, TriggerState.RESTLESS],
         bypass_state_machine=False,
-        execute=_make_sleep_end_execute(event),
+        char_id=char_id,
+        execute=_make_sleep_end_execute(event, char_id),
     )
 
 
@@ -140,49 +154,51 @@ def _register_proposers() -> None:
 _register_proposers()
 
 
-def _heart_rate_prompt(trigger_name: str, hr: int, hour: int) -> str:
+def _heart_rate_prompt(trigger_name: str, hr: int, hour: int, char_id: str) -> str:
     in_night = hour >= 22 or hour < 6
     if trigger_name == "hr_critical":
         if in_night:
-            return f"（深夜，{_char_name()}看到你的心率{hr}）"
-        return f"（{_char_name()}看到你的心率{hr}，皱了皱眉）"
+            return f"（深夜，{get_char_name(char_id)}看到你的心率{hr}）"
+        return f"（{get_char_name(char_id)}看到你的心率{hr}，皱了皱眉）"
     if in_night:
-        return f"（深夜，{_char_name()}注意到你的心率{hr}）"
-    return f"（{_char_name()}看到你的心率有点高，{hr}）"
+        return f"（深夜，{get_char_name(char_id)}注意到你的心率{hr}）"
+    return f"（{get_char_name(char_id)}看到你的心率有点高，{hr}）"
 
 
-def _make_heart_rate_execute(trigger_name: str, hr: int, hour: int):
+def _make_heart_rate_execute(trigger_name: str, hr: int, hour: int, char_id: str):
     async def execute(*, dry_run: bool):
         from core.scheduler.execution import execute_prompt
 
         return await execute_prompt(
             trigger_name=trigger_name,
-            prompt_factory=lambda: _heart_rate_prompt(trigger_name, hr, hour),
+            prompt_factory=lambda: _heart_rate_prompt(trigger_name, hr, hour, char_id),
             dry_run=dry_run,
+            char_id=char_id,
             would_mark=[trigger_name],
         )
 
     return execute
 
 
-def _sleep_end_prompt(event: dict) -> str:
+def _sleep_end_prompt(event: dict, char_id: str) -> str:
     prompt = str(event.get("prompt") or "").strip()
     if prompt:
         return prompt
     duration = float(event.get("duration_minutes", 0) or 0)
     hours = int(duration // 60)
     minutes = int(duration % 60)
-    return f"（{_char_name()}看到你醒了，睡了{hours}小时{minutes}分钟）"
+    return f"（{get_char_name(char_id)}看到你醒了，睡了{hours}小时{minutes}分钟）"
 
 
-def _make_sleep_end_execute(event: dict):
+def _make_sleep_end_execute(event: dict, char_id: str):
     async def execute(*, dry_run: bool):
         from core.scheduler.execution import execute_prompt
 
         return await execute_prompt(
             trigger_name="sleep_end",
-            prompt_factory=lambda: _sleep_end_prompt(event),
+            prompt_factory=lambda: _sleep_end_prompt(event, char_id),
             dry_run=dry_run,
+            char_id=char_id,
             would_mark=["sleep_end", "morning_greeting"],
         )
 

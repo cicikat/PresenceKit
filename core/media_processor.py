@@ -62,10 +62,12 @@ _VISION_PROMPT_TEMPLATE = """你正在替{name}"看"一张{pronoun}朋友发来�
 多张图按"图1:... / 图2:... / 图3:..."格式分别给。"""
 
 
-def _build_vision_prompt() -> str:
-    from core.character_name_provider import get_active_char_name, get_char_pronoun
+def _build_vision_prompt(char_id: str) -> str:
+    from core.character_name_provider import get_char_name, get_char_pronoun
 
-    return _VISION_PROMPT_TEMPLATE.format(name=get_active_char_name(), pronoun=get_char_pronoun())
+    name = get_char_name(char_id) if char_id else "接收者"
+    pronoun = get_char_pronoun(char_id) if char_id else "对方"
+    return _VISION_PROMPT_TEMPLATE.format(name=name, pronoun=pronoun)
 
 
 async def download_bytes(url: str) -> bytes | None:
@@ -85,9 +87,9 @@ async def download_bytes(url: str) -> bytes | None:
     return None
 
 
-async def process_image(url: str, user_text: str = "") -> str | None:
+async def process_image(url: str, user_text: str = "", *, uid: str = "", char_id: str = "") -> str | None:
     """Compatibility wrapper returning only the vision description."""
-    description, _evidence = await process_image_with_evidence(url, user_text)
+    description, _evidence = await process_image_with_evidence(url, user_text, uid=uid, char_id=char_id)
     return description
 
 
@@ -111,7 +113,7 @@ async def process_image_with_evidence(url: str, user_text: str = "", *, uid: str
             return None, _media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable")
 
         filename = _guess_image_filename(url, data)
-        result = await ingest_image_bytes([(data, filename)], **({"uid": uid, "char_id": char_id} if uid and char_id else {}))
+        result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
         if not result:
             return None, _media_ref("image", filename, data, availability="unavailable")
         return result[0], _media_ref("image", filename, data)
@@ -240,6 +242,8 @@ async def ingest_image_bytes(
         recognition = dict(_chat_route.get('config') or image_recognition.settings(recognition_config))
         recognition['mode'] = 'ocr' if _chat_route.get('kind') == 'ocr' else 'vision'
         signature = image_recognition.cache_signature(recognition_config)
+        scope_signature = hashlib.sha256(json.dumps([uid, char_id], ensure_ascii=False).encode("utf-8")).hexdigest()
+        signature = f"{signature}:{scope_signature}"
         prepared = []
         descriptions: list[str | None] = [None] * len(items)
 
@@ -298,7 +302,7 @@ async def ingest_image_bytes(
                 "type": "image_url",
                 "image_url": {"url": f"data:{item['media_type']};base64,{b64}"}
             })
-        content_blocks.append({"type": "text", "text": _build_vision_prompt()})
+        content_blocks.append({"type": "text", "text": _build_vision_prompt(char_id)})
 
         from core import llm_client
 
@@ -713,7 +717,7 @@ async def process_file_with_evidence(file_info: dict, *, uid: str = "", char_id:
 
         evidence = _media_ref("file", name, data)
 
-        result = await ingest_file_bytes(data, name, **({"uid": uid, "char_id": char_id} if uid and char_id else {}))
+        result = await ingest_file_bytes(data, name, uid=uid, char_id=char_id)
         if result is None:
             suffix = Path(name).suffix.lower()
             if suffix and suffix not in SUPPORTED_SUFFIXES:

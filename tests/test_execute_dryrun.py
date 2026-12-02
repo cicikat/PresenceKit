@@ -76,7 +76,7 @@ async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monke
         {"id": "ep_exec_recall", "summary": "她说起实习", "yexuan_feeling": "有些在意", "strength": 0.8}
     ])
     monkeypatch.setattr(timenode, "_get_timenode", lambda today=None: "monday")
-    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None: ("x", "（节日 prompt）"))
+    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None, *, char_id: ("x", "（节日 prompt）"))
     monkeypatch.setattr(festival, "_is_holiday_period", lambda today=None: True)
     _write_event_log(
         sandbox,
@@ -270,6 +270,7 @@ async def test_watch_live_uses_execute_and_skips_legacy_send(monkeypatch):
     monkeypatch.setattr(watch, "_cfg", lambda: {"enabled": True})
     monkeypatch.setattr(watch, "_owner_id", lambda: "u1")
     monkeypatch.setattr(loop, "_active_char_id_or_none", lambda: "char")
+    monkeypatch.setattr(watch, "selected_character_id_or_none", lambda: "char")
     monkeypatch.setattr("core.scheduler.gating.get_current_state", lambda uid: TriggerState.QUIET)
     monkeypatch.setattr("core.conversation_activity.user_active_recently", lambda: False)
     monkeypatch.setattr("core.scheduler.triggers.dnd.is_dnd", lambda uid: False)
@@ -301,6 +302,7 @@ async def test_watch_live_sleep_end_marks_morning_and_blocks_tick_greeting(monke
     monkeypatch.setattr(watch, "_cfg", lambda: {"enabled": True})
     monkeypatch.setattr(watch, "_owner_id", lambda: "u1")
     monkeypatch.setattr(loop, "_active_char_id_or_none", lambda: "char")
+    monkeypatch.setattr(watch, "selected_character_id_or_none", lambda: "char")
     monkeypatch.setattr(loop, "_pipeline_send", execute_send)
     monkeypatch.setattr(time_based, "_cfg", lambda: {"morning_greeting": True})
     monkeypatch.setattr(time_based, "_owner_id", lambda: "u1")

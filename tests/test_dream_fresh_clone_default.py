@@ -26,6 +26,12 @@ def test_custom_configured_primary_does_not_exclude_other_characters(sandbox, mo
 
     primary_id = "custom-primary"
     monkeypatch.setattr(dream_pipeline, "DEFAULT_CHAR_ID", primary_id)
+    for cid in (primary_id, "other"):
+        card = sandbox.character_card_write_path(cid)
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text(json.dumps({"name": f"Fixture {cid}", "description": "public test role"}), encoding="utf-8")
+    from core.asset_registry import reload_registry
+    reload_registry()
 
     snapshot = AsyncMock(return_value={"created_at": 0.0, "user_id": "custom-default-u1"})
     with patch("core.dream.dream_context.build_snapshot", new=snapshot):
@@ -39,6 +45,7 @@ def test_custom_configured_primary_does_not_exclude_other_characters(sandbox, mo
     assert accepted.get("ok") is True
     assert rejected.get("ok") is True
     assert snapshot.call_args.kwargs["char_id"] == "other"
+    assert snapshot.call_args.kwargs["char_name"] == "Fixture other"
 
 
 @pytest.mark.parametrize("selected_char", ["default", "secondary"])
@@ -49,7 +56,8 @@ def test_fresh_clone_default_character_enter_chat_exit_chain(tmp_path, sandbox, 
     from core.dream.dream_state import DreamStatus, read_state
 
     clone_root = tmp_path / "fresh-clone"
-    characters_dir = clone_root / "characters"
+    sandbox._project_root = clone_root
+    characters_dir = clone_root / "userdata" / "characters" / "cards"
     characters_dir.mkdir(parents=True)
     config_path = clone_root / "config.yaml"
     config_path.write_text("character:\n  default: default\n", encoding="utf-8")
@@ -58,6 +66,12 @@ def test_fresh_clone_default_character_enter_chat_exit_chain(tmp_path, sandbox, 
         json.dumps({"name": "Companion", "description": "test", "world_book": []}),
         encoding="utf-8",
     )
+    (characters_dir / "secondary.json").write_text(
+        json.dumps({"name": "Secondary Companion", "description": "test", "world_book": []}),
+        encoding="utf-8",
+    )
+    from core.asset_registry import reload_registry
+    reload_registry()
 
     monkeypatch.setattr(data_paths, "_CONFIG_PATH", config_path)
     primary_id = data_paths._read_default_char_id()

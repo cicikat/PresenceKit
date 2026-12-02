@@ -176,7 +176,7 @@ async def _revise_user_profile_wrapper(user_id: str, field: str, correction: str
     return "已更新用户画像中的这一项。" if ok else "这个画像字段不存在或内容无效，未能更新。"
 
 
-async def _exit_yandere_wrapper() -> str:
+async def _exit_yandere_wrapper(*, user_id: str, char_id: str) -> str:
     from core.deployment_capabilities import is_remote_server
     if is_remote_server():
         return "disabled_remote_server_local_capability"
@@ -190,7 +190,7 @@ async def _exit_yandere_wrapper() -> str:
     signal_file = Path(emerald_path) / "data" / "yandere_exit.signal"
     signal_file.parent.mkdir(parents=True, exist_ok=True)
     signal_file.write_text(json.dumps({"exit": True}), encoding="utf-8")
-    return f"{character_name_provider.get_active_char_name()}平静下来了"
+    return f"{character_name_provider.get_char_name(char_id)}平静下来了"
 
 
 async def _invoke_read_document_notes(call):
@@ -816,7 +816,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('pin_character_image_reference',), _invoke_pin_character_image_reference),
     **dict.fromkeys(('read_hds_heart_rate',), _invoke_read_hds_heart_rate),
     **dict.fromkeys(('read_watch',), _invoke_read_watch),
-    **dict.fromkeys(('revise_memory', 'forget_episodic', 'clear_midterm', 'revise_user_profile', 'phone_control_start'), _invoke_revise_memory),
+    **dict.fromkeys(('revise_memory', 'forget_episodic', 'clear_midterm', 'revise_user_profile', 'phone_control_start', 'exit_yandere'), _invoke_revise_memory),
 }
 
 
