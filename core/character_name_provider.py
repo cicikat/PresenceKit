@@ -3,7 +3,7 @@
 
 规则：
 - prompt/tool/scheduler 层按 scope 调用 get_char_name(char_id)，不读 config。
-- 未持有显式 scope 的兼容调用可继续使用 get_active_char_name()。
+- QQ、媒体、Dream、任务与工具的名称消费者必须携带显式角色身份。
 - config.character.name 只用于选择 active_character（由 data_paths / pipeline 读取）。
 - pipeline 未注册时返回受控占位符，不静默回退到任何硬编码角色名。
 """
@@ -28,11 +28,6 @@ def get_char_name(char_id: str | None = None) -> str:
     if pl is not None and pl.character_state.character is not None:
         return pl.character_state.character.name
     return "(角色未加载)"
-
-
-def get_active_char_name() -> str:
-    """兼容别名：返回当前活跃角色显示名。"""
-    return get_char_name()
 
 
 _PRONOUN_MAP: dict[str, str] = {

@@ -89,7 +89,7 @@ def test_period_and_festival_proposals_provide_factual_evidence(monkeypatch):
 
     monkeypatch.setattr(festival, "_cfg", lambda: {"festival": True})
     monkeypatch.setattr(festival, "_owner_id", lambda: "owner")
-    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None: ("qixi", "legacy prompt"))
+    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None, *, char_id: ("qixi", "legacy prompt"))
     festival_proposal = festival.propose_festival({"now_dt": datetime(2024, 8, 10, 16, 0)})
     festival_evidence = festival_proposal.metadata["autonomy_evidence"][0]
     assert festival_evidence == {

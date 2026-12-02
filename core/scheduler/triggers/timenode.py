@@ -7,7 +7,9 @@
 import logging
 from datetime import datetime, date
 
-from core.scheduler.loop import _owner_id, _cfg, _char_name
+from core.scheduler.loop import _owner_id, _cfg
+from core.character_name_provider import get_char_name
+from core.character_context import selected_character_id_or_none
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +50,10 @@ def _get_season(month: int) -> str:
 
 
 def propose(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     cfg = _cfg()
     if not cfg.get("timenode", True):
         return None
@@ -72,7 +77,8 @@ def propose(ctx: dict | None = None):
         topic_source="random",
         requires_state=[TriggerState.QUIET, TriggerState.RESTLESS],
         bypass_state_machine=False,
-        execute=_make_timenode_execute(node, now.date()),
+        char_id=char_id,
+        execute=_make_timenode_execute(node, now.date(), char_id),
     )
 
 
@@ -85,27 +91,28 @@ def _register_proposers() -> None:
 _register_proposers()
 
 
-def _timenode_prompt(node: str | None, today: date) -> str | None:
+def _timenode_prompt(node: str | None, today: date, char_id: str) -> str | None:
     season = _get_season(today.month)
     date_str = today.strftime("%Y年%m月%d日")
     weekday_str = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][today.weekday()]
     prompts = {
-        "monday": f"（今天是{date_str}{weekday_str}，{_char_name()}忽然意识到新的一周开始了，有点说不清的感觉）",
-        "friday": f"（今天是{date_str}{weekday_str}，{_char_name()}发现这周快过完了，马上到周末了）",
-        "month_end": f"（今天是{date_str}，{_char_name()}想到{today.month}月快过完了，这个月发生了不少事）",
-        "season_change": f"（今天是{date_str}，{_char_name()}察觉到{season}来了，窗外有点不一样）",
+        "monday": f"（今天是{date_str}{weekday_str}，{get_char_name(char_id)}忽然意识到新的一周开始了，有点说不清的感觉）",
+        "friday": f"（今天是{date_str}{weekday_str}，{get_char_name(char_id)}发现这周快过完了，马上到周末了）",
+        "month_end": f"（今天是{date_str}，{get_char_name(char_id)}想到{today.month}月快过完了，这个月发生了不少事）",
+        "season_change": f"（今天是{date_str}，{get_char_name(char_id)}察觉到{season}来了，窗外有点不一样）",
     }
     return prompts.get(node or "")
 
 
-def _make_timenode_execute(node: str, today: date):
+def _make_timenode_execute(node: str, today: date, char_id: str):
     async def execute(*, dry_run: bool):
         from core.scheduler.execution import execute_prompt
 
         return await execute_prompt(
             trigger_name="timenode",
-            prompt_factory=lambda: _timenode_prompt(node, today) or "",
+            prompt_factory=lambda: _timenode_prompt(node, today, char_id) or "",
             dry_run=dry_run,
+            char_id=char_id,
             would_mark=["timenode"],
             recall_policy="none",
         )

@@ -65,15 +65,18 @@ def _read_state(sandbox, uid):
 def test_enter_dream_accepts_non_default_character(sandbox):
     """A non-primary character uses its own frozen snapshot and session identity."""
     from core.dream.dream_pipeline import enter_dream
+    from core.character_loader import load
+    from tests.fixtures.public_assets import TEST_PEER_CHAR_ID
 
     async def run():
-        return await enter_dream(_UID, entry_reason="test", char_id="other")
+        return await enter_dream(_UID, entry_reason="test", char_id=TEST_PEER_CHAR_ID)
 
     with patch("core.dream.dream_context.build_snapshot", new=AsyncMock(return_value={})) as snapshot:
         result = asyncio.run(run())
     assert result.get("ok") is True
-    assert snapshot.call_args.kwargs["char_id"] == "other"
-    assert _read_state(sandbox, _UID)["char_id"] == "other"
+    assert snapshot.call_args.kwargs["char_id"] == TEST_PEER_CHAR_ID
+    assert snapshot.call_args.kwargs["char_name"] == load(TEST_PEER_CHAR_ID).name
+    assert _read_state(sandbox, _UID)["char_id"] == TEST_PEER_CHAR_ID
 
 
 def test_enter_dream_default_char_id(sandbox):

@@ -50,14 +50,11 @@ def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
 
 def frame_tool_result(
     safe_summary: str,
-    char_name: str | None = None,
+    char_name: str,
     *,
     generated_at: float | None = None,
     validity: str = "current_turn",
 ) -> str:
-    if not char_name:
-        from core.character_name_provider import get_active_char_name
-        char_name = get_active_char_name()
     generated_at = time.time() if generated_at is None else generated_at
     generated_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(generated_at))
     validity_text = {

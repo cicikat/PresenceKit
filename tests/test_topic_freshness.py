@@ -189,10 +189,6 @@ def test_random_message_hint_returns_string_and_marks_topic(sandbox, monkeypatch
         "core.memory.event_log.get_highlights",
         lambda oid, days: "在做数字整理\n在写实习材料",
     )
-    monkeypatch.setattr(
-        "core.scheduler.loop._char_name",
-        lambda: "Companion",
-    )
 
     from core.scheduler.triggers.time_based import _random_message_context_hint
 

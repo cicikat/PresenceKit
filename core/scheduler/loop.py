@@ -322,20 +322,6 @@ def _log_effective_gap_if_changed() -> None:
         _last_logged_gap = gap
 
 
-def _char_name() -> str:
-    """角色显示名。始终从 pipeline_registry 的活跃 character card 取。
-    pipeline 未注册或 character 属性缺失时 fail-loud（不读 config）。
-    """
-    from core.character_name_provider import get_active_char_name
-    name = get_active_char_name()
-    if name and name != "(角色未加载)":
-        return name
-    raise RuntimeError(
-        "[scheduler] _char_name(): pipeline 未注册或 character 未加载；"
-        "scheduler 触发器在 pipeline 初始化前不应运行"
-    )
-
-
 async def _send(content: str, behavior: dict | None = None):
     """广播到所有活跃通道。"""
     oid = _owner_id()

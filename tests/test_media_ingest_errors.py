@@ -68,7 +68,7 @@ async def test_ingest_image_bytes_vision_empty_is_typed(monkeypatch):
     from core import config_loader, llm_client, media_processor
 
     monkeypatch.setattr(config_loader, "get_config", lambda: {"image_recognition": {"mode": "vision"}})
-    monkeypatch.setattr(media_processor, "_build_vision_prompt", lambda: "describe")
+    monkeypatch.setattr(media_processor, "_build_vision_prompt", lambda char_id: "describe")
     monkeypatch.setattr(llm_client, "chat", AsyncMock(return_value=None))
     monkeypatch.setattr("core.image_presets.resolve_purpose", MagicMock(side_effect=KeyError("chat_upload")))
     with pytest.raises(MediaIngestError) as exc:

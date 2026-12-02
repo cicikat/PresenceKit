@@ -94,7 +94,7 @@ async def test_upload_multimage_cache_model_switch_and_reread(sandbox, monkeypat
     cfg = {"image_recognition": {"mode": "ocr"}}
     monkeypatch.setattr(config_loader, "get_config", lambda: cfg)
     monkeypatch.setattr(mod, "get_config", lambda: cfg)
-    monkeypatch.setattr(media_processor, "_build_vision_prompt", lambda: "describe")
+    monkeypatch.setattr(media_processor, "_build_vision_prompt", lambda char_id: "describe")
     ocr = AsyncMock(side_effect=["first / literal text", "second", "new first", "new second", "reread"])
     chat = AsyncMock(return_value="scene")
     monkeypatch.setattr(mod, "recognize_ocr", ocr)

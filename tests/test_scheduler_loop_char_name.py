@@ -1,74 +1,47 @@
-from core.character_session import CharacterSession
-"""
-tests/test_scheduler_loop_char_name.py
-
-Contract tests for the scheduler/loop._char_name() fix.
-
-Rules verified:
-- When pipeline is registered with a character, _char_name() returns card name.
-- When pipeline is NOT registered, _char_name() raises RuntimeError (fail-loud).
-- _char_name() does NOT read config.character.name.
-- Hot-swap: switching the active character changes what _char_name() returns.
-"""
+"""Scoped scheduler proposals retain the admitted role across background execution."""
+from datetime import datetime
 
 import pytest
-from unittest.mock import MagicMock, patch
+
+from tests.fixtures.public_assets import TEST_CHAR_ID, TEST_PEER_CHAR_ID, install_public_character_cards
 
 
-def _make_pipeline(char_name: str):
-    char = MagicMock()
-    char.name = char_name
-    pl = MagicMock()
-    pl.character_state = CharacterSession(None, None, "")
-    pl.character_state.character = char
-    return pl
+@pytest.mark.asyncio
+@pytest.mark.parametrize('kind', ['timenode', 'watch', 'festival'])
+async def test_background_proposal_keeps_role_when_selection_changes(sandbox, monkeypatch, kind):
+    from core.scheduler.triggers import timenode, watch, festival
+    from core.character_loader import load
+    install_public_character_cards(sandbox)
+    role = TEST_PEER_CHAR_ID
+    captured = []
+    async def execute_prompt(**kwargs):
+        captured.append((kwargs['char_id'], kwargs['prompt_factory']()))
+    monkeypatch.setattr('core.scheduler.execution.execute_prompt', execute_prompt)
+    module = {'timenode': timenode, 'watch': watch, 'festival': festival}[kind]
+    monkeypatch.setattr(module, '_owner_id', lambda: 'fixture_owner')
+    monkeypatch.setattr(module, '_cfg', lambda: {'festival': True, 'timenode': True})
+    ctx = {'uid': 'fixture_owner', 'char_id': role, 'now_dt': datetime(2026, 10, 30, 16),
+           'now_ts': 1000, 'heart_rate_event': {'value': 145, 'hour': 16, 'received_at': 995}}
+    if kind == 'festival':
+        ctx['now_dt'] = datetime(2026, 10, 31, 16)
+        proposal = festival.propose_festival(ctx)
+    else:
+        proposal = module.propose(ctx)
+    assert proposal is not None
+    monkeypatch.setattr(module, 'selected_character_id_or_none', lambda: TEST_CHAR_ID)
+    # Any implicit live-name fallback would fail rather than accidentally match.
+    monkeypatch.setattr('core.pipeline_registry.get', lambda: (_ for _ in ()).throw(AssertionError('unscoped name read')))
+    await proposal.execute(dry_run=True)
+    assert captured[0][0] == role
+    if kind != 'festival':
+        assert load(role).name in captured[0][1]
+        assert load(TEST_CHAR_ID).name not in captured[0][1]
 
 
-class TestSchedulerLoopCharName:
-    def test_returns_card_name_from_pipeline(self):
-        from core.scheduler.loop import _char_name
-        pl = _make_pipeline("叶瑄")
-        with patch("core.pipeline_registry.get", return_value=pl):
-            assert _char_name() == "叶瑄"
-
-    def test_hotswap_returns_new_card_name(self):
-        from core.scheduler.loop import _char_name
-        pl_a = _make_pipeline("叶瑄")
-        pl_b = _make_pipeline("红茶")
-        with patch("core.pipeline_registry.get", return_value=pl_a):
-            assert _char_name() == "叶瑄"
-        with patch("core.pipeline_registry.get", return_value=pl_b):
-            assert _char_name() == "红茶"
-
-    def test_raises_when_pipeline_not_registered(self):
-        from core.scheduler.loop import _char_name
-        with patch("core.pipeline_registry.get", return_value=None):
-            with pytest.raises(RuntimeError, match="pipeline"):
-                _char_name()
-
-    def test_raises_when_character_is_none(self):
-        from core.scheduler.loop import _char_name
-        pl = MagicMock()
-        pl.character_state = CharacterSession(None, None, "")
-        pl.character_state.character = None
-        with patch("core.pipeline_registry.get", return_value=pl):
-            with pytest.raises(RuntimeError, match="pipeline"):
-                _char_name()
-
-    def test_does_not_read_config(self):
-        """_char_name() must never fall back to config.character.name."""
-        from core.scheduler.loop import _char_name
-        with patch("core.pipeline_registry.get", return_value=None):
-            with patch("core.config_loader.get_config") as mock_cfg:
-                with pytest.raises(RuntimeError):
-                    _char_name()
-                # config must not have been consulted
-                mock_cfg.assert_not_called()
-
-    def test_card_name_not_config_name(self):
-        """Even if config has a different name, card name wins."""
-        from core.scheduler.loop import _char_name
-        pl = _make_pipeline("红茶")
-        with patch("core.pipeline_registry.get", return_value=pl):
-            with patch("core.config_loader.get_config", return_value={"character": {"name": "叶瑄"}}):
-                assert _char_name() == "红茶"
+@pytest.mark.parametrize('kind', ['timenode', 'watch', 'festival'])
+def test_no_character_does_not_borrow_the_selected_role(monkeypatch, kind):
+    from core.scheduler.triggers import timenode, watch, festival
+    module = {'timenode': timenode, 'watch': watch, 'festival': festival}[kind]
+    monkeypatch.setattr(module, 'selected_character_id_or_none', lambda: TEST_CHAR_ID)
+    propose = festival.propose_festival if kind == 'festival' else module.propose
+    assert propose({'uid': 'fixture_owner', 'char_id': None}) is None

@@ -58,8 +58,8 @@ class QQChannel(BaseChannel):
 
             _char_name = ""
             try:
-                from core.character_name_provider import get_active_char_name
-                name = get_active_char_name()
+                from core.character_name_provider import get_char_name
+                name = get_char_name(char_id) if char_id else ""
                 _char_name = "" if name == "(角色未加载)" else (name or "")
             except Exception:
                 pass

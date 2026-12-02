@@ -25,6 +25,8 @@ def test_t8_retired_wrappers_and_dead_callback_stay_absent():
         assert not (ROOT / filename).exists(), filename
     retired = {
         "core/character_loader.py": {"CharacterLoader"},
+        "core/character_name_provider.py": {"get_active_char_name"},
+        "core/scheduler/loop.py": {"_char_name"},
         "core/tool_dispatcher.py": {"ToolDispatcher", "register_send_callback", "_send_callback"},
     }
     for filename, names in retired.items():
@@ -39,6 +41,24 @@ def test_t8_retired_wrappers_and_dead_callback_stay_absent():
     startup = ast.parse((ROOT / "main.py").read_text(encoding="utf-8"))
     assert not any(isinstance(node, ast.Attribute) and node.attr == "register_send_callback"
                    for node in ast.walk(startup))
+
+
+def test_t8f_scoped_name_consumers_cannot_read_active_names():
+    """These consumers own a delivery/session/invocation role, including delayed jobs."""
+    paths = ["channels/qq.py", "core/media_processor.py", "core/dream/dream_pipeline.py",
+             "core/tools/devices_definitions.py", "core/tools/memory_definitions.py",
+             "core/tools/tool_result.py"]
+    paths.extend(str(path.relative_to(ROOT)) for path in (ROOT / "core/scheduler").rglob("*.py"))
+    for filename in paths:
+        tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                assert all(item.name != "get_active_char_name" for item in node.names), filename
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+                assert name != "get_active_char_name", filename
+                if name in {"get_char_name", "get_char_pronoun"}:
+                    assert node.args or any(arg.arg == "char_id" for arg in node.keywords), filename
 
 
 def test_t6_retired_tool_configuration_cannot_return_to_runtime():

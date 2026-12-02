@@ -152,9 +152,9 @@ async def _desktop_play_pause_wrapper() -> str:
     return "已请求播放/暂停媒体" if result == "ok" else result
 
 
-async def _desktop_notify_wrapper(title: str = "", message: str = "") -> str:
+async def _desktop_notify_wrapper(title: str = "", message: str = "", *, char_id: str) -> str:
     if not title:
-        title = character_name_provider.get_active_char_name()
+        title = character_name_provider.get_char_name(char_id)
     result = await _push_desktop_action({"type": "show_notify", "title": title, "message": message})
     return f"已发送通知：{message}" if result == "ok" else result
 
@@ -658,7 +658,12 @@ def register_tools(registry):
     }
 
 
+async def _invoke_desktop_notify(call):
+    return await call.func(char_id=call.char_id, **call.tool_args)
+
+
 INVOCATION_ADAPTERS = {
+    "desktop_notify": _invoke_desktop_notify,
     **dict.fromkeys(('observe_user_screen', 'observe_video_call_camera', 'invite_video_call'), _invoke_observe_user_screen),
     **dict.fromkeys(('agent_session_start', 'agent_session_status', 'agent_session_control', 'computer_use_start', 'computer_use_status', 'computer_use_cancel'), _invoke_agent_session_start),
 }

@@ -72,14 +72,14 @@ def test_exact_cap_not_truncated():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def test_frame_contains_both_markers():
-    framed = frame_tool_result("some data")
+    framed = frame_tool_result("some data", char_name="Fixture Companion")
     assert "<<<TOOL_DATA_START>>>" in framed
     assert "<<<TOOL_DATA_END>>>" in framed
 
 
 def test_frame_sandwiches_summary():
     summary = "test_summary_content"
-    framed = frame_tool_result(summary)
+    framed = frame_tool_result(summary, char_name="Fixture Companion")
     start_idx = framed.index("<<<TOOL_DATA_START>>>")
     end_idx = framed.index("<<<TOOL_DATA_END>>>")
     between = framed[start_idx:end_idx]
@@ -87,7 +87,7 @@ def test_frame_sandwiches_summary():
 
 
 def test_frame_start_before_end():
-    framed = frame_tool_result("data")
+    framed = frame_tool_result("data", char_name="Fixture Companion")
     assert framed.index("<<<TOOL_DATA_START>>>") < framed.index("<<<TOOL_DATA_END>>>")
 
 

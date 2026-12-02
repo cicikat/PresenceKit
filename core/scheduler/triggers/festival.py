@@ -6,23 +6,12 @@
 import logging
 from datetime import datetime, date
 
-from core.scheduler.loop import _owner_id, _cfg, _char_name
+from core.scheduler.loop import _owner_id, _cfg
+from core.character_name_provider import get_char_name
+from core.character_context import selected_character_id_or_none
 
 
 logger = logging.getLogger(__name__)
-
-
-def _active_character_card():
-    """当前活跃角色卡（与 _char_name 同源：pipeline_registry 的 character）。
-    pipeline 未注册或无 character 时返回 None，调用方据此回落读全局 config。"""
-    try:
-        from core import pipeline_registry
-        pl = pipeline_registry.get()
-        if pl is not None:
-            return pl.character_state.character if pl else None
-    except Exception:
-        pass
-    return None
 
 
 def _easter(year: int) -> date:
@@ -55,16 +44,17 @@ def _is_holiday_period(today: date | None = None) -> bool:
     return False
 
 
-def _get_today_festival(today: date | None = None) -> tuple[str, str] | None:
+def _get_today_festival(today: date | None = None, *, char_id: str) -> tuple[str, str] | None:
     today = today or date.today()
     m, d = today.month, today.day
     year = today.year
-    char = _char_name()
+    char = get_char_name(char_id)
 
     # 角色私人日期（生日/纪念日）来自当前活跃角色卡（S6 多角色化）。
     # 卡未迁移该字段（值为 None）时回落读全局 config，保持向后兼容。
     # 真实世界节日（万圣节/复活节/Steam 促销等）与角色无关，仍硬编码在下方。
-    _card = _active_character_card()
+    from core.character_loader import load
+    _card = load(char_id)
     _card_ann = getattr(_card, "anniversaries", None) if _card is not None else None
     cfg_anniversaries = _card_ann if _card_ann is not None else _cfg().get("anniversaries", [])
     for ann in cfg_anniversaries:
@@ -147,14 +137,17 @@ def _festival_calendar_source(key: str) -> str:
 
 
 def propose_festival(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     cfg = _cfg()
     if not cfg.get("festival", True):
         return None
     now = ctx.get("now_dt") or datetime.now()
     if not (14 <= now.hour < 20):
         return None
-    festival = _get_today_festival(now.date())
+    festival = _get_today_festival(now.date(), char_id=char_id)
     if festival is None:
         return None
     if not _owner_id():
@@ -172,7 +165,8 @@ def propose_festival(ctx: dict | None = None):
         topic_source="random",
         requires_state=[TriggerState.QUIET, TriggerState.RESTLESS],
         bypass_state_machine=False,
-        execute=_make_festival_execute(prompt),
+        char_id=char_id,
+        execute=_make_festival_execute(prompt, char_id),
         metadata={
             "autonomy_evidence": [{
                 "fact": "calendar_festival",
@@ -186,7 +180,10 @@ def propose_festival(ctx: dict | None = None):
 
 
 def propose_holiday_boost(ctx: dict | None = None):
-    ctx = ctx or {}
+    ctx = dict(ctx or {})
+    char_id = ctx.get("char_id") if "char_id" in ctx else selected_character_id_or_none()
+    if not char_id:
+        return None
     cfg = _cfg()
     if not cfg.get("holiday_boost", True):
         return None
@@ -209,7 +206,8 @@ def propose_holiday_boost(ctx: dict | None = None):
         topic_source="random",
         requires_state=[TriggerState.QUIET, TriggerState.RESTLESS],
         bypass_state_machine=False,
-        execute=_make_holiday_boost_execute(now.date()),
+        char_id=char_id,
+        execute=_make_holiday_boost_execute(now.date(), char_id, str(ctx.get("uid") or _owner_id())),
     )
 
 
@@ -223,7 +221,7 @@ def _register_proposers() -> None:
 _register_proposers()
 
 
-def _make_festival_execute(prompt: str):
+def _make_festival_execute(prompt: str, char_id: str):
     async def execute(*, dry_run: bool):
         from core.scheduler.execution import execute_prompt
 
@@ -231,6 +229,7 @@ def _make_festival_execute(prompt: str):
             trigger_name="festival",
             prompt_factory=lambda: prompt,
             dry_run=dry_run,
+            char_id=char_id,
             would_mark=["festival"],
             recall_policy="none",
         )
@@ -238,14 +237,15 @@ def _make_festival_execute(prompt: str):
     return execute
 
 
-def _make_holiday_boost_execute(today: date):
+def _make_holiday_boost_execute(today: date, char_id: str, uid: str):
     async def execute(*, dry_run: bool):
         from core.scheduler.execution import execute_prompt
 
         return await execute_prompt(
             trigger_name="holiday_boost",
-            prompt_factory=lambda: _holiday_boost_prompt(today),
+            prompt_factory=lambda: _holiday_boost_prompt(today, char_id, uid),
             dry_run=dry_run,
+            char_id=char_id,
             would_mark=["holiday_boost"],
             recall_policy="none",
         )
@@ -253,18 +253,15 @@ def _make_holiday_boost_execute(today: date):
     return execute
 
 
-def _holiday_boost_prompt(today: date) -> str:
-    oid = _owner_id()
+def _holiday_boost_prompt(today: date, char_id: str, uid: str) -> str:
+    oid = uid
     m = today.month
     holiday_name = "五一" if m == 5 else "国庆"
     context_hint = ""
     if oid:
         try:
             from core.memory.event_log import get_highlights
-            from core.data_paths import DEFAULT_CHAR_ID
-            from core.scheduler.loop import _active_char_id_or_none
-
-            highlights = get_highlights(oid, days=2, char_id=_active_char_id_or_none() or DEFAULT_CHAR_ID)
+            highlights = get_highlights(oid, days=2, char_id=char_id)
             context_hint = f"\n{highlights}" if highlights else ""
         except Exception:
             context_hint = ""

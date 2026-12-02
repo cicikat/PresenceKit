@@ -1,5 +1,11 @@
 # docs/scheduler.md — 调度器设计
 
+T8-F：时间节点、Watch 与节日提案在构建时固定 ctx.char_id，并传到延后的
+execute_prompt；不再由 loop._char_name 查询执行时活跃角色。显式无角色不出提案。
+节日读取同角色卡，假期历史读取固定 uid/char_id；账户余额维护通知没有角色主体，
+使用中性文案。准入、预算、signal/autonomy 与停止边界不变，见
+[T8-F/G 收口](refactors/migration-cutover-t8-f-g.md)。
+
 第一轮手机环境：phone_ambient 默认关闭，经 signal_adapters → enqueue_signal
 → runner → talk_owner → turn_sink；没有客户端直接发言路径。每种事实至少两次、跨度30秒
 建立稳态及确认边沿，置信度不低于0.7，间隔超过120秒重新建立基线；光照/姿态冷却600秒，

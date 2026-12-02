@@ -9,7 +9,7 @@ Rules verified:
   not a baked-in character name.
 - get_tools_schema()/get_probe_prompt() substitute the explicitly supplied card.
 - Changing active runtime does not replace the scoped description owner.
-- _get_episodic_wrapper uses get_active_char_name(), not a cached value.
+- _get_episodic_wrapper uses the explicit role identity, not a cached value.
 """
 
 import importlib
@@ -101,12 +101,11 @@ def _get_raw_desc(tool_name: str) -> str:
 
 class TestExitYandereWrapper:
     @pytest.mark.asyncio
-    async def test_uses_active_char_name(self):
+    async def test_uses_explicit_char_name(self):
         from core.tools.memory_definitions import _exit_yandere_wrapper
-        pl = _make_pipeline("红茶")
-        with patch("core.pipeline_registry.get", return_value=pl):
+        with patch("core.character_name_provider.get_char_name", return_value="Scoped Companion") as name:
             with patch("core.config_loader.get_config", return_value={"emerald_desktop": {"path": "/tmp/x"}}):
                 with patch("pathlib.Path.mkdir"), patch("pathlib.Path.write_text"):
-                    result = await _exit_yandere_wrapper()
-        assert "红茶" in result
-        assert "叶瑄" not in result
+                    result = await _exit_yandere_wrapper(user_id="fixture_owner", char_id="fixture_third")
+        name.assert_called_once_with("fixture_third")
+        assert "Scoped Companion" in result

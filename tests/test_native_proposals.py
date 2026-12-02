@@ -185,7 +185,7 @@ def test_window_event_proposals_use_window_tier(monkeypatch):
 
     monkeypatch.setattr(festival, "_cfg", lambda: {"festival": True, "holiday_boost": True})
     monkeypatch.setattr(festival, "_owner_id", lambda: "u1")
-    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None: ("x", "prompt"))
+    monkeypatch.setattr(festival, "_get_today_festival", lambda today=None, *, char_id: ("x", "prompt"))
     f = festival.propose_festival({"now_dt": datetime(2026, 5, 25, 18, 0)})
 
     assert 0.70 <= t.urgency <= 0.89

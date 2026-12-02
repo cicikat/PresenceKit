@@ -109,8 +109,9 @@ async def check_spend_monitor(*, force: bool = False) -> list[dict]:
             outcomes.append({"provider": name, "status": "low_no_owner"})
             continue
         link = str(provider.get("topup_url") or "")
-        from core.character_name_provider import get_char_name
-        text = f"{get_char_name()}提醒你：{name} API 余额低于阈值，请自行充值{('：' + link) if link else ''}。系统不会替你付款。"
+        # Account maintenance has no character principal; do not impersonate
+        # whichever character happens to be active after the balance request.
+        text = f"{name} API 余额低于阈值，请自行充值{('：' + link) if link else ''}。系统不会替你付款。"
         if await _notify(uid, text):
             spend_ledger.append(action="api_topup", payee=name, amount=amount, currency=result.currency, status="notified", origin="scheduler", mandate_id=proposal["mandate_id"], note="user notified")
             _action_trace(uid, name, DEFAULT_CHAR_ID)

@@ -218,6 +218,7 @@ class TestWatchUnifiedGating:
         monkeypatch.setattr(loop, "_pipeline_send", send)
         monkeypatch.setattr(loop, "_mark", lambda name, **_kwargs: marks.append(name))
         monkeypatch.setattr(loop, "_active_char_id_or_none", lambda: "char")
+        monkeypatch.setattr(watch, "selected_character_id_or_none", lambda: "char")
 
         await watch.on_watch_event("heart_rate", {"value": 130})
 
