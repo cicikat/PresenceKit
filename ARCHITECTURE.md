@@ -38,11 +38,11 @@ execution 组合 validation / invoker / outcome，域 adapter 绑定可信参数
 WAKE/resume 状态转换归 `core/dream/session_control.py`，素材校验/写入归
 scenario_authoring / world_authoring。无反向 Facade、第二套状态或消息写入。
 对外 API、工具合同、配置与数据路径不变。依赖台账、兼容消费者及验证见
-[AR-02](docs/archive/system/ar02-dependency-cleanup/opening-state-and-dependency-ledger.md)；CI 守门
+AR-02；CI 守门
 `tests/test_ar02_dependency_directions.py` 包含动态导入和故障注入。
 
 2026-11-22 T0 对三仓 main 的迁移遗留核实与目标所有者见
-[迁移切断清单](docs/archive/system/migration-cutover-inventory.md)。现有 AR-02 已清零边界
+迁移切断清单。现有 AR-02 已清零边界
 继续零容忍；全仓新增的 Core→Router、Router 私有依赖和 Scheduler 通用状态入口
 由同一测试文件及独立 architecture CI job 保护。T1 已清零 Core→Router 和 Router 私有依赖，
 45 条债务联删后禁止恢复；T2/T2.1 将剩余 26 条 Scheduler 债务清零，并禁止旧身份实现复活。

@@ -12,7 +12,7 @@
 | `release-guide.md` | 三仓 Release 制作指南 |
 | `testing-and-merge.md` | 测试与合并约束（**管流程纪律**：选测、证据、提交与合并规则） |
 | `testing-matrix.md` | 后端测试矩阵（**管矩阵**：各子系统测什么、覆盖到哪） |
-| `three-repo-doc-index.md` | PresenceKit 三仓文档总索引（已退役，指针页；原文归档至 `docs/archive/system/three-repo-doc-index-2026-09-19.md`） |
+| `three-repo-doc-index.md` | PresenceKit 三仓文档总索引（已退役，指针页；原文已随删除审计移出当前树，git 历史可查） |
 | `v1-cold-start-single-user-deployment.md` | v1 冷启动与单用户部署 |
 | `v1-release-readiness.md` | v1 发布就绪度 |
 

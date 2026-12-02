@@ -1,29 +1,29 @@
 # 文档索引
 
-> 文档重构已于 2026-12-02 完成全量迁移：全部文档按「模块归属 × 生命周期」重新组织，结构规则见 [STRUCTURE.md](STRUCTURE.md)。每篇迁走的文档在旧路径都留有指针页，旧链接不会断。
-> 旧索引（最后修改 2026-09-21）已整份保存在 [archive/system/legacy-docs-index-2026-09-21.md](archive/system/legacy-docs-index-2026-09-21.md)，其中对个别文档的状态注记（如拟议合同未上线、A 冻结/B/C current 等）仍可参考，但其路径是旧路径。
+> 文档重构已于 2026-12-02 完成全量迁移：全部文档按「模块归属 × 生命周期」重新组织，结构规则见 [STRUCTURE.md](STRUCTURE.md)。迁移时在旧路径留下的指针页已于同日删除审计中一并移出当前树，旧路径内容可通过 git 历史找回。
+> 旧索引（最后修改 2026-09-21）已随删除审计移出当前树（git 历史可查），其中对个别文档的状态注记（如拟议合同未上线、A 冻结/B/C current 等）如需参考请查 git 历史版本。
 
 ## 按模块找（现行文档包 / 历史归档）
 
 | 模块 | 现行文档包 | 历史归档 |
 |---|---|---|
-| 跨模块/系统级 | [modules/system/](modules/system/README.md)（9 篇现行） | [archive/system/](archive/system/README.md)（34 篇） |
-| agent-runtime | [modules/agent-runtime/](modules/agent-runtime/README.md)（6 篇现行） | [archive/agent-runtime/](archive/agent-runtime/README.md)（9 篇） |
-| memory | [modules/memory/](modules/memory/README.md)（13 篇现行） | [archive/memory/](archive/memory/README.md)（17 篇） |
-| scheduler | [modules/scheduler/](modules/scheduler/README.md)（8 篇现行） | [archive/scheduler/](archive/scheduler/README.md)（2 篇） |
-| tools | [modules/tools/](modules/tools/README.md)（10 篇现行） | [archive/tools/](archive/tools/README.md)（3 篇） |
-| prompt | [modules/prompt/](modules/prompt/README.md)（9 篇现行） | [archive/prompt/](archive/prompt/README.md)（2 篇） |
-| companion/character | [modules/companion/](modules/companion/README.md)（12 篇现行） | [archive/companion/](archive/companion/README.md)（12 篇） |
-| conversation | [modules/conversation/](modules/conversation/README.md)（8 篇现行） | [archive/conversation/](archive/conversation/README.md)（5 篇） |
+| 跨模块/系统级 | [modules/system/](modules/system/README.md)（9 篇现行） | [archive/system/](archive/system/README.md)（6 篇） |
+| agent-runtime | [modules/agent-runtime/](modules/agent-runtime/README.md)（6 篇现行） | [archive/agent-runtime/](archive/agent-runtime/README.md)（2 篇） |
+| memory | [modules/memory/](modules/memory/README.md)（13 篇现行） | [archive/memory/](archive/memory/README.md)（3 篇） |
+| scheduler | [modules/scheduler/](modules/scheduler/README.md)（8 篇现行） | [archive/scheduler/](archive/scheduler/README.md)（1 篇） |
+| tools | [modules/tools/](modules/tools/README.md)（10 篇现行） | [archive/tools/](archive/tools/README.md)（2 篇） |
+| prompt | [modules/prompt/](modules/prompt/README.md)（9 篇现行） | [archive/prompt/](archive/prompt/README.md)（0 篇） |
+| companion/character | [modules/companion/](modules/companion/README.md)（12 篇现行） | [archive/companion/](archive/companion/README.md)（1 篇） |
+| conversation | [modules/conversation/](modules/conversation/README.md)（8 篇现行） | [archive/conversation/](archive/conversation/README.md)（0 篇） |
 | autonomy | [modules/autonomy/](modules/autonomy/README.md)（9 篇现行） | [archive/autonomy/](archive/autonomy/README.md)（1 篇） |
 | dream | [modules/dream/](modules/dream/README.md)（3 篇现行） | [archive/dream/](archive/dream/README.md)（0 篇） |
 | coplay | [modules/coplay/](modules/coplay/README.md)（1 篇现行） | [archive/coplay/](archive/coplay/README.md)（0 篇） |
 | activities | [modules/activities/](modules/activities/README.md)（7 篇现行） | [archive/activities/](archive/activities/README.md)（0 篇） |
-| channels | [modules/channels/](modules/channels/README.md)（5 篇现行） | [archive/channels/](archive/channels/README.md)（6 篇） |
-| integrations | [modules/integrations/](modules/integrations/README.md)（3 篇现行） | [archive/integrations/](archive/integrations/README.md)（1 篇） |
-| embodiment/device | [modules/embodiment/](modules/embodiment/README.md)（1 篇现行） | [archive/embodiment/](archive/embodiment/README.md)（4 篇） |
+| channels | [modules/channels/](modules/channels/README.md)（5 篇现行） | [archive/channels/](archive/channels/README.md)（0 篇） |
+| integrations | [modules/integrations/](modules/integrations/README.md)（3 篇现行） | [archive/integrations/](archive/integrations/README.md)（0 篇） |
+| embodiment/device | [modules/embodiment/](modules/embodiment/README.md)（1 篇现行） | [archive/embodiment/](archive/embodiment/README.md)（0 篇） |
 | security | [modules/security/](modules/security/README.md)（3 篇现行） | [archive/security/](archive/security/README.md)（0 篇） |
-| config | [modules/config/](modules/config/README.md)（2 篇现行） | [archive/config/](archive/config/README.md)（2 篇） |
+| config | [modules/config/](modules/config/README.md)（1 篇现行） | [archive/config/](archive/config/README.md)（1 篇） |
 | data | [modules/data/](modules/data/README.md)（4 篇现行） | [archive/data/](archive/data/README.md)（3 篇） |
 
 ## 跨模块区

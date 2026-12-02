@@ -36,9 +36,9 @@ query token。
    方法、路径、请求/响应 schema 与 scope 依赖，是端点清单的唯一精确来源。
 2. **router 定义**：`admin/routers/*.py` 各文件按域定义路由；是否注册以
    `admin/admin_server.py` 的注册为准。
-3. **历史留底**：2026-12-02 改为薄索引前的人工端点表整表留底在
-   `docs/archive/contracts/api-reference-endpoint-catalog-2026-12-02.md`，
-   仅供历史对照，不再更新，不得作为现行依据。
+3. **历史留底**：2026-12-02 改为薄索引前的人工端点表已随同日删除审计移出当前树，
+   如需历史对照请查 git 历史中的 `docs/archive/contracts/api-reference-endpoint-catalog-2026-12-02.md`，
+   不得作为现行依据。
 
 ## 维护约定
 

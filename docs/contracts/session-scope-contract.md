@@ -1,6 +1,6 @@
 > 状态注记（2026-12-02）：T4 验收已完成（cici 确认）。原 2026-11-25 施工/验收
-> 检查点头部已归档至 [T4 状态头部归档](../archive/companion/t4-status-headers-2026-11-25.md)，
-> 验收证据见 [T4-02](../archive/companion/t4-02-final-acceptance.md) 与
+> 检查点头部已归档至 T4 状态头部归档，
+> 验收证据见 T4-02 与
 > [T4 施工记录](docs/archive/companion/migration-cutover-t4.md)。本文只保留现行契约
 > 与实现说明；下方明确标为历史的 B 阶段表格仅记录切断前实现，不能据此接入当前后端。
 

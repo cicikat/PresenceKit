@@ -48,7 +48,7 @@ outcome_unknown 分开；accepted 仅代表通道接口接受，acknowledgement_
 
 ## 本地文件 Agent（318）
 
-314：桌面预览复用 `device_file_agent.enabled`、桌面启用/暂停及具体文件工作区授权；无限制 grant 不用于浏览器预览。安装 Windows sidecar 后才广告 browser 能力，无第二套开关或视觉连接。视觉沿用管理面 screen 主备路由；无路由明确 vision_unavailable。管理面「感知与电脑操作」增加只读截图刷新/复核，元数据和私有 JPEG 复用 state.read 观测；600 秒 TTL、撤权失效、不持久化。手机不执行此能力，无新增手机设置。真实完整应用联合验收仍 observe，详见 [314 交付](../../archive/agent-runtime/browser-workbench-314-delivery.md)。
+314：桌面预览复用 `device_file_agent.enabled`、桌面启用/暂停及具体文件工作区授权；无限制 grant 不用于浏览器预览。安装 Windows sidecar 后才广告 browser 能力，无第二套开关或视觉连接。视觉沿用管理面 screen 主备路由；无路由明确 vision_unavailable。管理面「感知与电脑操作」增加只读截图刷新/复核，元数据和私有 JPEG 复用 state.read 观测；600 秒 TTL、撤权失效、不持久化。手机不执行此能力，无新增手机设置。真实完整应用联合验收仍 observe，详见 314 交付。
 
 工单 313：新增独立 `device_file_list_dir/stat/find_name/search_text/read` 只读入口，复用现有总闸、桌面授权、Task Manager 和观测。复合任务可固定 inspect/search/read/edit/create 意图；只读证据可零写入完成，编辑仍要求保存 ACK 与 hash 校验。queued/running/paused 返回 accepted，普通审计保持 pending。观测增加安全意图、完成原因和证据计数。无新运营开关、scope 或客户端设置；桌面必须广告原子操作能力，旧客户端明确拒绝。真实设备链仍 pending physical verification；协议与限制见 `device-file-agent-contract.md`。
 

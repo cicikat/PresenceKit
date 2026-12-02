@@ -21,7 +21,7 @@
 | `rpg-dream-api.md` / `rpg-dream-client-guide.md` | `core/dream/rpg_*.py`（半成品，暂停维护，见篇头状态标注） | 后端（桌面有 v1 消费面，手机无） |
 | 其余单篇 | 见各篇内「实现真值/权威」表述 | 见各篇 |
 
-状态（2026-12-02 全量批）：已迁入下列契约篇。原 `docs/three-repo-interface-catalog.md`（1562 行）的编号合同正文（§1–§9）拆入 `three-repo/` 子目录；其按日期追加的台账条目已归档至 `docs/archive/system/interface-catalog-ledger/`。
+状态（2026-12-02 全量批）：已迁入下列契约篇。原 `docs/three-repo-interface-catalog.md`（1562 行）的编号合同正文（§1–§9）拆入 `three-repo/` 子目录；其按日期追加的台账条目已于 2026-12-02 删除审计移出当前树（git 历史可查）。
 
 ## 单篇契约
 

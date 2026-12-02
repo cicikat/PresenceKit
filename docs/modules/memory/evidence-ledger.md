@@ -224,7 +224,7 @@ Archive checksum and top-level scope are supplemented by projection reference
 validation before writes. Only scoped day-log roots and blocks are accepted;
 legal frozen uid-only archive references restore into the canonical day root,
 including old Windows relative separators, without recreating retired roots.
-See [review evidence](../../archive/memory/migration-cutover-t7b-review.md).
+See review evidence.
 
 ## Memory Event retirement status (T7-C cutover complete)
 

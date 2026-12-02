@@ -13,14 +13,14 @@
 
 - 探针提示由 `core/tool_runtime/exposure.py` 的 `_build_probe_prompt()` 构造，`get_probe_prompt()` 是 Path A 入口：默认只暴露 info / desktop 两类工具，让主链先以轻量提示发现可用工具，再按需加载完整 schema。
 - 工具条目可声明 `spec["probe"] = False` 将自己排除出探针面（exposure.py 内显式判断）；Path A 与结构化 Tool Loop 共用同一构造器但分开维护措辞，不要在 `get_probe_prompt` 里加分支改另一条路径的行为。
-- 探针覆盖的工具清单（info 类如 `get_time`、`weather`、`web_search`、reminder 五件、self 空间系列、听歌系列；desktop 类如 `desktop_minimize`、`desktop_open_url`、`play_song`、toy 系列等）逐项触发描述与实现位置见归档篇 `docs/archive/tools/registry-probe-and-desktop-actions.md` 的探针覆盖表；该表与代码的同步状态以 `core/tool_runtime/state.py` 注册结果为准。
+- 探针覆盖的工具清单（info 类如 `get_time`、`weather`、`web_search`、reminder 五件、self 空间系列、听歌系列；desktop 类如 `desktop_minimize`、`desktop_open_url`、`play_song`、toy 系列等）逐项触发描述与实现位置见已随 2026-12-02 删除审计移出当前树的归档篇（git 历史：`docs/archive/tools/registry-probe-and-desktop-actions.md`）的探针覆盖表；该表与代码的同步状态以 `core/tool_runtime/state.py` 注册结果为准。
 
 ## 与相邻篇的分工
 
 - 工具怎么被发现与按需加载：`tool-discovery.md`。
 - 执行闸门（origin / permission / confirmation）：`execution-gates-and-toolresult-contract.md` 与 `safety-gates-and-mcp-auth.md`。
 - MCP 外部工具：`mcp-client.md`。
-- 单个工具的历史行为注记与工单背景：`docs/archive/tools/registered-tools-notes.md`、`docs/archive/tools/registry-probe-and-desktop-actions.md`（归档，只读）。
+- 单个工具的历史行为注记与工单背景：已随 2026-12-02 删除审计移出当前树，见 git 历史中的 `docs/archive/tools/registered-tools-notes.md`、`docs/archive/tools/registry-probe-and-desktop-actions.md`。
 
 ## 依据（代码出处）
 

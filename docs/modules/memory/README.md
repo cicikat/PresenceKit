@@ -41,7 +41,6 @@
 ## 历史与过程
 
 - 决策记录、T7 切断记录、审计、工单与交接：`docs/archive/memory/`
-- 原 `docs/memory.md` 的历史节（Path truth census、变更记录、MER 修复门）：`docs/archive/memory/memory-md-history/`
 
 ## 跨模块关联
 

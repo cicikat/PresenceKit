@@ -10,7 +10,7 @@
 再 `POST /v1/sessions`，后续以 `X-Presence-Session` 传不透明句柄；不要把 `char_id` 当请求权威。
 T4 要求 Session Header，缺失返回 `422 session_scope_required`；不再使用 live active。
 T4 验收已完成（2026-12-02 确认）；原合并/部署/验收状态注记已归档至
-[T4 状态头部归档](../archive/companion/t4-status-headers-2026-11-25.md)。
+T4 状态头部归档。
 完整设备验收与精确 SHA 组合证据见 [T4 施工记录](docs/archive/companion/migration-cutover-t4.md)。
 grant 为 24 小时进程内授权；过期/后端重启返回 `404 session_not_found`，不同 token
 返回 `403 character_not_authorized`。没有 refresh/destroy API；客户端不能自动创建新
