@@ -92,7 +92,7 @@ class RealityContextReader:
                     )
             except Exception as _ee:
                 _embed_status_override = "embedding_unavailable"
-                logger.debug("[pipeline.fetch_context] embedding/vs.query skip: %s", _ee)
+                logger.warning("primary recall failed boundary=embedding_or_vector error_type=%s", type(_ee).__name__)
 
         # 同步读取（内存/小文件，不值得并发），history 同时供 mid_term 与 event_recall 使用
         history = short_term.load_for_prompt(uid, char_id=char_id)
@@ -289,7 +289,7 @@ class RealityContextReader:
                 "ts": _dt.now().isoformat(timespec="seconds"),
                 "uid": uid,
                 "char_id": char_id,
-                "query": content,
+                "query": "" if (_er_trace.get("status") == "failed" or _embed_status_override) else content,
                 "episodic_hits": _er_episode_ids,
                 "long_term_query": _long_term_query,
                 "relationship_span_source": _span_source,
@@ -306,6 +306,8 @@ class RealityContextReader:
                     "retrieval_mode": _er_res.get("retrieval_mode", "event_evidence_unified"),
                     "recall_policy": _er_policy,
                     "status": _er_trace.get("status", "unknown"),
+                    "failure_boundary": _er_trace.get("failure_boundary", ""),
+                    "error_type": _er_trace.get("error_type", ""),
                     "history_state": _er_res.get("history_state", ""),
                     "semantic_status": _er_res.get("semantic_status", ""),
                     "event_ids": _er_event_ids,
