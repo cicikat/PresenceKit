@@ -1,0 +1,19 @@
+{
+  "case_id": "conversation-control-v1",
+  "state": {
+    "revision": 7,
+    "executions": [
+      {"execution_id": "queued_fixture", "request_id": "later_request", "state": "queued", "turn_id": ""},
+      {"execution_id": "running_fixture", "request_id": "current_request", "state": "running", "turn_id": ""}
+    ],
+    "recent_terminal": [{"execution_id": "stopped_fixture", "request_id": "stopped_request", "state": "stopped", "turn_id": "stopped_turn"}],
+    "withdrawn_requests": ["withdrawn_request"],
+    "visibility": [
+      {"turn_id": "turn_fixture", "hidden": 1, "revision": 7},
+      {"turn_id": "other_fixture", "hidden": 0, "revision": 6}
+    ]
+  },
+  "delete": {"body": {"operation_id": "delete_fixture"}, "expected_state": "completed"},
+  "restore": {"operation_id": "restore_fixture", "expected_state": "restored"},
+  "permissions": {"mobile_archive": 403, "mobile_restore": 403, "desktop_archive": 200, "desktop_restore": 200}
+}

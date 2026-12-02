@@ -87,7 +87,7 @@ jobs:
         env:
           EMERALD_CLIENT_ROOT: ${{ github.workspace }}/desktop
         run: |
-          python -m pytest -n 4 -q -ra tests/test_protocol_fixtures.py tests/test_activity_contract.py --junitxml=../evidence/backend.xml
+          python -m pytest -n 4 -q -ra tests/test_protocol_fixtures.py tests/test_activity_contract.py tests/test_conversation_recovery.py --junitxml=../evidence/backend.xml
           python ../tooling/tests/ci_evidence.py ../evidence/backend.xml --no-skips
 
       - name: Run desktop consumer contract

@@ -438,25 +438,29 @@ async def test_restore_conflict_never_overwrites_edited_derived_record(seeded):
 @pytest.mark.asyncio
 async def test_real_routes_mobile_can_delete_but_cannot_read_or_restore_archive(seeded,monkeypatch):
     """Recovery authorization is on the server, not a hidden phone menu."""
+    from pathlib import Path
     import httpx
     from admin import auth
     from admin.routers import conversation
     from tests.fixtures.session_grants import issue
     scope,turn,other,day=seeded
+    contract=json.loads((Path(__file__).parent/'protocol_fixtures/v1/conversation_control.json').read_text(encoding='utf-8'))
     monkeypatch.setattr(auth,'resolve_token',lambda token:auth.TokenInfo(token,frozenset({'chat','chat.recovery'} if token=='desktop_fixture' else {'chat'})))
     mobile=issue(monkeypatch,owner=scope.uid,char=scope.character_id,label='mobile_fixture')
     desktop=issue(monkeypatch,owner=scope.uid,char=scope.character_id,label='desktop_fixture')
     app=FastAPI();app.include_router(conversation.router)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://fixture') as client:
         headers={'Authorization':'Bearer mobile_fixture','X-Presence-Session':mobile.session_id}
-        result=(await client.post(f'/conversation/turns/{turn}/delete',json={'operation_id':'delete_fixture'},headers=headers)).json()
-        assert result['state']=='completed'
-        assert (await client.get('/conversation/deletions',headers=headers)).status_code==403
-        assert (await client.post(f"/conversation/deletions/{result['deletion_id']}/restore",json={'operation_id':'restore_fixture','expected_revision':result['revision']},headers=headers)).status_code==403
+        result=(await client.post(f'/conversation/turns/{turn}/delete',json=contract['delete']['body'],headers=headers)).json()
+        assert result['state']==contract['delete']['expected_state']
+        assert (await client.get('/conversation/deletions',headers=headers)).status_code==contract['permissions']['mobile_archive']
+        restore_body={'operation_id':contract['restore']['operation_id'],'expected_revision':result['revision']}
+        assert (await client.post(f"/conversation/deletions/{result['deletion_id']}/restore",json=restore_body,headers=headers)).status_code==contract['permissions']['mobile_restore']
         headers={'Authorization':'Bearer desktop_fixture','X-Presence-Session':desktop.session_id}
         assert (await client.get('/conversation/deletions',headers=headers)).json()['deletions'][0]['turn_id']==turn
-        response=await client.post(f"/conversation/deletions/{result['deletion_id']}/restore",json={'operation_id':'restore_fixture','expected_revision':result['revision']},headers=headers)
-        assert response.json()['state']=='restored'
+        response=await client.post(f"/conversation/deletions/{result['deletion_id']}/restore",json=restore_body,headers=headers)
+        assert response.status_code==contract['permissions']['desktop_restore']
+        assert response.json()['state']==contract['restore']['expected_state']
 
 @pytest.mark.asyncio
 async def test_late_writers_cannot_resurrect_deleted_history_or_memory(seeded):
