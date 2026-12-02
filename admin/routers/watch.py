@@ -287,8 +287,8 @@ async def _flush_sleep_buffer():
     else:
         prompt = f"（{_cname}看到你醒了，睡了{hours}小时{minutes}分钟，{sleep_comment}{trend_comment}）"
 
-    from core import scheduler
-    await scheduler.on_watch_event("sleep_end", {**merged, "prompt": prompt})
+    from core.scheduler.triggers.watch import on_watch_event
+    await on_watch_event("sleep_end", {**merged, "prompt": prompt})
 
 
 @router.post("/watch/event", summary="接收 Watch 健康事件")
@@ -372,8 +372,8 @@ async def receive_watch_event(
         _append_heart_rate_event(oid, data["value"], triggered=False)
 
     import asyncio
-    from core import scheduler
-    asyncio.create_task(scheduler.on_watch_event(event_type, data))
+    from core.scheduler.triggers.watch import on_watch_event
+    asyncio.create_task(on_watch_event(event_type, data))
 
     return {"message": f"事件 {event_type} 已接收", "data": data}
 

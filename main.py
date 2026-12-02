@@ -975,8 +975,8 @@ async def _main_with_services():
     _slow_queue.start_worker()
 
     # 主动行为调度器
-    from core import scheduler as _scheduler
-    _scheduler.start()
+    from core.scheduler.loop import start as start_scheduler
+    start_scheduler()
     logger.info("主动行为调度器已启动")
 
     standalone_mode = cfg.get("standalone_mode", False)

@@ -38,7 +38,7 @@ def test_process_runner_redacts_secret_stdout(monkeypatch, tmp_path, sandbox):
     _config(monkeypatch, root)
     secret = "sk-live-process-secret-value"
     _script(root, "secret.py", f"print('api_key = {secret}')")
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.process_runner import run_process_task
 
     result = asyncio.run(run_process_task(
@@ -56,7 +56,7 @@ def test_process_runner_success_and_metadata_redaction(monkeypatch, tmp_path, sa
     root.mkdir()
     _config(monkeypatch, root)
     name = _script(root, "ok.py", "from pathlib import Path\nprint(Path('hello').name)")
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.process_runner import run_process_task
 
     result = asyncio.run(run_process_task(TaskPrincipal.reality("proc-owner", "proc-char"), program=name, idempotency_key="ok"))
@@ -70,7 +70,7 @@ def test_process_runner_rejects_escape_network_and_remote(monkeypatch, tmp_path)
     root.mkdir()
     _config(monkeypatch, root)
     _script(root, "net.py", "import socket; socket.socket()")
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.process_runner import ProcessRunnerError, run_process_task
 
     principal = TaskPrincipal.reality("proc-owner", "proc-char")
@@ -96,7 +96,7 @@ def test_process_runner_timeout_and_output_truncation(monkeypatch, tmp_path):
     _config(monkeypatch, root)
     _script(root, "slow.py", "import time; time.sleep(2)")
     _script(root, "loud.py", "print('x' * 10000)")
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.process_runner import ProcessLimits, run_process_task
 
     principal = TaskPrincipal.reality("proc-owner", "proc-char")
@@ -114,7 +114,8 @@ def test_process_runner_cancel_resource_limit_and_restart_unknown(monkeypatch, t
     _config(monkeypatch, root)
     _script(root, "slow.py", "import time; time.sleep(5)")
     _script(root, "disk.py", "open('artifact.txt', 'w').write('x' * 4096)")
-    from core.agent_runtime import TaskPrincipal, task_store
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import task_store
     from core.agent_runtime.process_runner import (
         PROCESS_CAPABILITY,
         ProcessLimits,

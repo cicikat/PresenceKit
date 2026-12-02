@@ -7,6 +7,30 @@ import importlib
 from pathlib import Path
 
 
+def test_package_imports_do_not_start_runtime_dependencies_or_create_state(tmp_path):
+    """A clean process can inspect package names without initializing scheduler/task runners."""
+    import os
+    import subprocess
+    import sys
+    root = Path(__file__).resolve().parents[1]
+    empty = tmp_path / 'empty-import-cwd'
+    empty.mkdir()
+    script = """
+import sys
+from pathlib import Path
+import core.scheduler
+import core.agent_runtime
+assert 'core.scheduler.loop' not in sys.modules
+assert 'core.agent_runtime.models' not in sys.modules
+assert 'core.agent_runtime.process_runner' not in sys.modules
+assert list(Path.cwd().iterdir()) == []
+"""
+    result = subprocess.run([sys.executable, '-B', '-c', script], cwd=empty,
+                            env={**os.environ, 'PYTHONPATH': str(root)}, capture_output=True,
+                            text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def _manifest(root: Path) -> dict[str, tuple[int, int, str]]:
     return {
         path.relative_to(root).as_posix(): (

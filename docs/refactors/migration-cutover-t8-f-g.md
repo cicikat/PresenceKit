@@ -38,5 +38,34 @@ QQ/media/Invocation/提案入口补回归。Dream 原先未注册的“other”�
 
 ## T8-G
 
-待 T8-F 独立交付后执行。将实际包重导出消费者迁到定义模块，普通子模块导入与
-Python 包标识不按无用重导出删除；受支持 API 依据运行消费者与文档核实。
+在 T8-F #85 独立合并后施工。
+
+| 旧重导出 | 实际消费者与定义模块 |
+|---|---|
+| scheduler.start | main 生命周期入口 → `core.scheduler.loop.start` |
+| scheduler.get_status / manual_trigger | admin scheduler Router → loop 中同一函数 |
+| scheduler.mark_diary_shared | diary_tool → loop 中同一函数 |
+| scheduler.on_watch_event，loop 的第二次重导出 | admin Watch 路由与其隔离测试 → `core.scheduler.triggers.watch.on_watch_event` |
+| agent_runtime 的 CausationRef / TaskPrincipal / TaskStatus 等六类型 | 日记回填、定时日记与 Agent Runtime 测试 → `core.agent_runtime.models` |
+| agent_runtime 的 ProcessLimits / ProcessRunnerError | 没有 root 导入消费者；正式 runner 调用早已直接依赖 process_runner |
+
+对 `core/admin/channels/scripts/tests/main.py` 的真实 import/attribute 消费核对后，
+旧 root 符号消费者已清零。文档没有承诺包根 Python SDK：pyproject 仅为后端服务的
+版本/解释器元数据，外部正式接口是既有 HTTP/WS/脚本合同。没有找到受支持的外部
+root 符号消费契约，不以未知潜在扩展为长期保留理由。源码调用与文档入口同时迁移。
+
+两个 package 的 `__init__.py` 只保留包说明；删除 `__all__` 和 imports，未造新的
+转发函数。`from core.agent_runtime import task_store/browser/...` 等 Python 子模块
+导入不是 `__init__` 重导出，仍直接加载定义模块，正常保留。
+
+新增原 AR-02 断言保护包不重新持有符号，并禁止内部消费者重建旧 root 符号依赖。
+真实独立进程验证单独 import 两个 package 不加载 loop/models/process_runner，也不
+在空工作目录创建状态；原 sandbox rebinding 验证继续保留。真实生命周期/日记/
+Task Manager/Work Session/runner/browser/workspace/Watch 等消费者组 **118 passed**。
+架构与最终 CI 收口结果随独立交付记录，不继承 F 或 T9-A 的测试证据。
+
+G 的 AR-02 + sandbox 组首轮 204 passed、1 failed；唯一失败是新增冷导入测试的
+tmp_path 已被公共角色 fixture 填充。改为其下独立空目录后，冷导入与重导出守门
+复查 **2 passed**，不改变“导入不创建任何状态”的断言，也未修改运行代码。
+未重复全量；当前 G 提交继续运行独立 CI。F 已通过 #85 合并；本机完整运行中已有
+的 Windows 默认编码失败保留，不混入 G 修复或降低恢复数据校验。

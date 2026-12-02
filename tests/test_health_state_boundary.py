@@ -57,7 +57,7 @@ def test_watch_sleep_writes_health_not_profile(sandbox, monkeypatch):
 
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     monkeypatch.setattr(watch, "get_config", lambda: {"scheduler": {"owner_id": uid}, "character": {"name": "Companion"}})
-    monkeypatch.setattr("core.scheduler.on_watch_event", AsyncMock())
+    monkeypatch.setattr("core.scheduler.triggers.watch.on_watch_event", AsyncMock())
     asyncio.run(watch._flush_sleep_buffer())
 
     assert profile_path.read_bytes() == before

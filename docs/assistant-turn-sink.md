@@ -15,7 +15,7 @@
 | `/desktop/chat` / `/mobile/chat`（桌面/手机前台各自入口） | ✓ user+assistant | ✓ user+assistant | ✓ 全 channel | 共用 owner-chat pipeline；分别保留 desktop/mobile provenance，conversation_gate 串行，post_process 关键块 await |
 | 普通 scheduler conversational trigger（morning_greeting / period_reminder / birthday / festival / timenode / topic_followup / reminders / diary_reminder / hr_high / hr_critical / garden_bloom 等） | 成功发言后 ✓ assistant only | 成功发言后 ✓ assistant only | 成功发言后 ✓ 全 channel | 当前先提交 signal，经 autonomy admission；仅 `talk_owner` 成功时进入 sink |
 | **sensor_aware** | 成功发言后 ✓ assistant only | 成功发言后 ✓ assistant only | 成功发言后 ✓ desktop + mobile（含 mobile durable mirror） | 当前提交高 urgency sensor signal；仍经过统一 autonomy admission 与 `talk_owner`，不向 QQ fanout |
-| **sleep_end**（`admin/routers/watch.py:_flush_sleep_buffer`） | ✓ assistant only | ✓ assistant only | ✓ 统一 sink fanout | 当前由 `scheduler.on_watch_event` → autonomy `talk_owner` 进入 sink，带 `trigger_name="sleep_end"` |
+| **sleep_end**（`admin/routers/watch.py:_flush_sleep_buffer`） | ✓ assistant only | ✓ assistant only | ✓ 统一 sink fanout | 当前由 `core.scheduler.triggers.watch.on_watch_event` → autonomy `talk_owner` 进入 sink，带 `trigger_name="sleep_end"` |
 | 维护型任务（diary_inject / episodic_decay / episodic_sweep / dlq_monitor / dnd） | — | — | — | 不是 assistant turn，不在 Phase 1 范围 |
 
 副问题：
@@ -171,7 +171,7 @@ segments 是只读展示视图，不得替换 Dream archive 中的原始回复�
 | `core/scheduler/triggers/watch.py`（hr_high / hr_critical） | 统一 scheduler gating → `_pipeline_send` | `hr_critical` 用 `bypass_state_machine=True`，但仍进入 per-uid `conversation_lock`；不是 `bypass_gate=True` | 极高优先级可绕过状态机，但仍保持写入/LLM 串行 |
 | `core/scheduler/loop.py::reminders` 分支 | `_pipeline_send` | 不动 | 同上 |
 | **`core/scheduler/triggers/sensor_aware.py`** | 旧 `_pipeline_send(output_mode="return") + desktop_ws.push_message`（已删除） | 提交 sensor signal，统一由 autonomy `talk_owner` 调 `record_assistant_turn` | 不再有独立直推出口 |
-| **`admin/routers/watch.py::_flush_sleep_buffer`** | 历史实现曾直接 broadcast、没有 `trigger_name`，并把 sleep buffer 写成 user+assistant | 当前由 `scheduler.on_watch_event` 进入 autonomy `talk_owner`，再由 `record_assistant_turn(source=WATCH, trigger_name="sleep_end", ...)` 统一回写与 fanout | **已修复：user 行不再被污染，watch 事件流不再被绕过** |
+| **`admin/routers/watch.py::_flush_sleep_buffer`** | 历史实现曾直接 broadcast、没有 `trigger_name`，并把 sleep buffer 写成 user+assistant | 当前由 `core.scheduler.triggers.watch.on_watch_event` 进入 autonomy `talk_owner`，再由 `record_assistant_turn(source=WATCH, trigger_name="sleep_end", ...)` 统一回写与 fanout | **已修复：user 行不再被污染，watch 事件流不再被绕过** |
 
 ---
 
@@ -197,7 +197,7 @@ segments 是只读展示视图，不得替换 Dream archive 中的原始回复�
    - 这条与 #3 联动；“await emotion + mood + capture_turn”仅是历史设计稿表述，不是当前时序。
 
 5. **sleep_end 事件流（已解决）**
-   - **已解决**：`_flush_sleep_buffer` 当前通过 `scheduler.on_watch_event` 进入统一 autonomy/turn sink 链路，并用 `trigger_name="sleep_end"` 区分触发来源。
+   - **已解决**：`_flush_sleep_buffer` 当前通过 `core.scheduler.triggers.watch.on_watch_event` 进入统一 autonomy/turn sink 链路，并用 `trigger_name="sleep_end"` 区分触发来源。
 
 ---
 
@@ -260,7 +260,7 @@ Phase 2 设计文档另开，预计文件名 `docs/trigger-decision-layer.md`。
 - `core/turn_sink.py` 已成为 owner、scheduler、sensor、QQ 等 reality assistant turn 的统一入口。
 - `capture_critical` 在 fanout 前只做毫秒级本地捕获与状态写入；`run_deferred_effects` 在 fanout 后异步处理情绪、画像和慢队列。
 - `sensor_aware` 不再保留独立的桌面 WS 直推出口，当前由 autonomy `talk_owner` 走统一 sink，并按当前 fanout 策略投递。
-- `sleep_end` 已通过 `scheduler.on_watch_event` 接入统一事件流，使用 `WATCH` + `trigger_name="sleep_end"`。
+- `sleep_end` 已通过 `core.scheduler.triggers.watch.on_watch_event` 接入统一事件流，使用 `WATCH` + `trigger_name="sleep_end"`。
 - garden 事件冷却已由 `garden_water.py` / `garden_daily.py` 的 `_is_ready`、`_mark` 和 `would_mark` 接入；它是独立于 turn sink 的触发器级闸门，后续只需补验收观测，不应再写成未实现。
 - 第六节的逐触发器回归和生产观察仍属于验收/观测工作，不应写成已经完成的代码改造。
 

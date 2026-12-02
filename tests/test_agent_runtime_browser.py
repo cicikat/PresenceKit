@@ -11,7 +11,7 @@ def _config(monkeypatch, *, enabled=True, domains=("example.test",)):
 @pytest.mark.asyncio
 async def test_browser_worker_isolated_redacted_and_bounded(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime import browser
 
     seen = {}
@@ -34,7 +34,7 @@ async def test_browser_worker_isolated_redacted_and_bounded(monkeypatch, sandbox
 
 def test_high_risk_operation_waits_for_confirmation(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.browser import create_task
 
     receipt = create_task(TaskPrincipal.reality("browser-owner", "browser-character"), url="https://example.test/pay", operation="pay", idempotency_key="pay-1")
@@ -43,7 +43,8 @@ def test_high_risk_operation_waits_for_confirmation(monkeypatch, sandbox):
 
 def test_non_allowlisted_domain_is_rejected_before_task_creation(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal, browser
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import browser
 
     with pytest.raises(browser.BrowserError, match="domain_not_allowed"):
         browser.create_task(
@@ -56,7 +57,7 @@ def test_non_allowlisted_domain_is_rejected_before_task_creation(monkeypatch, sa
 
 def test_high_risk_confirmed_flag_cannot_bypass_waiting_state(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.browser import create_task
 
     receipt = create_task(
@@ -73,7 +74,7 @@ def test_high_risk_confirmed_flag_cannot_bypass_waiting_state(monkeypatch, sandb
 @pytest.mark.asyncio
 async def test_browser_disconnect_becomes_outcome_unknown(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime import browser
 
     async def adapter(**kwargs):
@@ -90,7 +91,8 @@ async def test_browser_disconnect_becomes_outcome_unknown(monkeypatch, sandbox):
 @pytest.mark.asyncio
 async def test_browser_request_binding_rejects_substitution_before_claim(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal, browser
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import browser
 
     calls = 0
 
@@ -139,7 +141,8 @@ async def test_browser_request_binding_rejects_substitution_before_claim(monkeyp
 @pytest.mark.asyncio
 async def test_high_risk_confirmation_is_one_shot_and_bound(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal, browser
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import browser
 
     calls = 0
 
@@ -173,7 +176,8 @@ def test_redirect_domain_is_fail_closed(monkeypatch):
 
 
 def test_reality_only_and_disabled_modes_fail_closed(monkeypatch, sandbox):
-    from core.agent_runtime import TaskPrincipal, browser
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import browser
 
     _config(monkeypatch, enabled=False)
     with pytest.raises(browser.BrowserError, match="browser_disabled"):
@@ -191,7 +195,8 @@ def test_reality_only_and_disabled_modes_fail_closed(monkeypatch, sandbox):
 @pytest.mark.asyncio
 async def test_adapter_unavailable_fails_closed(monkeypatch, sandbox):
     _config(monkeypatch)
-    from core.agent_runtime import TaskPrincipal, browser
+    from core.agent_runtime.models import TaskPrincipal
+    from core.agent_runtime import browser
 
     browser.set_adapter(None)
     principal = TaskPrincipal.reality("browser-owner", "browser-character")

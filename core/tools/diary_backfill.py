@@ -31,7 +31,7 @@ def _target_date(value: str, now: datetime) -> str:
 
 async def backfill_diary(user_id: str, char_id: str, date: str = "") -> str:
     from core.config_loader import get_config
-    from core.agent_runtime import CausationRef, TaskPrincipal
+    from core.agent_runtime.models import CausationRef, TaskPrincipal
     from core.agent_runtime.task_manager import claim_next, complete_task, create_task, fail_task
     from core.agent_runtime.work_sessions import (
         WorkSessionError, create_work_session, fail_work_session, run_work_session,

@@ -1,5 +1,10 @@
 # docs/scheduler.md — 调度器设计
 
+T8-G：启动、状态、手动触发和日记共享标记直接依赖 `core.scheduler.loop`；
+Watch 事件直接依赖 `core.scheduler.triggers.watch.on_watch_event`。
+`core.scheduler.__init__` 不再重导出函数，也不在 package import 时初始化 loop；
+Agent Runtime 类型同样从 models / process_runner 定义模块读取。
+
 T8-F：时间节点、Watch 与节日提案在构建时固定 ctx.char_id，并传到延后的
 execute_prompt；不再由 loop._char_name 查询执行时活跃角色。显式无角色不出提案。
 节日读取同角色卡，假期历史读取固定 uid/char_id；账户余额维护通知没有角色主体，

@@ -244,7 +244,7 @@
 ### 早安/睡眠/日程类触发
 
 触发来源 → `time_based.py`、`watch.py`、reminders。  
-入口文件/函数 → `morning_greeting/night_reminder/daily_journal/reminders` 经 `_pipeline_send()`；`sleep_end` 由 `/watch/event` 缓冲后 `scheduler.on_watch_event("sleep_end")`。  
+入口文件/函数 → `morning_greeting/night_reminder/daily_journal/reminders` 经 `_pipeline_send()`；`sleep_end` 由 `/watch/event` 缓冲后 `core.scheduler.triggers.watch.on_watch_event("sleep_end")`。
 鉴权/安全检查 → scheduler 内部无外部鉴权；Watch 入口取决于 `watch_secret` 是否配置。  
 事件是否被标准化 → trigger_name；Watch sleep_end 合并为 `merged` dict + prompt。  
 是否生成 AI 回复 → 是。  
@@ -260,7 +260,7 @@
 ### 心率/健康数据触发
 
 触发来源 → `POST /watch/event` heart_rate/sleep_end。  
-入口文件/函数 → `receive_watch_event()`；heart_rate `asyncio.create_task(scheduler.on_watch_event(...))`；sleep_end `_sleep_buffer` 合并后调用 scheduler。  
+入口文件/函数 → `receive_watch_event()`；heart_rate `asyncio.create_task(core.scheduler.triggers.watch.on_watch_event(...))`；sleep_end `_sleep_buffer` 合并后调用 scheduler。
 鉴权/安全检查 → query `secret`；若 config 未设置 watch_secret 则 `_watch_secret()` 返回空字符串且不校验。  
 事件是否被标准化 → heart_rate 只保留 `value`；sleep_end 合并为 `sleep_start/sleep_end_time/duration_minutes/prompt`。  
 是否生成 AI 回复 → heart_rate 超阈值时是；sleep_end 是。  

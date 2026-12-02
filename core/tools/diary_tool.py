@@ -43,7 +43,7 @@ async def read_diary_for_user(user_id: str, date_str: str = "", *, char_id: str 
     text = read_diary(target, char_id=char_id)
     if text:
         try:
-            from core.scheduler import mark_diary_shared
+            from core.scheduler.loop import mark_diary_shared
             mark_diary_shared()
         except Exception:
             pass

@@ -1220,7 +1220,3 @@ def start() -> asyncio.Task:
     _scheduler_task = asyncio.create_task(_loop())
     logger.info("[scheduler] 调度器 Task 已创建")
     return _scheduler_task
-
-
-# 暴露给外部（admin/routers/watch.py 通过 scheduler.on_watch_event 调用）
-from core.scheduler.triggers.watch import on_watch_event  # noqa: E402

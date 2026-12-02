@@ -334,7 +334,7 @@ def _open_authored_diary_task(principal, char_id: str, logical_date: str):
     the 23:00–05:00 window: mint a fresh key and continue.
     """
     import uuid
-    from core.agent_runtime import CausationRef
+    from core.agent_runtime.models import CausationRef
     from core.agent_runtime.models import TERMINAL_STATUSES
     from core.agent_runtime.task_manager import RetryPolicy, TaskManagerError, create_task
 
@@ -696,7 +696,7 @@ async def _check_inner_diary_write():
             # A diary is an authored artifact, not a chat turn.  Register a
             # Reality task and an independent bounded work session so restart
             # recovery/observability never touches EventContext or memory.
-            from core.agent_runtime import TaskPrincipal
+            from core.agent_runtime.models import TaskPrincipal
             from core.agent_runtime.task_manager import (
                 claim_next, complete_task, fail_task,
             )
