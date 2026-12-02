@@ -21,4 +21,11 @@
 - 修复：主策略始终保留 seed；统一 reader 只在主 episodic 无合格结果且非 long-term 时选择独立 spontaneous 补充，仍经相同 evidence snapshot、scope、dossier 抑制与总预算。补充输出与 state lineage 单独记录。
 - 验证：Python 3.12，scheduler 负例、M5、故障矩阵、candidate 集成共 53 passed。旧测试只断言错误的策略映射，已改为验证 seed 和补充意图分别透传。
 
-其余六项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-1：CONFIRMED / P1（离线迁移前置条件）
+
+- 隔离负例：`test_t7c1_retained_history.py` 建立合资格 day file、未知 speaker 块和无可靠 lineage 的派生叙事。在未导入时，Reality 与 Agent 均无法搜索该历史，且读取不会创建 Event Store。
+- 通过正式离线迁移 API `scan_legacy/apply_batch` 导入确定来源块后，两个入口均能召回同一原始历史；重复扫描无待导入项。未知来源和无 lineage 叙事保全隔离，原 day file 字节不变。测试 backup receipt 为合成边界，不是生产备份证据。
+- 产品语义：可确定历史必须先完成离线 canonical 导入；未知/冲突数据和无可靠 lineage 的派生文本不进入运行时召回。此项确认迁移前的可见性缺口，既有离线路径已能解决，未新增运行时 Markdown fallback。真实安装是否存在这类缺口未经本次隔离测试判定。
+- 验证：Python 3.12，新增用例和既有 isolated migration / migration retention 集成共 26 passed；覆盖冲突、未知来源与正式 CLI 约束。
+
+其余五项待逐项复核；review 线索数量不代表确认缺陷数量。
