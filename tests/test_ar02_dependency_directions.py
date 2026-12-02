@@ -43,6 +43,120 @@ def test_t8_retired_wrappers_and_dead_callback_stay_absent():
                    for node in ast.walk(startup))
 
 
+def _production_python_files():
+    paths = [ROOT / "main.py"]
+    for folder in ("core", "admin", "channels"):
+        paths.extend(sorted((ROOT / folder).rglob("*.py")))
+    return [path for path in paths if path.is_file()]
+
+
+def test_t7c_retired_recall_surfaces_cannot_return_to_runtime():
+    """T7-C cut over Reality recall to event_recall; retired surfaces cannot return."""
+    for filename in (
+        "core/memory/event_shadow_recall.py",
+        "core/memory/event_retirement.py",
+        "scripts/eval_event_recall_cutover.py",
+    ):
+        assert not (ROOT / filename).exists(), filename
+
+    retired_definitions = {
+        "core/memory/event_log.py": {"search"},
+        "core/memory/episodic_memory.py": {"retrieve_mixed", "retrieve_fallback"},
+        "admin/routers/observability.py": {"memory_event_shadow_recall"},
+        "admin/routers/settings_feature_flags.py": {
+            "EventShadowRecallUpdate", "_shadow_settings",
+            "get_event_shadow_recall_settings", "update_event_shadow_recall_settings",
+        },
+    }
+    for filename, names in retired_definitions.items():
+        tree = ast.parse((ROOT / filename).read_text(encoding="utf-8"))
+        defined = {
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        assert names.isdisjoint(defined), f"{filename} redefined retired T7-C symbols: {names & defined}"
+
+    retired_modules = {
+        "core.memory.event_shadow_recall",
+        "core.memory.event_retirement",
+        "scripts.eval_event_recall_cutover",
+    }
+    retired_routes = {"/observability/memory-event-shadow-recall", "/settings/event-shadow-recall"}
+    errors = []
+    for path in _production_python_files():
+        rel = path.relative_to(ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for item in node.names:
+                    if item.name in retired_modules:
+                        errors.append(f"{rel}:{node.lineno}: retired import {item.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod in retired_modules:
+                    errors.append(f"{rel}:{node.lineno}: retired import from {mod}")
+                if mod == "core.memory" and any(item.name in {"event_shadow_recall", "event_retirement"} for item in node.names):
+                    errors.append(f"{rel}:{node.lineno}: retired core.memory submodule import")
+                if mod == "core.memory.episodic_memory" and any(item.name in {"retrieve_mixed", "retrieve_fallback"} for item in node.names):
+                    errors.append(f"{rel}:{node.lineno}: retired episodic_memory recall import")
+                if mod == "core.memory.event_log" and any(item.name == "search" for item in node.names):
+                    errors.append(f"{rel}:{node.lineno}: retired event_log.search import")
+            elif isinstance(node, ast.Attribute):
+                if node.attr in {"retrieve_mixed", "retrieve_fallback"}:
+                    errors.append(f"{rel}:{node.lineno}: retired attribute {node.attr}")
+                elif node.attr == "search" and isinstance(node.value, ast.Name) and node.value.id in {"event_log", "_event_log"}:
+                    errors.append(f"{rel}:{node.lineno}: retired event_log.search access")
+            elif isinstance(node, ast.Name) and node.id in {"retrieve_mixed", "retrieve_fallback"}:
+                errors.append(f"{rel}:{node.lineno}: retired symbol {node.id}")
+            elif rel.startswith("admin/") and isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if node.value in retired_routes or node.value == "event_shadow_recall":
+                    errors.append(f"{rel}:{node.lineno}: retired T7-C admin surface {node.value}")
+    assert not errors, "\n".join(errors)
+
+
+def test_t8_retired_symbols_cannot_return_across_runtime():
+    """Prevent re-importing or restoring T8 retired wrappers, signals, and /debug/recall."""
+    errors = []
+    retired_names = {"CharacterLoader", "ToolDispatcher", "register_send_callback", "_send_callback"}
+    for path in _production_python_files():
+        rel = path.relative_to(ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for item in node.names:
+                    if item.name == "core.autonomy.signals":
+                        errors.append(f"{rel}:{node.lineno}: retired import core.autonomy.signals")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod == "core.autonomy.signals" or (mod == "core.autonomy" and any(i.name == "signals" for i in node.names)):
+                    errors.append(f"{rel}:{node.lineno}: retired import from core.autonomy.signals")
+                if any(item.name in retired_names for item in node.names):
+                    errors.append(f"{rel}:{node.lineno}: retired symbol import")
+            elif isinstance(node, ast.Name) and node.id in retired_names:
+                errors.append(f"{rel}:{node.lineno}: retired symbol reference {node.id}")
+            elif isinstance(node, ast.Attribute) and node.attr in retired_names:
+                errors.append(f"{rel}:{node.lineno}: retired attribute reference {node.attr}")
+            elif rel.startswith("admin/routers/") and isinstance(node, ast.Constant) and node.value == "/debug/recall":
+                errors.append(f"{rel}:{node.lineno}: retired route /debug/recall")
+    assert not errors, "\n".join(errors)
+
+
+def test_large_backend_modules_do_not_grow():
+    """Soft line-count ceiling on unsplit backend monoliths (shrink-only until split)."""
+    ceilings = {
+        "core/prompt_builder.py": 1792,
+        "core/memory/fixation_pipeline.py": 2296,
+        "admin/routers/settings_llm.py": 1710,
+        "core/autonomy/runner.py": 1567,
+    }
+    exceeded = []
+    for rel, max_lines in ceilings.items():
+        actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())
+        if actual > max_lines:
+            exceeded.append(f"{rel}: {actual} > {max_lines} lines")
+    assert not exceeded, "Unsplit backend module grew past ceiling:\n" + "\n".join(exceeded)
+
+
 def test_t8f_scoped_name_consumers_cannot_read_active_names():
     """These consumers own a delivery/session/invocation role, including delayed jobs."""
     paths = ["channels/qq.py", "core/media_processor.py", "core/dream/dream_pipeline.py",
