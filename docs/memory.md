@@ -261,7 +261,7 @@ result to the model.
 The shadow trace is appended to the existing `recall_trace` record and contains
 seed/new `event_id`s plus counts, approximate character/token budgets, explicit
 event-level and turn-level overlap/coverage, mapped versus unmapped legacy
-results, temporal seed ordering, scope rejection count, and truncation or
+results, lexical relevance followed by temporal seed ordering, scope rejection count, and truncation or
 timeout/error status. Episodic/vector IDs are never compared directly:
 `source_event_ids` map at event level and event-log `turn_id` maps to the
 events in that turn. The compatibility `overlap_rate` is the event-level
@@ -276,6 +276,20 @@ timed-out jobs from accumulating lock-holding work.
 read-only Memory Event tools remain the explicit second-phase path: only an
 active owner Path C function-calling turn can request event evidence, while
 automatic shadow results remain disabled for prompt injection.
+
+T7 continuation (2026-12-02): shadow and the offline Event Store-only candidate
+share `event_recall.collect_recall_events`. Seeds use bounded n-gram relevance;
+explicit forensic search remains literal. A batch reuses one read-only connection
+and durable visibility snapshot. Canonical SQL still filters scope/source/time/
+withdrawal before budgets. Three additive SQLite query indexes accelerate window
+and edge reads; the in-memory lexical cache is rebuildable, holds at most two
+scopes, and has no evidence authority. Cold preparation remains measurable and
+is not wired as an implicit startup service. Trace metadata exposes
+`recall_algorithm`, `lexical_index_ready`, and `indexed_event_count` through the
+existing state.read endpoint. Budgets, rollout settings and retirement thresholds
+are unchanged. The offline candidate has no legacy fallback and is not connected
+to the live primary path; semantic-vector parity remains unverified. See the
+[T7 continuation evidence](refactors/migration-cutover-t7.md).
 
 T7-A/B (2026-12-01): hidden/tombstoned events expose no topics as well as no
 payload. Shadow excludes them at seed/window/related admission; trace and

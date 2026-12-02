@@ -25,6 +25,7 @@
 | T7-A/B | 29 scope 只读调查；topics/shadow 隐藏修补、新归档 v2 与合法 v1 恢复保留；[T7 报告](migration-cutover-t7.md) | 整体 partial；176 待写、2496 冲突、139 未知，完整恢复/竞态矩阵未完成；T7-C 未切换，pending_approval 不变 |
 | T7-B 审查增补 | 检索 SQL 候选阶段排除隐藏记录，归档引用限定正式 scope/日文件/lineage；[增补报告](migration-cutover-t7b-review.md) | 旧代码关键词与归档负例已复现；真实 v1 无样本，NOT RUN；继续原 T7-B，不授权生产操作 |
 | T7-B 后续 | 真实 T5-C 经正式 T6 离线转换的派生快照完整恢复；5676 文件/27 SQLite、最终只读初始化 hash 零漂移；Dossier 待修复/迟到结论补栅栏 | ledger 冲突已分类，2497 个均须保留；snapshot 不等于当前生产 coverage，visibility 上线状态未验证，shadow 不达标；T7-C 仍禁止切换 |
+| T7 继续 | writer/parser 投影等价对账、共享 Event Store-only 候选、只读历史回放；详见 [T7 报告](migration-cutover-t7.md) | 当前 2499 原始冲突中 2498 可确定归类、1 分段歧义保留；冷启动与语义覆盖仍不达准入；未生产 apply/部署/切换 |
 | T8/T9、HINT | 未开始 | 保留原依赖、数据迁移和独立授权条件 |
 
 用户默认提交合并规则已覆盖旧的测试/设备/审查合并门禁；验收状态及部署授权仍独立记录。

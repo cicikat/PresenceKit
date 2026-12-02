@@ -633,7 +633,7 @@ async def memory_event_shadow_recall(
                 result.append({
                     key: shadow.get(key)
                     for key in (
-                        "status", "enabled", "seed_order", "comparison_mode",
+                        "status", "enabled", "seed_order", "comparison_mode", "recall_algorithm",
                         "expand_count", "related_count", "candidate_count", "chars",
                         "tokens", "old_chars", "old_tokens", "overlap_rate",
                         "event_overlap_rate", "turn_overlap_rate", "event_overlap_count",
@@ -644,6 +644,7 @@ async def memory_event_shadow_recall(
                         "comparison_scope_rejections",
                         "scope_rejections", "truncation_reason", "timeout_reason",
                         "withdrawn_event_count",
+                        "lexical_index_ready", "indexed_event_count",
                         "elapsed_ms", "timeout_ms", "sqlite_timeout_ms",
                     )
                 })

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sqlite3
+import pytest
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -138,6 +139,76 @@ def test_migration_counts_existing_live_canonical_event_without_duplicate(sandbo
     }).inserted
     status = event_migration.apply_batch(scope, plan, batch_size=10, backup={"verified": True})
     assert status["already_live"] == 1 and status["written"] == 0
+
+
+@pytest.mark.parametrize('source',['user_chat','dream_echo'])
+def test_migration_recognizes_its_own_lossy_view_without_rewriting_evidence(sandbox,tmp_path,source):
+    """Blank-line/code indentation loss in the legacy parser is not a new event."""
+    from core.memory import event_migration,event_store
+    from core.memory.path_resolver import resolve_path
+    scope=_scope('projection-equivalent')
+    root=tmp_path/'projection';root.mkdir()
+    text='first paragraph\n\n    indented code\n\nlast paragraph'
+    meta=' source:dream_echo' if source=='dream_echo' else ''
+    (root/'2026-08-05.md').write_text('## 09:30\n**用户**：'+text+'\n> speaker:user turn_id:projection-turn'+meta+'\n---\n',encoding='utf-8')
+    assert event_store.append_event(scope,{'event_id':'projection-turn:user','turn_id':'projection-turn','actor':'user',
+        'kind':'user_message','occurred_at':100,'source':source,'raw_text':text,'visible_text':text,
+        'memory_text':text,'redaction_state':'memory_cleaned'}).inserted
+    # Finish the fixture's initial WAL checkpoint before comparing physical
+    # bytes; read-only opens must not be blamed for a later initial checkpoint.
+    import gc
+    from contextlib import closing
+    gc.collect()
+    path=resolve_path(scope,'event_store')
+    with closing(sqlite3.connect(path)) as db:db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+    before=path.read_bytes()
+    plan=event_migration.scan_legacy(scope,source_dir=root)
+    assert plan['ledger_conflict']==0
+    assert plan['projection_equivalent']==1
+    result=event_migration.apply_batch(scope,plan,batch_size=10,backup={'verified':True})
+    assert result['status']=='completed' and result['written']==0
+    assert path.read_bytes()==before
+
+
+def test_projection_reconciliation_rechecks_the_current_ledger(sandbox,tmp_path):
+    """A reviewed plan cannot suppress a subsequent canonical body change."""
+    from core.memory import event_migration,event_store
+    from core.memory.path_resolver import resolve_path
+    scope=_scope('projection-stale');root=tmp_path/'stale';root.mkdir()
+    text='first\n\nsecond'
+    (root/'2026-08-05.md').write_text('## 09:30\n**用户**：'+text+'\n> speaker:user turn_id:projection-stale\n---\n',encoding='utf-8')
+    assert event_store.append_event(scope,{'event_id':'projection-stale:user','turn_id':'projection-stale','actor':'user',
+        'kind':'user_message','source':'user_chat','memory_text':text}).ok
+    plan=event_migration.scan_legacy(scope,source_dir=root)
+    assert plan['ledger_conflict']==0
+    with sqlite3.connect(resolve_path(scope,'event_store')) as ledger:
+        ledger.execute('UPDATE events SET memory_text=? WHERE event_id=?',('independent correction','projection-stale:user'))
+    result=event_migration.apply_batch(scope,plan,batch_size=10,backup={'verified':True})
+    assert result['status']=='paused' and result['last_error']=='conflict' and result['written']==0
+
+
+def test_projection_with_embedded_message_boundary_stays_conflicted(sandbox, tmp_path):
+    """Quoted legacy markup cannot prove that a shorter entry is the whole event."""
+    from core.memory import event_migration, event_store
+    scope = _scope('projection-ambiguous')
+    root = tmp_path / 'ambiguous'
+    root.mkdir()
+    (root / '2026-08-05.md').write_text(
+        '## 09:30\n**用户**：first\n> speaker:user turn_id:ambiguous\n---\n',
+        encoding='utf-8')
+    assert event_store.append_event(scope, {
+        'event_id': 'ambiguous:user', 'turn_id': 'ambiguous', 'actor': 'user',
+        'kind': 'user_message', 'source': 'user_chat',
+        'memory_text': 'first\n**用户**：quoted message markup',
+    }).ok
+    plan = event_migration.scan_legacy(scope, source_dir=root)
+    assert plan['ledger_conflict'] == 1 and plan['projection_equivalent'] == 0
+    status, saved = event_store.migration_evidence_status(scope, 'ambiguous:user')
+    assert status == 'ok'
+    assert event_migration.compare_existing_entry(plan['entries'][0], saved) == (
+        'conflict', 'ambiguous_legacy_message_boundary')
+    result = event_migration.apply_batch(scope, plan, batch_size=10, backup={'verified': True})
+    assert result['written'] == 0 and result['status'] == 'paused'
 
 
 def test_migration_preserves_isolated_source_and_unknown_trigger_time(sandbox, tmp_path):

@@ -197,3 +197,116 @@ admin、日记取样/补写、迁移/查询、恢复及架构守门；Smoke 459 
 组合与新唯一主召回的时间/排序/token/来源/权限端到端等价尚未全覆盖。冲突和未知数据
 没有迁移处置结论、没有当前生产停机 coverage 或生产 apply 授权，shadow 仍不达标。
 T7-C 继续禁止切换，旧主召回与必要恢复 parser 保留。
+
+## 2026-12-02：继续 T7 的语义对账、召回候选与回放
+
+此前 T7-B 的检索、归档及 Dossier 修补作为已交付基线，本轮未重复施工。
+本轮没有部署、停服、生产 apply 或主路径切换。T8 仅只读调查，独立交付
+[调用者清单](migration-cutover-t8-readonly.md)（PR #76）；没有删除 reader、parser、
+adapter 或正式回执入口。
+
+### Ledger conflict 的确定性处置
+
+原比较器将 legacy parser 丢弃空行/缩进后的正文，与 canonical memory_text 的指纹
+直接比较，因此同一实际事件出现大量 conflict。新增比较器要求实际 event/turn/actor
+身份一致、来源兼容且账本未 tombstone；只有 canonical 正文经过同一声明的旧格式
+writer/parser 后，恰好得到一个身份、来源及正文完全一致的 legacy_message，才接受
+`canonical_writer_parser_projection`。这不是模糊相似度，也不把 raw/visible 的另一种
+投影当作 canonical memory_text 等价。原文、真实 ID、来源、时间及账本全部保留。
+
+scan 与 apply 共用比较器；apply 重新读取账本，计划之后正文变化仍暂停为 conflict。
+`projection_equivalent` 是 duplicate/already_live 的子集，不能再与它们相加。
+正式状态与只读观测只增加该计数，不输出证据正文。
+
+| 证据边界 | 结果与处置 |
+|---|---|
+| 冻结派生恢复副本 | 2455 个相关 conflict 均满足同一 parser 投影证明；不是线上 2497 的冻结集合 |
+| 最新 VPS 只读调查 | 原比较器 2499 conflict，候选比较器 2130 already_live、368 duplicate、1 conflict |
+| 剩余 1 条 | canonical 848 字、旧条目 252 字；canonical 重投影分出 2 条，属于旧消息边界歧义；保留 conflict，禁止自动裁剪/覆盖/换 ID |
+| 生产处置 | 0 写入；2498 条仅有可复核归类，尚未生产 apply，也没有删除旧证据 |
+
+线上持续有真实活动，较上一节 2497 增至 2499；上一节只保存了 6 条 digest 抽样，
+因此不能声称逐 ID 复核了原 2497 的冻结全集。139 个解析未知、45 个来源未知、176 个
+待写及 3 个 API 拒绝 scope 的问题没有因此消失。memory_cleaned 不证明未撤回；实际
+安装缺少当前 visibility owner 的限制仍为 unverified_visibility。
+
+29 scope 按保留证据分成 13 个 `no_retained_activity_observed`、8 个
+`event_or_markdown`、8 个 `derived_history_only`；其中 5 个有 Markdown 迁移计划。
+“未观察到保留活动”不能证明历史从未互动，derived-only 也不能当空 scope 豁免。
+有历史的 scope 逐项处理 lineage/迁移义务；没有保留样本的 scope 不制造生产对话。
+私有逐条 digest/分类回执保留在 ignored 目录，公开报告只记录聚合数据。
+
+### Shadow 的执行成本与候选边界
+
+新增共享 `event_recall` 引擎，Shadow 和离线唯一主召回候选使用同一 Event Store
+查询。自然语言整句 LIKE 改为有限 n-gram 相关度，再按时间/seq/真实 ID 排序；正式
+forensic search 仍保持字面查询。一次 batch 共用只读连接和 durable visibility 快照，
+扩展事件同样检查时间范围。scope/source/visibility 仍由 canonical SQL 在预算前裁决。
+没有增加 fallback、改变超时/SQLite 预算、阈值或原正式比较分母。
+
+新增三个可重建 SQLite 查询索引，加速 scope 内时间邻居及双向 edge；schema 版本不变。
+内存 n-gram 索引最多保留 2 个 scope，按真实不可变事件增量构建；撤回由 canonical
+SQL 再过滤，首次构建时已 tombstone 的记录在正式恢复后重新纳入。无持久证据/事件
+ID 写入，没有隐式 startup 服务；冷构建、进程重启、scope 淘汰及热开启成本仍须收口。
+只读观测新增 recall_algorithm/lexical_index_ready/indexed_event_count，不泄露词项/正文。
+
+离线候选通过真实 prompt_builder 的现有 6b_event_search 层验证 scope、来源隔离、
+时间范围、排序、字符/估算 token 预算、撤回/修复/恢复的真实 ID；禁止读取旧 event_log、
+episodic 或 vector 作为补路。该候选尚未接入正式 Reality 主路径，字符除以四只是原有
+token 估算，不是 provider tokenizer 验收。semantic_vector_parity 明确 not_verified；
+episodic 派生叙事和纯语义查询的业务能力仍没有等价证明。
+
+### 真实副本的历史回放口径
+
+新增 `scripts/eval_event_recall_cutover.py`：只接受完整恢复回执成功的隔离根目录，
+SQLite mode=ro、拒绝文件写入和业务外发；不调用模型，不生成对话或推造 event ID。
+按现有观测的 31 日期、每天最后 20 条非 disabled 记录取样。单独输出冷态与显式
+`--warm-indexes` 准备成本，production_gate=false。
+
+从既有正式派生快照另建候选查询副本；4 个 ledger 经正式 initialize 安装查询索引。
+所有 canonical 表行/edge 前后 hash 一致，但 SQLite 文件字节已经改变，明确不是
+hash-identical restore。原恢复副本与原快照没有被这个准备过程修改。
+
+526 条可执行真实历史查询，原记录 475 timeout、51 ok，来自 1 个 scope；与上一节
+线上 548 条观测属于不同采样时点/副本，不互相覆盖。离线按 trace 时间限制新候选的
+ingested_at 与 occurred_at，禁止召回未来证据。naive trace 假定 UTC，当前 VPS 时区
+已只读核对 UTC，历史时区连续性仍未证实。
+
+旧 episodic 引用有 42 处已无法在保留副本找到。能重建的引用仍使用当前保留 lineage/
+turn 映射，不冒充当年的完整 denominator；原历史 event_coverage 与 retirement_draft
+不改写。重建覆盖低只能说明候选尚无等价证明，不能据此伪造历史来源或调整准入。
+
+初次显式准备约 4.52 秒，526/526 完成；排序审查修补后的一次并发验证为 523 ok /
+3 timeout，准备约 4.63 秒。冷态另一轮为 479 ok /47 timeout。对应暖态 489 个有可映射
+旧事件的完成样本，重建 coverage 均值约 0.0296，409 个为零。这些探索回执全部保留，
+不能只挑无超时的一轮当生产准入；最终独立回放和验证结果在交付记录追加。
+
+### 当前准入结论
+
+T7 仍未达到切换条件：剩余分段歧义/未知与待写项未正式处置，当前安装 visibility 未验，
+冷启动未收口，业务语义覆盖不足，缺少候选部署后的真实观察窗口；真实 v1 无样本的
+限制也保留。本轮不申请 T7-C 授权，不将离线回放计作生产 soak，不退休旧主召回。
+下一步须先完成上述实现与证据缺口，再按既有原阈值提交切换准入报告等待正式授权。
+
+验证针对后端查询/迁移/候选及现有 metadata API；没有管理面静态资源、客户端设置或
+跨端合同变化，无本轮浏览器缓存更新和手机/桌面设备验收。既有 PR #76 的双 Python
+full/Smoke、Browser、Architecture、Offline 已通过；该结果仅属 T8 文档提交，不能代替
+本轮 T7 代码验证。
+
+最终独立回放：暖态 524 ok /2 timeout，索引准备 4686.219ms、22787 个真实事件；
+冷态 489 ok /37 timeout，失败率约 7.03%。暖态 516 条有 seed；490 个可重建旧映射的
+完成样本 coverage 均值 0.02951，其中 410 个为零。两轮写入/业务外发尝试均为 0，
+输出标记 historical_mapping_equivalence_verified=false，并保存候选源文件 SHA。
+这些结果仍不作为生产门禁，原阈值 0.80、真实观察窗口和 pending_approval 不变。
+
+本轮验证：定向 419 passed；新/改用例聚焦 41 passed；Smoke 459 passed /8854
+deselected；架构债务相对 main 为 0→0，差异/换行检查通过。旧代码负例已分别复现
+3 个投影语义业务失败与 2 个自然语言召回/连接预算失败；新增测试还覆盖查询计数位
+别名导致的重复/错序、增量追加、时间快照及首次建索引前撤回后恢复。CLI 明确拒绝
+当前运行根目录。419 组之前一次错误路径选择没有运行任何用例，不计为验证通过。
+
+当前候选核心源文件再次执行正式只读恢复初始化：5676 文件前后 hash 零漂移，原始
+T5-C 快照再次 verify 通过；全部角色/Lore/Pipeline/authored/JSON 初始化与零外发守卫
+通过。该回执仍是派生恢复验证，business_validation=not_run，不能当实际生产安装
+或当前停机 coverage。原正式回执保留，新增独立回执，没有覆盖此前证据。
+当前提交的 CI 在交付 PR 跟进；未运行的真实 provider/native/生产观察仍为未验收。

@@ -19,6 +19,7 @@ from core.memory import event_query
 from core.memory import event_store
 from core.memory.source_policy import is_isolated
 from core.memory.scope import MemoryScope
+from core.memory.event_recall import DEFAULTS
 
 _SHADOW_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
     max_workers=4, thread_name_prefix="event-shadow",
@@ -26,20 +27,6 @@ _SHADOW_EXECUTOR = concurrent.futures.ThreadPoolExecutor(
 _SCOPE_LOCKS: dict[tuple[str, str, str], threading.Lock] = {}
 _SCOPE_LOCKS_GUARD = threading.Lock()
 logger = logging.getLogger(__name__)
-
-DEFAULTS: dict[str, Any] = {
-    "enabled": False,
-    "uids": [],
-    "char_ids": [],
-    "seed_limit": 3,
-    "window_before": 2,
-    "window_after": 2,
-    "max_related_per_seed": 4,
-    "timeout_ms": 120,
-    "sqlite_timeout_ms": 40,
-    "max_trace_ids": 24,
-}
-
 
 def config() -> dict[str, Any]:
     """Return bounded, hot-reloaded shadow settings."""
@@ -101,16 +88,6 @@ def _jaccard(left: set[str], right: set[str]) -> float:
     return round(len(left & right) / len(union), 4) if union else 0.0
 
 
-def _text_size(event: dict[str, Any]) -> int:
-    return len(str(event.get("memory_text") or event.get("visible_text") or ""))
-
-
-def _in_scope(event: dict[str, Any], scope: MemoryScope) -> bool:
-    return (
-        str(event.get("uid") or "") == scope.uid
-        and str(event.get("char_id") or "") == str(scope.character_id or "")
-        and str(event.get("realm") or "") == scope.domain
-    )
 
 
 def _comparison_defaults() -> dict[str, Any]:
@@ -223,123 +200,15 @@ def compare_legacy_results(
     return result
 
 
-def _run_sync(
-    scope: MemoryScope,
-    query: str,
-    settings: dict[str, Any],
-    cancelled: threading.Event,
-    occurred_after: float | None,
-    occurred_before: float | None,
-) -> dict[str, Any]:
-    started = time.perf_counter()
-    run_lock = _scope_lock(scope)
+def _run_sync(scope, query, settings, cancelled, occurred_after, occurred_before):
+    from core.memory.event_recall import collect_recall_events
+    run_lock=_scope_lock(scope)
     if not run_lock.acquire(blocking=False):
-        return {"status": "busy", "timeout_reason": "prior_run_active", "elapsed_ms": 0}
-    seed_ids: list[str] = []
-    new_ids: list[str] = []
-    event_turns: dict[str, str] = {}
-    withdrawn_ids: set[str] = set()
-    expanded_count = 0
-    related_count = 0
-    rejected_count = 0
-    chars = 0
-    truncation_reason = ""
+        return {"status":"busy","timeout_reason":"prior_run_active","elapsed_ms":0}
     try:
-        seeds = event_query.search(
-            scope, text=str(query or "")[:256], actor="", kind="", source="",
-            occurred_after=occurred_after, occurred_before=occurred_before, cursor="",
-            limit=int(settings["seed_limit"]),
-            order="desc",
-            busy_timeout_ms=int(settings["sqlite_timeout_ms"]),
-        )
-        candidates = seeds.get("items", [])
-        seen: set[str] = set()
-
-        def _add(item: dict[str, Any]) -> bool:
-            nonlocal chars
-            if not _in_scope(item, scope):
-                return False
-            event_id = str(item.get("event_id") or "")
-            if item.get("tombstoned") or item.get("redaction_state") == "tombstoned":
-                if event_id:
-                    withdrawn_ids.add(event_id)
-                return False
-            if not event_id or event_id in seen or len(new_ids) >= int(settings["max_trace_ids"]):
-                return False
-            seen.add(event_id)
-            new_ids.append(event_id)
-            event_turns[event_id] = str(item.get("turn_id") or "")
-            chars += _text_size(item)
-            return True
-
-        for item in candidates:
-            if cancelled.is_set():
-                return {"status": "cancelled", "timeout_reason": "cancelled"}
-            if not _in_scope(item, scope):
-                rejected_count += 1
-                continue
-            if _add(item):
-                seed_ids.append(str(item["event_id"]))
-            if len(new_ids) >= int(settings["max_trace_ids"]):
-                truncation_reason = "trace_id_limit"
-                break
-
-        for event_id in list(seed_ids):
-            if cancelled.is_set():
-                return {"status": "cancelled", "timeout_reason": "cancelled"}
-            if len(new_ids) >= int(settings["max_trace_ids"]):
-                truncation_reason = truncation_reason or "trace_id_limit"
-                break
-            window = event_query.window(
-                scope, event_id, before=int(settings["window_before"]),
-                after=int(settings["window_after"]),
-                busy_timeout_ms=int(settings["sqlite_timeout_ms"]),
-            )
-            if window:
-                for item in [*window.get("before", []), *window.get("after", [])]:
-                    if cancelled.is_set():
-                        return {"status": "cancelled", "timeout_reason": "cancelled"}
-                    if not _in_scope(item, scope):
-                        rejected_count += 1
-                        continue
-                    expanded_count += 1
-                    _add(item)
-            if int(settings["max_related_per_seed"]) <= 0 or cancelled.is_set():
-                continue
-            related = event_query.related(
-                scope, event_id, cursor="", limit=int(settings["max_related_per_seed"]),
-                relation_types=None, busy_timeout_ms=int(settings["sqlite_timeout_ms"]),
-            )
-            for item in related.get("items", []) if related else []:
-                event = item.get("event")
-                if not event:
-                    continue
-                if not _in_scope(event, scope):
-                    rejected_count += 1
-                    continue
-                related_count += 1
-                _add(event)
-
-        if seeds.get("truncation_reason"):
-            truncation_reason = truncation_reason or str(seeds["truncation_reason"])
-        return {
-            "status": "ok",
-            "seed_event_ids": seed_ids,
-            "new_event_ids": new_ids,
-            "expand_count": expanded_count,
-            "related_count": related_count,
-            "candidate_count": len(new_ids),
-            "chars": chars,
-            "tokens": (chars + 3) // 4,
-            "new_turn_ids": sorted({turn_id for turn_id in event_turns.values() if turn_id}),
-            "new_event_turns": event_turns,
-            "scope_rejections": rejected_count,
-            "withdrawn_event_count": len(withdrawn_ids),
-            "truncation_reason": truncation_reason,
-            "timeout_reason": "",
-            "elapsed_ms": int((time.perf_counter() - started) * 1000),
-            "seed_order": "temporal_desc",
-        }
+        result=collect_recall_events(scope,query,settings,cancelled,occurred_after,occurred_before)
+        result.pop('events',None)  # Evidence never enters diagnostic traces.
+        return result
     finally:
         run_lock.release()
 
@@ -380,6 +249,7 @@ async def run_shadow_query(
         "old_tokens": (max(0, int(old_chars)) + 3) // 4,
         "new_turn_ids": [],
         "seed_order": "",
+        "recall_algorithm": "event_ngram_windows_v1",
         "scope_rejections": 0,
         "withdrawn_event_count": 0,
         "truncation_reason": "",
