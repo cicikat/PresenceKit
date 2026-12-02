@@ -36,6 +36,13 @@ default-off; production execution remains gated by Brief 259 A-C and Brief 258 F
 
 Existing code remains authoritative for anything not in the current row.
 
+`build_agent_context` obtains bounded history from the same unified Event Store
+reader as Reality. It includes admitted dossier, raw-event and episodic layers
+after canonical visibility and dossier suppression, then applies export redaction
+before the shared 1100-character history limit. Task instructions do not authorize
+an additional embedding-provider request (`embed_if_missing=False`); local lexical
+and derived selection remain available under the frozen Reality principal.
+
 ## Scope and non-goals
 
 314 desktop browser preview is an interactive adapter on the existing device-file task transport,

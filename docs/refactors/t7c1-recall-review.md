@@ -41,4 +41,10 @@
 - 修复：渲染时冻结 raw event/turn IDs，state trace 使用各层独立引用，episodic 不再以聚合 evidence 作空值替代。实际召回文本和抑制规则不变。
 - 验证：Python 3.12，分层负例、StatePacket、dossier suppression 和 candidate 共 27 passed。
 
-其余三项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-8：CONFIRMED / P2
+
+- 负例：`test_t7c1_agent_layers.py` 真实 reader + 存储，event-only、dossier-only、episode-only、mixed 四种结果及派生层脱敏/撤回。修复前 4 failed / 1 passed，只有 event-only 被保留。
+- 修复：Agent 从 reader 已准入的真实非空层组装 history，统一执行既有 export redaction 后裁剪至 1100 字符。scope、dossier suppression、撤回与禁止额外 embedding policy 不变。
+- 验证：Python 3.12，Agent layers/provider、主召回切换和故障矩阵共 21 passed，包含派生内容脱敏及 tombstone 后为空的业务断言。
+
+其余两项待逐项复核；review 线索数量不代表确认缺陷数量。
