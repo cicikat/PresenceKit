@@ -52,5 +52,9 @@ async def test_recall_failure_keeps_independent_context(sandbox, monkeypatch, re
         assert result['user_identity_text'] == 'independent relationship'
         assert traces[-1]['event_recall']['status'] == ('ok' if boundary == 'embedding' else 'failed')
         assert traces[-1]['query'] == ''
-    assert 'primary recall failed boundary=' in caplog.text
+    if caller == 'agent' and boundary == 'embedding':
+        # Agent policy prevents this provider fault from being reached at all.
+        embedding.embed.assert_not_awaited()
+    else:
+        assert 'primary recall failed boundary=' in caplog.text
     assert 'PRIVATE QUERY BODY' not in caplog.text
