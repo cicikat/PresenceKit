@@ -72,7 +72,9 @@ async def test_desktop_chat_keeps_desktop_provenance(monkeypatch):
 
     await chat.desktop_chat({"message": "你好"}, _auth=True, x_presence_session=issue(monkeypatch, owner="owner").session_id)
 
-    assert calls == [("你好", "desktop", {"reply_to": None, "trusted_user_text": "你好", "frozen_scope": MemoryScope.reality_scope("owner", "fixture_character"), "request_id": "", "audit_extras": None})]
+    # turn_context_texts 为引用回复彻底解法第二步新增的调用契约字段
+    # （无视频观察时为 None），断言随契约更新，其余字段逐字不变。
+    assert calls == [("你好", "desktop", {"reply_to": None, "turn_context_texts": None, "trusted_user_text": "你好", "frozen_scope": MemoryScope.reality_scope("owner", "fixture_character"), "request_id": "", "audit_extras": None})]
 
 
 def test_mobile_probe_prompt_excludes_desktop_tools(monkeypatch):

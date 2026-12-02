@@ -370,14 +370,18 @@ def test_qq_voice_only_is_accepted(monkeypatch):
 async def test_audio_upload_reaches_chat_without_tone_on_failure(configured, monkeypatch):
     from admin.routers import chat
     async def turn(message, channel, **kwargs):
-        return {"message": message, "hint": audio.prompt_hint()}
+        return {"message": message, "hint": audio.prompt_hint(),
+                "turn_context_texts": kwargs.get("turn_context_texts")}
     monkeypatch.setattr('core.owner_chat.service.run_owner_chat_turn', turn)
     monkeypatch.setattr(audio, "_request", AsyncMock(side_effect=TimeoutError()))
     response = await chat.upload_ingest(
         file=UploadFile(io.BytesIO(b"x"), filename="x.wav"),
         files=None, message="hi", channel="desktop", request_id="", _auth={},
      x_presence_session=issue(monkeypatch, owner="owner").session_id)
-    assert "未能听清" in response["message"]
+    # 迁移（引用回复彻底解法第二步）：未听清护栏不再拼进 user_text，
+    # 改走 turn_context_texts 独立层；user_text 只剩用户附言本身。
+    assert response["message"] == "hi"
+    assert "未能听清" in response["turn_context_texts"][0]
     assert response["hint"] is None
     monkeypatch.setattr(audio, "_request", AsyncMock(return_value={"text": "hello", "tone": "calm"}))
     response = await chat.upload_ingest(

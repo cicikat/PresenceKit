@@ -427,7 +427,12 @@ async def handle_message(message: dict, *, ingress=None):
     if message.get("audio_url"):
         from core.media_processor import process_audio_url
         audio_result = await process_audio_url(message["audio_url"])
-        media_context = ("（语音转写）" + audio_result["text"]) if audio_result else "（语音未能听清，不要猜测内容或语调）"
+        if audio_result:
+            # 转写文本就是用户说的话本身：成为纯净 user_text，不再借
+            # media_context 拼接；未听清护栏才是模型上下文（见下方分流）。
+            content = audio_result["text"] + ("\n" + content if content else "")
+        else:
+            media_context = "（语音未能听清，不要猜测内容或语调）"
         media_refs.append({"kind": "audio", "availability": "available" if audio_result else "unavailable"})
 
     if file_info:
@@ -457,8 +462,10 @@ async def handle_message(message: dict, *, ingress=None):
         except Exception as e:
             _log_error("handle_message.image", e)
 
-    if media_context:
-        content = media_context + ("\n" + content if content else "")
+    # media_context（文档摘录 / 图片描述 / 文件失败说明 / ASR 护栏）是模型
+    # 上下文而非用户正文：经 build_prompt 的 12_turn_context 独立层注入，
+    # 不再拼进 content 落盘。content 至此恒为纯净 user_text（语音轮为转写）。
+    turn_context_texts = [media_context] if media_context else []
 
     # ── 步骤3–9：conversation_lock 内串行执行（R1）──────────────────────────
     # conversation_lock 保证多端（QQ / desktop / mobile）不并行跑同一用户的 pipeline。
@@ -527,6 +534,7 @@ async def handle_message(message: dict, *, ingress=None):
             required_tool_names=_pretool.required_tool_names,
             channel=channel,
             char_id=_char_id,
+            turn_context_texts=turn_context_texts,
         )
         _cu_prompt = _pretool.computer_use_prompt()
         if _cu_prompt:

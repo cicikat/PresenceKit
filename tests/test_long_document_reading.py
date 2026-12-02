@@ -210,7 +210,12 @@ def test_http_upload_keeps_trusted_caption_separate_and_offers_full_document_ref
                            files=[("files", ("story.md", text.encode(), "text/markdown"))],
                            data={"channel": "mobile", "message": "请读完全文"})
     assert response.status_code == 200
-    projection, channel, kwargs = captured[0]
+    user_text, channel, kwargs = captured[0]
+    # 迁移（引用回复彻底解法第二步）：文档摘录不再拼进 user_text 正文，
+    # 改走 turn_context_texts 独立层；用户附言本身即纯净 user_text，
+    # trusted_user_text 与之相同（原「caption 与文档分离」的意图不变）。
+    assert user_text == "请读完全文"
+    projection = "\n".join(kwargs["turn_context_texts"])
     assert "document_id=doc_" in projection and "next_offset" in projection
     assert kwargs["trusted_user_text"] == "请读完全文" and channel == "mobile"
     doc = library.search("reader", "char-test")[0]["document_id"]

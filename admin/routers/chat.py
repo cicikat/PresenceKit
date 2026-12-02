@@ -305,7 +305,9 @@ async def desktop_chat(
     context = legacy_desktop_context(getattr(_auth, "label", "legacy-admin"))
     try:
         async def _execute():
-            full_message = message
+            # 摄像头观察是模型上下文而非用户正文：走 turn 上下文层，
+            # message 保持纯净 user_text（trusted_user_text 本就如此）。
+            turn_context_texts = None
             if video_observation_id:
                 from core.video_call import consume
                 char_id = grant.char_id
@@ -315,9 +317,10 @@ async def desktop_chat(
                 )
                 if consumed:
                     from core.video_call import observation_prefix
-                    full_message = observation_prefix(*consumed) + "\n" + message
+                    turn_context_texts = [observation_prefix(*consumed)]
             return await owner_chat_service.run_owner_chat_turn(
-                full_message, context.provenance_channel, reply_to=reply_to,
+                message, context.provenance_channel, reply_to=reply_to,
+                turn_context_texts=turn_context_texts,
                 trusted_user_text=message, audit_extras=voice_extras,
                 frozen_scope=grant.memory_scope, request_id=rid or str(body.get("request_id") or ""),
             )
@@ -375,6 +378,24 @@ async def desktop_chat(
     return result
 
 
+def _parse_reply_to_form(raw: str) -> dict | None:
+    """multipart 文本字段 reply_to（JSON 字符串）→ 结构化 dict。
+
+    桌面带附件回复与普通聊天共用同一契约：{text, ts, message_id?}。
+    空字段 = 无引用；非空但不是合法 JSON 对象 = 客户端契约错误，422。
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    import json as _json
+    try:
+        value = _json.loads(raw)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail="reply_to must be a JSON object")
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=422, detail="reply_to must be a JSON object")
+    return value
+
+
 @router.post("/upload/ingest", summary="三端统一文件上传入口")
 async def upload_ingest(
     file: UploadFile | None = File(None),
@@ -382,6 +403,7 @@ async def upload_ingest(
     message: str = Form(""),
     channel: str = Form("desktop"),
     request_id: str = Form(""),
+    reply_to: str = Form(""),
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     _auth=Depends(require_scopes("chat")),
     desktop_request_id: str | None = Header(None, alias="X-Presence-Chat-Request"),
@@ -389,15 +411,19 @@ async def upload_ingest(
 ):
     """
     multipart 上传 + 可选用户附言 + channel 标记。
+    reply_to 为可选 multipart 文本字段（JSON 字符串，形状 {text, ts,
+    message_id?}），与普通聊天走同一套三态核验 + sidecar 落盘。
     """
     grant = session_requests.session_grant(x_presence_session, getattr(_auth, "label", "legacy-admin"))
+    parsed_reply_to = _parse_reply_to_form(reply_to)
 
     upload_files = [file] if file else (files or [])
     if not upload_files:
         raise HTTPException(status_code=422, detail="文件不能为空")
     rid = desktop_request_id if isinstance(desktop_request_id, str) else ""
     if not rid:
-        return await _ingest_chat_upload(upload_files, message, channel, grant, request_id)
+        return await _ingest_chat_upload(upload_files, message, channel, grant, request_id,
+                                         reply_to=parsed_reply_to)
     if channel != "desktop" or request_id:
         raise HTTPException(422, "conflicting_chat_request_identity")
     if len(upload_files) > 10:
@@ -423,19 +449,23 @@ async def upload_ingest(
         descriptors.append({"filename": upload.filename, "sha256": hashlib.sha256(data).hexdigest()})
     return await _execute_desktop_request(
         rid, auth=_auth, grant=grant,
-        payload={"kind": "desktop_upload", "message": message, "files": descriptors},
-        execute=lambda: _ingest_chat_upload(snapshots, message, channel, grant, rid, receipted=True),
+        payload={"kind": "desktop_upload", "message": message, "files": descriptors,
+                 "reply_to": parsed_reply_to},
+        execute=lambda: _ingest_chat_upload(snapshots, message, channel, grant, rid,
+                                            receipted=True, reply_to=parsed_reply_to),
     )
 
 
-async def _ingest_chat_upload(upload_files, message, channel, grant, request_id, *, receipted=False):
+async def _ingest_chat_upload(upload_files, message, channel, grant, request_id, *,
+                              receipted=False, reply_to: dict | None = None):
     from core import media_processor
     from core.config_loader import get_config as _cfg
 
-    async def _turn(text, *, trusted, refs, digest_payload):
+    async def _turn(text, *, trusted, refs, digest_payload, turn_context_texts=None):
         async def _execute():
             return await owner_chat_service.run_owner_chat_turn(
                 text, channel, trusted_user_text=trusted, media_refs=refs,
+                reply_to=reply_to, turn_context_texts=turn_context_texts,
                 frozen_scope=grant.memory_scope,
                 request_id=request_id,
             )
@@ -460,12 +490,21 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
             raise HTTPException(status_code=413, detail="音频超过 25MB 上限")
         result = await media_processor.ingest_audio_bytes(data, upload_files[0].filename or "voice.wav")
         from core.audio_perception import impression
-        text = result["text"] if result else "（语音未能听清，不要猜测内容或语调）"
         with impression(result):
+            if result:
+                # 转写文本就是用户说的话本身，作为纯净 user_text。
+                return await _turn(
+                    result["text"] + ("\n" + message if message else ""), trusted=message,
+                    refs=[{"kind": "audio", "availability": "available"}],
+                    digest_payload={"sha256": hashlib.sha256(data).hexdigest()},
+                )
+            # 未听清护栏是给模型的提示，不是用户说的话：走 turn 上下文层，
+            # 不再拼进 user_text 落盘。
             return await _turn(
-                text + ("\n" + message if message else ""), trusted=message,
-                refs=[{"kind": "audio", "availability": "available" if result else "unavailable"}],
+                message, trusted=message,
+                refs=[{"kind": "audio", "availability": "unavailable"}],
                 digest_payload={"sha256": hashlib.sha256(data).hexdigest()},
+                turn_context_texts=["（语音未能听清，不要猜测内容或语调）"],
             )
 
     if all(is_docs):
@@ -491,12 +530,12 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
 
         digest = hashlib.sha256(data).hexdigest()
         media_context = media_processor.document_upload_context(text, fname, digest, uid=owner_uid, char_id=active_char)
-        full_message = media_context + ("\n" + message if message else "")
-        # trusted_user_text = original message body before media prepend;
-        # probe must not see file content to prevent injection via uploaded docs.
+        # 文档摘录是模型上下文而非用户正文：走 turn 上下文层，user_text
+        # 只保留用户附言。trusted_user_text 同为附言，probe 不见文档内容，
+        # 防上传文档注入（原注释语义不变）。
         digest = hashlib.sha256(data).hexdigest()
         response = await _turn(
-            full_message, trusted=message, refs=[{
+            message, trusted=message, turn_context_texts=[media_context], refs=[{
                 "kind": "file",
                 "filename": Path(fname).name,
                 "sha256": digest,
@@ -542,11 +581,11 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
         else:
             lines = "\n".join(f"图{i + 1}:{desc}" for i, desc in enumerate(descriptions))
             media_context = f"(你看到了用户发来的{len(descriptions)}张图,内容如下:\n{lines})"
-        full_message = media_context + ("\n" + message if message else "")
-        # trusted_user_text = original message body before media prepend;
-        # probe must not see image descriptions to prevent injection via uploaded images.
+        # 图片描述是模型上下文而非用户正文：走 turn 上下文层，user_text
+        # 只保留用户附言。trusted_user_text 同为附言，probe 不见图片描述，
+        # 防图片描述注入（原注释语义不变）。
         response = await _turn(
-            full_message, trusted=message, refs=media_refs,
+            message, trusted=message, turn_context_texts=[media_context], refs=media_refs,
             digest_payload={"sha256": [item["sha256"] for item in media_refs]},
         )
         response["media_refs"] = media_refs

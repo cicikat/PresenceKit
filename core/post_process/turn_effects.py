@@ -242,7 +242,7 @@ class TurnEffects:
                     "visible_reply": visible_reply,
                     "raw_user_text": raw_user_text,
                     "media_refs": media_refs,
-                    "reply_context": reply_context,
+                    **({"reply_context": reply_context} if reply_context else {}),
                 }
                 # Legacy callers have no ingress context. Do not add an
                 # optional keyword argument when there is no context to carry.

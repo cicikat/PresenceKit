@@ -28,7 +28,11 @@ def test_csv_upload_reaches_turn_and_archives_full_text(sandbox, monkeypatch, ch
                            files=[('files', ('ledger.CSV', '项目,金额\n午餐,25\n'.encode('gb18030'), 'text/csv'))],
                            data={'channel': channel, 'message': '看看这份表'})
     assert response.status_code == 200, response.text
-    assert '午餐' in captured[0][0] and '25' in captured[0][0]
+    # 迁移（引用回复彻底解法第二步）：CSV 文档摘录不再拼进 user_text，
+    # 改走 turn_context_texts 独立层；user_text 只剩用户附言。
+    assert captured[0][0] == '看看这份表'
+    turn_context = '\n'.join(captured[0][1]['turn_context_texts'])
+    assert '午餐' in turn_context and '25' in turn_context
     assert captured[0][1]['trusted_user_text'] == '看看这份表'
     doc = library.search('reader', 'char-test')[0]['document_id']
     assert '午餐' in library.read('reader', 'char-test', doc)['content']

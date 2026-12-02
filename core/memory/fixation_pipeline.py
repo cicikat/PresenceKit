@@ -1067,7 +1067,8 @@ def capture_turn(
     else:
         writes = [
             short_term.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id,
-                              reply_to=_reply_sidecar, **_voice_kw),
+                              **({"reply_to": _reply_sidecar} if _reply_sidecar else {}),
+                              **_voice_kw),
             short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id, char_id=char_id)
             if _scrubbed_reply is not None else True,
             event_log.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, source=source, occurred_at=ts, **_voice_kw),
