@@ -15,4 +15,10 @@
 - 修复：Agent 明确传入 `embed_if_missing=False`，保留本地 lexical 检索与统一 evidence 可见性校验。没有新增 provider 授权或放宽 scope。
 - 验证：Agent provider、故障矩阵与 T7-C 切换回归，见本项 PR；所有 provider 均为替身。
 
-其余七项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-3：CONFIRMED / P1
+
+- 负例：`test_t7c1_proactive_recall.py` 走 scheduler 的 `_pipeline_send` 与 `_compose_trigger_reply`，保留真实 reader/prompt 组装，隔离 LLM 与投递边界。修复前 3 failed / 2 passed：coffee 主题被 hiking spontaneous 覆盖，补充结果混入主 episodic 层。
+- 修复：主策略始终保留 seed；统一 reader 只在主 episodic 无合格结果且非 long-term 时选择独立 spontaneous 补充，仍经相同 evidence snapshot、scope、dossier 抑制与总预算。补充输出与 state lineage 单独记录。
+- 验证：Python 3.12，scheduler 负例、M5、故障矩阵、candidate 集成共 53 passed。旧测试只断言错误的策略映射，已改为验证 seed 和补充意图分别透传。
+
+其余六项待逐项复核；review 线索数量不代表确认缺陷数量。

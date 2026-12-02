@@ -128,6 +128,11 @@ def _select_derived(scope, query, settings, after, before):
             long_term=bool(settings.get('long_term')),query_vec=query_vec,sem_hits=episode_hits,
             since_ts=after,until_ts=(math.nextafter(before,math.inf) if before is not None and
                 not settings.get('exclusive_until') else before),return_trace=True)
+        if not selected and settings.get('query_free_fallback') and not settings.get('long_term'):
+            selected,trace=episodes.select_spontaneous(admitted,user_id=scope.uid,
+                recent_history=settings.get('history') or [],top_k=1,return_trace=True)
+            selected=[{**memory, '_fallback':True, '_bucket':episodes._bucket_of(memory,time.time())}
+                      for memory in selected]
     selected_ids={event_id for memory in selected for event_id in memory['source_event_ids']}
     turns={row['event_id']:row['turn_id'] for row in
            event_query.recall_inventory(scope,event_ids=selected_ids)} if selected_ids else {}
@@ -375,22 +380,30 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
             lines.append(line);ids.append(event['event_id']);used+=len(line)+(1 if len(lines)>1 else 0)
         prompt='\n'.join(lines)
         from core.memory.episodic_memory import format_for_prompt
-        narrative_lines=[];episode_ids=[];derived_event_ids=[]
+        narrative_lines=[];fallback_lines=[];episode_ids=[];derived_event_ids=[]
+        fallback_ids=[];fallback_event_ids=[]
         for memory in result.get('derived_memories', []):
             rendered = format_for_prompt([memory], char_name=cfg.get('char_name') or '',
                 current_emotion=cfg.get('current_emotion', 'neutral'),
                 user_pronoun=cfg.get('user_pronoun', ''))
-            available = budget_left-len(prompt)-sum(map(len,narrative_lines))-len(narrative_lines)-(1 if prompt else 0)
+            all_lines = narrative_lines + fallback_lines
+            available = budget_left-len(prompt)-sum(map(len,all_lines))-len(all_lines)-(1 if prompt else 0)
             if available <= 0:
                 truncated=True
                 break
-            narrative_lines.append(rendered[:available])
-            episode_ids.append(memory['id'])
-            derived_event_ids.extend(memory['source_event_ids'])
+            if memory.get('_fallback'):
+                fallback_lines.append(rendered[:available])
+                fallback_ids.append(memory['id'])
+                fallback_event_ids.extend(memory['source_event_ids'])
+            else:
+                narrative_lines.append(rendered[:available])
+                episode_ids.append(memory['id'])
+                derived_event_ids.extend(memory['source_event_ids'])
             ids.extend(memory['source_event_ids'])
             truncated=truncated or len(rendered)>available
         narrative='\n'.join(narrative_lines)
-        text='\n'.join(value for value in (dossier_text,prompt,narrative) if value)
+        fallback='\n'.join(fallback_lines)
+        text='\n'.join(value for value in (dossier_text,prompt,narrative,fallback) if value)
         ids.extend(dossier_refs)
         ids=list(dict.fromkeys(ids))
         turns=dict(result.get('new_event_turns') or {})
@@ -406,10 +419,13 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         trace['episode_ids']=episode_ids
         trace['derived_event_ids']=list(dict.fromkeys(derived_event_ids))
         trace['derived_matches']=derived_matches
+        trace['fallback_ids']=fallback_ids
+        trace['fallback_event_ids']=list(dict.fromkeys(fallback_event_ids))
         trace['dossier_ids']=dossier_ids
         trace['dossier_event_ids']=sorted(dossier_refs)
         trace['dossier_suppression']=dossier_suppression
         return {'prompt_text':text,'event_search_result':prompt,'episodic_result':narrative,
+                'episodic_fallback_result':fallback,
                 'memory_dossier_context':dossier_text,
                 'event_ids':ids,'episode_ids':episode_ids, 'chars':len(text),'estimated_tokens':(len(text)+3)//4,
                 'truncated':truncated,'activation':'active',
@@ -422,7 +438,7 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
 async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), long_term=None,
                 occurred_after=None, occurred_before=None, query_vec=None,
                 embed_if_missing: bool = True, semantic_status_override: str = '',
-                max_chars=2000, token_budget=512, recall_policy='seed') -> dict[str, Any]:
+                max_chars=2000, token_budget=512, recall_policy='seed', query_free_fallback=False) -> dict[str, Any]:
     """Isolate recall failures; independent context remains available to all callers."""
     if recall_policy not in {'seed', 'none', 'spontaneous'}:
         raise ValueError('invalid_recall_policy')
@@ -430,7 +446,8 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
         return await _fetch(scope, query, char_name=char_name, history=history, long_term=long_term,
             occurred_after=occurred_after, occurred_before=occurred_before, query_vec=query_vec,
             embed_if_missing=embed_if_missing, semantic_status_override=semantic_status_override,
-            max_chars=max_chars, token_budget=token_budget, recall_policy=recall_policy)
+            max_chars=max_chars, token_budget=token_budget, recall_policy=recall_policy,
+            query_free_fallback=query_free_fallback)
     except Exception as exc:
         # Exception messages can contain provider input, SQL parameters or memory text.
         error_type = type(exc).__name__
@@ -446,7 +463,7 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
 async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), long_term=None,
                  occurred_after=None, occurred_before=None, query_vec=None,
                  embed_if_missing=True, semantic_status_override='',
-                 max_chars=2000, token_budget=512, recall_policy='seed') -> dict[str, Any]:
+                 max_chars=2000, token_budget=512, recall_policy='seed', query_free_fallback=False) -> dict[str, Any]:
     """Unified primary reader for Reality recall.
 
     Only the existing embedding provider is external; all local selection and
@@ -500,6 +517,7 @@ async def _fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), 
     settings={'query_vec':query_vec,'char_name':char_name,
         'history':[item.get('content','') if isinstance(item,dict) else str(item) for item in list(history)[-10:]],
         'long_term':long_term,'exclusive_until':True,'spontaneous':recall_policy=='spontaneous',
+        'query_free_fallback':bool(query_free_fallback),
         'user_pronoun':get_user_pronoun(scope.uid,char_id=scope.character_id),
         'current_emotion':get_current(char_id=scope.character_id)}
     result=await asyncio.to_thread(build_candidate_context,scope,query,settings=settings,

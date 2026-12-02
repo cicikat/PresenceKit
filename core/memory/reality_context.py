@@ -68,7 +68,6 @@ class RealityContextReader:
         _long_term_query = _long_term_query and not _skip_recall
         _er_policy = (
             "none" if recall_policy == "none"
-            else "spontaneous" if query_free_fallback
             else "seed"
         )
 
@@ -111,6 +110,7 @@ class RealityContextReader:
                 embed_if_missing=False,
                 semantic_status_override=_embed_status_override,
                 recall_policy=_er_policy,
+                query_free_fallback=query_free_fallback,
             )
         )
         profile_future = loop.run_in_executor(
@@ -139,7 +139,7 @@ class RealityContextReader:
         _er_trace = _er_res.get("trace") if isinstance(_er_res.get("trace"), dict) else {}
         event_search_result = str(_er_res.get("event_search_result") or "")
         episodic_result = str(_er_res.get("episodic_result") or "")
-        episodic_fallback_result = ""
+        episodic_fallback_result = str(_er_res.get("episodic_fallback_result") or "")
         memory_dossier_context = str(_er_res.get("memory_dossier_context") or "")
         _episodic_top_bucket = str(_er_res.get("episodic_top_bucket") or "")
         _er_event_ids = list(_er_res.get("event_ids") or [])
@@ -293,8 +293,8 @@ class RealityContextReader:
                 "episodic_hits": _er_episode_ids,
                 "long_term_query": _long_term_query,
                 "relationship_span_source": _span_source,
-                "episodic_fallback_used": _er_policy == "spontaneous" and bool(episodic_result),
-                "episodic_fallback_mode": _er_policy,
+                "episodic_fallback_used": bool(episodic_fallback_result),
+                "episodic_fallback_mode": "spontaneous" if episodic_fallback_result else "none",
                 "episodic_fallback_hits": [],
                 "event_log_hits": _er_event_ids,
                 "lore_hits": _lore_trace,
@@ -367,8 +367,8 @@ class RealityContextReader:
                     "episodic_ids": _er_episode_ids,
                     "episodic_event_ids": list(_er_trace.get("derived_event_ids") or _er_event_ids),
                     "episodic_matches": list(_er_trace.get("derived_matches") or []),
-                    "fallback_ids": [],
-                    "fallback_event_ids": [],
+                    "fallback_ids": list(_er_trace.get("fallback_ids") or []),
+                    "fallback_event_ids": list(_er_trace.get("fallback_event_ids") or []),
                     "event_log_ids": list(_er_trace.get("new_turn_ids") or []),
                     "event_log_event_ids": _er_event_ids,
                     "dossier_ids": list(_er_trace.get("dossier_ids") or []),

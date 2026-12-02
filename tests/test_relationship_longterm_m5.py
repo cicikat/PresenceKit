@@ -185,14 +185,15 @@ def _run_fetch_kw(pipeline, content, **kw):
     return asyncio.run(pipeline.context.fetch(user_id="u1", content=content, **kw))
 
 
-def test_s1_query_free_fallback_true_runs_fallback(chars_tree, monkeypatch, sandbox, registry):
+def test_s1_query_free_fallback_preserves_primary_seed(chars_tree, monkeypatch, sandbox, registry):
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
     recall_calls = _spy_env(monkeypatch)
     _run_fetch_kw(pipeline, "我们去吃饭吧", query_free_fallback=True)
     assert len(recall_calls) == 1
-    assert recall_calls[0]["recall_policy"] == "spontaneous"
+    assert recall_calls[0]["recall_policy"] == "seed"
+    assert recall_calls[0]["query_free_fallback"] is True
 
 
 def test_s1_chat_default_skips_fallback_and_no_layer(chars_tree, monkeypatch, sandbox, registry):
