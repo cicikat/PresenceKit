@@ -1,11 +1,10 @@
 """
 core/memory/vector_store.py
 ===========================
-Per-user sqlite-vec semantic index. Derived data — JSON/MD files are the source of truth;
-this DB can be deleted and rebuilt at any time via rebuild().
-
-Fail-open contract: every public function swallows exceptions and logs them.
-The main reply path is never blocked by vector store failures.
+Per-user sqlite-vec semantic projection. Event Store owns Reality evidence;
+derived narratives need its complete visible lineage. This index is rebuildable.
+Auxiliary upserts log failures; evidence reads and explicit rebuilds expose
+dependency failures to their owner.
 """
 from __future__ import annotations
 
@@ -13,7 +12,10 @@ import asyncio
 import functools
 import logging
 import struct
+import threading
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -22,6 +24,52 @@ logger = logging.getLogger(__name__)
 # 向量库本就低频，单 worker 把所有 sqlite IO 串行化即可：既避免默认线程池多路并发
 # 写同一 db 文件撞 "database is locked"，又不必额外上 WAL / busy_timeout。
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vector_store")
+_EVIDENCE_METADATA = OrderedDict()
+_METADATA_LOCK = threading.RLock()
+
+
+def _evidence_metadata(path, db):
+    """Bounded key metadata only; embeddings and canonical admission are never cached."""
+    resolved=path.resolve()
+    def signature():
+        files=[resolved,resolved.with_name(resolved.name+'-wal')]
+        return tuple((row.st_ino,row.st_size,row.st_mtime_ns,row.st_ctime_ns) if
+            (row:=file.stat()) else None for file in files if file.exists())
+    stamp=signature();key=str(resolved)
+    with _METADATA_LOCK:
+        found=_EVIDENCE_METADATA.get(key)
+        if found is not None and found[0]==stamp:
+            _EVIDENCE_METADATA.move_to_end(key)
+            return found[1]
+        metadata={rowid:(source,source_id) for rowid,source,source_id in
+                  db.execute('SELECT rowid,source,source_id FROM vec_meta')}
+        if stamp!=signature():
+            raise ValueError('semantic_projection_changed')
+        _EVIDENCE_METADATA[key]=(stamp,metadata)
+        _EVIDENCE_METADATA.move_to_end(key)
+        while len(_EVIDENCE_METADATA)>32:
+            _EVIDENCE_METADATA.popitem(last=False)
+        return metadata
+
+
+def prepare_evidence_metadata() -> dict[str,int]:
+    """Startup-owned existing-index key preparation; no corpus/vector read or write."""
+    import sqlite3
+    from core.sandbox import get_paths
+    from core.memory.scope import MemoryScope
+    result={'prepared':0,'unavailable':0}
+    root=get_paths().memory_char_root().parent
+    for path in sorted(root.glob('*/*/vector_store.db'))[:32]:
+        try:
+            scope=MemoryScope.reality_scope(path.parent.name,path.parent.parent.name)
+            if path.is_symlink() or _db_path(scope.uid,scope.character_id).resolve()!=path.resolve():
+                continue
+            with sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True) as db:
+                _evidence_metadata(path,db)
+            result['prepared']+=1
+        except (ValueError,sqlite3.Error,OSError):
+            result['unavailable']+=1
+    return result
 
 
 # ── internals ────────────────────────────────────────────────────────────────
@@ -65,10 +113,7 @@ def _open_db(uid: str, char_id: str):
         return None
 
 
-def _ensure_tables(db, dim: int) -> None:
-    db.execute(
-        f"CREATE VIRTUAL TABLE IF NOT EXISTS vec_items USING vec0(embedding float[{dim}])"
-    )
+def _ensure_tables(db, dim: int, *, upgrade: bool = False) -> None:
     db.execute(
         """CREATE TABLE IF NOT EXISTS vec_meta (
             rowid    INTEGER PRIMARY KEY,
@@ -78,10 +123,74 @@ def _ensure_tables(db, dim: int) -> None:
             text_preview TEXT
         )"""
     )
+    existing=db.execute("SELECT sql FROM sqlite_master WHERE name='vec_items'").fetchone()
+    if existing and 'PARTITION KEY' not in existing[0].upper():
+        if not upgrade:
+            raise ValueError('semantic_projection_upgrade_required')
+        # One atomic derived-schema upgrade retains existing vector bytes and keys.
+        # It runs only on an explicit writer/maintenance path, never on reads.
+        with db:
+            if not db.in_transaction:
+                db.execute('BEGIN IMMEDIATE')
+            db.execute('CREATE TEMP TABLE vector_upgrade(rowid INTEGER PRIMARY KEY,embedding BLOB,source TEXT)')
+            sources=dict(db.execute("SELECT rowid,COALESCE(source,'') FROM vec_meta"))
+            seen=set()
+            def retained():
+                for rowid,blob in db.execute('SELECT rowid,embedding FROM vec_items'):
+                    if rowid in sources:
+                        seen.add(rowid)
+                        yield rowid,blob,sources[rowid]
+            db.executemany('INSERT INTO vector_upgrade VALUES(?,?,?)',retained())
+            if seen!=set(sources):
+                raise ValueError('semantic_projection_incomplete')
+            db.execute('DROP TABLE vec_items')
+            db.execute(f'CREATE VIRTUAL TABLE vec_items USING vec0(embedding float[{dim}],source TEXT PARTITION KEY)')
+            db.execute('INSERT INTO vec_items(rowid,embedding,source) SELECT rowid,embedding,source FROM vector_upgrade')
+            db.execute('DROP TABLE vector_upgrade')
+    else:
+        db.execute(f'CREATE VIRTUAL TABLE IF NOT EXISTS vec_items USING vec0(embedding float[{dim}],source TEXT PARTITION KEY)')
     db.commit()
 
 
 # ── public API ────────────────────────────────────────────────────────────────
+
+async def _embed_projection(texts: list[str]) -> list[list[float]]:
+    """Encode all long evidence using bounded UTF-8 chunks and the existing provider.
+
+    Weighted dense pooling keeps one vector per actual source key. Chunk IDs
+    never enter the ledger. Short inputs retain their original embedding.
+    """
+    import math
+    from core.memory.embedding import embed
+    chunks=[];groups=[]
+    for text in texts:
+        group=[];part=[];size=0
+        for char in text:
+            width=len(char.encode('utf-8'))
+            if size+width>4096 and part:
+                value=''.join(part);group.append((len(chunks),len(value)));chunks.append(value)
+                part=[];size=0
+            part.append(char);size+=width
+        value=''.join(part);group.append((len(chunks),len(value)));chunks.append(value)
+        groups.append(group)
+    encoded=await embed(chunks)
+    if len(encoded)!=len(chunks):
+        raise RuntimeError('semantic_projection_count_mismatch')
+    output=[]
+    for group in groups:
+        if len(group)==1:
+            output.append(encoded[group[0][0]]);continue
+        dimensions={len(encoded[index]) for index,_ in group}
+        if len(dimensions)!=1:
+            raise RuntimeError('semantic_projection_dimension_mismatch')
+        vector=[sum(encoded[index][dimension]*weight for index,weight in group)
+                for dimension in range(dimensions.pop())]
+        norm=math.sqrt(sum(value*value for value in vector))
+        if not norm:
+            raise RuntimeError('semantic_projection_zero_norm')
+        output.append([value/norm for value in vector])
+    return output
+
 
 async def upsert(
     uid: str,
@@ -92,7 +201,7 @@ async def upsert(
     text: str,
 ) -> None:
     """Embed text and store in the vector DB. Fail-open: log and return on any error."""
-    from core.memory.embedding import embed, EmbeddingUnavailable
+    from core.memory.embedding import EmbeddingUnavailable
     from core.conversation_recovery import blocked
     from core.memory.scope import MemoryScope
     if blocked(MemoryScope.reality_scope(str(uid), char_id), source_id):
@@ -100,7 +209,7 @@ async def upsert(
 
     dim = _configured_dim()
     try:
-        vecs = await embed([text])
+        vecs = await _embed_projection([text])
         vec = vecs[0]
     except EmbeddingUnavailable as e:
         logger.debug(
@@ -148,7 +257,7 @@ def _upsert_sync(
             rowid = row[0]
             db.execute("DELETE FROM vec_items WHERE rowid=?", (rowid,))
             db.execute(
-                "INSERT INTO vec_items(rowid, embedding) VALUES (?, ?)", (rowid, blob)
+                "INSERT INTO vec_items(rowid, embedding,source) VALUES (?, ?,?)", (rowid, blob,source)
             )
             db.execute(
                 "UPDATE vec_meta SET ts=?, text_preview=? WHERE rowid=?",
@@ -161,7 +270,7 @@ def _upsert_sync(
             )
             rowid = cur.lastrowid
             db.execute(
-                "INSERT INTO vec_items(rowid, embedding) VALUES (?, ?)", (rowid, blob)
+                "INSERT INTO vec_items(rowid, embedding,source) VALUES (?, ?,?)", (rowid, blob,source)
             )
         db.commit()
         logger.debug(
@@ -244,52 +353,144 @@ def query(
         db.close()
 
 
-async def rebuild(uid: str, char_id: str) -> int:
+@contextmanager
+def evidence_index(uid: str, char_id: str, query_vec: list[float]):
+    """Rank only canonical-admitted keys, before K, using the existing index.
+
+    Previews and aggregate log records are never evidence. No index is created
+    on reads; missing/corrupt indexes are explicit dependency failures.
     """
-    Drop and rebuild the entire vector DB from episodic.json and recent event_log.
-    Idempotent. Returns the number of items inserted.
-    """
+    import json
+    import sqlite3
+    import sqlite_vec
+    if len(query_vec) != _configured_dim():
+        raise ValueError('semantic_dimension_mismatch')
     path = _db_path(uid, char_id)
-    if path.exists():
+    if not path.is_file():
+        raise ValueError('semantic_index_missing')
+    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True) as db:
+        db.execute('PRAGMA query_only=ON')
+        db.execute('PRAGMA mmap_size=268435456')
+        db.enable_load_extension(True)
         try:
-            path.unlink()
-            logger.info("[vector_store] rebuild: dropped old db uid=%s", uid)
-        except Exception as e:
-            logger.warning("[vector_store] rebuild: cannot remove old db: %s", e)
+            sqlite_vec.load(db)
+        finally:
+            db.enable_load_extension(False)
+        metadata = _evidence_metadata(path,db)
+        def rank(eligible_rowids, *, k):
+            if not eligible_rowids:
+                return []
+            packed=_pack(query_vec);groups={};rows=[]
+            for rowid in eligible_rowids:
+                groups.setdefault(metadata[rowid][0],[]).append(rowid)
+            # Physical source partitions avoid rereading raw chunks for the
+            # narrative quota. Admission and the existing exact L2 are unchanged.
+            for source,rowids in groups.items():
+                rows.extend(db.execute(
+                    'SELECT rowid,distance FROM vec_items WHERE embedding MATCH ? AND k=? AND source=? '
+                    'AND rowid IN (SELECT value FROM json_each(?)) ORDER BY distance',
+                    (packed, max(1, int(k)),source,json.dumps(rowids)),
+                ).fetchall())
+            rows=sorted(rows,key=lambda row:(row[1],row[0]))[:max(1,int(k))]
+            return [(*metadata[rowid], float(distance)) for rowid, distance in rows]
+        yield metadata, rank
 
-    count = 0
+
+def _prune_projection(uid: str, char_id: str, expected: set[tuple[str,str]]) -> None:
+    """Called under the canonical snapshot lock, before external embedding work."""
+    db=_open_db(uid,char_id)
+    if db is None:
+        raise RuntimeError('semantic_index_unavailable')
     try:
-        from core.memory.episodic_memory import _load_memories
-        memories = _load_memories(uid, char_id=char_id)
-        for ep in memories:
-            ep_id = str(ep.get("id", ""))
-            ts = float(ep.get("timestamp") or ep.get("occurred_at") or 0)
-            text = (
-                ep.get("narrative_summary")
-                or ep.get("summary")
-                or " ".join(ep.get("raw_facts") or [])
-            ).strip()
-            if not text or not ep_id:
-                continue
-            await upsert(uid, char_id, "episodic", ep_id, ts, text)
-            count += 1
+        _ensure_tables(db,_configured_dim(),upgrade=True)
+        sample=db.execute('SELECT embedding FROM vec_items LIMIT 1').fetchone()
+        if sample and len(sample[0])!=4*_configured_dim():
+            raise ValueError('semantic_dimension_mismatch')
+        for rowid,source,key in db.execute('SELECT rowid,source,source_id FROM vec_meta').fetchall():
+            if source in {'event','event_log','episodic'} and (source,key) not in expected:
+                db.execute('DELETE FROM vec_items WHERE rowid=?',(rowid,))
+                db.execute('DELETE FROM vec_meta WHERE rowid=?',(rowid,))
+        db.commit()
+    finally:
+        db.close()
 
-        from core.memory.event_log import get_recent_days as _get_recent
-        from core.memory.event_log_source import filter_recallable_text
-        import time as _time
-        recent_text = _get_recent(uid, days=30, char_id=char_id)
-        recent_text, _source_filtered = filter_recallable_text(recent_text)
-        if recent_text:
-            await upsert(
-                uid, char_id, "event_log", f"recent-safe-v2:{uid}",
-                _time.time(), recent_text[:2000],
-            )
-            count += 1
-    except Exception as e:
-        logger.warning("[vector_store] rebuild error uid=%s: %s", uid, e)
 
-    logger.info("[vector_store] rebuild complete uid=%s count=%d", uid, count)
-    return count
+async def rebuild(uid: str, char_id: str, *, only_missing: bool = False, progress=None) -> int:
+    """Resumable canonical-backed projection through the existing batched provider.
+
+    Only exact existing keys are reused. Unknown/withdrawn projections are
+    pruned while the canonical snapshot is held; network work holds no ledger
+    lock. Completed batches survive interruption and are checked before success.
+    """
+    from core.memory import event_query, episodic_memory
+    from core.memory.scope import MemoryScope
+    from core.memory.source_policy import role_source_allowed
+    from core.config_loader import get_config
+    scope=MemoryScope.reality_scope(str(uid),char_id)
+    with event_query.read_session(scope):
+        inventory=event_query.recall_inventory(scope)
+        live={row['event_id'] for row in inventory}
+        events=event_query.recall_events_by_id(scope,[row['event_id'] for row in inventory])
+        turns={}
+        for event in events:
+            turns.setdefault(event['turn_id'],[]).append(event)
+        memories=[memory for memory in episodic_memory._load_memories(uid,char_id=char_id)
+            if isinstance(memory.get('source_event_ids'),list) and memory['source_event_ids'] and
+            all(isinstance(event_id,str) and event_id in live for event_id in memory['source_event_ids']) and
+            role_source_allowed(memory.get('source')) and not memory.get('invalidated') and
+            not memory.get('unknown_time') and not memory.get('unknown_source') and
+            memory.get('status','open') not in {'invalidated','forgotten','resolved','elapsed'} and
+            memory.get('char_id',char_id)==char_id and str(memory.get('uid',uid))==str(uid)]
+        records=[]
+        for turn_id,rows in turns.items():
+            rows.sort(key=lambda row:(row['occurred_at'],row['seq'],row['event_id']))
+            text='\n'.join(str(row['memory_text'] or row['visible_text'] or '') for row in rows).strip()
+            if text:
+                records.append(('event_log',turn_id,max(row['occurred_at'] for row in rows),text))
+        for memory in memories:
+            text=(memory.get('narrative_summary') or memory.get('summary') or ' '.join(memory.get('raw_facts') or [])).strip()
+            if text:
+                records.append(('episodic',str(memory['id']),float(memory.get('timestamp') or 0),text))
+        expected={(source,key) for source,key,_ts,_text in records}
+        existing=read_projection_keys(uid,char_id)
+        retained_events={(source,key) for source,key in existing if source=='event' and key in live}
+        expected.update(retained_events)
+        _prune_projection(uid,char_id,expected)
+    remaining=[record for record in records if not only_missing or record[:2] not in existing]
+    batch_size=max(1,min(100,int((get_config().get('embedding') or {}).get('batch_size') or 32)))
+    completed=len(records)-len(remaining)
+    if progress:
+        progress({'completed':completed,'total':len(records),'reused':completed})
+    for offset in range(0,len(remaining),batch_size):
+        batch=remaining[offset:offset+batch_size]
+        vectors=await _embed_projection([record[3] for record in batch])
+        if len(vectors)!=len(batch) or any(len(vector)!=_configured_dim() for vector in vectors):
+            raise RuntimeError('semantic_projection_dimension_or_count_mismatch')
+        loop=asyncio.get_running_loop()
+        await asyncio.gather(*(loop.run_in_executor(_executor,functools.partial(_upsert_sync,
+            uid,char_id,*record,vector)) for record,vector in zip(batch,vectors)))
+        actual=read_projection_keys(uid,char_id)
+        if not {record[:2] for record in batch}.issubset(actual):
+            raise RuntimeError('semantic_projection_incomplete')
+        completed+=len(batch)
+        if progress:
+            progress({'completed':completed,'total':len(records),'reused':len(records)-len(remaining)})
+    if not expected.issubset(read_projection_keys(uid,char_id)):
+        raise RuntimeError('semantic_projection_incomplete')
+    return len(records)
+
+
+async def index_turn(uid: str, char_id: str, turn_id: str) -> None:
+    """Incremental semantic projection reads the committed ledger, never caller prose."""
+    from core.memory import event_query
+    from core.memory.scope import MemoryScope
+    scope=MemoryScope.reality_scope(str(uid),char_id)
+    rows=await asyncio.to_thread(event_query.recall_turn_events,scope,turn_id)
+    if not rows:
+        return
+    text='\n'.join(str(row['memory_text'] or row['visible_text'] or '') for row in rows).strip()
+    if text:
+        await upsert(uid,char_id,'event_log',turn_id,max(row['occurred_at'] for row in rows),text)
 
 
 def query_with_preview(

@@ -791,7 +791,8 @@ def build_recall_context(scope: MemoryScope, query: str, *, max_dossiers: int = 
         if remaining <= 1: break
     text = "\n".join(parts)
     return {"text": text, "dossier_ids": [row["dossier_id"] for row in rows[:len(parts)]],
-            "truncated": len(text) >= max_chars - 1, "unreviewed": unreviewed}
+            "truncated": len(text) >= max_chars - 1, "unreviewed": unreviewed,
+            "event_ids": sorted(referenced_event_ids(scope,[row['dossier_id'] for row in rows[:len(parts)]]) | shown_new_event_ids)}
 
 
 def status_snapshot(scope: MemoryScope) -> dict[str, Any]:

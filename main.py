@@ -208,6 +208,8 @@ def _init_modules():
     # ledger before channels, scheduler, or admin services can accept turns.
     from core.memory.event_store import initialize_existing_ledgers
     _event_init = initialize_existing_ledgers()
+    from core.memory.event_recall import prepare_runtime as _prepare_event_recall
+    logger.info('[startup] Unified recall modules: %s', _prepare_event_recall())
     logger.info(
         "[startup] Memory Event ledgers discovered=%s healthy=%s upgraded=%s failed=%s",
         _event_init["discovered"], _event_init["healthy"],

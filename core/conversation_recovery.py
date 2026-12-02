@@ -48,6 +48,18 @@ def hidden_ids(scope) -> set[str]:
     if scope.domain != 'reality':
         return set()
     path = control._path(scope)
+    return _hidden_ids_at(path)
+
+
+@contextmanager
+def read_visibility(scope):
+    """Resolve and lock the visibility owner once for one synchronous read batch."""
+    path=control._path(scope)
+    with _LOCKS.setdefault(str(path),threading.RLock()):
+        yield _hidden_ids_at(path)
+
+
+def _hidden_ids_at(path) -> set[str]:
     if not path.exists():
         return set()
     try:
@@ -372,6 +384,8 @@ def _apply(scope, turn_id, snapshot):
     if snapshot['events']:
         with sqlite3.connect(resolve_path(scope,'event_store')) as db:
             db.execute("UPDATE events SET raw_payload_json='',raw_text='',visible_text='',memory_text='',media_refs_json='[]',redaction_state='tombstoned' WHERE uid=? AND char_id=? AND realm='reality' AND turn_id=?",(scope.uid,scope.character_id,turn_id))
+            from core.memory.event_recall_index import sync
+            sync(db)
     _apply_patches(scope,snapshot['patches'])
     with control.connection(scope) as state_db:
         if state_db.execute("SELECT 1 FROM sqlite_master WHERE name='stopped_turns'").fetchone():
@@ -570,6 +584,8 @@ def _restore_apply(scope,turn_id,snapshot):
             for saved in snapshot['events']:
                 columns=[key for key in saved if key!='event_id']
                 ledger.execute('UPDATE events SET '+','.join('"'+key+'"=?' for key in columns)+' WHERE event_id=?',tuple(saved[key] for key in columns)+(saved['event_id'],))
+            from core.memory.event_recall_index import sync
+            sync(ledger)
             for final in snapshot['finals']:
                 keys=list(final)
                 existing=ledger.execute('SELECT envelope FROM mobile_finals WHERE msg_id=?',(final['msg_id'],)).fetchone()
@@ -643,9 +659,10 @@ def vector_write_guard(fn):
     return guarded
 
 
-def mask_derivatives(scope, objects, kind):
+def mask_derivatives(scope, objects, kind, *, withdrawn=None):
     """Late computations may save old evidence: enforce visibility on every read."""
-    withdrawn=hidden_ids(scope)
+    if withdrawn is None:
+        withdrawn=hidden_ids(scope)
     if not withdrawn:
         return objects
     objects=deepcopy(objects)

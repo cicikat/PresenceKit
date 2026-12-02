@@ -267,11 +267,9 @@ class TurnEffects:
                 # 语义索引：event_log 条目异步写入向量库（fail-open）
                 if envelope.can_write_memory:
                     try:
-                        import time as _time
                         from core.memory import vector_store as _vs
-                        _el_text = f"{content}\n{reply}".strip()
                         asyncio.create_task(
-                            _vs.upsert(user_id, char_id, "event_log", _turn_id, _time.time(), _el_text)
+                            _vs.index_turn(user_id, char_id, _turn_id)
                         )
                     except Exception as _vs_e:
                         logger.debug("[pipeline.post_process_critical] vector_store upsert schedule error: %s", _vs_e)

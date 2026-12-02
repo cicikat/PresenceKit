@@ -1,4 +1,4 @@
-> 2026-12-01 当前：用户已确认 T6 部署完成；T6.1 已由 #71/#72 独立提交合并，未重新部署。T7-A/B 已开展 29 scope 只读调查与隔离修补；T7 整体仍 partial，覆盖/冲突/恢复门槛未满足，T7-C 未切换。新归档 v2 与合法 v1 reader 并存，旧恢复 parser 不提前删除。详见 [T6 报告](../docs/refactors/migration-cutover-t6.md)、[T6.1 收尾](../docs/refactors/migration-cutover-t61.md)、[T7 证据及缺口](../docs/refactors/migration-cutover-t7.md)。T8/T9/HINT 未启动。
+> 2026-12-02 当前：T6 部署及 T6.1 收尾继承既有交付。T7 剩余候选 reader、持久冷启动索引、真实语义补建、未知源保全及 lineage 隔离已实现，并在新隔离安装实际执行；当前停在候选程序生产部署与离线数据迁移授权节点，尚未部署、生产 apply 或 T7-C 切换。原正式观察窗口、覆盖和处置准入不变，旧恢复 reader/parser 保留。详见 [T7 本轮实现及授权节点](../docs/refactors/migration-cutover-t7.md#2026-12-02-t7-剩余实现统一召回与隔离迁移交付)。T8 只读调用者清单已交付，不提前删除 T7 依赖；T9/HINT 未启动。
 >
 
 > 2026-12-01 最新：T5-A/A.1/ID/B/C 全部完成。先正式备份、校验与本机回传，再完成真实资产迁移及批准的一字节 YAML 修复，删除旧 authored reader 并部署本单 82 项程序。实际安装完整只读初始化、保护数据哈希、服务鉴权健康 200 及双版本 CI/三仓合同通过；旧原件和历史备份保留。T6–T9/HINT 未启动，未发布客户端。详见 [T5 完成报告](../docs/authored-root-migration.md#t5-bc-2026-12-01-执行)。

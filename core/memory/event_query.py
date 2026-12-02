@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -44,8 +45,10 @@ def _path(scope: MemoryScope) -> Path:
 
 
 def _connect(scope: MemoryScope, *, busy_timeout_ms: int = 5000) -> tuple[Path, sqlite3.Connection] | None:
-    path = _path(scope)
     active=_ACTIVE_READ.get()
+    if active is not None and active[0]==scope and len(active)>5 and active[5]==_paths_token():
+        return active[1],active[2]
+    path = _path(scope)
     if active is not None and active[0]==scope and active[1]==path:
         return path,active[2]
     if not path.exists():
@@ -59,6 +62,7 @@ def _connect(scope: MemoryScope, *, busy_timeout_ms: int = 5000) -> tuple[Path, 
         )
         connection.execute(f"PRAGMA busy_timeout={max(1, int(busy_timeout_ms))}")
         connection.execute("PRAGMA query_only=ON")
+        connection.execute('PRAGMA mmap_size=268435456')
         connection.row_factory = sqlite3.Row
         version = int(connection.execute("PRAGMA user_version").fetchone()[0])
         tables = {
@@ -73,6 +77,14 @@ def _connect(scope: MemoryScope, *, busy_timeout_ms: int = 5000) -> tuple[Path, 
         return path, connection
     except sqlite3.Error as exc:
         raise EventQueryError("database_error") from exc
+
+
+def _paths_token():
+    """Cheap ownership check for an already validated, open batch descriptor."""
+    from core.sandbox import get_paths
+    paths=get_paths()
+    return (id(paths), paths._base, getattr(paths,'_project_root',None),
+            os.getcwd() if not paths._base.is_absolute() else None)
 
 
 def _safe_text(value: object) -> tuple[str, bool]:
@@ -115,18 +127,17 @@ def _query_guard(scope, path, connection):
     if active is not None and active[0]==scope and active[2] is connection:
         yield active[3]
         return
-    from core.conversation_recovery import lock, hidden_ids
+    from core.conversation_recovery import read_visibility
     from core.conversation_control import ControlError
     try:
-        with lock(scope), event_store._lock_for(path):
-            try:
-                withdrawn = hidden_ids(scope)
-            except ControlError as exc:
-                raise EventQueryError('visibility_unavailable') from exc
-            connection.create_function("conversation_visible", 1, lambda turn: turn not in withdrawn)
-            connection.create_function('event_snapshot_visible',1,lambda timestamp:True)
-            connection.create_function('event_snapshot_cutoff',0,lambda:1e30)
+        with read_visibility(scope) as withdrawn, event_store._lock_for(path):
+            withdrawn = set(withdrawn)
+            hidden_json=json.dumps(list(withdrawn))
+            connection.create_function('conversation_hidden_json',0,lambda:hidden_json,deterministic=True)
+            connection.create_function('event_snapshot_cutoff',0,lambda:1e30,deterministic=True)
             yield withdrawn
+    except ControlError as exc:
+        raise EventQueryError('visibility_unavailable') from exc
     except sqlite3.Error as exc:
         raise EventQueryError('database_error') from exc
     finally:
@@ -140,7 +151,7 @@ def _close_read(connection):
 
 
 @contextmanager
-def read_session(scope: MemoryScope, *, busy_timeout_ms: int = 40, as_of_ingested: float | None = None):
+def read_session(scope: MemoryScope, *, busy_timeout_ms: int = 40, as_of_ingested: float | None = None, cancelled=None):
     """One scoped, read-only connection/visibility snapshot for a bounded batch."""
     opened=_connect(scope,busy_timeout_ms=busy_timeout_ms)
     if opened is None:
@@ -151,21 +162,35 @@ def read_session(scope: MemoryScope, *, busy_timeout_ms: int = 40, as_of_ingeste
         previous=_ACTIVE_READ.get()
         cutoff=previous[4] if previous is not None and previous[0]==scope and previous[1]==path else None
         if as_of_ingested is not None:cutoff=min(cutoff,as_of_ingested) if cutoff is not None else as_of_ingested
-        connection.create_function('event_snapshot_visible',1,lambda timestamp:cutoff is None or (timestamp is not None and timestamp<=cutoff))
-        connection.create_function('event_snapshot_cutoff',0,lambda:cutoff if cutoff is not None else 1e30)
-        token=_ACTIVE_READ.set((scope,path,connection,withdrawn,cutoff))
+        connection.create_function('event_snapshot_cutoff',0,lambda:cutoff if cutoff is not None else 1e30,deterministic=True)
+        previous_cancelled=previous[6] if previous is not None and previous[2] is connection and len(previous)>6 else None
+        effective_cancelled=cancelled if cancelled is not None else previous_cancelled
+        token=_ACTIVE_READ.set((scope,path,connection,withdrawn,cutoff,_paths_token(),effective_cancelled))
+        if effective_cancelled is not None:
+            connection.set_progress_handler(lambda: int(effective_cancelled.is_set()), 1000)
         try:
             yield
         finally:
+            if previous_cancelled is not None:
+                connection.set_progress_handler(lambda: int(previous_cancelled.is_set()), 1000)
+            elif effective_cancelled is not None:
+                connection.set_progress_handler(None, 0)
             _ACTIVE_READ.reset(token)
             previous_cutoff=previous[4] if previous is not None and len(previous)>4 else None
-            connection.create_function('event_snapshot_visible',1,lambda timestamp:previous_cutoff is None or (timestamp is not None and timestamp<=previous_cutoff))
-            connection.create_function('event_snapshot_cutoff',0,lambda:previous_cutoff if previous_cutoff is not None else 1e30)
+            connection.create_function('event_snapshot_cutoff',0,lambda:previous_cutoff if previous_cutoff is not None else 1e30,deterministic=True)
 
 
 def _visible_sql(alias=""):
     prefix = alias + "." if alias else ""
-    return f"COALESCE({prefix}redaction_state, '') != 'tombstoned' AND conversation_visible({prefix}turn_id) AND event_snapshot_visible({prefix}ingested_at) AND {prefix}occurred_at <= event_snapshot_cutoff()"
+    return f"COALESCE({prefix}redaction_state, '') != 'tombstoned' AND {prefix}turn_id NOT IN (SELECT value FROM json_each(conversation_hidden_json())) AND {prefix}ingested_at <= event_snapshot_cutoff() AND {prefix}occurred_at <= event_snapshot_cutoff()"
+
+
+def recall_withdrawn_turns(scope: MemoryScope):
+    """Reuse this batch's owner snapshot; absent ledgers keep the owner's normal read."""
+    active=_ACTIVE_READ.get()
+    if active is None or active[0]!=scope or active[5]!=_paths_token():
+        return None
+    return frozenset(active[3])
 
 
 def _event_projection(row: sqlite3.Row, withdrawn=None) -> dict[str, Any]:
@@ -578,9 +603,43 @@ def search(
             _close_read(connection)
 
 
+def _recall_ranked_ids(connection, scope, terms, cancelled=None, *, limit, after=None, before=None, ingested_before=None, exclusive_until=False):
+    """Eligible IDs ranked by distinct token hits then canonical time."""
+    from core.memory.source_policy import sql_predicate
+    exists = connection.execute("SELECT 1 FROM sqlite_master WHERE name='event_recall_fts'").fetchone()
+    if not exists or connection.execute('SELECT 1 FROM event_recall_dirty LIMIT 1').fetchone():
+        raise EventQueryError('recall_index_not_ready')
+    count = connection.execute("SELECT value FROM event_recall_meta WHERE key='documents'").fetchone()[0]
+    if not terms:
+        return True, count, []
+    encoded = [token.encode('utf-8').hex() for token in terms]
+    source_sql, source_params = sql_predicate()
+    # Drive by postings/doc rowid; a scope-prefix plan scans ranked postings
+    # once per canonical row on large ledgers. All scope predicates still apply.
+    where = '+e.uid=? AND +e.char_id=? AND +e.realm=? AND ' + _visible_sql('e') + source_sql.replace('source', 'e.source')
+    values = [scope.uid, scope.character_id, scope.domain, *source_params]
+    for operator, value in (('>=', after), ('<' if exclusive_until else '<=', before)):
+        if value is not None:
+            where += ' AND e.occurred_at ' + operator + ' ?'
+            values.append(value)
+    if ingested_before is not None:
+        where += ' AND e.ingested_at<=?'
+        values.append(ingested_before)
+    if cancelled is not None and cancelled.is_set():
+        return None, count, []
+    rows = connection.execute(
+        'SELECT e.event_id FROM (SELECT doc,count(*) AS hits FROM event_recall_terms '
+        'WHERE term IN ('+','.join('?' for _ in encoded)+') GROUP BY doc) AS ranked '
+        'JOIN events e ON e.rowid=ranked.doc WHERE '+where+
+        ' ORDER BY ranked.hits DESC,e.occurred_at DESC,e.seq DESC,e.event_id DESC LIMIT ?',
+        (*encoded,*values,limit),
+    ).fetchall()
+    return True, count, [row[0] for row in rows]
+
+
 def recall_seeds(scope: MemoryScope, *, text: str, limit: int,
                  occurred_after: float | None = None, occurred_before: float | None = None,
-                 busy_timeout_ms: int = 40, cancelled=None) -> dict[str, Any]:
+                 busy_timeout_ms: int = 40, cancelled=None, exclusive_until=False) -> dict[str, Any]:
     """Reality recall relevance; explicit forensic search remains literal."""
     from core.text_match import ngram_tokens
     terms=sorted(ngram_tokens(str(text or '')[:256]),key=lambda word:(-len(word),word))[:64]
@@ -592,15 +651,14 @@ def recall_seeds(scope: MemoryScope, *, text: str, limit: int,
     path,connection=opened
     with _query_guard(scope,path,connection) as withdrawn:
         source_sql,source_params=source_policy.sql_predicate()
-        from core.memory.event_recall_index import score_planes
         active=_ACTIVE_READ.get();cutoff=active[4] if active is not None and len(active)>4 else None
-        score_event,indexed,candidates=score_planes(path,connection,scope,terms,cancelled,
-            after=occurred_after,before=occurred_before,ingested_before=cutoff)
+        score_event,indexed,candidates=_recall_ranked_ids(connection,scope,terms,cancelled,
+            limit=limit+1,after=occurred_after,before=occurred_before,ingested_before=cutoff,exclusive_until=exclusive_until)
         if score_event is None:
             return {'items':[],'truncation_reason':'index_build_cancelled','indexed_event_count':indexed,'lexical_index_ready':False}
         where='+uid=? AND +char_id=? AND +realm=? AND '+_visible_sql()+source_sql
         params=[scope.uid,scope.character_id,scope.domain,*source_params]
-        for operator,value in (('>=',occurred_after),('<=',occurred_before)):
+        for operator,value in (('>=',occurred_after),('<' if exclusive_until else '<=',occurred_before)):
             if value is not None:
                 where+=' AND occurred_at '+operator+' ?';params.append(value)
         rows=[]
@@ -632,16 +690,131 @@ def withdrawn_event_ids(scope: MemoryScope) -> set[str]:
         )}
 
 
-def warm_recall_index(scope: MemoryScope) -> dict[str, Any]:
-    """Explicit local preparation; callers must account for this startup work."""
-    import time
-    started=time.perf_counter();opened=_connect(scope,busy_timeout_ms=40)
-    if opened is None:return {'indexed_event_count':0,'warmup_ms':0,'state':'missing_ledger'}
+def recall_inventory(scope: MemoryScope, *, event_ids=None) -> list[dict]:
+    """Canonical eligibility metadata only, under the caller's read session."""
+    opened = _connect(scope, busy_timeout_ms=40)
+    if opened is None:
+        return []
+    path, connection = opened
+    with _query_guard(scope, path, connection):
+        source_sql, params = source_policy.sql_predicate()
+        selection=''
+        values=[]
+        if event_ids is not None:
+            selection=' AND event_id IN (SELECT value FROM json_each(?))'
+            values=[json.dumps(list(event_ids))]
+        return [dict(row) for row in connection.execute(
+            'SELECT event_id,turn_id,occurred_at,ingested_at FROM events '+
+            ('WHERE +uid=? AND +char_id=? AND +realm=? AND ' if selection else
+             'WHERE uid=? AND char_id=? AND realm=? AND ')+_visible_sql()+source_sql+selection,
+            (scope.uid, scope.character_id, scope.domain, *params,*values),
+        )]
+
+
+def visible_evidence_ids(scope: MemoryScope, ids) -> set[str]:
+    """Existence/visibility proof without loading bodies or materializing a corpus."""
+    if not ids:
+        return set()
+    opened=_connect(scope,busy_timeout_ms=40)
+    if opened is None:
+        return set()
     path,connection=opened
-    from core.memory.event_recall_index import score_planes
     with _query_guard(scope,path,connection):
-        _,count,_=score_planes(path,connection,scope,[])
-        return {'indexed_event_count':count,'warmup_ms':round((time.perf_counter()-started)*1000,3),'state':'prepared'}
+        source_sql,params=source_policy.sql_predicate()
+        return {str(row[0]) for row in connection.execute(
+            'SELECT event_id FROM events WHERE event_id IN (SELECT value FROM json_each(?)) '
+            'AND +uid=? AND +char_id=? AND +realm=? AND '+_visible_sql()+source_sql,
+            (json.dumps(list(ids)),scope.uid,scope.character_id,scope.domain,*params),
+        )}
+
+
+def has_recallable_evidence(scope: MemoryScope) -> bool:
+    """An inactive or wholly isolated scope needs no embedding request."""
+    opened=_connect(scope,busy_timeout_ms=40)
+    if opened is None:
+        return False
+    path,connection=opened
+    with _query_guard(scope,path,connection):
+        source_sql,params=source_policy.sql_predicate()
+        return connection.execute('SELECT 1 FROM events WHERE uid=? AND char_id=? AND realm=? AND '+
+            _visible_sql()+source_sql+' LIMIT 1',(scope.uid,scope.character_id,scope.domain,*params)).fetchone() is not None
+
+
+def recall_events_by_id(scope: MemoryScope, ids: list[str]) -> list[dict]:
+    """Hydrate index hits through the same canonical visibility/source fence."""
+    if not ids:
+        return []
+    opened = _connect(scope, busy_timeout_ms=40)
+    if opened is None:
+        return []
+    path, connection = opened
+    with _query_guard(scope, path, connection) as withdrawn:
+        source_sql, params = source_policy.sql_predicate()
+        result = {}
+        for offset in range(0, len(ids), 128):
+            chunk = ids[offset:offset+128]
+            for row in connection.execute(
+                'SELECT * FROM events WHERE uid=? AND char_id=? AND realm=? AND '+
+                _visible_sql()+source_sql+' AND event_id IN ('+','.join('?' for _ in chunk)+')',
+                (scope.uid, scope.character_id, scope.domain, *params, *chunk),
+            ):
+                result[row['event_id']] = _event_projection_with_topics(connection, scope, row, withdrawn)
+        return [result[event_id] for event_id in ids if event_id in result]
+
+
+def recall_turn_events(scope: MemoryScope, turn_id: str) -> list[dict]:
+    """Canonical bodies for the existing turn-keyed semantic projection writer."""
+    opened = _connect(scope,busy_timeout_ms=40)
+    if opened is None:
+        return []
+    path,connection=opened
+    with _query_guard(scope,path,connection) as withdrawn:
+        source_sql,params=source_policy.sql_predicate()
+        rows=connection.execute('SELECT * FROM events WHERE uid=? AND char_id=? AND realm=? '
+            'AND turn_id=? AND '+_visible_sql()+source_sql+' ORDER BY occurred_at,seq,event_id',
+            (scope.uid,scope.character_id,scope.domain,turn_id,*params)).fetchall()
+        return [_event_projection_with_topics(connection,scope,row,withdrawn) for row in rows]
+
+
+def semantic_index_rows(scope: MemoryScope, metadata: dict, *, after=None, before=None, exclusive_until=False) -> set[int]:
+    """Admit index rowids by actual event/turn identity before vector KNN."""
+    opened=_connect(scope,busy_timeout_ms=40)
+    if opened is None:
+        return set()
+    path,connection=opened
+    with _query_guard(scope,path,connection):
+        source_sql,source_params=source_policy.sql_predicate()
+        where='uid=? AND char_id=? AND realm=? AND '+_visible_sql()+source_sql
+        values=[scope.uid,scope.character_id,scope.domain,*source_params]
+        for op,value in (('>=',after),('<' if exclusive_until else '<=',before)):
+            if value is not None:
+                where+=' AND occurred_at '+op+' ?';values.append(value)
+        need_events=any(source=='event' for source,key in metadata.values())
+        if need_events:
+            rows=connection.execute('SELECT event_id,turn_id FROM events WHERE '+where,values).fetchall()
+            event_ids={row[0] for row in rows};turn_ids={row[1] for row in rows}
+        else:
+            event_ids=set()
+            turn_ids={row[0] for row in connection.execute('SELECT DISTINCT turn_id FROM events WHERE '+where,values)}
+        return {rowid for rowid,(source,key) in metadata.items()
+                if (source=='event' and key in event_ids) or (source=='event_log' and key in turn_ids)}
+
+
+def recall_turn_anchor(scope: MemoryScope, turn_id: str, *, after=None, before=None, exclusive_until=False) -> str | None:
+    """One actual event per semantic turn; the ordinary window brings its peers."""
+    opened=_connect(scope,busy_timeout_ms=40)
+    if opened is None:
+        return None
+    path,connection=opened
+    with _query_guard(scope,path,connection):
+        source_sql,params=source_policy.sql_predicate()
+        where='uid=? AND char_id=? AND realm=? AND turn_id=? AND '+_visible_sql().replace('occurred_at','+occurred_at').replace('ingested_at','+ingested_at')+source_sql
+        values=[scope.uid,scope.character_id,scope.domain,turn_id,*params]
+        for op,value in (('>=',after),('<' if exclusive_until else '<=',before)):
+            if value is not None:
+                where+=' AND +occurred_at '+op+' ?';values.append(value)
+        row=connection.execute('SELECT event_id FROM events WHERE '+where+' ORDER BY seq DESC,event_id DESC LIMIT 1',values).fetchone()
+        return str(row[0]) if row else None
 
 
 def ingested_events(scope: MemoryScope, *, after_sequence: int, limit: int,
