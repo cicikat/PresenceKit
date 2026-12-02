@@ -9,6 +9,44 @@ import pytest
 import scripts.update_release as updater
 
 
+def test_source_install_sync_pins_commit_preserves_data_and_keeps_original_rollback(tmp_path, monkeypatch):
+    """Source installs can remove retired code without inventing data-layout markers."""
+    install=tmp_path/'install'; install.mkdir()
+    (install/'core').mkdir(); (install/'core/retired.py').write_text('old',encoding='utf-8')
+    (install/'config.yaml').write_bytes(b'private')
+    (install/'data').mkdir(); (install/'data/history').write_bytes(b'todays data')
+    source=tmp_path/'source'; source.mkdir()
+    (source/'scripts').mkdir(); (source/'scripts/update_release.py').write_text('# public',encoding='utf-8')
+    (source/'main.py').write_text('# selected program',encoding='utf-8')
+    updater.write_program_manifest(source,'a'*40)
+    archive=tmp_path/'program.zip'
+    with zipfile.ZipFile(archive,'w') as package:
+        for path in source.rglob('*'):
+            if path.is_file():package.write(path,path.relative_to(source).as_posix())
+    checksum=tmp_path/'program.sha256'; checksum.write_text(updater.sha256_file(archive),encoding='utf-8')
+    monkeypatch.setattr(updater,'_service_is_running',lambda:False)
+    monkeypatch.setattr('sys.argv',['updater','--program-only-sync','--source-zip',str(archive),'--sha256-file',str(checksum),'--source-commit','b'*40])
+    monkeypatch.chdir(install)
+    assert updater.main()==1
+    assert (install/'core/retired.py').read_text()=='old'
+    assert not list(install.glob('_update_backup_*'))
+    monkeypatch.setattr('sys.argv',['updater','--program-only-sync','--source-zip',str(archive),'--sha256-file',str(checksum),'--source-commit','a'*40])
+    assert updater.main()==0
+    backup=next(install.glob('_update_backup_*'))
+    assert not (install/'core/retired.py').exists()
+    assert (backup/'core/retired.py').read_text()=='old'
+    assert not (backup/'data').exists()
+    assert not (install/'data/layout_version.json').exists()
+    assert updater.main()==0
+    assert (backup/'core/retired.py').read_text()=='old'
+    assert updater.verify_program(install)['extra']==[]
+    updater.restore_installation_from_backup(install,backup)
+    assert (install/'core/retired.py').read_text()=='old'
+    assert not (install/'main.py').exists()
+    assert (install/'data/history').read_bytes()==b'todays data'
+    assert (install/'config.yaml').read_bytes()==b'private'
+
+
 def test_update_script_guards_running_service_dirty_tree_and_release_package():
     script = Path("AA更新.bat").read_text(encoding="utf-8")
     assert 'if not exist ".git" goto :release_package' in script
