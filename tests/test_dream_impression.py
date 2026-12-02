@@ -52,7 +52,9 @@ def test_impression_isolation_contract(sandbox):
     Calls real functions, not stubs — verifies physical isolation by omission.
     """
     from core.dream.impression_store import append_impression
-    from core.memory import episodic_memory, event_log, mid_term, short_term, user_identity
+    from core.data_paths import DEFAULT_CHAR_ID
+    from core.memory import episodic_memory, event_recall, mid_term, short_term, user_identity
+    from core.memory.scope import MemoryScope
     from core.memory.episodic_memory import load_unconsolidated
 
     sentinel = "IMPRESSION_ISOLATION_SENTINEL__v1_never_retrieve_contract"
@@ -78,7 +80,7 @@ def test_impression_isolation_contract(sandbox):
         return [
             json.dumps(episodic_memory.retrieve(_UID, topic=sentinel, top_k=5),
                        ensure_ascii=False),
-            await event_log.search(_UID, sentinel),
+            json.dumps(await event_recall.fetch(MemoryScope.reality_scope(_UID, DEFAULT_CHAR_ID), sentinel, char_name="Companion", embed_if_missing=False), ensure_ascii=False),
             json.dumps(short_term.load_for_prompt(_UID), ensure_ascii=False),
             mid_term.format_for_prompt(_UID),
             json.dumps(await user_identity.load(_UID), ensure_ascii=False),

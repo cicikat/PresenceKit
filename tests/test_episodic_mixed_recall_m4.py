@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pytest
 
 import core.memory.episodic_memory as em
-from core.memory.episodic_memory import retrieve_mixed, write_episode
+from core.memory.episodic_memory import _load_index, _load_memories, select_mixed, select_spontaneous, write_episode
 from tests.fixtures.public_assets import TEST_CHAR_ID
 
 CHAR = TEST_CHAR_ID
@@ -39,7 +39,7 @@ def test_mixed_one_per_bucket_with_repair(sandbox):
             outcome="repaired", repair_note="互相道歉"),
         _ep("e_recent2", 2, narrative_summary="亥天地玄黄另一条", strength=0.3),
     ])
-    out = retrieve_mixed(uid, "周末计划", char_id=CHAR, history=[])
+    out = select_mixed(_load_memories(uid, char_id=CHAR), _load_index(uid, char_id=CHAR), uid, "周末计划", char_id=CHAR, history=[])
     buckets = {m["id"]: m["_bucket"] for m in out}
     assert buckets == {"e_recent": "recent", "e_mid": "mid", "e_long": "long", "e_rep": "repair"}
     assert len(out) == 4
@@ -52,7 +52,7 @@ def test_mixed_one_per_bucket_with_repair(sandbox):
 def test_recent_bucket_drops_items_already_in_history(sandbox):
     uid = "m4b"
     _seed(uid, [_ep("e_recent", 1, narrative_summary="我们聊了周末去爬山的计划")])
-    out = retrieve_mixed(uid, "周末计划", char_id=CHAR, history=["我们聊了周末去爬山的计划"])
+    out = select_mixed(_load_memories(uid, char_id=CHAR), _load_index(uid, char_id=CHAR), uid, "周末计划", char_id=CHAR, history=["我们聊了周末去爬山的计划"])
     assert out == []
 
 
@@ -67,7 +67,7 @@ def test_long_term_mode_zero_recent_and_widened_long_repair(sandbox):
         _ep("p2", 25, narrative_summary="修复条目六六六六六", outcome="clarified", episode_kind="conflict"),
     ])
     # 话题没有词面命中（长期问题典型）：仍应从 long / repair 桶补足
-    out = retrieve_mixed(uid, "你怎么看我", char_id=CHAR, history=[], long_term=True)
+    out = select_mixed(_load_memories(uid, char_id=CHAR), _load_index(uid, char_id=CHAR), uid, "你怎么看我", char_id=CHAR, history=[], long_term=True)
     by = {}
     for m in out:
         by.setdefault(m["_bucket"], []).append(m["id"])
@@ -92,7 +92,7 @@ def test_mood_resonance_no_longer_boosts(sandbox):
 def test_fallback_no_longer_returns_recent_high_strength(sandbox):
     uid = "m4e"
     _seed(uid, [_ep("hot", 1, strength=0.95, emotion_peak="angry")])
-    assert em.retrieve_fallback(uid, [], char_id=CHAR) == []
+    assert select_spontaneous(_load_memories(uid, char_id=CHAR), user_id=uid, recent_history=[]) == []
 
 
 @pytest.mark.parametrize("bucket,expected", [

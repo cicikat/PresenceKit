@@ -125,28 +125,3 @@ def test_union_same_day_dedup(sandbox):
     # 相同块去重后 ## 12:00 应只出现一次
     assert result.count("## 12:00") == 1, "重复块应只保留一份"
     assert result.count("重复内容") == 1, "相同用户内容不应重复"
-
-
-# ── 断言4：search(days=30) 语义不变 ──────────────────────────────────────────
-
-@pytest.mark.asyncio
-async def test_search_covers_old_path(sandbox):
-    """
-    search() 内部调用 get_recent_days(days=30)，应能命中旧路径中 20 天前的条目
-    """
-    old_dir = sandbox._p("event_log") / _UID
-
-    today = datetime.now()
-    old_date = today + timedelta(days=-20)
-    date_str = old_date.strftime("%Y-%m-%d")
-
-    # intensity=1 让这条 20 天前的记录通过 search 的 7 天强度过滤（>7天需 intensity>=1）
-    block = _day_block("09:00", "猫猫咖啡馆", "好玩吧", "tid-cafe", intensity=1)
-    _write(old_dir / f"{date_str}.md", block)
-
-    result = await event_log.search(_UID, "猫猫咖啡馆", char_id=TEST_CHAR_ID)
-    assert result, "search 应能命中旧路径 20 天前含关键词的条目"
-    assert "猫猫" in result or "咖啡" in result
-
-    leaked = await event_log.search(_UID, "猫猫咖啡馆", char_id=TEST_PEER_CHAR_ID)
-    assert not leaked, "非历史默认角色不得经 search 读到 uid-only 旧树"

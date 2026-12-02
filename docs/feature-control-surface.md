@@ -570,32 +570,12 @@ consumes candidate-edge records.
 
 `hidden_state.confidence_gating`（config.yaml，默认 false）与 `hidden_state.min_confidence`（默认 0.3）：开启后按字段置信度门控 overflow `hidden_need_score`、letter_writer 隐性原因与 dream 快照（不足输出 `unknown` 不渲染）。管理面见“工单 S 系列开关接入管理面”，下一轮生效；关闭时行为与现状一致。观测：`GET /debug/user-hidden-state`（`scalar_views` / `evidence`）与 autonomy overflow Signal evidence 的 `hidden_need_raw/gated/confidence`。
 
-## Brief 204 Memory Event shadow recall
+## Brief 204 Memory Event shadow recall (retired at T7-C)
 
-`event_shadow_recall.enabled` is exposed through the hot-reloaded feature flag
-surface and defaults to false. The dedicated
-`GET/PUT /settings/event-shadow-recall` endpoint manages bounded `uids` and
-`char_ids` allowlists for grey rollout; these scopes may be enabled while the
-global flag remains off. Shadow recall runs in parallel with the legacy read
-path, records only event IDs and content-free metrics in `recall_trace`, and
-never changes prompt injection or memory writes. Use
-`GET /observability/memory-event-shadow-recall` (`state.read`) to inspect
-status, budget, event/turn overlap and coverage, mapped/unmapped results,
-semantic/lexical seed ordering, rejection, truncation, and timeout counters.
-T7 also projects `recall_algorithm`, `lexical_index_ready`, `indexed_event_count`,
-`semantic_status`, `derived_rejections` and `trace_ids_truncated` as content-free metadata.
-The shared candidate reuses existing semantic and derived selection only after
-complete canonical evidence admission. No new flag or threshold is
-introduced; the Event Store-only primary candidate remains offline and does not
-change the active prompt route. Writer-maintained lexical preparation happens
-before traffic; querying never performs a cold corpus build.
-`overlap_rate` remains an event-level compatibility alias, never a comparison
-between episodic/vector IDs and ledger IDs. The same endpoint now includes
-`retirement_draft`: denominators are mapped old events, residual unmapped
-legacy, and non-disabled timeout/busy/cancelled calls. Draft thresholds stay
-`pending_approval` and `used_as_gate` is always false. Turning the flag off or
-clearing the allowlists immediately falls back to the legacy path after
-config reload.
+`event_shadow_recall` rollout flags (`/settings/event-shadow-recall`,
+`/observability/memory-event-shadow-recall`, and the `event_shadow_recall`
+feature flag) were retired after T7-C cutover when `core/memory/event_recall.py::fetch()`
+became the sole primary Reality recall reader.
 
 ## Brief 158 TTS resource selection
 

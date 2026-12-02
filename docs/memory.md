@@ -250,44 +250,27 @@ relation-type, and process-local discovery/timeout counters.
 `possible_cause` remains explicitly tentative; there is no acceptance or
 review workflow in this phase.
 
-## Memory Event 09: shadow recall rollout
+## Memory Event 09: T7-C primary recall cutover (retired shadow rollout)
 
-`event_shadow_recall` runs a bounded, read-only query against the reality event
-ledger in parallel with the existing episodic/event-log recall. It is disabled
-globally by default; `uids` and `char_ids` are optional hot-reload allowlists
-for a small grey rollout. Any enabled scope still sends only the legacy recall
-result to the model.
+**T7-C 已切换（2026-12-02）**：`core/memory/event_recall.py::fetch()` 已正式接管
+Reality 主召回（`RealityContextReader.fetch()` 与 `agent_context.build_agent_context()`），
+旧主召回直接入口 `event_log.search()`、`episodic_memory.retrieve_mixed()`、
+`episodic_memory.retrieve_fallback()` 以及 `event_shadow_recall` / `event_retirement`
+陪跑比较链已退休删除（`event_recall.py` 仍复用 `episodic_memory` 中的 `_load_memories`、
+`select_mixed`、`select_spontaneous`、`format_for_prompt` 等底层函数；`event_log`
+日文件只读解析器保留给 `short_term`、`long-message`、`conversation_recovery`）。
 
-The shadow trace is appended to the existing `recall_trace` record and contains
-seed/new `event_id`s plus counts, approximate character/token budgets, explicit
-event-level and turn-level overlap/coverage, mapped versus unmapped legacy
-results, lexical relevance followed by temporal seed ordering, scope rejection count, and truncation or
-timeout/error status. Episodic/vector IDs are never compared directly:
-`source_event_ids` map at event level and event-log `turn_id` maps to the
-events in that turn. The compatibility `overlap_rate` is the event-level
-metric only. It never contains event evidence, never creates a memory write,
-and never enters prompt layers, consolidation, Dream, Stage, or
-source-isolated turns. The hard timeout is fail-open: a timeout or error leaves
-the old path unchanged; a cancellation flag and single active worker prevent
-timed-out jobs from accumulating lock-holding work.
-
-`GET /observability/memory-event-shadow-recall?uid=...&char_id=...` (scope
-`state.read`) returns the content-free per-day shadow metrics. The existing
-read-only Memory Event tools remain the explicit second-phase path: only an
-active owner Path C function-calling turn can request event evidence, while
-automatic shadow results remain disabled for prompt injection.
-
-T7 unified candidate (2026-12-02): `event_recall.fetch` provides the prepared
-primary reader; Shadow uses its same selection and renderer. Event Store is the
+`event_recall.fetch` is the single primary Reality reader. Event Store is the
 evidence authority. Existing sqlite-vec candidates are admitted by actual event
 or turn identity before K; derived narratives require every lineage reference to
 resolve under the same scope/source/time/withdrawal snapshot. Existing M4 ranking,
-buckets, two-hop selection, explicit spontaneous selection and narrative formatting
-are shared domain functions, with no alternate legacy reader on failure. Dossier
-composition reuses its accepted visibility owner and suppression policy. Bounded
-raw excerpts reserve space for multiple seeds and retain matching canonical text.
-Only evidence actually rendered contributes coverage; trace ID truncation follows
-the full lineage comparison. Historical forensic search remains literal.
+buckets, two-hop selection, explicit spontaneous selection (`recall_policy="spontaneous"`)
+and narrative formatting are shared domain functions, with no alternate legacy reader on failure.
+Dossier composition (`memory_dossiers`) runs inside `event_recall.build_candidate_context()`
+using the same canonical visibility snapshot and suppression policy (`global` or `overlap`).
+Bounded raw excerpts reserve space for multiple seeds and retain matching canonical text.
+`recall_trace` records content-free `event_recall` metadata (`event_ids`, `episode_ids`,
+`semantic_status`, `history_state`, `withdrawn_event_count`, `elapsed_ms`), never bodies.
 
 Lexical n-gram postings now live in a rebuildable FTS projection inside the ledger.
 Startup prepares existing ledgers before traffic; append, withdrawal and restore
@@ -351,32 +334,11 @@ legal frozen uid-only archive references restore into the canonical day root,
 including old Windows relative separators, without recreating retired roots.
 See [review evidence](refactors/migration-cutover-t7b-review.md).
 
-## Memory Event retirement drafts (2026-09-18)
+## Memory Event retirement status (T7-C cutover complete)
 
-event_store remains evidence. The current recall path is still episodic /
-event-log / vector. Shadow recall and unreviewed edge proposals stay in
-`recall_trace` / proposal tables and never become a prompt layer. Duplicate
-storage is not a reason to delete the old recall path.
-
-`GET /observability/memory-event-shadow-recall` and
-`GET /observability/memory-event-migration` now project a content-free
-`retirement_draft`. `used_as_gate` is always false and `meets_draft` stays
-false while `status=pending_approval`. `numeric_ready` only says the sample
-matches the draft numbers; it cannot switch recall, apply migration, or
-delete Markdown.
-
-Draft denominators:
-
-| metric | denominator | draft threshold | window | rollback |
-|---|---|---|---|---|
-| shadow coverage | `event_coverage = \|overlap_events\| / \|old_mapped_event_count\|`; never `old_result_count` or `new_event_count` | average ≥ 0.80 on completed (`status=ok`) rows that have mapped old events | 14 days and at least 20 completed calls | turn the flag off or clear allowlists; timeout/busy/cancelled stay fail-open |
-| unmapped legacy | residual = `old_unmapped_count - comparison_scope_rejections`, rate over `old_result_count` | residual rate ≤ 0.15 | same 14-day completed sample | keep legacy recall; isolated `web`/`dream_echo`/`coplay` and scope mismatches are expected unmapped, not residuals |
-| fallback hit rate | `timeout + busy + cancelled` over non-disabled observability calls | ≤ 0.05 | same scan of real (non-disabled) traces | immediate legacy path after config reload |
-| migration completeness | `event_migration_state` `plan_total`; artifacts stay `inventory_only` | `status=completed`, `next_offset >= total`, `failed=0`, `conflict=0`, `would_write=0`, not indeterminate | per-scope apply batches | Markdown fallback remains; dry-run default; tombstone is not physical delete |
-
-These drafts stay open until an explicit retirement decision reuses the same
-denominators. Existing business ledgers keep their own authorities; I does
-not add a universal ledger.
+T7-C 主召回切换已在用户明确授权下完成，`event_shadow_recall` 与 `event_retirement`
+草稿门控模块及 `/observability/memory-event-shadow-recall` 已退休删除；
+`GET /observability/memory-event-migration` 保留用于查看每 scope 历史迁移状态（不含 `retirement_draft`）。
 
 ## Memory Event 10: legacy migration, retention, and forget semantics
 
@@ -453,7 +415,7 @@ the original evidence.
 | logical data | canonical writer path/accessor | compatibility read fallback | historical/retired path | prompt eligibility |
 |---|---|---|---|---|
 | short-term history | `data/runtime/memory/{char_id}/{uid}/history.json`；`core/memory/short_term.py` / `path_resolver` | `data/history/{uid}.json` | uid-only history layout | 经过 scrub、speaker grouping 和 budget 后可进入 layer 9 |
-| event log | `data/runtime/memory/{char_id}/{uid}/event_log/{date}.md`；`core/memory/event_log.py` | `data/event_log/{uid}/{date}.md` 仅冻结的历史默认角色可 union 读取；freeze 记录在 `data/runtime/memory/global/{uid}/legacy_event_log_owner.json` | 旧 uid-only event-log tree；旧 `full_log.md` 只供导出 | 仅经 `event_log.search()` / 时间召回；trigger stub、source-isolated blocks 和被过滤内容不可进入；非归属角色不得把 uid-only 树注入 Reality prompt |
+| event log | `data/runtime/memory/{char_id}/{uid}/event_log/{date}.md`；`core/memory/event_log.py` | `data/event_log/{uid}/{date}.md` 仅冻结的历史默认角色可 union 读取；freeze 记录在 `data/runtime/memory/global/{uid}/legacy_event_log_owner.json` | 旧 uid-only event-log tree；旧 `full_log.md` 只供导出 | `event_log.search()` 已在 T7-C 退休，主召回改由 `event_recall.fetch()` 从 Event Store 召回；旧日文件只读解析器保留给 `short_term`、`long-message`、`conversation_recovery`、`event_log_salvage` |
 | mid-term / episodic / profile / identity | `data/runtime/memory/{char_id}/{uid}/mid_term.json`, `episodic.json`, `profile.json`, `identity.yaml`；各自 memory module + `path_resolver` | 各模块的 migration `for_read()` 旧布局 | `data/mid_term`, `data/episodic_memory`, `data/user_identity` 等 uid-only roots | 仅由对应 prompt layer loader 选择；不是任意文件扫描 |
 | hidden state / afterglow / impression | hidden state 与 afterglow 在 `data/runtime/memory/{char_id}/{uid}/`；Dream impression 在 `data/runtime/dreams/{char_id}/impressions/{uid}.json` | 只按各 accessor 的显式兼容规则读取 | 旧 dream/reality 混合落盘 | hidden-state snapshot / afterglow / impression 均需专用 tag gate；不直接注入原始文件 |
 | trigger / perceive-event audit | `data/event_log/{uid}/trigger_audit.jsonl`；`fixation_pipeline._write_trigger_audit_log()`；`core/perceive_event_audit.py` 查询同一 forensic tree | 无 prompt-side fallback；历史坏行由 query fail-open 跳过 | 该 `data/event_log` 子树是 forensic audit，不是当前 event-log memory writer | 永不进入 prompt、memory consolidation 或 stimulus；仅 `state.read` observability |
@@ -473,7 +435,7 @@ the original evidence.
 | autonomy | `core.autonomy.store` | uid + char_id + job/run/signal_id | 60 jobs / 100 runs / 120 pending signals; funnel 24h and 7d | `GET /observability/autonomy-opportunities` |
 | proactive | `core.scheduler.proactive_ledger` | uid gap/budget; speech cooldown `{char_id}:{name}` | daily budget plus last 3 sends; `continuity_by_uid` | `GET /scheduler/proactive-ledger` |
 | event evidence | `core.memory.event_store` | uid + char_id + realm=reality + event_id/turn_id | append-only; DELETE is tombstone pending owner policy | `GET /observability/memory-event-ledger` |
-| shadow recall | `core.memory.event_shadow_recall` | recall_trace date + mapped event/turn IDs | daily traces; observability scans 31d | `GET /observability/memory-event-shadow-recall` |
+| event recall | `core.memory.event_recall` | recall_trace `event_recall`（`event_ids`/`episode_ids`/`semantic_status`/`history_state`） | daily traces | `GET /observe/recall/{uid}` |
 | state packet | `core.state_composer` | `state_packet/{date}.jsonl`（recall_trace 同级目录），只记层/ID/指标 | 影子模式，默认关；观测默认扫 8 天 | `GET /observability/state-packet` |
 | event migration | `core.memory.event_migration` | uid + char_id + `event_migration_state.json` | resumable content-free progress; Markdown fallback remains | `GET /observability/memory-event-migration` |
 | action | `core.memory.action_trace` | uid + char_id + `execute_structured` traces | ring of last 30 | `GET /observability/tool-traces` |

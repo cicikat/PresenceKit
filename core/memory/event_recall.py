@@ -1,7 +1,7 @@
-"""Event Store-only recall candidate; production cutover remains separately gated.
+"""Event Store unified recall engine (T7-C primary Reality recall).
 
-The business query engine is shared by shadow diagnostics and offline candidate
-validation. Derived narratives and semantic indexes are candidates only; every
+The business query engine serves Reality primary recall and explicit read
+evaluation. Derived narratives and semantic indexes are candidates only; every
 piece of their lineage must resolve to visible canonical evidence.
 """
 from __future__ import annotations
@@ -289,7 +289,7 @@ def collect_recall_events(
 def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
                             occurred_after=None, occurred_before=None,
                             max_chars: int = 2000, token_budget: int = 512, cancelled=None) -> dict[str, Any]:
-    """Offline Event Store-only primary candidate; never activates a live route.
+    """Event Store unified primary context builder.
 
     Token counts use the existing four-character estimate, explicitly labelled.
     Uses the existing semantic ranker and derived selection, gated by evidence.
@@ -308,25 +308,45 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         result=collect_recall_events(scope,query,cfg,cancelled,occurred_after,occurred_before)
         if result.get('status')!='ok':
             return {'prompt_text':'','event_search_result':'','episodic_result':'','memory_dossier_context':'',
-                    'event_ids':[],'chars':0,'estimated_tokens':0,'trace':result}
+                    'event_ids':[],'episode_ids':[],'episodic_top_bucket':'',
+                    'chars':0,'estimated_tokens':0,'trace':result}
         from core.config_loader import get_config
         from core.memory import dossiers
         dossier_cfg=get_config().get('memory_dossiers') or {}
-        dossier_text=''; dossier_refs=set()
-        if dossier_cfg.get('enabled') and dossier_cfg.get('prompt_injection',True):
-            dossier=dossiers.build_recall_context(scope,'' if cfg.get('long_term') else query)
+        dossier_text=''; dossier_refs=set(); dossier_ids=[]; dossier_suppression=None
+        if dossier_cfg.get('prompt_injection',True) is not False:
+            try:
+                dossier=dossiers.build_recall_context(scope,'' if cfg.get('long_term') else query)
+            except Exception:
+                dossier={}
             refs=set(dossier.get('event_ids') or [])
             visible=event_query.visible_evidence_ids(scope,refs)
             if refs and refs==visible:
                 dossier_text=str(dossier.get('text') or '')[:budget]
-                dossier_refs=refs if dossier_text else set()
+                if dossier_text:
+                    dossier_refs=refs
+                    dossier_ids=list(dossier.get('dossier_ids') or [])
             if dossier_text:
-                if dossier_cfg.get('suppression','global')=='global':
+                dos_mode=str(dossier_cfg.get('suppression') or 'global').strip().lower()
+                if dos_mode not in ('global','overlap'):
+                    dos_mode='global'
+                if dos_mode=='global':
                     result['events']=[];result['derived_memories']=[]
+                    dossier_suppression={'mode':'global','removed_episode_ids':[],'removed_event_ids':[],
+                                         'kept_count':0,'suppression_fallback':False}
                 else:
-                    result['events']=[event for event in result.get('events',[]) if event['event_id'] not in refs]
-                    result['derived_memories']=[memory for memory in result.get('derived_memories',[])
-                                               if not refs.intersection(memory['source_event_ids'])]
+                    kept_events=[event for event in result.get('events',[]) if event['event_id'] not in refs]
+                    removed_events=[event['event_id'] for event in result.get('events',[]) if event['event_id'] in refs]
+                    kept_derived=[memory for memory in result.get('derived_memories',[])
+                                  if not refs.intersection(memory['source_event_ids'])]
+                    removed_derived=[memory.get('id') for memory in result.get('derived_memories',[])
+                                     if refs.intersection(memory['source_event_ids'])]
+                    result['events']=kept_events
+                    result['derived_memories']=kept_derived
+                    dossier_suppression={'mode':'overlap','removed_episode_ids':removed_derived,
+                                         'removed_event_ids':removed_events,
+                                         'kept_count':len(kept_events)+len(kept_derived),
+                                         'suppression_fallback':False}
         from core.text_match import ngram_tokens
         excerpt_terms=[query[:256],*sorted(ngram_tokens(query[:256]),key=lambda term:(-len(term),term))[:64]]
         excerpt_terms=[term.casefold() for term in excerpt_terms if term]
@@ -352,7 +372,7 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
             lines.append(line);ids.append(event['event_id']);used+=len(line)+(1 if len(lines)>1 else 0)
         prompt='\n'.join(lines)
         from core.memory.episodic_memory import format_for_prompt
-        narrative_lines=[];episode_ids=[]
+        narrative_lines=[];episode_ids=[];derived_event_ids=[]
         for memory in result.get('derived_memories', []):
             rendered = format_for_prompt([memory], char_name=cfg.get('char_name') or '',
                 current_emotion=cfg.get('current_emotion', 'neutral'),
@@ -363,6 +383,7 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
                 break
             narrative_lines.append(rendered[:available])
             episode_ids.append(memory['id'])
+            derived_event_ids.extend(memory['source_event_ids'])
             ids.extend(memory['source_event_ids'])
             truncated=truncated or len(rendered)>available
         narrative='\n'.join(narrative_lines)
@@ -372,16 +393,23 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
         turns=dict(result.get('new_event_turns') or {})
         if dossier_refs:
             turns.update({row['event_id']:row['turn_id'] for row in event_query.recall_inventory(scope,event_ids=dossier_refs)})
+        derived_matches=[item.get('match') for item in (result.get('derived_trace') or [])
+                         if isinstance(item,dict) and item.get('selected') and item.get('match')]
         trace={key:value for key,value in result.items() if key not in {'events','derived_memories','derived_trace'}}
         trace.update(new_event_ids=ids,new_event_turns={key:turns[key] for key in ids if key in turns},
             new_turn_ids=sorted({turns[key] for key in ids if key in turns}),
             chars=len(text),tokens=(len(text)+3)//4,candidate_count=len(ids),
             elapsed_ms=int((time.perf_counter()-started)*1000))
         trace['episode_ids']=episode_ids
+        trace['derived_event_ids']=list(dict.fromkeys(derived_event_ids))
+        trace['derived_matches']=derived_matches
+        trace['dossier_ids']=dossier_ids
+        trace['dossier_event_ids']=sorted(dossier_refs)
+        trace['dossier_suppression']=dossier_suppression
         return {'prompt_text':text,'event_search_result':prompt,'episodic_result':narrative,
                 'memory_dossier_context':dossier_text,
                 'event_ids':ids,'episode_ids':episode_ids, 'chars':len(text),'estimated_tokens':(len(text)+3)//4,
-                'truncated':truncated,'activation':'prepared_for_cutover',
+                'truncated':truncated,'activation':'active',
                 'retrieval_mode':'event_evidence_unified', 'semantic_status':result.get('semantic_status'),
                 'derived_rejections':result.get('derived_rejections',0),
                 'episodic_top_bucket':(result.get('derived_memories') or [{}])[0].get('_bucket','') if episode_ids else '',
@@ -390,8 +418,9 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
 
 async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), long_term=None,
                 occurred_after=None, occurred_before=None, query_vec=None,
+                embed_if_missing: bool = True, semantic_status_override: str = '',
                 max_chars=2000, token_budget=512, recall_policy='seed') -> dict[str, Any]:
-    """Unified primary reader ready for composition at the authorized cutover.
+    """Unified primary reader for Reality recall.
 
     Only the existing embedding provider is external; all local selection and
     rendering uses one canonical evidence snapshot and existing derived skills.
@@ -414,7 +443,7 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
                 history_state='no_retained_activity_observed'
         return {'prompt_text':'','event_search_result':'','episodic_result':'','memory_dossier_context':'',
                 'event_ids':[],'episode_ids':[],'chars':0,'estimated_tokens':0,'episodic_top_bucket':'',
-                'activation':'prepared_for_cutover','retrieval_mode':'event_evidence_unified',
+                'activation':'active','retrieval_mode':'event_evidence_unified',
                 'history_state':history_state,
                 'semantic_status':'not_requested' if skipped else 'not_needed_no_evidence',
                 'trace':{'status':'skipped' if skipped else 'empty'}}
@@ -430,11 +459,14 @@ async def fetch(scope: MemoryScope, query: str, *, char_name: str, history=(), l
     if recall_policy=='spontaneous':
         query_vec=None
     elif query_vec is None:
-        from core.memory.embedding import embed, EmbeddingUnavailable
-        try:
-            query_vec=(await embed([query]))[0]
-        except EmbeddingUnavailable:
-            semantic_error='embedding_unavailable'
+        if semantic_status_override:
+            semantic_error = semantic_status_override
+        elif embed_if_missing:
+            from core.memory.embedding import embed, EmbeddingUnavailable
+            try:
+                query_vec=(await embed([query]))[0]
+            except EmbeddingUnavailable:
+                semantic_error='embedding_unavailable'
     from core.memory.user_facts import get_user_pronoun
     from core.memory.mood_state import get_current
     settings={'query_vec':query_vec,'char_name':char_name,

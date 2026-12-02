@@ -225,12 +225,14 @@ async def test_s1_guard_impression_not_visible_to_reality_loaders(sandbox):
     """
     S1 护栏正向 + 负向验证：
     - impression_loader.load_impression_text 能读到印象（正向）
-    - event_log.search / short_term.load / episodic_memory.retrieve 看不到印象内容（负向）
+    - event_recall.fetch / short_term.load / episodic_memory.retrieve 看不到印象内容（负向）
     """
     from core.dream.impression_store import append_impression
     from core.dream.impression_loader import load_impression_text
-    from core.memory import event_log, short_term
+    from core.data_paths import DEFAULT_CHAR_ID
+    from core.memory import event_recall, short_term
     from core.memory.episodic_memory import retrieve
+    from core.memory.scope import MemoryScope
 
     uid = "s1_guard_uid"
     sentinel_text = "DREAM_S1_GUARD_SENTINEL__unique_marker_9x7q"
@@ -253,9 +255,12 @@ async def test_s1_guard_impression_not_visible_to_reality_loaders(sandbox):
     assert sentinel_text in loader_text, "impression_loader 应能读到 sentinel"
 
     # 负向：现实侧 loaders 读不到
-    el_result = await event_log.search(uid, sentinel_text)
+    er_result = json.dumps(await event_recall.fetch(
+        MemoryScope.reality_scope(uid, DEFAULT_CHAR_ID), sentinel_text,
+        char_name="Companion", embed_if_missing=False,
+    ), ensure_ascii=False)
     st_result = json.dumps(short_term.load_for_prompt(uid))
     ep_result = json.dumps(retrieve(uid, topic=sentinel_text, top_k=5))
-    assert sentinel_text not in el_result, "event_log.search 不应看到 dream impression"
+    assert sentinel_text not in er_result, "event_recall.fetch 不应看到 dream impression"
     assert sentinel_text not in st_result, "short_term 不应看到 dream impression"
     assert sentinel_text not in ep_result, "episodic_memory.retrieve 不应看到 dream impression"

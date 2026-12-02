@@ -5,20 +5,6 @@
 
 <h2>记忆与状态实验</h2>
 <div class="card">
-  <div class="card-header"><h3 data-i18n="memory_event.shadow.title">Memory Event shadow rollout</h3><button class="btn btn-ghost btn-sm" data-action="loadEventShadowRecallSettings" data-i18n="common.refresh">刷新</button></div>
-  <p class="admin-inline-087" data-i18n="memory_event.shadow.hint">Only compares old and event-ledger recall. Results are excluded from the production prompt.</p>
-  <div class="config-item-meta"><span id="event-shadow-effective">effective: -</span><span id="event-shadow-apply-mode">apply: -</span></div>
-  <div class="form-row">
-    <label class="checkbox-row"><input type="checkbox" id="event-shadow-enabled"><span data-i18n="memory_event.shadow.global_enable">全局启用</span></label>
-  </div>
-  <div class="form-row">
-    <label class="field"><span data-i18n="memory_event.shadow.uid_allowlist">UID allowlist</span><textarea id="event-shadow-uids" rows="3" spellcheck="false"></textarea></label>
-    <label class="field"><span data-i18n="memory_event.shadow.char_allowlist">Character ID allowlist</span><textarea id="event-shadow-char-ids" rows="3" spellcheck="false"></textarea></label>
-  </div>
-  <button class="btn btn-primary btn-sm" data-action="saveEventShadowRecallSettings" data-i18n="common.save">保存</button>
-</div>
-
-<div class="card">
   <div class="card-header"><h3>状态权威与记忆解释开关</h3><button class="btn btn-ghost btn-sm" data-action="loadStateAuthoritySettings">刷新</button></div>
   <p class="admin-inline-087">以下开关均热生效，保存后下一轮对话起生效；默认值即现状，关闭或恢复默认即回到现状。</p>
   <div class="config-item-meta"><span id="state-authority-shadow-effective">effective: -</span><span id="state-authority-apply-mode">apply: -</span></div>

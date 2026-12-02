@@ -112,7 +112,7 @@ def test_span_layer_only_when_text_given(sandbox, monkeypatch, span_text, expect
 
 
 def test_retrieve_mixed_long_term_shape_matches_m5_spec(sandbox):
-    from core.memory.episodic_memory import retrieve_mixed, write_episode
+    from core.memory.episodic_memory import _load_memories, select_mixed, write_episode
     uid = "m5mix"
     now = time.time()
     texts = ["甲乙丙丁戊己庚", "辛壬癸子丑寅卯", "辰巳午未申酉戌", "亥天地玄黄宇宙", "洪荒日月盈昃", "辰宿列张寒来暑"]
@@ -123,7 +123,7 @@ def test_retrieve_mixed_long_term_shape_matches_m5_spec(sandbox):
     for i, age in enumerate((10, 20)):
         write_episode(uid, _ep(f"p{i}", now - age * DAY, narrative_summary=texts[4 + i],
                                episode_kind="conflict", outcome="repaired"), char_id=CHAR)
-    out = retrieve_mixed(uid, "我们的关系", char_id=CHAR, history=[], long_term=True)
+    out = select_mixed(_load_memories(uid, char_id=CHAR), {}, uid, "我们的关系", char_id=CHAR, history=[], long_term=True)
     buckets = [m["_bucket"] for m in out]
     assert "recent" not in buckets
     assert buckets.count("long") == 2 and buckets.count("repair") == 2
@@ -135,24 +135,21 @@ from tests.test_n2_fetch_context_side_effects import (  # noqa: E402,F401  (fixt
 
 
 def _spy_env(monkeypatch):
-    import core.memory.event_log as _el
-    import core.memory.episodic_memory as _ep
-    from unittest.mock import AsyncMock
-    search = AsyncMock(return_value=("", []))
-    monkeypatch.setattr(_el, "search", search)
-    fb_calls, retrieve_calls = [], []
+    import core.memory.event_recall as _er
+    recall_calls = []
 
-    def _fb(*a, **kw):
-        fb_calls.append(1)
-        return ([], []) if kw.get("return_trace") else []
+    async def _fetch(scope, query, **kw):
+        recall_calls.append(kw)
+        return {
+            "prompt_text": "", "event_search_result": "", "episodic_result": "",
+            "memory_dossier_context": "", "event_ids": [], "episode_ids": [],
+            "episodic_top_bucket": "", "chars": 0, "estimated_tokens": 0,
+            "history_state": "no_retained_activity_observed",
+            "semantic_status": "not_needed_no_evidence", "trace": {"status": "empty"},
+        }
 
-    def _retrieve(*a, **kw):
-        retrieve_calls.append(kw)
-        return ([], []) if kw.get("return_trace") else []
-
-    monkeypatch.setattr(_ep, "retrieve_fallback", _fb)
-    monkeypatch.setattr(_ep, "retrieve", _retrieve)
-    return search, fb_calls, retrieve_calls
+    monkeypatch.setattr(_er, "fetch", _fetch)
+    return recall_calls
 
 
 def test_fetch_context_long_term_question_wires_everything(chars_tree, monkeypatch, sandbox, registry):
@@ -160,28 +157,27 @@ def test_fetch_context_long_term_question_wires_everything(chars_tree, monkeypat
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
-    search, fb_calls, _ = _spy_env(monkeypatch)
-    day_dir = sandbox.memory_char_root(char_id=TEST_CHAR_ID) / "u1" / "event_log"
-    day_dir.mkdir(parents=True, exist_ok=True)
-    (day_dir / (datetime.now() - timedelta(days=100)).strftime("%Y-%m-%d.md")).write_text("# x", encoding="utf-8")
+    recall_calls = _spy_env(monkeypatch)
     monkeypatch.setattr(rs, "first_interaction_info", lambda uid, cid: (time.time() - 100 * DAY, "ledger"))
 
     ctx = _run_fetch(pipeline, content="我们认识多久了")
     assert ctx["long_term_query"] is True
     assert "你们第一次对话是在" in ctx["relationship_span_text"] and "约 100 天前" in ctx["relationship_span_text"]
-    assert fb_calls == []  # 兜底不跑
-    assert search.call_args.kwargs["days"] >= 100  # event_log 时间窗放宽到全部可用天数
+    assert len(recall_calls) == 1
+    assert recall_calls[0]["long_term"] is True
+    assert recall_calls[0]["recall_policy"] == "seed"
 
 
 def test_fetch_context_ordinary_question_has_no_span_and_default_window(chars_tree, monkeypatch, sandbox, registry):
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
-    search, fb_calls, retrieve_calls = _spy_env(monkeypatch)
+    recall_calls = _spy_env(monkeypatch)
     ctx = _run_fetch(pipeline, content="我们去吃饭吧")
     assert ctx["long_term_query"] is False and ctx["relationship_span_text"] == ""
-    assert "days" not in search.call_args.kwargs  # 默认窗口（30 天）不额外传参
-    assert fb_calls == []  # S1：普通聊天不跑 query 无关兜底
+    assert len(recall_calls) == 1
+    assert recall_calls[0]["long_term"] is False
+    assert recall_calls[0]["recall_policy"] == "seed"
 
 
 def _run_fetch_kw(pipeline, content, **kw):
@@ -193,18 +189,20 @@ def test_s1_query_free_fallback_true_runs_fallback(chars_tree, monkeypatch, sand
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
-    _, fb_calls, _ = _spy_env(monkeypatch)
+    recall_calls = _spy_env(monkeypatch)
     _run_fetch_kw(pipeline, "我们去吃饭吧", query_free_fallback=True)
-    assert fb_calls == [1]
+    assert len(recall_calls) == 1
+    assert recall_calls[0]["recall_policy"] == "spontaneous"
 
 
 def test_s1_chat_default_skips_fallback_and_no_layer(chars_tree, monkeypatch, sandbox, registry):
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
-    _, fb_calls, _ = _spy_env(monkeypatch)
+    recall_calls = _spy_env(monkeypatch)
     ctx = _run_fetch_kw(pipeline, "Python 为什么报这个错")
-    assert fb_calls == []
+    assert len(recall_calls) == 1
+    assert recall_calls[0]["recall_policy"] == "seed"
     assert ctx["episodic_fallback_result"] == ""
 
 

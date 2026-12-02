@@ -126,15 +126,9 @@ def test_count_and_day_file_respect_legacy_eligibility(sandbox):
     assert not peer_path.exists()
 
 
-@pytest.mark.asyncio
-async def test_prompt_search_and_highlights_respect_legacy_eligibility(sandbox):
+def test_highlights_respect_legacy_eligibility(sandbox):
     old_date = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
     _seed_uid_only(sandbox, _UID, old_date, "我今天很难过想你了", turn_id="tid-search")
-
-    found = await event_log.search(_UID, "难过", char_id=TEST_CHAR_ID)
-    assert found
-    leaked = await event_log.search(_UID, "难过", char_id=TEST_PEER_CHAR_ID)
-    assert not leaked
 
     highlights = event_log.get_highlights(_UID, days=3, char_id=TEST_CHAR_ID)
     assert "难过" in highlights or "想你" in highlights

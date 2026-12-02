@@ -147,52 +147,6 @@ class TestUpdateUserFactsPronoun:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# U6: event_log search renders pronoun instead of '你'
-# ─────────────────────────────────────────────────────────────────────────────
-
-class TestEventLogRenderCard:
-    def setup_method(self):
-        _delete_facts(UID)
-
-    def teardown_method(self):
-        _delete_facts(UID)
-
-    def _call_search_with_mock_log(self, pronoun: str | None = None):
-        """
-        Call event_log.search with a minimal fake log that has a matching entry,
-        asserting what the rendered card says.
-        """
-        if pronoun is not None:
-            _write_facts(UID, {"pronoun": pronoun})
-
-        from datetime import datetime
-        fake_log = f"# {datetime.now().strftime('%Y-%m-%d')}\n**用户**：天气好好\n"
-
-        from core.memory.event_log import search
-        import asyncio
-
-        with (
-            mock.patch("core.memory.event_log.get_recent_days", return_value=fake_log),
-            mock.patch("core.config_loader._char_name", return_value="叶瑄"),
-        ):
-            result = asyncio.run(search(UID, query="天气", char_id=TEST_CHAR_ID))
-        return result
-
-    def test_default_renders_她提到(self):
-        result = self._call_search_with_mock_log(pronoun=None)
-        assert "她提到" in result, f"Expected '她提到' in: {result!r}"
-        assert "你提到" not in result
-
-    def test_他_renders_他提到(self):
-        result = self._call_search_with_mock_log(pronoun="他")
-        assert "他提到" in result, f"Expected '他提到' in: {result!r}"
-
-    def test_TA_renders_TA提到(self):
-        result = self._call_search_with_mock_log(pronoun="TA")
-        assert "TA提到" in result, f"Expected 'TA提到' in: {result!r}"
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # U7-U8: episodic format_for_prompt user_pronoun param
 # ─────────────────────────────────────────────────────────────────────────────
 

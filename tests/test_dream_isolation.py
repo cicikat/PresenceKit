@@ -1,7 +1,9 @@
 import asyncio
 import json
 
-from core.memory import episodic_memory, event_log, mid_term, short_term, user_identity
+from core.data_paths import DEFAULT_CHAR_ID
+from core.memory import episodic_memory, event_recall, mid_term, short_term, user_identity
+from core.memory.scope import MemoryScope
 
 
 def test_dream_artifacts_are_never_retrieved_by_reality_loaders(sandbox):
@@ -44,7 +46,7 @@ def test_dream_artifacts_are_never_retrieved_by_reality_loaders(sandbox):
     async def collect_haystacks():
         return [
             json.dumps(episodic_memory.retrieve(uid, topic=sentinel, top_k=5), ensure_ascii=False),
-            await event_log.search(uid, sentinel),
+            json.dumps(await event_recall.fetch(MemoryScope.reality_scope(uid, DEFAULT_CHAR_ID), sentinel, char_name="Companion", embed_if_missing=False), ensure_ascii=False),
             json.dumps(short_term.load_for_prompt(uid), ensure_ascii=False),
             mid_term.format_for_prompt(uid),
             json.dumps(await user_identity.load(uid), ensure_ascii=False),

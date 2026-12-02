@@ -953,34 +953,6 @@ async function showScreenObservationStatus() {
 }
 async function saveFeatureFlags() { const flags = {}; document.querySelectorAll('[data-feature-flag]').forEach(el => flags[el.dataset.featureFlag] = el.checked); try { const result = await api('PUT', '/settings/feature-flags', { flags }); toast(result.message || t('common.saved', '已保存'), result.reload_status === 'restart_required' ? 'err' : 'ok'); loadFeatureFlags(); } catch (e) { toast(e.message, 'err'); } }
 
-function _shadowListValue(id) {
-  return [...new Set((document.getElementById(id)?.value || '')
-    .split(/[\n,]/).map(value => value.trim()).filter(Boolean))];
-}
-
-async function loadEventShadowRecallSettings() {
-  const enabled = document.getElementById('event-shadow-enabled');
-  if (!enabled) return;
-  try {
-    const settings = await api('GET', '/settings/event-shadow-recall');
-    enabled.checked = Boolean(settings.enabled);
-    document.getElementById('event-shadow-uids').value = (settings.uids || []).join('\n');
-    document.getElementById('event-shadow-char-ids').value = (settings.char_ids || []).join('\n');
-  } catch (e) { toast(e.message, 'err'); }
-}
-
-async function saveEventShadowRecallSettings() {
-  try {
-    await api('PUT', '/settings/event-shadow-recall', {
-      enabled: Boolean(document.getElementById('event-shadow-enabled')?.checked),
-      uids: _shadowListValue('event-shadow-uids'),
-      char_ids: _shadowListValue('event-shadow-char-ids'),
-    });
-    toast(t('common.saved', '已保存'), 'ok');
-    loadEventShadowRecallSettings();
-    loadFeatureFlags();
-  } catch (e) { toast(e.message, 'err'); }
-}
 let _mrData = { presets: {}, routing_profiles: {}, fallback_routes: {}, routing_effective: {}, active_routing: 'default', default_preset: '' };
 let _mrEditingPresetName = null;
 let _mrEditingProfileName = null;

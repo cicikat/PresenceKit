@@ -80,23 +80,20 @@ async def test_withdrawn_event_topics_stay_hidden_until_restore(seeded):
 
 
 @pytest.mark.asyncio
-async def test_shadow_never_counts_withdrawn_events_while_projection_repair_is_pending(seeded,monkeypatch):
-    """A durable visibility fence must apply before shadow seeds/coverage metrics."""
-    from core.memory.event_shadow_recall import run_shadow_recall
+async def test_recall_never_surfaces_withdrawn_events_while_projection_repair_is_pending(seeded,monkeypatch):
+    """A durable visibility fence must apply before primary recall seeds/rendering."""
+    from core.memory.event_recall import fetch
     scope,turn,other,_=seeded
     with monkeypatch.context() as patch:
         patch.setattr(recovery,'_write',lambda *args:(_ for _ in ()).throw(OSError('projection unavailable')))
-        deleted=await recovery.delete(scope,turn_id=turn,operation_id='shadow_delete',label='desktop_fixture')
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='recall_delete',label='desktop_fixture')
     assert deleted['state']=='repair_pending'
-    result=await run_shadow_recall(scope,'same',settings={
-        'enabled':True,'seed_limit':8,'window_before':2,'window_after':2,
-        'max_related_per_seed':0,'max_trace_ids':24,'timeout_ms':500,
-    })
-    assert result['status']=='ok'
-    assert not {turn+':user',turn+':assistant'} & set(result['new_event_ids'])
-    assert set(result['new_event_ids'])=={other+':user',other+':assistant'}
-    # SQL now excludes withdrawn candidates before shadow can encounter them.
-    assert result['withdrawn_event_count']==0
+    result=await fetch(scope,'same',char_name='Public character')
+    assert result['trace']['status']=='ok'
+    assert not {turn+':user',turn+':assistant'} & set(result['event_ids'])
+    assert set(result['event_ids'])=={other+':user',other+':assistant'}
+    # SQL excludes withdrawn candidates before recall can encounter them.
+    assert result['trace']['withdrawn_event_count']==0
 
 
 @pytest.mark.asyncio

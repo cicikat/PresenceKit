@@ -12,32 +12,6 @@ async function loadFeatureFlags() {
   }
 }
 
-async function loadEventShadowRecallSettings() {
-  const enabled = document.getElementById('event-shadow-enabled');
-  if (!enabled) return;
-  try {
-    const settings = await api('GET', '/settings/event-shadow-recall');
-    enabled.checked = Boolean(settings.enabled);
-    document.getElementById('event-shadow-uids').value = (settings.uids || []).join('\n');
-    document.getElementById('event-shadow-char-ids').value = (settings.char_ids || []).join('\n');
-    document.getElementById('event-shadow-effective').textContent = `effective: ${settings.effective_state || 'unknown'}`;
-    document.getElementById('event-shadow-apply-mode').textContent = `apply: ${settings.apply_mode || 'unknown'}`;
-  } catch (error) { toast(error.message, 'err'); }
-}
-
-async function saveEventShadowRecallSettings() {
-  try {
-    const result = await api('PUT', '/settings/event-shadow-recall', {
-      enabled: Boolean(document.getElementById('event-shadow-enabled')?.checked),
-      uids: _shadowListValue('event-shadow-uids'),
-      char_ids: _shadowListValue('event-shadow-char-ids'),
-    });
-    toast(`Saved · ${result.reload_status || result.apply_mode || 'unknown'}`, 'ok');
-    await loadEventShadowRecallSettings();
-    await loadFeatureFlags();
-  } catch (error) { toast(error.message, 'err'); }
-}
-
 async function loadEventContextObserverSettings() {
   const enabled = document.getElementById('event-context-observer-enabled');
   if (!enabled) return;
@@ -59,13 +33,6 @@ async function saveEventContextObserverSettings() {
   } catch (error) { toast(error.message, 'err'); }
 }
 
-function _retirementDraftLabel(draft) {
-  if (!draft || typeof draft !== 'object') return 'pending_approval · not a gate';
-  const reasons = Array.isArray(draft.open_reasons) ? draft.open_reasons.join(', ') : 'thresholds_pending_approval';
-  const numeric = draft.numeric_ready ? 'numeric ready' : 'numeric open';
-  return `${draft.status || 'pending_approval'} · ${numeric} · used_as_gate=${Boolean(draft.used_as_gate)} · ${reasons}`;
-}
-
 function _memoryEventScopeQuery() {
   const uid = (document.getElementById('event-query-uid')?.value || '').trim();
   const charId = (document.getElementById('event-query-char-id')?.value || '').trim();
@@ -85,25 +52,6 @@ function _renderMemoryEventMetrics(targetId, data, rows) {
   target.innerHTML = rows.map(([label, value]) =>
     `<div class="config-item-meta"><span>${escapeHtml(label)}</span><strong>${escapeHtml(String(value ?? 0))}</strong></div>`
   ).join('');
-}
-
-async function loadMemoryEventShadowObservability() {
-  const target = document.getElementById('event-shadow-observability');
-  try {
-    const data = await api('GET', `/observability/memory-event-shadow-recall?${_memoryEventScopeQuery()}`);
-    const summary = data.summary || {};
-    _renderMemoryEventMetrics('event-shadow-observability', data, [
-      ['effective', data.effective_state], ['schema', data.schema_health],
-      ['calls', summary.calls], ['completed', summary.completed], ['timeouts', summary.timeouts],
-      ['busy / cancelled', `${summary.busy || 0} / ${summary.cancelled || 0}`],
-      ['rejected', summary.rejected],
-      ['mapped events / turns', `${summary.mapped_events || 0} / ${summary.mapped_turns || 0}`],
-      ['unmapped old / new', `${summary.unmapped_old || 0} / ${summary.unmapped_new || 0}`],
-      ['average coverage', summary.average_coverage == null ? '-' : summary.average_coverage],
-      ['latest date', data.latest_date || '-'],
-      ['retirement draft', _retirementDraftLabel(data.retirement_draft)],
-    ]);
-  } catch (error) { if (target) { target.className = 'empty'; target.textContent = error.message; } }
 }
 
 async function loadMemoryEventProposerObservability() {

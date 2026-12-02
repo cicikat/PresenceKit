@@ -1,3 +1,5 @@
+> **T7-C 已切换（2026-12-02）**：经用户明确授权，`core/memory/event_recall.py::fetch()` 已正式接管 Reality 主召回（`RealityContextReader.fetch()` 与 `agent_context.build_agent_context()`），`event_shadow_recall`、`event_retirement`、`scripts/eval_event_recall_cutover.py`、`event_log.search()`、`episodic_memory.retrieve_mixed()` 与 `episodic_memory.retrieve_fallback()` 已退休删除。下文保留此前各阶段调查与验证历史记录。
+
 # T7-A/B：Memory Event 调查与恢复边界修补
 
 日期：2026-12-01。施工基线：`4b2aac9f694c46e8a31820771a4299152dd92722`。

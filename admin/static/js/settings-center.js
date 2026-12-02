@@ -48,7 +48,7 @@ async function withCreationSave(save) {
 }
 async function loadFrozenFeatures() {
   const root=document.getElementById('frozen-features-list');
-  await Promise.allSettled([loadEventShadowRecallSettings(),loadStateAuthoritySettings(),loadEventContextObserverSettings(),loadOutputSegmentEnforce(),loadBrowserRuntimePage()]);
+  await Promise.allSettled([loadStateAuthoritySettings(),loadEventContextObserverSettings(),loadOutputSegmentEnforce(),loadBrowserRuntimePage()]);
   const results=await Promise.allSettled([api('GET','/settings/feature-flags'),api('GET','/settings/tools')]);
   let html='';
   if(results[0].status==='fulfilled') {
@@ -123,7 +123,7 @@ function centerFeatureNames() { return {
   action_trace:t('settings_center.action_trace',"行为记录"), self_management:t('settings_center.self_management',"自主管理 overlay（关=恢复全局默认）"), mcp_servers:t('settings_center.external_tool_services',"外部工具服务"), fs_access:t('settings_center.read_only_file_access',"文件只读访问"),
   workspace_access:t('settings_center.workspace_files',"工作区文件"), anti_collapse:t('settings_center.output_stability',"输出稳定性"), coplay:t('settings_center.coplay',"陪玩"), toy_autogrow:t('settings_center.autonomous_toy_growth',"玩具自主生长"),
   web_autosearch:t('settings_center.autonomous_web_search',"自主联网搜索"), performance_mapping:t('settings_center.performance_annotations',"表演标注"), private_exchange:t('settings_center.private_character_exchanges',"角色私下往来"),
-  event_edge_proposer:t('settings_center.memory_event_relations',"记忆事件关联"), event_shadow_recall:t('settings_center.memory_recall_comparison',"记忆召回对照实验"),
+  event_edge_proposer:t('settings_center.memory_event_relations',"记忆事件关联"),
   screen_observation:t('settings_center.on_demand_screenshot',"按需截图"), ime_ingest:t('settings_center.ime_ingest',"IME 草稿接收"), ime_awareness:t('settings_center.ime_awareness',"IME 活动理解"),
   speech_analysis:t('flag.speech_analysis',"语音声学分析"), music_analysis:t('flag.music_analysis',"音乐声音分析"),
   music_control:t('flag.music_control',"共同听歌控制"), music_autonomy:t('flag.music_autonomy',"听歌主动性"),

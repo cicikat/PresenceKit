@@ -5,7 +5,7 @@ tests/test_pipeline_read_scope.py
 P0-T01: pipeline fetch_context() 读路径透传 char_id 验收测试
 
 Covers:
-1.  event_log.search        receives char_id=active_character_id
+1.  event_recall.fetch      receives scope.character_id=active_character_id
 2.  user_profile.load       receives char_id=active_character_id
 3.  mid_term.format_for_prompt  receives char_id=active_character_id
 4.  short_term.load_for_prompt  receives char_id=active_character_id
@@ -186,21 +186,17 @@ def _apply_base_stubs(monkeypatch):
     Monkeypatch all supporting functions that would need real files/LLM.
     Returns nothing; callers layer their own spy on top.
     """
-    import core.memory.event_log as _el
     import core.memory.user_profile as _up
     import core.memory.mid_term as _mt
     import core.memory.short_term as _st
-    import core.memory.episodic_memory as _ep
     import core.memory.user_identity as _ui
     import core.dream.impression_loader as _il
     import core.memory.group_context as _gc
     import core.memory.diary_context as _dc
 
-    monkeypatch.setattr(_el, "search", AsyncMock(return_value=("", [])))
     monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
     monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
     monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-    monkeypatch.setattr(_ep, "retrieve_fallback", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
     monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
     monkeypatch.setattr(_gc, "get_recent", lambda *a, **kw: "")
@@ -251,12 +247,12 @@ def _capture_char_id_async(monkeypatch, module, func_name):
     return captured
 
 
-# ── 1. event_log.search receives char_id="character_b" ───────────────────────────
+# ── 1. event_recall.fetch receives char_id="character_b" ──────────────────────────
 
-def test_fetch_context_passes_char_id_to_event_log_search(
+def test_fetch_context_passes_char_id_to_event_recall(
     chars_tree, monkeypatch, sandbox, registry
 ):
-    import core.memory.event_log as _el
+    import core.memory.event_recall as _er
 
     pipeline = _make_pipeline("character_b", registry)
     _write_active(sandbox, "character_b")
@@ -264,17 +260,23 @@ def test_fetch_context_passes_char_id_to_event_log_search(
 
     captured: list[str] = []
 
-    async def _spy_search(user_id, query, llm_client=None, *, char_id=TEST_CHAR_ID, return_trace=False, query_vec=None, since_ts=None, until_ts=None):
-        captured.append(char_id)
-        return ("", []) if return_trace else ""
+    async def _spy_fetch(scope, query, **kwargs):
+        captured.append(scope.character_id)
+        return {
+            "event_search_result": "", "episodic_result": "",
+            "memory_dossier_context": "", "episodic_top_bucket": "",
+            "event_ids": [], "episode_ids": [], "chars": 0, "estimated_tokens": 0,
+            "history_state": "no_retained_activity_observed",
+            "semantic_status": "not_needed_no_evidence", "trace": {"status": "empty"},
+        }
 
-    monkeypatch.setattr(_el, "search", _spy_search)
+    monkeypatch.setattr(_er, "fetch", _spy_fetch)
 
     _run_fetch(pipeline)
 
-    assert len(captured) == 1, "event_log.search should be called once"
+    assert len(captured) == 1, "event_recall.fetch should be called once"
     assert captured[0] == "character_b", (
-        f"event_log.search must receive char_id='character_b', got {captured[0]!r}"
+        f"event_recall.fetch must receive scope.character_id='character_b', got {captured[0]!r}"
     )
 
 
@@ -365,6 +367,8 @@ def test_fetch_context_recalls_only_active_character_and_owner(
     chars_tree, monkeypatch, sandbox, registry
 ):
     import core.memory.episodic_memory as _ep
+    import core.memory.event_store as _es
+    from core.memory.scope import MemoryScope
 
     pipeline = _make_pipeline("character_b", registry)
     _write_active(sandbox, "character_b")
@@ -375,9 +379,16 @@ def test_fetch_context_recalls_only_active_character_and_owner(
         ('u1',TEST_CHAR_ID,'foreign character narrative'),
         ('u2','character_b','foreign owner narrative'),
     ):
+        scope = MemoryScope.reality_scope(uid, char_id)
+        assert _es.append_event(scope, {
+            'event_id': 'scoped-ev:user', 'turn_id': 'scoped-ev',
+            'occurred_at': time.time() - 3600, 'actor': 'user',
+            'kind': 'user_message', 'memory_text': 'coffee evidence',
+        }).ok
         _ep._save_memories(uid,[{'id':'scoped-coffee','timestamp':time.time()-3600,
             'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
-            'narrative_summary':narrative,'strength':0.9}],char_id=char_id)
+            'narrative_summary':narrative,'strength':0.9,
+            'source_event_ids':['scoped-ev:user']}],char_id=char_id)
     context=_run_fetch(pipeline,content='coffee evidence')
     assert 'public active character narrative' in context['episodic_result']
     assert 'foreign character narrative' not in context['episodic_result']
@@ -520,84 +531,64 @@ def test_fetch_context_invalid_active_does_not_call_readers(
 def test_recall_policy_none_skips_episodic_event_search_and_web_recall(
     chars_tree, monkeypatch, sandbox, registry
 ):
-    """主动触发 recall_policy="none" 时，episodic/event_search/web_recall 三个检索层
-    必须完全不被调用（RC6：主动触发不该被宽泛锚点词捞出无关旧记忆）。
+    """主动触发 recall_policy="none" 时，主召回（event_recall）与 web_recall 不得产出或触发查询/embedding。
     identity/profile/mid_term 等状态层不受影响，正常调用。
     """
-    import core.memory.episodic_memory as _ep
-    import core.memory.event_log as _el
+    import core.memory.embedding as _emb
+    import core.memory.event_query as _eq
+    import core.memory.event_store as _es
     import core.memory.user_identity as _ui
+    from core.memory.scope import MemoryScope
 
     pipeline = _make_pipeline("character_b", registry)
     _write_active(sandbox, "character_b")
     _apply_base_stubs(monkeypatch)
 
-    retrieve_calls: list = []
-    fallback_calls: list = []
-    search_calls: list = []
+    scope = MemoryScope.reality_scope("u1", "character_b")
+    assert _es.append_event(scope, {
+        "event_id": "none-policy:user", "turn_id": "none-policy", "occurred_at": 1000,
+        "actor": "user", "kind": "user_message", "memory_text": "今天聊天内容",
+    }).ok
+
+    embed_calls: list = []
+    seed_calls: list = []
     identity_calls: list = []
 
-    def _spy_retrieve(*args, **kwargs):
-        retrieve_calls.append(1)
-        return ([], []) if kwargs.get("return_trace") else []
+    async def _spy_embed(*args, **kwargs):
+        embed_calls.append(1)
+        return [[0.1, 0.2]]
 
-    def _spy_fallback(*args, **kwargs):
-        fallback_calls.append(1)
-        return ([], []) if kwargs.get("return_trace") else []
-
-    async def _spy_search(*args, **kwargs):
-        search_calls.append(1)
-        return ("", []) if kwargs.get("return_trace") else ""
+    def _spy_seeds(*args, **kwargs):
+        seed_calls.append(1)
+        return {"items": []}
 
     async def _spy_identity(*args, **kwargs):
         identity_calls.append(1)
         return ""
 
-    monkeypatch.setattr(_ep, "retrieve", _spy_retrieve)
-    monkeypatch.setattr(_ep, "retrieve_fallback", _spy_fallback)
-    monkeypatch.setattr(_el, "search", _spy_search)
+    monkeypatch.setattr(_emb, "embed", _spy_embed)
+    monkeypatch.setattr(_eq, "recall_seeds", _spy_seeds)
     monkeypatch.setattr(_ui, "format_for_prompt", _spy_identity)
 
     context = asyncio.run(
-        pipeline.context.fetch(user_id="u1", content="今天", recall_policy="none")
+        pipeline.context.fetch(user_id="u1", content="今天聊天内容", recall_policy="none")
     )
 
-    assert retrieve_calls == [], "recall_policy=none 时 episodic_memory.retrieve 不应被调用"
-    assert fallback_calls == [], "recall_policy=none 时 episodic_memory.retrieve_fallback 不应被调用"
-    assert search_calls == [], "recall_policy=none 时 event_log.search 不应被调用"
+    assert embed_calls == [], "recall_policy=none 时不应调用 embedding.embed"
+    assert seed_calls == [], "recall_policy=none 时不应执行 event_query.recall_seeds"
     assert context["episodic_result"] == ""
+    assert context["episodic_fallback_result"] == ""
     assert context["event_search_result"] == ""
     assert context["web_recall_result"] == ""
     # 状态层不受影响：user_identity 正常调用
     assert identity_calls == [1], "recall_policy=none 不应影响 user_identity 状态层"
 
 
-def test_recall_policy_none_skips_event_shadow_recall(
+def test_event_recall_trace_stays_out_of_fetch_context_result(
     chars_tree, monkeypatch, sandbox, registry
 ):
-    """No legacy recall means no incomparable Memory Event shadow sample."""
-    import core.memory.event_shadow_recall as _shadow
-
-    pipeline = _make_pipeline("character_b", registry)
-    _write_active(sandbox, "character_b")
-    _apply_base_stubs(monkeypatch)
-    calls: list = []
-
-    async def _shadow_spy(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"enabled": True, "status": "ok"}
-
-    monkeypatch.setattr(_shadow, "run_shadow_query", _shadow_spy)
-    asyncio.run(pipeline.context.fetch(user_id="u1", content="今天", recall_policy="none"))
-
-    assert calls == []
-
-
-def test_event_shadow_trace_stays_out_of_fetch_context_result(
-    chars_tree, monkeypatch, sandbox, registry
-):
-    """Shadow IDs are trace-only and cannot become an implicit prompt input."""
-    import core.memory.event_shadow_recall as _shadow
+    """Recall trace metadata stays in recall_trace and does not leak raw trace into fetched_context."""
+    import core.memory.event_recall as _er
     import core.recall_trace as _trace
 
     pipeline = _make_pipeline("character_b", registry)
@@ -605,22 +596,30 @@ def test_event_shadow_trace_stays_out_of_fetch_context_result(
     _apply_base_stubs(monkeypatch)
     traces: list[dict] = []
 
-    async def _shadow_spy(*args, **kwargs):
+    async def _recall_spy(*args, **kwargs):
         return {
-            "enabled": True, "status": "ok", "seed_event_ids": ["event-a"],
-            "new_event_ids": ["event-a", "event-b"], "expand_count": 1,
-            "related_count": 1, "candidate_count": 2, "chars": 20,
-            "tokens": 5, "old_chars": 0, "old_tokens": 0,
-            "overlap_rate": 0.0, "scope_rejections": 0,
-            "truncation_reason": "", "timeout_reason": "",
+            "prompt_text": "rendered", "event_search_result": "rendered-event",
+            "episodic_result": "", "memory_dossier_context": "",
+            "event_ids": ["event-a", "event-b"], "episode_ids": [],
+            "episodic_top_bucket": "", "chars": 14, "estimated_tokens": 4,
+            "retrieval_mode": "event_evidence_unified",
+            "history_state": "canonical_recallable",
+            "semantic_status": "not_requested",
+            "trace": {
+                "status": "ok", "seed_event_ids": ["event-a"],
+                "new_event_ids": ["event-a", "event-b"], "new_turn_ids": ["turn-a"],
+                "elapsed_ms": 5, "truncation_reason": "", "timeout_reason": "",
+            },
         }
 
-    monkeypatch.setattr(_shadow, "run_shadow_query", _shadow_spy)
+    monkeypatch.setattr(_er, "fetch", _recall_spy)
     monkeypatch.setattr(_trace, "write_trace", lambda _uid, _char_id, record: traces.append(record))
     context = asyncio.run(pipeline.context.fetch(user_id="u1", content="具体话题"))
 
     assert "event_shadow_recall" not in context
-    assert traces[-1]["event_shadow_recall"]["new_event_ids"] == ["event-a", "event-b"]
+    assert "event_recall" not in context
+    assert "event_shadow_recall" not in traces[-1]
+    assert traces[-1]["event_recall"]["event_ids"] == ["event-a", "event-b"]
 
 
 def test_recall_policy_default_recalls_and_none_omits_episodic_memory(
@@ -628,14 +627,22 @@ def test_recall_policy_default_recalls_and_none_omits_episodic_memory(
 ):
     """Default policy recalls actual narrative; explicit none excludes that same memory."""
     import core.memory.episodic_memory as _ep
+    import core.memory.event_store as _es
+    from core.memory.scope import MemoryScope
 
     pipeline = _make_pipeline("character_b", registry)
     _write_active(sandbox, "character_b")
     _apply_base_stubs(monkeypatch)
 
+    scope = MemoryScope.reality_scope("u1", "character_b")
+    assert _es.append_event(scope, {
+        "event_id": "policy-ev:user", "turn_id": "policy-ev", "occurred_at": time.time() - 3600,
+        "actor": "user", "kind": "user_message", "memory_text": "coffee evidence",
+    }).ok
     _ep._save_memories('u1',[{'id':'policy-coffee','timestamp':time.time()-3600,
         'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
-        'narrative_summary':'public default policy narrative','strength':0.9}],char_id='character_b')
+        'narrative_summary':'public default policy narrative','strength':0.9,
+        'source_event_ids':['policy-ev:user']}],char_id='character_b')
     default=_run_fetch(pipeline,content='coffee evidence')
     disabled=asyncio.run(pipeline.context.fetch(user_id='u1',content='coffee evidence',recall_policy='none'))
     assert 'public default policy narrative' in default['episodic_result']
