@@ -1,28 +1,8 @@
-## T5 真实恢复角色 ID 契约（2026-12-01，fixed）
+# 已知问题与技术债（现行活文档）
 
-T5-ID 已将注册、授权、scope/path 与 loader 收口到唯一角色语法规则，保留所有安全
-既有 ID。合成完整恢复与 Unicode 身份隔离通过；真实原快照不再报身份错误，仍被已知
-world YAML 损坏阻断。按用户批准的一字节修复派生快照完整恢复通过，原始备份不变。
-后续 T5-B 已完成真实 scenario 迁移及批准的 YAML 修复；T5-C 已切断旧 authored
-reader 并完成 VPS 程序切换。实际安装完整只读初始化通过，保护数据哈希不变，服务
-active、鉴权健康 200；双版本全量与固定 SHA 三仓合同通过。完整证据单独记录，
-不复用身份修复的 CI。详见
-[T5-ID 结果](authored-root-migration.md#t5-id-2026-12-01-角色身份收口与真实恢复解阻)。
-
-以下为修复前的真实阻塞证据：
-
-真实 VPS 备份已按正式 inventory 创建、校验并回传，本机完整恢复仍失败：资产注册表
-允许非 ASCII 文件名作为既有角色 ID，`character_loader.load()` 可加载该卡；
-`recovery_validation` 逐角色调用 `LoreEngine.load()` 后，
-`prompt_asset_selection.for_character()` 使用 ASCII-only `safe_user_id()` 拒绝该 ID。
-错误记录尝试创建日志目录，随后被恢复只读审计阻止，对外稳定码为
-`validation_write_attempted`。诊断没有关闭只读保护，也未改角色 ID 或私有文件。
-
-应以独立缺陷工单统一注册/授权/scope/path 的角色 ID 契约，并用合成角色卡通过真实
-恢复入口验证；不能重命名既有角色、跳过卡、关闭审计或放宽验收掩盖问题。
-退出条件：保留 ID、资产绑定和历史证据的完整恢复及 T5 隔离迁移/回滚通过。
-字节恢复与 27 个 SQLite 完整性检查成功不代表完整恢复成功。详见
-[T5 真实证据](authored-root-migration.md#t5-2026-12-01-vps-备份回传及真实恢复阻塞)。
+> 本页只记**未解决**条目：条目解决后从本页移除（历史留痕在归档全文里）。
+> 历史全量流水（1195 行，含已完成条目与全部背景）见 `docs/archive/system/known-issues.md`，只读、不再更新。
+> 本页于 2026-12-02（文档重构收尾批，Q6 拍板）从归档全文中摘出明确未解决的条目建立：摘入条目正文逐字自归档全文，明确标已完成 / fixed / 已修复 / 已退役的条目未摘入（清单见当批报告）；状态含糊的按未解决摘入。
 
 ## T4 Session Scope 联合验收（2026-11-25，partial / open）
 
@@ -32,11 +12,11 @@ active、鉴权健康 200；双版本全量与固定 SHA 三仓合同通过。�
 桌面补齐思考、产物预览下载、B 切换及同 grant HTTP 拒绝、重启/重开和断网不重发证据。
 open：ADB 当前无设备，手机普通聊天、录音和完整生命周期十项均 NOT RUN；独立审查未记录。
 matrix compatible 仅指固定组合合同，整体验收仍 not_verified。
-详见 [T4-02 验收](refactors/t4-02-final-acceptance.md)。
+详见 [T4-02 验收](docs/archive/companion/t4-02-final-acceptance.md)。
 
 ## 首发额度接管与聊天上游拒绝（2026-11-22，open / observe）
 
-结构化额度拒绝的同轮接管和冷却期错误回执已修复并上线。后端运行时隔离验证通过，打包桌面与生产新后端的真实联验待完成。近期线上聊天 500 另有上游 403、400 与 5xx，尚待确认上游 400 的请求或适配原因。单独复测的中转站目录可读而生成返回 403，未证实具体拒绝原因。详见 [首发额度接管](refactors/first-send-quota-failover.md)。
+结构化额度拒绝的同轮接管和冷却期错误回执已修复并上线。后端运行时隔离验证通过，打包桌面与生产新后端的真实联验待完成。近期线上聊天 500 另有上游 403、400 与 5xx，尚待确认上游 400 的请求或适配原因。单独复测的中转站目录可读而生成返回 403，未证实具体拒绝原因。详见 [首发额度接管](docs/archive/agent-runtime/first-send-quota-failover.md)。
 
 ## 330 自动记账真机验收（observe）
 
@@ -45,7 +25,7 @@ vector补缺、反思恢复、摘要下游重放、日志半条恢复及manifest
 真实模型与生产故障恢复仍observe，见第一轮故障矩阵。
 主动消息已记录每通道结果并接入手机既有持久收件ACK；桌面正文无收件ACK，
 accepted不能视为客户端收到，手机ACK也不表示用户已读。真实设备/生产端到端仍observe。
-详见 [第一轮交付](refactors/round1-delivery.md)，不得据局部回归宣称联合交付完成。
+详见 [第一轮交付](docs/archive/system/round1-delivery.md)，不得据局部回归宣称联合交付完成。
 
 已完成独立原生收集/队列、用户账本API、管理控制面和Flutter确认页；合成原生→真实本地HTTP→后端SQLite验证回执丢失重试与纠错沿用同一交易ID。Android14真实支付通知、ROM折叠/缺失、授权往返、后台/强停/重启、真实角色查询与生产部署尚未验收，不能视作已完成微信实机自动记账。跨渠道证据不足时只提示疑似重复，不自动合并；完整报表和账单导入属后续范围。见 [财务合同](finance-ingest.md) 与手机 docs/mobile/auto-bookkeeping-330.md。
 
@@ -112,7 +92,7 @@ OrangeVPS 上的角色 Google 账号需要管理员本人授权。授权后需�
 
 ## 手机 R2 现场验收与历史覆盖（mobile43，observe/open）
 
-2026-10-26 句中断词/逗号拆泡（observe）：首轮词内单换行修复已部署，但遗漏标点旁和连续换行。用户明确普通回复只在`。`后拆；新规则统一合并其余正文换行，自动分段也移除问号/叹号/省略号候选，显式代码/列表结构保留。未标明逐行排版不能绕过此规则，需原样换行可关闭开关。原始生成、记忆及既有历史不回写；最新回归/发布状态与真实新生成验收边界见 [reply-boundaries.md](reply-boundaries.md) 及 [句号工单](work-orders/reply-period-only-2026-10-26.md)。
+2026-10-26 句中断词/逗号拆泡（observe）：首轮词内单换行修复已部署，但遗漏标点旁和连续换行。用户明确普通回复只在`。`后拆；新规则统一合并其余正文换行，自动分段也移除问号/叹号/省略号候选，显式代码/列表结构保留。未标明逐行排版不能绕过此规则，需原样换行可关闭开关。原始生成、记忆及既有历史不回写；最新回归/发布状态与真实新生成验收边界见 [reply-boundaries.md](reply-boundaries.md) 及 [句号工单](docs/archive/conversation/reply-period-only-2026-10-26.md)。
 
 本地完成独立前台WS和HTTP历史恢复，固定 final_only，尚未部署。真实手机/代理、前后台、跨端联合及首字p50/p95未测，不宣称首token提速。上线前无展示投影的旧消息沿原历史降级；独立贴纸/behavior缺少父turn身份，仍依赖既有队列/inbox，不能保证清队列后的此类旧元数据恢复。正文/artifacts投影只在原持久证据仍有效时读取，失效资源保持不可用。详见 [R2验收边界](mobile-realtime-r2.md)。
 
@@ -130,7 +110,7 @@ current：ACK队列写盘False抛出明确异常，不返回ok=true；恢复后�
 
 open：mobile ACK的safe_write_json(False)仍返回ok=true，故障注入确认确认成功与磁盘不一致；共享队列单消费者不支持双手机独立补收；串行fanout会使不活跃mobile的末尾durable mirror被前面慢通道拖延。手机真实HTTPS CONNECT黑洞代理实验16,011ms仍占用前台收件单任务，存在打开请求总期限/取消/网络恢复缺口，但未证明用户V2Ray VPN使用同一HTTP代理路径。正常前台已停ntfy，不能用后台15分钟补偿解释全部前台卡住。
 
-roadmap：先网络恢复+连续HTTP长轮询+可靠ack/本机交接，再独立mobile WS+HTTP；禁止让手机复用会替换桌面连接的 `/ws/desktop`。observe：实际部署/安装版本、手机路由、真实卡住点、Doze/OEM未测。后端49既有+4隔离注入=53 passed，手机78回归+1真实本地代理实验通过；仅文档，无跨端运行行为影响。见[联合审计与施工顺序](work-orders/channel-delivery-audit-2026-10-24.md)。
+roadmap：先网络恢复+连续HTTP长轮询+可靠ack/本机交接，再独立mobile WS+HTTP；禁止让手机复用会替换桌面连接的 `/ws/desktop`。observe：实际部署/安装版本、手机路由、真实卡住点、Doze/OEM未测。后端49既有+4隔离注入=53 passed，手机78回归+1真实本地代理实验通过；仅文档，无跨端运行行为影响。见[联合审计与施工顺序](docs/archive/channels/channel-delivery-audit-2026-10-24.md)。
 
 ## 手机聊天关联与排序（2026-10-07，工单 267）
 
@@ -139,8 +119,6 @@ F6 observe：desktop/mobile 引用稳定锚点及邻近消息工具已实现，�
 2026-10-07 工具多轮模型实测 observe：活跃角色完整工具schema请求成功，隔离模型已调用双方收藏和搜索；后续上游503 model_not_found，重复尝试仍失败。备用小模型的多工具流被 choices after completion 校验拒绝，需脱敏chunk证据再判断网关格式问题或协议兼容缺口。没有为此修改生产模型路由；工具驻留等真实多轮验收未跑完。
 
 current：工具 receipt 关联真实 owner 回合；历史使用 ledger epoch，用户事件采用已有 EventContext ingress 时间；同作用域 grant 重绑保持 request 去重。observe：实际手机与真实工具调用；open：旧日志分钟级时间无法精确还原，trace/receipt 仍有界，后端重启后回执不持久。手机 native consume 崩溃窗口与 artifacts/sticker 完整 handoff 另列 mobile 工单 26，不将接口存在记为无损投递完成。
-
-# docs/known-issues.md — 已知问题与技术债
 
 292-B `observe`：远程陪玩设备租约、Windows采集器、后端零OS回退、权限/TTL/去重及管理面状态已实现；尚未使用真实Windows游戏与云端后端完成联合采集、存档、锁屏/撤权、重连和完全退出验收。Steam库目录未配置时可识别RunningAppID，但无法证明游戏前台窗口归属，故不截图。旧桌面程序不会生成采集报告；不把离线/过期当作游戏退出。本地部署分支保留，未执行退役删除。见[合同](coplay-device-contract.md)。
 
@@ -156,7 +134,7 @@ current：工具 receipt 关联真实 owner 回合；历史使用 ledger epoch�
 `_handle_message` 仍更新共享 pong/ACK 状态。静态可见旧连接残留消息干扰当前状态的窗口，
 尚未确定性复现；本轮未修改 WS。后续先做旧连接 ACK/pong 失败注入，再单独收紧连接所有权。
 范围与已完成手机投递修复见
-[通道审计工单](work-orders/channel-delivery-audit-2026-10-18.md)。
+[通道审计工单](docs/archive/channels/channel-delivery-audit-2026-10-18.md)。
 
 ## Reality 提示词双来源入口（2026-10-12，工单 286）
 
@@ -280,7 +258,7 @@ G1 诊断（`core/dlq_inspect.py` 按错误末行分类，与人工逐条核对�
 `unsteady` / `breathy` / `low_toned` 的阈值只在合成信号上标定，工单要求的"故意压低嗓子 / 气声 / 起伏各说
 一遍"的人工核对尚未做；真实麦克风、降噪与 opus 压缩会改变高频占比，110 Hz 以下低嗓拿不到 `breathy`。
 核对前不要把新标签当可靠信号；误判率高就调高 `core/audio_music_contract.py` 里的阈值或停发。
-详见 `docs/audio-perception.md` 工单 E 一节。
+详见 `docs/modules/companion/audio-perception.md` 工单 E 一节。
 
 ## 视频通话持续录音段边界丢音（2026-09-30，observe）
 
@@ -452,14 +430,13 @@ current：修复 32 token 探针让 GLM 思考耗尽预算后误报 empty_respon
 1024，截断单独报告 output_truncated。实测旧参数正文为空，1000 token 可读出合成
 图片文字。observe：部署后管理页按钮与实际聊天图片仍待复测；API 成功不等于正文非空。
 
-
 ## Conversation calendar (2026-09-12)
 
 管理面 UI：current / observe 见 [admin-settings-visual-review.md](admin-settings-visual-review.md)。
 本次页面的浏览器清缓存验收完成，真实模型探针及原生容器未联调。
 open：全站 i18n 两项扫描仍有既有 IME、生活记录、设备、小红书页面的未翻译文本；本次修改页面翻译检查通过。
 
-Current: GET /chat-log/stats/calendar requires memory.read + state.read. All four metrics are scoped to owner + character; period=day/week/month/year with date, or start/end (up to 366 days). Missing history is null, never zero. Coverage and totals_partial disclose incomplete data. See backend docs/conversation-calendar.md.
+Current: GET /chat-log/stats/calendar requires memory.read + state.read. All four metrics are scoped to owner + character; period=day/week/month/year with date, or start/end (up to 366 days). Missing history is null, never zero. Coverage and totals_partial disclose incomplete data. See backend docs/modules/conversation/conversation-calendar.md.
 Roadmap: native desktop/mobile heatmap and day detail UI. Observe: real provider streaming usage and independent automation transport coverage. Existing history, WS/poll/ack/TTL remain unchanged.
 
 ## Relay SDK User-Agent compatibility (2026-09-12)
@@ -497,8 +474,6 @@ observe：真实手机安装、不同应用删除反馈、断网后上传以及�
 
 > 最近核对：2026-08-23（补充 SCHED-1/SCHED-2 调度器后续风险；23 点日记回归已修复）。
 > 这里只保留仍需行动或观察的条目；已关闭条目的完整背景保留在 Git 历史。
-
-## 当前仍存在
 
 ### 管理面新导航的原生容器验收
 
@@ -550,7 +525,7 @@ Tauri command，`rg` 未发现 source caller；本工单删除了旧写/观测�
 
 The RPG backend contract is complete through Brief 222. Desktop dual-column
 UI and mobile consumption remain `open`; clients must use generated
-`/openapi.json` schemas and `docs/rpg-dream-api.md`, not runtime files or
+`/openapi.json` schemas and `docs/contracts/rpg-dream-api.md`, not runtime files or
 proposed payload examples.
 
 The shared legacy `/dream/enter` and `/dream/archive*` routes still publish
@@ -613,78 +588,6 @@ signal-first/autonomy 契约审计。后续必须单独决定它是迁移到 aut
 若要恢复行为动作，需另立 autonomy payload、危险模式闸门、desktop/mobile 协议和验收方案；
 不能恢复已删除的直发。
 
-### PROF-1：user_profile 场景类字段的反抖动阈值曾经"锁死"（已修复 2026-07-25）
-
-**状态**：`closed`（记录于此供以后同类字段参考，不是待办）
-
-`core/memory/user_profile.py::update()` 的 pending-override 反抖动机制默认要求同一
-新值被"连续 2 次一致提取"才落盘覆盖，本意是防止单次幻觉提取翻转已确认的值。但
-`location` 这类"此刻状态"字段用户通常只提一次（"我现在在绍兴"），`extract_and_update`
-每次只喂最近 10 条用户发言，话题一岔开就再也凑不出第二次一致提取，`location` 从此
-追不上现实——连带天气工具跟着一直查旧城市（`main.py` 把 `profile['location']` 当天气
-查询的默认城市）。已加 `_PENDING_OVERRIDE_THRESHOLD_BY_FIELD`，`location` 单独降为
-阈值 1，其余字段（name/pets/interests/occupation）保持阈值 2。同时修了 `main.py` 里
-`profile.get("location", "杭州")` 的经典 dict.get 语义坑（key 存在但值为 None 时不
-会触发 default，改用 `profile.get("location") or "杭州"`）。回归见
-`tests/test_user_profile_override.py`（8/8b 用例）、`tests/test_profile_location_fallback.py`。
-
-若未来再给某个"易变但用户通常只说一次"的字段加反抖动保护，请复用
-`_PENDING_OVERRIDE_THRESHOLD_BY_FIELD`，不要照抄默认阈值 2。
-
-### GROUP-1：跨角色印象摘要语气曾无约束、易读出暧昧色彩（已修复 2026-07-25）
-
-**状态**：`closed`
-
-`core/stage/char_relations.py::_relation_prompt()` 生成的角色间"第三人称印象"摘要
-会被 `core/stage/context.py::render_presence()` 原样当作既有事实注入每一轮群聊
-prompt（无 tag 门控、无相关性判断，roster 里任意两个角色只要有过互动就会被注入）。
-旧 prompt 对措辞语气没有约束，LLM 生成摘要时容易往暧昧/亲密方向靠，角色会把这段
-"既有印象"当真，没来由地说出"今晚我跟{另一角色}聊天的时候……"这类话（茶茶反馈）。
-已给 `_relation_prompt()` 加中性克制的措辞约束。这是内容侧修复；`render_presence()`
-本身"每轮无条件注入所有已知关系"的设计没有改动——这是群聊"在场感"功能故意要的
-效果（让角色记得彼此），如果以后还想加相关性门控（比如只在话题涉及对方时才注入），
-需要专门评估，不在这次修复范围内。
-
-### TRACE-1：recall trace 三元组解包报错（已修复 2026-07-25）
-
-**状态**：`closed`
-
-`core/pipeline.py::fetch_context()` 拼 recall trace 字典时，`semantic_hits` 那行按
-`for _sid, _dist in _semantic_hits` 二元解包，但 `core/memory/vector_store.py::
-query_async()` 返回的是 `(source_id, distance, ts)` 三元组，线上天天报
-`"[pipeline.fetch_context] recall trace write failed: too many values to unpack
-(expected 2, got 3)"`（茶茶反馈实际日志）。已改用下标取值（`h[0], h[1]`），与旁边
-debug log 那行一直用的写法一致。回归见 `tests/test_recall_trace.py::
-TestFetchContextSemanticHitsTraceUnpack`。
-
-### PB4：意图解析旁路（已退役 2026-07-30）
-
-**状态**：`closed`
-
-已删除回复文本反向解析桌面动作的旧旁路、配置开关、120 秒幂等窗口及预留 origin。
-原定 2026-08-10 的纯日期观察门槛已取消：删除依据是功能覆盖审计，不是数据质量或资金安全
-观察期。审计确认 7 项旧能力均已有正式 desktop 工具路径：`desktop_minimize`、`play_song`、
-`desktop_open_url`、`desktop_play_pause`、`desktop_notify`、`dream_invite` 与
-`toy_invite`；它们保持既有危险模式闸门、active-character 工具暴露面、action payload 和
-前端协议不变。替代验收为 focused/full pytest 及真机 desktop action、ToyWindow、DreamWindow
-冒烟；不再以“无历史日志”或日期未到阻塞删除。
-
-**2026-07-25 新增工具**：管理面板「观测」区新增三块面板，供日常自查：
-- `GET /observability/resource-completeness`（`core/resource_completeness.py`）——扫描
-  各功能开关/素材配置状态，标出"关着"、"开了但缺素材"和"缺依赖"；附一份人工维护的"功能压根还没
-  做"清单（当前含移动端 TTS 投递、桌宠语音条 UI 解耦、Live2D/3D 绑定前端消费三项，来源
-  见 `cc-tasks/124`/`125`/`docs/tools.md`）。
-- `GET /observability/api-contract-check`（`core/api_contract_check.py`）——扫后端
-  `_push_desktop_action` 产出的 type 字符串，和前端 `ws.ts` 的
-  `_dispatchAction` switch 取差集。前端仓库不存在时优雅跳过
-  （约定与本仓同级目录，或设 `EMERALD_CLIENT_REPO` 环境变量）。
-- `GET /observability/character-permissions` + `POST .../test`（
-  `core/character_permissions.py`）——按类目（info/desktop/memory/system/fs/
-  phone_control）列出对某角色的暴露面、是否受危险模式闸门约束，以及身份固化管线
-  （角色自己改 identity.yaml 那条后台链路）的状态；测试按钮对 identity_consolidation/
-  fs 两条安全链路真实执行一次，其余会产生真实副作用的类目（弹通知/震动/关机等）只做
-  就绪检查清单，不会代用户触发。
-
 ### ACT-1：阅读动向跨角色串桶
 
 **状态**：`observe`（前端已分桶，待复现观察）
@@ -737,8 +640,6 @@ TestFetchContextSemanticHitsTraceUnpack`。
   无副作用工具，新增成员前必须重新评估。
 - MCP 工具描述和结果是不可信输入；v1 只有截断和来源边界，后续需要时按 web 召回同级做内容隔离。
 
-## design-backlog
-
 ### Memory Event external relation endpoints
 
 **status:** `open` / `roadmap`
@@ -770,23 +671,6 @@ additional production sources.
 - `data/runtime/auth/audit.jsonl` 的历史 `ip=testclient` 噪音不作为当前问题：不删除既有审计记录；2026-08-02 已补回归测试，测试环境的真实 401 审计必须落在活动测试沙箱，不能再写生产台账。
 - **浏览器系统代理导致远程管理面板首次请求失败** — `observe` / Brief 194。桌面端已提供 desktop-only 的 loopback native bridge；普通浏览器直接访问远程 tailnet hostname 仍由用户的 DIRECT/PAC 决定，手机端不继承该 bridge。待 Windows 系统代理开启且远程 hostname 未列入 DIRECT 的实机 whoami、设置读写和上传验收完成后关闭本观察项。
 
-## 本轮已核对关闭
-
-| 编号 | 结论 |
-|---|---|
-| ADMIN-1 | `jailbreak_entries.py` 已导入 `pathlib.Path`。 |
-| F11 | Brief 28/29 tool loop 默认 categories 已包含 `memory`，生成侧接线完成。 |
-| P2 `_layer` | `llm_client.py` 在 provider 边界统一调用 `sanitize_messages()`。 |
-| PB3 | episodic 加载 fail-loud；空列表覆写非空文件护栏、写后 JSON 校验和 `.bak` 均存在。 |
-| TEST-1 | `test_sandbox_paths.py` 已断言 `runtime/channel_queue.json`，旧 `_identity_file` 全仓零命中。 |
-| B11 / F10 / D2 / P1 / SEC-AUTH-1 / SEC-WS-1 / identity-1 / TD-2 / TD-3 | 均已完成，已从当前问题区移除。 |
-| R6 final | 单出口稳态已完成（2026-06-11）：R1-D 后 QQ 路径完整接入 `turn_sink`，全部 LLM_ASSISTANT_REPLY 均经 scrub 链。守卫：`tests/test_r6c_reality_scrub_final.py`。 |
-| PB2 | 2026-07-16 在 `1.5_fact_boundary` 加桌宠身份锚点；空屏幕感知时明确禁止虚构屏幕场景，并有专项测试。 |
-| P2-1 | Brief 82：`tool_read_log.detect_bypass_intent()` 探测显式重读短语常量表，命中给本轮 `execute()` 传 `bypass_read_log=True`，`is_recently_read(bypass=True)` 放行拦截但指纹照常刷新。 |
-| G4 | Brief 83：`garden_manager.daily_check()` 里 `dry`/`gift`/`ask` 处理完成后统一落 `storage.json.history`（`kind/flower/mood_source/ts/note`）并离开 `harvest`；`garden_handle_self` proposer 收窄为仅 vase，`ask`/`dry` 不再发消息，仅 gift 保留经 `ProactiveLedger` 记账的主动消息；`GET /garden/state` 新增 `history_recent`。 |
-| H1 | Brief 88：`user_hidden_state` 现实侧写入链已全量接线——`RealityEventType` 扩至 5 类（新增 `BODY_TOPIC` / `AFFECTION_EXPRESSED`）；对话侧判定落在新模块 `core/memory/user_hidden_state_reality_signals.py`，挂 `pipeline.post_process_slow` detect_emotion 之后，trigger 轮零参与；`NO_INTERACTION` 挂现有 `hidden_state_decay` 12h tick，presence gap ≥24h 且逻辑日未记账时 accrue，去重 stamp 落盘于 `hidden_state_no_interaction_stamp.json`；`body_memory` 长期层经 `integrate_body_cue_and_save` 接线，仅在调用方 envelope.can_write_memory=True 时写入；`hidden_state_debug` 观测端点新增 `trigger_counts`。见 `cc-tasks/88-hidden_state现实侧接线-全量信号映射.md`；测试 `tests/test_hidden_state_reality_signals_brief88.py`。 |
-| P3 | Brief 102：`build()` 强制裁剪后从最终 `messages` 按 `_layer`（含 `_report_layer` 覆盖）重算 `layers_activated`，新增 `layers_before_trim` 保留裁剪前全集；`_layers` 构建期累加器已删除。`6c_episodic` fallback 分支新增 `_report_layer="6c_episodic_fallback"`，保持与 `_layer` 共享消融规则的同时不破坏 memeval `layers_absent` 对"命中检索 vs 兜底注入"的区分。测试 `tests/test_prompt_trim_layers_recompute.py`。 |
-| SCM-1 | Self Capability P0 only stores capability IDs and safe state in its audit. Before adding more MCP-facing capability metadata, review every new log and UI projection to ensure no complete connection URL, header, bearer token, or raw tool payload is persisted or returned. |
 # Memory Event repair status (Brief 214-215)
 
 - `closed`: append schema maintenance/linear migration work, duplicate legacy
@@ -850,6 +734,7 @@ Foreground 主链 capability admission remains a permission/confirmation/deploym
   guards are implemented and covered by backend tests. The local acceptance environment lacks the
   Playwright Python binding, so an actual Chromium fixture and client-side owner bridge remain
   unverified; no completion claim is made.
+
 ### KNOW-228: character knowledge client surface
 
 The scoped character knowledge library and admin observability endpoint are
@@ -895,6 +780,7 @@ profile 可读取已关联的 Reality owner 回合，返回 available/entries（
 `observe`：真实对话后原生桌面重启、单回合单入口、归档读取与空态重试尚未联调；
 目前证据为后端隔离回归和桌面既有夹具。
 `roadmap`：QQ/主动消息/Dream/Stage 思考关联。
+
 ## IME v2 接收预备（2026-09-11）
 
 `current`：POST `/v1/ime/drafts`（sensor.write）按设备 token label + id + revision
@@ -902,7 +788,8 @@ profile 可读取已关联的 Reality owner 回合，返回 available/entries（
 控制。admin-only GET `/observability/ime-drafts` 提供三小时内原始字段与 effective 状态。
 独立 inbox 不接入 LLM/记忆/任务/广播；原 sensor、聊天、WS、ack、TTL 不变。
 `observe`：尚未启用真实 IME 传输；私网 HTTPS、证书与设备配对需部署验证。
-只读核对输入法真实 v2 代码，未跨仓修改。详细协议与限制见 docs/ime-ingest.md。
+只读核对输入法真实 v2 代码，未跨仓修改。详细协议与限制见 docs/modules/companion/ime-ingest.md。
+
 ## 周信发送断链修复（2026-09-11）
 
 `current`：letter_writer 曾被标为 migrated，winner 仅转入通用 TALK 信号，
@@ -925,16 +812,17 @@ empty_content/quality_rejected，没有 SMTP 成功证据。本次仅 mock 回�
 
 验证：41 项邮件/周契约/gating/信号回归通过；相邻测试文件另有一个既有 MCP 静态版本
 断言失败（要求早期 brief-195 版本字串），与邮件执行无关，未修改该旧断言。
+
 ## 小红书分享工具（2026-09-11）
 
-`current`（2026-09-12）：维护机已切换 Windows 本地读取服务，真实登录、正文及评论读取通过，无需 Docker；部署及本机兼容构建见 `docs/xiaohongshu-reader.md`。`observe`：没有开机自启或后端启停联动；异常退出可能遗留浏览器进程，原生聊天入口尚未实测。
+`current`（2026-09-12）：维护机已切换 Windows 本地读取服务，真实登录、正文及评论读取通过，无需 Docker；部署及本机兼容构建见 `docs/modules/integrations/xiaohongshu-reader.md`。`observe`：没有开机自启或后端启停联动；异常退出可能遗留浏览器进程，原生聊天入口尚未实测。
 
 `current`：read_xiaohongshu 为默认关闭的 info 工具，管理面工具页通过
 GET/PUT `/settings/xiaohongshu` 配置读取服务与数量上限；开关共用
 `tools.read_xiaohongshu.enabled`。返回正文摘录、有限图片识别及评论样本。
 QQ/desktop/mobile 共用既有探针/工具循环、暴露白名单和 origin 闸门，无新客户端协议。
 元数据观测复用 `/observability/api-calls?caller=read_xiaohongshu`；remote_status
-明确为 not_checked，配置就绪不代表站点登录或连接健康。详见 docs/xiaohongshu-reader.md。
+明确为 not_checked，配置就绪不代表站点登录或连接健康。详见 docs/modules/integrations/xiaohongshu-reader.md。
 `current`：本地 Docker 登录及真实分享正文、WebP图片、10条评论样本验证通过；补齐 xhslink.cn 与无扩展名 WebP。`observe`：运行中后端须重启加载本轮代码，原生聊天入口尚未实测。
 真实帖子与真机效果、评论完整性不作完成承诺；评论始终标记样本，图片失败明确降级。
 `roadmap`：视频转录、完整评论遍历不在本次范围；无跨仓原生客户端代码修改。
@@ -947,26 +835,23 @@ Validation: 10 backend tests passed; Chromium cache-cleared UI verified records,
 
 observe: Phone installation, pairing, actual drafts and offline retry still require device validation. Desktop/mobile main apps do not consume this inbox; no WS/ack or memory changes.
 
-
 ## Proactive history and inline display (2026-09-11)
 
 current: talk_owner stamps the trigger write envelope; autonomy is conversational. The existing capture/slow pipeline records assistant-only history and trigger-aware memory with existing provenance. No candidate signal is represented as a user message. New trigger event-log blocks have timestamps and the reader handles assistant-only entries and canonical turn_id. The canonical ledger keeps inline display markup separately from sanitized memory text. /chat-log/{date} adds optional assistant_display_text by scope and turn ID; desktop replays it through the existing inline renderer with plain-text fallback. No new store, scope, notification or ack policy.
 
 Validation: 48 related regressions plus 3 focused persistence/reload tests passed; desktop TypeScript and production build passed. observe: native desktop restart/phone rendering has not been tested; mobile optional styled history consumption remains roadmap. Historical stripped styles and previously unrecorded proactive messages cannot be reconstructed.
 
-
 ## Life records v1 backend (2026-09-11)
 
-current: /life-records capabilities/sync/list/detail/observability are implemented with dedicated life_records scope (mobile profile), transactional images/jobs/receipts, revisions/tombstones, bounded snapshot pagination, asynchronous OCR/vision, correction locks and owner-only read_life_records tool. Admin Service Configuration owns switches, effective recognition, task/device/audit observation and failed-task retry. See backend docs/life-records.md and brief 245. No changes to chat/poll/ack, notifications or payment.
+current: /life-records capabilities/sync/list/detail/observability are implemented with dedicated life_records scope (mobile profile), transactional images/jobs/receipts, revisions/tombstones, bounded snapshot pagination, asynchronous OCR/vision, correction locks and owner-only read_life_records tool. Admin Service Configuration owns switches, effective recognition, task/device/audit observation and failed-task retry. See backend docs/modules/companion/life-records.md and brief 245. No changes to chat/poll/ack, notifications or payment.
 
 observe: physical phone/network/Doze and live image-model end-to-end validation remain open. Backend tests include atomic retry, edits versus recognition, deletion, scopes, decimals, snapshot pagination and worker recovery; 72 initial scope/store tests and 39 focused/mobile regressions passed. Android LifeRecords/security/credential targeted task succeeded (cached unit-test output). Admin browser hard refresh used real isolated API. Desktop native record UI and original-image refetch remain roadmap.
-
 
 ## IME reception visibility (2026-09-11)
 
 current: Navigation explicitly labels IME. The admin-only inbox includes device-filtered, pagination-independent draft/test counts and latest draft update time; no new storage. Existing local non-test drafts confirm reception. Browser cache-cleared verification used real assets and synthetic API data.
 
-roadmap: Character consumption remains disabled/unimplemented. Use short-lived, source-attributed summaries, exclude test and companion-chat duplicates, preserve uncertainty; never equate draft text with sent messages or stable user facts. See docs/ime-ingest.md. Physical phone offline retry remains observe.
+roadmap: Character consumption remains disabled/unimplemented. Use short-lived, source-attributed summaries, exclude test and companion-chat duplicates, preserve uncertainty; never equate draft text with sent messages or stable user facts. See docs/modules/companion/ime-ingest.md. Physical phone offline retry remains observe.
 
 ### 生活记录真实图片识别与手机校正冲突（2026-09-11）
 
@@ -974,13 +859,11 @@ roadmap: Character consumption remains disabled/unimplemented. Use short-lived, 
 
 另一次同记录本机修改与识别推进的 revision 冲突，手机保留操作，但目前只提供采用电脑版本，缺保留本机修改的合并入口。手机改为每轮连续补传降低等待窗口，不替代正确的冲突处理。后端总开关已按用户授权开启，其他设置不变；没有改后端识别实现或自动丢弃冲突。见 three-repo-interface-catalog 同日条目。
 
-
 ## Character thinking voice (2026-09-11)
 
-current: Composed first-person voice guidance, stable daily registers, three variants per existing mood; admin toggle and read-only effective preview. See docs/thinking-voice.md.
+current: Composed first-person voice guidance, stable daily registers, three variants per existing mood; admin toggle and read-only effective preview. See docs/modules/companion/thinking-voice.md.
 
 observe: Native summaries are provider-controlled. Two live synthetic chat calls returned text but no reasoning, so native voice compliance is not verified. No historical rewrite; restarting/reloading the backend is required. Mobile reasoning UI remains roadmap. 77 targeted tests and cache-cleared admin browser verification passed.
-
 
 ## 用户称谓接线补充（2026-09-11）
 
@@ -1015,11 +898,11 @@ Existing run.events now retain safe evaluation_error/error_type metadata. No new
 Runtime settings were updated through admin APIs and read back: interval 30 minutes, 96 evaluations/day,
 global proactive gap 45 minutes; daily talk cap 16 and evaluation minimum interval 15 minutes unchanged.
 open: restart backend to activate code and observe real delivery/circuit recovery. No real test message sent.
-On-demand screenshots now have desktop and Android implementations; local opt-in and native validation are still required. See docs/screen-observation-2026-09-12.md.
+On-demand screenshots now have desktop and Android implementations; local opt-in and native validation are still required. See docs/modules/companion/screen-observation-2026-09-12.md.
 
 ## 按需截图三端接入（2026-09-12，partial）
 
-详见仓库 `docs/screen-observation-2026-09-12.md`。后端 `observe_user_screen` 通过独立 HTTP poll/result 请求活跃电脑或手机的新截图，UUID/凭据绑定、20 秒 TTL、30 秒设备新鲜度和本地授权均参与门控；图像只在内存中处理。
+详见仓库 `docs/modules/companion/screen-observation-2026-09-12.md`。后端 `observe_user_screen` 通过独立 HTTP poll/result 请求活跃电脑或手机的新截图，UUID/凭据绑定、20 秒 TTL、30 秒设备新鲜度和本地授权均参与门控；图像只在内存中处理。
 
 管理面提供全局开关、effective state 与 `/perception/screen/status` 无正文观测；电脑视觉观察页、手机系统配置页各有独立本地授权，默认关闭。全局开启时自主工具继承启用，显式工具禁用优先；角色消息继续走原通知/免打扰链路。桌面 IPC 新增可选 onDemandEnabled；手机使用专用 screen_observation 通道与无障碍 worker，不改 mobile poll/ack/relay。
 
@@ -1035,6 +918,7 @@ observe：真实 OCR 配置与手机新包端到端尚未验证；open：原手�
 灰绿状态色、中性按钮、分隔线设置区、复杂表单折叠及 JSON 填表已接入；观测与工具页复用现有 state.read 全局状态表。原保存 API、客户端管理面 bridge 和手机消费路径不变。
 current / open / roadmap / observe 与验证证据见 [admin-design-implementation.md](admin-design-implementation.md)。
 roadmap：逐请求的视觉、权限、队列、发送、ack/TTL 尚未合并入十类全局状态表，不能据此宣称端到端链路全部可观测。observe：原生容器与真实服务未联调。
+
 # 聊天工具分类发现：实机验证（2026-09-13，observe）
 
 Path C 已改为分类入口 → 具体 schema → 原执行器，保留权限、MCP、确认及两次近期
@@ -1073,6 +957,7 @@ QQ 空间 272 B（observe）：独立 Docker 桥登录网络探针、只读说�
 <!-- qzone-273-observe -->
 QQ 空间 273（observe）：事件进入 autonomy、首次基线/去重/关闭撤销及独立互动授权有定向回归。真实新说说/回复到真实模型决策及真实评论投递尚未联合验收；有界轮询不覆盖历史帖、非关注作者帖子中的回复或空间接口未返回的评论。首次运行仍需正常重启后端加载代码，详见 [273 工单](../cc-tasks/273-qzone-autonomy-events.md)。
 <!-- minecraft-274-acceptance -->
+
 ### Minecraft Activity 首版验收边界（274，observe）
 
 Docker 身体与后端隔离会话已实现；fake-body/协议与生命周期测试不能代替真实游戏。
@@ -1098,7 +983,6 @@ Minecraft275（observe）：陪伴/保护/白名单小屋、共享快模型路�
 
 WinError64关闭listener的问题已增加生命周期局部适配，Windows真实TCP故障注入后下一连接成功；生产进程重启及手机收发验收为 observe。相关测试 test_desktop_chat_keeps_desktop_provenance 旧断言未包含既有trusted_user_text参数，当前为 open 测试更新项，本单未改desktop入口。详见 [runtime-lifecycle.md](runtime-lifecycle.md)。
 
-
 ## 工单284交付验收边界（2026-10-11，observe）
 
 current：Reality真实对话统一canonical历史，结构化活动按引用查询，独立交互界面保留；随机ambient/成长等级与强制情绪链已退役。observe：真实设备/模型、桌面3D/Pet/Live2D/视频与手机真机尚未验收；生产服务未由本单重启。现有sensor协议无独立设备身份，设备切换隔离不能据夹具宣称完成。状态revision CAS限单后端进程；活动原文查询返回有界但扫描成本随存量增长。未进行历史私有数据导入或删除。
@@ -1113,13 +997,6 @@ QQ 相关旧 fixture observe：fast-path 四项、tool-reply 一项及 R6C F7 �
 
 ## 294 生图真实服务/设备验收（observe，2026-11-09）
 生图配置和两端图片展示/保存链路已接通；真实图像API尚未联调（不预设当前文本Key有生图权限）。桌面原生Tauri窗口和Android真机系统保存器未验收；目前证据为相关回归、真实Chromium隔离页面/组件、Rust检查和Dev APK构建。继续验收：填入Images服务后测试，再在桌面/手机实际接收、放大和保存。
-
-## 295 管理面登录和刷新（fixed / observe，2026-11-09）
-已修复登录状态竞态、无鉴权超时、语言查询阻塞、非401错误分类与夜间首屏闪烁；通过Chromium隔离延迟/失败/刷新验证。原18080入口冷启动实测DOM约18.17秒，新增静态压缩与版本缓存后需云端同入口复测。现有用户Edge读取被Computer Use工具中止（无法可靠判断URL），未把隔离浏览器等同用户现有浏览器状态。
-
-## 296 生图交互与日记断行（fixed / observe）
-管理面曾仅在卡片底部给出状态、目录仅填隐藏datalist，测试依赖原生confirm，容易表现为点击无反馈。新增行内进度/禁用状态、显式模型选择、超时和实际测试模型提示，并在实际服务页面验证。角色生图需要media分类，已有部署的显式Path C分类列表可能仍不包含新类目；由管理配置授权补入。
-日记感受层的词中硬换行来自原始模型输出。修复生成/只读展示，不修改旧私有原文。高级生图模型未执行付费验收，用户明确要求仅低成本模型测试；真实高级画面质量继续observe。
 
 ### 296 Venice余额依赖（open）
 真实图像请求返回HTTP402（USD/Diem余额不足），目录和密钥验证正常。已在页面测试结果展示明确原因并保留模型配置；充值前不向角色开放此连接，角色默认使用Runware FLUX.2 Pro。高级模型未做付费生成验收；实际UI验证使用低成本模型，不能将其算成高级模型成功。
@@ -1155,6 +1032,7 @@ Edge 云端视觉仍为 `observe`。独立窗口启动被执行环境策略拦�
 AGENT-06C 通过协议回归验证父会话的活动和弱态提示，以及关闭设备租约后拒绝迟到动作回执。物理 Esc、单屏 125%/150% DPI、混合缩放双屏、窗口切换和锁屏/解锁的组合实测为 `observe`。
 
 AGENT-06D 已有当前修订、动作回执及后置帧绑定的云端核验契约。真实百炼、Edge 纯图标、Canvas 和新版记事本完整链路为 `observe`。测试命令与实际证据见 [AGENT-06 验收记录](agent-06-acceptance.md)。
+
 ## 工单 305 · 桌面回合真实设备验收
 
 observe：文字与附件的回执隔离、断线取消、协议分块和副作用防重已覆盖自动回归。真实 Windows 桌面与 VPS 之间的断网重连，以及真实外部 Gmail 写操作的未知结果，仍需设备验收。
@@ -1178,17 +1056,6 @@ Windows 原子扫描仍与本机授权设置串行，逐扫描项合作式取消
 ## memeval 生产目录快照并发竞态（313 验证发现，open）
 
 `tests/memeval/conftest.py::_production_data_entries` 在 `rglob` 遍历后才过滤共享 `data/test_sandbox`，其他 xdist worker 清理子目录时，Windows Python 3.10 可在 fixture setup 抛 `FileNotFoundError`。最终实现 `ae1105b` 的3.10全量为8390 passed / 1 error；失败用例 `ms-05-episodic-plus-profile-natural` 隔离重跑1 passed。3.12同轮8391 passed。后续应在遍历前排除测试命名空间并保持生产新增文件断言，不以吞掉生产目录错误或放宽污染检测修复。本单未修改该测试设施。
-
-
-## AR-01 管理面浏览器脚本验收缺口（325，328 closed）
-
-模块化前后均复现两项既有失败：`admin_ui_versions_browser.cjs` 在首次新旧版切换
-加载聚合子模块时触发“零 API 请求”断言；`admin_ui_business_browser.cjs` 在 tools
-字段/保存按钮间距断言失败。328 已确认前者是合法只读初始化，改为严格禁止配置
-写入并以故障注入验证；后者测量了已移至隐藏来源页的零矩形，改为导航至真实
-拥有者并要求可见后保留原间距阈值。两份脚本已完整通过，67 页宽窄屏无溢出。
-隔离 Chromium 证据见 [AR-03](refactors/ar03-admin-components.md)；生产服务与设备
-端到端仍不在本次静态/合成 API 验收范围。
 
 ## 工单331 附件识别边界（observe）
 

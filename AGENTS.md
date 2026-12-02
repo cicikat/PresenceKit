@@ -2,7 +2,7 @@
 
 > 开始任务时使用本文件的当前规则；上下文已有完整有效版本时无需重读，文件变化或上下文缺失时再读。根据实际影响面，只读对应专题的相关章节。
 > Codex 默认读取本文件。`CODEX.md` 与 `CLAUDE.md` 仅保留协作入口；工程规则以本文件和任务对应专题文档为准，不重复维护架构副本。
-> 修改测试、修 CI 或交付代码前，必须按[测试与合并约束](docs/testing-and-merge.md)选取验证、检查结果并完成交付。规则适用于本仓所有目录。
+> 修改测试、修 CI 或交付代码前，必须按[测试与合并约束](docs/modules/system/testing-and-merge.md)选取验证、检查结果并完成交付。规则适用于本仓所有目录。
 
 ---
 
@@ -26,32 +26,46 @@
 
 ---
 
+## 文档规范
+
+新增、移动或修改文档必须遵守以下硬规则（完整版见 `docs/STRUCTURE.md`）：
+
+- **按模块归属 × 生命周期存放**：现行文档放 `docs/modules/<模块>/`，跨模块/跨仓契约放 `docs/contracts/`，历史（决策、工单、交付/验收记录、流水账）放 `docs/archive/<模块>/`，面向使用者的文档放 `docs/user/`；归属拿不准的先放 `docs/other/` 并说明理由，不得硬塞。
+- **禁止平铺**：新文档不得直接放在 `docs/` 根目录。
+- **禁止头部追加流水**：不得在现行文档头部追加施工、验收、状态流水；过程记录写进 `cc-tasks/` 工单，完工后沉入 `docs/archive/`，现行文档只保留现行结论。
+- **一篇一主题**：单篇软上限 400 行、硬上限 800 行；超限先拆分再继续写，拆分只切分原文、逐字保留。
+- **契约权威**：多端通用的接口契约以本仓 `docs/contracts/` 为唯一权威；单端专属契约留在该端仓库，其他仓只留指针，不得复制正文另行维护。
+- **移动必留指针**：移动或改名文档必须在旧路径留指针文件（写明新路径、日期、一句话说明），并同步更新 `docs/README.md` 索引。
+- **引用先验存**：引用仓内路径前先验证目标存在；不存在的路径不得写入现行文档。
+- **admin 文档冻结**：管理面板（admin）文档正由仓库主人同步拆分，非经她明确指示不得修改、移动或改名。
+
+---
+
 ## 任务 → 读哪个文档
 
 | 实际涉及的任务类型 | 按需读取的文档或章节 |
 |---|---|
 | 理解系统全貌、pipeline 流程 | `ARCHITECTURE.md` |
-| 改 Agent Runtime、长期任务、同一角色的 durable/specialized 副链工作会话、capability 适配或迁移 | `docs/agent-runtime-architecture.md`；再读对应 Brief 230-237。Agent Runtime 不是第二个 Agent，走 Work Session 只代表执行链不同 |
-| 改角色自有文件空间、backend/external 只读、self 工具或从聊天发起 Agent task | `docs/character-files-and-agent-autonomy.md`（256 拟议合同，落地前不是 current）；实现仍以 tools / security_model / agent-runtime / data-taxonomy 为准 |
-| 改记忆相关逻辑（episodic / user_identity / growth legacy / mood / event_log / fixation_pipeline / user_hidden_state） | `docs/memory.md` |
-| 改 prompt 层结构、tag 规则、token 裁剪 | `docs/prompt-layers.md` |
-| 改工具系统（新增工具、探针规则、桌面动作、execute_structured() origin 闸门） | `docs/tools.md` |
-| 改调度器（定时触发、主动消息） | `docs/scheduler.md` |
-| 改 QQ / 桌宠通道、广播、WebSocket、跨通道接续 | `docs/channels.md`；三仓协议总账见 `docs/three-repo-interface-catalog.md`，桌面 v0.1 字段见 `Emerald-client/docs/protocol-v0.md` |
-| 改语音听觉印象、音乐分析、共同听歌或自有播放器 | `docs/audio-perception.md`；冻结合同 `core/audio_music_contract.py`（工单 260） |
-| 整理或修改三仓接口、跨端设置/观测、调用链 | `docs/three-repo-interface-catalog.md`；精确 REST schema 以 `/openapi.json` 为准 |
-| 改多角色群聊、Stage session、共享 transcript、回合仲裁 | `docs/stage.md` |
-| 改花园系统（情绪花槽、自动/被动浇水、采后处理、管理面板状态） | `docs/garden.md` |
-| 理解事件/交互三维 envelope（realm/kind/lifecycle）、stimulus 边界、v0.1 约束 | `docs/interaction-event-model.md` |
+| 改 Agent Runtime、长期任务、同一角色的 durable/specialized 副链工作会话、capability 适配或迁移 | `docs/contracts/agent-runtime-architecture.md`；再读对应 Brief 230-237。Agent Runtime 不是第二个 Agent，走 Work Session 只代表执行链不同 |
+| 改角色自有文件空间、backend/external 只读、self 工具或从聊天发起 Agent task | `docs/contracts/character-files-and-agent-autonomy.md`（256 拟议合同，落地前不是 current）；实现仍以 tools / security_model / agent-runtime / data-taxonomy 为准 |
+| 改记忆相关逻辑（episodic / user_identity / growth legacy / mood / event_log / fixation_pipeline / user_hidden_state） | `docs/modules/memory/`（模块包） |
+| 改 prompt 层结构、tag 规则、token 裁剪 | `docs/modules/prompt/` |
+| 改工具系统（新增工具、探针规则、桌面动作、execute_structured() origin 闸门） | `docs/modules/tools/` |
+| 改调度器（定时触发、主动消息） | `docs/modules/scheduler/` |
+| 改 QQ / 桌宠通道、广播、WebSocket、跨通道接续 | `docs/modules/channels/channels.md`；三仓协议总账见 `docs/contracts/three-repo/`，桌面 v0.1 字段见 `PresenceKit-desktop/docs/protocol-v0.md` |
+| 改语音听觉印象、音乐分析、共同听歌或自有播放器 | `docs/modules/companion/audio-perception.md`；冻结合同 `core/audio_music_contract.py`（工单 260） |
+| 整理或修改三仓接口、跨端设置/观测、调用链 | `docs/contracts/three-repo/`；精确 REST schema 以 `/openapi.json` 为准 |
+| 改多角色群聊、Stage session、共享 transcript、回合仲裁 | `docs/modules/companion/stage.md` |
+| 改花园系统（情绪花槽、自动/被动浇水、采后处理、管理面板状态） | `docs/modules/activities/garden.md` |
+| 理解事件/交互三维 envelope（realm/kind/lifecycle）、stimulus 边界、v0.1 约束 | `docs/modules/conversation/interaction-event-model.md` |
 | 修已知 bug / 查技术债 | `docs/known-issues.md` |
-| 不确定设计意图、准入标准、禁止行为 | `DESIGN.md` |
-| 改并发/锁/数据安全 | `docs/memory.md` → 七、并发保护 |
-| 在 Codex / Claude Code Windows 环境运行测试、跨仓验证、处理沙箱报错 | `docs/dev-environment.md` |
-| 改多模型接入、preset 路由、LLM provider 适配、prompt_style 转换 | `docs/model-presets.md` |
-| 改鉴权/token/scope（`admin/auth.py`、`admin/scopes.py`、`admin/token_registry.py`） | `docs/security.md` |
-| 改启动、关闭、生命周期或资源所有权 | `docs/runtime-lifecycle.md` 对应章节 |
-| 改信任边界、执行权限或安全模式 | `docs/security_model.md` 对应章节；鉴权实现另见 `docs/security.md` |
-| 改 ESP32 具身硬件固件（`firmware/presence-device/`） | `docs/presence-device-firmware.md`（协议/WS 通道侧见 `docs/channels.md`） |
+| 改并发/锁/数据安全 | `docs/modules/memory/emotion-fixation-diary-locks.md`（并发保护） |
+| 在 Codex / Claude Code Windows 环境运行测试、跨仓验证、处理沙箱报错 | `docs/modules/system/dev-environment.md` |
+| 改多模型接入、preset 路由、LLM provider 适配、prompt_style 转换 | `docs/modules/agent-runtime/model-presets.md` |
+| 改鉴权/token/scope（`admin/auth.py`、`admin/scopes.py`、`admin/token_registry.py`） | `docs/modules/security/security.md` |
+| 改启动、关闭、生命周期或资源所有权 | `docs/modules/agent-runtime/runtime-lifecycle.md` 对应章节 |
+| 改信任边界、执行权限或安全模式 | `docs/modules/security/security_model.md` 对应章节；鉴权实现另见 `docs/modules/security/security.md` |
+| 改 ESP32 具身硬件固件（`firmware/presence-device/`） | `docs/modules/embodiment/presence-device-firmware.md`（协议/WS 通道侧见 `docs/modules/channels/channels.md`） |
 
 ---
 
@@ -67,17 +81,16 @@
 | 工具稳定入口 / 唯一注册表 / 注册组合 / 执行与探针 | `core/tool_dispatcher.py`（仅向外 API）；`core/tool_runtime/state.py` / `registry.py`；`execution.py` / `exposure.py`；域定义 `core/tools/*_definitions.py` |
 | Intiface / Buttplug 硬件控制 | `core/hardware/buttplug_client.py` / `core/hardware/device_registry.py` / `core/tools/hardware_tools.py` |
 | 通道注册与广播 | `channels/registry.py` |
-| 桌宠通道 WebSocket + 文件降级 | `channels/desktop_ws.py` / `channels/desktop.py`；跨仓接口总账 `docs/three-repo-interface-catalog.md`，桌面消息细节见 `Emerald-client/docs/protocol-v0.md` |
+| 桌宠通道 WebSocket + 文件降级 | `channels/desktop_ws.py` / `channels/desktop.py`；跨仓接口总账 `docs/contracts/three-repo/`，桌面消息细节见 `PresenceKit-desktop/docs/protocol-v0.md` |
 | 桌宠聊天 HTTP 入口 | `admin/routers/chat.py` → `/desktop/chat` |
 | 手机通道 + 轮询接口 | `channels/mobile.py` / `admin/routers/mobile.py` |
 | 统一 assistant turn sink | `core/turn_sink.py` |
-| Agent Runtime（同一角色的 durable/specialized 副链：task / work session / workspace；不是第二个 Agent） | `core/agent_runtime/`；合同 `docs/agent-runtime-architecture.md` |
+| Agent Runtime（同一角色的 durable/specialized 副链：task / work session / workspace；不是第二个 Agent） | `core/agent_runtime/`；合同 `docs/contracts/agent-runtime-architecture.md` |
 | 多端 owner 对话串行锁 | `core/conversation_gate.py` |
 | 多角色 Stage session / 共享 transcript / 回合仲裁 | `core/stage/models.py` / `core/stage/store.py` / `core/stage/arbiter.py` / `core/stage/runner.py` |
-| 群聊梦境（Dream Stage，Brief 100：仅 sandbox、零回流、hard_exit 绝对） | `core/stage/dream_runtime.py`（`run_dream_stage_turn()`）/ `core/stage/dream_views.py`（`DreamStageCharacterView`）/ `core/stage/dream_state.py` + `dream_store.py` + `dream_settings.py`；端点 `admin/routers/group_dream.py`；详见 `docs/stage.md` §六 |
+| 群聊梦境（Dream Stage，Brief 100：仅 sandbox、零回流、hard_exit 绝对） | `core/stage/dream_runtime.py`（`run_dream_stage_turn()`）/ `core/stage/dream_views.py`（`DreamStageCharacterView`）/ `core/stage/dream_state.py` + `dream_store.py` + `dream_settings.py`；端点 `admin/routers/group_dream.py`；详见 `docs/modules/companion/stage.md` §六 |
 | 情景记忆 | `core/memory/episodic_memory.py` |
 | 查询侧时间意图解析（Brief 48：解析"上周/前天/N天前"等，供 episodic/event_log/向量预取按时间窗过滤召回，纯规则无 LLM） | `core/memory/temporal_query.py` → `parse_query_time_range()`；接线点 `core/memory/reality_context.py::RealityContextReader.fetch()` |
-| Memory Event shadow recall（Brief 204：默认关闭、按 uid/char 灰度；并行 reality 事件账本评估只写 recall trace，不进 prompt；观测 `/observability/memory-event-shadow-recall`） | `core/memory/event_shadow_recall.py` → `run_shadow_recall()`；接线点 `core/memory/reality_context.py::RealityContextReader.fetch()` |
 | Memory Event 历史迁移与可逆遗忘（Brief 205：dry-run 默认、离线备份后小批次可重入导入；墓碑不物理删证据） | `core/memory/event_migration.py` / `scripts/migrate_memory_events.py`；墓碑 `core/memory/event_store.py::tombstone_event()`；观测 `/observability/memory-event-migration` |
 | 情景记忆淘汰暂存（遗忘=降级而非删除；上限裁剪批次存进 storyline_inbox，等周频聚合统一消费；原即时 digest 压缩已退役） | `core/memory/fixation_pipeline.py` → `handler_storyline_evicted_input()` |
 | storyline 叙事弧层（append-only 存储 + 写API open_arc/append_node/set_arc_status；周频聚合 storyline_weekly；tagged 召回层 6h_storyline，Brief 80） | `core/memory/storyline.py` / `core/scheduler/triggers/storyline_weekly.py` |
@@ -100,9 +113,9 @@
 | 花园工具 | `core/tools/garden_tools.py` / `core/tool_dispatcher.py` → `water_garden` |
 | 花园调度器 | `core/scheduler/triggers/garden_water.py` / `core/scheduler/triggers/garden_daily.py` |
 | 花园管理面板接口 | `admin/routers/garden.py` |
-| 用户私有 authored 资产（贴纸/角色卡/reality/dream 素材；非 `data/`） | `core/data_paths.py`（`userdata_*` / fallback accessor）+ `core/asset_registry.py`；分类见 `docs/data-taxonomy.md` |
-| 表情包输出（QQ 图片 + desktop/mobile sticker payload） | `core/output/sticker.py`；通道 payload 见 `docs/channels.md` |
-| 音频/音乐感知冻结合同（工单 260） | `core/audio_music_contract.py`；说明见 `docs/audio-perception.md` |
+| 用户私有 authored 资产（贴纸/角色卡/reality/dream 素材；非 `data/`） | `core/data_paths.py`（`userdata_*` / fallback accessor）+ `core/asset_registry.py`；分类见 `docs/modules/data/data-taxonomy.md` |
+| 表情包输出（QQ 图片 + desktop/mobile sticker payload） | `core/output/sticker.py`；通道 payload 见 `docs/modules/channels/channels.md` |
+| 音频/音乐感知冻结合同（工单 260） | `core/audio_music_contract.py`；说明见 `docs/modules/companion/audio-perception.md` |
 | 共享语音/音乐声学分析（工单 260 B） | `core/audio_analysis.py`（PCM WAV + numpy；显式 speech/music 模式） |
 | 语音链凭据与印象层（工单 260 C） | `core/audio_perception.py`（`audio_music.speech_analysis` 默认关） |
 | 听歌账本 / 角色注释 / 统计（工单 260 D） | `core/listening_store.py`；只读观测 `admin/routers/listening.py` |
@@ -113,7 +126,7 @@
 | 沙盒路径管理 | `core/sandbox.py` ← 所有 data/ 路径必须经过此处 |
 | 管理面鉴权（scoped tokens，SEC-AUTH-2） | `admin/auth.py`（`resolve_token` / `require_scopes` / `authenticate_ws`）/ `admin/scopes.py`（scope+profile 表）/ `admin/token_registry.py`（token 加载/热重载/create/rotate/delete/set_disabled） |
 | Token 管理 API（whoami/profiles/disable 等，DX Brief 22） | `admin/routers/auth_tokens.py` |
-| 首次配置 CLI：生成 secret_key + 五个标准 token + 本地密码本（DX Brief 22） | `scripts/setup_auth.py`（见 `docs/token-rotation.md`） |
+| 首次配置 CLI：生成 secret_key + 五个标准 token + 本地密码本（DX Brief 22） | `scripts/setup_auth.py`（见 `docs/modules/config/token-rotation.md`） |
 | ESP32 具身硬件固件（presence-device，非 `_achieve_Emerald-hello` 废弃测试项目） | `firmware/presence-device/src/ws_client.cpp`（WS 客户端+鉴权）/ `include/secrets.h`（gitignored，本地 token）/ `src/display.cpp`（渲染） |
 | 从情景记忆提取用户观察（手动维护） | `tools/extract_observations.py` |
 | 角色人设提醒轮换 | `core/author_note_rotator.py` |
@@ -134,7 +147,7 @@
 | toy 自主写入（自生长，走 post_process，非探针） | `core/post_process/toy_autogrow.py` → `handler_toy_autogrow`；配置 `toy_autogrow:` |
 | web 搜索沉淀（X3）：结果写入 vector_store source="web" | `core/tools/web_search.py` → `vector_store.upsert`；限频配置 `web_autosearch:` |
 | web 资料召回（X3）：semantic 召回 web 来源，注入 `web_recall` 层 | `core/memory/reality_context.py` `RealityContextReader.fetch()` → `vector_store.query_with_preview(sources=["web"])` → `web_recall_result` → `prompt_builder.build(web_recall_result=)` |
-| web 与梦境来源同等隔离，不固化 | `web_recall_result` 非空时 `post_process` 携带 `web_echo=True`，`fixation_pipeline.handler_summarize_to_midterm` 与 dream_echo 同路跳过 mid_term/episodic/identity 写入；同一判定经 `event_log.append(source=)` 写入 event_log meta，`event_log_salvage` 抢救链按块过滤 `source:` 非空内容（Brief 79，见 `docs/memory.md` §三点八「来源隔离」） |
+| web 与梦境来源同等隔离，不固化 | `web_recall_result` 非空时 `post_process` 携带 `web_echo=True`，`fixation_pipeline.handler_summarize_to_midterm` 与 dream_echo 同路跳过 mid_term/episodic/identity 写入；同一判定经 `event_log.append(source=)` 写入 event_log meta，`event_log_salvage` 抢救链按块过滤 `source:` 非空内容（Brief 79，见 `docs/modules/memory/emotion-fixation-diary-locks.md`「来源隔离」） |
 | 工具探针（声明式） | `core/tool_runtime/exposure.py` → `get_probe_prompt()`；唯一 `_TOOL_REGISTRY` 在 `core/tool_runtime/state.py`，由 `registry.py` 组合；dispatcher 同对象导出 |
 | 工具已读指纹日志（P2，去重防重读） | `core/memory/tool_read_log.py`（`persist=True` 工具：read_diary / read_watch / read_toy_file / search_diary） |
 | 工具动作痕迹（Brief 27，跨轮"你最近做过的操作"，层 `10.5_action_trace`） | `core/memory/action_trace.py`（`execute_structured()` 收口埋点 + `event_log_echo` 经 `capture_turn` 回流） |
@@ -169,7 +182,7 @@ python run_test.py
 3. **新增 prompt 层必须加 `_layer` 字段，裁剪逻辑才能识别。**
 4. **tag 规则改动后，用 `python tests/run_eval.py` 验证层激活情况。**
 5. **改 assistant 消息写入或截断逻辑前，必须先看 `_sanitize_assistant_message`，避免绕过脱敏。**
-6. **新增记忆写入点（identity / episodic / mid_term / trait / author_note）时，必须同步调用 `provenance_log.append()`（fail-open），否则改动无法追溯。详见 `docs/memory.md` §改动溯源。**
+6. **新增记忆写入点（identity / episodic / mid_term / trait / author_note）时，必须同步调用 `provenance_log.append()`（fail-open），否则改动无法追溯。详见 `docs/modules/memory/vectors-profiles-provenance.md` §改动溯源。**
 7. **新增需运营排障的持久运行状态、trace 或台账时，同单提供只读观测能力，可复用现有端点；scope 按数据敏感度选取。临时文件、测试产物和无需独立排障的可重建内部缓存不要求新增端点。**
 8. WebSocket 客户端必须绕过系统代理。`websocket-client` 库会自动读取
    `HTTP_PROXY` / `HTTPS_PROXY` 环境变量，必须在 `run_forever` 调用前
@@ -196,13 +209,13 @@ python run_test.py
     `<用户目录>`/`<仓库路径>` 这类通用占位。commit 前如发现已写入，直接改掉
     再提交，不要留到事后清理。
 12. **新增或修改工具时，schema 必须能通过 `tests/test_tool_schema_portable.py`，不得在工具侧为单个 provider 打补丁；兼容问题统一在 `core/llm_protocol.py` 出口（`portable_tool_spec`）处理。**
-13. **新增面向运营的 config 开关（功能开关、灰度、阈值、模式切换）时，同单必须接入管理面板热更新设置，不能只写 `config.example.yaml` 和文档。** 范本：`admin/routers/settings_feature_flags.py` 中 `event_shadow_recall` 的读写接口与对应设置页控件；需返回 effective state、校验取值、说明文字写清默认值与「关闭即回到现状」。「先观察再决定是否开启」类开关尤其需要，否则只能改 yaml 重启。纯内部调参或确无运营场景的字段可不接，但要在提交说明里写明理由。工单若只写了「同步 config.example.yaml 与 feature-control-surface.md」，施工者仍须按本条补管理面入口，或在交付说明中明确列为遗留。静态资源改动按「Admin Static Asset Cache」做浏览器验收。
+13. **新增面向运营的 config 开关（功能开关、灰度、阈值、模式切换）时，同单必须接入管理面板热更新设置，不能只写 `config.example.yaml` 和文档。** 范本：`admin/routers/settings_feature_flags.py` 中 `event_edge_proposer` 的读写接口（`/settings/feature-flags`）与对应设置页控件；需返回 effective state、校验取值、说明文字写清默认值与「关闭即回到现状」。「先观察再决定是否开启」类开关尤其需要，否则只能改 yaml 重启。纯内部调参或确无运营场景的字段可不接，但要在提交说明里写明理由。工单若只写了「同步 config.example.yaml 与 docs/modules/autonomy/feature-control-*.md」，施工者仍须按本条补管理面入口，或在交付说明中明确列为遗留。静态资源改动按「Admin Static Asset Cache」做浏览器验收。
 
 ## 测试
 
 - **禁止使用生产数据测试链路。**
 - 每个新增或修改的测试都要说明它能抓住的回归，走真实入口，断言可观测结果。先复用已有覆盖，模拟外部边界，显式建立前置条件，隔离可写状态。
-- CI 证据必须对应当前提交；按上面的默认准则提交、push 并合并，跟进检查并如实记录结果，不能因红灯停在未合并状态。详见[测试与合并约束](docs/testing-and-merge.md)。
+- CI 证据必须对应当前提交；按上面的默认准则提交、push 并合并，跟进检查并如实记录结果，不能因红灯停在未合并状态。详见[测试与合并约束](docs/modules/system/testing-and-merge.md)。
 - 默认只运行任务相关测试；优先指定路径或使用 `pytest --testmon`，局部测试可按兼容性串行。
 - 仅明确要求全量，或影响面与相关失败表明有必要时运行全量；全量必须用 `pytest -n auto`。
 - 现有测试已覆盖时直接复用，覆盖不足才补测；纯文档或指令改动只做相应结构、链接与差异检查。
@@ -219,14 +232,14 @@ python run_test.py
 
 未明确要求备份时，不默认执行备份。
 
-部署、升级或迁移需要备份时，复用 `备份数据.bat` / `scripts/backup_weekly.py`，或 `main.py backup-state create/verify/coverage`；范围以 `core.backup_state` 的 protection inventory 为准。操作流程见 [离线私有状态备份](docs/offline-state-backup.md) 和 [服务器备份与升级手册](docs/user-teach/server-backup-and-upgrade-runbook.md)。
+部署、升级或迁移需要备份时，复用 `备份数据.bat` / `scripts/backup_weekly.py`，或 `main.py backup-state create/verify/coverage`；范围以 `core.backup_state` 的 protection inventory 为准。操作流程见 [离线私有状态备份](docs/modules/data/offline-state-backup.md) 和 [服务器备份与升级手册](docs/user/server-backup-and-upgrade-runbook.md)。
 
 **禁止为部署另写整盘、整个安装目录或整个 `data/` / `userdata/` 的递归复制、tar/ZIP 归档来代替数据备份脚本。** 不把源码、虚拟环境、缓存、普通日志或历史备份一起打包；程序回滚仅保存本次将覆盖的程序文件。先核对备份脚本、已有可用备份与剩余空间，再安排必要的停服窗口；备份完成并校验后及时恢复服务，下载与回传不应延长停服。空间不足或脚本报错时先恢复服务并排查，不能绕过 inventory 改成全量复制。
 
 ### 三仓 Android 正式签名交接
 
 涉及 `Emerald-mobile`/`PresenceKit-mobile` 正式 APK、GitHub Release 或 release CI 重跑时，不要假设签名材料在 mobile
-仓库内。先读 `docs/release-guide.md`，再检查 mobile 的 `android/key.properties`；如果配置或 keystore 不在当前仓库，
+仓库内。先读 `docs/modules/system/release-guide.md`，再检查 mobile 的 `android/key.properties`；如果配置或 keystore 不在当前仓库，
 继续在本工作区的相邻仓库、发布文档和维护者指定的本地凭据/密码文件中寻找既有 keystore，并按 certificate SHA-256
 确认它与历史 public APK 一致。若只缺少本地密码配置，应从 `android/key.properties.example` 创建 mobile 的本地
 `android/key.properties`；若找不到历史 keystore，必须 fail-loud，不能生成新 key 或使用 debug key 代替。
@@ -246,7 +259,7 @@ brief，遵循“删除必须连同守卫、测试和文档条目一起删除”
 
 ## Windows Agent 验证须知
 
-在当前会话首次运行测试或跨仓验证前，按需读 `docs/dev-environment.md` 的相关环境章节；已读且未变化时复用。测试范围统一遵循上面的“测试”规则。
+在当前会话首次运行测试或跨仓验证前，按需读 `docs/modules/system/dev-environment.md` 的相关环境章节；已读且未变化时复用。测试范围统一遵循上面的“测试”规则。
 
 ### Bash 工具的 Shell 陷阱（先读再动手）
 
@@ -301,7 +314,7 @@ pytest tests/test_short_term.py -v   # single file
 python tests/run_eval.py             # validate prompt tag/layer activation after tag_rules changes
 ```
 
-1. `python` 不在 PATH 或 `py.exe` 无可用解释器不代表项目失败。优先项目支持的 Python 3.10–3.12 环境（推荐 3.12）；本机遗留 3.14 仅作备用，其测试结果不代表受支持环境验收。解释器发现与备用入口见 `docs/dev-environment.md`，不要在入口文件重复维护本机环境快照。
+1. `python` 不在 PATH 或 `py.exe` 无可用解释器不代表项目失败。优先项目支持的 Python 3.10–3.12 环境（推荐 3.12）；本机遗留 3.14 仅作备用，其测试结果不代表受支持环境验收。解释器发现与备用入口见 `docs/modules/system/dev-environment.md`，不要在入口文件重复维护本机环境快照。
 2. pytest 默认临时目录可能因沙箱权限报 `PermissionError`；把 `TEMP` / `TMP` 临时指向仓库内 `.tmp`，测试后安全清理。
 3. `PresenceKit-desktop`（当前目录名通常为 `Emerald-client`）的 Vite build 可能因沙箱禁止写 `node_modules/.vite-temp` 报 `EPERM`；应申请权限后原命令重跑。
 4. 跨仓执行 git 时可能遇到 `dubious ownership`；优先按命令使用
@@ -311,7 +324,7 @@ python tests/run_eval.py             # validate prompt tag/layer activation afte
 
 ## 设置控制面文档
 
-修改模型路由、TTS、scheduler、relay、thinking、tool loop 或高级功能时，仅当配置字段、默认值、effective state、权限或用户可见行为变化，才同步 `docs/feature-control-surface.md` 与实际受影响客户端的设置审计文档。内部重构且契约、行为不变时无需文档改动。
+修改模型路由、TTS、scheduler、relay、thinking、tool loop 或高级功能时，仅当配置字段、默认值、effective state、权限或用户可见行为变化，才同步 `docs/modules/autonomy/feature-control-*.md` 与实际受影响客户端的设置审计文档。内部重构且契约、行为不变时无需文档改动。
 
 ## 按影响面执行闭环检查
 
@@ -320,10 +333,10 @@ python tests/run_eval.py             # validate prompt tag/layer activation afte
 1. 后端：涉及设置、默认值、effective state、权限或运营排障状态时，检查对应控制面与观测能力；持久状态遵循上面的观测规则。
 2. 消费端：仅检查实际消费该功能的桌面/手机设置、能力、权限、降级与生命周期；配置字段存在不等于用户已有设置 UI。
 3. 调用链：沿实际变化的触发器、router/pipeline、队列/WS、IPC/channel 与展示路径，检查涉及的 scope、字段、关联键、去重、ack、TTL、锁及 fallback；不机械展开未受影响的链路。
-4. 验证：运行相关既有回归，覆盖不足才补最小测试。仅实际遗留缺陷或验收缺口记入 `docs/known-issues.md`；跨仓缺口同时记入 `docs/three-repo-interface-catalog.md`，标明 `open`/`roadmap`/`observe`。不适用项无需入账，不能把“接口存在”写成“功能完成”。
+4. 验证：运行相关既有回归，覆盖不足才补最小测试。仅实际遗留缺陷或验收缺口记入 `docs/known-issues.md`；跨仓缺口同时记入 `docs/contracts/three-repo/`，标明 `open`/`roadmap`/`observe`。不适用项无需入账，不能把“接口存在”写成“功能完成”。
 
 跨仓接口实际变化时，同步受影响仓库的接口文档和本总账。
 
 ## 控制面责任边界
 
-后端功能开关、effective state、权限和观测入口以 `docs/feature-control-surface.md` 为权威；跨端设置归属与接入差异查 `docs/three-repo-doc-index.md` 和 `docs/three-repo-interface-catalog.md`。仅任务涉及这些边界时读取相关章节。
+后端功能开关、effective state、权限和观测入口以 `docs/modules/autonomy/feature-control-*.md` 为权威；跨端设置归属与接入差异查 `docs/README.md`（文档索引；旧三仓索引已退役） 和 `docs/contracts/three-repo/`。仅任务涉及这些边界时读取相关章节。

@@ -1,14 +1,5 @@
-# Manual sensor evidence
+# 已迁移
 
-`tests/manual/smoke_sensor_*.py` are manual smoke programs, not pytest tests
-and not Android/device acceptance. Run the command from the repository root
-against a redacted device or simulator source, then use
-`.github/workflows/manual-sensor-evidence.yml` to record:
+本文档已于 2026-12-02（文档重构全量批）迁移至 `docs/archive/companion/manual-sensor-evidence.md`。
 
-- the exact backend SHA;
-- the redacted device/simulator identity;
-- the command, synthetic/redacted input, and observed output;
-- UTC execution time and an evidence URL or artifact reference.
-
-The workflow only records supplied evidence. It does not manufacture a PASS
-from a mocked event, and an absent run remains `not-run` in release readiness.
+过程工单与交付快照，归档保留。内容在新路径逐字保留，本旧路径只留指针，保证旧链接不断。

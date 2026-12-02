@@ -1,58 +1,47 @@
 # 文档索引
 
-这里仅收录描述当前系统的文档。三仓查找入口请先看
-[三仓文档总索引](three-repo-doc-index.md)；它按功能列出后端、桌面和手机端的权威文档、
-支撑文档与历史文档。
+> 文档重构已于 2026-12-02 完成全量迁移：全部文档按「模块归属 × 生命周期」重新组织，结构规则见 [STRUCTURE.md](STRUCTURE.md)。每篇迁走的文档在旧路径都留有指针页，旧链接不会断。
+> 旧索引（最后修改 2026-09-21）已整份保存在 [archive/system/legacy-docs-index-2026-09-21.md](archive/system/legacy-docs-index-2026-09-21.md)，其中对个别文档的状态注记（如拟议合同未上线、A 冻结/B/C current 等）仍可参考，但其路径是旧路径。
 
-带日期的排查、交接和执行快照可供溯源，不是实现或运行时的真值；历史文档的当前目录说明见
-[user-teach/README.md](user-teach/README.md)。
+## 按模块找（现行文档包 / 历史归档）
 
-## 入门与全局设计
+| 模块 | 现行文档包 | 历史归档 |
+|---|---|---|
+| 跨模块/系统级 | [modules/system/](modules/system/README.md)（9 篇现行） | [archive/system/](archive/system/README.md)（34 篇） |
+| agent-runtime | [modules/agent-runtime/](modules/agent-runtime/README.md)（6 篇现行） | [archive/agent-runtime/](archive/agent-runtime/README.md)（9 篇） |
+| memory | [modules/memory/](modules/memory/README.md)（13 篇现行） | [archive/memory/](archive/memory/README.md)（17 篇） |
+| scheduler | [modules/scheduler/](modules/scheduler/README.md)（8 篇现行） | [archive/scheduler/](archive/scheduler/README.md)（2 篇） |
+| tools | [modules/tools/](modules/tools/README.md)（10 篇现行） | [archive/tools/](archive/tools/README.md)（3 篇） |
+| prompt | [modules/prompt/](modules/prompt/README.md)（9 篇现行） | [archive/prompt/](archive/prompt/README.md)（2 篇） |
+| companion/character | [modules/companion/](modules/companion/README.md)（12 篇现行） | [archive/companion/](archive/companion/README.md)（12 篇） |
+| conversation | [modules/conversation/](modules/conversation/README.md)（6 篇现行） | [archive/conversation/](archive/conversation/README.md)（5 篇） |
+| autonomy | [modules/autonomy/](modules/autonomy/README.md)（8 篇现行） | [archive/autonomy/](archive/autonomy/README.md)（1 篇） |
+| dream | [modules/dream/](modules/dream/README.md)（3 篇现行） | [archive/dream/](archive/dream/README.md)（0 篇） |
+| coplay | [modules/coplay/](modules/coplay/README.md)（1 篇现行） | [archive/coplay/](archive/coplay/README.md)（0 篇） |
+| activities | [modules/activities/](modules/activities/README.md)（7 篇现行） | [archive/activities/](archive/activities/README.md)（0 篇） |
+| channels | [modules/channels/](modules/channels/README.md)（5 篇现行） | [archive/channels/](archive/channels/README.md)（6 篇） |
+| integrations | [modules/integrations/](modules/integrations/README.md)（3 篇现行） | [archive/integrations/](archive/integrations/README.md)（1 篇） |
+| embodiment/device | [modules/embodiment/](modules/embodiment/README.md)（1 篇现行） | [archive/embodiment/](archive/embodiment/README.md)（4 篇） |
+| security | [modules/security/](modules/security/README.md)（3 篇现行） | [archive/security/](archive/security/README.md)（0 篇） |
+| config | [modules/config/](modules/config/README.md)（2 篇现行） | [archive/config/](archive/config/README.md)（2 篇） |
+| data | [modules/data/](modules/data/README.md)（4 篇现行） | [archive/data/](archive/data/README.md)（3 篇） |
+
+## 跨模块区
+
+- [contracts/](contracts/README.md)：跨模块/跨仓现行契约单一权威区（22 篇，含三仓接口契约 `contracts/three-repo/`）。
+- [user/](user/README.md)：面向使用者的部署与运维文档（3 篇）。
+- [other/](other/README.md)：「其他」兜底区——归属待定的文档暂存于此，逐篇有理由记录。
+
+## 入口文件（仓根，位置未动）
 
 - [AGENTS.md](../AGENTS.md)：任务入口、强制规则与关键文件速查。
 - [ARCHITECTURE.md](../ARCHITECTURE.md)：系统全貌与主 pipeline。
-- [agent-runtime-architecture.md](agent-runtime-architecture.md)：Brief 229 Agent Runtime 总体分层、同一角色 foreground 主链 / durable 副链语义、身份/realm 边界与现有组件迁移映射（后续实现目标，不代表当前能力）。
-- [character-files-and-agent-autonomy.md](character-files-and-agent-autonomy.md)：工单 256 合同（backend/external 只读、self 空间、提醒生命周期、聊天发起 Agent task）。A 冻结；B/C current；D–G 落地前不是 current。
-- [DESIGN.md](../DESIGN.md)：设计意图、准入标准与禁止行为。
-- [api-reference.md](api-reference.md)：后端 HTTP/WS 端点与调用方。
-- [three-repo-interface-catalog.md](three-repo-interface-catalog.md)：三仓 HTTP、WS、Tauri IPC、Android channel、relay、设置/观测闭环和当前缺口总账。
-- [backend-integration.md](backend-integration.md)：desktop / mobile 共用的请求体字段契约（如 reply_to）。
-- [session-scope-contract.md](session-scope-contract.md)：固定会话 scope 拟议合同（未上线；C 落地前不是 current）。
-- 桌面 v0.1 消息细节：`Emerald-client/docs/protocol-v0.md`；后端实现指针见
-  [desktop-client-protocol.md](desktop-client-protocol.md)。
-- [dev-environment.md](dev-environment.md)：Windows 沙箱开发与验证。
-- [testing-matrix.md](testing-matrix.md)：后端自动化测试、评测脚本、CI 范围与发布验收矩阵。
-- [runtime-recovery-257.md](runtime-recovery-257.md)：工单 257 R8 验收记录、天气/超时独立诊断与未完成项。
-- [known-issues.md](known-issues.md)：当前问题、观察项和技术债。
-- [docs-truth-census.md](docs-truth-census.md)：三仓文档导航清单与漂移分类；它不是代码实现 authority。
+- [README.md](../README.md) / [README.zh-CN.md](../README.zh-CN.md)：项目门面。
+- `DESIGN.md`：AGENTS.md 与旧索引都引用它，但本仓当前并不存在此文件（重构前既有的死引用，待 cici 确认）。
 
-## 核心运行时
+## 有意未迁移（原地保留）
 
-- [channels.md](channels.md)、[scheduler.md](scheduler.md)、[tools.md](tools.md)、[assistant-turn-sink.md](assistant-turn-sink.md)、[wake-bridge.md](wake-bridge.md)
-- [audio-perception.md](audio-perception.md)：253.6 STT 与印象层；工单 260 A 冻结合同、B 共享分析、C 语音链
-- [prompt-layers.md](prompt-layers.md)、[model-presets.md](model-presets.md)
-- [mcp-server-authoring-template.md](mcp-server-authoring-template.md)：新建独立 MCP Server 时可复制的设计先行模板、数据契约与 Emerald 接入参考。
-- [memory.md](memory.md)、[memory-storage-architecture-assessment.md](memory-storage-architecture-assessment.md)、[vector-store.md](vector-store.md)、[data-taxonomy.md](data-taxonomy.md)、[c1-root-asset-inventory.md](c1-root-asset-inventory.md)
-- [interaction-event-model.md](interaction-event-model.md)、[stage.md](stage.md)、[dream.md](dream.md)
-- [garden.md](garden.md)、[coplay.md](coplay.md)、[intent-grounding.md](intent-grounding.md)
-
-## 活动与设备
-
-- [activity-session.md](activity-session.md)、[reading-activity.md](reading-activity.md)
-- [gomoku-activity.md](gomoku-activity.md)、[chess-activity.md](chess-activity.md)
-- [presence-device-firmware.md](presence-device-firmware.md)、[perform-mapping.md](perform-mapping.md)
-
-## 安全、运维与发布
-
-- [security.md](security.md)：鉴权、token 与 scope 实现。
-- [security_model.md](security_model.md)：风险边界与部署假设。
-- [token-rotation.md](token-rotation.md)、[private-content-manifest.md](private-content-manifest.md)
-- [fresh-clone-testing.md](fresh-clone-testing.md)、[system-readiness.md](system-readiness.md)（历史快照）
-- [v1-cold-start-single-user-deployment.md](v1-cold-start-single-user-deployment.md)：v1 首次启动、readiness、迁移、备份恢复与单用户部署 runbook
-- [user-teach/ubuntu-single-user-deployment.md](user-teach/ubuntu-single-user-deployment.md)：Ubuntu + systemd + Tailscale 的个人服务器源码部署示例与排障记录。
-- [user-teach/server-backup-and-upgrade-runbook.md](user-teach/server-backup-and-upgrade-runbook.md)：Ubuntu 单机的每周备份、断点回传、恢复演练与源码升级命令。
-- [test_record.md](test_record.md)：手动测试记录模板。
-
-## 历史文档
-
-历史快照的目录说明和逐份处置结论见 [user-teach/README.md](user-teach/README.md)。
+- **admin（管理面板）冻结区 28 篇**：管理面板代码正在拆分，其文档原地未动，等拆完再按同一体系处理。
+- **分类待定的临时工单 7 篇**：仓库主人自用的工作文件，原地未动。
+- `.claude/`、`.github/` 下的协作/工具文件：原地未动。
+- 非文档资产（bundled 种子/模板、tests fixtures、requirements、字体许可证）：随代码原地保留。

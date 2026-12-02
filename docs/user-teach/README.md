@@ -1,14 +1,7 @@
-# 历史文档归档
+# 已迁移（其他/待归位）
 
-本目录保存一次性审计、排错和交接快照，不是当前实现的真值。2026-07-12 审核后归档：
+本文档已于 2026-12-02（文档重构全量批）暂迁至 `docs/other/user-teach-README.md`（「其他」兜底区）。
 
-- `handoff-memory-confab-fixation-20260621.md`：后续 fixation/trigger 边界修复已合入。
-- `memory-recall-audit.md`：召回 trace、中文匹配和后续记忆改造已演进，结论仅供背景参考。
-- `proactive-trigger-audit.md`：止血参数与调度器机制已落地。
-- `interaction_issues_dedup.md`：未关闭项已由 `known-issues.md` 接管。
-- `cross_project_interaction_flow.md`：跨仓快照已过时，不再维护。
-- `opensource-v0.1-checklist.md`：README/LICENSE 与开源准备工作已完成；现行克隆验证见 `../fresh-clone-testing.md`。
-- `配置改进候选.md`：会话元流程候选清单，不属于运行时文档。
-- `vbox-hyperv-vtx-troubleshooting.md`：一次性环境排错记录。
+原因：原 user-teach 文件夹的历史归档索引，性质混合（索引+归档说明），且其所指篇目已按内容主题分散迁走，索引角色由新 docs/README.md 接管；整篇保留待 cici 决定去留，不硬塞模块。
 
-`test_record.md` 保留在 `docs/`，作为仍可复用的手动测试模板。
+内容在新路径逐字保留，本旧路径只留指针，保证旧链接不断。
