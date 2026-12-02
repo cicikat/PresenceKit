@@ -36,7 +36,7 @@ def test_workspace_read_and_list_are_scoped(monkeypatch, tmp_path):
     root.mkdir()
     (root / "note.md").write_text("hello", encoding="utf-8")
     _config(monkeypatch, root)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import list_workspace, read_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
 
@@ -55,7 +55,7 @@ def test_workspace_writes_require_independent_grants_and_confirmation(monkeypatc
     root = tmp_path / "workspace"
     root.mkdir()
     _config(monkeypatch, root, create=True, update=True, delete=True)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import WorkspaceError, create_workspace, delete_workspace, update_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
 
@@ -70,7 +70,7 @@ def test_workspace_delete_rejects_unsupported_or_oversized_files(monkeypatch, tm
     (root / "binary.exe").write_bytes(b"x")
     (root / "large.md").write_text("x" * 101, encoding="utf-8")
     _config(monkeypatch, root, delete=True)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import WorkspaceError, delete_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
 
@@ -84,7 +84,7 @@ def test_workspace_rejects_sensitive_and_remote(monkeypatch, tmp_path):
     root = tmp_path / "workspace"
     root.mkdir()
     _config(monkeypatch, root, create=True)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import WorkspaceError, create_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
 
@@ -104,7 +104,7 @@ def test_workspace_allows_token_substring_names_and_redacts_secrets(monkeypatch,
         newline="\n",
     )
     _config(monkeypatch, root)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import read_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
     text = read_workspace(principal, "max_tokens.yaml")
@@ -114,7 +114,7 @@ def test_workspace_allows_token_substring_names_and_redacts_secrets(monkeypatch,
 
 
 def test_workspace_enabled_without_roots_is_not_configured(monkeypatch):
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import WorkspaceError, capability_snapshot, read_workspace
 
     monkeypatch.setattr(
@@ -142,7 +142,7 @@ def test_workspace_rejects_intermediate_symlink_and_dream(monkeypatch, tmp_path)
     except OSError as exc:
         pytest.skip(f"symlink unavailable: {exc}")
     _config(monkeypatch, root)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import WorkspaceError, read_workspace
 
     with pytest.raises(WorkspaceError, match="symlink_denied"):
@@ -155,7 +155,7 @@ def test_workspace_versions_are_durable_and_undo_restores(monkeypatch, tmp_path,
     root = tmp_path / "workspace"
     root.mkdir()
     _config(monkeypatch, root, create=True, update=True)
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.workspace import create_workspace, undo_workspace, update_workspace
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")
 
@@ -208,7 +208,7 @@ async def test_workspace_duplicate_running_receipt_never_reexecutes(monkeypatch,
     root.mkdir()
     _config(monkeypatch, root, create=True)
     from core import tool_dispatcher
-    from core.agent_runtime import CausationRef, TaskPrincipal
+    from core.agent_runtime.models import CausationRef, TaskPrincipal
     from core.agent_runtime.task_manager import claim_next, create_task
 
     principal = TaskPrincipal.reality("workspace-owner", "workspace-character")

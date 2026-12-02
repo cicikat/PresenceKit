@@ -36,7 +36,7 @@
 
 **入口与调用方**
 - 主循环：`core/scheduler/loop.py` → `_loop()`
-- 启动入口：`main.py` → `main()` 调 `scheduler.start()`
+- 启动入口：`main.py` → `main()` 调 `core.scheduler.loop.start()`
 - 真实发送入口：`core/scheduler/loop.py` → `_pipeline_send()`
 - 状态机入口：`core/scheduler/state_machine.py` → `notify_owner_turn()` / `feed_sensor_tick()`
 - gating 决策：`core/scheduler/gating.py` → `run_shadow_tick()`（函数名保留 shadow，但当前 `EXECUTE_MODE="live"` 会执行 winner）

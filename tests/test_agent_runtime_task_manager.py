@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from core.agent_runtime import CausationRef, TaskPrincipal, TaskStatus
+from core.agent_runtime.models import CausationRef, TaskPrincipal, TaskStatus
 from core.agent_runtime import task_store
 from core.agent_runtime.task_manager import (
     TaskManagerError,

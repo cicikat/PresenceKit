@@ -61,6 +61,24 @@ def test_t8f_scoped_name_consumers_cannot_read_active_names():
                     assert node.args or any(arg.arg == "char_id" for arg in node.keywords), filename
 
 
+def test_t8g_packages_do_not_reexport_domain_definitions():
+    """Package imports must not initialize runtimes or become alternate symbol owners."""
+    for package in ("core/scheduler", "core/agent_runtime"):
+        tree = ast.parse((ROOT / package / "__init__.py").read_text(encoding="utf-8"))
+        assert all(isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                   and isinstance(node.value.value, str) for node in tree.body), package
+    retired = {
+        "core.scheduler": {"start", "manual_trigger", "get_status", "mark_diary_shared", "on_watch_event"},
+        "core.agent_runtime": {"CausationRef", "RetryPolicy", "TaskLease", "TaskPrincipal", "TaskRecord", "TaskStatus", "ProcessLimits", "ProcessRunnerError"},
+    }
+    for folder in ("core", "admin", "channels", "scripts", "tests"):
+        for path in (ROOT / folder).rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and node.module in retired:
+                    assert not any(item.name in retired[node.module] or item.name == "*"
+                                   for item in node.names), str(path.relative_to(ROOT))
+
+
 def test_t6_retired_tool_configuration_cannot_return_to_runtime():
     """Offline conversion must never become a runtime fallback or a second writer."""
     errors = []

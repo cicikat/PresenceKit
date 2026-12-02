@@ -1,5 +1,11 @@
 # Agent Runtime Architecture Contract (Brief 229)
 
+T8-G Python ownership: task types are imported from `core.agent_runtime.models`,
+runner types from `core.agent_runtime.process_runner`, and capabilities from their
+defining modules. The package `__init__` has no runtime imports or symbol exports.
+Internal diary/scheduler callers and tests use those same definitions; this does
+not change the external HTTP, task record, scope or recovery contract.
+
 ## Brief 258 memory consolidation capability
 
 The frozen capability boundary is defined in

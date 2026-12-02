@@ -39,7 +39,7 @@ def _save_sched_cfg(new_sched: dict):
 @router.get("/scheduler/status", summary="获取调度器触发状态")
 async def get_scheduler_status(auth=Depends(require_scopes("state.read"))):
     """返回各触发器的冷却状态和上次触发时间"""
-    from core.scheduler import get_status
+    from core.scheduler.loop import get_status
     return {
         "enabled": _sched_cfg().get("enabled", True),
         "triggers": get_status(),
@@ -172,7 +172,7 @@ async def manual_trigger(name: str, auth=Depends(require_scopes("admin"))):
     可触发的名称：
       morning_greeting / night_reminder / random_message / letter_writer
     """
-    from core.scheduler import manual_trigger as _trigger
+    from core.scheduler.loop import manual_trigger as _trigger
     result = await _trigger(name)
     return {
         "message": result,

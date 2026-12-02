@@ -158,7 +158,7 @@ main.py
 启动：
 
 ```text
-scheduler.start()
+core.scheduler.loop.start()
 ```
 
 生命周期：
@@ -276,7 +276,7 @@ execution
 |---|---|---|
 | Pipeline | main.py | 进程生命周期 |
 | Lore Engine | main.py | 进程生命周期 |
-| Scheduler Task | scheduler.start() | 进程生命周期 |
+| Scheduler Task | core.scheduler.loop.start() | 进程生命周期 |
 | Hardware job manager | main.py → `core.hardware.jobs.startup()` | 进程生命周期；shutdown 时停止/取消 worker |
 | FastAPI Admin Server | main.py | 进程生命周期 |
 | Sensor worker | 对应 runner | 启用时为进程生命周期 |

@@ -6,7 +6,7 @@ import pytest
 
 
 def _create(sandbox, capability="authored_diary", idempotency_key="work-request", **task_kwargs):
-    from core.agent_runtime import CausationRef, TaskPrincipal
+    from core.agent_runtime.models import CausationRef, TaskPrincipal
     from core.agent_runtime.task_manager import create_task
 
     principal = TaskPrincipal.reality("work-owner", "work-character")
@@ -23,7 +23,7 @@ def _create(sandbox, capability="authored_diary", idempotency_key="work-request"
 
 
 def test_work_session_is_reality_only_and_metadata_redacted(sandbox):
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.work_sessions import (
         WorkSessionError,
         create_work_session,

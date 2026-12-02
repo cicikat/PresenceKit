@@ -38,7 +38,7 @@ def diary_run(monkeypatch, sandbox):
 async def test_configured_reference_writes_canonical_diary(diary_run, monkeypatch, sandbox, reference):
     """Display names and registered filenames must resolve before any runtime path."""
     import json
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     from core.agent_runtime.work_sessions import list_work_sessions
     time_based, marks, calls = diary_run
@@ -117,7 +117,7 @@ async def test_no_event_log_backs_off_then_rechecks(diary_run, monkeypatch, sand
     """No material must not mint tasks, spend LLM calls, or close the night window."""
     import logging
     from core.scheduler import loop
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     time_based, marks, calls = diary_run
     clock = [100000.0]
@@ -189,7 +189,7 @@ async def test_loop_runs_diary_when_speech_proposer_fails(diary_run, monkeypatch
 async def test_failed_worker_does_not_block_peer(diary_run, monkeypatch, sandbox):
     """A failing model call stays failed/queued while a second role writes its own diary."""
     from tests.fixtures.public_assets import TEST_PEER_CHAR_ID
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     time_based, marks, calls = diary_run
     monkeypatch.setattr("core.config_loader.get_config", lambda: {
@@ -213,7 +213,7 @@ async def test_failed_worker_does_not_block_peer(diary_run, monkeypatch, sandbox
 async def test_owned_lease_defers_without_generation_or_success(diary_run, sandbox, caplog):
     """A genuinely claimed task cannot be claimed twice or marked as a written diary."""
     import logging
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import claim_next, list_tasks
     from core.agent_runtime.work_sessions import list_work_sessions
     time_based, marks, calls = diary_run
@@ -236,7 +236,7 @@ async def test_exclusive_write_failure_retries_real_task(diary_run, monkeypatch,
     """A failed exclusive file create stays retryable; the next admitted attempt writes once."""
     import os
     import time
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     from core.agent_runtime.work_sessions import list_work_sessions
     time_based, marks, calls = diary_run
@@ -421,7 +421,7 @@ async def test_inner_diary_write_outside_window_noop(monkeypatch, sandbox):
 
 @pytest.mark.asyncio
 async def test_inner_diary_write_failure_remains_retryable_without_cooldown(monkeypatch, sandbox):
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     from core.agent_runtime.work_sessions import list_work_sessions
     from core.scheduler.triggers import time_based
@@ -455,7 +455,7 @@ async def test_inner_diary_write_failure_remains_retryable_without_cooldown(monk
 async def test_inner_diary_write_retries_after_task_is_terminal(monkeypatch, sandbox):
     """Exhausted Reality tasks must not lock the remaining 23:00–05:00 window."""
     import time as time_mod
-    from core.agent_runtime import TaskPrincipal
+    from core.agent_runtime.models import TaskPrincipal
     from core.agent_runtime.task_manager import list_tasks
     from core.scheduler.triggers import time_based
 
