@@ -628,13 +628,13 @@ def _recall_ranked_ids(connection, scope, terms, cancelled=None, *, limit, after
     if cancelled is not None and cancelled.is_set():
         return None, count, []
     rows = connection.execute(
-        'SELECT e.event_id FROM (SELECT doc,count(*) AS hits FROM event_recall_terms '
+        'SELECT e.event_id,ranked.hits FROM (SELECT doc,count(*) AS hits FROM event_recall_terms '
         'WHERE term IN ('+','.join('?' for _ in encoded)+') GROUP BY doc) AS ranked '
         'JOIN events e ON e.rowid=ranked.doc WHERE '+where+
         ' ORDER BY ranked.hits DESC,e.occurred_at DESC,e.seq DESC,e.event_id DESC LIMIT ?',
         (*encoded,*values,limit),
     ).fetchall()
-    return True, count, [row[0] for row in rows]
+    return True, count, [(row[0], row[1]) for row in rows]
 
 
 def recall_seeds(scope: MemoryScope, *, text: str, limit: int,
@@ -652,8 +652,10 @@ def recall_seeds(scope: MemoryScope, *, text: str, limit: int,
     with _query_guard(scope,path,connection) as withdrawn:
         source_sql,source_params=source_policy.sql_predicate()
         active=_ACTIVE_READ.get();cutoff=active[4] if active is not None and len(active)>4 else None
-        score_event,indexed,candidates=_recall_ranked_ids(connection,scope,terms,cancelled,
+        score_event,indexed,ranked=_recall_ranked_ids(connection,scope,terms,cancelled,
             limit=limit+1,after=occurred_after,before=occurred_before,ingested_before=cutoff,exclusive_until=exclusive_until)
+        scores=dict(ranked)
+        candidates=list(scores)
         if score_event is None:
             return {'items':[],'truncation_reason':'index_build_cancelled','indexed_event_count':indexed,'lexical_index_ready':False}
         where='+uid=? AND +char_id=? AND +realm=? AND '+_visible_sql()+source_sql
@@ -672,7 +674,8 @@ def recall_seeds(scope: MemoryScope, *, text: str, limit: int,
             by_id={row['event_id']:row for row in selected}
             rows.extend(by_id[event_id] for event_id in ids if event_id in by_id)
             if len(rows)>limit:break
-        return {'items':[_event_projection_with_topics(connection,scope,row,withdrawn) for row in rows[:limit]],
+        return {'items':[{**_event_projection_with_topics(connection,scope,row,withdrawn),
+                          '_recall_score':scores[row['event_id']], '_recall_match':'keyword'} for row in rows[:limit]],
                 'truncation_reason':'limit' if len(rows)>limit else '',
                 'indexed_event_count':indexed,'lexical_index_ready':True}
 

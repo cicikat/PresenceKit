@@ -53,4 +53,10 @@
 - 修复：spontaneous selector 显式标记 selected / match=query_free，StatePacket 识别该原因。保留原有 strength/age 选择分数，不为 query-free 伪造 similarity。
 - 验证：Python 3.12，新增负例、主动召回、StatePacket 与 M5 共 34 passed。
 
-最后一项逐命中合同待复核；review 线索数量不代表确认缺陷数量。
+## T7C-9：CONFIRMED / P3
+
+- 合同复核：`docs/memory.md` 仍要求逐条 bucket；`admin/static/js/observability.js` 展示命中对象，正式 `memory.read` 路由透传 JSONL；audit guide 原先的 summary/kw 示例不再符合最小披露要求，已更新当前合同。
+- 负例：`test_t7c1_per_hit_audit.py` 从真实 reader 写入到挂载的观测 HTTP 接口，primary ID-only、fallback 空明细、dossier-only 被误报 raw 三项均失败（3 failed）。补充敏感 query 脱敏断言，短暂撤销该修复时真实接口返回合成密码导致失败（1 failed）。
+- 修复：selector 元数据按实际渲染 ID 做白名单投影，保留 primary/fallback 分数、bucket/match/hop；raw score 取 SQL 排序实际 token 命中数。semantic-only/window/related 无词面分数记 null，不伪造 similarity。无 summary/正文/关键词，顶层 query 使用现有脱敏。global suppression 和零预算不输出未渲染 hits。
+- fixture 校正：provider 替身返回有效维度的合成向量，避免此前 `[None]` 触发 vector TypeError，使无故障业务例走正常诊断路径。
+- 验证：Python 3.12，新增逐命中/脱敏业务用例、spontaneous、分层、Agent、主动召回、candidate、trace、Event Query 与观测端点共 71 passed。没有静态页面代码改动，既有消费者支持对象，无跨端协议变化。

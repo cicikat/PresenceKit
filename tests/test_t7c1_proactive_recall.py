@@ -24,7 +24,7 @@ def proactive_history(sandbox, monkeypatch, registry):
         {'id': 'hiking-episode', 'timestamp': now - 60 * 86400, 'topic_keywords': ['hiking'],
          'narrative_summary': 'hiking SPONTANEOUS NARRATIVE', 'strength': .9, 'source_event_ids': ['hiking:user']},
     ], char_id=TEST_CHAR_ID)
-    monkeypatch.setattr(embedding, 'embed', AsyncMock(return_value=[None]))
+    monkeypatch.setattr(embedding, 'embed', AsyncMock(return_value=[[0.0] * 1024]))
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     return scope, pipeline
