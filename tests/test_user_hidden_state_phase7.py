@@ -270,7 +270,7 @@ class TestLayerName:
     def test_P7_I01_layer_name_in_prompt_builder_source(self):
         """P7-I-01: prompt_builder.py contains '_layer': 'dream_afterglow_soft_hint'."""
         from pathlib import Path
-        src = (Path(__file__).parent.parent / "core" / "prompt_builder.py").read_text(encoding="utf-8")
+        src = (Path(__file__).parent.parent / "core" / "prompt_signal_layers.py").read_text(encoding="utf-8")  # Phase 2: 该层组装已迁至 prompt_signal_layers
         assert "dream_afterglow_soft_hint" in src, (
             "prompt_builder.py must contain the layer name 'dream_afterglow_soft_hint'"
         )
@@ -300,7 +300,7 @@ class TestLayerDroppable:
         Verify that the dream_afterglow_soft_hint layer sets _drop_priority.
         """
         from pathlib import Path
-        src = (Path(__file__).parent.parent / "core" / "prompt_builder.py").read_text(encoding="utf-8")
+        src = (Path(__file__).parent.parent / "core" / "prompt_signal_layers.py").read_text(encoding="utf-8")  # Phase 2: 该层组装已迁至 prompt_signal_layers
         assert "dream_afterglow_soft_hint" in src, \
             "'dream_afterglow_soft_hint' layer not found in prompt_builder.py"
         # In R4-B layout, droppability is expressed via _drop_priority on the layer dict.

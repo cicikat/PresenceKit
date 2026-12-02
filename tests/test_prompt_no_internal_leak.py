@@ -23,7 +23,20 @@ import pytest
 _ROOT = Path(__file__).parent.parent
 
 
+_PROMPT_FAMILY = (
+    "core/prompt_builder.py",
+    "core/prompt_context.py",
+    "core/prompt_persona.py",
+    "core/prompt_memory_layers.py",
+    "core/prompt_signal_layers.py",
+)
+
+
 def _src(relpath: str) -> str:
+    # Phase 2 拆分后 prompt 组装分布在 prompt 模块族；扫描范围平移到整族，
+    # 断言口径不变（存在性/不存在性均按整族源码判定）。
+    if relpath == "core/prompt_builder.py":
+        return "\n".join((_ROOT / p).read_text(encoding="utf-8") for p in _PROMPT_FAMILY)
     return (_ROOT / relpath).read_text(encoding="utf-8")
 
 

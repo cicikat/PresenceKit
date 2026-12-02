@@ -27,6 +27,8 @@ _ALLOWLIST: set[tuple[str, str]] = {
     ("core/memory/user_hidden_state_integrator.py", "afterglow"),
     ("core/memory/user_hidden_state_store.py", "afterglow"),
     ("core/prompt_builder.py", "afterglow"),
+    ("core/prompt_signal_layers.py", "afterglow"),  # Phase 2: afterglow 组装迁入信号层
+    ("core/prompt_context.py", "afterglow"),  # Phase 2: PromptAssembly 仅承载软提示回调字段
     ("core/memory/path_resolver.py", "afterglow"),
     ("core/memory/user_facts.py", "afterglow"),
     ("core/memory/reality_context.py", "afterglow"),
@@ -39,6 +41,10 @@ def _reality_files() -> list[Path]:
         *sorted(memory_dir.glob("*.py")),
         _ROOT / "core" / "pipeline.py",
         _ROOT / "core" / "prompt_builder.py",
+        _ROOT / "core" / "prompt_context.py",
+        _ROOT / "core" / "prompt_persona.py",
+        _ROOT / "core" / "prompt_memory_layers.py",
+        _ROOT / "core" / "prompt_signal_layers.py",
     ]
 
 

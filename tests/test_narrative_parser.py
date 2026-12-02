@@ -294,7 +294,17 @@ def test_phase2a_natural_language_valid():
 def test_phase2a_chat_style_instruction_in_prompt():
     """chat 风格指令使用 Markdown 格式（*do*），不再使用 XML <say>/<do> 标签。"""
     import pathlib
-    src = pathlib.Path("core/prompt_builder.py").read_text(encoding="utf-8")
+    # Phase 2 拆分后 chat 风格指令位于 prompt_persona；按 prompt 模块族扫描。
+    src = "\n".join(
+        pathlib.Path(p).read_text(encoding="utf-8")
+        for p in (
+            "core/prompt_builder.py",
+            "core/prompt_context.py",
+            "core/prompt_persona.py",
+            "core/prompt_memory_layers.py",
+            "core/prompt_signal_layers.py",
+        )
+    )
     assert '"chat":' in src or "'chat':" in src
 
     chat_block_start = src.find('"chat": (')

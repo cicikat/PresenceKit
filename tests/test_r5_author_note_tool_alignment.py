@@ -36,6 +36,16 @@ def _fresh_tool_dispatcher():
 
 
 def _read_src(rel: str) -> str:
+    # Phase 2 拆分后 prompt 组装分布在 prompt 模块族；扫描范围平移到整族。
+    if rel == "core/prompt_builder.py":
+        family = (
+            "core/prompt_builder.py",
+            "core/prompt_context.py",
+            "core/prompt_persona.py",
+            "core/prompt_memory_layers.py",
+            "core/prompt_signal_layers.py",
+        )
+        return "\n".join((ROOT / p).read_text(encoding="utf-8") for p in family)
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
