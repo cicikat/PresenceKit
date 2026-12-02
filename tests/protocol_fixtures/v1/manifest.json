@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "fixture_version": "v1",
-  "contract_revision": "2026-09-17",
+  "contract_revision": "2026-12-02",
   "source_of_truth": "Emerald-presence",
   "description": "Public, synthetic protocol contract cases for the supported desktop and mobile adapters.",
   "normalization": {
@@ -64,6 +64,14 @@
       "endpoint": "POST /v1/owner/turns and legacy chat adapters",
       "expected": "reject",
       "classification": "backward-compatible"
+    },
+    {
+      "id": "conversation-control-v1",
+      "file": "conversation_control.json",
+      "direction": "client-to-server-and-back",
+      "endpoint": "GET /conversation/state; POST /conversation/turns/{id}/delete; GET /conversation/deletions; POST /conversation/deletions/{id}/restore",
+      "expected": "running priority; withdrawn visibility; mobile recovery denied; desktop recovery allowed",
+      "classification": "consumer-update-required"
     }
   ]
 }

@@ -55,7 +55,7 @@ def test_manifest_is_versioned_and_lists_every_fixture():
 
 @pytest.mark.parametrize("name", [
     "mobile_http.json", "mobile_queue.json", "desktop_http.json",
-    "desktop_ws.json", "owner_turn.json", "security.json",
+    "desktop_ws.json", "owner_turn.json", "security.json", "conversation_control.json",
 ])
 def test_fixture_is_synthetic_and_contains_no_forbidden_client_fields(name: str):
     payload = _load(name)
