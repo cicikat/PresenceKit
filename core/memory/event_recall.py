@@ -379,6 +379,7 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
             truncated=truncated or len(line)<len(header+text)
             lines.append(line);ids.append(event['event_id']);used+=len(line)+(1 if len(lines)>1 else 0)
         prompt='\n'.join(lines)
+        raw_event_ids=list(ids)
         from core.memory.episodic_memory import format_for_prompt
         narrative_lines=[];fallback_lines=[];episode_ids=[];derived_event_ids=[]
         fallback_ids=[];fallback_event_ids=[]
@@ -417,6 +418,8 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
             chars=len(text),tokens=(len(text)+3)//4,candidate_count=len(ids),
             elapsed_ms=int((time.perf_counter()-started)*1000))
         trace['episode_ids']=episode_ids
+        trace['raw_event_ids']=raw_event_ids
+        trace['raw_turn_ids']=sorted({turns[key] for key in raw_event_ids if key in turns})
         trace['derived_event_ids']=list(dict.fromkeys(derived_event_ids))
         trace['derived_matches']=derived_matches
         trace['fallback_ids']=fallback_ids
