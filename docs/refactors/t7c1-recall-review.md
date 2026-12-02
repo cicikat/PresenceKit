@@ -2,6 +2,41 @@
 
 基线：`cb90ced`（2026-12-02）。只使用隔离数据和 provider 替身；T7-C 保持已切换，运行时唯一主召回仍为 Event Store reader。
 
+## 最终交付与验收
+
+九项均经业务负例确认，分别交付；其中 T7C-1 确认的是离线迁移前置条件，既有正式离线入口已能解决，不代表生产历史已检查或已迁移。没有 NOT_REPRODUCED 或 CONTRACT_CHANGED 项。
+
+| 项目 | 结果 / 优先级 | 交付 PR | 修复提交 | main 合并提交 |
+|---|---|---|---|---|
+| T7C-1 历史可见性 | CONFIRMED / P1，离线前置条件 | [#94](https://github.com/cicikat/PresenceKit/pull/94) | `cc9f600` | `0827512` |
+| T7C-2 故障边界 | CONFIRMED / P1 | [#91](https://github.com/cicikat/PresenceKit/pull/91) | `e96b97c` | `04ca615` |
+| T7C-3 主动消息主题 | CONFIRMED / P1 | [#93](https://github.com/cicikat/PresenceKit/pull/93) | `0a03752` | `4df6885` |
+| T7C-4 低信息 episodic | CONFIRMED / P2 | [#95](https://github.com/cicikat/PresenceKit/pull/95) | `9c5977e` | `24078a1` |
+| T7C-5 Agent provider policy | CONFIRMED / P1 | [#92](https://github.com/cicikat/PresenceKit/pull/92) | `69c51c0` | `1a2ac0b` |
+| T7C-6 分层状态审计 | CONFIRMED / P2 | [#96](https://github.com/cicikat/PresenceKit/pull/96) | `272ea09` | `e60ee2a` |
+| T7C-7 query-free 原因 | CONFIRMED / P3 | [#98](https://github.com/cicikat/PresenceKit/pull/98) | `1a853f2` | `0b70cf1` |
+| T7C-8 Agent 派生层 | CONFIRMED / P2 | [#97](https://github.com/cicikat/PresenceKit/pull/97) | `47d307a` | `b05bfc6` |
+| T7C-9 逐命中审计 | CONFIRMED / P3 | [#99](https://github.com/cicikat/PresenceKit/pull/99) | `68ed924` | `001a21a` |
+
+2026-12-02 核对以上九个 PR 均为 MERGED；远端 main 为 `001a21ae2521f084af194a1349a27e99c760cf37`，包含上述合并。以下证据绑定该代码版本及 #99 head `68ed9243a6ce85d97fd08f9fe77306bee9fb8168`，不将后续文档提交视为重新运行过相同测试。
+
+| 验证 | 版本 / 环境 | 实际结果与证据 |
+|---|---|---|
+| 九项专项及主召回切换 | main `001a21a`，Windows / Python 3.12.13 | 10 个测试模块共 39 passed，31.62s |
+| Smoke | #99 head，Linux / Python 3.10、3.12 | 两版本各 463 passed，无 skip；[PR CI](https://github.com/cicikat/PresenceKit/actions/runs/46895081628) |
+| 全量与串行状态隔离 | main `001a21a`，Linux / Python 3.10、3.12 | 两版本各 9250 passed、71 skipped、13 subtests passed；串行各 83 passed；[main CI](https://github.com/cicikat/PresenceKit/actions/runs/46895096258) |
+| 架构门禁 | main `001a21a`，Linux / Python 3.12 | debt 0 → 0；dependency directions 203 passed；同上 main CI |
+| 隔离 Admin 浏览器合同 | main `001a21a`，Linux / Chromium | browser job SUCCESS；同上 main CI。此结果只覆盖既有浏览器合同，不代表逐项 UI 人工验收 |
+| Offline eval | main `001a21a` | [offline-evals SUCCESS](https://github.com/cicikat/PresenceKit/actions/runs/46895096237)；可选 coplay 未运行，不记 PASS |
+
+全量的 71 项 skip 为 66 项相邻桌面仓库依赖和 5 项 Windows IOCP 用例，均由现有 CI 分类；本单没有新增 skip。本地 `pytest -m smoke -n 4` 曾被工具终止，未得到结果，不记通过；Smoke 证据采用上述完整 CI 运行。
+
+历史红灯保留：[PR #95 的 Python 3.12 全量](https://github.com/cicikat/PresenceKit/actions/runs/46891997022) 为 2 failed、9236 passed、71 skipped，分别是 `test_event_store_concurrent_same_scope_writes_are_isolated_and_complete` 的 SQLite locked 和 `test_installation_admission_rejects_source_drift_and_running_writer` 的 service_state_unknown。后续 #96–99 和最终 main 检查通过；这四个相关产品/测试文件在 #95 至最终代码间无改动，因此只能记录为后续未复现，不能声称本单修复了其根因。其余八个 PR 的已运行检查均成功；按分支/事件条件跳过的 full/browser 与可选 coplay 不计通过。
+
+本次合同文档同步至 `docs/memory.md`、`docs/scheduler.md`、`docs/agent-runtime-architecture.md` 与 `docs/user-teach/memory-recall-audit.md`。改动为后端召回、Agent context 与只读诊断，未改变桌面/手机协议、设置字段或静态资源；既有 Admin consumer 支持结构化命中对象。
+
+验收边界：T7-C 仍保持已切换；无旧主召回、运行时 Markdown fallback 或第二套状态来源。生产历史是否缺少 canonical evidence 未评估，真实外部 provider、设备及生产部署未执行。本单不重做迁移/备份/观察，不包含 T8 清理。
+
 ## T7C-2：CONFIRMED / P1
 
 - 负例：`tests/test_t7c1_recall_failures.py`，对话、主动消息、Agent 三种入口分别注入 visibility、SQLite、episodic 和 embedding 故障。修复前 10 failed / 2 passed；主动 SQLite 注入最初只命中 seed 分支，后改为读取会话边界以覆盖 spontaneous。
