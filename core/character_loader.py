@@ -287,19 +287,6 @@ def should_check_consistency(character: Character) -> bool:
     return (current + 1) >= check_every
 
 
-class CharacterLoader:
-    """角色卡加载类，封装模块级函数，供外部按类方式导入使用"""
-
-    def load(self, filename: str) -> Character:
-        return load(filename)
-
-    async def consistency_check(self, character: Character, last_reply: str) -> dict:
-        return await consistency_check(character, last_reply)
-
-    def should_check_consistency(self, character: Character) -> bool:
-        return should_check_consistency(character)
-
-
 def reload_active_character(char_id: str) -> None:
     """Hot-reload character on the running pipeline.
 

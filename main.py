@@ -1000,12 +1000,10 @@ async def _main_with_services():
     _wechat_service = install_service(handle_message)
     _reg_channel(WeChatChannel(_wechat_service))
 
-    from core import tool_dispatcher, qq_adapter
     from core.qq_service import install_service as _install_qq_service
     from channels.qq import QQChannel
     _qq_service = _install_qq_service(handle_message)
     _reg_channel(QQChannel(str(cfg.get("scheduler", {}).get("owner_id", ""))))
-    tool_dispatcher.register_send_callback(qq_adapter.send_message)
     if standalone_mode:
         _desktop_channel.set_active(True)
 

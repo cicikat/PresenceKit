@@ -41,7 +41,7 @@ flowchart LR
 - 手机 router 继续复用桌面 router 的会话 grant 和请求适配。该依赖属于 HTTP 适配层，保留在基线的后续迁移候选中。
 - 三仓 GitHub 最新正式发行均为 v1.3.0。后端 `pyproject.toml` 包版本对应发布线，wire v0.1 独立维护。`LICENSE` 与包元数据均为 PolyForm Noncommercial 1.0.0，GitHub 识别显示 Other。
 - Windows 发布锁由 Python 3.12 编译，带哈希 dry-run 可以解析。3.10 直接使用该发布锁会被 `numpy` 的 Python 版本要求拒绝，3.10 的 Windows `requirements-full.txt` 独立解析成功。Core 提供必要运行依赖，full 追加可选功能，STT 依赖独立维护，test 在 full 基础上加入测试工具。保留 3.12 发布锁，3.10 和 3.12 CI 从依赖清单安装。
-- Garden 手动探针移到 `scripts/garden_injector_smoke.py`，旧 `python test_garden_injector.py` 入口兼容到至少 v1.3 系列结束。下一条发布线复核外部调用后再议退役。四个 `AA*.bat` 和 `run_test.py` 都有当前安装或验证调用者，继续作为正式入口。
+- Garden 手动探针移到 `scripts/garden_injector_smoke.py`，旧根目录转发入口在 T8（2026-12-02）随本轮迁移切断授权退役；唯一命令为 `python scripts/garden_injector_smoke.py`。四个 `AA*.bat` 和 `run_test.py` 都有当前安装或验证调用者，继续作为正式入口。
 - 合并前可按批次反向 revert。跨批回滚时，按配置、活动时钟、对账、纯渲染、回合效应、工具回合、Reality 取证、预算的逆序恢复。若上线后需回滚，按照[第一轮回滚流程](round1-rollout-and-rollback.md)恢复本次程序文件并复核健康、路由和投递。该重构没有存储迁移步骤。
 
 ## 离线性能复测
