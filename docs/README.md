@@ -14,8 +14,8 @@
 | tools | [modules/tools/](modules/tools/README.md)（10 篇现行） | [archive/tools/](archive/tools/README.md)（3 篇） |
 | prompt | [modules/prompt/](modules/prompt/README.md)（9 篇现行） | [archive/prompt/](archive/prompt/README.md)（2 篇） |
 | companion/character | [modules/companion/](modules/companion/README.md)（12 篇现行） | [archive/companion/](archive/companion/README.md)（12 篇） |
-| conversation | [modules/conversation/](modules/conversation/README.md)（6 篇现行） | [archive/conversation/](archive/conversation/README.md)（5 篇） |
-| autonomy | [modules/autonomy/](modules/autonomy/README.md)（8 篇现行） | [archive/autonomy/](archive/autonomy/README.md)（1 篇） |
+| conversation | [modules/conversation/](modules/conversation/README.md)（8 篇现行） | [archive/conversation/](archive/conversation/README.md)（5 篇） |
+| autonomy | [modules/autonomy/](modules/autonomy/README.md)（9 篇现行） | [archive/autonomy/](archive/autonomy/README.md)（1 篇） |
 | dream | [modules/dream/](modules/dream/README.md)（3 篇现行） | [archive/dream/](archive/dream/README.md)（0 篇） |
 | coplay | [modules/coplay/](modules/coplay/README.md)（1 篇现行） | [archive/coplay/](archive/coplay/README.md)（0 篇） |
 | activities | [modules/activities/](modules/activities/README.md)（7 篇现行） | [archive/activities/](archive/activities/README.md)（0 篇） |
@@ -28,7 +28,7 @@
 
 ## 跨模块区
 
-- [contracts/](contracts/README.md)：跨模块/跨仓现行契约单一权威区（22 篇，含三仓接口契约 `contracts/three-repo/`）。
+- [contracts/](contracts/README.md)：跨模块/跨仓现行契约单一权威区（23 篇，含三仓接口契约 `contracts/three-repo/`）。
 - [user/](user/README.md)：面向使用者的部署与运维文档（3 篇）。
 - [other/](other/README.md)：「其他」兜底区——归属待定的文档暂存于此，逐篇有理由记录。
 
@@ -37,7 +37,7 @@
 - [AGENTS.md](../AGENTS.md)：任务入口、强制规则与关键文件速查。
 - [ARCHITECTURE.md](../ARCHITECTURE.md)：系统全貌与主 pipeline。
 - [README.md](../README.md) / [README.zh-CN.md](../README.zh-CN.md)：项目门面。
-- `DESIGN.md`：AGENTS.md 与旧索引都引用它，但本仓当前并不存在此文件（重构前既有的死引用，待 cici 确认）。
+- `DESIGN.md`：已废弃（cici 拍板 Q2，2026-12-02）。文件不在仓内，入口文件中的引用已在二期清理；现行文档中仅保留历史出处注记（如 stage.md 的决策来源标注）。
 
 ## 有意未迁移（原地保留）
 

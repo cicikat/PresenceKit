@@ -4,7 +4,7 @@
 
 单用户 AI 陪伴**后端**。它拥有角色人格、长期记忆、情绪状态、工具执行、主动联系和梦境隔离运行时；QQ 机器人只是可选通道之一。桌面端（[PresenceKit-desktop](https://github.com/cicikat/PresenceKit-desktop)）和手机端（[PresenceKit-mobile](https://github.com/cicikat/PresenceKit-mobile)）是瘦客户端：负责界面、采集和投递，**不拥有**记忆、人格、调度或业务数据。
 
-当前公开发行版本是 **v1.3.0**。桌面线协议 **v0.1**（`POST /desktop/chat` 与 `/ws/desktop`）独立维护。精确 HTTP schema 以运行中的 `/openapi.json` 为准。产品能力以 `docs/` 下的专题文档为准，根目录的 `ARCHITECTURE.md`、`DESIGN.md` 和 `AGENTS.md` 是开发入口。
+当前公开发行版本是 **v1.3.0**。桌面线协议 **v0.1**（`POST /desktop/chat` 与 `/ws/desktop`）独立维护。精确 HTTP schema 以运行中的 `/openapi.json` 为准。产品能力以 `docs/` 下的专题文档为准，根目录的 `ARCHITECTURE.md` 和 `AGENTS.md` 是开发入口。
 
 ---
 
@@ -33,7 +33,7 @@ PresenceKit（本仓，后端 / 唯一业务真相源）
 | 桌面 PresenceKit-desktop | [v1.3.0](https://github.com/cicikat/PresenceKit-desktop/releases/tag/v1.3.0) | 客户端渲染与收件确认，线协议冻结在 v0.1 |
 | 手机 PresenceKit-mobile | [v1.3.0](https://github.com/cicikat/PresenceKit-mobile/releases/tag/v1.3.0) | 生活记录、热力图和梦境界面 |
 
-跨仓契约、设置归属、open/observe 缺口见 [docs/three-repo-doc-index.md](docs/three-repo-doc-index.md) 与 [docs/three-repo-interface-catalog.md](docs/three-repo-interface-catalog.md)。功能开关、effective state、scope 以 [docs/feature-control-surface.md](docs/feature-control-surface.md) 为权威。
+跨仓契约、设置归属、open/observe 缺口见 [docs/README.md](docs/README.md) 与 [docs/contracts/README.md](docs/contracts/README.md)。功能开关、effective state、scope 以 [docs/modules/autonomy/README.md](docs/modules/autonomy/README.md) 为权威。
 
 ---
 
@@ -52,7 +52,7 @@ PresenceKit（本仓，后端 / 唯一业务真相源）
 - 客户端本地 LLM / 本地记忆库。
 - 保证 Android 在所有 OEM/Doze 下后台必达（relay 是信号，正文在 poll 队列；见手机协议）。
 - 自动付款、自动发帖、任意 shell/文件系统权限。Agent Runtime 的 process/browser/workspace 都是有界能力，默认关。
-- 已实现的统一 EventBus / 新桌面 WS v1。那些是历史/延后设计，见 [docs/interaction-event-model.md](docs/interaction-event-model.md)、[docs/v1-release-contract.md](docs/v1-release-contract.md)。
+- 已实现的统一 EventBus / 新桌面 WS v1。那些是历史/延后设计，见 [docs/modules/conversation/interaction-event-model.md](docs/modules/conversation/interaction-event-model.md)、[docs/contracts/v1-release-contract.md](docs/contracts/v1-release-contract.md)。
 
 保守默认：scheduler、autonomy、MCP、硬件、IME、视觉按需截图、视频电话摄像头观察、生活记录角色可读、小红书读取等多半默认关。能聊天 ≠ 会主动找你、会截屏、会动硬件。
 
@@ -63,12 +63,12 @@ PresenceKit（本仓，后端 / 唯一业务真相源）
 ### 对话与通道
 
 - **Owner 私聊**：QQ（可选）、`POST /desktop/chat`、`POST /mobile/chat` 共用 `run_owner_chat_turn()` 与 `core/conversation_gate.py` 的 per-user 锁。同一用户多端不会并行进入 `fetch_context → LLM → 关键后处理`。
-- **外部脚本/硬件发言**：`POST /v1/owner/turns`（profile `owner-input`，幂等 `client_turn_id`），见 [docs/owner-turn-api.md](docs/owner-turn-api.md)。
+- **外部脚本/硬件发言**：`POST /v1/owner/turns`（profile `owner-input`，幂等 `client_turn_id`），见 [docs/contracts/owner-turn-api.md](docs/contracts/owner-turn-api.md)。
 - **主动下行**：桌宠优先 `/ws/desktop`，瞬时失败可降级文件队列（remote 部署不写本机 fallback）；手机走 durable `/mobile/poll` + `/mobile/ack`，可选 ntfy/relay **只发 signal**；ESP32 走 `/ws/device`（无文件降级）。
 - **跨通道接续**：切换通道时注入接续提示；canonical 回复文本是记忆真相，桌面 `message_segments` 只是叙事视图。
 - **媒体**：图片识别（独立视觉连接 + OCR + 手机覆盖）、上传 ingest、可选 STT（命名连接或本地 Whisper）、TTS（GPT-SoVITS 等）、情绪表情包（与 TTS 互斥；QQ 走图片段，桌宠/手机走自包含 sticker payload）。
-- **桌面视频电话**：可进入与当前角色的 3D/Live2D 视频电话房间，并按需播放 TTS。用户可以明确打开桌面摄像头并保留本地预览；只有独立的 `image_presets.routes.video_call` 路由生效后，摄像头帧才会送入视觉识别。该用途默认未配置/关闭，只接受启用的本机回环（`localhost`、`127.0.0.1` 或 `::1`）Chat Completions 视觉连接。建议使用本地 VLM，降低隐私和延迟风险。后端不持久化原始帧，识别结果有界、短时有效且只能消费一次。该摄像头合同仅供桌面端使用；周期观察可产生主动候选，但仍受免打扰、Dream、预算、冷却和发言闸门约束。真实摄像头与模型联合验收仍属于 `observe` 边界。控制面与跨仓契约见 [docs/feature-control-surface.md](docs/feature-control-surface.md)、[docs/three-repo-interface-catalog.md](docs/three-repo-interface-catalog.md)。
-- **思考/独白**：可选 native reasoning 归档（不进记忆）、前置独白、角色心声文风；桌面可展开，手机思考 UI 仍为 roadmap。见 [docs/thinking-voice.md](docs/thinking-voice.md)、[docs/audio-perception.md](docs/audio-perception.md)。
+- **桌面视频电话**：可进入与当前角色的 3D/Live2D 视频电话房间，并按需播放 TTS。用户可以明确打开桌面摄像头并保留本地预览；只有独立的 `image_presets.routes.video_call` 路由生效后，摄像头帧才会送入视觉识别。该用途默认未配置/关闭，只接受启用的本机回环（`localhost`、`127.0.0.1` 或 `::1`）Chat Completions 视觉连接。建议使用本地 VLM，降低隐私和延迟风险。后端不持久化原始帧，识别结果有界、短时有效且只能消费一次。该摄像头合同仅供桌面端使用；周期观察可产生主动候选，但仍受免打扰、Dream、预算、冷却和发言闸门约束。真实摄像头与模型联合验收仍属于 `observe` 边界。控制面与跨仓契约见 [docs/modules/autonomy/README.md](docs/modules/autonomy/README.md)、[docs/contracts/README.md](docs/contracts/README.md)。
+- **思考/独白**：可选 native reasoning 归档（不进记忆）、前置独白、角色心声文风；桌面可展开，手机思考 UI 仍为 roadmap。见 [docs/modules/companion/thinking-voice.md](docs/modules/companion/thinking-voice.md)、[docs/modules/companion/audio-perception.md](docs/modules/companion/audio-perception.md)。
 
 ### 记忆（后端独占）
 
@@ -88,12 +88,12 @@ PresenceKit（本仓，后端 / 唯一业务真相源）
 | 生活记录 | 独立 SQLite；手机同步；角色可读需开关；不自动写长期记忆 |
 | LLM reasoning archive | API 返回的思考默认落独立库，admin-only 读，不回流 prompt |
 
-遗忘策略是降级/墓碑，不是随便物理删证据。并发：`uid_lock` + 全局 mood 锁 + 原子写入。详见 [docs/memory.md](docs/memory.md)、[docs/data-taxonomy.md](docs/data-taxonomy.md)、[docs/vector-store.md](docs/vector-store.md)、[docs/life-records.md](docs/life-records.md)。
+遗忘策略是降级/墓碑，不是随便物理删证据。并发：`uid_lock` + 全局 mood 锁 + 原子写入。详见 [docs/modules/memory/README.md](docs/modules/memory/README.md)、[docs/modules/data/data-taxonomy.md](docs/modules/data/data-taxonomy.md)、[docs/modules/data/vector-store.md](docs/modules/data/vector-store.md)、[docs/modules/companion/life-records.md](docs/modules/companion/life-records.md)。
 
 ### Prompt 与模型
 
-- 分层 prompt（tag 门控 + token 质量梯度裁剪）。现实层包括人设、来源边界、时间、在场、世界书、用户画像、情绪、情景/中期/事件、资料接续 `10.6–10.8`、工具痕迹、Author's Note 轮转等。权威表：[docs/prompt-layers.md](docs/prompt-layers.md)。
-- 多 preset：DeepSeek / OpenAI Chat Completions / Responses / Anthropic 兼容 / 本地；routing profile 按用途切 `chat` / `probe` / `intent` / `sensor_judge` / `ime_judge` / `monologue` / `rpg_kp` / `consolidation` 等。角色卡可绑整个 profile。见 [docs/model-presets.md](docs/model-presets.md)。
+- 分层 prompt（tag 门控 + token 质量梯度裁剪）。现实层包括人设、来源边界、时间、在场、世界书、用户画像、情绪、情景/中期/事件、资料接续 `10.6–10.8`、工具痕迹、Author's Note 轮转等。权威表：[docs/modules/prompt/README.md](docs/modules/prompt/README.md)。
+- 多 preset：DeepSeek / OpenAI Chat Completions / Responses / Anthropic 兼容 / 本地；routing profile 按用途切 `chat` / `probe` / `intent` / `sensor_judge` / `ime_judge` / `monologue` / `rpg_kp` / `consolidation` 等。角色卡可绑整个 profile。见 [docs/modules/agent-runtime/model-presets.md](docs/modules/agent-runtime/model-presets.md)。
 - 需要自备 API Key。Embedding 可选；未配置则关键词召回。
 
 ### 工具、MCP、Agent Runtime
@@ -104,11 +104,11 @@ PresenceKit（本仓，后端 / 唯一业务真相源）
 - 类别示例：时间/天气/备忘、网页搜索、日记/玩具文件、记忆读写、生活记录、花园、桌面窗口动作、屏幕观察、小红书只读、聊天产物沙盒、硬件（默认冻结）等。
 - **MCP**：可选外部工具传输，不是客户端协议；默认关；需本地 allowlist。实验性，不阻塞聊天。
 - **设备权限**：遵循 owner、角色授权、token scope 和设备控制。工具使用普通角色权限；手机 token **不含** `hardware`/`admin`。
-- **Agent Runtime**（Reality）：同一角色的 durable / specialized 副链运行时——持久任务、有界 work session、受控 workspace、process runner、隔离 browser worker。它不是第二个 Agent；走 Work Session 只代表执行链不同。启动时遗留 `running` → `outcome_unknown`，不自动重放。Dream 不共用这套 runtime。见 [docs/agent-runtime-architecture.md](docs/agent-runtime-architecture.md)、[docs/tools.md](docs/tools.md)。
+- **Agent Runtime**（Reality）：同一角色的 durable / specialized 副链运行时——持久任务、有界 work session、受控 workspace、process runner、隔离 browser worker。它不是第二个 Agent；走 Work Session 只代表执行链不同。启动时遗留 `running` → `outcome_unknown`，不自动重放。Dream 不共用这套 runtime。见 [docs/contracts/agent-runtime-architecture.md](docs/contracts/agent-runtime-architecture.md)、[docs/modules/tools/README.md](docs/modules/tools/README.md)。
 
 ### 主动性（scheduler + autonomy）
 
-调度器/传感器**只产事实 signal**，不写台词。同一 tick 合并为 `autonomy-opportunity.v1`，由 `core/autonomy` 评估；只有显式 `talk_owner` 才进 `turn_sink`。旧直发路径已封存。见 [docs/autonomy.md](docs/autonomy.md)、[docs/scheduler.md](docs/scheduler.md)。
+调度器/传感器**只产事实 signal**，不写台词。同一 tick 合并为 `autonomy-opportunity.v1`，由 `core/autonomy` 评估；只有显式 `talk_owner` 才进 `turn_sink`。旧直发路径已封存。见 [docs/modules/autonomy/autonomy.md](docs/modules/autonomy/autonomy.md)、[docs/modules/scheduler/README.md](docs/modules/scheduler/README.md)。
 
 候选事实包括：早安/晚安/日间碎碎念、天气、日记、生日多段、未完话题、主动回忆、节日/时间节点、心率/睡眠、出梦开口、花园事件、IME 活动理解、桌面 reopen（`POST /desktop/wake` Path B 只入队 signal）、overflow、信件等。维护类（衰减、janitor、event salvage、hidden-state）不发言。DND、active-user、Dream、预算、对话锁均可挡住开口。高优先级（生日/生理期/心率）提高 urgency，**仍不绕过** autonomy 闸门。
 
@@ -156,7 +156,7 @@ Owner Turn API              ─┘
 
 输出经 `channels.registry.broadcast()` 或 HTTP 直接返回。QQ 可见发送另走 OneBot adapter，记忆仍统一 `record_assistant_turn()`。
 
-启动顺序见 [docs/runtime-lifecycle.md](docs/runtime-lifecycle.md)：配配置 → 校验鉴权 → 加载角色 → Pipeline → 恢复 Agent 任务（遗留 running 标 unknown）→ HTTP。
+启动顺序见 [docs/modules/agent-runtime/runtime-lifecycle.md](docs/modules/agent-runtime/runtime-lifecycle.md)：配配置 → 校验鉴权 → 加载角色 → Pipeline → 恢复 Agent 任务（遗留 running 标 unknown）→ HTTP。
 
 数据治理：`core/data_paths.py` + `sandbox.get_paths()`；**禁止硬编码 `data/`**。用户私有 authored 在 `userdata/characters/`；发行只读种子在 `bundled/`。
 
@@ -182,7 +182,7 @@ Owner Turn API              ─┘
 
 ## 权限与能力范围
 
-单用户、Bearer opaque token、**default-deny**。实现：[docs/security.md](docs/security.md)；威胁模型：[docs/security_model.md](docs/security_model.md)。
+单用户、Bearer opaque token、**default-deny**。实现：[docs/modules/security/security.md](docs/modules/security/security.md)；威胁模型：[docs/modules/security/security_model.md](docs/modules/security/security_model.md)。
 
 **Scope**：`admin`（全权）、`chat`、`state.read`、`memory.read`、`sensor.write`、`integration.write`、`companion.write`、`diary.sync`、`life_records`、`activity`、`persona`、`hardware`、`ws.desktop`、`ws.device`。
 
@@ -220,7 +220,7 @@ LLM **不能**直接执行系统能力。工具还受角色权限、分类暴露
 5. 新建自己的角色卡（自带 `default` 只是占位名「角色名」）。
 6. 用面板聊天、桌宠或手机发第一条消息。
 
-更新：源码用 `AA更新.bat`（先停服务）；解压发行包用内置更新器，只覆盖程序文件，保留 `data/`、`userdata/`、`config.yaml`、`secrets.local.yaml`、`.venv/`、`tools/uv*`。v1.0.0 起才支持自动向前升级；v0.x 必须备份后全新安装。见 [docs/backend-upgrade-recovery.md](docs/backend-upgrade-recovery.md)。
+更新：源码用 `AA更新.bat`（先停服务）；解压发行包用内置更新器，只覆盖程序文件，保留 `data/`、`userdata/`、`config.yaml`、`secrets.local.yaml`、`.venv/`、`tools/uv*`。v1.0.0 起才支持自动向前升级；v0.x 必须备份后全新安装。见 [docs/modules/system/backend-upgrade-recovery.md](docs/modules/system/backend-upgrade-recovery.md)。
 
 ### macOS（arm64 / x64 发行包）
 
@@ -262,7 +262,7 @@ python main.py
 - **Watch**：捷径 POST `/watch/event`，`watch` token。
 - **ESP32**：烧录 `firmware/presence-device/`，device token 连 `/ws/device`。
 
-冷启动清单：[docs/v1-cold-start-single-user-deployment.md](docs/v1-cold-start-single-user-deployment.md)。Token 轮换：[docs/token-rotation.md](docs/token-rotation.md)。
+冷启动清单：[docs/modules/system/v1-cold-start-single-user-deployment.md](docs/modules/system/v1-cold-start-single-user-deployment.md)。Token 轮换：[docs/modules/config/token-rotation.md](docs/modules/config/token-rotation.md)。
 
 ---
 
@@ -272,7 +272,7 @@ python main.py
 |---|---|
 | 本机桌宠 | `standalone_mode: true`，bind loopback |
 | 本机 + QQ | NapCat 同机，再启后端 |
-| 家庭服务器 | Ubuntu systemd 示例见 `docs/user-teach/ubuntu-single-user-deployment.md`；用 Tailscale 等私网，不要公开 8080 |
+| 家庭服务器 | Ubuntu systemd 示例见 `docs/user/ubuntu-single-user-deployment.md`；用 Tailscale 等私网，不要公开 8080 |
 | 备份 | `python main.py backup-state create --output <受保护卷>`；恢复不自动切 live 目录 |
 
 ---
@@ -294,20 +294,21 @@ GitHub `tests.yml`：3.10/3.12 smoke + main 上 full pytest（`config.example.ya
 | 文档 | 内容 |
 |---|---|
 | [docs/README.md](docs/README.md) | 后端文档入口 |
-| [docs/three-repo-doc-index.md](docs/three-repo-doc-index.md) | 三仓按功能直达 |
+| [docs/STRUCTURE.md](docs/STRUCTURE.md) | 文档结构规范 |
+| [docs/contracts/README.md](docs/contracts/README.md) | 跨仓契约索引 |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 总览与 pipeline |
-| [docs/channels.md](docs/channels.md) | QQ / 桌宠 / 手机 / 设备 |
-| [docs/api-reference.md](docs/api-reference.md) | HTTP/WS 端点族 |
-| [docs/memory.md](docs/memory.md) | 记忆 |
-| [docs/prompt-layers.md](docs/prompt-layers.md) | Prompt 层 |
-| [docs/tools.md](docs/tools.md) | 工具 / MCP |
-| [docs/scheduler.md](docs/scheduler.md) / [docs/autonomy.md](docs/autonomy.md) | 主动 |
-| [docs/dream.md](docs/dream.md) / [docs/stage.md](docs/stage.md) | 梦境与群聊 |
-| [docs/security.md](docs/security.md) | Token / scope |
-| [docs/feature-control-surface.md](docs/feature-control-surface.md) | 开关与 effective state |
+| [docs/modules/channels/channels.md](docs/modules/channels/channels.md) | QQ / 桌宠 / 手机 / 设备 |
+| [docs/contracts/api-reference.md](docs/contracts/api-reference.md) | HTTP/WS 端点族 |
+| [docs/modules/memory/README.md](docs/modules/memory/README.md) | 记忆 |
+| [docs/modules/prompt/README.md](docs/modules/prompt/README.md) | Prompt 层 |
+| [docs/modules/tools/README.md](docs/modules/tools/README.md) | 工具 / MCP |
+| [docs/modules/scheduler/README.md](docs/modules/scheduler/README.md) / [docs/modules/autonomy/autonomy.md](docs/modules/autonomy/autonomy.md) | 主动 |
+| [docs/modules/dream/dream.md](docs/modules/dream/dream.md) / [docs/modules/companion/stage.md](docs/modules/companion/stage.md) | 梦境与群聊 |
+| [docs/modules/security/security.md](docs/modules/security/security.md) | Token / scope |
+| [docs/modules/autonomy/README.md](docs/modules/autonomy/README.md) | 开关与 effective state |
 | [docs/known-issues.md](docs/known-issues.md) | open / observe |
-| [docs/v1-release-contract.md](docs/v1-release-contract.md) | v1 保证面 vs 实验性 |
-| [docs/release-guide.md](docs/release-guide.md) | 打 release |
+| [docs/contracts/v1-release-contract.md](docs/contracts/v1-release-contract.md) | v1 保证面 vs 实验性 |
+| [docs/modules/system/release-guide.md](docs/modules/system/release-guide.md) | 打 release |
 
 带日期的排查快照不是运行时真值。
 

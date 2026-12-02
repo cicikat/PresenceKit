@@ -16,3 +16,7 @@
 ## 历史与过程
 
 - `docs/archive/config/`（2 篇）
+
+## 配置真值
+
+配置真值在仓根 `config.example.yaml`（运行时 `config.yaml` 由它生成，见 `docs/user/` runbook 的生成说明）与 T6 后的工具暴露配置篇（`docs/modules/tools/` 及 contracts 侧）；本包只保留轮换等专题篇。原「配置改进候选」提案已归档至 `docs/archive/config/`。

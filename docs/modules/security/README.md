@@ -17,3 +17,7 @@
 ## 历史与过程
 
 - 无
+
+## 两篇分工
+
+`security.md` 管**鉴权实现**（token、scope、profile，代码 `admin/auth.py`、`admin/scopes.py`、`admin/token_registry.py`）；`security_model.md` 管**信任边界与安全模式**（谁可信、执行权限边界）。改鉴权代码读前者，改权限/边界设计读后者，不要混用。

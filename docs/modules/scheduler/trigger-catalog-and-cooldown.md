@@ -160,3 +160,39 @@ gmail_poll 是 maintenance-only 扫描，在调度器现有 gather 中分页轮�
 
 ---
 
+## 附：triggers 全量对账表（二期 M5，2026-12-02）
+
+`core/scheduler/triggers/` 共 30 个触发器文件（不计 `__init__`），逐个与文档覆盖对账如下。本篇未逐个收录的 6 个（coplay_watch、dnd、dream_postcards、sensor_aware_audit、spend_monitor、storyline_weekly）在他篇有覆盖，表中注明位置；无「全仓无文档」的触发器。
+
+| 触发器文件 | 职责（一句） | 文档覆盖 |
+|---|---|---|
+| `core/scheduler/triggers/birthday.py` | 生日感知（config owner_birthday） | 本篇 |
+| `core/scheduler/triggers/coplay_watch.py` | 陪玩模式游戏检测+感知轮询+收尾链 | `docs/modules/coplay/coplay.md` |
+| `core/scheduler/triggers/diary.py` | 日记提醒的 shadow proposal（只读、不标冷却） | 本篇 |
+| `core/scheduler/triggers/dnd.py` | 请勿打扰状态（学习/开会/工作时暂停主动） | `docs/modules/scheduler/observability-dnd-and-sensors.md`（DND 与门控） |
+| `core/scheduler/triggers/dream_exit.py` | 出梦后让做梦的角色在现实说一次 | 本篇 |
+| `core/scheduler/triggers/dream_postcards.py` | 梦境明信片每日归档投递 proposer | `docs/modules/scheduler/trigger-authoring-and-cold-start.md` |
+| `core/scheduler/triggers/episodic_sweep.py` | 扫描 mid_term 找 aging 情景做 sweep | 本篇 |
+| `core/scheduler/triggers/event_edge_proposer.py` | 有界的模型提议 Memory Event 关系（Brief 203） | 本篇 |
+| `core/scheduler/triggers/event_log_salvage.py` | event_log 过期前抢救持久事实 | 本篇 |
+| `core/scheduler/triggers/festival.py` | 节日与纪念日感知 | 本篇 |
+| `core/scheduler/triggers/garden_daily.py` | 花园每日 harvest 过期/枯萎扫描 | 本篇 |
+| `core/scheduler/triggers/garden_water.py` | 花园自动浇水（300 分钟 roll） | 本篇 |
+| `core/scheduler/triggers/gmail_poll.py` | Gmail 维护检查（并入 scheduler gather） | 本篇 |
+| `core/scheduler/triggers/hidden_state_decay.py` | 隐性状态衰减+基线收敛 tick | 本篇 |
+| `core/scheduler/triggers/letter_writer.py` | owner 安静时低频事件驱动写信 proposer | 本篇 |
+| `core/scheduler/triggers/memory.py` | （见本篇正文） | 本篇 |
+| `core/scheduler/triggers/memory_consolidation.py` | 档案整合维护（Brief 258 D，静默） | 本篇 |
+| `core/scheduler/triggers/memory_janitor.py` | 闲时整合：episodic 去重合并+向量孤儿核对 | 本篇 |
+| `core/scheduler/triggers/overflow.py` | 理由积累足够时才发言的 proposer | 本篇 |
+| `core/scheduler/triggers/period.py` | （见本篇正文） | 本篇 |
+| `core/scheduler/triggers/presence_nag.py` | 桌面弹窗 proposer（可关，LLM 文案） | 本篇 |
+| `core/scheduler/triggers/private_exchange.py` | 深夜/闲时低频角色间私聊（Brief 86） | 本篇 |
+| `core/scheduler/triggers/reminders.py` | 到期提醒的 shadow proposal 支持 | 本篇 |
+| `core/scheduler/triggers/sensor_aware.py` | sensor 候选事实的 signal-first 出口 | 本篇 |
+| `core/scheduler/triggers/sensor_aware_audit.py` | sensor_aware 链路事后审计 ring buffer | `docs/modules/scheduler/observability-dnd-and-sensors.md` |
+| `core/scheduler/triggers/spend_monitor.py` | 每日 API 额度监控（仅通知） | `docs/modules/scheduler/overview-and-ambient-triggers.md` |
+| `core/scheduler/triggers/storyline_weekly.py` | 叙事弧层周频聚合（Brief 80） | `docs/modules/memory/layers-mid-identity-storyline.md` 等 memory 包 |
+| `core/scheduler/triggers/time_based.py` | （见本篇正文） | 本篇 |
+| `core/scheduler/triggers/timenode.py` | 时间节点感知（周一/周五等） | 本篇 |
+| `core/scheduler/triggers/watch.py` | （见本篇正文） | 本篇 |

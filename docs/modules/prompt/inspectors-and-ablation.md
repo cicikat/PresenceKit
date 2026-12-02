@@ -96,7 +96,7 @@ episodic / event-log / vector，不因重复存储切换。
 
 ### 存储
 
-`core/data_paths.py::prompt_layer_ablation()` → `data/runtime/prompt_layer_ablation.json`：
+`core/data_paths.py::prompt_layer_ablation()` → `data/runtime/prompt_layer_ablation.json`（运行时产物，不入仓；下文 `data/runtime/dream_prompt_layer_ablation.json` 同）：
 
 ```json
 {

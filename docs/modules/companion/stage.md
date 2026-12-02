@@ -179,8 +179,8 @@ speaker_id / content / timestamp / _turn_id / triggered_by
 - 原始共享 transcript 不写 short_term / mid_term / episodic / identity；只有摘要投影通过
   fixation pipeline 入链。
 - Stage 不进入 `perceive_event`；它是由入口显式创建、关闭和驱动的 session。
-- Stage `domain="dream"` 仍拒绝进入 reality view / projection（`views.py` 两处 `RuntimeError`、
-  `runtime.py` 的 domain 断言）——这条守卫本身不变；群聊梦境走独立的 §六 Dream Stage
+- Stage `domain="dream"` 仍拒绝进入 reality view / projection（`core/stage/dream_views.py` 两处 `RuntimeError`、
+  `core/stage/dream_runtime.py` 的 domain 断言）——这条守卫本身不变；群聊梦境走独立的 §六 Dream Stage
   （`core/stage/dream_runtime.py`），不是把 reality 适配器伪装成梦境群聊，两条路径物理分离。
 - proactive 群触发与 think-delay 尚未接入；v1 主动群触发按规格保持关闭。Phase T（话题引子）
   不是例外——它仍在 owner 触发的回波窗口内同步产出，config 位 `stage.idle_theater`

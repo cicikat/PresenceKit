@@ -7,6 +7,7 @@
 | 文档 | 首个标题/主题 |
 |---|---|
 | `autonomy.md` | Signal-first Autonomy |
+| `effective-state.md` | 全局有效状态契约（core/control_center，二期补写） |
 | `feature-control-mobile-and-daily.md` | 第一轮：手机环境主动行为（current / observe） |
 | `feature-control-connectivity-and-chat.md` | 天气查询直连（2026-09-18） |
 | `feature-control-memory-and-agent.md` | Brief 203 Memory Event candidate relations |
@@ -22,3 +23,7 @@
 ## 历史与过程
 
 - `docs/archive/autonomy/`（1 篇）
+
+## 跨模块注记
+
+`feature-control-*` 五件描述的是跨模块的有效状态面（control_center / autonomy 为核心，牵连管理面、模型、记忆等），按 cici 拍板（Q10）整组留在本包不拆散；各节的模块归属见各节标题，相关模块包 README 已加反向链接。

@@ -1,9 +1,9 @@
 # ARCHITECTURE.md — 系统架构总览
 
-主动消息采用 signal-first autonomy：scheduler/sensor 只产生带事实、理由、优先级、时效、记忆锚点和行动模式的 `autonomy-signal.v1`；每个 tick 合并为一个 `autonomy-opportunity.v1`，由 `core/autonomy` 评估。只有 autonomy job 内显式调用 `talk_owner` 才能进入 `turn_sink`，旧 scheduler 直发路径按 `docs/autonomy.md` 迁移清单逐项封存。
+主动消息采用 signal-first autonomy：scheduler/sensor 只产生带事实、理由、优先级、时效、记忆锚点和行动模式的 `autonomy-signal.v1`；每个 tick 合并为一个 `autonomy-opportunity.v1`，由 `core/autonomy` 评估。只有 autonomy job 内显式调用 `talk_owner` 才能进入 `turn_sink`，旧 scheduler 直发路径按 `docs/modules/autonomy/autonomy.md` 迁移清单逐项封存。
 
 Agent Runtime 的分层、身份边界、现有 trigger/tool/store 映射和 Reality/Dream 隔离合同见
-`docs/agent-runtime-architecture.md`。它是同一角色的 durable / specialized 副链运行时，
+`docs/contracts/agent-runtime-architecture.md`。它是同一角色的 durable / specialized 副链运行时，
 不是角色外的第二个 Agent；走 Work Session 只代表执行链不同。
 
 current（Briefs 230–234 / 239）：Reality Task Manager、Work Session、workspace、
@@ -26,7 +26,7 @@ desktop 的恢复额外要求 `chat.recovery`，mobile 的 `chat` 不能读取�
 不属于 authored 迁移或可清理缓存。request receipt 负责幂等与响应恢复，不能替代执行控制。
 依赖关系为 Router → execution/recovery → control + Event Store/既有投影；
 旧 Markdown/short-term parser 仍服务 UI 历史和合法归档恢复，不再拥有主召回。
-当前私有访问及退出条件见 [T9 审计](docs/refactors/migration-cutover-t9.md)。
+当前私有访问及退出条件见 [T9 审计](docs/archive/system/migration-cutover-t9.md)。
 
 AR-02（327）依赖方向：`core/tool_dispatcher.py` 只提供稳定向外 API；
 `core/tool_runtime/state.py` 持有唯一注册表，`registry.py` 组合领域定义与已有
@@ -38,24 +38,24 @@ execution 组合 validation / invoker / outcome，域 adapter 绑定可信参数
 WAKE/resume 状态转换归 `core/dream/session_control.py`，素材校验/写入归
 scenario_authoring / world_authoring。无反向 Facade、第二套状态或消息写入。
 对外 API、工具合同、配置与数据路径不变。依赖台账、兼容消费者及验证见
-[AR-02](docs/refactors/ar02-dependency-cleanup.md)；CI 守门
+[AR-02](docs/archive/system/ar02-dependency-cleanup/opening-state-and-dependency-ledger.md)；CI 守门
 `tests/test_ar02_dependency_directions.py` 包含动态导入和故障注入。
 
 2026-11-22 T0 对三仓 main 的迁移遗留核实与目标所有者见
-[迁移切断清单](docs/refactors/migration-cutover-inventory.md)。现有 AR-02 已清零边界
+[迁移切断清单](docs/archive/system/migration-cutover-inventory.md)。现有 AR-02 已清零边界
 继续零容忍；全仓新增的 Core→Router、Router 私有依赖和 Scheduler 通用状态入口
 由同一测试文件及独立 architecture CI job 保护。T1 已清零 Core→Router 和 Router 私有依赖，
 45 条债务联删后禁止恢复；T2/T2.1 将剩余 26 条 Scheduler 债务清零，并禁止旧身份实现复活。
 HTTP 准入/异常映射归明确职责的 admin 支持模块，角色选择与热重载、会话、Dream 和状态查询
-归 Core 所有者；详见 [T1 迁移与验证](docs/refactors/migration-cutover-t1.md)。
+归 Core 所有者；详见 [T1 迁移与验证](docs/archive/system/migration-cutover-t1.md)。
 本单不代表 Pipeline、Session、资产或记忆切换已经完成。
 
 工单 268 增加个人微信文本私聊 reference transport：第三方 REST/WS 仅在
 `integrations/wechat/` 解码，经 `integrations/wechat_transport.py` 规范合同、
 `core/wechat_service.py` owner 绑定及 `core/im_ingress.py` admission 进入现有 main 私聊
 编排。QQ 使用既有默认参数；微信注入 channel/envelope/reply sender，沿用同一 Pipeline、
-conversation_lock、turn_sink 和记忆桶。详见 [通道](docs/channels.md) 与
-[微信 reference transport](docs/wechat-reference-transport.md)。真实微信验收 observe。
+conversation_lock、turn_sink 和记忆桶。详见 [通道](docs/modules/channels/channels.md) 与
+[微信 reference transport](docs/modules/channels/wechat-reference-transport.md)。真实微信验收 observe。
 
 角色通过 QQ、桌宠和调度器三个入口进入同一条 pipeline，输出再交给通道层发送：
 
@@ -83,16 +83,16 @@ QQ 消息 → main.py → message_queue
 ```
 
 桌面 `message_segments` 的 `say` 段可选携带句级表演 spec（`perform`，`core/perform_mapper.py`，
-fail-open），见 `docs/perform-mapping.md`。
-桌面端当前正式协议为 v0.1（legacy 冻结版）：用户输入正式走 `POST /desktop/chat`，服务端通过 `/ws/desktop` 下发回复与动作；本仓入口见 `docs/desktop-client-protocol.md`，协议正文唯一权威位于 PresenceKit-desktop 的 `docs/protocol-v0.md`。v1 未排期，双方均未实现。
+fail-open），见 `docs/modules/companion/perform-mapping.md`。
+桌面端当前正式协议为 v0.1（legacy 冻结版）：用户输入正式走 `POST /desktop/chat`，服务端通过 `/ws/desktop` 下发回复与动作；本仓入口见 `docs/contracts/desktop-client-protocol.md`，协议正文唯一权威位于 PresenceKit-desktop 的 `docs/protocol-v0.md`。v1 未排期，双方均未实现。
 
-通道细节见 `docs/channels.md`。手机端当前通过 mobile 轮询通道接收主动消息，不占用桌宠 WebSocket。
+通道细节见 `docs/modules/channels/channels.md`。手机端当前通过 mobile 轮询通道接收主动消息，不占用桌宠 WebSocket。
 表情包仍由 QQ 走 OneBot 图片段；桌宠 WS 与 mobile 队列则收到不含本机路径的自包含 `sticker`
 payload，旧客户端可忽略，渲染由客户端实现。花园这类不进入对话 pipeline 的伴生状态，见
-`docs/garden.md`。
+`docs/modules/activities/garden.md`。
 
-ESP32 具身硬件通过 `/ws/device` 接入，帧格式与桌宠端 `/ws/desktop` 一致（见 `docs/channels.md`）；
-固件本身（板型、代码结构、鉴权配置）见 `docs/presence-device-firmware.md`
+ESP32 具身硬件通过 `/ws/device` 接入，帧格式与桌宠端 `/ws/desktop` 一致（见 `docs/modules/channels/channels.md`）；
+固件本身（板型、代码结构、鉴权配置）见 `docs/modules/embodiment/presence-device-firmware.md`
 （`firmware/presence-device/`，不要与已废弃的 `hardware/_achieve_Emerald-hello` 测试项目混淆）。
 Dream Session 后续必须走独立 pipeline，不进入当前现实对话 pipeline，也不走现有 `post_process`。
 
@@ -107,7 +107,7 @@ Reality Stage 通过 per-character 只读生成视图显式绑定角色卡与 me
 注入 prompt；角色间关系（`char_relations`）参与 Phase B/R 仲裁打分与定向接话内容。回合后只把摘要
 按 `group:{group_id}` 来源送入各角色 fixation 链。Dream Stage（Brief 100 v1）已实现且仅
 sandbox：scenario / mirror / D4.5 硬禁用，零回流，hard_exit 绝对；物理树
-`data/runtime/dreams/_stage/{group_id}/`，不进入 reality loader。详见 `docs/stage.md` §六。
+`data/runtime/dreams/_stage/{group_id}/`，不进入 reality loader。详见 `docs/modules/companion/stage.md` §六。
 
 Intiface / Buttplug 硬件是 reality-side actuator：只有 owner 私聊中的真实 turn 工具调用可触发，
 不进入 scheduler、trigger 或 Dream pipeline。`core/hardware/buttplug_client.py` 通过
@@ -127,7 +127,7 @@ T3.1：`Pipeline` 负责组合和 prompt 组装；角色/世界书与 author not
 `context`、`tools`、`effects` 分别为 RealityContextReader、ToolTurnRunner、TurnEffects 的实际领域实例。
 旧检索、工具回合和后处理转发方法已删除；三个领域组件只接收必需的窄能力，均不持有 Pipeline。
 慢队列 handler 由 main 注入角色读取和条件写入能力，旧角色检查不能写入新角色。
-调用图、逐点注册表审查与验证见 [T3.1 报告](docs/refactors/migration-cutover-t3.1.md)。
+调用图、逐点注册表审查与验证见 [T3.1 报告](docs/archive/agent-runtime/migration-cutover-t3.1.md)。
 
 ```
 用户消息
@@ -302,7 +302,7 @@ relation edges remain available for lineage inspection.
 卡片、seed、模板与 examples；`userdata/` 是 Git 忽略的用户私有 authored 资产根（贴纸、角色卡、
 角色 reality/dream 素材）；`data/` 才是受 `get_paths()` 管理、会在测试模式偏移的运行时状态
 沙盒。读取按 userdata → bundled → legacy compatibility，所有业务 writer 仍只写 userdata/data。
-完整分类见 `docs/data-taxonomy.md`。
+完整分类见 `docs/modules/data/data-taxonomy.md`。
 
 ```
 data/
@@ -346,7 +346,7 @@ data/
 > `NO_INTERACTION` 挂现有 `hidden_state_decay` 12h tick（未新建 trigger），
 > presence gap ≥24h 且逻辑日未记账时 accrue，去重 stamp 落盘于
 > `hidden_state_no_interaction_stamp.json`，重启不重复。`hidden_state_debug` 观测
-> 端点新增 `trigger_counts`。详见 `docs/memory.md` 八·现实侧信号映射。
+> 端点新增 `trigger_counts`。详见 `docs/modules/memory/hidden-state.md`「现实侧信号映射」。
 >
 > 长期层写权限（全部 `WriteEnvelope.can_write_memory=True` 必须）：
 >   `body_memory` ← `integrate_body_cue*`（Reality-side，stamp_trigger / stamp_user_chat）
@@ -354,12 +354,12 @@ data/
 >   `sensitivity.baseline` / `touch_need.baseline` ← `apply_time_decay` + `consolidate_baselines`（调度器）
 >
 > 安全不变量：Dream 不得直接写任何字段（DREAM_DIRECT_WRITABLE = frozenset()）；snapshot 只输出 bucket string，不暴露 float 原始值；长期层写入不经过 integrate_event / integrate_impression；afterglow 回流只影响 sensitivity.current / embodied_ease，不写 baseline / touch_need / body_memory。
-> 持久化路径：`user_memory_root(uid)/hidden_state.json`，原子写入。设计文档：`docs/user_hidden_state_phase3.md`。
+> 持久化路径：`user_memory_root(uid)/hidden_state.json`，原子写入。设计文档：`docs/modules/memory/hidden-state.md`。
 
 > **authored 静态配置**（不走 `data/` 沙盒）：主路径为
 > `userdata/characters/authored/{char_id}/`（activity pool、traits、author notes 等）；贴纸、角色卡、
 > reality/dream 素材同在 `userdata/`。旧 `content/characters/`、`characters/`、`assets/stickers/`
-> 只保留给旧安装的只读 fallback，详细边界见 `docs/data-taxonomy.md`。
+> 只保留给旧安装的只读 fallback，详细边界见 `docs/modules/data/data-taxonomy.md`。
 
 ---
 
@@ -392,10 +392,10 @@ pipeline = pipeline_registry.get()
 | > 15000 字符 | 打 warning 日志 |
 | > 20000 字符 | 触发强制裁剪 |
 
-裁剪机制（R4-B 动态裁剪，权威见 `docs/prompt-layers.md` §token 裁剪）：
+裁剪机制（R4-B 动态裁剪，权威见 `docs/modules/prompt/README.md` §token 裁剪）：
 收集所有带 `_drop_priority` 的消息，按 priority **升序**依次丢弃（数字越小越先丢），直到降回阈值内。
 不带 `_drop_priority` 的层（核心约束、`11_author_note` 等）永不被自动裁剪，
-豁免名单由 `tests/test_r4c_prompt_layer_contract.py` 门禁。
+豁免名单由 `tests/test_r4_prompt_layer_boundary.py` 门禁。
 
 
 ---
@@ -428,7 +428,7 @@ userdata/characters/reality/
 
 ## Hook：文档同步提醒
 
-`.claude/hooks/` 下两个 hook 在 Claude Code 编辑代码后自动检查文档是否需要同步更新。
+`.claude/hooks.buxuyong.md/` 下两个 hook（`track_edits.md`、`remind_docs.md`，本地启用时）在 Claude Code 编辑代码后自动检查文档是否需要同步更新。文档结构规范见 `docs/STRUCTURE.md`，文档总索引见 `docs/README.md`。
 
 ### 工作机制
 PostToolUse（每次 Edit/Write/MultiEdit）
@@ -448,10 +448,10 @@ Stop（Claude 准备结束响应时）
 
 | 改动路径关键词 | 追加提示文档 |
 |---|---|
-| `core/memory/`、`core/safe_write.py`、`core/integrity_check.py`、`core/llm_output_validator.py`、`tools/extract_observations.py` | `docs/memory.md` |
-| `core/prompt_builder.py`、`core/tag_rules.py`、`core/mood_text.py`、`core/author_note_rotator.py`、`core/lore_engine.py`、`characters/` | `docs/prompt-layers.md` |
-| `core/tool_dispatcher.py`、`core/tools/` | `docs/tools.md` |
-| `core/scheduler/` | `docs/scheduler.md` |
+| `core/memory/`、`core/safe_write.py`、`core/integrity_check.py`、`core/llm_output_validator.py`、`tools/extract_observations.py` | `docs/modules/memory/README.md` |
+| `core/prompt_builder.py`、`core/tag_rules.py`、`core/mood_text.py`、`core/author_note_rotator.py`、`core/lore_engine.py`、`characters/` | `docs/modules/prompt/README.md` |
+| `core/tool_dispatcher.py`、`core/tools/` | `docs/modules/tools/README.md` |
+| `core/scheduler/` | `docs/modules/scheduler/README.md` |
 
 `docs/known-issues.md` 不进自动规则，bug 修复后手动记账。
 
@@ -466,8 +466,8 @@ Stop（Claude 准备结束响应时）
 | 文件 | 作用 |
 |---|---|
 | `.claude/settings.json` | hooks 节点声明 PostToolUse + Stop 两个钩子 |
-| `.claude/hooks/track_edits.py` | 记录本轮编辑过的文件 |
-| `.claude/hooks/remind_docs.py` | Stop 前检查 + 阻塞，规则映射也在此 |
+| `.claude/hooks.buxuyong.md/track_edits.md` | 记录本轮编辑过的文件 |
+| `.claude/hooks.buxuyong.md/remind_docs.md` | Stop 前检查 + 阻塞，规则映射也在此 |
 | `.claude/.cache/edits_*.json` | 每个 session 的编辑记录（已 gitignore） |
 
 ### 新增规则
@@ -503,14 +503,14 @@ separate and is not reused for this mirror.
 ## 功能控制面
 
 多设备推理复用现有文本、图像、STT、TTS 和 Embedding 入口。调用矩阵、出站策略和设备验证见
-[分布式推理调用链](docs/distributed-inference.md)。主后端继续持有角色、记忆、会话和权限。
+[分布式推理调用链](docs/modules/agent-runtime/distributed-inference.md)。主后端继续持有角色、记忆、会话和权限。
 
-P0–P2 设置入口、权限边界与降级路径以 docs/feature-control-surface.md 为准；不得把 config 字段存在误写成已有可视化控制。
+P0–P2 设置入口、权限边界与降级路径以 docs/modules/autonomy/README.md 为准；不得把 config 字段存在误写成已有可视化控制。
 
 
 ## 按需截图三端接入（2026-09-12，partial）
 
-详见仓库 `docs/screen-observation-2026-09-12.md`。后端 `observe_user_screen` 通过独立 HTTP poll/result 请求活跃电脑或手机的新截图，UUID/凭据绑定、20 秒 TTL、30 秒设备新鲜度和本地授权均参与门控；图像只在内存中处理。
+详见仓库 `docs/modules/companion/screen-observation-2026-09-12.md`。后端 `observe_user_screen` 通过独立 HTTP poll/result 请求活跃电脑或手机的新截图，UUID/凭据绑定、20 秒 TTL、30 秒设备新鲜度和本地授权均参与门控；图像只在内存中处理。
 
 管理面提供全局开关、effective state 与 `/perception/screen/status` 无正文观测；电脑视觉观察页、手机系统配置页各有独立本地授权，默认关闭。全局开启时自主工具继承启用，显式工具禁用优先；角色消息继续走原通知/免打扰链路。桌面 IPC 新增可选 onDemandEnabled；手机使用专用 screen_observation 通道与无障碍 worker，不改 mobile poll/ack/relay。
 

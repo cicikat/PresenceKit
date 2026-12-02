@@ -23,6 +23,19 @@ current：ACK队列写盘False抛出明确异常，不返回ok=true；恢复后�
 
 # docs/modules/channels/channels.md — 通道与桌宠通信
 
+## 通道 ↔ 实现文件对照（篇首索引）
+
+| 通道 | 实现文件 | 本篇对应节 | 备注 |
+|---|---|---|---|
+| QQ 私聊 | `channels/qq.py` | 「输出通道 · QQ 与独立 NapCat 部署」 | 经 NapCat / OneBot |
+| QQ 空间 | `channels/qq.py`（onebot-qzone transport） | 「输出通道」内 272 B 段 | 独立 REST transport，不进私聊广播 |
+| 个人微信 | `channels/wechat.py` | 「输出通道 · 个人微信」 | **实验/参考实现**（2026-12-02 cici 拍板 Q11），非正式通道 |
+| 桌面（桌宠/新客户端） | `channels/desktop.py`、`channels/desktop_ws.py` | 「桌宠控制端点」「桌宠 WebSocket」「桌宠流式输出协议」 | 协议权威在桌面仓 `docs/protocol-v0.md` 与 `docs/contracts/three-repo/` |
+| 手机 | `channels/mobile.py` | 「手机端轮询通道」及篇首手机 R1b/R2 段 | `/mobile/chat`、`/mobile/poll`、`/mobile/ack` 等 |
+| 设备（ESP32 具身） | `channels/device.py`、`channels/device_ws.py` | 「设备 WebSocket」 | `/ws/device` |
+| 广播与 UI 推送 | `channels/registry.py`、`channels/ui_push.py` | 「定位」「设备 WebSocket · ui_push」 | turn_sink fanout 的通道侧 |
+| 推送补充 | `channels/fcm_publisher.py`、`channels/relay_publisher.py` | —（见各文件头） | FCM 与 relay 发布 |
+
 284 P1：实时设备摘要仅投影给配置的 scheduler owner；同一 owner 的各角色可读取同一用户设备观测，不能把它当成角色活动。`sensor.write` / `state.read` 权限不变，敏感窗口仍整帧跳过。prompt 使用服务器接收时间，活跃窗口小于 180 秒、活动询问小于 300 秒；过期、无数据或未来接收时间不注入。类别与输入标记只描述设备上报，不能证明任务、注意力、情绪或身体姿势。旧 `activity_snapshot.json` 无生产写入者，已退役其 prompt 读取，历史文件及迁移路径保留。当前协议没有独立设备身份字段，最新整帧覆盖不等于多设备隔离验收。
 
 272 B：QQ 空间使用独立 onebot-qzone REST transport，复用 NapCat 空间 Cookie，不进入 QQ 私聊广播；配置、权限与部署见 [qzone-integration.md](qzone-integration.md)。

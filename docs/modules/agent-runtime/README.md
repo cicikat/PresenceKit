@@ -20,3 +20,7 @@
 ## 历史与过程
 
 - `docs/archive/agent-runtime/`（9 篇）
+
+## 权威关系
+
+本包是导航与本模块现行说明；**Agent Runtime 的架构契约权威在 `docs/contracts/agent-runtime-architecture.md`**，不在本包内。`agent-capability-matrix.md` 是能力清单快照，不是契约权威，读时以契约篇与 `core/agent_runtime/` 现行实现为准。

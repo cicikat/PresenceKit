@@ -46,3 +46,7 @@
 ## 跨模块关联
 
 - 功能控制面（feature control）整组文档在 autonomy 模块包 `docs/modules/autonomy/feature-control-*.md`，其中包含与本模块相关的内容（跨模块有效状态面，按 Q10 拍板整组保留在 autonomy，不拆散归还）；本包不复制其正文。
+
+## 读法注记
+
+`evidence-ledger.md` 中的「Memory Event 01–10」是**现行结构说明**（evidence ledger 的现行 schema），不是历史记录；历史迁移与切断过程在 `docs/archive/memory/`。

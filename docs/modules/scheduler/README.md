@@ -22,3 +22,14 @@
 ## 历史与过程
 
 - `docs/archive/scheduler/`（2 篇）
+
+## 代码地图（core/scheduler）
+
+| 代码 | 职责 | 本包对应篇 |
+|---|---|---|
+| `core/scheduler/loop.py` | 调度主循环 | overview / 主循环篇 |
+| `core/scheduler/state_machine.py`、`gating.py`、`proposer_registry.py` | 状态机、门控、提议注册 | 状态机篇 |
+| `core/scheduler/triggers/` | 全部触发器实现（逐个对照见 trigger 目录篇的对账表） | `trigger-catalog-and-cooldown.md` |
+| `core/scheduler/` 其余（execution / delivery / observation 等） | 执行、投递与观测 | 投递 / 观测篇 |
+
+调度策略真值在 `config.example.yaml` 的 scheduler 段与 policy 文件，文档与之冲突时以配置与代码为准。

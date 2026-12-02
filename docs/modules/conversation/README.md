@@ -11,6 +11,8 @@
 | `conversation-calendar.md` | 对话日历统计 |
 | `interaction-event-model.md` | docs/modules/conversation/interaction-event-model.md — Interaction / Event Envelope Model |
 | `media-continuity-2026-09-13.md` | 上传资料回读与跨轮接续 |
+| `owner-chat-main-chain.md` | owner 对话主链（core/owner_chat 四阶段，二期补写） |
+| `post-process.md` | 回合后处理（core/post_process 两段式与慢队列，二期补写） |
 | `reply-boundaries.md` | 普通回复的句号分段 |
 
 ## 契约
@@ -20,3 +22,7 @@
 ## 历史与过程
 
 - `docs/archive/conversation/`（5 篇）
+
+## 主链说明
+
+owner 对话主链（`core/owner_chat/`）的现行说明见本包 `owner-chat-main-chain.md`（二期补写）；回合后处理（`core/post_process/`）见本包 `post-process.md`。

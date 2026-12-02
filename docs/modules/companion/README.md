@@ -4,6 +4,8 @@
 
 ## 文档地图（现行）
 
+> 分组读法（二期整理，只改本 README 地图，不动各篇）：**感知**——audio-perception、ime-ingest、screen-observation；**生活记录**——life-records、finance-ingest、food-memory、quote-notebook；**表达与舞台**——affective-engine、perform-mapping、thinking-voice、stage、character-cleanup。下表仍按文件名排列，查篇用表、理解结构看分组。
+
 | 文档 | 首个标题/主题 |
 |---|---|
 | `affective-engine.md` | 事件驱动的情绪与表达（2026-10-25） |

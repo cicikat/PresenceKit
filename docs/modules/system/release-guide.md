@@ -219,8 +219,12 @@ npm run tauri build
 
 **产物**：`PresenceKit-mobile-vX.Y.Z.apk` + `.sha256`。PresenceKit-mobile 仓有
 `.github/workflows/ci.yml`：main/PR 上运行 `flutter pub get`、`flutter gen-l10n`、
-`flutter analyze`、`flutter test`；它不构建、签名或发布 APK。没有 release workflow，
-因此正式签名与 GitHub Release 仍须在受控发布环境手动完成：
+`flutter analyze`、`flutter test`；它不构建、签名或发布 APK。另有 release workflow
+`.github/workflows/release.yml`（`signed-release`，2026-12-02 二期跨仓核实）：push
+`v*` tag 或手动 workflow_dispatch 时，用 GitHub Secrets 中的正式 keystore 构建签名
+prod APK 并上传为 Actions artifact（缺 Secrets 时 fail loud）；它**不创建 GitHub
+Release**。因此正式发布有两条路：CI 构建签名 APK 后手动建 Release，或按下文在受控
+发布环境本地构建签名后手动建 Release：
 
 1. 改版本号：`pubspec.yaml` 里的 `version: X.Y.Z+buildNumber`
    （`+` 后面是 Android versionCode，日常 patch 一般不用动，除非同一
@@ -242,15 +246,16 @@ npm run tauri build
    - 没有或不完整的正式 keystore：release task 会在打包前 **fail loud**，不会回退到
      debug 签名；debug APK 只来自明确的开发/调试任务，**不得作为 v1 正式分发 APK 发布**。
      先完成签名密钥保管、复现构建和升级签名验证。
-5. 打包资产 + 校验和，创建 Release（这仓没有 tag 触发的自动化，`gh release
-   create` 是唯一入口）：
+5. 打包资产 + 校验和，创建 Release（signed-release 只产出签名 APK artifact、
+   不建 Release，`gh release create` 仍是建 Release 的入口；资产可用 CI artifact
+   或本地构建产物）：
 
    ```bash
    cd build/app/outputs/flutter-apk
    cp app-prod-release.apk PresenceKit-mobile-vX.Y.Z.apk
    sha256sum PresenceKit-mobile-vX.Y.Z.apk > PresenceKit-mobile-vX.Y.Z.apk.sha256
 
-   git tag -a vX.Y.Z -m "PresenceKit-mobile vX.Y.Z"   # 仅做版本标记，不触发任何 CI
+   git tag -a vX.Y.Z -m "PresenceKit-mobile vX.Y.Z"   # 打 tag 会触发 signed-release 构建签名 APK
    git push origin vX.Y.Z
 
    gh release create vX.Y.Z \

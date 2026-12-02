@@ -13,9 +13,9 @@
 | `trigger-paths-and-per-char-hooks.md` | 工具触发路径 |
 | `mcp-client.md` | MCP（Model Context Protocol）外部工具客户端（Brief 29 · 4） |
 | `file-tools.md` | Brief 171 deployment capability gate |
-| `registry-probe-and-desktop-actions.md` | 工具注册表 |
+| `registry-and-probe.md` | 工具注册表与探针（现行小结，2026-12-02 合并重写） |
 | `execution-gates-and-toolresult-contract.md` | execute_structured() origin 闸门 |
-| `registered-tools-notes.md` | 工单 303 Gmail 工具 |
+| `registered-tools-notes.md` / `registry-probe-and-desktop-actions.md` | 已合并归档（指针页）：正文见 `docs/archive/tools/`，现行小结见 `registry-and-probe.md` |
 
 ## 契约
 
@@ -23,4 +23,4 @@
 
 ## 历史与过程
 
-- `docs/archive/tools/`（3 篇）
+- `docs/archive/tools/`（5 篇）
