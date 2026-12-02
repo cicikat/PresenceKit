@@ -13,8 +13,7 @@
 <link rel="stylesheet" href="/static/admin-theme.css?v=theme-first-paint-295">
 <script defer src="/static/js/admin-theme.js?v=theme-first-paint-295"></script>
 </head>
-<body>
-<script src="/static/js/ui-version-boot.js?v=theme-first-paint-295"></script>
+<body class="pk-admin">
 
 <!-- Auth overlay -->
 <div id="auth-overlay">
@@ -67,80 +66,38 @@
 <button type="button" class="nav-group-header" id="nav-toggle-features" aria-expanded="true" aria-controls="navgroup-features" data-action="toggleNavGroup" data-action-args='["features"]'><span class="nav-caret" id="caret-features" aria-hidden="true">▾</span><span data-i18n="nav.category.features">功能与行为</span></button>
 <div class="nav-group" id="navgroup-features">
 <a href="#page-feature-center" data-page="feature-center" data-action="goto" data-action-args='["feature-center"]'><span data-i18n="nav.page.feature-center">功能开关总览</span></a>
-<a href="#page-mcp" data-page="mcp" data-action="goto" data-action-args='["mcp"]'><span data-i18n="nav.page.mcp">连接外部工具（MCP）</span></a>
+<a href="#page-character-behavior" data-page="character-behavior" data-action="goto" data-action-args='["character-behavior"]'><span data-i18n="nav.page.character-behavior">角色行为</span></a>
 <a href="#page-autonomy-settings" data-page="autonomy-settings" data-action="goto" data-action-args='["autonomy-settings"]'><span data-i18n="nav.page.autonomy-settings">自主活动安排</span></a>
-<a href="#page-character-behavior" data-page="character-behavior" data-action="goto" data-action-args='["character-behavior"]' hidden><span data-i18n="nav.page.character-behavior">角色行为</span></a>
-<a href="#page-role-bindings" data-page="role-bindings" data-action="goto" data-action-args='["role-bindings"]'><span data-i18n="nav.page.role-bindings">角色的模型、声音与形象</span></a>
-<a href="#page-device-policy" data-page="device-policy" data-action="goto" data-action-args='["device-policy"]'><span data-i18n="nav.page.device-policy">看屏幕与操作电脑</span></a>
-<a href="#page-output-settings" data-page="output-settings" data-action="goto" data-action-args='["output-settings"]'><span data-i18n="nav.page.output-settings">表情包与回复表现</span></a>
-<a href="#page-coplay-config" data-page="coplay-config" data-action="goto" data-action-args='["coplay-config"]'><span data-i18n="nav.page.coplay-config">陪玩游戏识别</span></a>
-<a href="#page-minecraft" data-page="minecraft" data-action="goto" data-action-args='["minecraft"]'><span data-i18n="nav.page.minecraft">Minecraft 共玩</span></a>
-<a href="#page-runtime-config" data-page="runtime-config" data-action="goto" data-action-args='["runtime-config"]'><span data-i18n="nav.page.runtime-config">高级运行配置</span></a>
-<a href="#page-tools" data-page="tools" data-action="goto" data-action-args='["tools"]'><span data-i18n="nav.page.tools">角色能使用哪些工具</span></a>
-<a href="#page-conversation-settings" data-page="conversation-settings" data-action="goto" data-action-args='["conversation-settings"]'><span data-i18n="nav.page.conversation-settings">聊天方式与思考</span></a>
-<a href="#page-service-center" data-page="service-center" data-action="goto" data-action-args='["service-center"]'><span data-i18n="nav.page.service-center">服务配置总览</span></a>
+<a href="#page-mcp" data-page="mcp" data-action="goto" data-action-args='["mcp"]'><span data-i18n="nav.page.mcp">连接外部工具（MCP）</span></a>
 </div>
 <button type="button" class="nav-group-header" id="nav-toggle-services" aria-expanded="true" aria-controls="navgroup-services" data-action="toggleNavGroup" data-action-args='["services"]'><span class="nav-caret" id="caret-services" aria-hidden="true">▾</span><span data-i18n="nav.category.services">模型与服务</span></button>
 <div class="nav-group" id="navgroup-services">
+<a href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]'><span data-i18n="nav.page.multimodal-routing">多模态模型路由</span></a>
 <a href="#page-client-settings" data-page="client-settings" data-action="goto" data-action-args='["client-settings"]'><span data-i18n="nav.page.client-settings">消息分发与客户端设置</span></a>
-<a href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]'><span data-i18n="nav.page.model-routing">模型连接与分工</span></a>
-<a href="#page-tts-config" data-page="tts-config" data-action="goto" data-action-args='["tts-config"]'><span data-i18n="nav.page.tts-config">语音合成与声音（TTS、STT）</span></a>
-<a href="#page-local-model-runtime" data-page="local-model-runtime" data-action="goto" data-action-args='["local-model-runtime"]'><span data-i18n="nav.page.local-model-runtime">本地模型运行</span></a>
-<a href="#page-listening-player" data-page="listening-player" data-action="goto" data-action-args='["listening-player"]'><span data-i18n="nav.page.listening-player">共同听歌播放器</span></a>
-<a href="#page-embedding-config" data-page="embedding-config" data-action="goto" data-action-args='["embedding-config"]'><span data-i18n="nav.page.embedding-config">记忆搜索模型</span></a>
-<a href="#page-network-config" data-page="network-config" data-action="goto" data-action-args='["network-config"]'><span data-i18n="nav.page.network-config">代理与手机中继</span></a>
-<a href="#page-mail-config" data-page="mail-config" data-action="goto" data-action-args='["mail-config"]'><span data-i18n="nav.page.mail-config">邮件连接</span></a>
-<a href="#page-diary-config" data-page="diary-config" data-action="goto" data-action-args='["diary-config"]'><span data-i18n="nav.page.diary-config">日记数据来源</span></a>
 </div>
 <button type="button" class="nav-group-header" id="nav-toggle-creation" aria-expanded="true" aria-controls="navgroup-creation" data-action="toggleNavGroup" data-action-args='["creation"]'><span class="nav-caret" id="caret-creation" aria-hidden="true">▾</span><span data-i18n="nav.category.creation">角色与创作</span></button>
 <div class="nav-group" id="navgroup-creation">
 <a href="#page-character" data-page="character" data-action="goto" data-action-args='["character"]'><span data-i18n="nav.page.character">角色卡与人设</span></a>
 <a href="#page-lorebook" data-page="lorebook" data-action="goto" data-action-args='["lorebook"]'><span data-i18n="nav.page.lorebook">现实世界设定</span></a>
 <a href="#page-dream-settings" data-page="dream-settings" data-action="goto" data-action-args='["dream-settings"]'><span data-i18n="nav.page.dream-settings">梦境世界与剧本</span></a>
-<a href="#page-data-management" data-page="data-management" data-action="goto" data-action-args='["data-management"]' hidden><span data-i18n="nav.page.data-management">数据管理</span></a>
+<a href="#page-data-management" data-page="data-management" data-action="goto" data-action-args='["data-management"]'><span data-i18n="nav.page.data-management">数据管理</span></a>
 <a href="#page-observe-prompt" data-page="observe-prompt" data-action="goto" data-action-args='["observe-prompt"]'><span data-i18n="nav.page.observe-prompt">prompt检视</span></a>
-<a href="#page-relationship-facts" data-page="relationship-facts" data-action="goto" data-action-args='["relationship-facts"]'><span data-i18n="nav.page.relationship-facts">关系与重要事实</span></a>
-<a href="#page-personal-settings" data-page="personal-settings" data-action="goto" data-action-args='["personal-settings"]'><span data-i18n="nav.page.personal-settings">称呼、纪念日与资料</span></a>
-<a href="#page-user-data" data-page="user-data" data-action="goto" data-action-args='["user-data"]'><span data-i18n="nav.page.user-data">素材与数据管理</span></a>
 </div>
 <button type="button" class="nav-group-header" id="nav-toggle-observation" aria-expanded="true" aria-controls="navgroup-observation" data-action="toggleNavGroup" data-action-args='["observation"]'><span class="nav-caret" id="caret-observation" aria-hidden="true">▾</span><span data-i18n="nav.category.observation">记录与状态</span></button>
 <div class="nav-group" id="navgroup-observation">
-<a href="#page-observation-center" data-page="observation-center" data-action="goto" data-action-args='["observation-center"]'><span data-i18n="nav.page.observation-center">记录与状态总览 · IME</span></a>
 <a href="#page-status" data-page="status" data-action="goto" data-action-args='["status"]'><span data-i18n="nav.page.status">系统状态</span></a>
-<a href="#page-observe-tools" data-page="observe-tools" data-action="goto" data-action-args='["observe-tools"]'><span data-i18n="nav.page.observe-tools">工具执行记录</span></a>
-<a href="#page-call-records" data-page="call-records" data-action="goto" data-action-args='["call-records"]'><span data-i18n="nav.page.call-records">服务调用与任务记录</span></a>
-<a href="#page-observe-autonomy" data-page="observe-autonomy" data-action="goto" data-action-args='["observe-autonomy"]'><span data-i18n="nav.page.observe-autonomy">主动活动记录</span></a>
-<a href="#page-observe-char-permissions" data-page="observe-char-permissions" data-action="goto" data-action-args='["observe-char-permissions"]'><span data-i18n="nav.page.observe-char-permissions">角色当前可用的能力</span></a>
-<a href="#page-observe-mood" data-page="observe-mood" data-action="goto" data-action-args='["observe-mood"]'><span data-i18n="nav.page.observe-mood">情绪与花园状态</span></a>
-<a href="#page-observe-listening" data-page="observe-listening" data-action="goto" data-action-args='["observe-listening"]'><span data-i18n="nav.page.observe-listening">共同听歌状态</span></a>
-<a href="#page-observe-hidden" data-page="observe-hidden" data-action="goto" data-action-args='["observe-hidden"]'><span data-i18n="nav.page.observe-hidden">用户隐性状态</span></a>
-<a href="#page-observe-memory" data-page="observe-memory" data-action="goto" data-action-args='["observe-memory"]'><span data-i18n="nav.page.observe-memory">查找记忆</span></a>
-<a href="#page-observe-memory-events" data-page="observe-memory-events" data-action="goto" data-action-args='["observe-memory-events"]'><span data-i18n="nav.page.observe-memory-events">记忆的事件证据</span></a>
-<a href="#page-observe-memory-summary" data-page="observe-memory-summary" data-action="goto" data-action-args='["observe-memory-summary"]'><span data-i18n="nav.page.observe-memory-summary">记忆摘要</span></a>
-<a href="#page-memory-consolidation" data-page="memory-consolidation" data-action="goto" data-action-args='["memory-consolidation"]'><span data-i18n="nav.page.memory-consolidation">角色记忆档案</span></a>
-<a href="#page-observe-provenance" data-page="observe-provenance" data-action="goto" data-action-args='["observe-provenance"]'><span data-i18n="nav.page.observe-provenance">印象从哪里来</span></a>
 <a href="#page-observe-vector" data-page="observe-vector" data-action="goto" data-action-args='["observe-vector"]'><span data-i18n="nav.page.observe-vector">记忆索引</span></a>
 <a href="#page-observe-dream" data-page="observe-dream" data-action="goto" data-action-args='["observe-dream"]'><span data-i18n="nav.page.observe-dream">观测总览</span></a>
-<a href="#page-observe-visual" data-page="observe-visual" data-action="goto" data-action-args='["observe-visual"]'><span data-i18n="nav.page.observe-visual">屏幕与图片感知记录</span></a>
-<a href="#page-observe-dream-prompt" data-page="observe-dream-prompt" data-action="goto" data-action-args='["observe-dream-prompt"]'><span data-i18n="nav.page.observe-dream-prompt">梦境prompt检视</span></a>
-<a href="#page-observe-dream-operations" data-page="observe-dream-operations" data-action="goto" data-action-args='["observe-dream-operations"]'><span data-i18n="nav.page.observe-dream-operations">梦境会话记录</span></a>
-<a hidden href="#page-observe-group-arbiter" data-page="observe-group-arbiter" data-action="goto" data-action-args='["observe-group-arbiter"]'><span data-i18n="nav.page.observe-group-arbiter">群聊发言安排</span></a>
-<a hidden href="#page-observe-spend" data-page="observe-spend" data-action="goto" data-action-args='["observe-spend"]'><span data-i18n="nav.page.observe-spend">支出意向记录</span></a>
-<a href="#page-observe-resource-completeness" data-page="observe-resource-completeness" data-action="goto" data-action-args='["observe-resource-completeness"]'><span data-i18n="nav.page.observe-resource-completeness">检查素材是否齐全</span></a>
-<a href="#page-scheduler" data-page="scheduler" data-action="goto" data-action-args='["scheduler"]'><span data-i18n="nav.page.scheduler">主动消息与定时提醒</span></a>
 </div>
 <button type="button" class="nav-group-header" id="nav-toggle-operations" aria-expanded="true" aria-controls="navgroup-operations" data-action="toggleNavGroup" data-action-args='["operations"]'><span class="nav-caret" id="caret-operations" aria-hidden="true">▾</span><span data-i18n="nav.category.operations">排错与管理</span></button>
 <div class="nav-group" id="navgroup-operations">
 <a href="#page-frozen-features" data-page="frozen-features" data-action="goto" data-action-args='["frozen-features"]'><span data-i18n="nav.page.frozen-features">冻结或实验性功能</span></a>
 <a href="#page-character-cleanup" data-page="character-cleanup" data-action="goto" data-action-args='["character-cleanup"]'><span data-i18n="nav.page.character-cleanup">删除相关</span></a>
-<a href="#page-observe-system-diagnosis" data-page="observe-system-diagnosis" data-action="goto" data-action-args='["observe-system-diagnosis"]'><span data-i18n="nav.page.observe-system-diagnosis">为什么没有正常工作</span></a>
 <a href="#page-logs" data-page="logs" data-action="goto" data-action-args='["logs"]'><span data-i18n="nav.page.logs">错误日志</span></a>
 <a href="#page-observe-runtime" data-page="observe-runtime" data-action="goto" data-action-args='["observe-runtime"]'><span data-i18n="nav.page.observe-runtime">内部运行状态</span></a>
-<a href="#page-observe-runtime-signals" data-page="observe-runtime-signals" data-action="goto" data-action-args='["observe-runtime-signals"]'><span data-i18n="nav.page.observe-runtime-signals">运行事件与信号</span></a>
-<a href="#page-observe-api-contract" data-page="observe-api-contract" data-action="goto" data-action-args='["observe-api-contract"]'><span data-i18n="nav.page.observe-api-contract">接口兼容检查</span></a>
 <a href="#page-auth-tokens" data-page="auth-tokens" data-action="goto" data-action-args='["auth-tokens"]'><span data-i18n="nav.page.auth-tokens">登录密钥与访问权限</span></a>
 <a href="#page-owner-turn-api" data-page="owner-turn-api" data-action="goto" data-action-args='["owner-turn-api"]'><span data-i18n="nav.page.owner-turn-api">外部接入与部署</span></a>
-<a hidden href="#page-generation-debug" data-page="generation-debug" data-action="goto" data-action-args='["generation-debug"]'><span data-i18n="nav.page.generation-debug">回答生成排查</span></a>
+<a href="#page-other" data-page="other" data-action="goto" data-action-args='["other"]'><span data-i18n="nav.page.other">其他</span></a>
 </div>
 </div>
     <div class="nav-bottom">
@@ -156,7 +113,6 @@
       <div class="admin-topbar-controls">
       <label for="admin-night-palette" id="admin-night-palette-label">夜间配色</label>
       <select id="admin-night-palette" aria-label="夜间配色"><option value="charcoal">参考深灰</option><option value="purple">深紫</option></select>
-      <label for="admin-ui-version" data-i18n="admin_ui.version">界面</label><select id="admin-ui-version" aria-label="管理面版本" data-i18n-aria-label="admin_ui.version_label"><option value="legacy" data-i18n="admin_ui.legacy">旧版</option><option value="new" data-i18n="admin_ui.new">新版</option></select>
       <label for="admin-language-select" data-i18n="common.language">语言</label>
       <select id="admin-language-select" data-language-select onchange="AdminI18n.setLanguage(this.value)">
         <option value="zh-CN" data-i18n="settings_center.chinese">中文</option>
@@ -167,30 +123,14 @@
     </div>
 
     <div class="page" id="page-guide" data-page-fragment="guide"></div>
-    <!-- ── 配置中心（Brief 93 §1） ── -->
     <div class="page active" id="page-setup" data-page-fragment="setup"></div>
-    <div class="page" id="page-client-settings" data-page-fragment="client-settings"></div>
-    <div class="page" id="page-runtime-config" data-page-fragment="runtime-config"></div>
-    <div class="page" id="page-tts-config" data-page-fragment="tts-config"></div>
-    <div class="page" id="page-listening-player" data-page-fragment="listening-player"></div>
-
-    <!-- ── MCP 管理（Brief 110） ── -->
+    <div class="page" id="page-feature-center" data-page-fragment="feature-center"></div>
+    <div class="page" id="page-character-behavior" data-page-fragment="character-behavior"></div>
+    <div class="page" id="page-autonomy-settings" data-page-fragment="autonomy-settings"></div>
     <div class="page" id="page-mcp" data-page-fragment="mcp"></div>
-
-    <div class="page" id="page-tools" data-page-fragment="tools"></div>
-    <div class="page" id="page-owner-turn-api" data-page-fragment="owner-turn-api"></div>
-    <div class="page" id="page-agent-runtime-browser" data-page-fragment="agent-runtime-browser"></div>
-    <div class="page" id="page-minecraft" data-page-fragment="minecraft"></div>
-
-    <!-- ── 系统状态 ── -->
+    <div class="page" id="page-client-settings" data-page-fragment="client-settings"></div>
     <div class="page" id="page-status" data-page-fragment="status"></div>
-
-    <!-- ── 用户管理 ── -->
-
-    <!-- ── 现实设定（世界书 + 破限） ── -->
     <div class="page" id="page-lorebook" data-page-fragment="lorebook"></div>
-
-    <!-- ── 梦境设定（世界 / 剧本 / 镜像 三模式创作） ── -->
     <div class="page" id="page-dream-settings" data-page-fragment="dream-settings"></div>
 
     <!-- 梦境世界书编辑 Modal -->
@@ -227,22 +167,19 @@
       </div>
     </div>
 
-    <!-- ── 角色卡编辑器 ── -->
     <div class="page" id="page-character" data-page-fragment="character"></div>
-
-
-
-    <!-- ── 错误日志 ── -->
+    <div class="page" id="page-data-management" data-page-fragment="data-management"></div>
+    <div class="page" id="page-character-cleanup" data-page-fragment="character-cleanup"></div>
     <div class="page" id="page-logs" data-page-fragment="logs"></div>
-
-    <!-- ── Token 管理（Brief 22） ── -->
     <div class="page" id="page-auth-tokens" data-page-fragment="auth-tokens"></div>
-
-    <!-- 外部唤醒 / Integrations -->
     <div class="page" id="page-frozen-features" data-page-fragment="frozen-features"></div>
     <div class="page" id="page-integrations" data-page-fragment="integrations"></div>
-
-    <!-- ── 模型路由 ── -->
+    <div class="page" id="page-owner-turn-api" data-page-fragment="owner-turn-api"></div>
+    <div class="page" id="page-observe-runtime" data-page-fragment="observe-runtime"></div>
+    <div class="page" id="page-observe-prompt" data-page-fragment="observe-prompt"></div>
+    <div class="page" id="page-observe-vector" data-page-fragment="observe-vector"></div>
+    <div class="page" id="page-observe-dream" data-page-fragment="observe-dream"></div>
+    <div class="page" id="page-other" data-page-fragment="other"></div>
     <div class="page" id="page-model-routing" data-page-fragment="model-routing"></div>
 
     <!-- Preset 新建/编辑弹窗 -->
@@ -380,9 +317,6 @@
       </div>
     </div>
 
-    <!-- ── 关系事实 ── -->
-    <div class="page" id="page-relationship-facts" data-page-fragment="relationship-facts"></div>
-
     <!-- 关系事实 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="rf-fact-modal">
       <div class="modal admin-inline-206">
@@ -416,95 +350,6 @@
         </div>
       </div>
     </div>
-
-    <!-- ── 调度器 ── -->
-    <div class="page" id="page-scheduler" data-page-fragment="scheduler"></div>
-
-    <!-- ── 观测：情绪·花园 ── -->
-    <div class="page" id="page-observe-mood" data-page-fragment="observe-mood"></div>
-    <div class="page" id="page-observe-listening" data-page-fragment="observe-listening"></div>
-
-    <!-- ── 观测：梦境状态 ── -->
-    <div class="page" id="page-observe-dream" data-page-fragment="observe-dream"></div>
-
-    <!-- ── 观测：记忆探查 ── -->
-    <div class="page" id="page-observe-memory" data-page-fragment="observe-memory"></div>
-    <div class="page" id="page-observe-memory-events" data-page-fragment="observe-memory-events"></div>
-
-    <!-- ── 观测：隐性状态 ── -->
-    <div class="page" id="page-observe-hidden" data-page-fragment="observe-hidden"></div>
-
-    <!-- ── 观测：聊天日志 ── -->
-
-    <!-- ── 观测：运行时内部态 ── -->
-    <div class="page" id="page-observe-runtime" data-page-fragment="observe-runtime"></div>
-
-    <!-- ── 观测：prompt检视器 ── -->
-
-    <div class="page" id="page-observe-visual" data-page-fragment="observe-visual"></div>
-
-    <div class="page" id="page-observe-spend" data-page-fragment="observe-spend"></div>
-
-    <div class="page" id="page-observe-group-arbiter" data-page-fragment="observe-group-arbiter"></div>
-
-    <div class="page" id="page-observe-memory-summary" data-page-fragment="observe-memory-summary"></div>
-    <div class="page" id="page-memory-consolidation" data-page-fragment="memory-consolidation"></div>
-
-    <!-- ── 观测：prompt检视器 ── -->
-    <div class="page" id="page-observe-prompt" data-page-fragment="observe-prompt"></div>
-
-    <!-- ── 工具执行痕迹（Path A/B/C） ── -->
-    <div class="page" id="page-observe-tools" data-page-fragment="observe-tools"></div>
-
-    <!-- ── 工具调度体系（探针观测） ── -->
-
-    <!-- ── 梦境 Prompt 检视 ── -->
-    <div class="page" id="page-observe-dream-prompt" data-page-fragment="observe-dream-prompt"></div>
-    <div class="page" id="page-observe-dream-operations" data-page-fragment="observe-dream-operations"></div>
-
-    <div class="page" id="page-observe-system-diagnosis" data-page-fragment="observe-system-diagnosis"></div>
-
-    <!-- ── 资源完整性/功能状态检查 ── -->
-    <div class="page" id="page-observe-resource-completeness" data-page-fragment="observe-resource-completeness"></div>
-
-    <!-- ── API 契约检查 ── -->
-    <div class="page" id="page-observe-api-contract" data-page-fragment="observe-api-contract"></div>
-
-    <!-- ── 运行信号：高频日志的只读聚合 ── -->
-    <div class="page" id="page-observe-runtime-signals" data-page-fragment="observe-runtime-signals"></div>
-    <div class="page" id="page-observe-autonomy" data-page-fragment="observe-autonomy"></div>
-
-    <div class="page" id="page-user-data" data-page-fragment="user-data"></div>
-
-    <!-- ── 角色权限 ── -->
-    <div class="page" id="page-observe-char-permissions" data-page-fragment="observe-char-permissions"></div>
-
-    <!-- ── 印象溯源 ── -->
-    <div class="page" id="page-observe-provenance" data-page-fragment="observe-provenance"></div>
-
-    <!-- ── 向量库 ── -->
-    <div class="page" id="page-observe-vector" data-page-fragment="observe-vector"></div>
-
-<div class="page" id="page-feature-center" data-page-fragment="feature-center"></div>
-<div class="page" id="page-service-center" data-page-fragment="service-center"></div>
-<div class="page" id="page-observation-center" data-page-fragment="observation-center"></div>
-<div class="page" id="page-conversation-settings" data-page-fragment="conversation-settings"></div>
-<div class="page" id="page-character-behavior" data-page-fragment="character-behavior"></div>
-<div class="page" id="page-data-management" data-page-fragment="data-management"></div>
-<div class="page" id="page-character-cleanup" data-page-fragment="character-cleanup"></div>
-<div class="page" id="page-role-bindings" data-page-fragment="role-bindings"></div>
-<div class="page" id="page-generation-debug" data-page-fragment="generation-debug"></div>
-<div class="page" id="page-embedding-config" data-page-fragment="embedding-config"></div>
-<div class="page" id="page-local-model-runtime" data-page-fragment="local-model-runtime"></div>
-<div class="page" id="page-mail-config" data-page-fragment="mail-config"></div>
-<div class="page" id="page-diary-config" data-page-fragment="diary-config"></div>
-<div class="page" id="page-coplay-config" data-page-fragment="coplay-config"></div>
-<div class="page" id="page-personal-settings" data-page-fragment="personal-settings"></div>
-<div class="page" id="page-network-config" data-page-fragment="network-config"></div>
-<div class="page" id="page-device-policy" data-page-fragment="device-policy"></div>
-<div class="page" id="page-output-settings" data-page-fragment="output-settings"></div>
-<div class="page" id="page-autonomy-settings" data-page-fragment="autonomy-settings"></div>
-<div class="page" id="page-call-records" data-page-fragment="call-records"></div>
   </main>
 </div>
 
@@ -681,11 +526,10 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=round1-native-i18n-v2"></script>
+<script defer src="/static/i18n.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/i18n-runtime.js?v=ar01-modules-325"></script>
-<script defer src="/static/js/admin-page-registry.js?v=ar03-services-328"></script>
-<!-- legacy cache marker: <script src="/static/i18n.js?v=image-diary-296"></script> -->
-<script defer src="/static/js/core.js?v=t7c-primary-recall-v1"></script>
+<script defer src="/static/js/admin-page-registry.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/core.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/shared/api-client.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/observers.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/events.js?v=ar03-components-328"></script>
@@ -693,17 +537,13 @@
 <script defer src="/static/js/shared/form-editors.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/modal.js?v=ar03-components-328"></script>
 <script defer src="/static/js/shared/feedback.js?v=ar03-services-328"></script>
-<script defer src="/static/js/shared/page-lifecycle.js?v=ar03-components-328"></script>
-<!-- legacy cache marker: <script src="/static/js/core.js?v=image-diary-296"></script> -->
-<!-- legacy cache marker: <script src="/static/js/core.js?v=image-diary-296"></script> -->
+<script defer src="/static/js/shared/page-lifecycle.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/overview.js?v=brief-180-admin-static-1"></script>
 <script defer src="/static/js/setup.js?v=ar03-services-328"></script>
 <script defer src="/static/js/mcp.js?v=288-permissions-final-20261013"></script>
-<script defer src="/static/js/admin-page-data.js?v=ar03-lifecycle-328"></script>
-<script defer src="/static/js/admin-page-layout.js?v=ar03-lifecycle-328"></script>
-<script defer src="/static/js/shared/presentation.js?v=ar03-components-328"></script>
-<script defer src="/static/js/ui-version.js?v=ar03-lifecycle-328"></script>
-<script defer src="/static/js/tools.js?v=288-frozen-20261012"></script>
+<script defer src="/static/js/admin-page-data.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/shared/presentation.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/tools.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/status-users.js?v=ar03-components-328"></script>
 <script defer src="/static/js/runtime-config.js?v=288-experiments-20261013"></script>
 <script defer src="/static/js/lorebook.js?v=ar03-components-328"></script>
@@ -713,7 +553,7 @@
 <script defer src="/static/js/agent-runtime-browser.js?v=brief-239-browser-admin-1"></script>
 <script defer src="/static/js/relationship.js?v=ar03-components-328"></script>
 <script defer src="/static/js/character.js?v=dist-04-stt"></script>
-<script defer src="/static/js/scheduler.js?v=289-first-run-20261013"></script>
+<script defer src="/static/js/scheduler.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/integrations.js?v=brief-160-garden-freeze-1"></script>
 <script defer src="/static/js/observability.js?v=t8-recall-owner-v1"></script>
 <script defer src="/static/js/memory-event-control.js?v=t7c-primary-recall-v1"></script>
@@ -721,11 +561,9 @@
 <script defer src="/static/js/user-data.js?v=asset-partial-20261011"></script>
 <script defer src="/static/js/character-cleanup.js?v=admin-editor-20261011"></script>
 <script defer src="/static/js/dream-settings.js?v=ar03-components-328"></script>
-<!-- legacy cache marker: <script src="/static/js/dream-settings.js?v=ar03-components-328"></script> -->
-<!-- legacy cache marker: /static/js/dream-settings.js?v=ar03-components-328 -->
 <script defer src="/static/js/provenance-vector.js?v=brief-251-thinking-cache-mcp-1"></script>
-<script defer src="/static/js/settings-center.js?v=t7c-primary-recall-v1"></script>
-<script defer src="/static/js/admin-design.js?v=round1-gemini-v1"></script>
+<script defer src="/static/js/settings-center.js?v=phase-b-single-ui-v1"></script>
+<script defer src="/static/js/admin-design.js?v=phase-b-single-ui-v1"></script>
 <script defer src="/static/js/listening-player.js?v=v1-260-admin-surface-1"></script>
 <script defer src="/static/js/local-runtime.js?v=v1-stt-sherpa-1"></script>
 <script defer src="/static/js/video-call-presence.js?v=v1-call-presence-1"></script>

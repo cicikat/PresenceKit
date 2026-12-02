@@ -340,18 +340,20 @@ def test_observe_listening_page_is_registered_and_cache_busted():
     index = (root / "admin/static/index.html").read_text(encoding="utf-8")
     core = (root / "admin/static/js/core.js").read_text(encoding="utf-8")
     script = (root / "admin/static/js/observability.js").read_text(encoding="utf-8")
-    fragment = (root / "admin/static/pages/observe-listening.html").read_text(encoding="utf-8")
+    fragment = (root / "admin/static/pages/observe-dream.html").read_text(encoding="utf-8")
     i18n = (root / "admin/static/i18n.js").read_text(encoding="utf-8")
 
-    assert 'data-page="observe-listening"' in index
-    assert 'id="page-observe-listening"' in index
+    assert 'data-page="observe-dream"' in index
+    assert 'id="page-observe-dream"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/observability.js', index)
     assert_versioned_admin_asset('js/listening-player.js', index)
     assert "loadObserveListening" in script
     registry = (root / "admin/static/js/admin-page-registry.js").read_text(encoding="utf-8")
-    assert "loadObserveListening" in registry
+    page_data = (root / "admin/static/js/admin-page-data.js").read_text(encoding="utf-8")
+    assert "loadObserveListening" in page_data
+    assert "AdminPageData.loadObservations" in registry
     assert 'id="obs-listening-flags"' in fragment
     assert 'id="obs-listening-player"' in fragment
     assert "/observability/listening" in script

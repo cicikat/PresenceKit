@@ -10,10 +10,10 @@ def test_memory_event_query_page_is_registered_and_cache_busted():
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin/static/js/core.js").read_text(encoding="utf-8")
     script = (ROOT / "admin/static/js/observability.js").read_text(encoding="utf-8")
-    fragment = (ROOT / "admin/static/pages/observe-memory-events.html").read_text(encoding="utf-8")
+    fragment = (ROOT / "admin/static/pages/observe-vector.html").read_text(encoding="utf-8")
 
-    assert 'data-page="observe-memory-events"' in index
-    assert 'id="page-observe-memory-events"' in index
+    assert 'data-page="observe-vector"' in index
+    assert 'id="page-observe-vector"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/observability.js', index)

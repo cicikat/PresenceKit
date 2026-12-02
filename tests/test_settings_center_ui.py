@@ -28,7 +28,7 @@ def test_creation_assets_are_split_setting_rows():
 
 def test_thinking_controls_live_on_model_routing_not_conversation_page():
     routing = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
-    conversation = (ROOT / "admin/static/pages/conversation-settings.html").read_text(encoding="utf-8")
+    conversation = (ROOT / "admin/static/pages/character-behavior.html").read_text(encoding="utf-8")
     source = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
     settings = (ROOT / "admin/static/js/settings.js").read_text(encoding="utf-8")
     assert 'id="mr-thinking-card"' in routing
@@ -54,7 +54,7 @@ def test_thinking_controls_live_on_model_routing_not_conversation_page():
 def test_feature_center_groups_category_switches():
     page = (ROOT / "admin/static/pages/feature-center.html").read_text(encoding="utf-8")
     source = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
-    device = (ROOT / "admin/static/pages/device-policy.html").read_text(encoding="utf-8")
+    device = (ROOT / "admin/static/pages/character-behavior.html").read_text(encoding="utf-8")
     assert "CENTER_GROUPED_FLAGS" in source
     assert "screen_peek" in source
     assert "/system/meta-mode" not in source

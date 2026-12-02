@@ -46,9 +46,60 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 't7c-primary-recall-v1';
+const ADMIN_UI_FRAGMENT_VERSION = 'phase-b-single-ui-v1';
 
-const ADMIN_PAGE_ALIASES = Object.freeze({overview:'setup', users:'character', 'operations-center':'status', memory: 'observe-memory', 'creation-center':'data-management', 'observe-existence':'observe-dream'});
+const ADMIN_PAGE_ALIASES = Object.freeze({
+  overview: 'setup',
+  'network-config': 'setup',
+  users: 'character',
+  'operations-center': 'status',
+  'observe-resource-completeness': 'status',
+  scheduler: 'status',
+  'observe-char-permissions': 'status',
+  'observe-autonomy': 'status',
+  'observe-system-diagnosis': 'status',
+  memory: 'observe-vector',
+  'observe-provenance': 'observe-vector',
+  'observe-memory-summary': 'observe-vector',
+  'observe-memory-events': 'observe-vector',
+  'observe-memory': 'observe-vector',
+  'observe-tools': 'observe-vector',
+  'call-records': 'observe-vector',
+  'observe-visual': 'observe-vector',
+  'creation-center': 'data-management',
+  'relationship-facts': 'data-management',
+  'user-data': 'data-management',
+  'memory-consolidation': 'data-management',
+  'observe-existence': 'observe-dream',
+  'observe-dream-operations': 'observe-dream',
+  'observe-listening': 'observe-dream',
+  'observe-mood': 'observe-dream',
+  'observe-hidden': 'observe-dream',
+  'observe-dream-prompt': 'observe-prompt',
+  'generation-debug': 'observe-prompt',
+  'device-policy': 'character-behavior',
+  'output-settings': 'character-behavior',
+  'coplay-config': 'character-behavior',
+  minecraft: 'character-behavior',
+  'listening-player': 'character-behavior',
+  'mail-config': 'character-behavior',
+  'diary-config': 'character-behavior',
+  'personal-settings': 'character-behavior',
+  'conversation-settings': 'character-behavior',
+  'observation-center': 'character-behavior',
+  'role-bindings': 'model-routing',
+  'tts-config': 'model-routing',
+  'local-model-runtime': 'model-routing',
+  'embedding-config': 'model-routing',
+  tools: 'feature-center',
+  'service-center': 'client-settings',
+  'agent-runtime-browser': 'frozen-features',
+  'observe-runtime-signals': 'auth-tokens',
+  'observe-api-contract': 'auth-tokens',
+  'runtime-config': 'other',
+  'observe-group-arbiter': 'other',
+  'observe-spend': 'other',
+});
 
 function getRememberedPage() {
   try {

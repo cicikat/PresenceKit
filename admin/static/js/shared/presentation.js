@@ -94,5 +94,23 @@ const AdminPresentation = (() => {
     });
   }
   function sweep() { for (const [card, entry] of folds) if (!card.isConnected) removeFold(card, entry); }
-  return Object.freeze({enhance(root) { decorate(root); normalizeSignals(root); }, decorate, dispose, sweep, components});
+  let observer = null;
+  function observe() {
+    if (observer || typeof observeAdminChanges !== 'function' || !document.getElementById('app')) return;
+    observer = observeAdminChanges(roots => {
+      const cards = new Set();
+      roots.forEach(root => {
+        const element = root.nodeType === Node.TEXT_NODE ? root.parentElement : root;
+        if (!element?.closest?.('.page')) return;
+        decorate(element);
+        normalizeSignals(element);
+        const card = element.closest('.card');
+        if (card) cards.add(card);
+      });
+      cards.forEach(decorate);
+      sweep();
+    }, {attributes: true, attributeFilter: ['style']});
+  }
+  document.addEventListener('DOMContentLoaded', observe);
+  return Object.freeze({enhance(root) { decorate(root); normalizeSignals(root); }, decorate, dispose, sweep, observe, components});
 })();

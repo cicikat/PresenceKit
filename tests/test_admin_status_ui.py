@@ -20,18 +20,20 @@ def test_legacy_active_sessions_card_is_not_rendered_but_api_contract_remains():
 def test_status_page_is_read_only_summary_with_explicit_configuration_entries():
     static = ROOT / "admin" / "static"
     status = (static / "pages" / "status.html").read_text(encoding="utf-8")
-    runtime = (static / "pages" / "runtime-config.html").read_text(encoding="utf-8")
-    tts = (static / "pages" / "tts-config.html").read_text(encoding="utf-8")
+    runtime = (static / "pages" / "other.html").read_text(encoding="utf-8")
+    tts = (static / "pages" / "model-routing.html").read_text(encoding="utf-8")
 
     assert 'id="data-safety-card"' in status
     assert 'id="s-data-root"' in status
     assert 'id="s-test-users"' in status
     assert 'data-action-args=' in status and '"tts-config"' in status
-    assert not re.search(r'data-action="(?:save|toggle|reloadConfig)|<input\b|<textarea\b', status)
+    status_base = status.split('data-layout-key="observe-resource-completeness"', 1)[0]
+    assert not re.search(r'data-action="(?:save|toggle|reloadConfig)|<input\b|<textarea\b', status_base)
     assert 'data-action="saveTtsConfig"' not in status
 
     assert 'onchange="saveCenterSwitch(this)"' in (static / 'js' / 'settings-center.js').read_text(encoding='utf-8')
-    assert 'data-action="saveProxy"' in (static / 'pages' / 'network-config.html').read_text(encoding='utf-8')
+    assert 'data-action="saveProxy"' in (static / 'pages' / 'setup.html').read_text(encoding='utf-8')
+    assert 'data-action="reloadConfig"' in runtime
     assert 'data-action="saveTtsConfig"' in tts
     assert 'id="stt-config-card"' in tts
     assert 'data-action="saveSttConnection"' in tts

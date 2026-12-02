@@ -97,14 +97,15 @@ def test_i18n_runtime_is_wired_with_persistent_chinese_default():
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/dream-settings.js', index)
     assert_admin_fragment_version_consistent()
-    assert "/observability/backend-read" in read_admin_page("call-records")
-    assert 'data-i18n="settings_center.backend_read"' in read_admin_page("call-records")
-    assert "/observability/character-self" in read_admin_page("call-records")
-    assert 'data-i18n="settings_center.character_self"' in read_admin_page("call-records")
-    assert "/observability/character-reminders" in read_admin_page("call-records")
-    assert 'data-i18n="settings_center.character_reminders"' in read_admin_page("call-records")
-    assert "/observability/character-file-autonomy" in read_admin_page("call-records")
-    assert 'data-i18n="settings_center.character_file_autonomy"' in read_admin_page("call-records")
+    vector = read_admin_page("observe-vector")
+    assert "/observability/backend-read" in vector
+    assert 'data-i18n="settings_center.backend_read"' in vector
+    assert "/observability/character-self" in vector
+    assert 'data-i18n="settings_center.character_self"' in vector
+    assert "/observability/character-reminders" in vector
+    assert 'data-i18n="settings_center.character_reminders"' in vector
+    assert "/observability/character-file-autonomy" in vector
+    assert 'data-i18n="settings_center.character_file_autonomy"' in vector
     assert_versioned_admin_asset('js/observability.js', index)
     assert_versioned_admin_asset('js/settings-center.js', index)
     assert_versioned_admin_asset('js/character.js', index)
@@ -140,18 +141,20 @@ def test_all_navigation_links_use_semantic_i18n_keys():
     assert 'id="admin-language-select"' in index
     assert 'id="auth-language-select"' in index
     assert len(re.findall(r'<select\b[^>]*\bdata-language-select', index)) == 2
-    assert 'data-action-args=\'["observation-center"]\'' in index
+    assert 'data-action-args=\'["other"]\'' in index
     assert 'data-action-args=\'["status"]\'' in index
+    assert 'data-page="other"' in index
     assert 'data-page="observe-probe"' not in index
+    assert 'id="admin-ui-version"' not in index
 
 
 def test_status_page_and_feature_flags_use_semantic_i18n_keys():
     index = read_admin_client_source()
     runtime = I18N.read_text(encoding="utf-8")
     status = read_admin_page("status")
-    runtime_config = "".join(read_admin_page(page) for page in ("runtime-config", "network-config", "conversation-settings", "device-policy", "output-settings", "personal-settings", "client-settings"))
-    tts_config = read_admin_page("tts-config")
-    routing = read_admin_page("model-routing")
+    runtime_config = "".join(read_admin_page(page) for page in ("other", "setup", "character-behavior", "client-settings"))
+    tts_config = read_admin_page("model-routing")
+    routing = tts_config
 
     for key in (
         "status.title",
@@ -216,7 +219,7 @@ def test_status_page_and_feature_flags_use_semantic_i18n_keys():
 def test_group_arbiter_private_exchange_and_prompt_inspector_are_localized():
     index = read_admin_client_source()
     runtime = I18N.read_text(encoding="utf-8")
-    page = read_admin_page("observe-group-arbiter")
+    page = read_admin_page("other")
     for key in ("group.title", "group.subtitle", "group.stage", "common.refresh"):
         assert f'data-i18n="{key}"' in page
 
@@ -240,7 +243,7 @@ def test_group_arbiter_private_exchange_and_prompt_inspector_are_localized():
 def test_setup_page_and_common_empty_state_are_localized():
     index = read_admin_client_source()
     runtime = I18N.read_text(encoding="utf-8")
-    page = "".join(read_admin_page(name) for name in ("setup", "embedding-config", "mail-config", "personal-settings", "diary-config", "coplay-config"))
+    page = "".join(read_admin_page(name) for name in ("setup", "model-routing", "character-behavior"))
 
     for key in (
         "setup.title",
@@ -395,7 +398,7 @@ def test_legacy_bridge_localizes_dynamic_dom_and_protects_raw_content():
 def test_updated_settings_fragments_have_complete_translation_keys():
     runtime = I18N.read_text(encoding="utf-8")
     values = _chinese_dictionary_values(runtime)
-    for page in ("model-routing", "scheduler", "autonomy-settings"):
+    for page in ("model-routing", "status", "autonomy-settings"):
         content = read_admin_page(page)
         parser = _VisibleChineseParser()
         parser.feed(content)

@@ -1,7 +1,7 @@
 // Shared presentation only. Configuration and runtime decisions belong to the backend.
 function designText(zh, en) { return window.AdminI18n?.getLanguage() === 'en' ? en : zh; }
 
-const ADMIN_DISCLOSURE_PAGES = new Set(['model-routing', 'scheduler', 'autonomy-settings', 'embedding-config', 'mail-config', 'tts-config', 'listening-player', 'network-config', 'device-policy', 'conversation-settings', 'output-settings', 'tools', 'mcp', 'runtime-config', 'coplay-config', 'diary-config']);
+const ADMIN_DISCLOSURE_PAGES = new Set(['model-routing', 'autonomy-settings', 'character-behavior', 'feature-center', 'mcp', 'other']);
 
 function isSettingsDisclosureCandidate(page, card) {
   return ADMIN_DISCLOSURE_PAGES.has(page)

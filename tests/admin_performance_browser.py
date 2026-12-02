@@ -47,7 +47,7 @@ async def main(cpu_slowdown=1):
                 document.getElementById('app').style.display = 'flex';
                 await goto('guide');
                 // Large but realistic accumulated DOM from many visited settings pages.
-                const hidden = document.getElementById('page-observe-memory');
+                const hidden = document.getElementById('page-observe-vector');
                 hidden.innerHTML = '<div class="card"><h3>Fixture</h3><p>fixture status</p></div>'.repeat(1500);
                 const input = document.createElement('input'); input.id = 'perf-input';
                 const output = document.createElement('span'); output.id = 'perf-output';
@@ -65,7 +65,7 @@ async def main(cpu_slowdown=1):
                 })""", str(i)))
             assert await page.locator('#perf-output').inner_text() == '11'
             navigation = {}
-            for target in ['setup', 'runtime-config', 'guide']:
+            for target in ['setup', 'other', 'guide']:
                 navigation[target] = await page.evaluate("""target => new Promise((resolve, reject) => {
                     const original = window.goto;
                     const start = performance.now();
@@ -75,7 +75,7 @@ async def main(cpu_slowdown=1):
                     }, reject);
                     document.querySelector(`nav a[data-page="${target}"]`).click();
                 })""", target)
-                resolved = await page.evaluate('target => AdminPageLayout.resolve(ADMIN_PAGE_ALIASES[target] || target)', target)
+                resolved = await page.evaluate('target => ADMIN_PAGE_ALIASES[target] || target', target)
                 assert await page.locator(f'#page-{resolved}').is_visible()
             print(json.dumps({"cpu_slowdown": cpu_slowdown, "input_next_paint_ms": samples,
                               "cold_shell_dom_ready_ms": cold_shell,

@@ -51,6 +51,6 @@ def test_profile_editor_exposes_independent_fallback_selects():
     assert "function loadLlmFailoverStats()" in SCRIPT
     assert "bindPageActions(el);" in SCRIPT
     assert "/observability/llm-failover?window_hours=" in SCRIPT
-    records = (ROOT / "admin/static/pages/call-records.html").read_text(encoding="utf-8")
+    records = (ROOT / "admin/static/pages/observe-vector.html").read_text(encoding="utf-8")
     assert "/observability/llm-failover?window_hours=24" in records
     assert 'data-i18n="settings_center.llm_failover"' in records

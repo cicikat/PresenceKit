@@ -11,6 +11,7 @@ async function loadPageFragment(page, {reload = false} = {}) {
   if (reload) {
     AdminActions.dispose(container);
     AdminPresentation.dispose(container);
+    AdminPageData?.resetPageSections?.(page);
     delete container.dataset.pageLoaded;
     delete container.dataset.pageVisited;
     container.replaceChildren();
@@ -25,7 +26,8 @@ async function loadPageFragment(page, {reload = false} = {}) {
       .then(html => {
         container.innerHTML = html;
         container.dataset.pageLoaded = 'true';
-        AdminUI.mount(container);
+        decorateSettingsPanels(page, container);
+        AdminPresentation.enhance(container);
         window.AdminI18n?.applyI18n(container);
         bindPageActions(container);
         return container;
@@ -67,10 +69,25 @@ function goBackPage() {
   return goto(_pageHistory[_pageHistory.length - 1].page, {fromHistory: true});
 }
 
+const _SECTION_FOCUS_MAP = Object.freeze({
+  'network-config': 'setup-network',
+  'role-bindings': 'model-role',
+  'tts-config': 'model-tts',
+  'local-model-runtime': 'model-stt',
+  'embedding-config': 'model-embedding',
+});
+
+function _focusConsolidatedSection(pageElement, requestedPage) {
+  const key = _SECTION_FOCUS_MAP[requestedPage] || requestedPage;
+  const section = pageElement.querySelector(`[data-layout-key="${CSS.escape(key)}"]`);
+  if (!section) return;
+  if (section.dataset.pkCollapsed === 'true') section.querySelector(':scope > .card-header > .pk-collapse')?.click();
+  section.scrollIntoView({block: 'start'});
+}
+
 async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
   const requestedPage = page;
-  page = AdminPageLayout.resolve(ADMIN_PAGE_ALIASES[page] || page);
-  if (reloadFragment) AdminPageLayout.restore();
+  page = ADMIN_PAGE_ALIASES[page] || page;
   const pageElement = document.getElementById('page-' + page);
   if (!pageElement) {
     console.error('[admin] unknown page', page);
@@ -104,7 +121,6 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
   try {
     await loadPageFragment(page, {reload: reloadFragment});
     if (generation !== _navigationGeneration) return;
-    await AdminPageLayout.prepare(page, reloadFragment);
   } catch (_error) {
     if (generation !== _navigationGeneration) return;
     pageElement.querySelector(':scope > [data-page-load-error]')?.remove();
@@ -127,7 +143,7 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
     Promise.resolve().then(() => loaders[page]()).then(() => {
       if (generation !== _navigationGeneration) return;
       decorateSettingsPanels(page, pageElement);
-      AdminUI.mount(pageElement);
+      AdminPresentation.enhance(pageElement);
     }).catch(error => {
       console.error('[admin] page load failed', error);
       if (generation !== _navigationGeneration) return;
@@ -148,7 +164,7 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
   // Avoid forcing synchronous layout of a newly mounted page just to set an
   // already-zero scroll position. Nonzero history restoration still runs.
   if (previousScroll || targetScroll) main.scrollTop = targetScroll;
-  AdminPageLayout.focus(requestedPage);
+  if (requestedPage !== page) _focusConsolidatedSection(pageElement, requestedPage);
 }
 
 updatePageHistory();

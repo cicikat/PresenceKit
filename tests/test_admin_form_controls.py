@@ -68,7 +68,7 @@ def test_setup_and_character_anniversary_editors_consume_shared_helper():
 
 
 def test_anniversary_fragments_keep_their_page_containers_and_accessible_dynamic_fields():
-    setup = (PAGES / "personal-settings.html").read_text(encoding="utf-8")
+    setup = (PAGES / "character-behavior.html").read_text(encoding="utf-8")
     character = (PAGES / "character.html").read_text(encoding="utf-8")
     assert 'id="setup-anniversaries-list"' in setup
     assert 'id="char-anniversaries"' in character

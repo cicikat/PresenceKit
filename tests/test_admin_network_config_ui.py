@@ -7,7 +7,7 @@ ROOT = Path(__file__).parents[1]
 
 
 def test_network_config_exposes_model_connection_mode():
-    page = (ROOT / "admin" / "static" / "pages" / "network-config.html").read_text(encoding="utf-8")
+    page = (ROOT / "admin" / "static" / "pages" / "setup.html").read_text(encoding="utf-8")
     settings = (ROOT / "admin" / "static" / "js" / "settings.js").read_text(encoding="utf-8")
     index = (ROOT / "admin" / "static" / "index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin" / "static" / "js" / "core.js").read_text(encoding="utf-8")

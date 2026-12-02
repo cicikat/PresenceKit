@@ -1,6 +1,6 @@
 # AR-03 Admin responsibility ledger
 
-Baseline: `36832c6f904fa41b0b922fa69fb4c7354afbe898`; 67 fragments, 40 scripts. Private state and production credentials are never loaded.
+Baseline: `36832c6f904fa41b0b922fa69fb4c7354afbe898` (original 67 fragments, 40 scripts). Phase B consolidated to **24 static fragments** (`23` navigable + frozen `integrations`, plus unified fallback `other`) with single-UI architecture (`ui-version-boot.js`, `ui-version.js`, and `admin-page-layout.js` retired). Private state and production credentials are never loaded.
 
 ## Baseline and dependency graph
 
@@ -27,90 +27,45 @@ A baseline: 268 page/version/width projections PASS (67 × legacy/new × 1440/48
 
 Every row uses the original `#page-<id>` container, global api/auth singleton, shared card/button/field/status/modal styles. Loaders are recorded in the single `AdminPageRegistry`; API calls and global references for each domain are enumerated by the AST inventory. Containers are retained on suspend; explicit reload replaces contents; logout invalidates navigation. Global actions remain compatibility consumers of HTML data-action until domain migration.
 
-| Page / fragment | Action owners | Components |
+| Page / fragment | Action owners | Consolidated content |
 |---|---|---|
-| `agent-runtime-browser` | `js/core.js` |  |
-| `auth-tokens` | `js/core.js`, `js/settings.js` | card, btn, badge |
-| `autonomy-settings` | `js/observability.js`, `js/video-call-presence.js` | card, btn, field, modal, badge |
-| `call-records` | `js/settings-center.js` | btn, field |
-| `character-behavior` |  |  |
-| `character-cleanup` | `js/character-cleanup.js` | card, btn, field |
-| `character` | `js/character.js`, `js/core.js` | card, btn, field, badge |
-| `client-settings` | `js/client-settings.js`, `js/core.js`, `js/scheduler.js` | card, btn, field |
-| `conversation-settings` | `js/lorebook.js`, `js/settings.js` | card, btn, field |
-| `coplay-config` | `js/setup.js` | card, btn, modal, badge |
-| `data-management` | `js/settings-center.js` | card, btn, field |
-| `device-policy` | `js/relationship.js` | card, btn, field |
-| `diary-config` | `js/setup.js` | card, btn, field, modal, badge |
-| `dream-settings` | `js/dream-settings.js` | card, btn, field |
-| `embedding-config` | `js/setup.js` | card, btn, field, modal, badge |
-| `feature-center` |  | field |
-| `frozen-features` | `js/agent-runtime-browser.js`, `js/memory-event-control.js`, `js/observability.js`, `js/runtime-config.js`, `js/settings.js` | card, btn, field |
-| `generation-debug` | `js/mcp.js`, `js/observability.js` | card, btn, field |
-| `guide` | `js/core.js` | card, btn |
-| `integrations` |  | card, badge |
-| `listening-player` | `js/listening-player.js` | card, btn, field |
-| `local-model-runtime` | `js/local-runtime.js` | card, btn, field, modal |
-| `logs` | `js/status-users.js` | card, btn, field |
-| `lorebook` | `js/lorebook.js` | card, btn, modal |
-| `mail-config` | `js/setup.js` | card, btn, field, modal, badge |
-| `mcp` | `js/mcp.js` | card, btn, field |
-| `memory-consolidation` | `js/observability.js` | card, btn, field |
-| `minecraft` | `js/minecraft.js` | card, btn, field |
-| `model-routing` | `js/core.js`, `js/image-generation.js`, `js/settings-center.js`, `js/settings.js` | card, btn, field, modal |
-| `network-config` | `js/core.js`, `js/settings.js` | card, btn, field, badge |
-| `observation-center` | `js/core.js`, `js/settings-center.js` | card, btn |
-| `observe-api-contract` | `js/observability.js` | btn |
-| `observe-autonomy` | `js/observability.js` | card, btn |
-| `observe-char-permissions` | `js/observability.js` | btn |
-| `observe-dream-operations` | `js/dream-operations.js` | card, btn |
-| `observe-dream-prompt` | `js/observability.js` | card, btn |
-| `observe-dream` | `js/observability.js` | card, btn |
-| `observe-group-arbiter` | `js/observability.js` | card, btn |
-| `observe-hidden` | `js/observability.js` | card, btn |
-| `observe-listening` | `js/core.js`, `js/observability.js` | card, btn, field |
-| `observe-memory-events` | `js/memory-event-control.js`, `js/observability.js` | card, btn |
-| `observe-memory-summary` | `js/observability.js` | card, btn |
-| `observe-memory` | `js/observability.js` | card, btn |
-| `observe-mood` | `js/observability.js` | card, btn |
-| `observe-prompt` | `js/observability.js` | card, btn |
-| `observe-provenance` | `js/provenance-vector.js` | btn, field |
-| `observe-resource-completeness` | `js/observability.js` | btn |
-| `observe-runtime-signals` | `js/observability.js` | btn |
-| `observe-runtime` | `js/observability.js` | card, btn |
-| `observe-spend` | `js/observability.js` | card, btn |
-| `observe-system-diagnosis` |  |  |
-| `observe-tools` | `js/observability.js` | btn |
-| `observe-vector` | `js/provenance-vector.js` | btn |
-| `observe-visual` | `js/observability.js` | card, btn |
-| `output-settings` | `js/character.js` | card, btn, field |
-| `owner-turn-api` | `js/core.js`, `js/owner-turn-api.js` | card, btn, field, badge |
-| `personal-settings` | `js/setup.js` | card, btn, modal, badge |
-| `relationship-facts` | `js/relationship.js` | card, btn, field |
-| `role-bindings` |  | field |
-| `runtime-config` | `js/core.js`, `js/status-users.js` | card, btn |
-| `scheduler` | `js/core.js`, `js/scheduler.js` | card, btn, field |
-| `service-center` | `js/core.js`, `js/settings-center.js` | card, btn |
-| `setup` | `js/core.js`, `js/setup.js` | card, btn, field, modal, badge |
-| `status` | `js/core.js`, `js/overview.js`, `js/status-users.js` | card, btn, badge |
-| `tools` | `js/tools.js` | card, btn, field, badge |
-| `tts-config` | `js/character.js` | card, btn, field, badge |
-| `user-data` |  |  |
+| `auth-tokens` | `js/core.js`, `js/observability.js`, `js/settings.js` | Access tokens, runtime signals, API contract check |
+| `autonomy-settings` | `js/observability.js`, `js/scheduler.js` | Autonomy rules, scheduler timing, self-management |
+| `character-behavior` | `js/character.js`, `js/listening-player.js`, `js/lorebook.js`, `js/minecraft.js`, `js/relationship.js`, `js/settings.js`, `js/settings-center.js`, `js/setup.js`, `js/tools.js`, `js/video-call-presence.js` | Device/file permissions, desktop/output/conversation behavior, mail, diary, coplay, Minecraft, personal/video-call/health/reading settings |
+| `character-cleanup` | `js/character-cleanup.js` | Character card & orphaned data cleanup |
+| `character` | `js/character.js`, `js/core.js` | Character cards & pronouns |
+| `client-settings` | `js/client-settings.js`, `js/core.js`, `js/scheduler.js`, `js/settings-center.js` | Client switches, mobile relay, finance ingest, service center |
+| `data-management` | `js/observability.js`, `js/relationship.js`, `js/settings-center.js`, `js/user-data.js` | Character data center, reality assets, relationship facts, private user assets, memory consolidation |
+| `dream-settings` | `js/dream-settings.js` | Dream worlds, scenarios, mirror settings |
+| `feature-center` | `js/settings.js`, `js/settings-center.js`, `js/tools.js` | Feature switches & builtin tool catalog/permissions |
+| `frozen-features` | `js/agent-runtime-browser.js`, `js/memory-event-control.js`, `js/observability.js`, `js/settings.js` | Frozen / experimental switches & browser agent |
+| `guide` | `js/core.js` | Navigation guide & directory |
+| `integrations` | `js/integrations.js` | Frozen deep-link fragment (no nav entry) |
+| `logs` | `js/status-users.js` | Error logs & runtime warning log window |
+| `lorebook` | `js/lorebook.js` | Reality lorebook & jailbreak entries |
+| `mcp` | `js/mcp.js` | External MCP server management & console |
+| `model-routing` | `js/character.js`, `js/image-generation.js`, `js/local-runtime.js`, `js/settings-center.js`, `js/settings.js`, `js/setup.js` | Character bindings, text presets/routing, VLM/OCR, image generation, STT/local runtime, TTS, embedding |
+| `observe-dream` | `js/dream-operations.js`, `js/listening-player.js`, `js/observability.js` | Dream state, dream operations, shared listening, mood/garden, hidden state |
+| `observe-prompt` | `js/mcp.js`, `js/observability.js` | Reality prompt inspector, Dream prompt inspector, LLM generation debug |
+| `observe-runtime` | `js/observability.js` | Read-only runtime internals snapshot |
+| `observe-vector` | `js/memory-event-control.js`, `js/observability.js`, `js/provenance-vector.js`, `js/settings-center.js`, `js/tools.js` | Vector store, memory explorer/summary/events/provenance, visual trace, tool traces, call records, food/quote notebooks |
+| `other` | `js/observability.js`, `js/runtime-config.js`, `js/status-users.js` | Runtime config/hot-reload, group arbiter inspector, spend observation |
+| `owner-turn-api` | `js/core.js`, `js/owner-turn-api.js` | External owner-turn API templates & deployment sync |
+| `setup` | `js/core.js`, `js/settings.js`, `js/setup.js` | First-run base model/owner setup & network proxy config |
+| `status` | `js/observability.js`, `js/overview.js`, `js/scheduler.js`, `js/status-users.js` | System status, resource completeness, scheduler ledger, character permissions, autonomy runs, diagnosis |
 
 ## Asset order and CSS ownership
 
 - `/static/js/admin-theme-boot.js?v=theme-first-paint-295`
 - `/static/js/admin-theme.js?v=theme-first-paint-295`
-- `/static/js/ui-version-boot.js?v=theme-first-paint-295`
-- `/static/i18n.js?v=ar01-modules-325`
+- `/static/i18n.js?v=phase-b-single-ui-v1`
 - `/static/js/i18n-runtime.js?v=ar01-modules-325`
-- `/static/js/admin-page-registry.js?v=ar01-modules-325`
-- `/static/js/core.js?v=ar01-modules-325`
-- `/static/js/overview.js?v=brief-180-admin-static-1`
-- `/static/js/setup.js?v=behavior-recovery-20261115`
-- `/static/js/mcp.js?v=288-permissions-final-20261013`
-- `/static/js/admin-page-layout.js?v=behavior-recovery-20261115`
-- `/static/js/ui-version.js?v=admin-latency-20261115`
+- `/static/js/admin-page-registry.js?v=phase-b-single-ui-v1`
+- `/static/js/core.js?v=phase-b-single-ui-v1`
+- `/static/js/shared/page-lifecycle.js?v=phase-b-single-ui-v1`
+- `/static/js/admin-page-data.js?v=phase-b-single-ui-v1`
+- `/static/js/shared/presentation.js?v=phase-b-single-ui-v1`
+- Note: `ui-version-boot.js`, `ui-version.js`, and `admin-page-layout.js` were retired in Phase B. Section `E` below reflects the original AR-03 runtime-DOM-move baseline prior to Phase B static consolidation.
 - `/static/js/tools.js?v=288-frozen-20261012`
 - `/static/js/status-users.js?v=admin-editor-20261011`
 - `/static/js/runtime-config.js?v=288-experiments-20261013`

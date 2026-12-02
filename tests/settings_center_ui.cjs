@@ -19,16 +19,16 @@ vm.runInContext(fs.readFileSync('admin/static/js/settings-center.js', 'utf8'), c
 const run = expression => vm.runInContext(expression, context);
 const plain = value => JSON.parse(JSON.stringify(value));
 (async () => {
-  assert.deepEqual(plain(run("centerDestination('scheduler','enabled')")), ['scheduler','observe-autonomy']);
-  assert.deepEqual(plain(run("centerDestination('autonomy','enabled')")), ['autonomy-settings','observe-autonomy']);
-  assert.deepEqual(plain(run("centerDestination('tts','enabled')")), ['tts-config','call-records']);
-  assert.deepEqual(plain(run("centerDestination('meta','enabled')")), ['device-policy','observe-char-permissions']);
-  assert.deepEqual(plain(run("centerDestination('screen_peek','enabled')")), ['device-policy','observe-visual']);
-  assert.deepEqual(plain(run("centerDestination('sticker','enabled')")), ['output-settings','observe-prompt']);
-  assert.deepEqual(plain(run("centerDestination('browser','enabled')")), ['frozen-features','observe-tools']);
-  assert.deepEqual(plain(run("centerDestination('flag','visual_perception')")), ['device-policy','observe-visual']);
-  assert.deepEqual(plain(run("centerDestination('flag','coplay')")), ['coplay-config','observe-tools']);
-  assert.deepEqual(plain(run("centerDestination('flag','mcp_servers')")), ['mcp','observe-tools']);
+  assert.deepEqual(plain(run("centerDestination('scheduler','enabled')")), ['autonomy-settings','status']);
+  assert.deepEqual(plain(run("centerDestination('autonomy','enabled')")), ['autonomy-settings','status']);
+  assert.deepEqual(plain(run("centerDestination('tts','enabled')")), ['model-routing','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('meta','enabled')")), ['character-behavior','status']);
+  assert.deepEqual(plain(run("centerDestination('screen_peek','enabled')")), ['character-behavior','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('sticker','enabled')")), ['character-behavior','observe-prompt']);
+  assert.deepEqual(plain(run("centerDestination('browser','enabled')")), ['frozen-features','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('flag','visual_perception')")), ['character-behavior','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('flag','coplay')")), ['character-behavior','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('flag','mcp_servers')")), ['mcp','observe-vector']);
   const pages = fs.readFileSync('admin/static/index.html','utf8');
   for (const mapping of [run('CENTER_DESTINATIONS'),run('CENTER_FLAG_DESTINATIONS')]) {
     for (const destinations of Object.values(mapping)) for (const page of destinations) {

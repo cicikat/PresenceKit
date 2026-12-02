@@ -74,11 +74,11 @@ def test_hardware_probe_is_read_only(monkeypatch):
 
 def test_page_is_wired_with_costs_effective_state_and_version():
     source = read_admin_client_source()
-    page = read_admin_page("local-model-runtime")
+    page = read_admin_page("model-routing")
     for marker in ("local-runtime-model-size", "local-runtime-device", "local-runtime-compute-type",
                    "local-runtime-effective-body", "local-runtime-hardware-body"):
         assert marker in page
-    assert "'local-model-runtime': loadLocalModelRuntime" in source
+    assert "loadLocalModelRuntime" in source
     assert "/settings/local-runtime/stt" in source and "/settings/local-runtime/hardware" in source
     assert "local_runtime.effective.fallback" in source
     assert "GB" in source  # each option states its cost, not just a bare dropdown

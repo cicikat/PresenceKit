@@ -29,5 +29,5 @@
   .admin-topbar #admin-night-palette {min-width:0;width:70px;padding-inline:4px;}
   .admin-topbar-controls {gap:6px;}
   .admin-topbar-controls label {display:none;}
-  .admin-topbar #admin-ui-version,.admin-topbar #admin-language-select {min-width:0;width:64px;flex:0 1 64px;padding-inline:4px;}
+  .admin-topbar #admin-language-select {min-width:0;width:64px;flex:0 1 64px;padding-inline:4px;}
 }

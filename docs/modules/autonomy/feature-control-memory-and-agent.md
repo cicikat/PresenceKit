@@ -82,8 +82,7 @@ write/read faults; an unreadable rotated file is never shown as “no warnings�
 Clearing still only empties `error.log`. Desktop/mobile do not consume this
 endpoint; no new client settings. Each card shows its current value, source, effective
 scope, refresh result, and a conservative note when configuration does not prove
-external health. Editing is routed to 「高级设置 → 运行配置」, 「高级设置 →
-TTS 配置」, Model Routing, or Scheduler.
+external health. In the Phase B single-UI consolidation, editing routes to the consolidated sections under `other` (`runtime-config`), `model-routing` (TTS/STT/routing), `autonomy-settings` (scheduler policy), `setup` (proxy), and `client-settings` (relay).
 
 The runtime configuration page uses boolean controls for boolean flags, selects
 for enums, and bounded numeric/range controls with units. It keeps the endpoint's

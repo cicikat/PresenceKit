@@ -7,7 +7,7 @@ STATIC = ROOT / "admin" / "static"
 
 
 def test_user_data_page_is_grouped_and_keeps_diagnostic_table_secondary():
-    page = (STATIC / "pages" / "user-data.html").read_text(encoding="utf-8")
+    page = (STATIC / "pages" / "data-management.html").read_text(encoding="utf-8")
     source = (STATIC / "js" / "user-data.js").read_text(encoding="utf-8")
 
     assert 'id="user-data-content"' in page

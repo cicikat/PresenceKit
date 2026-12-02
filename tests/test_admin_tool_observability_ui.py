@@ -5,8 +5,8 @@ def test_tool_observability_page_uses_read_only_trace_and_shared_mcp_ledger():
     source = read_admin_client_source()
 
     for marker in (
-        'data-page="observe-tools"',
-        'id="page-observe-tools"',
+        'data-page="observe-vector"',
+        'id="page-observe-vector"',
         "loadObserveTools()",
         "loadObserveToolUidList()",
         "/observability/tool-traces",

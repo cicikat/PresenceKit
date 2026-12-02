@@ -24,9 +24,8 @@ def test_admin_html_is_a_shell_with_ordered_plain_static_assets():
     assert scripts[0] == "admin-theme-boot.js"
     assert index.index("admin-theme-boot.js") < index.index('<link rel="stylesheet"')
     scripts = [script for script in scripts if script not in ('admin-theme-boot.js', 'admin-theme.js')]
-    assert scripts[0] in ("core.js", "ui-version-boot.js")
-    if scripts[0] == "ui-version-boot.js":
-        assert "core.js" in scripts
+    assert scripts[0] in ("i18n-runtime.js", "core.js")
+    assert "core.js" in scripts
     assert len(scripts) >= 2
     assert all((STATIC / "js" / script).is_file() for script in scripts)
     assert "<script>" not in index
@@ -67,12 +66,10 @@ def test_tools_registry_is_rendered_dynamically():
 
 
 def test_tools_page_keeps_permissions_without_model_preset_card():
-    page = (PAGES / "tools.html").read_text(encoding="utf-8")
     tools_source = (STATIC / "js" / "tools.js").read_text(encoding="utf-8")
-
-    assert 'id="tools-save-preset"' not in page
+    assert 'id="tools-save-preset"' not in (PAGES / "feature-center.html").read_text(encoding="utf-8")
     assert "saveGlobalToolDefault" not in tools_source
-    assert 'id="tools-weather-use-proxy"' in page
+    assert 'id="tools-weather-use-proxy"' in (PAGES / "character-behavior.html").read_text(encoding="utf-8")
     assert "saveWeatherProxy" in tools_source
     assert "weather: { use_proxy:" in tools_source
 
@@ -110,7 +107,7 @@ def test_page_fragments_are_served_as_static_html():
     from admin.admin_server import app
 
     client = TestClient(app)
-    for page in ("status", "observe-tools", "observe-resource-completeness", "observe-runtime-signals"):
+    for page in ("status", "observe-vector", "auth-tokens", "other"):
         response = client.get(f"/static/pages/{page}.html")
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/html")

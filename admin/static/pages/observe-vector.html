@@ -1,6 +1,9 @@
+<h1 class="page-title" data-i18n="nav.page.observe-vector">记忆索引</h1>
 
-      <h1 class="page-title" data-i18n="nav.page.observe-vector">记忆索引</h1>
-      <div class="admin-inline-043">
+<section class="card behavior-section" data-layout-key="observe-vector-base">
+  <div class="card-header"><h2 data-i18n="section.search_index">搜索索引</h2></div>
+  <div class="behavior-section-body">
+<div class="admin-inline-043">
         <select id="vec-uid" class="admin-inline-148"></select>
         <select id="vec-source" class="admin-inline-147"><option value="">全部 source</option></select>
         <button class="btn btn-ghost btn-sm" data-action="loadVector">刷新</button>
@@ -11,3 +14,164 @@
         <button class="btn btn-ghost btn-sm" data-action="searchVector">检索</button>
       </div>
       <div id="vec-content"></div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-provenance">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-provenance">印象从哪里来</h2></div>
+  <div class="behavior-section-body">
+<div class="admin-inline-044">
+        <select id="prov-uid" class="admin-inline-148"></select>
+        <input type="text" id="prov-artifact" class="admin-inline-149" placeholder="artifact（如 identity，可空）">
+        <input type="text" id="prov-field" class="admin-inline-149" placeholder="field（如 trust_pattern，可空）">
+        <label class="admin-inline-083"><input type="checkbox" id="prov-scope"> 仅叶瑄自身漂移</label>
+        <button class="btn btn-ghost btn-sm" data-action="loadProvenance">查询</button>
+      </div>
+      <div id="prov-content"></div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-memory-summary">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-memory-summary">记忆摘要</h2></div>
+  <div class="behavior-section-body">
+<div class="card"><div class="card-header"><h3>用户记忆</h3><div class="admin-inline-037"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-memory-events">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-memory-events">记忆的事件证据</h2></div>
+  <div class="behavior-section-body">
+<section class="card">
+  <div class="form-grid">
+    <label><span data-i18n="memory_events.uid">用户 ID</span><input id="event-query-uid" type="text" autocomplete="off"></label>
+    <label><span data-i18n="memory_events.char_id">角色 ID</span><input id="event-query-char-id" type="text" autocomplete="off"></label>
+    <label><span data-i18n="memory_events.event_id">事件 ID</span><input id="event-query-event-id" type="text" autocomplete="off"></label>
+    <label><span data-i18n="memory_events.search">搜索词</span><input id="event-query-text" type="search" autocomplete="off"></label>
+    <label><span data-i18n="memory_events.before">前序条数</span><input id="event-query-before" type="number" min="0" max="50" value="10"></label>
+    <label><span data-i18n="memory_events.after">后序条数</span><input id="event-query-after" type="number" min="0" max="50" value="10"></label>
+  </div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" data-action="loadMemoryEventSearch" data-i18n="memory_events.search">搜索</button>
+    <button type="button" class="btn btn-ghost" data-action="loadMemoryEvent" data-i18n="memory_events.event">事件</button>
+    <button type="button" class="btn btn-ghost" data-action="loadMemoryEventWindow" data-i18n="memory_events.window">前后文</button>
+    <button type="button" class="btn btn-ghost" data-action="loadMemoryEventRelated" data-i18n="memory_events.related">关联</button>
+    <button type="button" class="btn btn-ghost" data-action="loadMemoryEventQueryTrace" data-i18n="memory_events.trace">审计</button>
+    <button type="button" class="btn btn-danger" data-action="tombstoneMemoryEvent" data-i18n="memory_events.tombstone">墓碑化</button>
+    <button type="button" class="btn btn-ghost" data-action="loadMemoryEventMigrationStatus" data-i18n="memory_events.migration_status">迁移状态</button>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header"><h3>Edge proposer evidence</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div>
+  <p class="admin-inline-087">Proposals are unreviewed candidates. They do not change deterministic edges, recall, or memory facts.</p>
+  <div id="event-proposer-observability" class="empty">Not run</div>
+</section>
+
+<section class="card">
+  <pre id="event-query-result" class="raw-output" data-i18n="memory_events.waiting">等待查询</pre>
+</section>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-memory">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-memory">查找记忆</h2></div>
+  <div class="behavior-section-body">
+<div class="card">
+        <div class="card-header">
+          <h3>短期记忆</h3>
+          <div class="admin-inline-038">
+            <input type="text" id="obs-mem-uid" placeholder="uid (QQ号)" class="admin-inline-199">
+            <button class="btn btn-ghost btn-sm" data-action="loadObserveMemory">读取</button>
+          </div>
+        </div>
+        <pre id="obs-memory-raw" class="admin-inline-096">输入 uid 后点击「读取」</pre>
+      </div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-tools">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-tools">工具执行记录</h2></div>
+  <div class="behavior-section-body">
+<div data-i18n="observe.tools.subtitle" class="admin-inline-102">只读 · action_trace · 探针、意图解析与 Tool Loop</div>
+      <div class="admin-inline-046">
+        <input type="text" id="obs-tools-uid" placeholder="uid" class="admin-inline-200">
+        <select id="obs-tools-category" class="admin-inline-180">
+          <option value="" data-i18n="observe.tools.all">全部类目</option>
+          <option value="info" data-i18n="observe.tools.info">信息</option>
+          <option value="self" data-i18n="tools.category.self">自有空间</option>
+          <option value="schedule" data-i18n="tools.category.schedule">提醒与日程</option>
+          <option value="life" data-i18n="tools.category.life">一起生活</option>
+          <option value="desktop" data-i18n="observe.tools.desktop">桌面</option>
+          <option value="memory" data-i18n="observe.tools.memory">记忆</option>
+          <option value="artifacts" data-i18n="observe.tools.artifacts">聊天产物</option>
+          <option value="mcp">MCP</option>
+          <option value="fs" data-i18n="observe.tools.fs">文件系统</option>
+          <option value="system" data-i18n="observe.tools.system">系统</option>
+          <option value="phone_control" data-i18n="observe.tools.phone">手机控制</option>
+          <option value="probe" data-i18n="observe.tools.probe">探针决策</option>
+        </select>
+        <input type="number" id="obs-tools-limit" value="30" min="1" max="30" class="admin-inline-208">
+        <button class="btn btn-ghost btn-sm" data-action="loadObserveTools" data-i18n="common.refresh">刷新</button>
+        <button class="btn btn-ghost btn-sm" data-action="loadObserveToolUidList" data-i18n="observe.list_uid">列出 uid</button>
+      </div>
+      <div id="obs-tools-uid-list" class="admin-inline-086"></div>
+      <div id="obs-tools-content"></div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="call-records">
+  <div class="card-header"><h2 data-i18n="nav.page.call-records">服务调用与任务记录</h2></div>
+  <div class="behavior-section-body">
+<p data-i18n="settings_center.read_only_records_ledgers_remain_separate_similar_timestamps_do_not_imply_the_same_call">只读查询。不同台账分开展示，不把相近时间的记录误认为同一次调用。</p>
+<label class="field"><span data-i18n="settings_center.record_type">记录类型</span><select id="record-source" onchange="loadUnifiedRecords()">
+<option value="/observability/api-calls" data-i18n="settings_center.external_service_calls">外部服务调用</option>
+<option value="/observability/llm-failover?window_hours=24" data-i18n="settings_center.llm_failover">文本模型失败兜底</option>
+<option value="/observability/api-calls?caller=tts" data-i18n="settings_center.voice_call_records">语音调用记录</option>
+<option value="/observability/mail-executions" data-i18n="settings_center.mail_channel">邮件通道</option>
+<option value="/observability/agent-runtime-tasks" data-i18n="settings_center.long_running_tasks">长期任务</option>
+<option value="/observability/agent-runtime-work-sessions" data-i18n="settings_center.work_sessions">工作会话</option>
+<option value="/observability/agent-runtime-processes" data-i18n="settings_center.process_execution">进程执行</option>
+<option value="/observability/agent-runtime-workspace" data-i18n="settings_center.workspace_access">工作区访问</option>
+<option value="/observability/backend-read" data-i18n="settings_center.backend_read">后端只读访问</option>
+<option value="/observability/character-self" data-i18n="settings_center.character_self">角色自有文件</option>
+<option value="/observability/character-reminders" data-i18n="settings_center.character_reminders">角色提醒</option>
+<option value="/observability/character-file-autonomy" data-i18n="settings_center.character_file_autonomy">角色文件与工作任务能力</option>
+</select></label>
+<button class="btn btn-ghost" data-action="loadUnifiedRecords">刷新</button>
+<div id="unified-records" role="status"></div>
+<label class="field"><span data-i18n="settings_center.record_filter">按状态、模型或调用方筛选</span><input type="search" id="record-filter" onchange="loadUnifiedRecords()"></label>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="observe-visual">
+  <div class="card-header"><h2 data-i18n="nav.page.observe-visual">屏幕与图片感知记录</h2></div>
+  <div class="behavior-section-body">
+<div class="card"><div class="card-header"><h3>图像识别结果</h3><div class="admin-inline-037"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden="">更早的记录</button></div>
+  </div>
+</section>
+
+<section class="card behavior-section" data-layout-key="memory-notebooks">
+  <div class="card-header"><h2 data-i18n="section.character_records">角色记录</h2></div>
+  <div class="behavior-section-body">
+<section class="card" id="food-module">
+  <h3 data-i18n="food.title">吃食清单与口味记录</h3>
+  <p data-i18n="food.readonly_hint">只读查看角色记录的明确饮食事实与口味，管理面板不提供更正或重试入口。</p>
+  <p id="food-status" role="status"></p>
+  <label><span data-i18n="food.character">角色 ID</span><input id="food-char" type="text" maxlength="100"></label>
+  <label><span data-i18n="food.query">食品或店名</span><input id="food-query" type="text" maxlength="100"></label>
+  <button class="btn btn-ghost" data-action="loadFoodRecords" data-i18n="food.read">查看清单</button>
+  <div id="food-records"></div>
+</section>
+<section class="card" id="quote-notebook-module">
+  <h3 data-i18n="quotes.title">收藏小本本</h3>
+  <p data-i18n="quotes.readonly_hint">只读查看角色收藏的双方原话、时间、相关召回和角色笔记；收藏与笔记仅由角色维护。</p>
+  <label><span data-i18n="food.character">角色 ID</span><input type="text" id="quotes-char" maxlength="100"></label>
+  <label><span data-i18n="quotes.query">搜索原话或笔记</span><input type="text" id="quotes-query" maxlength="200"></label>
+  <button class="btn btn-ghost" data-action="loadQuoteNotebook" data-i18n="quotes.search">查看收藏</button>
+  <select id="quotes-choice" aria-label="收藏条目" data-i18n-aria-label="quotes.entry"></select>
+  <button class="btn btn-ghost" data-action="openNotebookQuote" data-i18n="quotes.open">打开收藏</button>
+  <div id="quotes-detail" role="status"></div>
+  <label><span data-i18n="quotes.note">角色笔记</span><textarea id="quotes-note" readonly="" maxlength="2000"></textarea></label>
+</section>
+  </div>
+</section>

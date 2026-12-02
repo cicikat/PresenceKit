@@ -1,5 +1,4 @@
-
-      <h1 class="page-title" data-i18n="setup.title">配置</h1>
+<h1 class="page-title" data-i18n="setup.title">配置</h1>
 <p class="admin-source-hint">角色工具权限默认全开，无需风险说明或二次确认；可在功能开关与角色权限中手动调整。</p>
       <p class="admin-source-hint">配置来源：本页保存基础连接；其余模型与路由的当前生效值请到模型路由页查看。</p>
 
@@ -73,3 +72,32 @@
         <p data-i18n="setup.optional_models.description" class="admin-inline-087">以下只读展示当前实际生效的路由，不在本页编辑：</p>
         <div id="setup-optional-body"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       </div>
+
+<section class="card behavior-section" data-layout-key="setup-network">
+  <div class="card-header"><h2 data-i18n="settings_center.proxy_and_relay">代理与手机连接</h2></div>
+  <div class="behavior-section-body">
+<div class="card">
+  <div class="card-header"><h3 data-i18n="status.proxy.title">代理配置</h3><button class="btn btn-ghost btn-sm" data-action="loadProxy" data-i18n="common.refresh">刷新</button></div>
+  <p class="admin-inline-087" data-i18n="status.proxy.hint">仅后端出站请求使用代理，桌面客户端 HTTP 始终禁用代理。</p>
+  <div class="form-row">
+    <label class="checkbox-row admin-inline-117"><input type="checkbox" id="proxy-enabled" class="admin-inline-202"><span data-i18n="status.proxy.enable">启用代理</span></label>
+    <span id="proxy-status-badge" class="badge badge-danger" data-i18n="common.disabled">未启用</span>
+  </div>
+  <div class="form-row">
+    <label class="field"><span data-i18n="status.proxy.http">HTTP 代理地址</span><input type="url" id="proxy-http" placeholder="http://proxy.example:7897"></label>
+    <label class="field"><span data-i18n="status.proxy.https">HTTPS 代理地址</span><input type="url" id="proxy-https" placeholder="http://proxy.example:7897"></label>
+  </div>
+  <label class="field"><span data-i18n="status.proxy.model_mode">模型请求连接方式</span>
+    <select id="proxy-model-mode">
+      <option value="follow_global" data-i18n="status.proxy.model_follow">跟随全局代理开关</option>
+      <option value="auto" data-i18n="status.proxy.model_auto">自动按 DNS 选路</option>
+      <option value="direct" data-i18n="status.proxy.model_direct">始终直连</option>
+      <option value="proxy" data-i18n="status.proxy.model_proxy">始终使用代理</option>
+    </select>
+  </label>
+  <p id="proxy-model-hint" class="admin-inline-087" data-i18n="status.proxy.model_hint">自动模式每次请求检查模型域名：Fake-IP 或 DNS 失败时用 HTTP 代理地址，其他地址直连。自动和始终代理都要先填 HTTP 代理地址；若直连仍不可达，请选“始终使用代理”。此设置只影响模型与视觉请求，手机聊天沿用后端模型连接。</p>
+  <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
+  <button class="btn btn-primary btn-sm" data-action="saveProxy" data-i18n="common.save">保存</button>
+</div><p><a href="#page-client-settings" data-action="goto" data-action-args="[&quot;client-settings&quot;]">手机后台唤醒已移至消息分发与客户端设置</a></p>
+  </div>
+</section>

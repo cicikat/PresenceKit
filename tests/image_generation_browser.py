@@ -86,15 +86,18 @@ def main():
         page.evaluate("""async () => {
           document.getElementById('auth-overlay').style.display='none';
           document.getElementById('app').style.display='flex';
-          AdminUI.select('new');
           await loadPageFragment('model-routing');
-          await AdminPageLayout.prepare('model-routing');
           document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
           document.getElementById('page-model-routing').classList.add('active');
           await loadImageGeneration();
         }""")
         assert page.locator('[data-layout-key="model-generation"] #image-generation-card').count() == 1
         assert page.locator('[data-layout-key="model-generation"] > div > [data-image-generation-card]').count() == 4
+        page.evaluate("""() => {
+          const sec = document.querySelector('[data-layout-key="model-generation"]');
+          if (sec && sec.dataset.pkCollapsed === 'true') sec.querySelector(':scope > .card-header > .pk-collapse')?.click();
+          sec?.querySelectorAll('details').forEach(d => d.open = true);
+        }""")
         page.get_by_text("尚未固定参考图", exact=True).wait_for()
         page.locator("#ig-reference-file").set_input_files({
             "name": "portrait.png", "mimeType": "image/png", "buffer": b"fixture",

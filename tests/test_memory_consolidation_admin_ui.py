@@ -10,10 +10,10 @@ def test_memory_consolidation_page_is_registered_and_cache_busted():
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     core = (ROOT / "admin/static/js/core.js").read_text(encoding="utf-8")
     script = (ROOT / "admin/static/js/observability.js").read_text(encoding="utf-8")
-    page = (ROOT / "admin/static/pages/memory-consolidation.html").read_text(encoding="utf-8")
+    page = (ROOT / "admin/static/pages/data-management.html").read_text(encoding="utf-8")
 
-    assert 'data-page="memory-consolidation"' in index
-    assert 'id="page-memory-consolidation"' in index
+    assert 'data-page="data-management"' in index
+    assert 'id="page-data-management"' in index
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/observability.js', index)
@@ -31,7 +31,7 @@ def test_memory_consolidation_page_is_registered_and_cache_busted():
 
 
 def test_memory_consolidation_page_has_required_status_and_controls():
-    page = (ROOT / "admin/static/pages/memory-consolidation.html").read_text(encoding="utf-8")
+    page = (ROOT / "admin/static/pages/data-management.html").read_text(encoding="utf-8")
     for marker in (
         "memory-consolidation-status", "memory-consolidation-enabled",
         "memory-consolidation-start", "memory-consolidation-end",

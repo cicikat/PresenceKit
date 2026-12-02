@@ -12,7 +12,6 @@ body.pk-admin {
 .pk-admin main {padding:24px 32px;}
 .pk-admin .admin-topbar {flex-wrap:wrap;gap:10px;padding:12px 0 16px;margin:0 0 24px;border-bottom:1px solid var(--border);font-family:var(--pk-sans);}
 .pk-admin .admin-topbar select {max-width:100%;}
-.pk-admin #admin-ui-version {width:auto;flex:0 0 auto;min-width:120px;}
 .pk-admin nav {padding-top:20px;font-family:var(--pk-sans);}
 .pk-admin .nav-logo h2 {font:500 20px/1.6 var(--pk-serif);}
 .pk-admin nav a:hover, .pk-admin nav a.active {background:var(--pk-field);}
@@ -193,8 +192,6 @@ body.pk-admin {
 @media(prefers-reduced-motion:reduce) {.pk-admin *, .pk-admin *::before, .pk-admin *::after {transition:none!important;animation:none!important;}}
 nav a[hidden], label[hidden] {display:none!important;}
 .admin-new-only {display:none;}
-.pk-admin .admin-new-only {display:block;}
-.pk-admin .admin-legacy-only, .pk-admin #page-model-routing>.page-context {display:none;}
 .pk-admin .behavior-section {padding:20px;background:var(--pk-surface);}
 .pk-admin .behavior-section>.card-header h2 {font-size:20px;margin:0;}
 .pk-admin .behavior-section-body {display:grid;gap:12px;min-width:0;}

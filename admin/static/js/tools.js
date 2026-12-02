@@ -111,8 +111,8 @@ function _renderToolsPage() {
 }
 
 async function loadToolsPage() {
-  loadFoodSettings();
-  loadXiaohongshuSettings();
+  if (document.getElementById('food-records')) loadFoodSettings();
+  if (document.getElementById('xhs-enabled')) loadXiaohongshuSettings();
   const root = document.getElementById('tools-registry-list');
   if (root) root.innerHTML = `<div class="loading">${escapeHtml(t('common.loading', '加载中…'))}</div>`;
   try { _toolsControl = await api('GET', '/settings/tools'); _renderToolsPage(); }
@@ -145,14 +145,9 @@ function renderFoodRecords() {
   if (!root || !_foodSnapshot || root.dataset.state === 'loading' || root.dataset.state === 'error') return;
   const value = _foodSnapshot;
   const stats = `<div class="pk-stats">待处理 ${Number(value.pending)} · 失败 ${Number(value.failed)} · 项目 ${Number(value.total)}</div><p>${escapeHtml(value.count_semantics)}</p>`;
-  if (AdminUI.version === 'legacy') {
-    root.innerHTML = stats + `<pre>${escapeHtml(JSON.stringify({items: value.items, tastes: value.tastes}, null, 2))}</pre>`;
-    return;
-  }
   const records = (items) => items.map(item => `<article class="pk-record"><strong>${escapeHtml(item.name)}</strong> · ${escapeHtml(({like:'喜欢',dislike:'不喜欢'})[item.evaluation] || '未明确评价')}<small>已记录吃过 ${Number(item.recorded_eaten_count)} 次 · ${escapeHtml(new Date(item.last_evidence_at * 1000).toLocaleString())}</small><p>${escapeHtml(item.evaluation_quote || item.temporary_refusal_quote || '')}</p></article>`).join('') || '<p class="pk-empty">暂无记录</p>';
   root.innerHTML = stats + '<h4>食品与店名（本页最多 20 项）</h4>' + records(value.items) + '<h4>口味记录（最多 12 项）</h4>' + records(value.tastes);
 }
-window.addEventListener('admin-ui-version-changed', renderFoodRecords);
 async function loadFoodSettings() {
   await foodOperation('settings', async () => {
     const value = await api('GET', '/settings/food-memory');

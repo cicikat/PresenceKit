@@ -25,14 +25,14 @@
       <label class="field"><span data-i18n="autonomy.total_timeout">单次总超时（秒，1–600）</span><input id="autonomy-total-timeout" type="number" min="1" max="600" step="1"></label>
       <label class="field"><span data-i18n="autonomy.tool_timeout">单个工具超时（秒，1–120）</span><input id="autonomy-tool-timeout" type="number" min="1" max="120" step="1"></label>
     </div>
-    <p class="autonomy-hint autonomy-error" id="autonomy-limits-error" role="alert" hidden></p>
-    <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["control"]' data-i18n="common.save">保存</button></div>
+    <p class="autonomy-hint autonomy-error" id="autonomy-limits-error" role="alert" hidden=""></p>
+    <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden="" data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args="[&quot;control&quot;]" data-i18n="common.save">保存</button></div>
   </div>
     <div class="card" data-autonomy-card="overflow">
       <div class="card-header"><h3 data-i18n="autonomy.overflow_title">Overflow</h3><span class="badge badge-accent" data-i18n="autonomy.overflow_badge">信号触发</span></div>
       <p class="autonomy-hint" data-i18n="autonomy.overflow_hint">当现有溢出信号达到阈值时，排队一次活动机会。它不会发送消息；角色仍可能选择安静结束。</p>
       <div class="form-row"><label class="checkbox-row"><input id="autonomy-overflow-enabled" type="checkbox"><span data-i18n="autonomy.overflow_enabled">启用溢出信号</span></label><label class="field"><span><span data-i18n="autonomy.overflow_threshold">触发阈值</span> <em title="越低越容易触发；建议从默认值开始，观察最近运行后再调整。" data-i18n-title="static.autonomy.overflow_hint">?</em></span><input id="autonomy-overflow-threshold" type="number" min="0.01" step="0.01"></label></div>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["overflow"]' data-i18n="common.save">保存</button></div>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden="" data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args="[&quot;overflow&quot;]" data-i18n="common.save">保存</button></div>
     </div>
     <div class="card" data-autonomy-card="schedule">
       <div class="card-header"><h3 data-i18n="autonomy.schedule_title">定时唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.schedule_badge">按日历</span></div>
@@ -47,13 +47,13 @@
         <label class="field"><span data-i18n="autonomy.window_until">允许活动的结束时间</span><input id="autonomy-window-end" type="time"></label>
       </div>
       <p class="autonomy-hint" data-i18n="autonomy.window_help">活动时段留空表示全天；设置后，每天检查时间须在此时段内。到点只创建活动机会，不保证发送消息。</p>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["schedule"]' data-i18n="common.save">保存</button></div>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden="" data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args="[&quot;schedule&quot;]" data-i18n="common.save">保存</button></div>
     </div>
     <div class="card" data-autonomy-card="interval">
       <div class="card-header"><h3 data-i18n="autonomy.interval_title">间隔唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.interval_badge">按完成时间</span></div>
       <p class="autonomy-hint" data-i18n="autonomy.interval_hint">从上一次完成评估开始计时。即使角色选择不做事，也会重新计时，不会每分钟反复唤醒。</p>
       <div class="form-row"><label class="checkbox-row"><input id="autonomy-interval-enabled" type="checkbox"><span data-i18n="autonomy.interval_enabled">启用间隔唤醒</span></label><label class="field"><span><span data-i18n="autonomy.interval_seconds">间隔（秒）</span> <em title="例如 21600 是 6 小时；数值越小，检查得越频繁。" data-i18n-title="static.autonomy.interval_example">?</em></span><input id="autonomy-interval" type="number" min="60"></label></div>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["interval"]' data-i18n="common.save">保存</button></div>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden="" data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args="[&quot;interval&quot;]" data-i18n="common.save">保存</button></div>
     </div>
   </div>
 
@@ -65,11 +65,11 @@
     <label class="checkbox-row"><input id="autonomy-phone-motion" type="checkbox"><span data-i18n="phone_ambient.motion">手机朝向变化</span></label>
     <label class="checkbox-row"><input id="autonomy-phone-usage" type="checkbox"><span data-i18n="phone_ambient.usage">匿名使用概况变化</span></label>
     <details><summary data-i18n="phone_ambient.state">生效、去抖与抑制状态</summary><pre id="autonomy-phone-state"></pre></details>
-    <div class="modal-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["phone"]' data-i18n="common.save">保存</button></div>
+    <div class="modal-footer"><span class="autonomy-dirty" hidden="" data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args="[&quot;phone&quot;]" data-i18n="common.save">保存</button></div>
   </div>
 
   <div class="card" id="autonomy-tools-card">
-    <div class="card-header"><div><h3>主动时段可用工具</h3><p class="autonomy-hint">角色主动活动只能用这里打开的工具；聊天时的工具单独配置。一键开启包含当前可用工具，可按需调整各项权限。</p></div><div class="actions"><button class="btn btn-primary btn-sm" data-action="autonomyToolsBulk" data-action-args='[true]'>一键开启全部可用</button><button class="btn btn-ghost btn-sm" data-action="autonomyToolsBulk" data-action-args='[false]'>全部关闭</button></div></div>
+    <div class="card-header"><div><h3>主动时段可用工具</h3><p class="autonomy-hint">角色主动活动只能用这里打开的工具；聊天时的工具单独配置。一键开启包含当前可用工具，可按需调整各项权限。</p></div><div class="actions"><button class="btn btn-primary btn-sm" data-action="autonomyToolsBulk" data-action-args="[true]">一键开启全部可用</button><button class="btn btn-ghost btn-sm" data-action="autonomyToolsBulk" data-action-args="[false]">全部关闭</button></div></div>
     <div id="autonomy-tools-list" class="tbl-wrap">Loading...</div>
   </div>
 
@@ -78,22 +78,19 @@
     <p class="autonomy-hint" data-i18n="autonomy.self.notice">这里只显示能力 ID 和安全状态，不显示连接地址或凭据。</p>
     <div id="self-management-capabilities" class="tbl-wrap" data-i18n="common.loading">Loading...</div>
     <div id="self-management-audit" class="tbl-wrap" data-i18n="common.loading">Loading...</div>
+  <section class="card behavior-section" data-layout-key="scheduler-config">
+  <div class="card-header"><h2 data-i18n="scheduler.sources_title">例行来源与发言预算</h2></div>
+  <div class="behavior-section-body">
+<div class="card" id="scheduler-config-card">
+        <div class="card-header"><h3 data-i18n="scheduler.sources_title">例行来源与发言预算</h3><button class="btn btn-primary btn-sm" data-action="saveSchedulerConfig" data-i18n="common.save">保存</button></div>
+        <p>下列开关分别控制例行候选和后台维护。候选交给自主活动评估，不保证发言；每日发言预算与每日评估预算独立。</p>
+        <div id="sc-config-switches" class="admin-inline-033"></div>
+        <div class="form-row admin-inline-158">
+          <label class="field"><span data-i18n="scheduler.presence_minutes">存在感提醒（分钟）</span><input type="number" min="1" id="sc-presence-minutes"></label>
+          <label class="field"><span data-i18n="scheduler.gap_hours">主动消息最小间隔（小时）</span><input type="number" min="0.1" max="24" step="0.1" id="sc-gap-hours"></label>
+          <label class="field"><span data-i18n="scheduler.daily_proactive">每日主动消息上限</span><input type="number" min="1" max="64" id="sc-daily-proactive"></label>
+        </div>
+        <p><span data-i18n="scheduler.shared_owner">使用全局所有者资料，无需重复填写。</span> <button class="btn btn-ghost btn-sm" data-action="goto" data-action-args="[&quot;setup&quot;]" data-i18n="scheduler.edit_owner">管理所有者资料</button></p>
+      </div>
   </div>
-
-  <div class="card" id="video-call-presence-card">
-    <div class="card-header"><div><h3 data-i18n="video_call_presence.title">视频通话内的主动插话</h3><p class="autonomy-hint" data-i18n="video_call_presence.hint">默认关闭。开启后，只在摄像头通话进行时，把「用户要安静多久才能插话」「两次插话的间隔」换成下面的通话内数值，并按每通电话限制条数；免打扰、连续未回应硬停和记账规则不变。通话结束即恢复全局规则。</p></div></div>
-    <div class="form-row">
-      <label class="checkbox-row"><input id="vcp-enabled" type="checkbox"><span data-i18n="video_call_presence.enabled">启用通话内放宽</span></label>
-      <label class="field"><span data-i18n="video_call_presence.max_talks">每通电话最多主动发言（条，1–10）</span><input id="vcp-max-talks" type="number" min="1" max="10" step="1"></label>
-      <label class="field"><span data-i18n="video_call_presence.min_gap">两次通话内发言的最小间隔（秒，30–3600）</span><input id="vcp-min-gap" type="number" min="30" max="3600" step="1"></label>
-    </div>
-    <div class="form-row">
-      <label class="field"><span data-i18n="video_call_presence.silence">用户静默多久后才可插话（秒，5–120；全局为 120）</span><input id="vcp-silence" type="number" min="5" max="120" step="1"></label>
-      <label class="field"><span data-i18n="video_call_presence.signal_interval">摄像头信号最小间隔（秒，15–600）</span><input id="vcp-signal-interval" type="number" min="15" max="600" step="1"></label>
-    </div>
-    <p class="autonomy-hint" id="vcp-stats" role="status"></p>
-    <div class="modal-footer admin-inline-124">
-      <button class="btn btn-ghost" data-action="loadVideoCallPresence" data-i18n="common.refresh">刷新</button>
-      <button class="btn btn-primary" data-action="saveVideoCallPresence" data-i18n="common.save">保存</button>
-    </div>
-  </div>
+</section></div>

@@ -58,10 +58,6 @@ async function loadFrozenFeatures() {
     html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
   } else html+='<p>工具状态读取失败，请刷新重试。</p>';
   root.innerHTML=html||'<p>暂无冻结或实验功能。</p>'; bindPageActions(root);
-  await loadPageFragment('integrations');
-  const source=document.getElementById('page-integrations');
-  const target=document.getElementById('frozen-integrations');
-  if(source&&target) [...source.children].forEach(node=>target.append(node));
 }
 let characterDataRequest=0;
 async function loadCharacterData() {
@@ -134,29 +130,25 @@ const CENTER_GROUPED_FLAGS = {
   external:['mcp_servers'],
 };
 const CENTER_DESTINATIONS = {
-  tool:['tools','observe-tools'], loop:['conversation-settings','observe-tools'],
-  scheduler:['scheduler','observe-autonomy'], autonomy:['autonomy-settings','observe-autonomy'], tts:['tts-config','call-records'],
-  screen_peek:['device-policy','observe-visual'], meta:['device-policy','observe-char-permissions'],
-  sticker:['output-settings','observe-prompt'], browser:['frozen-features','observe-tools'],
+  tool:['feature-center','observe-vector'], loop:['character-behavior','observe-vector'],
+  scheduler:['autonomy-settings','status'], autonomy:['autonomy-settings','status'], tts:['model-routing','observe-vector'],
+  screen_peek:['character-behavior','observe-vector'], meta:['character-behavior','status'],
+  sticker:['character-behavior','observe-prompt'], browser:['frozen-features','observe-vector'],
 };
 const CENTER_FLAG_DESTINATIONS = {
-  finance_ingest:['service-center','service-center'],
-  affective_engine:['feature-center','observe-mood'],
-  wechat:['runtime-config','runtime-config'],
-  qq:['feature-center','status'], mail:['mail-config','call-records'], visual_perception:['device-policy','observe-visual'],
-  screen_observation:['device-policy','observe-visual'],
-  mcp_servers:['mcp','observe-tools'], self_management:['autonomy-settings','observe-autonomy'], fs_access:['tools','observe-tools'],
-  workspace_access:['tools','call-records'], coplay:['coplay-config','observe-tools'], action_trace:['tools','observe-tools'],
-  anti_collapse:['conversation-settings','observe-prompt'], performance_mapping:['output-settings','observe-prompt'],
-  speech_analysis:['tts-config','observe-listening'], music_analysis:['listening-player','observe-listening'],
-  music_control:['listening-player','observe-listening'], music_autonomy:['autonomy-settings','observe-autonomy'],
+  finance_ingest:['client-settings','client-settings'],
+  affective_engine:['feature-center','observe-dream'],
+  wechat:['other','other'],
+  qq:['feature-center','status'], mail:['character-behavior','observe-vector'], visual_perception:['character-behavior','observe-vector'],
+  screen_observation:['character-behavior','observe-vector'],
+  mcp_servers:['mcp','observe-vector'], self_management:['autonomy-settings','status'], fs_access:['feature-center','observe-vector'],
+  workspace_access:['feature-center','observe-vector'], coplay:['character-behavior','observe-vector'], action_trace:['feature-center','observe-vector'],
+  anti_collapse:['character-behavior','observe-prompt'], performance_mapping:['character-behavior','observe-prompt'],
+  speech_analysis:['model-routing','observe-dream'], music_analysis:['character-behavior','observe-dream'],
+  music_control:['character-behavior','observe-dream'], music_autonomy:['autonomy-settings','status'],
 };
 function centerDestination(source,name) {
-  if (typeof AdminUI !== 'undefined' && AdminUI.version === 'new') {
-    if (source === 'scheduler') return ['autonomy-settings', 'observe-autonomy'];
-    if (source === 'tts') return ['role-bindings', 'call-records'];
-  }
-  return (source==='flag'?CENTER_FLAG_DESTINATIONS[name]:CENTER_DESTINATIONS[source]) || ['runtime-config','observe-runtime'];
+  return (source==='flag'?CENTER_FLAG_DESTINATIONS[name]:CENTER_DESTINATIONS[source]) || ['other','observe-runtime'];
 }
 function centerRestartRequired(value) { return value === true || (Array.isArray(value) && value.length > 0); }
 function filterCenterFeatures(value) {
@@ -371,7 +363,6 @@ async function retryLifeRecord(recordId) {
 let roleBindingGeneration=0;
 let roleBindingCharacters=[];
 async function loadRoleBindingVoice() {
-  if (AdminUI.version !== 'new') return;
   const select = document.getElementById('tts-char-select');
   if (!select) return;
   await _loadTtsCharacters();
@@ -380,7 +371,7 @@ async function loadRoleBindingVoice() {
 }
 async function loadRoleBindings() {
   const select=document.getElementById('binding-character');
-  try {const data=await api('GET','/characters'); roleBindingCharacters=data.characters||[]; select.innerHTML=(AdminUI.version === 'new' ? `<option value="">${t('role_bindings.global_voice','全局默认声音')}</option>` : '')+roleBindingCharacters.filter(c=>!c.hidden).map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active_id?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join(''); await loadRoleBindingDetail();}
+  try {const data=await api('GET','/characters'); roleBindingCharacters=data.characters||[]; select.innerHTML=`<option value="">${t('role_bindings.global_voice','全局默认声音')}</option>`+roleBindingCharacters.filter(c=>!c.hidden).map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active_id?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join(''); await loadRoleBindingDetail();}
   catch(error){centerError(document.getElementById('role-binding-fields'),error);}
 }
 async function loadRoleBindingDetail() {

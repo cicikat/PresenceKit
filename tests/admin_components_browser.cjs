@@ -39,7 +39,7 @@ const root=path.resolve(__dirname,'../admin/static');
         samples.push(await page.evaluate(async ({width,theme})=>{
           document.documentElement.dataset.adminTheme=theme;
           const result=[];
-          for(const id of ['model-routing','tools','character','observe-prompt','dream-settings','setup']) {
+          for(const id of ['model-routing','feature-center','character','observe-prompt','dream-settings','setup']) {
             const root=await loadPageFragment(id);
             const button=root.querySelector('.btn'),field=root.querySelector('input:not([type=checkbox]),select,textarea');
             const read=node=>{if(!node)return null;const s=getComputedStyle(node);return {color:s.color,background:s.backgroundColor,font:s.fontFamily,radius:s.borderRadius,minHeight:s.minHeight};};
@@ -55,8 +55,7 @@ const root=path.resolve(__dirname,'../admin/static');
     // Exercise the component's manual lifecycle with its global auto-mount
     // adapter stopped; otherwise the observer legitimately remounts disposed
     // controls while this deliberately connected fixture is still visible.
-    await page.evaluate(()=>AdminUI.select('legacy'));
-    await page.evaluate(()=>{
+    await page.evaluate(() => {
       document.getElementById('auth-overlay').style.display='none';document.getElementById('app').style.display='flex';
       const host=document.createElement('section');host.id='ar03-fixture';host.className='page active';
       host.innerHTML='<div class="card"><h2>Fixture</h2><label class="field"><span>Field</span><input value="draft"></label><button data-action="ar03Save" class="btn">Save</button><p style="color:rgb(239,68,68)">Error</p></div><div class="modal"><div class="modal-box"><input><button>Close</button></div></div>';
