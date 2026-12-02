@@ -180,97 +180,6 @@ class TestEpisodicRetrieveTrace:
         assert trace == []
 
 
-# ─── episodic_memory.retrieve_fallback(return_trace=True) ─────────────────────
-
-class TestEpisodicFallbackTrace:
-    def test_returns_tuple_when_return_trace_true(self, sandbox, monkeypatch):
-        monkeypatch.setattr("core.memory.mood_state.get_current", lambda **kw: "neutral")
-        monkeypatch.setattr("core.memory.mood_state.get_intensity", lambda **kw: 0.0)
-        from core.memory import episodic_memory
-        ep = _episode("ep_fb1", strength=0.9)
-        ep["timestamp"] = time.time() - 86400  # 1 day ago, within 7-day window
-        episodic_memory.write_episode(UID, ep, char_id=CHAR_ID)
-
-        result = episodic_memory.retrieve_fallback(
-            UID, recent_history=[], top_k=1, char_id=CHAR_ID, return_trace=True
-        )
-        assert isinstance(result, tuple)
-        mems, trace = result
-        assert isinstance(mems, list)
-        assert isinstance(trace, list)
-
-    def test_fallback_trace_items_have_hop_field(self, sandbox, monkeypatch):
-        monkeypatch.setattr("core.memory.mood_state.get_current", lambda **kw: "neutral")
-        monkeypatch.setattr("core.memory.mood_state.get_intensity", lambda **kw: 0.0)
-        from core.memory import episodic_memory
-        ep = _episode("ep_fb2", strength=0.9)
-        ep["timestamp"] = time.time() - 3600
-        episodic_memory.write_episode(UID, ep, char_id=CHAR_ID)
-
-        _, trace = episodic_memory.retrieve_fallback(
-            UID, recent_history=[], top_k=1, char_id=CHAR_ID, return_trace=True
-        )
-        if trace:
-            assert trace[0]["hop"] == "fallback"
-            for field in ("id", "score", "summary", "strength"):
-                assert field in trace[0]
-
-    def test_returns_list_when_return_trace_false(self, sandbox, monkeypatch):
-        monkeypatch.setattr("core.memory.mood_state.get_current", lambda **kw: "neutral")
-        monkeypatch.setattr("core.memory.mood_state.get_intensity", lambda **kw: 0.0)
-        from core.memory import episodic_memory
-        result = episodic_memory.retrieve_fallback(
-            UID, recent_history=[], top_k=1, char_id=CHAR_ID, return_trace=False
-        )
-        assert isinstance(result, list)
-
-
-# ─── event_log.search(return_trace=True) ─────────────────────────────────────
-
-class TestEventLogSearchTrace:
-    def test_returns_tuple_when_return_trace_true(self, sandbox):
-        from core.memory import event_log
-        # Write a log entry so search has something to find
-        event_log.append(UID, "user", "我今天很累很累", char_id=CHAR_ID)
-        event_log.append(UID, "assistant", "好好休息", char_id=CHAR_ID)
-
-        result = asyncio.run(
-            event_log.search(UID, "很累", return_trace=True, char_id=CHAR_ID)
-        )
-        assert isinstance(result, tuple)
-        text, trace = result
-        assert isinstance(text, str)
-        assert isinstance(trace, list)
-
-    def test_trace_items_have_score_and_snippet(self, sandbox):
-        from core.memory import event_log
-        event_log.append(UID, "user", "我今天非常非常开心", char_id=CHAR_ID)
-        event_log.append(UID, "assistant", "真好", char_id=CHAR_ID)
-
-        _, trace = asyncio.run(
-            event_log.search(UID, "开心", return_trace=True, char_id=CHAR_ID)
-        )
-        if trace:
-            item = trace[0]
-            assert "score" in item
-            assert "snippet" in item
-
-    def test_returns_str_when_return_trace_false(self, sandbox):
-        from core.memory import event_log
-        result = asyncio.run(
-            event_log.search(UID, "query", return_trace=False, char_id=CHAR_ID)
-        )
-        assert isinstance(result, str)
-
-    def test_empty_log_returns_empty_trace(self, sandbox):
-        from core.memory import event_log
-        text, trace = asyncio.run(
-            event_log.search("no_log_uid", "query", return_trace=True, char_id=CHAR_ID)
-        )
-        assert text == ""
-        assert trace == []
-
-
 # ─── lore_engine.match(return_trace=True) ────────────────────────────────────
 
 class TestLoreEngineMatchTrace:
@@ -346,23 +255,18 @@ class TestFetchContextSemanticHitsTraceUnpack:
         return Pipeline(_FakeCharacter(), lore_engine=lore, active_character_id=CHAR_ID)
 
     def _stub_everything_else(self, monkeypatch):
-        import core.memory.event_log as _el
         import core.memory.user_profile as _up
         import core.memory.mid_term as _mt
         import core.memory.short_term as _st
-        import core.memory.episodic_memory as _ep
         import core.memory.user_identity as _ui
         import core.dream.impression_loader as _il
         import core.memory.group_context as _gc
         import core.user_relation as _ur
         import core.memory.mood_state as _ms
 
-        monkeypatch.setattr(_el, "search", AsyncMock(return_value=("", [])))
         monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
         monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
         monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-        monkeypatch.setattr(_ep, "retrieve", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
-        monkeypatch.setattr(_ep, "retrieve_fallback", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
         monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
         monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
         monkeypatch.setattr(_gc, "get_recent", lambda *a, **kw: "")

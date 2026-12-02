@@ -105,7 +105,9 @@ def test_afterglow_summary_not_retrieved_by_reality_loaders(sandbox):
     Extends the existing isolation contract test to cover the summary path.
     """
     from core.safe_write import safe_write_json
-    from core.memory import episodic_memory, event_log, mid_term, short_term, user_identity
+    from core.data_paths import DEFAULT_CHAR_ID
+    from core.memory import episodic_memory, event_recall, mid_term, short_term, user_identity
+    from core.memory.scope import MemoryScope
     from core.dream.dream_state import DREAM_ARTIFACT_SENTINEL
 
     sentinel = "AFTERGLOW_ISOLATION_SENTINEL__never_retrieve_contract_v2"
@@ -127,7 +129,7 @@ def test_afterglow_summary_not_retrieved_by_reality_loaders(sandbox):
     async def collect():
         return [
             json.dumps(episodic_memory.retrieve(_UID, topic=sentinel, top_k=5)),
-            await event_log.search(_UID, sentinel),
+            json.dumps(await event_recall.fetch(MemoryScope.reality_scope(_UID, DEFAULT_CHAR_ID), sentinel, char_name="Companion", embed_if_missing=False), ensure_ascii=False),
             json.dumps(short_term.load_for_prompt(_UID)),
             mid_term.format_for_prompt(_UID),
             json.dumps(await user_identity.load(_UID)),

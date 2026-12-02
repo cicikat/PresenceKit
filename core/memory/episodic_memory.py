@@ -1040,40 +1040,6 @@ def _bucket_of(mem: dict, now: float) -> str:
     return "long"
 
 
-def retrieve_mixed(
-    user_id: str,
-    topic: str = "",
-    *,
-    char_id: str = DEFAULT_CHAR_ID,
-    char_name: str = "",
-    history: list[str] | None = None,
-    long_term: bool = False,
-    return_trace: bool = False,
-    query_vec: list | None = None,
-    sem_hits: list | None = None,
-    since_ts: float | None = None,
-    until_ts: float | None = None,
-) -> list | tuple:
-    """M4 混合分桶召回：近期 / 中期 / 长期稳定 / 历史修复点各取代表，不再是"相似度 Top-K + 强度加权"。
-
-    复用 retrieve() 的候选与打分（只读，不写回 strength），再按桶各取最优：
-      recent（<72h）1 条，且与 history[-10:] 相似的剔除（已在上下文里的不重复召回）；
-      mid（3-30 天）1 条；long（>30 天或核心）1 条；repair（outcome in repaired/clarified）1 条。
-    总数 ≤4；返回顺序 repair → long → mid → recent，每条带 `_bucket`（仅内存，不落盘），
-    供 prompt_builder 的 9.5 层与 recall_trace 使用。
-    long_term=True（M5 长期问题）：recent 置 0，long / repair 各放宽到 2 条；词面没命中时直接从
-    long / repair 桶按「强度×新近度」补足，保证关系层记忆能被拉齐。
-    """
-    try:
-        memories = _load_memories(user_id, char_id=char_id)
-    except EpisodicCorruptError:
-        logger.error("[episodic.retrieve_mixed] 文件损坏，本轮跳过 episodic uid=%s", user_id)
-        return ([], []) if return_trace else []
-
-    index = _load_index(user_id, char_id=char_id)
-    return select_mixed(memories, index, user_id=user_id, topic=topic, char_id=char_id, char_name=char_name, history=history, long_term=long_term, return_trace=return_trace, query_vec=query_vec, sem_hits=sem_hits, since_ts=since_ts, until_ts=until_ts)
-
-
 def select_mixed(
     memories: list, index: dict,
     user_id: str,
@@ -1169,23 +1135,6 @@ def select_mixed(
                 })
         return result, trace_items
     return result
-
-
-def retrieve_fallback(user_id: str, recent_history: list[str], top_k: int = 1, *, char_id: str = DEFAULT_CHAR_ID, return_trace: bool = False) -> list[dict] | tuple:
-    """
-    tag 未命中时的兜底召回（M4）。不依赖 query，从 long / repair 桶取：
-    >30 天的稳定记忆，或已和好/澄清的冲突修复点；不再取"近 7 天高强度"
-    （那会让刚吵完的冲突几乎每轮都中）。核心记忆不参与兜底；已在最近 history 里的不重复。
-
-    return_trace: 若 True，返回 (result, trace_items)。
-    """
-    try:
-        memories = _load_memories(user_id, char_id=char_id)
-    except EpisodicCorruptError:
-        logger.error("[episodic.retrieve_fallback] 文件损坏，本轮跳过 episodic uid=%s", user_id)
-        return ([], []) if return_trace else []
-    return select_spontaneous(memories,user_id=user_id,recent_history=recent_history,
-                              top_k=top_k,return_trace=return_trace)
 
 
 def select_spontaneous(memories: list, *, user_id: str, recent_history: list[str],

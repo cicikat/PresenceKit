@@ -2,7 +2,7 @@
 
 Pure function, no IO.  It never changes the prompt; it only reads the fetched
 context (``ctx``) and the build result and returns ids/metrics (no text).
-Gate: ``state_composer.shadow`` (same semantics as ``event_shadow_recall``).
+Gate: ``state_composer.shadow`` (global boolean plus optional ``uids`` / ``char_ids`` allowlists).
 """
 from __future__ import annotations
 
@@ -10,7 +10,23 @@ from typing import Any
 
 from core.config_loader import get_config
 from core.memory.authority import authority_of
-from core.memory.event_shadow_recall import enabled_for as _enabled_for
+
+
+def _values(raw: Any) -> set[str]:
+    if isinstance(raw, str):
+        return {raw.strip()} if raw.strip() else set()
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        return {str(value).strip() for value in raw if str(value).strip()}
+    return set()
+
+
+def _enabled_for(uid: str, char_id: str, settings: dict[str, Any]) -> bool:
+    if bool(settings.get("enabled", False)):
+        return True
+    return (
+        str(uid) in (_values(settings.get("uids")) | _values(settings.get("allow_uids")))
+        or str(char_id) in (_values(settings.get("char_ids")) | _values(settings.get("allow_char_ids")))
+    )
 
 MAX_ITEM_IDS = 10
 _CONFLICT_AUTHORITIES = {"user_stated_fact", "identity_authority", "topic_authority"}

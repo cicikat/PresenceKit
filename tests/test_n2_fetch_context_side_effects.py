@@ -79,21 +79,17 @@ def _write_active(sandbox, char_id):
 
 
 def _apply_base_stubs(monkeypatch):
-    import core.memory.event_log as _el
     import core.memory.user_profile as _up
     import core.memory.mid_term as _mt
     import core.memory.short_term as _st
-    import core.memory.episodic_memory as _ep
     import core.memory.user_identity as _ui
     import core.dream.impression_loader as _il
     import core.memory.group_context as _gc
     import core.memory.diary_context as _dc
 
-    monkeypatch.setattr(_el, "search", AsyncMock(return_value=("", [])))
     monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
     monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
     monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-    monkeypatch.setattr(_ep, "retrieve_fallback", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
     monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
     monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
     monkeypatch.setattr(_gc, "get_recent", lambda *a, **kw: "")
@@ -166,6 +162,7 @@ def test_fetch_context_recalls_without_strengthening_memory(
 ):
     """N2-A: a real recalled narrative must leave all persisted memory fields unchanged."""
     import core.memory.episodic_memory as _ep
+    import core.memory.event_store as _es
     from core.memory.path_resolver import resolve_path
     from core.memory.scope import MemoryScope
 
@@ -173,11 +170,18 @@ def test_fetch_context_recalls_without_strengthening_memory(
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
 
+    scope = MemoryScope.reality_scope("u1", TEST_CHAR_ID)
+    assert _es.append_event(scope, {
+        "event_id": "ro-coffee:user", "turn_id": "ro-coffee",
+        "occurred_at": time.time() - 3600, "actor": "user",
+        "kind": "user_message", "memory_text": "coffee evidence",
+    }).ok
     _ep._save_memories('u1',[{'id':'read-only-coffee','timestamp':time.time()-3600,
         'topic_keywords':['coffee','evidence'],'raw_facts':['coffee evidence'],
         'narrative_summary':'public unchanged coffee narrative','strength':0.8,
-        'retrieval_count':0,'last_retrieved':None}],char_id=TEST_CHAR_ID)
-    path=resolve_path(MemoryScope.reality_scope('u1',TEST_CHAR_ID),'episodic')
+        'retrieval_count':0,'last_retrieved':None,
+        'source_event_ids':['ro-coffee:user']}],char_id=TEST_CHAR_ID)
+    path=resolve_path(scope,'episodic')
     before=path.read_bytes()
     context=_run_fetch(pipeline,content='coffee evidence')
     assert 'public unchanged coffee narrative' in context['episodic_result']

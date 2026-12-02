@@ -23,39 +23,20 @@ def test_memory_event_query_page_is_registered_and_cache_busted():
     assert "tombstoneMemoryEvent" in script
     assert "/observability/memory-event-migration" in script
     assert 'id="event-query-result"' in fragment
-    assert 'id="event-shadow-observability"' in fragment
     assert 'id="event-proposer-observability"' in fragment
 
 
-def test_shadow_recall_rollout_controls_are_registered_and_cache_busted():
+def test_memory_event_control_ui_has_effective_route_and_redacted_metrics():
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
-    core = (ROOT / "admin/static/js/core.js").read_text(encoding="utf-8")
-    settings = (ROOT / "admin/static/js/settings.js").read_text(encoding="utf-8")
-    runtime = (ROOT / "admin/static/js/settings-center.js").read_text(encoding="utf-8")
-    fragment = (ROOT / "admin/static/pages/frozen-features.html").read_text(encoding="utf-8")
+    control = (ROOT / "admin/static/js/memory-event-control.js").read_text(encoding="utf-8")
+    routing = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
 
-    assert 'id="event-shadow-uids"' in fragment
-    assert "loadEventShadowRecallSettings" in settings
-    assert "saveEventShadowRecallSettings" in settings
-    assert "loadEventShadowRecallSettings()" in runtime
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/settings.js', index)
     assert_versioned_admin_asset('js/runtime-config.js', index)
     assert_versioned_admin_asset('js/memory-event-control.js', index)
-
-
-def test_memory_event_control_ui_has_effective_route_and_redacted_metrics():
-    control = (ROOT / "admin/static/js/memory-event-control.js").read_text(encoding="utf-8")
-    routing = (ROOT / "admin/static/pages/model-routing.html").read_text(encoding="utf-8")
-    runtime = (ROOT / "admin/static/pages/frozen-features.html").read_text(encoding="utf-8")
-
     assert "effective_state" in control
     assert "未运行" in control
-    assert "memory-event-shadow-recall" in control
     assert "memory-event-edge-proposals" in control
-    assert "reload_status" in control
     assert 'id="mr-event-proposer-route-status"' in routing
-    assert 'id="event-shadow-effective"' in runtime
     assert "raw_text" not in control and "seed_event_ids" not in control
-    assert "_retirementDraftLabel" in control
-    assert "used_as_gate" in control

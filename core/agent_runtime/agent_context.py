@@ -1,7 +1,8 @@
 """Bounded Reality context for the same character's work decisions."""
 from core import character_loader, character_self, config_loader
 from core.agent_runtime.models import TaskPrincipal
-from core.memory import event_log, user_facts, user_identity
+from core.memory import event_recall, user_facts, user_identity
+from core.memory.scope import MemoryScope
 from core.prompt_sections import character_description
 from core.sensitive_redaction import redact_for_export
 
@@ -12,7 +13,9 @@ async def build_agent_context(actor: TaskPrincipal, query: str) -> dict[str, str
     character = character_loader.load(actor.char_id)
     uid, char_id = actor.uid, actor.char_id
     identity = await user_identity.format_for_prompt(uid, char_id=char_id)
-    recent = await event_log.search(uid, query, char_id=char_id)
+    scope = MemoryScope.reality_scope(uid, char_id)
+    recall_res = await event_recall.fetch(scope, query, char_name=character.name)
+    recent = str(recall_res.get("event_search_result") or "")
     return {
         "character_name": character.name[:100],
         "character_rules": redact_for_export(character.system_prompt.replace("{perception_block}", ""))[:2200],

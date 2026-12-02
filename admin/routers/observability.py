@@ -496,7 +496,6 @@ async def memory_event_migration(
 ):
     from core.asset_registry import get_registry
     from core.memory.event_migration import migration_status
-    from core.memory.event_retirement import migration_retirement_draft
     from core.memory.scope import MemoryScope
 
     try:
@@ -508,7 +507,6 @@ async def memory_event_migration(
     return {
         "scope": {"uid": uid, "char_id": char_id, "realm": "reality"},
         **status,
-        "retirement_draft": migration_retirement_draft(status),
     }
 
 
@@ -575,162 +573,6 @@ async def memory_event_edge_proposals(
         "has_run": bool(result["runs"]),
     })
     return result
-
-
-@router.get(
-    "/observability/memory-event-shadow-recall",
-    summary="读取 Memory Event shadow recall 灰度指标",
-    description=(
-        "只返回 shadow recall 的状态、计数、字符/token 预算、重叠率、"
-        "scope 拒绝、截断和超时原因；不会返回查询正文或事件证据。"
-        "retirement_draft 是待批准的退场分母/阈值快照，used_as_gate 恒为 false。"
-    ),
-)
-async def memory_event_shadow_recall(
-    uid: str,
-    char_id: str,
-    date: str = "",
-    limit: int = Query(20, ge=1, le=100),
-    _auth=Depends(require_scopes("state.read")),
-):
-    import json
-    from datetime import datetime, timedelta
-    from core.memory.path_resolver import resolve_path
-    from core.memory.scope import MemoryScope
-
-    scope = MemoryScope.reality_scope(uid, char_id)
-    try:
-        read_limit = min(100, max(1, int(limit)))
-    except (TypeError, ValueError):
-        read_limit = 20
-
-    today = datetime.now().date()
-    if date:
-        try:
-            candidate_dates = [datetime.strptime(date, "%Y-%m-%d").date()]
-        except ValueError:
-            raise HTTPException(status_code=422, detail="invalid_date") from None
-    else:
-        # A disabled trace is written on ordinary turns, so look for the most
-        # recent real run instead of treating today's audit file as proof of work.
-        candidate_dates = [today - timedelta(days=offset) for offset in range(31)]
-
-    def _read_records(day) -> list[dict]:
-        trace_file = resolve_path(scope, "recall_trace") / f"{day.isoformat()}.jsonl"
-        if not trace_file.exists():
-            return []
-        result: list[dict] = []
-        try:
-            lines = trace_file.read_text(encoding="utf-8").splitlines()
-            for line in reversed(lines):
-                try:
-                    item = json.loads(line)
-                except Exception:
-                    continue
-                shadow = item.get("event_shadow_recall")
-                if not isinstance(shadow, dict) or str(shadow.get("status") or "") == "disabled":
-                    continue
-                result.append({
-                    key: shadow.get(key)
-                    for key in (
-                        "status", "enabled", "seed_order", "comparison_mode", "recall_algorithm",
-                        "expand_count", "related_count", "candidate_count", "chars",
-                        "tokens", "old_chars", "old_tokens", "overlap_rate",
-                        "event_overlap_rate", "turn_overlap_rate", "event_overlap_count",
-                        "turn_overlap_count", "event_coverage", "old_result_count",
-                        "old_mapped_count", "old_unmapped_count", "old_mapped_event_count",
-                        "new_mapped_count", "new_unmapped_count", "new_event_count",
-                        "new_turn_count", "extra_event_count", "omitted_event_count",
-                        "comparison_scope_rejections",
-                        "scope_rejections", "truncation_reason", "timeout_reason",
-                        "withdrawn_event_count",
-                        "lexical_index_ready", "indexed_event_count",
-                        "semantic_status", "derived_rejections",
-                        "trace_ids_truncated",
-                        "elapsed_ms", "timeout_ms", "sqlite_timeout_ms",
-                    )
-                })
-                if len(result) >= read_limit:
-                    break
-        except Exception:
-            return []
-        result.reverse()
-        return result
-
-    records: list[dict] = []
-    records_by_day: dict[str, list[dict]] = {}
-    selected_date = candidate_dates[0]
-    for candidate_date in candidate_dates:
-        candidate_records = _read_records(candidate_date)
-        if candidate_records:
-            records_by_day[candidate_date.isoformat()] = candidate_records
-            if not records:
-                records = candidate_records
-                selected_date = candidate_date
-        if date:
-            break
-    date_str = selected_date.isoformat()
-    status_counts: dict[str, int] = {}
-    for item in records:
-        status = str(item.get("status") or "unknown")
-        status_counts[status] = status_counts.get(status, 0) + 1
-    from core.memory.event_retirement import shadow_retirement_draft
-    from core.memory.event_shadow_recall import config as shadow_config, enabled_for
-    from core.memory.event_store import existing_ledger_health_code
-
-    cfg = shadow_config()
-    scope_enabled = enabled_for(uid, char_id, cfg)
-    any_rollout = bool(cfg.get("enabled") or cfg.get("uids") or cfg.get("char_ids"))
-    health = existing_ledger_health_code(scope)
-    if not any_rollout:
-        effective_state = "disabled"
-    elif not scope_enabled:
-        effective_state = "enabled-but-no-scope"
-    elif health not in {"ok", "missing"}:
-        effective_state = "blocked-by-schema"
-    elif records:
-        effective_state = "enabled-and-running"
-    else:
-        effective_state = "enabled-not-run"
-    completed = status_counts.get("ok", 0)
-    coverage_values = [float(item.get("event_coverage") or 0.0) for item in records]
-    return {
-        "uid": uid,
-        "char_id": char_id,
-        "date": date_str,
-        "records": records,
-        "count": len(records),
-        "status_counts": status_counts,
-        "desired": {
-            "enabled": bool(cfg.get("enabled", False)),
-            "uids": sorted(str(value) for value in (cfg.get("uids") or [])),
-            "char_ids": sorted(str(value) for value in (cfg.get("char_ids") or [])),
-        },
-        "scope_enabled": scope_enabled,
-        "effective_state": effective_state,
-        "schema_health": health,
-        "has_run": bool(records),
-        "summary": {
-            "calls": len(records),
-            "completed": completed,
-            "timeouts": status_counts.get("timeout", 0),
-            "busy": status_counts.get("busy", 0),
-            "cancelled": status_counts.get("cancelled", 0),
-            "rejected": sum(int(item.get("scope_rejections") or 0) for item in records),
-            "mapped_events": sum(int(item.get("new_mapped_count") or 0) for item in records),
-            "mapped_turns": sum(int(item.get("new_turn_count") or 0) for item in records),
-            "unmapped_old": sum(int(item.get("old_unmapped_count") or 0) for item in records),
-            "unmapped_new": sum(int(item.get("new_unmapped_count") or 0) for item in records),
-            "average_coverage": round(sum(coverage_values) / len(coverage_values), 4) if coverage_values else None,
-        },
-        "latest_date": date_str if records else "",
-        "retirement_draft": shadow_retirement_draft(
-            records_by_day,
-            effective_state=effective_state,
-            schema_health=health,
-            scope_enabled=scope_enabled,
-        ),
-    }
 
 
 @router.get(

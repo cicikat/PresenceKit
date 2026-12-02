@@ -19,7 +19,11 @@ import time as time_module
 import pytest
 
 import core.memory.episodic_memory as em
-from core.memory.episodic_memory import retrieve_fallback, write_episode
+from core.memory.episodic_memory import _load_memories, select_spontaneous, write_episode
+
+
+def _spontaneous(uid: str, recent_history: list[str] | None = None, *, char_id: str):
+    return select_spontaneous(_load_memories(uid, char_id=char_id), user_id=uid, recent_history=recent_history or [])
 
 _UID = "fallback_cd_uid"
 _CHAR = TEST_CHAR_ID
@@ -64,7 +68,7 @@ def test_fallback_core_5days_not_selected(sandbox):
     """is_core + occurred_at=5天前 → fallback 不入选（is_core 完全排除于 fallback）。"""
     write_episode(_UID, _ep("ep_core_old", occurred_at=_NOW - 5 * 86400,
                             strength=0.9, is_core=True), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) == 0, "核心记忆不应通过 fallback 浮现"
 
 
@@ -72,7 +76,7 @@ def test_fallback_core_half_day_not_selected(sandbox):
     """is_core + occurred_at=12小时前 → fallback 仍不入选（is_core 完全排除于 fallback）。"""
     write_episode(_UID, _ep("ep_core_recent", occurred_at=_NOW - 12 * 3600,
                             strength=0.9, is_core=True), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) == 0, "核心记忆无论年龄均不应通过 fallback 浮现（应经主召回）"
 
 
@@ -80,7 +84,7 @@ def test_fallback_noncore_not_affected_by_core_exclusion(sandbox):
     """非核心记忆不受 is_core 排除影响；M4 起 fallback 取 long 桶（>30 天），不再取近 7 天。"""
     write_episode(_UID, _ep("ep_nc_40d", occurred_at=_NOW - 40 * 86400,
                             strength=0.8, is_core=False), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) == 1, "非核心的长期（>30 天）记忆应通过 fallback"
 
 
@@ -91,7 +95,7 @@ def test_core_reachable_via_retrieve(sandbox):
              topic_keywords=["生日", "哭泣"], tags=["生日", "哭泣"])
     write_episode(_UID, ep, char_id=_CHAR)
     # fallback 不返回
-    fb = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    fb = _spontaneous(_UID, char_id=_CHAR)
     assert len(fb) == 0
     # 主召回按关键词返回
     main = retrieve(_UID, topic="生日", top_k=1, char_id=_CHAR)
@@ -102,7 +106,7 @@ def test_fallback_nonecore_8days_not_selected(sandbox):
     """occurred_at=8天前（mid 桶）→ M4 起既不是 long 也不是 repair，不召回。"""
     write_episode(_UID, _ep("ep_old_nc", occurred_at=_NOW - 8 * 86400,
                             strength=0.9, is_core=False), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) == 0, "mid 桶不应经 fallback 入选"
 
 
@@ -110,7 +114,7 @@ def test_fallback_nonecore_recent_not_selected(sandbox):
     """M4：近 7 天高强度记忆不再经 fallback 浮现（避免刚吵完的冲突每轮都中）。"""
     write_episode(_UID, _ep("ep_nc_recent", occurred_at=_NOW - 2 * 86400,
                             strength=0.9, is_core=False, emotion_peak="angry"), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) == 0
 
 
@@ -118,7 +122,7 @@ def test_fallback_repair_bucket_selected_even_when_recent(sandbox):
     """已和好/澄清的冲突修复点（repair 桶）可经 fallback 浮现。"""
     write_episode(_UID, _ep("ep_repaired", occurred_at=_NOW - 2 * 86400, strength=0.7,
                             episode_kind="conflict", outcome="repaired", repair_note="已和好"), char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert [m["id"] for m in result] == ["ep_repaired"]
 
 
@@ -129,7 +133,7 @@ def test_fallback_no_occurred_at_falls_back_to_timestamp(sandbox):
     ep.pop("occurred_at", None)
     ep["timestamp"] = _NOW - 1 * 86400   # 1天前，应能入选
     write_episode(_UID, ep, char_id=_CHAR)
-    result = retrieve_fallback(_UID, recent_history=[], char_id=_CHAR)
+    result = _spontaneous(_UID, char_id=_CHAR)
     assert len(result) >= 0, "旧数据不应导致异常"
 
 

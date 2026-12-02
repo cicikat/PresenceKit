@@ -44,7 +44,7 @@ def test_memory_event_baseline_fixture_has_all_boundary_cases():
 
 @pytest.mark.parametrize("temporal_projection_fails", [False, True])
 def test_legacy_memory_chain_golden_shape_and_character_isolation(sandbox, monkeypatch, temporal_projection_fails):
-    from core.memory import event_log, short_term
+    from core.memory import event_recall, short_term
     from core.memory.fixation_pipeline import capture_turn
     from core.memory.scope import MemoryScope
     from core.pipeline import Pipeline
@@ -81,12 +81,13 @@ def test_legacy_memory_chain_golden_shape_and_character_isolation(sandbox, monke
     assert {entry["_turn_id"] for entry in history} == {turn_id}
     assert peer_text not in "\n".join(entry["content"] for entry in history)
 
-    event_result, event_trace = asyncio.run(
-        event_log.search(uid, "placeholder project", char_id=TEST_CHAR_ID, return_trace=True)
+    scope = MemoryScope.reality_scope(uid, TEST_CHAR_ID)
+    recalled = asyncio.run(
+        event_recall.fetch(scope, "placeholder project", char_name=load_character(TEST_CHAR_ID).name, embed_if_missing=False)
     )
-    assert user_text in event_result
-    assert reply_text in event_result
-    assert isinstance(event_trace, list)
+    assert user_text in recalled["event_search_result"]
+    assert reply_text in recalled["event_search_result"]
+    assert peer_text not in recalled["event_search_result"]
 
     pipeline = Pipeline(load_character(TEST_CHAR_ID), LoreEngine(), active_character_id=TEST_CHAR_ID)
     context = asyncio.run(
@@ -113,8 +114,9 @@ def test_legacy_memory_chain_golden_shape_and_character_isolation(sandbox, monke
 
 
 def test_scheduler_assistant_only_turn_preserves_legacy_short_term_shape(sandbox):
-    from core.memory import event_log, short_term
+    from core.memory import event_recall, short_term
     from core.memory.fixation_pipeline import capture_turn
+    from core.memory.scope import MemoryScope
     from core.write_envelope import stamp_sensor
 
     uid = _baseline()["owner_uid"]
@@ -124,5 +126,7 @@ def test_scheduler_assistant_only_turn_preserves_legacy_short_term_shape(sandbox
 
     history = short_term.load_for_prompt(uid, char_id=TEST_CHAR_ID)
     assert [(entry["role"], entry["content"]) for entry in history] == [("assistant", assistant_text)]
-    event_result = asyncio.run(event_log.search(uid, "scheduler-only", char_id=TEST_CHAR_ID))
-    assert assistant_text in event_result
+    recalled = asyncio.run(
+        event_recall.fetch(MemoryScope.reality_scope(uid, TEST_CHAR_ID), "scheduler-only", char_name="Companion", embed_if_missing=False)
+    )
+    assert assistant_text in recalled["event_search_result"]

@@ -43,13 +43,12 @@ class RealityContextReader:
             if scoped_character.world_book:
                 scoped_lore_engine.load_entries(scoped_character.world_book)
 
-        from core.memory import short_term, user_profile, group_context, event_log, mid_term
-        from core.memory import user_identity, user_facts
-        from core import user_relation, llm_client
+        from core.memory import short_term, user_profile, group_context, mid_term
+        from core.memory import user_identity, user_facts, event_recall
+        from core import user_relation
 
-        # Brief 48: 查询侧时间意图，一轮只解析一次，非 None 时透传给 episodic /
-        # event_log / 向量预取三处（fail-open：解析失败已在 parse_query_time_range
-        # 内部兜底为 None，这里不用再包 try）。
+        # Brief 48: 查询侧时间意图，一轮只解析一次，非 None 时透传给 event_recall
+        # （fail-open：解析失败已在 parse_query_time_range 内部兜底为 None）。
         import time as _time
         from core.memory.temporal_query import parse_query_time_range
         _parsed_time_range = parse_query_time_range(content, _time.time())
@@ -64,23 +63,20 @@ class RealityContextReader:
 
         from core.recall_gate import is_low_information as _is_low_info
         _low_info = _is_low_info(content)
-        # C: recall_policy="none" 跳过 episodic/event_search/web_recall 检索层（RC6）。
+        # C: recall_policy="none" 跳过主召回与 web_recall 检索层（RC6）。
         _skip_recall = _low_info or recall_policy == "none"
         _long_term_query = _long_term_query and not _skip_recall
+        _er_policy = (
+            "none" if recall_policy == "none"
+            else "spontaneous" if query_free_fallback
+            else "seed"
+        )
 
-        # Memory Event shadow runs once after legacy results are available, so
-        # comparison never observes an artificial empty legacy result set.
-        _shadow_recall_task = None
-
-        # X2: compute query embedding once (fail-open), then get all semantic hits sync.
-        # query_vec is passed down to event_log.search and episodic.retrieve so each
-        # can do a source-filtered vs.query internally without re-embedding.
+        # X2/X3: compute query embedding once (fail-open), shared between
+        # event_recall.fetch(..., query_vec=...) and web_recall (avoids double embed).
         _query_vec: list | None = None
         _semantic_hits: list = []
-        # Brief 36: episodic-scoped top-10 hits, fetched here via query_async (single
-        # worker executor) and handed to episodic.retrieve() as sem_hits — retrieve()
-        # no longer calls the sync vector_store.query() itself (executor 化收尾).
-        _episodic_sem_hits: list = []
+        _embed_status_override = ""
         if not _skip_recall:
             try:
                 from core.memory.embedding import embed
@@ -94,40 +90,32 @@ class RealityContextReader:
                         uid, len(_semantic_hits),
                         [(h[0], round(h[1], 4)) for h in _semantic_hits],
                     )
-                _episodic_sem_hits = await _vs.query_async(
-                    uid, char_id, _query_vec, k=10, sources=["episodic"], since_ts=_since_ts
-                )
             except Exception as _ee:
+                _embed_status_override = "embedding_unavailable"
                 logger.debug("[pipeline.fetch_context] embedding/vs.query skip: %s", _ee)
 
+        # 同步读取（内存/小文件，不值得并发），history 同时供 mid_term 与 event_recall 使用
+        history = short_term.load_for_prompt(uid, char_id=char_id)
         # 需要 IO 的任务并发进行
         loop = asyncio.get_event_loop()
-        if _skip_recall:
-            event_search_task = None
-            shadow_search_task = None
-        else:
-            _search_days = 30
-            if _long_term_query:
-                try:
-                    _all_days = event_log.list_days(uid, char_id=char_id)
-                    if _all_days:
-                        from datetime import datetime as _dtm
-                        _span = (_dtm.now().date() - _dtm.strptime(min(_all_days), "%Y-%m-%d").date()).days + 1
-                        _search_days = max(30, min(_span, 3650))
-                except Exception as _de:
-                    logger.debug("[pipeline.fetch_context] long-term day span skip: %s", _de)
-            _search_extra = {"days": _search_days} if _search_days != 30 else {}
-            event_search_task = asyncio.create_task(
-                event_log.search(uid, content, llm_client, char_id=char_id,
-                                 return_trace=True, query_vec=_query_vec,
-                                 since_ts=_since_ts, until_ts=_until_ts, **_search_extra)
+        event_recall_task = asyncio.create_task(
+            event_recall.fetch(
+                scope,
+                content,
+                char_name=scoped_character.name,
+                history=history,
+                long_term=_long_term_query,
+                occurred_after=_since_ts,
+                occurred_before=_until_ts,
+                query_vec=_query_vec,
+                embed_if_missing=False,
+                semantic_status_override=_embed_status_override,
+                recall_policy=_er_policy,
             )
-            shadow_search_task = None
+        )
         profile_future = loop.run_in_executor(
             None, lambda: user_profile.load(uid, char_id=char_id)
         )
-        # 同步读取（内存/小文件，不值得并发）
-        history          = short_term.load_for_prompt(uid, char_id=char_id)
         mid_term_future = loop.run_in_executor(
             None, lambda: mid_term.format_for_prompt(uid, char_id=char_id, history=history)
         )
@@ -146,174 +134,23 @@ class RealityContextReader:
         except Exception as _rfe:
             logger.warning("[pipeline.fetch_context] relationship_facts match failed: %s", _rfe)
 
-        # 情景记忆检索
-        # N2-A: fetch_context 是读路径，传 allow_strengthen=False 禁止写回 strength，
-        # 避免"召回→增强→更易召回"的永动机效应。写回仍由写路径触发（post_process 等）。
-        from core.memory.episodic_memory import retrieve_mixed, format_for_prompt
-        from core.memory.user_facts import get_user_pronoun as _get_pronoun
-        _user_pronoun = _get_pronoun(uid, char_id=char_id)
-        if recall_policy == "none":
-            # C: 主动触发的"由头"已在种子 prompt 里写死，不需要被宽泛锚点词捞出的旧情景
-            # 记忆带偏（RC6）。注意：只挂 recall_policy，不与 _low_info 合并——原有
-            # low_info 场景下这条 retrieve() 一直是无条件执行的，这里不改变那部分行为。
-            episodic_memories, _episodic_trace = [], []
-        else:
-            # M4：混合分桶召回（近期/中期/长期/修复点各取代表），history 用于剔除已在上下文里的近期条目
-            episodic_memories, _episodic_trace = retrieve_mixed(
-                user_id=uid,
-                topic=content,
-                char_id=char_id,
-                char_name=scoped_character.name,
-                history=[h.get("content", "") for h in history[-10:]],
-                long_term=_long_term_query,
-                return_trace=True,
-                query_vec=_query_vec,
-                sem_hits=_episodic_sem_hits,
-                since_ts=_since_ts,
-                until_ts=_until_ts,
-            )
-        from core.memory.mood_state import get_current as _get_mood
-        recall_emotion = _get_mood(char_id=char_id)
-        episodic_result = format_for_prompt(
-            episodic_memories,
-            char_name=scoped_character.name,
-            current_emotion=recall_emotion,
-            user_pronoun=_user_pronoun,
-        )
+        # 等待异步任务（T7-C：统一由 event_recall.fetch 承担主召回与 dossier 抑制/可见性校验）
+        _er_res = await event_recall_task
+        _er_trace = _er_res.get("trace") if isinstance(_er_res.get("trace"), dict) else {}
+        event_search_result = str(_er_res.get("event_search_result") or "")
+        episodic_result = str(_er_res.get("episodic_result") or "")
+        episodic_fallback_result = ""
+        memory_dossier_context = str(_er_res.get("memory_dossier_context") or "")
+        _episodic_top_bucket = str(_er_res.get("episodic_top_bucket") or "")
+        _er_event_ids = list(_er_res.get("event_ids") or [])
+        _er_episode_ids = list(_er_res.get("episode_ids") or [])
+        _dossier_suppression = _er_trace.get("dossier_suppression") or {}
 
-        # 兜底召回：tag 未命中时备用，存入 context 供 prompt_builder 判断
-        from core.memory.episodic_memory import retrieve_fallback
-        # 工单 S1：fallback 不看 query，仅限主动回忆（调度器）；普通聊天默认关闭。
-        if _skip_recall:
-            _episodic_fallback_mode = "skipped_low_info"
-        elif _long_term_query:
-            _episodic_fallback_mode = "skipped_long_term"
-        elif not query_free_fallback:
-            _episodic_fallback_mode = "disabled_for_chat"
-        else:
-            _episodic_fallback_mode = "used"
-        if _episodic_fallback_mode != "used":
-            # 长期问题已由 retrieve_mixed(long_term=True) 拉齐 long/repair 桶，兜底不再跑
-            episodic_fallback, _episodic_fallback_trace = [], []
-        else:
-            _recent_texts = [h.get("content", "") for h in history[-5:]]
-            episodic_fallback, _episodic_fallback_trace = retrieve_fallback(
-                user_id=uid,
-                recent_history=_recent_texts,
-                top_k=1,
-                char_id=char_id,
-                return_trace=True,
-            )
-        episodic_fallback_result = format_for_prompt(
-            episodic_fallback,
-            char_name=scoped_character.name,
-            current_emotion=recall_emotion,
-            user_pronoun=_user_pronoun,
-        ) if episodic_fallback else ""
-
-        # 等待异步任务
-        if not _skip_recall:
-            from core.memory.event_shadow_recall import run_shadow_query as _run_shadow_query
-            shadow_search_task=asyncio.create_task(_run_shadow_query(
-                scope,content,occurred_after=_since_ts,occurred_before=_until_ts,
-                settings={'query_vec':_query_vec,'char_name':scoped_character.name,'long_term':_long_term_query,
-                          'exclusive_until':True,'history':[item.get('content','') for item in history[-10:]],
-                          'current_emotion':recall_emotion,'user_pronoun':_user_pronoun}))
-        if event_search_task is None:
-            event_search_result, _event_log_trace = "", []
-        else:
-            event_search_result, _event_log_trace = await event_search_task
         profile              = await profile_future
         mid_term_text        = await mid_term_future
         user_identity_text   = await user_identity.format_for_prompt(uid, char_id=char_id)
         # Character-owned user facts; no cross-character fallback
         user_facts_text      = user_facts.format_for_prompt(uid, char_id=char_id)
-
-        # Brief 258: an owned topic has one current-understanding output. The
-        # dossier read is local and bounded; legacy retrieval still runs for
-        # its independent trace, but overlapping prose is not injected.
-        memory_dossier_context = ""
-        _dossier_recall: dict = {}
-        try:
-            from core.config_loader import get_config as _get_cfg_dos
-            _dos_cfg = _get_cfg_dos().get("memory_dossiers") or {}
-        except Exception:
-            _dos_cfg = {}
-        # 工单 S3：prompt_injection=false 时不注入也不触发抑制
-        _dos_inject = _dos_cfg.get("prompt_injection", True) is not False
-        _dos_mode = str(_dos_cfg.get("suppression") or "global").strip().lower()
-        if _dos_mode not in ("global", "overlap"):
-            _dos_mode = "global"
-        if not _skip_recall and _dos_inject:
-            try:
-                from core.memory.dossiers import build_recall_context
-                # 长期问题：空查询取最近 3 份（功能默认关，这里只在启用时生效）
-                _dossier_query = "" if _long_term_query else content
-                _dossier_recall = await loop.run_in_executor(
-                    None, lambda: build_recall_context(scope, _dossier_query),
-                )
-                memory_dossier_context = str(_dossier_recall.get("text") or "")
-            except Exception as _de:
-                logger.debug("[pipeline.fetch_context] dossier recall skip: %s", _de)
-
-        # 工单 S3：dossier 抑制。global=整体清空旧召回（现状）；overlap=只移除与 dossier
-        # 引用证据（event id）有交集的 episodic / event_search 项。
-        _dossier_suppression: dict = {}
-        _suppress_all = bool(memory_dossier_context)
-        if memory_dossier_context and _dos_mode == "overlap":
-            _suppress_all = False
-            try:
-                _dos_eids = {str(e) for e in (_dossier_recall.get("event_ids") or [])}
-
-                def _split_overlap(items):
-                    kept, removed = [], []
-                    for it in items or []:
-                        ids = set(str(e) for e in (it.get("source_event_ids") or [])) if isinstance(it, dict) else set()
-                        (removed if ids & _dos_eids else kept).append(it)
-                    return kept, removed
-
-                _kept_ep, _removed_ep = _split_overlap(episodic_memories)
-                _kept_fb, _removed_fb = _split_overlap(episodic_fallback)
-                if (_removed_ep and _kept_ep) or (_removed_fb and _kept_fb):
-                    recall_emotion = _get_mood(char_id=char_id)
-                if _removed_ep:
-                    episodic_memories = _kept_ep
-                    episodic_result = format_for_prompt(
-                        episodic_memories, char_name=scoped_character.name,
-                        current_emotion=recall_emotion, user_pronoun=_user_pronoun,
-                    ) if episodic_memories else ""
-                if _removed_fb:
-                    episodic_fallback = _kept_fb
-                    episodic_fallback_result = format_for_prompt(
-                        episodic_fallback, char_name=scoped_character.name,
-                        current_emotion=recall_emotion, user_pronoun=_user_pronoun,
-                    ) if episodic_fallback else ""
-                _removed_ev: list = []
-                _ev_fallback = False
-                if event_search_result:
-                    _ev_ids = [t.get("event_id") for t in _event_log_trace if isinstance(t, dict)]
-                    if _ev_ids and all(_ev_ids):
-                        # 拿得到 event id：有交集则整体移除（结果为渲染后的字符串，无法逐条拆）
-                        _removed_ev = [str(e) for e in _ev_ids if str(e) in _dos_eids]
-                        if _removed_ev:
-                            event_search_result = ""
-                    else:
-                        _ev_fallback = True
-                        event_search_result = ""
-                _kept_count = len(episodic_memories) + len(episodic_fallback) + (1 if event_search_result else 0)
-                _dossier_suppression = {
-                    "mode": "overlap",
-                    "removed_episode_ids": [m.get("id") for m in _removed_ep + _removed_fb if isinstance(m, dict)],
-                    "removed_event_ids": _removed_ev,
-                    "kept_count": _kept_count,
-                    "suppression_fallback": _ev_fallback,
-                }
-            except Exception as _se:
-                logger.debug("[pipeline.fetch_context] dossier overlap suppression failed: %s", _se)
-                _suppress_all = True
-        if memory_dossier_context and not _dossier_suppression:
-            _dossier_suppression = {"mode": "global", "removed_episode_ids": [], "removed_event_ids": [],
-                                    "kept_count": 0, "suppression_fallback": False}
 
         # M5：相识日期事实——只在长期问题时取，平时不常驻
         _relationship_span_text = ""
@@ -446,83 +283,42 @@ class RealityContextReader:
         # 放在 X3 之后写入，才能带上 web_recall_hits（A2：CC 任务 23）。
         try:
             from core.recall_trace import write_trace as _write_recall_trace
-            from core.memory.mood_state import get_intensity as _get_intensity
+            from core.memory.mood_state import get_current as _get_mood, get_intensity as _get_intensity
             from datetime import datetime as _dt
-            _shadow_recall = {
-                "enabled": False,
-                "status": "skipped_legacy_recall" if _skip_recall else "disabled",
-                "seed_event_ids": [],
-                "new_event_ids": [],
-                "expand_count": 0,
-                "related_count": 0,
-                "candidate_count": 0,
-                "chars": 0,
-                "tokens": 0,
-                "old_chars": 0,
-                "old_tokens": 0,
-                "overlap_rate": 0.0,
-                "event_overlap_rate": 0.0,
-                "turn_overlap_rate": 0.0,
-                "event_coverage": 0.0,
-                "old_mapped_count": 0,
-                "old_unmapped_count": 0,
-                "new_mapped_count": 0,
-                "new_unmapped_count": 0,
-                "extra_event_count": 0,
-                "omitted_event_count": 0,
-                "scope_rejections": 0,
-                "truncation_reason": "",
-                "timeout_reason": "",
-                "elapsed_ms": 0,
-            }
-            if not _skip_recall:
-                _old_chars = len(event_search_result or "") + len(episodic_result or "") + len(episodic_fallback_result or "")
-                _legacy_shadow_results = [
-                    {
-                        "source_event_ids": item.get("source_event_ids") or [],
-                        "source_turn_id": item.get("source_turn_id") or "",
-                        "scope": {"uid": uid, "char_id": char_id, "realm": "reality"},
-                    }
-                    for item in (*episodic_memories, *episodic_fallback)
-                    if isinstance(item, dict)
-                ]
-                _legacy_shadow_results.extend(
-                    {
-                        "turn_id": item.get("turn_id") or "",
-                        "scope": {"uid": uid, "char_id": char_id, "realm": "reality"},
-                    }
-                    for item in _event_log_trace
-                    if isinstance(item, dict)
-                )
-                from core.memory.event_shadow_recall import finalize_shadow_recall as _finalize_shadow_recall
-                _shadow_recall = _finalize_shadow_recall(
-                    await shadow_search_task, scope=scope,
-                    old_results=_legacy_shadow_results, old_chars=_old_chars,
-                )
             _write_recall_trace(uid, char_id, {
                 "ts": _dt.now().isoformat(timespec="seconds"),
                 "uid": uid,
                 "char_id": char_id,
                 "query": content,
-                "episodic_hits": _episodic_trace,
+                "episodic_hits": _er_episode_ids,
                 "long_term_query": _long_term_query,
                 "relationship_span_source": _span_source,
-                "episodic_fallback_used": bool(episodic_fallback),
-                "episodic_fallback_mode": (
-                    "empty" if _episodic_fallback_mode == "used" and not episodic_fallback
-                    else _episodic_fallback_mode
-                ),
-                "episodic_fallback_hits": _episodic_fallback_trace,
-                "event_log_hits": _event_log_trace,
+                "episodic_fallback_used": _er_policy == "spontaneous" and bool(episodic_result),
+                "episodic_fallback_mode": _er_policy,
+                "episodic_fallback_hits": [],
+                "event_log_hits": _er_event_ids,
                 "lore_hits": _lore_trace,
                 # h = (source_id, distance, ts) — vector_store.query_async() 三元组，
-                # 用下标而非解包，兼容 core/memory/vector_store.py 之后再加字段（2026-07-25
-                # 排查：ts 加入后这里仍按二元解包，每轮都触发
-                # "recall trace write failed: too many values to unpack" 警告，见
-                # docs/known-issues.md）。
+                # 用下标而非解包，兼容 core/memory/vector_store.py 之后再加字段。
                 "semantic_hits": [(h[0], round(h[1], 4)) for h in _semantic_hits],
                 "web_recall_hits": _web_recall_hits,
-                "event_shadow_recall": _shadow_recall,
+                "event_recall": {
+                    "retrieval_mode": _er_res.get("retrieval_mode", "event_evidence_unified"),
+                    "recall_policy": _er_policy,
+                    "status": _er_trace.get("status", "unknown"),
+                    "history_state": _er_res.get("history_state", ""),
+                    "semantic_status": _er_res.get("semantic_status", ""),
+                    "event_ids": _er_event_ids,
+                    "episode_ids": _er_episode_ids,
+                    "seed_event_ids": list(_er_trace.get("seed_event_ids") or []),
+                    "chars": int(_er_res.get("chars") or 0),
+                    "estimated_tokens": int(_er_res.get("estimated_tokens") or 0),
+                    "derived_rejections": int(_er_trace.get("derived_rejections") or 0),
+                    "withdrawn_event_count": int(_er_trace.get("withdrawn_event_count") or 0),
+                    "truncation_reason": _er_trace.get("truncation_reason", ""),
+                    "timeout_reason": _er_trace.get("timeout_reason", ""),
+                    "elapsed_ms": int(_er_trace.get("elapsed_ms") or 0),
+                },
                 "dossier_suppression": _dossier_suppression or None,
                 "parsed_time_range": (
                     [round(_since_ts, 3) if _since_ts is not None else None,
@@ -565,31 +361,16 @@ class RealityContextReader:
         try:
             from core.state_composer import enabled_for as _state_shadow_enabled
             if _state_shadow_enabled(uid, char_id):
-                def _evt_ids(items) -> list:
-                    out: list = []
-                    for it in items or []:
-                        if isinstance(it, dict):
-                            out.extend(it.get("source_event_ids") or [])
-                    return out
-                _dossier_ids = list((_dossier_recall or {}).get("dossier_ids") or []) \
-                    if memory_dossier_context else []
                 _state_trace = {
-                    "episodic_ids": [m.get("id") for m in episodic_memories if isinstance(m, dict)],
-                    "episodic_event_ids": _evt_ids(episodic_memories),
-                    "episodic_matches": [
-                        t.get("match") for t in _episodic_trace
-                        if isinstance(t, dict) and t.get("selected")
-                    ],
-                    "fallback_ids": [m.get("id") for m in episodic_fallback if isinstance(m, dict)],
-                    "fallback_event_ids": _evt_ids(episodic_fallback),
-                    "event_log_ids": [
-                        t.get("turn_id") for t in _event_log_trace if isinstance(t, dict)
-                    ],
-                    "event_log_event_ids": [
-                        t.get("event_id") for t in _event_log_trace
-                        if isinstance(t, dict) and t.get("event_id")
-                    ],
-                    "dossier_ids": _dossier_ids,
+                    "episodic_ids": _er_episode_ids,
+                    "episodic_event_ids": list(_er_trace.get("derived_event_ids") or _er_event_ids),
+                    "episodic_matches": list(_er_trace.get("derived_matches") or []),
+                    "fallback_ids": [],
+                    "fallback_event_ids": [],
+                    "event_log_ids": list(_er_trace.get("new_turn_ids") or []),
+                    "event_log_event_ids": _er_event_ids,
+                    "dossier_ids": list(_er_trace.get("dossier_ids") or []),
+                    "dossier_event_ids": list(_er_trace.get("dossier_event_ids") or []),
                     "time_intent": bool(_parsed_time_range),
                     "long_term": bool(_long_term_query),
                 }
@@ -603,16 +384,16 @@ class RealityContextReader:
             "group_context":       recent_group_ctx,
             "user_identity_text":  user_identity_text,
             "user_facts_text":     user_facts_text,
-            "event_search_result": "" if _suppress_all else event_search_result,
+            "event_search_result": event_search_result,
             "lore_entries":        lore_entries,
             "reminders":           reminders,
             "diary_context":       diary_context,
-            "episodic_result":          "" if _suppress_all else episodic_result,
-            "episodic_fallback_result": "" if _suppress_all else episodic_fallback_result,
+            "episodic_result":          episodic_result,
+            "episodic_fallback_result": episodic_fallback_result,
             # M4：首条记忆来自哪个桶（recent/mid/long/repair），9.5 层据此决定是否再注入一遍
             "long_term_query":          _long_term_query,
             "relationship_span_text":   _relationship_span_text,
-            "episodic_top_bucket":      (episodic_memories[0].get("_bucket", "") if episodic_memories else ""),
+            "episodic_top_bucket":      _episodic_top_bucket,
             "memory_dossier_context":   memory_dossier_context,
             "mid_term":                 mid_term_text,
             "dream_impression_text":    dream_impression_text,

@@ -19,7 +19,7 @@ def report(name, samples):
 async def test_context_and_event_search_baseline(sandbox, monkeypatch):
     from core.character_loader import load
     from core.lore_engine import LoreEngine
-    from core.memory import embedding, event_log
+    from core.memory import embedding, event_recall
     from core.memory.fixation_pipeline import capture_turn
     from core.memory.scope import MemoryScope
     from core.pipeline import Pipeline
@@ -35,12 +35,14 @@ async def test_context_and_event_search_baseline(sandbox, monkeypatch):
     peer = "peer character private placeholder memory"
     capture_turn(uid, query, reply, turn_id=f"{uid}_1700000000001", char_id=TEST_CHAR_ID, envelope=stamp_user_chat())
     capture_turn(uid, query, peer, turn_id=f"{uid}_1700000000002", char_id=TEST_PEER_CHAR_ID, envelope=stamp_user_chat())
-    pipeline = Pipeline(load(TEST_CHAR_ID), LoreEngine(), active_character_id=TEST_CHAR_ID)
+    char = load(TEST_CHAR_ID)
+    pipeline = Pipeline(char, LoreEngine(), active_character_id=TEST_CHAR_ID)
     scope = MemoryScope.reality_scope(uid, TEST_CHAR_ID)
     event_elapsed, context_elapsed = [], []
     for repeat in range(33):
         t = perf_counter()
-        events, _ = await event_log.search(uid, query, char_id=TEST_CHAR_ID, return_trace=True)
+        recalled = await event_recall.fetch(scope, query, char_name=char.name, embed_if_missing=False)
+        events = recalled["event_search_result"]
         duration_event = (perf_counter() - t) * 1_000
         t = perf_counter()
         context = await pipeline.context.fetch(user_id=uid, content=query, frozen_scope=scope)
@@ -50,7 +52,7 @@ async def test_context_and_event_search_baseline(sandbox, monkeypatch):
         if repeat >= 3:
             event_elapsed.append(duration_event)
             context_elapsed.append(duration_context)
-    report("event_log.search", event_elapsed)
+    report("event_recall.fetch", event_elapsed)
     report("Pipeline.context.fetch", context_elapsed)
 
 

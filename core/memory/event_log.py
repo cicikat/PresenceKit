@@ -218,18 +218,6 @@ def _calc_intensity(content: str, emotion: str) -> int:
     return intensity
 
 
-def _clip_sentence(text: str, limit: int = 60) -> str:
-    """在 limit 字符内按句末标点截断；无标点则硬截并加省略号。"""
-    if len(text) <= limit:
-        return text
-    clipped = text[:limit]
-    for punct in "。！？；":
-        idx = clipped.rfind(punct)
-        if idx > 0:
-            return clipped[:idx + 1]
-    return clipped + "…"
-
-
 def _parse_intensity(block_lines: list) -> int:
     """从块行列表里读取 > emotion: 行的 intensity 值，没有则返回 0"""
     for line in reversed(block_lines):
@@ -472,153 +460,6 @@ def get_recent_days(
     return "\n\n".join(parts)
 
 
-async def search(
-    user_id: str,
-    query: str,
-    llm_client=None,
-    *,
-    char_id: str = DEFAULT_CHAR_ID,
-    return_trace: bool = False,
-    query_vec: list | None = None,
-    since_ts: float | None = None,
-    until_ts: float | None = None,
-    days: int = 30,
-) -> str | tuple:
-    # days：默认 30；M5 长期问题传全部可用天数（仍只取 top 5）
-    recent_text = get_recent_days(
-        user_id, days=days, char_id=char_id, since_ts=since_ts, until_ts=until_ts
-    )
-    if not recent_text:
-        return ("", []) if return_trace else ""
-    from core.memory.event_log_source import filter_recallable_text
-    recent_text, _source_filtered = filter_recallable_text(recent_text)
-    if not recent_text.strip():
-        return ("", []) if return_trace else ""
-
-    from core.text_match import ngram_tokens
-    from core.config_loader import _char_name
-    q = query.strip()
-    keywords = ngram_tokens(q)
-
-    if not keywords:
-        return ("", []) if return_trace else ""
-
-    # ── X2: overall event-log semantic similarity (single blob per user) ──────
-    _el_sem_sim = 0.0
-    if query_vec is not None:
-        try:
-            from core.memory import vector_store as _vs
-            from core.memory.vector_store import dist_to_sim as _d2s
-            _el_hits = await _vs.query_async(user_id, char_id, query_vec, k=1, sources=["event_log"])
-            if _el_hits and str(_el_hits[0][0]).startswith("recent-safe-v2:"):
-                _el_sem_sim = _d2s(_el_hits[0][1])
-        except Exception as _se:
-            logger.debug("[event_log.search] semantic lookup failed: %s", _se)
-
-    from core.memory.vector_store import score_recall as _score_recall
-
-    char_name = _char_name()
-    from core.memory.user_facts import get_user_pronoun as _get_pronoun
-    _user_pronoun = _get_pronoun(user_id, char_id=char_id)
-    _ROLE_PREFIX_RE = re.compile(
-        rf"^\*\*(用户|{re.escape(char_name)})\*\*[:：](.*)$"
-    )
-
-    today = datetime.now().date()
-    matched: list = []
-
-    current_date = today
-    for section in recent_text.split("\n# "):
-        if not section.strip():
-            continue
-        lines = section.splitlines()
-        header = lines[0].strip().lstrip("# ").strip()
-        try:
-            current_date = datetime.strptime(header, "%Y-%m-%d").date()
-        except ValueError:
-            pass
-        days_ago = (today - current_date).days
-        decay = 1 / (days_ago + 1)
-
-        for block in _split_blocks("\n".join(lines[1:])):
-            intensity = _parse_intensity(block)
-            turn_match = next((_TURN_ID_RE.search(line) for line in block if _TURN_ID_RE.search(line)), None)
-            turn_id = turn_match.group(1) if turn_match else ""
-
-            # M4：7 天外的块不再要求 intensity>=1，关键词命中即可入选，
-            # 避免"旧记忆只有吵过的才能浮现"；排序仍由相关性 × 时间衰减 决定。
-
-            # intensity 归一化到 [0,1]（原始 0/1/2 量纲），供 score_recall 统一量纲
-            strength_norm = min(intensity / 2.0, 1.0)
-
-            # P1-1: speaker 元字段优先归属；旧 block 无 speaker 元行时退回 prefix+继承
-            _has_speaker_meta = any(_SPEAKER_META_RE.match(l.strip()) for l in block)
-            if _has_speaker_meta:
-                _pending: list = []
-                for line in block:
-                    s = line.strip()
-                    if not s or s.startswith("#") or s == "---":
-                        continue
-                    m_meta = _SPEAKER_META_RE.match(s)
-                    if m_meta:
-                        _seg_role = "user" if m_meta.group(1) == "user" else "assistant"
-                        for body in _pending:
-                            hit = sum(1 for kw in keywords if kw in body)
-                            if hit > 0:
-                                relevance = hit / max(len(keywords), 1)
-                                matched.append((_score_recall(_el_sem_sim, relevance, strength_norm, decay), _seg_role, _clip_sentence(body, 60), days_ago, turn_id))
-                        _pending = []
-                    elif s.startswith(">"):
-                        continue
-                    else:
-                        m_pref = _ROLE_PREFIX_RE.match(s)
-                        body = m_pref.group(2).strip() if m_pref else s
-                        if body:
-                            _pending.append(body)
-            else:
-                # 旧 block：prefix+继承（P0-1 行为）
-                cur_role = "assistant"
-                for line in block:
-                    s = line.strip()
-                    if not s or s.startswith("#") or s == "---" or s.startswith(">"):
-                        continue
-                    m_role = _ROLE_PREFIX_RE.match(s)
-                    if m_role:
-                        cur_role = "user" if m_role.group(1) == "用户" else "assistant"
-                        body = m_role.group(2).strip()
-                    else:
-                        body = s
-                    if not body:
-                        continue
-                    hit = sum(1 for kw in keywords if kw in body)
-                    if hit > 0:
-                        relevance = hit / max(len(keywords), 1)
-                        matched.append((_score_recall(_el_sem_sim, relevance, strength_norm, decay), cur_role, _clip_sentence(body, 60), days_ago, turn_id))
-
-    def _render_card(role: str, text: str, days_ago: int, turn_id: str) -> str:
-        coarse = (
-            "今天" if days_ago == 0 else
-            "昨天" if days_ago == 1 else
-            "前几天" if days_ago < 7 else
-            f"约{days_ago}天前"
-        )
-        who = f"{_user_pronoun}提到" if role == "user" else f"{char_name}当时说"
-        from core.memory.prompt_sources import evidence_hint
-        return f"（{coarse}）{who}：{text}" + evidence_hint(uid=user_id, char_id=char_id, turn_id=turn_id)
-
-    matched.sort(key=lambda x: x[0], reverse=True)
-    MIN_SCORE = 0.3  # recalibrated for X2 fusion formula (w_sem+w_kw+w_str=1.0 range)
-    selected = [(s, r, t, d, turn_id) for s, r, t, d, turn_id in matched[:5] if s >= MIN_SCORE]
-    result_str = "\n".join(_render_card(r, t, d, turn_id) for _, r, t, d, turn_id in selected) if selected else ""
-    if return_trace:
-        trace_items = [
-            {"score": round(s, 4), "role": r, "snippet": t[:80], "event_day": d, "turn_id": turn_id}
-            for s, r, t, d, turn_id in selected
-        ]
-        return result_str, trace_items
-    return result_str
-
-
 def get_highlights(user_id: str, days: int = 2, max_lines: int = 5, *, char_id: str = DEFAULT_CHAR_ID) -> str:
     """
     从最近N天日志里提取有内容密度的片段，供碎碎念使用。
@@ -758,6 +599,3 @@ class EventLog:
 
     def get_recent_days(self, user_id: str, days: int = 3, *, char_id: str = DEFAULT_CHAR_ID) -> str:
         return get_recent_days(user_id, days, char_id=char_id)
-
-    async def search(self, user_id: str, query: str, llm_client=None, *, char_id: str = DEFAULT_CHAR_ID) -> str:
-        return await search(user_id, query, llm_client, char_id=char_id)

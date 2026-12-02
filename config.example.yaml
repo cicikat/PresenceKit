@@ -946,19 +946,6 @@ memory_dossiers:
   # overlap: only drop items whose evidence event ids intersect the injected dossiers.
   suppression: global
 
-event_shadow_recall:
-  # Disabled by default: the event-ledger path is diagnostic only and never
-  # injects event text into the prompt.  uids/char_ids are optional greylist
-  # overrides for a small rollout while enabled remains false.
-  enabled: false
-  uids: []
-  char_ids: []
-  seed_limit: 3
-  window_before: 2
-  window_after: 2
-  max_related_per_seed: 4
-  timeout_ms: 120
-  max_trace_ids: 24
 error:
   max_retries: 3
   retry_delay_seconds: 2

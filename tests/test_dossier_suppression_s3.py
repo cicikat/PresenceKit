@@ -11,29 +11,40 @@ from tests.test_fetch_context_lowinfo_gate import (  # noqa: F401  (fixtures)
 )
 
 
-def _ep(eid, event_ids, text):
-    return {"id": eid, "content": text, "timestamp": 1.0, "source_event_ids": event_ids,
-            "_bucket": "recent", "strength": 0.5}
+def _ep(eid, event_ids, text, *, age_s=3600):
+    import time
+    ts = time.time() - age_s
+    return {"id": eid, "narrative_summary": text, "raw_facts": [text],
+            "topic_keywords": ["coffee"], "timestamp": ts, "occurred_at": ts,
+            "source_event_ids": event_ids, "strength": 0.8}
 
 
 def _setup(monkeypatch, sandbox, registry, cfg):
     import core.config_loader as _cl
     import core.memory.dossiers as _dos
     import core.memory.episodic_memory as _ep_mod
+    import core.memory.event_store as _es
+    from core.memory.scope import MemoryScope
+
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
     _apply_base_stubs(monkeypatch)
+    scope = MemoryScope.reality_scope("u1", TEST_CHAR_ID)
+    for eid, body in (("ev-1", "coffee overlap evidence"), ("ev-9", "coffee kept evidence")):
+        assert _es.append_event(scope, {
+            "event_id": eid, "turn_id": eid, "occurred_at": 1000,
+            "actor": "user", "kind": "user_message", "memory_text": body,
+        }).ok
     real = _cl.get_config
     monkeypatch.setattr(_cl, "get_config", lambda *a, **kw: {**dict(real(*a, **kw) or {}), **cfg})
     monkeypatch.setattr(_dos, "build_recall_context", lambda *a, **kw: {
         "text": "[coffee] understanding", "dossier_ids": ["d1"], "truncated": False,
         "unreviewed": False, "event_ids": ["ev-1"]})
-    episodes = [_ep("a", ["ev-1"], "overlap-episode"), _ep("b", ["ev-9"], "kept-episode")]
-    monkeypatch.setattr(_ep_mod, "retrieve_mixed", lambda *a, **kw: (list(episodes), []))
-    monkeypatch.setattr(_ep_mod, "format_for_prompt",
-                        lambda items, **kw: "|".join(i["content"] for i in items))
-    import core.pipeline as _pl
-    monkeypatch.setattr(_pl, "format_for_prompt", _ep_mod.format_for_prompt, raising=False)
+    episodes = [
+        _ep("a", ["ev-1"], "overlap-episode", age_s=3600),
+        _ep("b", ["ev-9"], "kept-episode", age_s=10 * 86400),
+    ]
+    _ep_mod._save_memories("u1", episodes, char_id=TEST_CHAR_ID)
     return pipeline
 
 
@@ -45,16 +56,21 @@ def test_global_mode_clears_all(monkeypatch, sandbox, registry, chars_tree):
     ctx = _run(_setup(monkeypatch, sandbox, registry, {"memory_dossiers": {"suppression": "global"}}))
     assert ctx["memory_dossier_context"]
     assert ctx["episodic_result"] == ""
+    assert ctx["event_search_result"] == ""
 
 
 def test_overlap_mode_keeps_non_overlapping(monkeypatch, sandbox, registry, chars_tree):
     ctx = _run(_setup(monkeypatch, sandbox, registry, {"memory_dossiers": {"suppression": "overlap"}}))
     assert ctx["memory_dossier_context"]
-    assert ctx["episodic_result"] == "kept-episode"
+    assert "kept-episode" in ctx["episodic_result"]
+    assert "overlap-episode" not in ctx["episodic_result"]
+    assert "coffee kept evidence" in ctx["event_search_result"]
+    assert "coffee overlap evidence" not in ctx["event_search_result"]
 
 
 def test_prompt_injection_false_disables_layer_and_suppression(monkeypatch, sandbox, registry, chars_tree):
     ctx = _run(_setup(monkeypatch, sandbox, registry,
                       {"memory_dossiers": {"prompt_injection": False, "suppression": "global"}}))
     assert ctx["memory_dossier_context"] == ""
-    assert ctx["episodic_result"] == "overlap-episode|kept-episode"
+    assert "overlap-episode" in ctx["episodic_result"]
+    assert "kept-episode" in ctx["episodic_result"]

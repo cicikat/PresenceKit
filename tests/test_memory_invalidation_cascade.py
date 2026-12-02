@@ -119,8 +119,11 @@ def test_partial_then_full_upgrade_and_downstream_report(sandbox, monkeypatch):
     assert second["episodic"] == 1
     from core.memory import episodic_memory as ep
     assert ep._load_memories("s4b-upgrade", char_id=TEST_CHAR_ID)[0]["status"] == "invalidated"
-    # invalidated episodes never come back via fallback
-    assert ep.retrieve_fallback("s4b-upgrade", [], char_id=TEST_CHAR_ID) == []
+    # invalidated episodes never come back via spontaneous selection
+    assert ep.select_spontaneous(
+        ep._load_memories("s4b-upgrade", char_id=TEST_CHAR_ID),
+        user_id="s4b-upgrade", recent_history=[],
+    ) == []
 
 
 def test_observability_endpoint_registered():

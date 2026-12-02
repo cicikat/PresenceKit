@@ -23,14 +23,14 @@ def evidence(sandbox):
     return scope
 
 
-def test_candidate_scope_time_order_and_existing_prompt_layer(evidence,monkeypatch):
+def test_candidate_scope_time_order_and_existing_prompt_layer(evidence):
     from core.memory.event_recall import build_candidate_context
     from core.memory import event_log,episodic_memory
     from core.character_loader import load
     from core.prompt_builder import build
-    def forbidden(*args,**kwargs):raise AssertionError('legacy recall cannot be a candidate fallback')
-    monkeypatch.setattr(event_log,'search',forbidden)
-    monkeypatch.setattr(episodic_memory,'retrieve_mixed',forbidden)
+    assert not hasattr(event_log,'search')
+    assert not hasattr(episodic_memory,'retrieve_mixed')
+    assert not hasattr(episodic_memory,'retrieve_fallback')
     result=build_candidate_context(evidence,'coffee evidence',occurred_after=1000,occurred_before=2000)
     assert result['event_ids'][:2]==['latest:user','earlier:user']
     assert 'isolated secret' not in result['prompt_text'] and 'foreign role' not in result['prompt_text']
@@ -135,11 +135,6 @@ def test_unified_semantics_and_derived_lineage_precede_limits(evidence, monkeypa
     vector_store._upsert_sync(evidence.uid,evidence.character_id,'episodic','orphan-narrative',0,'orphan preview',[1,0])
     vector_store._upsert_sync(evidence.uid,evidence.character_id,'episodic','valid-narrative',0,'wrong preview must not render',[0.99,0.01])
     vector_store._upsert_sync(evidence.uid,evidence.character_id,'event','latest:user',0,'wrong event preview',[0.99,0.01])
-    def forbidden(*args,**kwargs):
-        raise AssertionError('runtime legacy reader is forbidden')
-    from core.memory import event_log
-    monkeypatch.setattr(event_log,'search',forbidden)
-    monkeypatch.setattr(episodic_memory,'retrieve_mixed',forbidden)
     result=build_candidate_context(evidence,'azure mammals',settings={'query_vec':[1,0], 'char_name':'Public character'})
     assert result['semantic_status']=='ok'
     assert 'latest:user' in result['event_ids'] and 'earlier:user' in result['event_ids']
@@ -241,8 +236,9 @@ def test_read_batch_rebinds_if_sandbox_owner_changes(evidence,sandbox,monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_shadow_counts_actual_narrative_lineage_before_bounding_id_trace(sandbox,monkeypatch):
-    from core.memory import event_store,episodic_memory,vector_store,event_shadow_recall
+async def test_recall_counts_actual_narrative_lineage_before_bounding_id_trace(sandbox,monkeypatch):
+    from core.memory import event_store,episodic_memory,vector_store
+    from core.memory.event_recall import build_candidate_context
     scope=MemoryScope.reality_scope('lineage_budget_owner',TEST_CHAR_ID)
     ids=['proof-'+str(index)+':user' for index in range(40)]
     for index,event_id in enumerate(ids):
@@ -252,17 +248,15 @@ async def test_shadow_counts_actual_narrative_lineage_before_bounding_id_trace(s
         'narrative_summary':'public evidence-backed narrative','source_event_ids':ids}],char_id=TEST_CHAR_ID)
     monkeypatch.setattr(vector_store,'_configured_dim',lambda:2)
     vector_store._upsert_sync(scope.uid,TEST_CHAR_ID,'episodic','proof-narrative',1000,'untrusted preview',[1,0])
-    settings={'enabled':True,'query_vec':[1,0],'timeout_ms':300,'max_trace_ids':24}
-    result=await event_shadow_recall.run_shadow_recall(scope,'银紫色海豚迁徙',settings=settings,
-        old_results=[{'source_event_ids':ids}])
-    assert result['status']=='ok' and result['event_coverage']==1
-    assert result['old_mapped_event_count']==40 and result['new_event_count']==40
-    assert len(result['new_event_ids'])==24 and result['trace_ids_truncated']
-    assert 'public evidence-backed narrative' not in str(result)
+    settings={'query_vec':[1,0],'timeout_ms':300,'max_trace_ids':24,'char_name':'Public character'}
+    result=build_candidate_context(scope,'银紫色海豚迁徙',settings=settings)
+    assert result['trace']['status']=='ok'
+    assert len(result['event_ids'])==40
+    assert result['trace']['candidate_count']==40
+    assert 'public evidence-backed narrative' in result['episodic_result']
     assert event_store.tombstone_event(scope,ids[0]).ok
-    hidden=await event_shadow_recall.run_shadow_recall(scope,'银紫色海豚迁徙',settings=settings,
-        old_results=[{'source_event_ids':ids}])
-    assert hidden['event_coverage']==0 and not hidden['new_event_ids']
+    hidden=build_candidate_context(scope,'银紫色海豚迁徙',settings=settings)
+    assert not hidden['event_ids'] and not hidden['episodic_result']
 
 
 @pytest.mark.asyncio
@@ -273,7 +267,8 @@ async def test_spontaneous_mode_reuses_existing_proactive_selection_without_embe
         'narrative_summary':'public proactive memory','source_event_ids':['earlier:user']}],char_id=TEST_CHAR_ID)
     def forbidden(*args,**kwargs):raise AssertionError('explicit proactive selection needs no query embedding')
     monkeypatch.setattr(embedding,'embed',forbidden)
-    expected=episodic_memory.retrieve_fallback(evidence.uid,[],char_id=TEST_CHAR_ID)
+    memories=episodic_memory._load_memories(evidence.uid,char_id=TEST_CHAR_ID)
+    expected=episodic_memory.select_spontaneous(memories,user_id=evidence.uid,recent_history=[])
     result=await fetch(evidence,'a deliberate proactive memory cue',char_name='Public character',recall_policy='spontaneous')
     assert result['episode_ids']==[memory['id'] for memory in expected]==['proactive-public']
     assert 'public proactive memory' in result['episodic_result'] and result['semantic_status']=='not_requested'
@@ -286,38 +281,6 @@ def test_unified_derived_selection_equals_existing_ranker_on_admitted_evidence(e
         'raw_facts':['coffee evidence'],'narrative_summary':'public coffee narrative',
         'source_event_ids':['earlier:user']}]
     episodic_memory._save_memories(evidence.uid,memories,char_id=TEST_CHAR_ID)
-    expected=episodic_memory.retrieve_mixed(evidence.uid,'coffee evidence',char_id=TEST_CHAR_ID,char_name='Public character')
+    expected=episodic_memory.select_mixed(memories,{},user_id=evidence.uid,topic='coffee evidence',char_id=TEST_CHAR_ID,char_name='Public character')
     result=build_candidate_context(evidence,'coffee evidence',settings={'char_name':'Public character'})
     assert result['episode_ids']==[memory['id'] for memory in expected]==['derived-coffee']
-
-
-@pytest.mark.asyncio
-async def test_shadow_rechecks_an_early_platform_timer_against_the_actual_deadline(evidence,monkeypatch):
-    """An early loop clock tick cannot cancel a real query before its budget expires."""
-    from core.memory import event_shadow_recall,event_recall
-    from concurrent.futures import ThreadPoolExecutor
-    import threading
-    event_recall.prepare_runtime()
-    loop=asyncio.get_running_loop();original=loop.call_later;early=False
-    released=threading.Event()
-    search=event_shadow_recall.event_query.recall_seeds
-    def controlled_search(*args,**kwargs):
-        assert released.wait(1)
-        return search(*args,**kwargs)
-    monkeypatch.setattr(event_shadow_recall.event_query,'recall_seeds',controlled_search)
-    def call_later(delay,callback,*args,**kwargs):
-        nonlocal early
-        if delay>0 and not early:
-            early=True
-            released.set()
-            return original(0,callback,*args,**kwargs)
-        return original(delay,callback,*args,**kwargs)
-    monkeypatch.setattr(loop,'call_later',call_later)
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        monkeypatch.setattr(event_shadow_recall,'_SHADOW_EXECUTOR',executor)
-        try:
-            result=await event_shadow_recall.run_shadow_query(evidence,'coffee evidence',settings={'enabled':True,'timeout_ms':120})
-        finally:
-            released.set()
-    assert early and result['status']=='ok'
-    assert 'latest:user' in result['new_event_ids']

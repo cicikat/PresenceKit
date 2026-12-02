@@ -80,12 +80,10 @@ def _write_active(sandbox, char_id):
     )
 
 
-def _apply_base_stubs(monkeypatch, *, event_log_mock=None, fallback_mock=None, diary_load_mock=None):
-    import core.memory.event_log as _el
+def _apply_base_stubs(monkeypatch, *, diary_load_mock=None):
     import core.memory.user_profile as _up
     import core.memory.mid_term as _mt
     import core.memory.short_term as _st
-    import core.memory.episodic_memory as _ep
     import core.memory.user_identity as _ui
     import core.dream.impression_loader as _il
     import core.memory.group_context as _gc
@@ -94,15 +92,9 @@ def _apply_base_stubs(monkeypatch, *, event_log_mock=None, fallback_mock=None, d
     import core.memory.mood_state as _ms
     import core.user_relation as _ur
 
-    _el_mock = event_log_mock or AsyncMock(return_value=("", []))
-    monkeypatch.setattr(_el, "search", _el_mock)
     monkeypatch.setattr(_up, "load", lambda *a, **kw: {})
     monkeypatch.setattr(_mt, "format_for_prompt", lambda *a, **kw: "")
     monkeypatch.setattr(_st, "load_for_prompt", lambda *a, **kw: [])
-    monkeypatch.setattr(_ep, "retrieve", lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
-
-    _fb_mock = fallback_mock or (lambda *a, **kw: ([], []) if kw.get("return_trace") else [])
-    monkeypatch.setattr(_ep, "retrieve_fallback", _fb_mock)
 
     monkeypatch.setattr(_ui, "format_for_prompt", AsyncMock(return_value=""))
     monkeypatch.setattr(_il, "load_impression_text", lambda *a, **kw: "")
@@ -117,8 +109,6 @@ def _apply_base_stubs(monkeypatch, *, event_log_mock=None, fallback_mock=None, d
     monkeypatch.setattr(_ms, "get_intensity", lambda *a, **kw: 0.5)
     monkeypatch.setattr(_ms, "update", lambda *a, **kw: None)
     monkeypatch.setattr(_ur, "get_relation", lambda *a, **kw: {"priority": 1})
-
-    return _el_mock
 
 
 def _run_fetch(pipeline, user_id="u1", content="hello"):
@@ -151,33 +141,42 @@ class TestLowInfoGateBlocks:
     def test_event_search_not_called_for_low_info(
         self, low_info_text, chars_tree, monkeypatch, sandbox, registry
     ):
-        el_mock = AsyncMock(return_value=("", []))
+        import core.memory.event_query as _eq
+        import core.memory.event_store as _es
+        from core.memory.scope import MemoryScope
+
         pipeline = _make_pipeline(TEST_CHAR_ID, registry)
         _write_active(sandbox, TEST_CHAR_ID)
-        _apply_base_stubs(monkeypatch, event_log_mock=el_mock)
+        _apply_base_stubs(monkeypatch)
+
+        scope = MemoryScope.reality_scope("u1", TEST_CHAR_ID)
+        assert _es.append_event(scope, {
+            "event_id": "lowinfo:user", "turn_id": "lowinfo", "occurred_at": 1000,
+            "actor": "user", "kind": "user_message", "memory_text": "嗯嗯 好的",
+        }).ok
+        seed_calls = []
+        monkeypatch.setattr(_eq, "recall_seeds", lambda *a, **kw: seed_calls.append(1) or {"items": []})
 
         ctx = _run_fetch(pipeline, content=low_info_text)
 
-        el_mock.assert_not_called()
+        assert seed_calls == []
         assert ctx["event_search_result"] == ""
 
     @pytest.mark.parametrize("low_info_text", ["嗯嗯", "咪", "喵喵喵"])
     def test_episodic_fallback_empty_for_low_info(
         self, low_info_text, chars_tree, monkeypatch, sandbox, registry
     ):
+        import core.memory.episodic_memory as _ep
         fb_calls = []
-
-        def _fb_spy(*a, **kw):
-            fb_calls.append(True)
-            return ([], []) if kw.get("return_trace") else []
+        monkeypatch.setattr(_ep, "select_spontaneous", lambda *a, **kw: fb_calls.append(1) or ([], []))
 
         pipeline = _make_pipeline(TEST_CHAR_ID, registry)
         _write_active(sandbox, TEST_CHAR_ID)
-        _apply_base_stubs(monkeypatch, fallback_mock=_fb_spy)
+        _apply_base_stubs(monkeypatch)
 
         ctx = _run_fetch(pipeline, content=low_info_text)
 
-        assert fb_calls == [], "retrieve_fallback 不应在低信息轮被调用"
+        assert fb_calls == [], "select_spontaneous 不应在低信息轮被调用"
         assert ctx["episodic_fallback_result"] == ""
 
     @pytest.mark.parametrize("low_info_text", ["嗯嗯", "好的", "哦"])
@@ -210,14 +209,25 @@ class TestNormalContentPasses:
     def test_event_search_called_for_normal_content(
         self, normal_text, chars_tree, monkeypatch, sandbox, registry
     ):
-        el_mock = AsyncMock(return_value=("", []))
+        import core.memory.event_query as _eq
+        import core.memory.event_store as _es
+        from core.memory.scope import MemoryScope
+
         pipeline = _make_pipeline(TEST_CHAR_ID, registry)
         _write_active(sandbox, TEST_CHAR_ID)
-        _apply_base_stubs(monkeypatch, event_log_mock=el_mock)
+        _apply_base_stubs(monkeypatch)
+        scope = MemoryScope.reality_scope("u1", TEST_CHAR_ID)
+        assert _es.append_event(scope, {
+            "event_id": "normal:user", "turn_id": "normal", "occurred_at": 1000,
+            "actor": "user", "kind": "user_message", "memory_text": "normal evidence",
+        }).ok
+        seed_calls = []
+        orig_seeds = _eq.recall_seeds
+        monkeypatch.setattr(_eq, "recall_seeds", lambda *a, **kw: (seed_calls.append(1), orig_seeds(*a, **kw))[1])
 
         _run_fetch(pipeline, content=normal_text)
 
-        el_mock.assert_called_once()
+        assert len(seed_calls) == 1
 
     @pytest.mark.parametrize("normal_text", ["今天好累啊", "我想你"])
     def test_suppress_emotional_recall_false_for_normal_content(

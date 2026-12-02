@@ -103,10 +103,10 @@ def test_resolved_episode_is_excluded_from_retrieve_and_fallback(sandbox):
         char_id=CHAR_ID,
         allow_strengthen=False,
     ) == []
-    assert episodic_memory.retrieve_fallback(
-        UID,
-        [],
-        char_id=CHAR_ID,
+    assert episodic_memory.select_spontaneous(
+        episodic_memory._load_memories(UID, char_id=CHAR_ID),
+        user_id=UID,
+        recent_history=[],
     ) == []
 
 

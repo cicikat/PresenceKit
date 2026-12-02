@@ -139,15 +139,15 @@ def test_retrieve_with_trace_degrades_on_corrupt_episodic(tmp_path, monkeypatch)
     assert trace == []
 
 
-# ── test 4b: retrieve_fallback degrades gracefully on corrupt file ────────────
+# ── test 4b: retrieve degrades gracefully on corrupt file ──────────────────────
 
-def test_retrieve_fallback_degrades_on_corrupt_episodic(tmp_path, monkeypatch):
+def test_retrieve_degrades_on_corrupt_episodic(tmp_path, monkeypatch):
     _write_corrupt_episodic(tmp_path, monkeypatch)
 
-    from core.memory.episodic_memory import retrieve_fallback
+    from core.memory.episodic_memory import retrieve
 
-    result = retrieve_fallback(UID, [], char_id=CHAR_ID)
-    assert result == [], "retrieve_fallback must return [] on corrupt file, not raise"
+    result = retrieve(UID, "西瓜", char_id=CHAR_ID, allow_strengthen=False)
+    assert result == [], "retrieve must return [] on corrupt file, not raise"
 
 
 # ── test 5: _load_index corrupt → rebuild, not silent {} ─────────────────────

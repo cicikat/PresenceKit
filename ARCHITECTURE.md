@@ -135,13 +135,12 @@ get_tags()（build_prompt 内计算；部分入口可显式传入复用）
   ├─ group_context.get_recent() → group_context         [同步]
   ├─ user_identity.format_for_prompt() → user_identity_text [异步]
   ├─ lore_engine.match()        → lore_entries          [同步]
-  ├─ episodic_memory.retrieve() → episodic_result       [同步]
-  ├─ episodic_memory.retrieve_fallback() → episodic_fallback_result  [同步]
+  ├─ episodic_memory.retrieve() → episodic_result       [由 event_recall 统一接管]
   ├─ get_reminders(uid, char_id=) → reminders           [同步，Runtime scheduler 安全投影]
   ├─ diary_context.load()       → diary_context         [同步]
   ├─ user_profile.load()        → profile               [异步线程]
   ├─ mid_term.format_for_prompt() → mid_term_context    [异步线程]
-  └─ event_log.search()         → event_search_result   [异步]
+  └─ event_recall.fetch()       → event_search_result / episodic_result / memory_dossier_context [异步，Event Store 统一主召回]
     │
     ▼ 步骤2  build_prompt()
   get_tags() 计算标签（或复用探针阶段的）
@@ -265,17 +264,19 @@ event_log, short-term, episodic, or identity writers.
 
 ---
 
-Memory Event shadow recall is likewise outside the model path. During
-`fetch_context()` a greylisted scope may run a bounded reality-ledger query in
-parallel with legacy recall. It appends only event IDs and aggregate metrics to
-`recall_trace`; timeout, error, or rollback leaves the legacy prompt path
-unchanged. Explicit owner Path C Memory Event tools remain the only route that
-can return event evidence to a model turn. Legacy Memory Event migration is
-also offline-only: it scans old Markdown and
-memory stores without an LLM, requires a verified private-state backup before
-any bounded import batch, and never blocks chat. Event forget requests become
-ledger tombstones; payloads are removed from recall while stable evidence IDs
-and relation edges remain available for lineage inspection.
+Reality primary recall has completed T7-C cutover: `RealityContextReader.fetch()`
+and `agent_context.build_agent_context()` now read through
+`core/memory/event_recall.py::fetch()`, which serves canonical events,
+lineage-verified episodic narratives, and `memory_dossiers` suppression from one
+visible Event Store snapshot. The legacy `event_log.search()`,
+`episodic_memory.retrieve_mixed()`, `episodic_memory.retrieve_fallback()`, and
+`event_shadow_recall` comparison path have been retired. Explicit owner Path C
+Memory Event tools remain available for bounded forensic queries. Legacy Memory
+Event migration is offline-only: it scans old Markdown and memory stores
+without an LLM, requires a verified private-state backup before any bounded
+import batch, and never blocks chat. Event forget requests become ledger
+tombstones; payloads are removed from recall while stable evidence IDs and
+relation edges remain available for lineage inspection.
 
 ## 数据目录结构
 
