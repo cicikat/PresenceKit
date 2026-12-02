@@ -246,6 +246,56 @@ async def test_repair_rejects_corrupt_log_reference_before_reapplying_projection
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('reader',['prompt','maintenance','late_commit'])
+async def test_pending_delete_cannot_leak_dossier_prose_or_maintenance_input(seeded,monkeypatch,reader):
+    """Projection cleanup failure must not expose stale understanding or requeue evidence."""
+    from uuid import uuid4
+    from core.memory import dossiers
+    scope,turn,other,_=seeded
+    created={}
+    if reader!='maintenance':
+        for tid,summary in ((turn,'withdrawn conclusion'),(other,'independent conclusion')):
+            dossier_id,occurrence_id=uuid4().hex,uuid4().hex
+            created[tid]=(dossier_id,occurrence_id)
+            dossiers.apply_operations(scope,[
+                {'action':'create_dossier','dossier_id':dossier_id,'title':'FixtureTopic'},
+                {'action':'create_occurrence','occurrence_id':occurrence_id,'participants':[],
+                 'time_certainty':'unknown','assertion_kind':'user_stated',
+                 'evidence':[{'reference_kind':'event','source_id':tid+':user','source_revision':'1'}]},
+                {'action':'attach_occurrence','dossier_id':dossier_id,'occurrence_id':occurrence_id,'expected_revision':1},
+                {'action':'revise_understanding','dossier_id':dossier_id,'expected_revision':2,
+                 'summary':summary,'supporting_occurrence_ids':[occurrence_id],'counterexample_occurrence_ids':[]},
+            ],operation_id=uuid4().hex,actor='character',chain='owner_chat')
+    with monkeypatch.context() as patch:
+        patch.setattr(recovery,'_apply',lambda *args:(_ for _ in ()).throw(OSError('projection failed')))
+        deleted=await recovery.delete(scope,turn_id=turn,operation_id='dossier_pending_delete',label='desktop_fixture')
+    assert deleted['state']=='repair_pending'
+    if reader=='prompt':
+        context=dossiers.build_recall_context(scope,'FixtureTopic')
+        assert 'withdrawn conclusion' not in context['text']
+        assert 'independent conclusion' in context['text']
+        assert len(dossiers.search(scope,'FixtureTopic',limit=1))==1
+    elif reader=='maintenance':
+        candidates=dossiers.maintenance_candidates(scope,limit=1)
+        assert candidates and candidates[0]['source_id'].startswith(other+':')
+    else:
+        dossier_id,occurrence_id=created[turn]
+        with pytest.raises(dossiers.DossierError,match='evidence_tombstoned'):
+            dossiers.apply_operations(scope,[{'action':'revise_understanding','dossier_id':dossier_id,
+                'expected_revision':3,'summary':'late withdrawn conclusion','supporting_occurrence_ids':[occurrence_id]}],
+                operation_id=uuid4().hex,actor='worker',chain='maintenance')
+    await recovery.repair(scope,deleted['deletion_id'])
+    if reader=='late_commit':
+        with pytest.raises(dossiers.DossierError,match='evidence_tombstoned'):
+            dossiers.apply_operations(scope,[{'action':'revise_understanding','dossier_id':dossier_id,
+                'expected_revision':4,'summary':'late completed deletion','supporting_occurrence_ids':[occurrence_id]}],
+                operation_id=uuid4().hex,actor='worker',chain='maintenance')
+        await recovery.restore(scope,deletion_id=deleted['deletion_id'],operation_id='dossier_restore',expected_revision=deleted['revision'])
+        state=dossiers.read(scope,dossier_id)
+        assert state['needs_recompute'] and state['understanding'] is None
+
+
+@pytest.mark.asyncio
 async def test_old_log_reimport_and_delayed_vector_write_cannot_revive_deleted_turn(seeded,tmp_path,monkeypatch):
     """The real importer and public vector writer reuse the recovery visibility fence."""
     from core.memory import event_log,event_migration,event_query,vector_store,embedding

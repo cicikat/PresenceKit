@@ -107,3 +107,93 @@ draft 不混用。当前覆盖和失败率已明确不满足 draft；其他 28 s
 下一步在隔离恢复副本中分类 2496 个冲突、139 个未知条目及 3 个未注册 scope，补齐上述
 矩阵和新主召回候选，再取得足量真实 shadow 与备份恢复证据。T7-C 仍需明确切换批准；
 `pending_approval`、`used_as_gate=false` 及原阈值全部保留。不得用合并通过替代切换准入。
+
+## 2026-12-02：增补后继续 T7-B
+
+[B1 增补](migration-cutover-t7b-review.md) 先独立交付 #74，main
+`d3629a2269f6c65d91cb781f4690bd68174db013`，双 Python full、Browser、Architecture、
+Offline 均通过。本节继续 T7-B，不部署、不停服、不执行生产 apply。
+
+### 真实备份的派生恢复
+
+从既有可信本机备份找到 T5-C 快照 `9744cbc6-ca14-4c69-97c9-aca7b3c5f0c6`。
+正式 verify 通过；原快照以当前源码完整 restore 返回 configuration_invalid：配置仍含
+T6 已退休的 tool_loop.categories/exclude_tools。原样完整恢复失败，不记为 PASS。
+
+用正式 restore 的 bytes-only 模式发布独立副本，再复用现有 T6 脚本，对显式 1 config
+与 11 cards 先 plan、带原件备份和 CAS apply：12 文件纳入、4 文件变化。原快照和线上
+配置不变。用正式 inventory create/verify 创建派生快照
+`958b8fd7-0b99-4488-8d60-ff5a4ac3853d`，默认完整 restore 成功：5676 文件、27 SQLite
+quick/integrity/foreign-key 检查、全部角色/Lore/Pipeline/authored/JSON 初始化通过，
+file_read_only=enforced、零外发，overall_status=ok。原快照再次 verify 通过。
+没有用整个安装/虚拟环境复制代替 inventory，也没有使用旧 snapshot-initial。
+
+本单最终源文件又执行正式只读初始化：5676 文件前后 hash 差异均 0，940 JSON、146
+Dream/Stage 文件通过；原快照 verify 再次通过。源文件 SHA、转换原件、manifest 与
+receipts 保留在 ignored 私有目录/可信备份位置。该证据是“真实备份 + 正式 T6 离线
+转换”的派生恢复，不能冒充原快照原样 PASS、VPS 私有 overlay 实际安装或当前生产
+coverage；business/actual_installation_validation=not_run、migration_ready=false 保留。
+
+### 冲突分类：不同维度不混算
+
+12-02 再次用远端审计拒写、SQLite mode=ro、既有只读 API 调查 29 scope：total 5954、
+parsed 5815、legacy_unknown 139。较前次增加 4 个计划条目；线上仍正常使用，两次
+扫描不是一致性快照。
+
+| 原始字段 | 数量 |
+|---|---:|
+| plan_duplicate / plan_conflict | 0 / 0 |
+| ledger_duplicate / ledger_conflict | 355 / 2497 |
+| already_live / would_write | 2926 / 176 |
+| indeterminate | 0 |
+| source_isolated / unknown_source | 723 / 45 |
+
+139 解析未知与来源隔离/未知属于独立维度，不再加入写入分类，不从摘要差额推断丢失。
+无 plan 冲突；2497 均为 ledger 冲突，逐条按正式比较器归类：2129 个 source +
+safe_text_fingerprint 不同，368 个仅 fingerprint 不同，turn/actor 均一致，实际 ledger
+redaction_state 全为 memory_cleaned。每类最多三个 digest 抽样，共 6 个，仅私有保存
+哈希，不输出正文/原始 ID。正式 live writer 使用 memory_cleaned，fingerprint 优先
+memory_text；可定位比较原因不等于语义等价，不能覆盖 canonical evidence、换 ID、
+猜时间/来源，或把冲突保全引用当新主召回证据。
+
+实际安装没有源码中的 conversation_recovery 模块；扫描 scope 未发现控制库/归档。
+visibility 状态明确 unverified_visibility，不能由 memory_cleaned 推导为未撤回，
+不把源码栅栏当作已部署。3 个未注册 scope 仍由 API 422 拒绝，仅离线分类，不注册假
+角色。远端写入尝试 0，未上传/运行 pytest。
+
+### Shadow 分阶段测量
+
+线上仍只有 1/29 scope 有历史记录：31 个采样日期、548 非 disabled、52 完成、475
+timeout/busy/cancelled，覆盖均值 0，失败率 0.8668。old mapped events 1127；old result
+count 147、residual 11（0.0748）。不改分母、阈值、预算，不制造生产模型样本。
+
+真实派生副本 4 个 ledger scope 各做 3 次正式 shadow/query 确定性事件身份探针：
+12 次，9 ok/3 timeout（冷 3 ok/1 timeout，热 6 ok/2 timeout），timeout=120ms、SQLite
+=40ms 保持。线程调度等待最大 14.906ms；同 scope 工作占用明确 busy；受控 recovery
+锁占用 50ms 的实际调用约 91.1ms、status=ok。另一次 cProfile 分别记录连接/SQL、
+visibility、seed/window/related 和旧 ID 映射，累计时间互相包含，不能相加。
+Windows asyncio 内部 self-pipe 在审计前建立；业务期间文件写入、外部 socket 和
+subprocess 拒绝，实际尝试 0。副本 Windows、有限样本、测试负载和 profiler 开销不代表
+生产延迟；不能断言历史 475 次失败来自某单一阶段。生产逐调用锁/队列 trace 仍缺，
+三个 timeout 也不支持退休准入。这些探针不计为生产覆盖样本。
+
+### Dossier 防复活修补与验证
+
+隔离矩阵又复现：repair_pending 时旧 understanding 仍注入 prompt、维护候选仍领取
+隐藏事件（ASCII/Unicode 共 4 个负例失败）；引用既有 occurrence 的迟到 revise 仍能
+提交旧结论（2 个负例失败）。修补保留现有所有者：Event Query 提供 scoped 撤回 ID
+投影和 ingest checkpoint 有界读取，复用 SQL source/visibility 边界；删除 Dossier 两处
+自行读取 ledger 的 SQL。Dossier search 在 LIMIT 前排除受撤回来源影响的结论，read
+也不泄露待清理结论；apply 在 recovery→存储锁序中重新核对显式 evidence、既有
+occurrence/merge 依赖及 processing_items。已提交 receipt 仍优先返回原结果，不执行
+第二遍；不误删无关 dossier，不新增台账，恢复后维持 recompute_required。
+
+初组 118 passed，补迟到提交 120 passed；完整影响面定向 465 passed，含固化 worker/
+admin、日记取样/补写、迁移/查询、恢复及架构守门；Smoke 459 passed；最终聚焦/守门
+262 passed，架构债务 0→0。最终 CI 对应
+本单新 SHA 在 PR 追加。无静态资源和权限变化；跨端原生/provider 未运行。
+
+仍未完成：真实 v1 无样本，升级/目录退休 NOT RUN；全部 capture retry/日记/迟到提交
+组合与新唯一主召回的时间/排序/token/来源/权限端到端等价尚未全覆盖。冲突和未知数据
+没有迁移处置结论、没有当前生产停机 coverage 或生产 apply 授权，shadow 仍不达标。
+T7-C 继续禁止切换，旧主召回与必要恢复 parser 保留。

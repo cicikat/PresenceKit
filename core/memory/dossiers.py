@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from functools import wraps
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,28 @@ def _lock(path: Path) -> threading.RLock:
     key = str(path.resolve())
     with _locks_guard:
         return _locks.setdefault(key, threading.RLock())
+
+
+def _visibility_guard(fn):
+    """Serialize evidence validation/reads/commit with exact-turn withdrawal."""
+    @wraps(fn)
+    def guarded(scope, *args, **kwargs):
+        from core.conversation_recovery import lock
+        from core.memory.event_query import EventQueryError
+        with lock(_scope(scope)):
+            try:
+                return fn(scope, *args, **kwargs)
+            except EventQueryError as exc:
+                raise DossierError('evidence_read_failed') from exc
+    return guarded
+
+
+def _visible_dossier_sql(connection, withdrawn):
+    connection.create_function('dossier_source_visible',1,lambda source_id:source_id not in withdrawn)
+    return """NOT EXISTS (SELECT 1 FROM memberships vm JOIN occurrence_evidence ve
+        ON ve.occurrence_id=vm.occurrence_id WHERE vm.dossier_id=d.dossier_id
+        AND vm.status='active' AND ve.reference_kind='event' AND ve.valid=1
+        AND NOT dossier_source_visible(ve.source_id))"""
 
 
 def _json(value: object) -> str:
@@ -294,6 +317,30 @@ def _validate_events(scope: MemoryScope, ids: Iterable[str]) -> None:
             raise DossierError("evidence_tombstoned")
 
 
+def _existing_event_refs(scope, operations):
+    """Resolve cited existing occurrences before validating a late semantic batch."""
+    occurrence_ids=set();dossier_ids=set()
+    for operation in operations:
+        if isinstance(operation.get('occurrence_id'),str):occurrence_ids.add(operation['occurrence_id'])
+        for key in ('supporting_occurrence_ids','counterexample_occurrence_ids','occurrence_ids'):
+            values=operation.get(key,[])
+            if isinstance(values,list):occurrence_ids.update(value for value in values if isinstance(value,str))
+        if operation.get('action')=='merge_dossiers':
+            if isinstance(operation.get('target_dossier_id'),str):dossier_ids.add(operation['target_dossier_id'])
+            sources=operation.get('source_dossier_ids',[])
+            if isinstance(sources,list):dossier_ids.update(value for value in sources if isinstance(value,str))
+    path=_path(scope)
+    if not path.exists() or not (occurrence_ids or dossier_ids):return []
+    with _lock(path),_connect(path,readonly=True) as connection:
+        refs=[]
+        for occurrence_id in occurrence_ids:
+            refs.extend(row[0] for row in connection.execute("SELECT source_id FROM occurrence_evidence WHERE occurrence_id=? AND reference_kind='event'",(occurrence_id,)))
+        for dossier_id in dossier_ids:
+            refs.extend(row[0] for row in connection.execute("""SELECT e.source_id FROM occurrence_evidence e JOIN memberships m ON m.occurrence_id=e.occurrence_id
+                WHERE m.dossier_id=? AND m.status='active' AND e.reference_kind='event'""",(dossier_id,)))
+    return refs
+
+
 def _create_dossier(connection: sqlite3.Connection, op: Mapping[str, Any], now: float) -> dict[str, Any]:
     dossier_id = _id(op.get("dossier_id") or _new_id(), "dossier_id")
     title = _text(op.get("title"), required=True, limit=200)
@@ -452,6 +499,7 @@ _HANDLERS = {"create_dossier": _create_dossier, "rename_dossier": _rename,
              "split_dossier": _split}
 
 
+@_visibility_guard
 def apply_operations(scope: MemoryScope, operations: list[Mapping[str, Any]], *, operation_id: str,
                      actor: str, chain: str, source_policy_revision: str = SOURCE_POLICY_REVISION,
                      reversal_of: str = "", processing_items: list[Mapping[str, Any]] | None = None,
@@ -499,7 +547,9 @@ def apply_operations(scope: MemoryScope, operations: list[Mapping[str, Any]], *,
             if existing is not None:
                 if existing["request_digest"] != request_digest: raise DossierError("idempotency_conflict")
                 return json.loads(existing["result_json"])
-    _validate_events(scope, _event_refs(operations))
+    evidence_refs=_event_refs(operations)+_existing_event_refs(scope,operations)
+    evidence_refs.extend(item['source_id'] for item in normalized_items if item['store_kind']=='event')
+    _validate_events(scope, evidence_refs)
     with _lock(path):
         with _connect(path) as connection:
             _initialize(connection)
@@ -588,16 +638,20 @@ def invalidate_source(scope: MemoryScope, source_id: str, *, reason: str,
     return {"occurrences": len(occurrence_ids), "dossiers": len(dossier_ids)}
 
 
+@_visibility_guard
 def search(scope: MemoryScope, query: str = "", *, limit: int = 3) -> list[dict[str, Any]]:
     scope = _scope(scope)
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 20: raise DossierError("invalid_limit")
     path = _path(scope)
     if not path.exists(): return []
     needle = f"%{str(query or '').strip()}%"
+    from core.memory.event_query import withdrawn_event_ids
+    withdrawn=withdrawn_event_ids(scope)
     with _lock(path), _connect(path, readonly=True) as connection:
+        visibility_sql=_visible_dossier_sql(connection,withdrawn)
         rows = connection.execute("""SELECT d.*,u.summary,u.occurred_from,u.occurred_to,u.coverage_ingest_seq
           FROM dossiers d LEFT JOIN understandings u ON u.understanding_id=d.active_understanding_id
-          WHERE d.status IN ('active','dormant') AND d.needs_recompute=0
+          WHERE """ + visibility_sql + """ AND d.status IN ('active','dormant') AND d.needs_recompute=0
             AND (?='%%' OR d.title LIKE ? OR d.aliases_json LIKE ? OR COALESCE(u.summary,'') LIKE ?)
           ORDER BY d.updated_at DESC,d.dossier_id LIMIT ?""", (needle, needle, needle, needle, limit)).fetchall()
     return [{"dossier_id": row["dossier_id"], "title": row["title"], "status": row["status"],
@@ -606,11 +660,15 @@ def search(scope: MemoryScope, query: str = "", *, limit: int = 3) -> list[dict[
              "coverage_ingest_seq": row["coverage_ingest_seq"] or 0} for row in rows]
 
 
+@_visibility_guard
 def read(scope: MemoryScope, dossier_id: str) -> dict[str, Any] | None:
     scope = _scope(scope); dossier_id = _id(dossier_id, "dossier_id"); path = _path(scope)
     if not path.exists(): return None
+    from core.memory.event_query import withdrawn_event_ids
+    withdrawn=withdrawn_event_ids(scope)
     with _lock(path), _connect(path, readonly=True) as connection:
-        row = connection.execute("SELECT * FROM dossiers WHERE dossier_id=?", (dossier_id,)).fetchone()
+        visibility_sql=_visible_dossier_sql(connection,withdrawn)
+        row = connection.execute("SELECT d.* FROM dossiers d WHERE d.dossier_id=? AND "+visibility_sql, (dossier_id,)).fetchone()
         if row is None: return None
         understanding = connection.execute("SELECT * FROM understandings WHERE understanding_id=?", (row["active_understanding_id"],)).fetchone() if row["active_understanding_id"] else None
         occurrences = connection.execute("""SELECT o.* FROM occurrences o JOIN memberships m ON m.occurrence_id=o.occurrence_id
@@ -676,30 +734,13 @@ def _query_terms(query: str) -> list[str]:
 def _unprocessed_evidence(scope: MemoryScope, *, after_sequence: int, query: str,
                           limit: int = 4) -> list[dict[str, Any]]:
     """Read late/new evidence by ledger ingest order (SQLite rowid), fail closed."""
-    from core.memory import event_store, source_policy
-    event_path = resolve_path(scope, "event_store")
-    if not event_path.exists(): return []
-    terms = _query_terms(query)
-    clauses = ["LOWER(COALESCE(NULLIF(memory_text,''),visible_text)) LIKE ?" for _ in terms]
-    params: list[Any] = [scope.uid, scope.character_id, scope.domain, int(after_sequence)]
-    source_clause, source_params = source_policy.sql_predicate()
-    params.extend(source_params)
-    params.extend(f"%{term}%" for term in terms)
-    params.append(limit)
-    query_clause = " AND (" + " OR ".join(clauses) + ")" if clauses else ""
+    from core.memory import event_query
     try:
-        with event_store._lock_for(event_path), sqlite3.connect(
-            f"{event_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.25,
-        ) as connection:
-            connection.row_factory = sqlite3.Row
-            rows = connection.execute("""SELECT rowid AS ingest_sequence,event_id,occurred_at,
-                actor,kind,COALESCE(NULLIF(memory_text,''),visible_text) AS text
-              FROM events WHERE uid=? AND char_id=? AND realm=? AND rowid>?""" +
-              source_clause + query_clause + " ORDER BY rowid DESC LIMIT ?", params).fetchall()
+        rows=event_query.ingested_events(scope,after_sequence=after_sequence,limit=limit,terms=_query_terms(query),descending=True)
         return [{"ingest_sequence": int(row["ingest_sequence"]), "event_id": row["event_id"],
                  "occurred_at": row["occurred_at"], "actor": row["actor"], "kind": row["kind"],
-                 "text": str(row["text"] or "")[:240]} for row in rows]
-    except (OSError, sqlite3.Error):
+                 "text": str(row["memory_text"] or row["visible_text"] or "")[:240]} for row in rows]
+    except (OSError, sqlite3.Error, event_query.EventQueryError):
         return []
 
 
@@ -720,6 +761,7 @@ def referenced_event_ids(scope: MemoryScope, dossier_ids: list[str]) -> set[str]
         return set()
 
 
+@_visibility_guard
 def build_recall_context(scope: MemoryScope, query: str, *, max_dossiers: int = 3,
                          max_chars: int = 1200) -> dict[str, Any]:
     """Build the bounded automatic layer with current and unprocessed evidence."""
@@ -780,31 +822,20 @@ def maintenance_checkpoint(scope: MemoryScope) -> int:
     except (TypeError, ValueError, json.JSONDecodeError): return 0
 
 
+@_visibility_guard
 def maintenance_candidates(scope: MemoryScope, *, limit: int = 100,
                            max_chars: int = 24000) -> list[dict[str, Any]]:
     """Read a bounded source batch after the durable ingest checkpoint."""
-    from core.memory import event_store, source_policy
+    from core.memory import event_query
     scope = _scope(scope); checkpoint = maintenance_checkpoint(scope)
-    event_path = resolve_path(scope, "event_store")
-    if not event_path.exists(): return []
     limit = min(100, max(1, int(limit))); max_chars = min(48000, max(1000, int(max_chars)))
-    source_clause, source_params = source_policy.sql_predicate()
-    with event_store._lock_for(event_path):
-        try:
-            with sqlite3.connect(f"{event_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.25) as connection:
-                connection.row_factory = sqlite3.Row
-                rows = connection.execute("""SELECT rowid AS ingest_sequence,event_id,occurred_at,
-                  ingested_at,actor,kind,source,redaction_state,
-                  COALESCE(NULLIF(memory_text,''),visible_text) AS text
-                  FROM events WHERE uid=? AND char_id=? AND realm=? AND rowid>?
-                  AND redaction_state != 'tombstoned'""" + source_clause +
-                  " ORDER BY rowid ASC LIMIT ?", (scope.uid, scope.character_id, scope.domain,
-                  checkpoint, *source_params, limit)).fetchall()
-        except sqlite3.Error as exc:
-            raise DossierError("evidence_read_failed") from exc
+    try:
+        rows=event_query.ingested_events(scope,after_sequence=checkpoint,limit=limit)
+    except event_query.EventQueryError as exc:
+        raise DossierError("evidence_read_failed") from exc
     result, used = [], 0
     for row in rows:
-        text = str(row["text"] or "")[:1000]
+        text = str(row["memory_text"] or row["visible_text"] or "")[:1000]
         size = len(text)
         if result and used + size > max_chars: break
         revision = hashlib.sha256(_json({"event_id": row["event_id"], "ingested_at": row["ingested_at"],
