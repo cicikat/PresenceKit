@@ -142,6 +142,7 @@ class TurnEffects:
         visible_reply: str | None = None,
         raw_user_text: str | None = None,
         media_refs: list[dict] | None = None,
+        reply_context: dict | None = None,
         event_context=None,
     ) -> dict:
         """
@@ -241,6 +242,7 @@ class TurnEffects:
                     "visible_reply": visible_reply,
                     "raw_user_text": raw_user_text,
                     "media_refs": media_refs,
+                    "reply_context": reply_context,
                 }
                 # Legacy callers have no ingress context. Do not add an
                 # optional keyword argument when there is no context to carry.
@@ -304,6 +306,7 @@ class TurnEffects:
                         "media_refs": media_refs,
                         "visible_reply": visible_reply,
                         "raw_user_text": raw_user_text,
+                        "reply_context": reply_context,
                     })
 
         if pending_paths:

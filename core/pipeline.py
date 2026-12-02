@@ -69,6 +69,8 @@ class Pipeline:
         tool_call_required: bool = False,
         required_tool_names: list[str] | set[str] | tuple[str, ...] = (),
         hardware_jobs_text: str | None = None,
+        reply_context: dict | None = None,
+        turn_context_texts: list[str] | tuple[str, ...] | None = None,
     ) -> tuple[list[dict], dict]:
         """
         调用 prompt_builder 组装完整消息列表。
@@ -152,6 +154,8 @@ class Pipeline:
             tool_result_generated_at=tool_result_generated_at,
             tool_call_required=tool_call_required,
             required_tool_names=required_tool_names,
+            reply_context=reply_context,
+            turn_context_texts=list(turn_context_texts or ()),
         )
         _hardware_jobs_for_prompt = context.get("hardware_jobs_text", "") if hardware_jobs_text is None else hardware_jobs_text
         from core.tool_result_pins import reset_projection

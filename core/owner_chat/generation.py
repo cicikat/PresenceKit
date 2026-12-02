@@ -79,6 +79,8 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
             required_tool_names=_required_tool_names,
             channel=provenance_channel,
             char_id=_frozen_scope.character_id,
+            reply_context=turn.reply_context,
+            turn_context_texts=list(turn.turn_context_texts),
         )
         if isinstance(pretool_result, PreToolRouteResult):
             _cu_prompt = pretool_result.computer_use_prompt()

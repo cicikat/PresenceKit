@@ -23,6 +23,7 @@ async def run_owner_chat_turn(
     durable_mobile_mirror: bool = True,
     trusted_user_text: str | None = None,
     reply_to: dict | None = None,
+    turn_context_texts: list[str] | tuple[str, ...] | None = None,
     allowed_tool_categories: frozenset[str] | None = None,
     allowed_tool_categories_path_c: frozenset[str] | None = None,
     allowed_tool_names: frozenset[str] | None = None,
@@ -54,12 +55,16 @@ async def run_owner_chat_turn(
       不传时退化为 message（纯文字消息两者相同）。
       media 端点须显式传入原始 message（在 full_message 拼接前捕获）。
 
-    reply_to: 引用回复契约（Brief 98 §2），可选 {text, ts}。校验通过则把
-      「用户回复了你{相对时间}发送的这条消息「{text}」：」前缀拼进 message，
-      随后 fetch_context / build_prompt / capture_turn 全部消费拼接后的
-      message，short_term / mid_term / event_log 自然捕获，无需额外改造。
-      探针（_probe_text）刻意使用拼接前的原始文本，避免引用原文里的操作性
-      短语被探针误判为当轮指令。非法/缺失时静默降级为普通消息。
+    reply_to: 引用回复契约，可选 {text, ts, message_id?}。入口冻结 scope
+      后由 core.reply_context.resolve_reply_context 核验为结构化上下文
+      （verified / unverified / unavailable 三态），只经 Prompt 独立层
+      注入并以 sidecar 落盘；message 本身恒为纯净 user_text，probe /
+      fetch_context / capture_turn 都不再消费拼接前缀。非法/缺失时静默
+      降级为普通消息。
+
+    turn_context_texts: 本轮非用户正文的 Prompt 上下文（媒体观察、上传
+      文档摘录、图片描述、ASR 护栏等），同样只经 Prompt 独立层注入，
+      不进 user_text 落盘。
     """
     logger.debug("[owner_chat] stage=admission request_id=%s", request_id)
     from core.input_provenance import assert_production_allowed
@@ -89,8 +94,6 @@ async def run_owner_chat_turn(
     from core.conversation_execution import input_message
     input_message(_probe_text, media_refs)
 
-    from core.reply_context import apply_reply_prefix
-
     from core.conversation_gate import conversation_lock
 
     # ── N1: turn-level scope freeze ──────────────────────────────────────────
@@ -104,7 +107,11 @@ async def run_owner_chat_turn(
         logger.error("[owner_chat] scope freeze 失败，本轮中止: %s", _scope_err)
         raise HTTPException(status_code=503, detail="active character 状态异常，本轮中止")
 
-    message = apply_reply_prefix(message, reply_to, user_id=user_id, char_id=_frozen_scope.character_id)
+    # 引用核验在 scope 冻结后做一次：产物是结构化上下文，不是字符串前缀。
+    # message 保持纯净，后续 probe / fetch / capture 全部只见 user_text。
+    from core.reply_context import resolve_reply_context
+    _reply_context = resolve_reply_context(
+        reply_to, user_id=user_id, char_id=_frozen_scope.character_id)
 
     # Freeze ingress identity alongside the already-frozen memory scope. The
     # compatibility path is explicit and content-free; no active role lookup
@@ -172,6 +179,8 @@ async def run_owner_chat_turn(
                 _loop_session_state=_loop_session_state,
                 _t_start=_t_start,
                 request_id=request_id,
+                reply_context=_reply_context,
+                turn_context_texts=tuple(turn_context_texts or ()),
             ))
         finally:
             drain_turn_artifacts()

@@ -43,6 +43,13 @@ class OwnerChatTurn:
     _loop_session_state: SessionState
     _t_start: float
     request_id: str
+    # Structured reply context resolved at admission (core.reply_context);
+    # never spliced into `message`. None when the turn carries no quote.
+    reply_context: dict | None = None
+    # Prompt-only turn context texts (media observations, upload excerpts,
+    # ASR guards): rendered via the prompt builder's independent layer,
+    # never persisted as user text.
+    turn_context_texts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

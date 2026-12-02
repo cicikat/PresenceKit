@@ -18,8 +18,16 @@ class RealityContextReader:
 
     async def fetch(self, user_id: str, content: str, group_id: str | None = None,
                     frozen_scope: MemoryScope | None = None, recall_policy: str = "seed",
-                    query_free_fallback: bool = False) -> dict:
-        """Read evidence against the ingress-frozen character and recall policy."""
+                    query_free_fallback: bool = False,
+                    reply_context: dict | None = None) -> dict:
+        """Read evidence against the ingress-frozen character and recall policy.
+
+        content 恒为纯净 user_text：probe / 向量检索 / tag_rules /
+        parse_query_time_range 只消费它。reply_context 是引用回复的显式
+        结构化通道（core.reply_context.resolve_reply_context 的产物）：
+        若未来要让引用内容辅助召回，只能从这里显式取用，禁止再把引用
+        前缀拼回 content 污染 embedding。当前不消费（召回行为与历史一致）。
+        """
         scope = frozen_scope if frozen_scope is not None else self._resolve_scope(user_id)
         snapshot = self._read_snapshot()
         from core.character_session import CharacterContextSnapshot

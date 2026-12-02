@@ -109,7 +109,7 @@ class EventRecord:
         if not isinstance(value, Mapping):
             raise TypeError("event must be a mapping or EventRecord")
         data = dict(value)
-        for field in ("raw_payload_json", "media_refs_json"):
+        for field in ("raw_payload_json", "media_refs_json", "relation_hints_json"):
             if field in data and not isinstance(data[field], str):
                 data[field] = json.dumps(data[field], ensure_ascii=False, separators=(",", ":"))
         return cls(**{field: data[field] for field in cls.__dataclass_fields__ if field in data})

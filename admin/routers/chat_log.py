@@ -157,12 +157,19 @@ def _parse_day(text: str) -> list[dict]:
         if not user_text and not assistant_text:
             continue
 
+        # Legacy 兜底：改版前引用前缀直接拼进用户正文落盘。读取投影时统一
+        # 剥离三种旧脏前缀（及最早的「用户回复了你…」格式），并尽量还原
+        # 为结构化 reply_to sidecar；正文中间的同形文字不动。
+        from core.reply_context import strip_legacy_reply_prefix
+        user_text, legacy_reply_to = strip_legacy_reply_prefix(user_text)
+
         entries.append({
             "time": time_str,
             "user": user_text,
             "assistant": assistant_text,
             **({"turn_id": turn_id} if turn_id else {}),
             **({"user_turn_id": user_turn_id} if user_turn_id and user_turn_id != turn_id else {}),
+            **({"reply_to": legacy_reply_to} if legacy_reply_to else {}),
             **({'entry_kind': 'narration'} if trigger == 'action_trace' else {}),
         })
 
@@ -406,6 +413,22 @@ async def get_day(
             occurred_at = user_event.get('occurred_at')
             if isinstance(occurred_at, (int, float)) and occurred_at > 0:
                 entry['user_ts'] = occurred_at
+            # 用户侧与 assistant 对称的权威投影：visible_text 覆盖 .md 正文，
+            # 结构化 reply_to sidecar 随 entry 下发。旧 user_event 的
+            # visible_text 可能仍带改版前拼入的脏前缀，投影时同样剥离；
+            # 已存 sidecar 优先于从脏前缀还原出的结果。
+            if user_event.get("visible_text"):
+                from core.reply_context import (
+                    normalize_reply_sidecar,
+                    strip_legacy_reply_prefix,
+                )
+                clean_user, parsed_reply_to = strip_legacy_reply_prefix(
+                    user_event["visible_text"])
+                entry["user"] = clean_user
+                stored_reply_to = normalize_reply_sidecar(user_event.get("reply_to"))
+                projected_reply_to = stored_reply_to or parsed_reply_to
+                if projected_reply_to:
+                    entry["reply_to"] = projected_reply_to
         if turn_id in requests:
             entry['request_id'] = requests[turn_id]
         if (

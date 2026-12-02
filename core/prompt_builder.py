@@ -335,6 +335,8 @@ def build(
     hardware_jobs_text: str = "",
     continuity_messages: list[dict] | None = None,
     self_agent_md_snapshot: dict | None = None,
+    reply_context: dict | None = None,
+    turn_context_texts: list[str] | tuple[str, ...] | None = None,
 ) -> tuple[list[dict], dict]:
     """
     组装完整的 prompt 消息列表
@@ -1233,9 +1235,20 @@ def build(
         # short_term 持久化 speaker_id/timestamp/turn_id；当前单聊 prompt 只投影
         # OpenAI 标准字段。Stage 会在 P2 用独立 transcript renderer 展示发言人。
         # _raw_content（若有）只供 pipeline 侧输出校验重试复原原始文本，同为内部字段一并投影。
+        _hm_content = _hm.get("content", "")
+        # 历史轮次的引用以结构化 sidecar 随 short_term 条目保存，渲染时才
+        # 拼成文本投影；content 本身恒为纯净正文，不落任何引用护栏。
+        if _hm.get("role", "user") == "user" and isinstance(_hm.get("reply_to"), dict):
+            try:
+                from core.reply_context import render_reply_context as _render_history_reply
+                _reply_rendered = _render_history_reply(_hm["reply_to"])
+                if _reply_rendered:
+                    _hm_content = _reply_rendered + "\n" + _hm_content
+            except Exception:
+                pass
         _hm_out = {
             "role": _hm.get("role", "user"),
-            "content": _hm.get("content", ""),
+            "content": _hm_content,
             "_layer": "9_history",
         }
         if "_raw_content" in _hm:
@@ -1575,6 +1588,30 @@ def build(
             "content": (_pt('<时间提示>距上一条消息已过去') + f'{_fmt_gap(_msg_gap_secs)}' + _pt('</时间提示>')),
             "_layer": "12_time_hint",
         })
+    # ─────────────────────────────────────────────────────────────────────────
+    # 层 12_turn_context：本轮结构化上下文（引用回复核验渲染、媒体观察、
+    # 上传摘录、ASR 护栏等非用户正文内容）。只活在本层，绝不拼进
+    # 12_user_message，也绝不落盘为用户正文。
+    # ─────────────────────────────────────────────────────────────────────────
+    if reply_context:
+        try:
+            from core.reply_context import render_reply_context as _render_turn_reply
+            _reply_rendered = _render_turn_reply(reply_context)
+            if _reply_rendered:
+                messages.append({
+                    "role": "system",
+                    "content": _reply_rendered,
+                    "_layer": "12_turn_context",
+                })
+        except Exception:
+            pass
+    for _turn_context_text in (turn_context_texts or ()):
+        if isinstance(_turn_context_text, str) and _turn_context_text.strip():
+            messages.append({
+                "role": "system",
+                "content": _turn_context_text,
+                "_layer": "12_turn_context",
+            })
     messages.append({
         "role": "user",
         "content": user_message,
@@ -1788,5 +1825,6 @@ KNOWN_LAYERS: list[tuple[str, str]] = [
     ("10.7_recent_material", "近期已读资料接续"),
     ("10.8_recent_tool_results", "主动工具历史结果"),
     ("10.9_pinned_tool_results", "临时驻留工具结果"),
+    ("12_turn_context", "本轮结构化上下文：引用回复核验渲染与媒体/上传/ASR 等非用户正文上下文（只在本层，绝不落盘为用户正文）"),
     ("12_user_message", "用户当前消息（不可消融）"),
 ]

@@ -207,7 +207,7 @@ def _event_projection(row: sqlite3.Row, withdrawn=None) -> dict[str, Any]:
     raw_text, raw_truncated = _safe_text("" if tombstoned else row["raw_text"])
     visible_text, visible_truncated = _safe_text("" if tombstoned else row["visible_text"])
     memory_text, memory_truncated = _safe_text("" if tombstoned else row["memory_text"])
-    return {
+    projected = {
         "event_id": row["event_id"],
         "turn_id": row["turn_id"],
         "seq": row["seq"],
@@ -239,6 +239,12 @@ def _event_projection(row: sqlite3.Row, withdrawn=None) -> dict[str, Any]:
             if truncated
         ],
     }
+    # 引用回复 sidecar（user_event.raw_payload_json["reply_to"]）：结构化
+    # 透出供 /chat-log 投影下发；tombstone 后 payload 已清空，天然不带。
+    _reply_to_meta = input_meta.get("reply_to")
+    if isinstance(_reply_to_meta, dict) and not tombstoned:
+        projected["reply_to"] = _reply_to_meta
+    return projected
 
 
 def _event_projection_with_topics(

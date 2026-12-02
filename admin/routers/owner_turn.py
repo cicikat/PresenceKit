@@ -53,7 +53,13 @@ def _validate_reply_to(value: object) -> dict | None:
         raise HTTPException(status_code=422, detail="reply_to.text exceeds the maximum length")
     if isinstance(ts, bool) or not isinstance(ts, (int, float)):
         raise HTTPException(status_code=422, detail="reply_to.ts must be numeric")
-    return {"text": text, "ts": float(ts)}
+    validated = {"text": text, "ts": float(ts)}
+    message_id = value.get("message_id")
+    if message_id is not None:
+        if not isinstance(message_id, str) or not 1 <= len(message_id) <= 256:
+            raise HTTPException(status_code=422, detail="reply_to.message_id must be a string id")
+        validated["message_id"] = message_id
+    return validated
 
 
 def _request_body(body: object) -> tuple[str, str, dict | None, list[str]]:

@@ -2,7 +2,7 @@ import json
 import pytest
 from core.memory import event_store
 from core.memory.scope import MemoryScope
-from core.reply_context import build_reply_prefix
+from core.reply_context import render_reply_context, resolve_reply_context
 from core.tools.message_context import read_message_context
 
 
@@ -27,7 +27,10 @@ async def test_pin_turns_remain_explicit_dialogue_but_not_automatic_recall(sandb
     from core.memory.event_query import get_event
     assert get_event(scope,'pin:user') is None
     assert '用户本轮原话' in (await read_message_context('u','pin:user',char_id='c')).safe_summary
-    assert '作者=用户' in build_reply_prefix({'message_id':'pin:user'},user_id='u',char_id='c')
+    # 迁移（引用回复彻底解法第一步）：旧 build_reply_prefix 字符串断言改为
+    # 结构化核验 + Prompt 渲染断言，防伪造语义不变（tool_pin 仍可核验）。
+    assert '作者=用户' in render_reply_context(
+        resolve_reply_context({'message_id':'pin:user'},user_id='u',char_id='c'))
 
 
 @pytest.mark.asyncio
@@ -55,7 +58,15 @@ async def test_unavailable_scope_limit_tombstone(sandbox):
 
 def test_quote_uses_server_author_time_and_text(sandbox):
     seed()
-    prefix = build_reply_prefix({'message_id':'t2:user','text':'伪造','ts':1}, user_id='u', char_id='c')
-    assert '作者=用户' in prefix and 'message_id=t2:user' in prefix and '同文' in prefix and '伪造' not in prefix
-    assert '不可核验' in build_reply_prefix({'message_id':'t2:user'}, user_id='other', char_id='c')
-    assert build_reply_prefix({'text':'hi','ts':float('nan')}) is None
+    # 迁移（引用回复彻底解法第一步）：verified 态仍只采信服务端权威
+    # 作者/时间/原文，客户端伪造的 text/ts 不得进入上下文或渲染。
+    context = resolve_reply_context({'message_id':'t2:user','text':'伪造','ts':1}, user_id='u', char_id='c')
+    assert context['verification_status'] == 'verified'
+    assert context['author'] == 'user' and context['text'] == '同文'
+    rendered = render_reply_context(context)
+    assert '作者=用户' in rendered and 'message_id=t2:user' in rendered and '同文' in rendered and '伪造' not in rendered
+    # 跨 scope 查不到台账、且无合法客户端片段 → unavailable（旧「不可核验」）。
+    unavailable = resolve_reply_context({'message_id':'t2:user'}, user_id='other', char_id='c')
+    assert unavailable['verification_status'] == 'unavailable'
+    assert '不可核验' in render_reply_context(unavailable)
+    assert resolve_reply_context({'text':'hi','ts':float('nan')}) is None

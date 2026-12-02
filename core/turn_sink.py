@@ -262,6 +262,7 @@ async def record_assistant_turn(
     visible_assistant_text: Optional[str] = None,
     raw_user_text: Optional[str] = None,
     media_refs: Optional[list[dict]] = None,
+    reply_context: Optional[dict] = None,
     event_context=None,
     request_id: str = "",
     background_tasks=None,
@@ -391,6 +392,7 @@ async def record_assistant_turn(
             visible_reply=visible_text,
             raw_user_text=raw_user_text,
             media_refs=media_refs,
+            reply_context=reply_context,
             event_context=event_context,
         )
 

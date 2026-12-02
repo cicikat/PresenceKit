@@ -749,6 +749,7 @@ def _append_event_ledger(
     observer_started_at: float | None = None,
     input_modality: str = "",
     asr_low_confidence: bool = False,
+    reply_sidecar: dict | None = None,
 ) -> dict[str, object]:
     """Best-effort dual-write of message evidence; never affects legacy memory."""
     try:
@@ -787,14 +788,23 @@ def _append_event_ledger(
                 "actor": "user",
                 "kind": "user_message",
                 "raw_payload_json": (
-                    {"role": "user", "input_modality": "voice", "asr_low_confidence": bool(asr_low_confidence)}
-                    if input_modality == "voice" else {"role": "user"}
+                    {
+                        **(
+                            {"role": "user", "input_modality": "voice", "asr_low_confidence": bool(asr_low_confidence)}
+                            if input_modality == "voice" else {"role": "user"}
+                        ),
+                        **({"reply_to": reply_sidecar} if reply_sidecar else {}),
+                    }
                 ),
                 "raw_text": raw_text,
                 "visible_text": raw_text,
                 "memory_text": user_msg,
-                "relation_hints_json": {
-                    key: value for key, value in hints.items()
+                # append_event 的正规 hint 通道是顶层 {relation}_event_id
+                # 字段；直接传 relation_hints_json dict 会被存成 repr
+                # 字符串、解析失败而丢边（既有隐患，本次一并修复）。
+                **{
+                    f"{key}_event_id": value
+                    for key, value in hints.items()
                     if key in {"reply_to", "derived_from", "correction_of", "media_of"}
                 },
             })
@@ -810,8 +820,9 @@ def _append_event_ledger(
                 "raw_text": visible_text,
                 "visible_text": visible_text,
                 "memory_text": reply,
-                "relation_hints_json": {
-                    key: value for key, value in hints.items()
+                **{
+                    f"{key}_event_id": value
+                    for key, value in hints.items()
                     if key in {"triggered_by", "derived_from", "correction_of", "media_of"}
                 },
             })
@@ -921,6 +932,7 @@ def capture_turn(
     visible_reply: str | None = None,
     raw_user_text: str | None = None,
     media_refs: list[dict] | None = None,
+    reply_context: dict | None = None,
     reply_to_event_id: str = "",
     triggered_by_event_id: str = "",
     derived_from_event_id: str = "",
@@ -977,6 +989,11 @@ def capture_turn(
     if not envelope.can_write_memory:
         return turn_id
 
+    # 引用回复 sidecar（结构化落盘，正文恒纯净）：由 owner 入口核验后透传，
+    # 这里只收敛为契约形状，分别写 short_term 条目与 user_event payload。
+    from core.reply_context import reply_sidecar as _to_reply_sidecar
+    _reply_sidecar = _to_reply_sidecar(reply_context)
+
     # Brief 54-B · 分段坍缩信号采集：必须用 scrub 之前的原始 reply——
     # scrub_reality_output_text 按行过滤、_sanitize_assistant_message 在 load() 时才生效，
     # 两者都可能吃掉换行或正文，破坏"是否分段"的判定依据。fail-open，异常不影响主写入路径。
@@ -1022,7 +1039,7 @@ def capture_turn(
         "emotion": emotion, "trigger_name": trigger_name, "source": source,
         "event_channel": event_channel, "event_source": event_source,
         "visible_reply": visible_reply, "raw_user_text": raw_user_text,
-        "media_refs": media_refs, "audit_extras": {
+        "media_refs": media_refs, "reply_context": _reply_sidecar, "audit_extras": {
             key: value for key, value in (audit_extras or {}).items()
             if key in _TRIGGER_AUDIT_EXTRA_FIELDS or key in {"input_modality", "asr_low_confidence"}
         },
@@ -1049,7 +1066,8 @@ def capture_turn(
             )
     else:
         writes = [
-            short_term.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, **_voice_kw),
+            short_term.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id,
+                              reply_to=_reply_sidecar, **_voice_kw),
             short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id, char_id=char_id)
             if _scrubbed_reply is not None else True,
             event_log.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, source=source, occurred_at=ts, **_voice_kw),
@@ -1077,7 +1095,7 @@ def capture_turn(
         envelope=envelope,
         occurred_at=ts,
         relation_hints={
-            "reply_to": reply_to_event_id,
+            "reply_to": reply_to_event_id or ((_reply_sidecar or {}).get("message_id") or ""),
             "triggered_by": triggered_by_event_id,
             "derived_from": derived_from_event_id,
             "correction_of": correction_of_event_id,
@@ -1088,6 +1106,7 @@ def capture_turn(
         observer_started_at=observer_started_at,
         input_modality="voice" if _voice else "",
         asr_low_confidence=_voice_low,
+        reply_sidecar=_reply_sidecar,
     )
     if not all(writes):
         raise RuntimeError(f"capture_turn 写入不完整: turn_id={turn_id} writes={writes}")
@@ -2266,7 +2285,7 @@ async def handler_capture_turn_retry(payload: dict) -> None:
             capture_kwargs["event_context"] = event_context
         if payload.get("audit_extras"):
             capture_kwargs["audit_extras"] = payload["audit_extras"]
-        for key in ("source", "event_channel", "event_source", "media_refs", "visible_reply", "raw_user_text"):
+        for key in ("source", "event_channel", "event_source", "media_refs", "visible_reply", "raw_user_text", "reply_context"):
             if payload.get(key) is not None:
                 capture_kwargs[key] = payload[key]
         capture_turn(
