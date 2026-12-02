@@ -197,9 +197,13 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
     from core import conversation_execution as execution
     from core.owner_chat.service import run_owner_chat_turn
     from core.conversation_gate import conversation_lock
+    from core import conversation_recovery as recovery
+    from core.memory import event_query,event_store
     from tests.fixtures.session_grants import issue
     grant = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label=channel+'_fixture')
     entered, closed = asyncio.Event(), asyncio.Event()
+    assert event_store.append_event(scope,{'event_id':'prompt_evidence','turn_id':'evidence_turn','actor':'user','kind':'user_message','memory_text':'scoped evidence'}).ok
+    evidence=[]
     probe_entered, probe_closed = asyncio.Event(), asyncio.Event()
     class Pipeline:
         character = SimpleNamespace(name='Fixture')
@@ -212,9 +216,10 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
                     await asyncio.Event().wait()
                 finally:
                     closed.set()
+            evidence.extend(event_query.search(scope,text='scoped evidence',actor='',kind='',source='',occurred_after=None,occurred_before=None,cursor='',limit=1)['items'])
             return {'_scoped_character':SimpleNamespace(name='Fixture')}
         def build_prompt(self,*args,**kwargs):
-            return [], {}
+            return [{'role':'system','content':evidence[0]['memory_text']}], {}
         async def run_llm(self,*args,**kwargs):
             try:
                 entered.set()
@@ -250,6 +255,11 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
     await asyncio.wait_for(entered.wait(),2)
     if phase == 'prepare':
         await asyncio.wait_for(probe_entered.wait(), 2)
+    else:
+        assert [item['event_id'] for item in evidence]==['prompt_evidence']
+    with pytest.raises(control.ControlError,match='conversation_busy'):
+        await recovery.delete(scope,turn_id='evidence_turn',operation_id='during_prompt',label='desktop_fixture')
+    assert not recovery.hidden(scope,'evidence_turn')
     execution.stop_execution(scope,control.active(scope)[0]['execution_id'])
     result=await asyncio.wait_for(task,2)
     assert result['state']=='stopped'
@@ -257,6 +267,8 @@ async def test_real_owner_pipeline_stops_at_model_and_releases_gate(scope, monke
     if phase == 'prepare':
         assert probe_closed.is_set()
     assert not conversation_lock(scope.uid).locked()
+    deleted=await recovery.delete(scope,turn_id='evidence_turn',operation_id='after_prompt',label='desktop_fixture')
+    assert deleted['state']=='completed'
     from core.memory import short_term
     assert short_term.load(scope.uid,char_id=scope.character_id)==[]
     if channel=='desktop' and phase == 'generation':

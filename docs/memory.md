@@ -292,6 +292,16 @@ v1 remains an explicit unsealed archive contract, never a recall fallback;
 it is not rewritten on read. Both versions still have formal legacy log
 parser/path consumers, so these dependencies cannot yet be retired.
 
+T7-B review (2026-12-02): search and window/related candidate selection now
+exclude durable hidden turns and tombstones before sorting, LIMIT and cursor
+creation. One query reads one recovery-owned visibility snapshot in recovery
+then ledger lock order; direct authorized ID diagnosis still masks tombstones.
+Archive checksum and top-level scope are supplemented by projection reference
+validation before writes. Only scoped day-log roots and blocks are accepted;
+legal frozen uid-only archive references restore into the canonical day root,
+including old Windows relative separators, without recreating retired roots.
+See [review evidence](refactors/migration-cutover-t7b-review.md).
+
 ## Memory Event retirement drafts (2026-09-18)
 
 event_store remains evidence. The current recall path is still episodic /

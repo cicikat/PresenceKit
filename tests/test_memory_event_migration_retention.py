@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sqlite3
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -335,7 +336,11 @@ def test_tombstone_retains_edges_and_hides_payload_in_admin_views(sandbox, monke
     assert tombstoned["raw_text"] == tombstoned["visible_text"] == tombstoned["memory_text"] == ""
     assert tombstoned["media_refs"] == []
     related = event_query.related(scope, "retain-edge-b", cursor="", limit=10)
-    assert related and related["items"][0]["event"]["tombstoned"] is True
+    assert related and related["items"] == []
+    # Ordinary neighbour budgets exclude tombstones; the evidence edge remains
+    # available for explicit forensic diagnosis rather than becoming a candidate.
+    with sqlite3.connect(resolve_path(scope,'event_store')) as ledger:
+        assert ledger.execute('SELECT COUNT(*) FROM event_edges WHERE from_event_id=? OR to_event_id=?',('retain-edge-a','retain-edge-a')).fetchone()[0] > 0
     assert safe_write_json(resolve_path(scope, "episodic"), [{
         "id": "derived-retains-lineage", "source_event_ids": ["retain-edge-a"],
     }])

@@ -22,7 +22,7 @@ import json
 import logging
 import re
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from core.error_handler import log_error
 from core.memory.path_resolver import resolve_path
@@ -138,6 +138,35 @@ def _event_log_read_dir(user_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> Path
     require_character_id(char_id)
     uid = safe_user_id(user_id)
     return resolve_path(MemoryScope.reality_scope(uid, char_id), "event_log")
+
+
+def recovery_day_path(user_id: str, char_id: str, relative: str) -> Path:
+    """Validate an archive day reference and return its canonical write target.
+
+    V1 used platform-relative paths. Only this scope's canonical root or its
+    already frozen uid-only root is accepted; recovery never claims legacy
+    ownership or recreates a retired directory.
+    """
+    if not isinstance(relative, str) or not relative or '\x00' in relative:
+        raise ValueError('unsafe_log_path')
+    normalized = relative.replace('\\', '/')
+    parts = normalized.split('/')
+    if any(part in {'', '.', '..'} or ':' in part for part in parts):
+        raise ValueError('unsafe_log_path')
+    name = parts[-1]
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}\.md', name):
+        raise ValueError('unsafe_log_path')
+    datetime.strptime(name[:-3], '%Y-%m-%d')
+    base = get_paths()._base.resolve()
+    canonical = _event_log_read_dir(user_id, char_id=char_id).resolve()
+    candidate = (base / PurePosixPath(normalized)).resolve()
+    roots = {canonical}
+    if _read_frozen_legacy_owner(user_id) == char_id:
+        roots.add(_legacy_event_log_dir(user_id).resolve())
+    target = (canonical / name).resolve()
+    if candidate.parent not in roots or not candidate.is_relative_to(base) or target.parent != canonical or not target.is_relative_to(base):
+        raise ValueError('unsafe_log_path')
+    return target
 
 
 def _day_file_read(user_id: str, date: datetime, *, char_id: str = DEFAULT_CHAR_ID) -> Path:
