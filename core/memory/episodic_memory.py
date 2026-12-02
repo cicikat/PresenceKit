@@ -1182,6 +1182,8 @@ def select_spontaneous(memories: list, *, user_id: str, recent_history: list[str
                 "id": m["id"],
                 "score": round(score, 4),
                 "hop": "fallback",
+                "match": "query_free",
+                "selected": True,
                 "bucket": _bucket_of(m, now),
                 "summary": (m.get("narrative_summary") or m.get("summary", ""))[:80],
                 "strength": round(m.get("strength", 0.5), 3),

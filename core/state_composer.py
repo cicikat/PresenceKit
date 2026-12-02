@@ -69,6 +69,8 @@ def _ids(values: Any) -> list[str]:
 
 
 def _episodic_reason(trace: dict, selected_matches: list[str]) -> str:
+    if "query_free" in selected_matches:
+        return "query_free"
     if "keyword" in selected_matches or "semantic" in selected_matches:
         return "query_match"
     if "time" in selected_matches or (trace.get("time_intent") and selected_matches):
