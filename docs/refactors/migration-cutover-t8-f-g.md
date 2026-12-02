@@ -69,3 +69,8 @@ tmp_path 已被公共角色 fixture 填充。改为其下独立空目录后，�
 复查 **2 passed**，不改变“导入不创建任何状态”的断言，也未修改运行代码。
 未重复全量；当前 G 提交继续运行独立 CI。F 已通过 #85 合并；本机完整运行中已有
 的 Windows 默认编码失败保留，不混入 G 修复或降低恢复数据校验。
+
+G #86 合并后的双 Python CI 各 9211 passed、71 skipped、13 subtests passed、1 failed。
+遗漏项为 Bearer HTTP 测试中 `import core.scheduler as scheduler` 后向包根挂替身；
+修正为真实 `core.scheduler.triggers.watch`，同组 6 passed。补原门禁对这种 root 模块
+别名及 `from core import package` 的约束；运行代码没有变化，未恢复 root API。

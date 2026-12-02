@@ -63,7 +63,7 @@ class TestWatchEventBearerOnly:
 
     def test_correct_bearer_accepted(self, auth_app, monkeypatch):
         import admin.routers.watch as watch_router_module
-        import core.scheduler as scheduler
+        import core.scheduler.triggers.watch as scheduler
 
         monkeypatch.setattr(
             watch_router_module, "_append_heart_rate_event", lambda *a, **kw: None

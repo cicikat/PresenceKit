@@ -74,6 +74,10 @@ def test_t8g_packages_do_not_reexport_domain_definitions():
     for folder in ("core", "admin", "channels", "scripts", "tests"):
         for path in (ROOT / folder).rglob("*.py"):
             for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.Import):
+                    assert not any(item.name in retired for item in node.names), str(path.relative_to(ROOT))
+                if isinstance(node, ast.ImportFrom) and node.module == "core":
+                    assert not any("core." + item.name in retired for item in node.names), str(path.relative_to(ROOT))
                 if isinstance(node, ast.ImportFrom) and node.module in retired:
                     assert not any(item.name in retired[node.module] or item.name == "*"
                                    for item in node.names), str(path.relative_to(ROOT))
