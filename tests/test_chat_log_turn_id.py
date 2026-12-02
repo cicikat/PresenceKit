@@ -62,11 +62,15 @@ def test_reply_footer_identity_and_body(label, colon):
 ---
 '''
     rows = chat_log._parse_day(text)
+    # Chat-ordering Phase B: the user footer id is extracted as its own
+    # user_turn_id field; it still never becomes the canonical turn_id,
+    # which only the terminal assistant footer may set.
     assert rows == [
         {'time': '16:00', 'user': '问题 turn_id:body-user',
          'assistant': '第一段\n> turn_id:forged\n> emotion:neutral intensity:0 speaker:assistant turn_id:also-forged\n第二段 turn_id:body-assistant',
-         'turn_id': 'canonical'},
-        {'time': '16:00', 'user': '旧问题', 'assistant': '旧回复'},
+         'turn_id': 'canonical', 'user_turn_id': 'user-only'},
+        {'time': '16:00', 'user': '旧问题', 'assistant': '旧回复',
+         'user_turn_id': 'must-not-leak'},
         {'time': '16:00', 'user': '', 'assistant': '主动回复', 'turn_id': 'proactive'},
     ]
 
@@ -210,7 +214,10 @@ def test_history_plain_and_styled_copy_share_visible_paragraphs(sandbox, monkeyp
 @pytest.mark.parametrize('ending', ['---', '', '\n---'])
 def test_unanswered_user_footer_never_becomes_message_text(ending):
     rows = chat_log._parse_day('## 12:00\n**用户**：我觉得你好像有点不一样了\n> speaker:user turn_id:fixture-user-turn\n' + ending)
-    assert rows == [{'time': '12:00', 'user': '我觉得你好像有点不一样了', 'assistant': ''}]
+    # The footer never becomes message text; Phase B keeps its id only as
+    # the separate user_turn_id grouping key, never as turn_id.
+    assert rows == [{'time': '12:00', 'user': '我觉得你好像有点不一样了', 'assistant': '',
+                     'user_turn_id': 'fixture-user-turn'}]
 
 
 def test_unanswered_ordinary_turn_id_quote_is_still_body_text():

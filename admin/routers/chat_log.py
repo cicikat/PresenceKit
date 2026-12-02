@@ -42,11 +42,12 @@ def _parse_day(text: str) -> list[dict]:
     能解析多少算多少；整体无法识别时返回空列表由调用方处理。
     """
     entries = []
-    # 按 ## 开头的时间行切块
+    # 按 ## HH:MM 时间行切块。正文里的普通 Markdown 标题（## 标题）不是块界，
+    # 不得把一条消息切碎（chat-ordering Phase B）。
     blocks: list[list[str]] = []
     current: list[str] = []
     for line in text.splitlines():
-        if line.startswith("## "):
+        if re.match(r'^## \d{2}:\d{2}', line):
             if current:
                 blocks.append(current)
             current = [line]
@@ -68,21 +69,30 @@ def _parse_day(text: str) -> list[dict]:
         assistant_lines: list[str] = []
         state = "seek_user"
         turn_id = ""
+        user_turn_id = ""
         trigger = ""
 
         for index, line in enumerate(block[1:], start=1):
             stripped = line.strip()
-            if stripped == "---":
+            # --- 只有作为块终止符（其后无非空行）时才结束本块；正文中的
+            # 分隔线是消息内容，不得截断（chat-ordering Phase B）。
+            if stripped == "---" and not any(item.strip() for item in block[index + 1:]):
                 break
             # Only the writer's terminal assistant footer can identify a reply.
             # Quotes inside message bodies (even metadata-shaped quotes) are text.
             tail = ""
+            tail_is_terminal = False
             if stripped.startswith("> "):
-                tail = next((item.strip() for item in block[index + 1:] if item.strip()), "")
+                for offset, item in enumerate(block[index + 1:], start=index + 1):
+                    if item.strip():
+                        tail = item.strip()
+                        tail_is_terminal = not any(rest.strip() for rest in block[offset + 1:])
+                        break
             assistant_meta = (
                 state == "in_assistant"
                 and re.fullmatch(r'> emotion:\S+ intensity:\d+(?: \S+:\S+)*', stripped)
                 and tail == "---"
+                and tail_is_terminal
             )
             user_meta = (
                 state == "in_user"
@@ -99,6 +109,14 @@ def _parse_day(text: str) -> list[dict]:
                     if len(ids) == 1 and speakers in ([], ["speaker:assistant"]):
                         turn_id = ids[0]
                 if user_meta:
+                    # Extract the user-side turn id as its own field: it is
+                    # NOT the canonical entry turn_id (only the assistant
+                    # footer is trusted for that), but unanswered/truncated
+                    # blocks still need a stable grouping key (Phase B).
+                    user_ids = [part.partition(':')[2] for part in stripped[2:].split()
+                                if part.startswith('turn_id:')]
+                    if len(user_ids) == 1:
+                        user_turn_id = user_ids[0]
                     state = "seek_assistant"
                 else:
                     state = "done"
@@ -144,6 +162,7 @@ def _parse_day(text: str) -> list[dict]:
             "user": user_text,
             "assistant": assistant_text,
             **({"turn_id": turn_id} if turn_id else {}),
+            **({"user_turn_id": user_turn_id} if user_turn_id and user_turn_id != turn_id else {}),
             **({'entry_kind': 'narration'} if trigger == 'action_trace' else {}),
         })
 
@@ -172,6 +191,12 @@ async def list_dates(
     from core.conversation_execution import stopped_turns
     dates.extend(datetime.fromtimestamp(row['created_at']).strftime('%Y-%m-%d')
                  for row in stopped_turns(grant.memory_scope))
+    try:
+        from core import conversation_control as _control
+        dates.extend(datetime.fromtimestamp(item['ts']).strftime('%Y-%m-%d')
+                     for item in _control.tool_displays(grant.memory_scope) if item.get('ts'))
+    except Exception:
+        pass
     dates = sorted(set(dates), reverse=True)
     return {"dates": dates, "count": len(dates)}
 
@@ -283,13 +308,43 @@ async def get_day(
     day_found = (new_dir / f"{date}.md").exists() or (
         old_dir is not None and (old_dir / f"{date}.md").exists()
     )
-    # Recover recent tool receipts from the existing bounded action trace.
-    # Older action echoes remain narration; no inferred success or chain IDs.
+    # Recover tool receipts from the durable display index (Phase B), merged
+    # with the bounded action trace. The trace is a 30-entry Prompt ring; the
+    # conversation_control tool_display table is never ring-evicted, so older
+    # chains survive. Older action echoes remain narration; no inferred
+    # success or chain IDs.
     from core.memory.action_trace import recent
     from datetime import datetime
+    scope = MemoryScope.reality_scope(grant.owner_id, resolved)
     activities = [row['display_activity'] for row in recent(grant.owner_id, resolved, max_items=30, window_hours=24 * 36500)
                   if isinstance(row.get('display_activity'), dict)
                   and datetime.fromtimestamp(row['display_activity']['ts']).strftime('%Y-%m-%d') == date]
+    try:
+        from core import conversation_control as _control
+        persisted = [item for item in _control.tool_displays(scope)
+                     if item.get('ts') and datetime.fromtimestamp(item['ts']).strftime('%Y-%m-%d') == date]
+    except Exception:
+        persisted = []
+    if persisted:
+        by_event = {item['event_id']: item for item in activities}
+        for item in persisted:
+            existing = by_event.get(item['event_id'])
+            if existing is None:
+                activities.append(item)
+            else:
+                for key in ('turn_id', 'request_id', 'chain_id', 'origin', 'tool_name', 'status', 'ts'):
+                    if item.get(key):
+                        existing[key] = item[key]
+        activities.sort(key=lambda item: item.get('ts') or 0)
+    # Deleted turns are fenced by the recovery visibility table — the same
+    # hidden source filter_log (above) and stopped_turns() already use.
+    # Durable tool_display rows are never ring-evicted, so without this
+    # filter a deleted turn's tool cards would survive as orphans after
+    # its user/assistant bubbles were hidden (GPT review, PR #103).
+    from core.conversation_recovery import hidden_ids
+    hidden = hidden_ids(grant.memory_scope)
+    if hidden:
+        activities = [item for item in activities if item.get('turn_id') not in hidden]
     activity_ids = {item['event_id'] for item in activities}
     from core.conversation_execution import stopped_turns
     stopped_for_day = [row for row in stopped_turns(grant.memory_scope)
@@ -302,9 +357,16 @@ async def get_day(
     # Display-only projection from the canonical ledger; never replace memory text.
     # Missing/older ledgers retain the legacy plain-text history.
     from core.memory.event_query import get_event, EventQueryError
-    scope = MemoryScope.reality_scope(grant.owner_id, resolved)
     from core.session_scope import completed_requests_for_turns
     requests = completed_requests_for_turns(owner_id=grant.owner_id, char_id=resolved)
+    # Authoritative durable projection (Phase A): desktop requests never pass
+    # through session_scope, but their executions row binds turn_id at
+    # completion, so /chat-log no longer depends on mobile_realtime for them.
+    try:
+        from core import conversation_control as _control
+        requests.update(_control.turn_request_map(scope))
+    except Exception:
+        logger.debug("[chat_log] turn_request_map 读取失败", exc_info=True)
     for activity in activities:
         if activity.get('turn_id') and activity.get('request_id'):
             requests[activity['turn_id']] = activity['request_id']
@@ -368,13 +430,6 @@ async def get_day(
         if final:
             entry.update(assistant=final["content"], assistant_display_text=final["display_text"],
                          msg_id=final["msg_id"], request_id=final["request_id"], artifacts=final["artifacts"])
-    # Exact ledger/tool times precede minute-only legacy entries in the same
-    # minute. Legacy ties retain file order; no fabricated turn association.
-    def order(entry):
-        ts = entry.get('ts')
-        minute = entry['time'][:5]
-        return (minute, 0 if isinstance(ts, (int, float)) and ts > 0 else 1,
-                ts if isinstance(ts, (int, float)) and ts > 0 else 0)
     from core.conversation_execution import stopped_turns
     from datetime import datetime
     for stopped in stopped_turns(grant.memory_scope):
@@ -385,7 +440,60 @@ async def get_day(
                             'user': stopped['user_text'], 'assistant': stopped['assistant_text'],
                             'state': 'stopped', 'incomplete': True,
                             'media_refs': _json.loads(stopped['media_refs'])})
+    # Turn-level grouping + strictly monotonic ordering (Phase B).
+    # The old (minute, has_ts, ts) key reversed same-minute order: a no-ts
+    # early turn sorted after every ts-bearing later turn. Anchors now carry
+    # forward in natural (file/append) order, so a missing ts can never make
+    # an early entry overtake a later one. Tools carrying a turn_id are bound
+    # to their turn's anchor and sit immediately before the turn's combined
+    # user+assistant record (whose ts is the reply completion time); unbound
+    # (autonomy) tools stand at their own timestamp between turns.
+    for index, entry in enumerate(entries):
+        entry['_seq'] = index
+
+    def _minute_epoch(entry):
+        try:
+            return datetime.strptime(f"{date} {entry['time'][:5]}", '%Y-%m-%d %H:%M').timestamp()
+        except (ValueError, TypeError):
+            return 0.0
+
+    last_anchor = None
+    for entry in entries:
+        base = entry.get('user_ts') or entry.get('ts')
+        if isinstance(base, (int, float)) and base > 0:
+            entry['_anchor'] = float(base)
+            last_anchor = float(base)
+        elif last_anchor is not None:
+            # Inherit the previous anchor, but never below the entry's own
+            # minute: a no-ts 10:05 turn must not be pulled back to a 10:00
+            # anchor and leapfrog a 10:02 autonomy/stopped entry (GPT
+            # review, PR #103). The floored anchor is itself monotonic, so
+            # it becomes the carry-forward anchor for what follows.
+            entry['_anchor'] = max(last_anchor, _minute_epoch(entry))
+            last_anchor = entry['_anchor']
+        else:
+            entry['_anchor'] = _minute_epoch(entry)
+            last_anchor = entry['_anchor']
+    turn_anchors = {entry['turn_id']: entry['_anchor'] for entry in entries
+                    if entry.get('turn_id') and 'tool_activity' not in entry}
+    # user_turn_id stays a separate read-only grouping key (never promoted
+    # to the canonical turn_id): tools bound to an unanswered turn's lineage
+    # id still anchor to that turn instead of floating at their own ts.
+    for entry in entries:
+        if entry.get('user_turn_id') and 'tool_activity' not in entry:
+            turn_anchors.setdefault(entry['user_turn_id'], entry['_anchor'])
+
+    def order(entry):
+        if 'tool_activity' in entry:
+            activity = entry['tool_activity']
+            anchor = turn_anchors.get(activity.get('turn_id'), entry['_anchor'])
+            return (anchor, 1, entry.get('ts') or 0, entry['_seq'])
+        return (entry['_anchor'], 2, 0, entry['_seq'])
+
     entries.sort(key=order)
+    for entry in entries:
+        entry.pop('_seq', None)
+        entry.pop('_anchor', None)
     raw_fallback = len(entries) == 0 and bool(text.strip())
     try:
         from core.tools.chat_artifacts import artifacts_for_turns

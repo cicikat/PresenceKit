@@ -61,3 +61,10 @@ snapshot 的不同保留/隐私语义。
   回复由 WS round/stream/channel 帧或 transcript 轮询承载，不改写单人 Dream 协议。
 - 回放接口只读，不启动 pipeline、TTS、实时去重或状态写入。
 
+
+### 4.5 `/chat-log/{date}` 顺序层合同（2026-12-03 工单 Phase B，向后兼容新增）
+
+- 条目按轮次因果归组排序：带 `turn_id` 的 `tool_activity` 绑定其轮次锚点（用户消息时间），紧邻该轮次合并条目（其 `ts` 为回复完成时间）之前返回；无 `turn_id` 的独立（autonomy）工具按自身 `ts` 排在相邻轮次之间。同一分钟内无精确 `ts` 的条目按文件自然顺序保序，绝不因缺 `ts` 被排到晚条目之后。
+- 工具展示不再受 Prompt 层 action_trace 30 条环淘汰影响：展示索引持久化在 conversation_control 同 scope SQLite 的 `tool_display` 表，历史日期内已完成工具链不会因后续工具调用而消失。action_trace 的 30 条环约束仅保留给 Prompt 10.5 层，未改动。
+- `request_id` 回填以 conversation_control 的持久投影（executions 绑定的 `turn_id → request_id` 及 `turn_request_links`）为权威来源；桌面端带 `X-Presence-Chat-Request` 的请求不依赖 `mobile_realtime` 开关即可在 `/chat-log/{date}` 返回 `request_id`。
+- 解析新增可选字段 `user_turn_id`：来自用户侧页脚的轮次 id，仅作分组键；条目的规范 `turn_id` 仍只由助手侧终结页脚设定。正文中的普通 Markdown `---` 分隔线与 `## ` 标题不再截断或切碎消息块。
