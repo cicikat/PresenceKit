@@ -365,12 +365,12 @@ class RealityContextReader:
             if _state_shadow_enabled(uid, char_id):
                 _state_trace = {
                     "episodic_ids": _er_episode_ids,
-                    "episodic_event_ids": list(_er_trace.get("derived_event_ids") or _er_event_ids),
+                    "episodic_event_ids": list(_er_trace.get("derived_event_ids") or []),
                     "episodic_matches": list(_er_trace.get("derived_matches") or []),
                     "fallback_ids": list(_er_trace.get("fallback_ids") or []),
                     "fallback_event_ids": list(_er_trace.get("fallback_event_ids") or []),
-                    "event_log_ids": list(_er_trace.get("new_turn_ids") or []),
-                    "event_log_event_ids": _er_event_ids,
+                    "event_log_ids": list(_er_trace.get("raw_turn_ids") or []),
+                    "event_log_event_ids": list(_er_trace.get("raw_event_ids") or []),
                     "dossier_ids": list(_er_trace.get("dossier_ids") or []),
                     "dossier_event_ids": list(_er_trace.get("dossier_event_ids") or []),
                     "time_intent": bool(_parsed_time_range),

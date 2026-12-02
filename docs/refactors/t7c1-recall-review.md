@@ -35,4 +35,10 @@
 - 修复：唯一 reader 内保留有界 mixed selection，低信息不取 event seed、dossier、embedding、web 或 spontaneous。无合格 evidence、无关键词命中和显式 none 仍为空。
 - 验证：Python 3.12，低信息、scheduler、candidate 和 recall gate 共 86 passed。
 
-其余四项待逐项复核；review 线索数量不代表确认缺陷数量。
+## T7C-6：CONFIRMED / P2
+
+- 负例：`test_t7c1_layer_audit.py` 使用真实 Event Store、dossier 写入、episodic 和 prompt 组装；global dossier-only 与 overlap mixed 两项修复前均在“raw 层引用等于实际渲染事件”断言失败（2 failed）。fixture 显式设置 dossier 已处理覆盖范围，避免新证据合法并入 dossier 影响分层前提。
+- 修复：渲染时冻结 raw event/turn IDs，state trace 使用各层独立引用，episodic 不再以聚合 evidence 作空值替代。实际召回文本和抑制规则不变。
+- 验证：Python 3.12，分层负例、StatePacket、dossier suppression 和 candidate 共 27 passed。
+
+其余三项待逐项复核；review 线索数量不代表确认缺陷数量。
