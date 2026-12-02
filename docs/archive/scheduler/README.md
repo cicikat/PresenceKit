@@ -5,4 +5,3 @@
 | 文档 | 性质/来源 |
 |---|---|
 | `docs/archive/scheduler/migration-cutover-t2.md` | 决策记录 |
-| `docs/archive/scheduler/scheduler-md-history/dated-fixes.md` | 拆分自 `docs/scheduler.md` 第 1280–1321 行 |

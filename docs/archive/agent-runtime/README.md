@@ -4,12 +4,5 @@
 
 | 文档 | 性质/来源 |
 |---|---|
-| `docs/archive/agent-runtime/agent-06-acceptance.md` | 过程工单与交付快照 |
-| `docs/archive/agent-runtime/agent-capabilities-313-delivery.md` | 过程工单与交付快照 |
-| `docs/archive/agent-runtime/browser-workbench-314-delivery.md` | 过程工单与交付快照 |
-| `docs/archive/agent-runtime/input-isolation-delivery.md` | 过程工单与交付快照 |
-| `docs/archive/agent-runtime/first-send-quota-failover.md` | 决策记录 |
 | `docs/archive/agent-runtime/migration-cutover-t3.1.md` | 决策记录 |
 | `docs/archive/agent-runtime/migration-cutover-t3.md` | 决策记录 |
-| `docs/archive/agent-runtime/runtime-recovery-257.md` | 过程工单与交付快照 |
-| `docs/archive/agent-runtime/model-network-auto-routing.md` | 过程工单与交付快照 |

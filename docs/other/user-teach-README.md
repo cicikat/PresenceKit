@@ -8,7 +8,7 @@
 - `interaction_issues_dedup.md`：未关闭项已由 `known-issues.md` 接管。
 - `cross_project_interaction_flow.md`：跨仓快照已过时，不再维护。
 - `opensource-v0.1-checklist.md`：README/LICENSE 与开源准备工作已完成；现行克隆验证见 `../fresh-clone-testing.md`。
-- `配置改进候选.md`：会话元流程候选清单，不属于运行时文档。
+- `配置改进候选.md`：会话元流程候选清单，不属于运行时文档（其指针壳已于 2026-12-02 随指针过期清理删除，正文见 git 历史）。
 - `vbox-hyperv-vtx-troubleshooting.md`：一次性环境排错记录。
 
 `test_record.md` 保留在 `docs/`，作为仍可复用的手动测试模板。

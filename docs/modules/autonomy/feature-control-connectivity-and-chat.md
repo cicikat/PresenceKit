@@ -9,7 +9,7 @@
 天气设置。
 
 > 本文是后端功能开关、effective state、权限和观测入口的权威文档。跨仓调用方只记录
-> 自己的设置归属与接入差异，完整映射请查 [三仓文档总索引](../system/three-repo-doc-index.md) 和
+> 自己的设置归属与接入差异，完整映射请查 [后端文档索引](../../README.md) 和
 > [三仓接口总账](../../contracts/three-repo/)。
 
 ## 固定会话 scope（2026-09-17，backend current）

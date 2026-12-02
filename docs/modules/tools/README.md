@@ -15,7 +15,6 @@
 | `file-tools.md` | Brief 171 deployment capability gate |
 | `registry-and-probe.md` | 工具注册表与探针（现行小结，2026-12-02 合并重写） |
 | `execution-gates-and-toolresult-contract.md` | execute_structured() origin 闸门 |
-| `registered-tools-notes.md` / `registry-probe-and-desktop-actions.md` | 已合并归档（指针页）：归档正文已随 2026-12-02 删除审计移出当前树（git 历史可查），现行小结见 `registry-and-probe.md` |
 
 ## 契约
 
