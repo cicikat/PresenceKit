@@ -385,7 +385,7 @@
       "source": "core/owner_chat/service.py",
       "owner": "run_owner_chat_turn",
       "operation": "get",
-      "line": 69,
+      "line": 74,
       "decision": "retain",
       "classification": "cross-entry admission",
       "chain": "desktop / mobile / IM / background owner-chat -> admission",
