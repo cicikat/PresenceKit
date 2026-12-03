@@ -2,39 +2,51 @@
 
 from __future__ import annotations
 
-import json
 import re
-import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from pathlib import Path
 
 from core import character_context
 from core.error_handler import log_error
-from core.safe_write import safe_write_json
-from core.sandbox import get_paths, safe_user_id
+from core.memory.recall_recency import (
+    CROSS_SOURCE_RELAX,
+    FULL_RECOVER_SECONDS,
+    MIN_FRESHNESS,
+    RECALL_EVALUATION_WINDOW_SECONDS,
+    RECALL_REFOLLOW_WINDOW_SECONDS,
+    REPEAT_K,
+    TOPIC_REFOLLOW_WINDOW_SECONDS,
+    RECENT_TOPICS_MAX as MAX_RECENT_TOPICS,
+    compute_topic_freshness,
+    is_memory_recall_evaluated,
+    is_recently_followed,
+    is_recently_recalled,
+    load_evaluated_memories,
+    load_followed_topics,
+    load_followed_topics_shadow,
+    load_recalled_memories,
+    load_recalled_memories_shadow,
+    mark_memory_recall_evaluated,
+    mark_memory_recalled,
+    mark_memory_recalled_shadow,
+    mark_recent_topic,
+    mark_topic_followed,
+    mark_topic_followed_shadow,
+)
 
 
 # TODO(policy.yaml): move the lookback window into scheduler policy.
 RECENT_EVENT_LOG_DAYS = 3
 
 # TODO(policy.yaml): move topic-level refollow suppression into scheduler policy.
-TOPIC_REFOLLOW_WINDOW_SECONDS = 3 * 24 * 3600
 
 # TODO(policy.yaml): move filler memory-level refollow suppression into scheduler policy.
-RECALL_REFOLLOW_WINDOW_SECONDS = 12 * 3600
 
 # Autonomy evaluations use the same durable scheduler ledger as successful
 # recalls, but keep a separate stage so a silent decision is not reported as a
 # user-visible recollection.
-RECALL_EVALUATION_WINDOW_SECONDS = 12 * 3600
 
 # recent_topics soft-downweight parameters (Phase 1)
-FULL_RECOVER_SECONDS = 6 * 3600   # 6h: base_decay goes 0→1 over this window
-REPEAT_K = 0.3                    # repeat_penalty = 1/(1 + REPEAT_K * speak_count)
-CROSS_SOURCE_RELAX = 1.3          # freshness boost when source differs from last_source
-MIN_FRESHNESS = 0.05              # floor: never fully silence a topic
-MAX_RECENT_TOPICS = 200           # hard cap on entries per recent_topics / shadow dict
 
 _USER_PREFIX = "**用户**："
 _DATE_RE = re.compile(r"^#\s*(\d{4}-\d{2}-\d{2})\s*$")
@@ -141,253 +153,46 @@ def recall_last_mentioned(
     return ordered[0] if ordered else None
 
 
-def is_recently_followed(
-    topic_key: str,
-    *,
-    now_ts: float | None = None,
-    window_seconds: int = TOPIC_REFOLLOW_WINDOW_SECONDS,
-    shadow: bool = False,
-) -> bool:
-    if not topic_key:
-        return False
-    return _is_recently_in_state(
-        _topic_state_key(shadow),
-        topic_key,
-        now_ts=now_ts,
-        window_seconds=window_seconds,
-    )
 
 
-def mark_topic_followed(topic_key: str, *, now_ts: float | None = None) -> None:
-    _mark_state_map(
-        "followed_topics",
-        topic_key,
-        now_ts=now_ts,
-        prune_window_seconds=TOPIC_REFOLLOW_WINDOW_SECONDS,
-    )
-    _now = datetime.fromtimestamp(now_ts) if now_ts is not None else None
-    mark_recent_topic(topic_key, "followup", now=_now)
 
 
-def mark_topic_followed_shadow(topic_key: str, *, now_ts: float | None = None) -> None:
-    _mark_state_map(
-        "followed_topics_shadow",
-        topic_key,
-        now_ts=now_ts,
-        prune_window_seconds=TOPIC_REFOLLOW_WINDOW_SECONDS,
-    )
-    _now = datetime.fromtimestamp(now_ts) if now_ts is not None else None
-    mark_recent_topic(topic_key, "followup", now=_now, dry_run=True)
 
 
-def load_followed_topics() -> dict[str, float]:
-    return _load_state_map("followed_topics")
 
 
-def load_followed_topics_shadow() -> dict[str, float]:
-    return _load_state_map("followed_topics_shadow")
 
 
-def is_recently_recalled(
-    memory_key: str,
-    *,
-    now_ts: float | None = None,
-    window_seconds: int = RECALL_REFOLLOW_WINDOW_SECONDS,
-    shadow: bool = False,
-) -> bool:
-    if not memory_key:
-        return False
-    return _is_recently_in_state(
-        _memory_state_key(shadow),
-        memory_key,
-        now_ts=now_ts,
-        window_seconds=window_seconds,
-    )
 
 
-def mark_memory_recalled(memory_key: str, *, now_ts: float | None = None) -> None:
-    _mark_state_map(
-        "recalled_memories",
-        memory_key,
-        now_ts=now_ts,
-        prune_window_seconds=RECALL_REFOLLOW_WINDOW_SECONDS,
-    )
 
 
-def mark_memory_recalled_shadow(memory_key: str, *, now_ts: float | None = None) -> None:
-    _mark_state_map(
-        "recalled_memories_shadow",
-        memory_key,
-        now_ts=now_ts,
-        prune_window_seconds=RECALL_REFOLLOW_WINDOW_SECONDS,
-    )
 
 
-def load_recalled_memories() -> dict[str, float]:
-    return _load_state_map("recalled_memories")
 
 
-def load_recalled_memories_shadow() -> dict[str, float]:
-    return _load_state_map("recalled_memories_shadow")
 
 
-def is_memory_recall_evaluated(
-    memory_key: str,
-    *,
-    now_ts: float | None = None,
-    window_seconds: int = RECALL_EVALUATION_WINDOW_SECONDS,
-) -> bool:
-    if not memory_key:
-        return False
-    return _is_recently_in_state(
-        "evaluated_memories",
-        memory_key,
-        now_ts=now_ts,
-        window_seconds=window_seconds,
-    )
 
 
-def mark_memory_recall_evaluated(memory_key: str, *, now_ts: float | None = None) -> None:
-    _mark_state_map(
-        "evaluated_memories",
-        memory_key,
-        now_ts=now_ts,
-        prune_window_seconds=RECALL_EVALUATION_WINDOW_SECONDS,
-    )
 
 
-def load_evaluated_memories() -> dict[str, float]:
-    return _load_state_map("evaluated_memories")
 
 
-def compute_topic_freshness(
-    topic_key: str,
-    source: str,
-    *,
-    now: datetime | None = None,
-    dry_run: bool = False,
-) -> float:
-    """Return a [MIN_FRESHNESS, 1.0] weight for topic_key under the given source.
-
-    New topics return 1.0. Recently spoken topics are dampened; cross-source
-    calls get a CROSS_SOURCE_RELAX boost so the same topic can surface via a
-    different trigger sooner.
-    """
-    if not topic_key:
-        return 1.0
-    now_dt = now or datetime.now()
-    state_key = _recent_topics_key(dry_run)
-    recent = _read_scheduler_state().get(state_key, {})
-    if not isinstance(recent, dict):
-        return 1.0
-    entry = recent.get(topic_key)
-    if not isinstance(entry, dict):
-        return 1.0
-    try:
-        last_spoken_at = datetime.fromisoformat(str(entry["last_spoken_at"])).timestamp()
-        speak_count = max(0, int(entry.get("speak_count", 0)))
-        last_source = str(entry.get("last_source", ""))
-    except (KeyError, ValueError, TypeError):
-        return 1.0
-    elapsed = now_dt.timestamp() - last_spoken_at
-    base_decay = min(1.0, max(0.0, elapsed / FULL_RECOVER_SECONDS))
-    repeat_penalty = 1.0 / (1.0 + REPEAT_K * speak_count)
-    freshness = max(MIN_FRESHNESS, base_decay * repeat_penalty)
-    if last_source and last_source != source:
-        freshness = min(1.0, freshness * CROSS_SOURCE_RELAX)
-    return freshness
 
 
-def mark_recent_topic(
-    topic_key: str,
-    source: str,
-    *,
-    now: datetime | None = None,
-    dry_run: bool = False,
-) -> None:
-    """Record that topic_key was spoken from source; increments speak_count."""
-    if not topic_key:
-        return
-    now_dt = now or datetime.now()
-    state_key = _recent_topics_key(dry_run)
-    state = _read_scheduler_state()
-    recent = state.get(state_key)
-    if not isinstance(recent, dict):
-        recent = {}
-    entry = recent.get(topic_key)
-    if not isinstance(entry, dict):
-        entry = {}
-    try:
-        speak_count = max(0, int(entry.get("speak_count", 0)))
-    except (TypeError, ValueError):
-        speak_count = 0
-    entry["last_spoken_at"] = now_dt.isoformat(timespec="seconds")
-    entry["speak_count"] = speak_count + 1
-    entry["last_source"] = source
-    recent[str(topic_key)] = entry
-    state[state_key] = _prune_recent_topics(recent)
-    safe_write_json(get_paths().scheduler_user_state(), state)
 
 
-def _is_recently_in_state(
-    state_key: str,
-    key: str,
-    *,
-    now_ts: float | None,
-    window_seconds: int,
-) -> bool:
-    marked_at = _load_state_map(state_key).get(key)
-    if marked_at is None:
-        return False
-    return (now_ts if now_ts is not None else time.time()) - marked_at < window_seconds
 
 
-def _mark_state_map(
-    state_key: str,
-    key: str,
-    *,
-    now_ts: float | None = None,
-    prune_window_seconds: int,
-) -> None:
-    if not key:
-        return
-    ts = float(now_ts if now_ts is not None else time.time())
-    state = _read_scheduler_state()
-    marked = state.get(state_key)
-    if not isinstance(marked, dict):
-        marked = {}
-    marked[str(key)] = ts
-    state[state_key] = _prune_state_map(
-        marked,
-        now_ts=ts,
-        window_seconds=prune_window_seconds,
-    )
-    safe_write_json(get_paths().scheduler_user_state(), state)
 
 
-def _load_state_map(state_key: str) -> dict[str, float]:
-    marked = _read_scheduler_state().get(state_key, {})
-    if not isinstance(marked, dict):
-        return {}
-    result: dict[str, float] = {}
-    for key, value in marked.items():
-        try:
-            result[str(key)] = float(value)
-        except (TypeError, ValueError):
-            continue
-    return result
 
 
-def _topic_state_key(shadow: bool) -> str:
-    return "followed_topics_shadow" if shadow else "followed_topics"
 
 
-def _memory_state_key(shadow: bool) -> str:
-    return "recalled_memories_shadow" if shadow else "recalled_memories"
 
 
-def _recent_topics_key(dry_run: bool) -> str:
-    return "recent_topics_shadow" if dry_run else "recent_topics"
 
 
 def topic_key_for(topic: str) -> str:
@@ -577,60 +382,3 @@ def _timestamp_for(date_text: str, time_text: str, order: int) -> float:
         return datetime.strptime(f"{date_text} {time_text}", "%Y-%m-%d %H:%M").timestamp() + order * 0.001
     except ValueError:
         return float(order)
-
-
-def _read_scheduler_state() -> dict:
-    path = get_paths().scheduler_user_state()
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except Exception as e:
-        log_error("scheduler.last_mentioned.read_state", e)
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _prune_state_map(
-    marked: dict,
-    *,
-    now_ts: float | None = None,
-    window_seconds: int,
-) -> dict[str, float]:
-    now = now_ts if now_ts is not None else time.time()
-    max_age = window_seconds * 4
-    result: dict[str, float] = {}
-    for key, value in marked.items():
-        try:
-            ts = float(value)
-        except (TypeError, ValueError):
-            continue
-        if now - ts <= max_age:
-            result[str(key)] = ts
-    return result
-
-
-def _prune_followed_topics(followed: dict, *, now_ts: float | None = None) -> dict[str, float]:
-    return _prune_state_map(
-        followed,
-        now_ts=now_ts,
-        window_seconds=TOPIC_REFOLLOW_WINDOW_SECONDS,
-    )
-
-
-def _prune_recent_topics(recent: dict) -> dict:
-    """Retain the MAX_RECENT_TOPICS most-recent entries; drop oldest first.
-
-    Entries with unparseable last_spoken_at get sort key 0 and are dropped first.
-    """
-    if len(recent) <= MAX_RECENT_TOPICS:
-        return recent
-
-    def _ts(entry: object) -> float:
-        try:
-            return datetime.fromisoformat(str(entry.get("last_spoken_at", ""))).timestamp()  # type: ignore[union-attr]
-        except (ValueError, TypeError, AttributeError):
-            return 0.0
-
-    sorted_items = sorted(recent.items(), key=lambda kv: _ts(kv[1]), reverse=True)
-    return dict(sorted_items[:MAX_RECENT_TOPICS])

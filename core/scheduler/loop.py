@@ -1122,6 +1122,8 @@ async def _loop():
                 if oid:
                     try:
                         from core.autonomy.runner import tick as _autonomy_tick
+                        from core.scheduler.last_mentioned import recall_last_mentioned
+                        from core.scheduler.overflow_bucket import compute_signals as _overflow_signals
                         _autonomy_char = _active_char_id_or_none()
                         if _autonomy_char:
                             try:
@@ -1151,7 +1153,12 @@ async def _loop():
                             # claim/finalization and is deliberately slightly
                             # larger than the configured default.
                             await asyncio.wait_for(
-                                _autonomy_tick(oid, _autonomy_char),
+                                _autonomy_tick(
+                                    oid,
+                                    _autonomy_char,
+                                    last_mentioned_reader=recall_last_mentioned,
+                                    overflow_signal_reader=_overflow_signals,
+                                ),
                                 timeout=_autonomy_timeout,
                             )
                     except Exception as exc:

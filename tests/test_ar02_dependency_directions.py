@@ -166,7 +166,7 @@ def test_large_backend_modules_do_not_grow():
         "admin/routers/settings_llm_vision.py": 250,
         "admin/routers/settings_llm_image_gen.py": 350,
         "admin/routers/settings_llm_stt.py": 150,
-        "core/autonomy/runner.py": 1567,
+        "core/autonomy/runner.py": 550,
         "core/owner_chat/tool_loop.py": 500,
     }
     # New tool-loop split modules are discovered rather than named in advance.
@@ -174,6 +174,17 @@ def test_large_backend_modules_do_not_grow():
         path.relative_to(ROOT).as_posix(): 550
         for path in (ROOT / "core/owner_chat").glob("tool_loop*.py")
         if path.name != "tool_loop.py"
+    })
+    # New autonomy runner modules stay below the same small-file ceiling.
+    ceilings.update({
+        path.relative_to(ROOT).as_posix(): 550
+        for path in (
+            ROOT / "core/autonomy/context_builder.py",
+            ROOT / "core/autonomy/outcome_tracker.py",
+            ROOT / "core/autonomy/runtime_ports.py",
+            ROOT / "core/autonomy/tool_executor.py",
+            ROOT / "core/autonomy/runner_cycle.py",
+        )
     })
     exceeded = []
     for rel, max_lines in ceilings.items():
@@ -289,8 +300,8 @@ def forbidden_targets(module):
         return ("admin.routers",)
     if module == "core.scheduler.loop":
         return ("admin.routers",)
-    if module == "core.autonomy.runner":
-        return ("admin.routers", "core.scheduler.loop")
+    if module.startswith("core.autonomy."):
+        return ("admin", "channels", "core.scheduler", "core.pipeline", "core.pipeline_registry")
     if module.startswith("core.prompt_") or module in {"core.memory.prompt_sources",
                   "core.memory.reality_context", "core.post_process.turn_effects"}:
         return ("admin", "core.pipeline", "core.tool_dispatcher")
@@ -387,7 +398,7 @@ def target_files():
         ROOT / "core/memory/reality_context.py",
         ROOT / "core/post_process/turn_effects.py",
         ROOT / "core/scheduler/loop.py",
-        ROOT / "core/autonomy/runner.py",
+        *(ROOT / "core/autonomy").rglob("*.py"),
         *(ROOT / Path(*module.split(".")).with_suffix(".py") for module in T31_COMPONENT_MODULES),
     })
 

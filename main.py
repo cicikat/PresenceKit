@@ -187,6 +187,34 @@ def _init_modules():
     from core.pipeline_registry import register as _reg
     _reg(_pipeline)
 
+    from core import pipeline_registry as _pipeline_registry
+    from core.autonomy.runtime_ports import configure_runtime_ports as configure_autonomy_runtime_ports
+    from core.autonomy_delivery import send as _autonomy_delivery
+    from channels.registry import get_active as _get_active_channels
+    from core.scheduler import loop as _scheduler_loop
+
+    async def _deliver_autonomy(*args, **kwargs):
+        return await _autonomy_delivery(*args, pipeline=_pipeline, **kwargs)
+
+    def _scheduler_runtime_status() -> dict:
+        task = _scheduler_loop._scheduler_task
+        if task is None:
+            status = "not_started"
+        elif task.cancelled():
+            status = "cancelled"
+        elif task.done():
+            status = "failed" if task.exception() is not None else "stopped"
+        else:
+            status = "running"
+        return {"available": status == "running", "task_state": status}
+
+    configure_autonomy_runtime_ports(
+        loaded_role_reader=_pipeline_registry.get,
+        scheduler_runtime_reader=_scheduler_runtime_status,
+        delivery_channel_reader=lambda: len(_get_active_channels()),
+        delivery_operation=_deliver_autonomy,
+    )
+
     register_slow_handlers(
         read_character=_pipeline.character_state.consistency_character,
         write_author_note=_pipeline.character_state.write_author_note,
@@ -981,6 +1009,10 @@ async def _main_with_services():
     # slow_queue worker 必须在调度器（可能 enqueue）之前启动
     from core.post_process import slow_queue as _slow_queue
     _slow_queue.start_worker()
+
+    from core.autonomy.runner import set_tool_status_observer
+    from channels.desktop_ws import push_tool_status
+    set_tool_status_observer(push_tool_status)
 
     # 主动行为调度器
     from core.scheduler.loop import start as start_scheduler

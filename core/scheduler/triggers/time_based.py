@@ -1096,18 +1096,9 @@ def _prepare_spontaneous_recall_memory(memory: dict) -> dict | None:
 
 
 def memory_key_for_recall(memory: dict) -> str:
-    raw_id = str(memory.get("id") or "").strip()
-    if raw_id:
-        return f"episode:{raw_id}"
-    basis = _memory_recall_summary(memory)
-    if not basis:
-        facts = memory.get("raw_facts")
-        if isinstance(facts, list):
-            basis = " ".join(str(x).strip() for x in facts if str(x).strip())
-    normalized = _normalize_memory_key_text(basis)
-    if not normalized:
-        return ""
-    return f"content:{sha1(normalized.encode('utf-8')).hexdigest()[:16]}"
+    from core.memory.recall_recency import memory_key_for_recall as shared_memory_key
+
+    return shared_memory_key(memory)
 
 
 def _memory_recall_summary(memory: dict) -> str:

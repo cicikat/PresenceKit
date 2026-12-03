@@ -618,8 +618,9 @@ def _update_finish_counters(state: dict, job: Job, run: Run) -> None:
 
 
 def roll_daily(state: dict) -> None:
-    from core.scheduler.rhythm import logical_day
-    day = logical_day(__import__("datetime").datetime.fromtimestamp(time.time())).isoformat()
+    from datetime import datetime
+    from core.logical_day import logical_day
+    day = logical_day(datetime.fromtimestamp(time.time())).isoformat()
     daily = state.setdefault("daily", {})
     if daily.get("day") != day:
         daily.update({"day": day, "evaluations": 0, "tools": 0, "talks": 0})
