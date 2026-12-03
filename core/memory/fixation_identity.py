@@ -25,7 +25,6 @@ class _FacadeProxy:
 _facade = _FacadeProxy()
 
 from core.memory.fixation_state import (_episode_day, _get_scope_from_payload, _log_fixation, _refresh_fixation_from_evidence)
-from core.memory import fixation_midterm as _fixation_midterm
 
 
 _COUNTER_EVIDENCE_HALFLIFE_DAYS = 30  # identity-1: counter_evidence_count 半衰期衰减（Brief 47）

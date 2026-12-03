@@ -29,6 +29,8 @@ _PROMPT_FAMILY = (
     "core/prompt_persona.py",
     "core/prompt_memory_layers.py",
     "core/prompt_signal_layers.py",
+    "core/prompt_persona_assets.py",
+    "core/prompt_finalization.py",
 )
 
 

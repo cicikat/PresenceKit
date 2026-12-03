@@ -42,6 +42,8 @@ def _read_src(rel: str) -> str:
             "core/prompt_builder.py",
             "core/prompt_context.py",
             "core/prompt_persona.py",
+            "core/prompt_persona_assets.py",
+            "core/prompt_finalization.py",
             "core/prompt_memory_layers.py",
             "core/prompt_signal_layers.py",
         )

@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ def _configure_public_test_environment() -> None:
     import yaml
 
     worker = os.environ.get("PYTEST_XDIST_WORKER", "controller")
-    config_dir = _ROOT / ".tmp"
+    config_dir = Path(tempfile.gettempdir()) / "presencekit-pytest-config"
     config_dir.mkdir(parents=True, exist_ok=True)
     config_path = config_dir / f"pytest-public-config-{worker}.yaml"
     local_path = config_dir / f"pytest-public-config-{worker}.local.yaml"

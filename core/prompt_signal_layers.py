@@ -246,7 +246,6 @@ def build_health_layers(state) -> None:
         _up2 = _load_health2(user_id, char_id=char_id)
         _sensor = _up2.get("phone_sensor_today") or {}
         _sensor_date = _sensor.get("date", "")
-        _today_str = __import__("datetime").date.today().isoformat()
         try:
             from datetime import date as _date
             _sensor_age = (_date.today() - _date.fromisoformat(str(_sensor_date)[:10])).days

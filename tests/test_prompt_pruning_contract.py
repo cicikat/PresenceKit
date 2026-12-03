@@ -82,7 +82,9 @@ def _get_pb_source() -> str:
     import core.prompt_memory_layers as pml
     import core.prompt_persona as pp
     import core.prompt_signal_layers as psl
-    return "\n".join(inspect.getsource(m) for m in (pb, pctx, pp, pml, psl))
+    import core.prompt_persona_assets as ppa
+    import core.prompt_finalization as pf
+    return "\n".join(inspect.getsource(m) for m in (pb, pctx, pp, pml, psl, ppa, pf))
 
 
 def _extract_layers_from_source(src: str) -> list[tuple[str, int | None]]:
@@ -720,10 +722,20 @@ class TestOverBudgetWarning:
         assert "5.5_lore" in removed
         assert remaining > 18000, "scenario must leave budget still exceeded"
 
-    def test_prompt_builder_has_over_budget_warning_in_source(self):
-        import core.prompt_builder as pb
-        src = inspect.getsource(pb.build_from_context)
-        assert "裁完仍超预算" in src, (
-            "build() must log a warning when all droppable layers are exhausted "
-            "but token_estimate still exceeds 18000"
+    def test_prompt_builder_warns_when_non_droppable_content_exceeds_budget(self, caplog):
+        """Warn operators when trimming cannot fit protected content into the budget."""
+        from types import SimpleNamespace
+        from core.prompt_budget import HARD_LIMIT
+        from core.prompt_finalization import finalize_prompt
+
+        state = SimpleNamespace(
+            ctx=SimpleNamespace(continuity_messages=[], user_message="hi",
+                                reply_context=None, turn_context_texts=[]),
+            messages=[_make_msg("1_system_prompt", "X" * (HARD_LIMIT + 1)),
+                      _make_msg("5.5_lore", "L" * 2000, drop_priority=80)],
+            msg_gap_secs=None, tags=set(), ablation={"disabled_layers": []},
         )
+        result = finalize_prompt(state)
+        assert "裁完仍超预算" in caplog.text
+        assert result.debug_info["removed_layers"] == ["5.5_lore"]
+        assert result.debug_info["char_estimate"] > HARD_LIMIT

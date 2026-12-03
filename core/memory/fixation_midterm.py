@@ -22,7 +22,6 @@ class _FacadeProxy:
 _facade = _FacadeProxy()
 
 from core.memory.fixation_state import (_get_scope_from_payload, _load_fixation_state, _log_fixation, _save_fixation_state)
-from core.memory import fixation_episodic as _fixation_episodic
 
 
 
