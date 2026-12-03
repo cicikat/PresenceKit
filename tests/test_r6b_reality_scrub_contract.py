@@ -105,8 +105,8 @@ def test_c1_short_term_append_only_in_capture_turn():
                 continue
             # Require "(" to distinguish call from docstring text reference
             if "short_term.append(" in ln:
-                # The only allowed location is inside capture_turn in fixation_pipeline.py
-                if relpath != "core/memory/fixation_pipeline.py":
+                # The only allowed location is inside capture_turn in fixation_capture.py
+                if relpath != "core/memory/fixation_capture.py":
                     violations.append(f"{relpath}:{i}: {ln.strip()}")
 
     assert not violations, (
@@ -118,7 +118,7 @@ def test_c1_short_term_append_only_in_capture_turn():
 
 def test_c1b_capture_turn_is_the_short_term_write_site():
     """C1b: fixation_pipeline.capture_turn body must contain short_term.append."""
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body = _function_body_lines(src, "capture_turn")
     body_text = "\n".join(body)
     assert "short_term.append" in body_text, (
@@ -140,8 +140,8 @@ def test_c2_event_log_append_only_in_capture_turn():
     violations: list[str] = []
     for py_file in (_ROOT / "core").rglob("*.py"):
         relpath = py_file.relative_to(_ROOT).as_posix()
-        # Allow event_log.py itself (function definition) and fixation_pipeline.py
-        if relpath in ("core/memory/event_log.py", "core/memory/fixation_pipeline.py"):
+        # Allow event_log.py itself (function definition) and fixation_capture.py
+        if relpath in ("core/memory/event_log.py", "core/memory/fixation_capture.py"):
             continue
         src = py_file.read_text(encoding="utf-8")
         if "event_log.append" not in src:
@@ -163,7 +163,7 @@ def test_c2_event_log_append_only_in_capture_turn():
 
 def test_c2b_capture_turn_is_the_event_log_write_site():
     """C2b: fixation_pipeline.capture_turn body must contain event_log.append."""
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body = _function_body_lines(src, "capture_turn")
     body_text = "\n".join(body)
     assert "event_log.append" in body_text, (
@@ -236,7 +236,7 @@ def test_c5_capture_turn_has_authority_scrub():
     This is the REALITY_MEMORY authority scrub — if removed, action/narration can
     enter short_term and event_log whenever upstream pre-scrubs are skipped.
     """
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body = _function_body_lines(src, "capture_turn")
     body_text = "\n".join(body)
     assert "scrub_reality_output_text" in body_text, (
@@ -250,7 +250,7 @@ def test_c5b_scrub_called_before_short_term_write():
     C5b: In capture_turn, scrub must be assigned to _scrubbed_reply before the
     short_term.append calls.  Ensures authority scrub happens before writes.
     """
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body = _function_body_lines(src, "capture_turn")
     body_text = "\n".join(body)
 

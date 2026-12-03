@@ -12,8 +12,9 @@ core.recall_trace 里的 parsed_time_range 观测补规则。
 保守原则：模糊表述（"之前" / "很久以前" 等）、未覆盖的相对时间词、解析异常，一律返回
 None（fail-open）——宁可不过滤，也不能把不该排除的记忆误过滤掉。
 
-复用 core.memory.fixation_pipeline 里 event_time_hint 既有的中文日期工具（星期名映射
-_WEEKDAY_BY_CN、M月D日 日期正则 _DATE_MDY_RE），不重写第二份同类逻辑。两边方向相反：
+复用 core.memory.fixation_state 里 event_time_hint 既有的中文日期工具（星期名映射
+_WEEKDAY_BY_CN、M月D日 日期正则 _DATE_MDY_RE；原在 fixation_pipeline，拆分后归位
+fixation_state，门面仍保持导出），不重写第二份同类逻辑。两边方向相反：
 event_time_hint 解析的是*未来*计划（年份缺失时前滚），这里解析的是*过去*的提及
 （年份缺失时倒推到未来日期落地之前的那一年）。
 """
@@ -23,7 +24,7 @@ from __future__ import annotations
 import re
 from datetime import date as _date, datetime, timedelta
 
-from core.memory.fixation_pipeline import _DATE_MDY_RE, _WEEKDAY_BY_CN
+from core.memory.fixation_state import _DATE_MDY_RE, _WEEKDAY_BY_CN
 
 _LAST_WEEK_WEEKDAY_RE = re.compile(r"上(?:个)?周([一二三四五六日天])")
 _THIS_WEEK_WEEKDAY_RE = re.compile(r"(?<![上下])周([一二三四五六日天])")

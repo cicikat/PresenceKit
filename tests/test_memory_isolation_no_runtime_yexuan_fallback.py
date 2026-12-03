@@ -48,7 +48,7 @@ def _lines_with(src: str, pat: str) -> list[str]:
 
 _DLQ_ALLOWED_FUNCTIONS = {
     "core/post_process/handlers.py": "_get_scope_from_payload",
-    "core/memory/fixation_pipeline.py": "_get_scope_from_payload",
+    "core/memory/fixation_state.py": "_get_scope_from_payload",  # 拆分后 _get_scope_from_payload 落在 fixation_state，门面 re-export
 }
 
 # P1-3A: DLQ fallback uses the configured public default rather than a deployment id.
@@ -175,35 +175,28 @@ def test_turn_effects_slow_queue_payloads_carry_char_id():
         _assert_scoped_payload_has_char_id(source_path, handler_name, payload)
 
 
+_FIXATION_FAMILY_FILES = [
+    "core/memory/fixation_pipeline.py",
+    "core/memory/fixation_state.py",
+    "core/memory/fixation_capture.py",
+    "core/memory/fixation_midterm.py",
+    "core/memory/fixation_episodic.py",
+    "core/memory/fixation_identity.py",
+]
+
+
 def test_fixation_pipeline_slow_queue_payloads_carry_char_id():
     """
-    fixation_pipeline.py 的 slow_queue.enqueue 调用都携带 char_id。
+    fixation 家族（薄门面 + 5 个子模块）的 slow_queue.enqueue 调用都携带 char_id。
+    拆分前这些调用都在 fixation_pipeline.py 内，拆分后逐文件全扫，范围只扩不缩。
     """
-    payloads = _slow_queue_payloads("core/memory/fixation_pipeline.py")
-    assert payloads, "fixation_pipeline.py should enqueue at least one slow task"
-    for handler_name, payload in payloads:
-        _assert_scoped_payload_has_char_id("core/memory/fixation_pipeline.py", handler_name, payload)
-    return
-
-    src = _read_src("core/memory/fixation_pipeline.py")
-    for m in re.finditer(r'slow_queue\.enqueue\([^)]+\{', src):
-        start = m.start()
-        depth = 0
-        end = start
-        for i in range(start, min(start + 500, len(src))):
-            if src[i] == "{":
-                depth += 1
-            elif src[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    end = i
-                    break
-        block = src[start:end + 1]
-        handler = re.search(r'enqueue\("([^"]+)"', block)
-        handler_name = handler.group(1) if handler else "unknown"
-        assert '"char_id"' in block or "'char_id'" in block, (
-            f"fixation_pipeline.py: enqueue({handler_name!r}) payload 缺少 char_id\n{block}"
-        )
+    payloads = []
+    for source_path in _FIXATION_FAMILY_FILES:
+        for handler_name, payload in _slow_queue_payloads(source_path):
+            payloads.append((source_path, handler_name, payload))
+    assert payloads, "fixation family should enqueue at least one slow task"
+    for source_path, handler_name, payload in payloads:
+        _assert_scoped_payload_has_char_id(source_path, handler_name, payload)
 
 
 def test_episodic_sweep_slow_queue_payload_carries_char_id():
@@ -279,7 +272,7 @@ def test_dlq_compat_layers_emit_warn():
     """
     checks = [
         ("core/post_process/handlers.py", "_get_scope_from_payload",  "logger.warning"),
-        ("core/memory/fixation_pipeline.py","_get_scope_from_payload",  "logger.warning"),
+        ("core/memory/fixation_state.py",  "_get_scope_from_payload",  "logger.warning"),
         ("core/dream/dream_pipeline.py",    "_state_char_id",            "logger.warning"),
     ]
     for rel, fn_name, warn_token in checks:

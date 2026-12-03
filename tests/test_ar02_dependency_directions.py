@@ -149,7 +149,15 @@ def test_large_backend_modules_do_not_grow():
         "core/prompt_persona.py": 640,
         "core/prompt_memory_layers.py": 530,
         "core/prompt_signal_layers.py": 530,
-        "core/memory/fixation_pipeline.py": 2296,
+        # fixation_pipeline 已拆为薄门面 + 5 个同级子模块（Phase 1 拆分工单）：
+        # 门面只剩 re-export；子模块上限按拆分后实际体量收紧（episodic 因
+        # reflect_to_episodic 本体与其提示模板/闭合工具同模块，体量最大）。
+        "core/memory/fixation_pipeline.py": 120,
+        "core/memory/fixation_state.py": 450,
+        "core/memory/fixation_capture.py": 550,
+        "core/memory/fixation_midterm.py": 400,
+        "core/memory/fixation_episodic.py": 800,
+        "core/memory/fixation_identity.py": 500,
         "admin/routers/settings_llm.py": 160,
         "admin/routers/settings_llm_shared.py": 200,
         "admin/routers/settings_llm_chat.py": 400,

@@ -288,7 +288,8 @@ def test_reality_pipeline_has_no_world_package_imports():
     _BANNED = ["world_loader", "dream_worlds"]
     _TARGETS = [
         Path("core/pipeline.py"),
-        Path("core/memory/fixation_pipeline.py"),
+        # fixation 拆分后：门面 + 全部 fixation_* 子模块都受 I2 隔离约束
+        *sorted(Path("core/memory").glob("fixation_*.py")),
     ]
     for target in _TARGETS:
         src = target.read_text(encoding="utf-8")

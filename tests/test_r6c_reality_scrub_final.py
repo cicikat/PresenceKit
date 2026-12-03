@@ -328,12 +328,12 @@ def test_f4c_turn_sink_record_assistant_turn_calls_scrub():
 
 def test_f5_capture_turn_authority_scrub_intact():
     """
-    F5: capture_turn in fixation_pipeline.py must still call scrub_reality_output_text
+    F5: capture_turn in fixation_capture.py must still call scrub_reality_output_text
     AND the scrub must happen before the short_term.append call.
     This is the REALITY_MEMORY authority scrub — removing it would allow action/narration
     into memory whenever an upstream pre-scrub is skipped.
     """
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body_text = _function_body_text(src, "capture_turn")
 
     scrub_pos = body_text.find("scrub_reality_output_text")
