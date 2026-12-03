@@ -281,6 +281,37 @@ def test_large_backend_modules_do_not_grow():
         "core/character_self_tools.py": 400,
         "core/self_tool_recipes.py": 100,
     })
+    ceilings.update({
+        "core/dream/dream_pipeline.py": 550,
+        "core/dream/dream_lifecycle.py": 550,
+        "core/dream/dream_lifecycle_entry.py": 550,
+        "core/dream/dream_lifecycle_close.py": 550,
+        "core/dream/dream_scenario_control.py": 550,
+        "core/dream/dream_prompt.py": 550,
+        "core/dream/dream_prompt_context.py": 550,
+        "core/dream/dream_prompt_scene.py": 550,
+        "core/dream/dream_prompt_layers.py": 550,
+        "core/data_paths.py": 150,
+        "core/data_path_primitives.py": 200,
+        "core/_data_paths_shared.py": 500,
+        "core/data_paths_authored.py": 550,
+        "core/data_paths_dream.py": 550,
+        "core/data_paths_reality.py": 550,
+        "core/data_paths_reality_extra.py": 550,
+        "core/output/voice_adapter.py": 550,
+        "core/wake_bridge.py": 200,
+        "admin/routers/settings_mcp.py": 350,
+        "admin/routers/settings_mcp_models.py": 150,
+        "admin/routers/settings_mcp_shared.py": 550,
+        "admin/routers/settings_mcp_exposure.py": 300,
+        "admin/routers/settings_mcp_crud.py": 550,
+        "admin/routers/settings_mcp_self_check.py": 300,
+    })
+    for package in ("core/output/voice", "core/wake"):
+        ceilings.update({
+            str(path.relative_to(ROOT)): 550
+            for path in (ROOT / package).glob("*.py")
+        })
     exceeded = []
     for rel, max_lines in ceilings.items():
         actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())

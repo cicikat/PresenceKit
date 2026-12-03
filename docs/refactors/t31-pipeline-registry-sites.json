@@ -351,10 +351,10 @@
       "exit_condition": "Bind active-role authority through collection lifecycle and verify disconnect, switch and queued-observation rejection."
     },
     {
-      "source": "core/dream/dream_pipeline.py",
+      "source": "core/dream/dream_lifecycle.py",
       "owner": "_generate_retention_line",
       "operation": "get",
-      "line": 1497,
+      "line": 179,
       "decision": "retain",
       "classification": "dream retention execution",
       "chain": "Dream wake -> session_control.request_wake -> retention line",
@@ -366,7 +366,7 @@
       "source": "core/dream/dream_pipeline.py",
       "owner": "dream_turn",
       "operation": "get",
-      "line": 438,
+      "line": 164,
       "decision": "retain",
       "classification": "cross-entry dream admission",
       "chain": "Dream HTTP / direct dream callers -> dream_turn",
