@@ -6,7 +6,7 @@ from core.tool_dispatcher import _TOOL_REGISTRY
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT = ROOT / "docs" / "agent-runtime-architecture.md"
+CONTRACT = ROOT / "docs" / "contracts" / "agent-runtime-architecture.md"
 
 
 def _text() -> str:

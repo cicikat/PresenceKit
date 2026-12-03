@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_owner_turn_contract_doc_covers_required_integration_rules():
-    text = (ROOT / "docs" / "owner-turn-api.md").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "contracts" / "owner-turn-api.md").read_text(encoding="utf-8")
     for needle in (
         "POST /v1/owner/turns",
         "GET /v1/owner/turns/{client_turn_id}",
