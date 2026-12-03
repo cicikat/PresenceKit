@@ -186,6 +186,36 @@ def test_large_backend_modules_do_not_grow():
             ROOT / "core/autonomy/runner_cycle.py",
         )
     })
+    ceilings.update({
+        "core/mcp_client.py": 400,
+        "core/agent_runtime/task_manager.py": 550,
+        "core/agent_runtime/scheduler_capability.py": 550,
+        "core/agent_runtime/device_file_agent.py": 550,
+        "core/agent_runtime/computer_use.py": 550,
+        "core/agent_runtime/task_lifecycle.py": 550,
+        "core/agent_runtime/task_persistence.py": 550,
+        "core/agent_runtime/scheduler_store.py": 550,
+        "core/agent_runtime/scheduler_projection.py": 550,
+        "core/agent_runtime/scheduler_crud.py": 550,
+        "core/agent_runtime/device_file_agent_protocol.py": 550,
+        "core/agent_runtime/device_file_agent_access.py": 550,
+        "core/agent_runtime/device_file_agent_polling.py": 550,
+        "core/agent_runtime/device_file_agent_execution.py": 550,
+        "core/agent_runtime/computer_use_models.py": 550,
+        "core/agent_runtime/computer_use_prompts.py": 550,
+        "core/agent_runtime/computer_use_planner.py": 550,
+        "core/agent_runtime/computer_use_projection.py": 550,
+        "core/agent_runtime/computer_use_contract.py": 550,
+        "core/tools/memory_definitions.py": 550,
+        "core/tools/memory_tool_definitions.py": 550,
+        "core/tools/files_agents_definitions.py": 550,
+        "core/tools/file_workspace_definitions.py": 550,
+        "core/tools/fs_browse.py": 550,
+        "core/tools/fs_guard.py": 550,
+        "core/tools/chat_artifacts.py": 550,
+        "core/tools/artifact_store.py": 550,
+        "core/tools/devices_definitions.py": 550,
+    })
     exceeded = []
     for rel, max_lines in ceilings.items():
         actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())

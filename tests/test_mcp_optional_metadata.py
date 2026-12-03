@@ -188,6 +188,24 @@ def test_unknown_interaction_is_only_an_unknown_hint():
     assert summary["final_domains"] == ["observe"]
 
 
+def test_domain_metadata_limits_remain_bounded_after_module_split():
+    with pytest.raises(ValueError, match="最多 8 项"):
+        mc.normalize_mcp_domains([f"domain-{index}" for index in range(9)])
+
+    long_domains = [f"{index}{'x' * 47}" for index in range(6)]
+    with pytest.raises(ValueError, match="总长度最多 256"):
+        mc.normalize_mcp_domains(long_domains)
+
+    summary = mc.summarize_tool_metadata(_tool("limited", meta={
+        "io.third-party/tool": {
+            "schema_version": 1,
+            "domains": [f"domain-{index}" for index in range(12)],
+            "interaction": "read",
+        },
+    }), {"name": "generic", "metadata_mapping": _mapping()})
+    assert len(summary["remote_domains"]) == 8
+
+
 @pytest.mark.asyncio
 async def test_remote_read_claim_cannot_change_local_write_policy(monkeypatch):
     monkeypatch.setattr(mc, "_require_local_policy", lambda: True)

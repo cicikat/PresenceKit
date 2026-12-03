@@ -1,4 +1,6 @@
-"""Content-free, one-attempt Chat Completions adapter for a leased JPEG."""
+"""Vision target, validation and one-attempt Chat Completions adapter."""
+from __future__ import annotations
+
 import asyncio
 import base64
 import io
@@ -7,6 +9,8 @@ import json
 import httpx
 from PIL import Image
 
+from core import image_presets
+from core.agent_runtime.computer_use_models import Device
 from core.model_network import make_model_http_client, model_proxy_settings
 
 MAX_JPEG = 2 * 1024 * 1024
@@ -20,6 +24,28 @@ class VisionError(Exception):
         self.code = code
         self.status = status
         self.category = category
+
+
+def _vision_targets(action: dict) -> dict[int, str]:
+    targets = (action["from"], action["to"]) if action["kind"] == "drag" else (action.get("target"),)
+    return {index: target["description"] for index, target in enumerate(targets)
+            if target and target["kind"] == "visual"}
+
+
+def _vision_projection(device: Device) -> tuple[dict | None, str | None]:
+    route = image_presets.computer_use_route()
+    mode, _ = image_presets.computer_use_transport(route.get("config"))
+    if mode == "local_private" and not device.cloud_route:
+        return image_presets.computer_use_connection(), None
+    if mode == "cloud_proxy":
+        if device.cloud_route and route == device.cloud_route:
+            return {"mode": "cloud_proxy"}, None
+        reason = ("cloud_vision_client_unsupported" if device.cloud_vision is None else
+                  "cloud_vision_not_authorized")
+    else:
+        reason = "vision_not_configured"
+    # Legacy clients only understand the original private connection object.
+    return ({"mode": "unavailable", "reason": reason} if device.cloud_vision is not None else None), reason
 
 
 def validate_jpeg(jpeg: bytes, size: tuple[int, int]) -> None:
@@ -100,10 +126,7 @@ async def verify(preset: dict, jpeg: bytes, requirement: str, timeout: float, *,
 async def _chat(preset: dict, jpeg: bytes, system: str, description: str, timeout: float,
                 usage: dict | None) -> object:
     body = {
-        "model": preset["model"],
-        "temperature": 0,
-        # Some providers count reasoning against this budget before emitting JSON.
-        "max_tokens": 384,
+        "model": preset["model"], "temperature": 0, "max_tokens": 384,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": [
@@ -119,7 +142,9 @@ async def _chat(preset: dict, jpeg: bytes, system: str, description: str, timeou
         headers["Authorization"] = "Bearer " + preset["api_key"]
     url = preset["base_url"].rstrip("/") + "/chat/completions"
     _, proxy = model_proxy_settings()
+
     async def request() -> bytearray:
+        # Resolve this module-level symbol at request time so tests/runtime adapters can patch it.
         async with make_model_http_client(proxy, httpx.Timeout(timeout, connect=min(timeout, 5))) as client:
             async with client.stream("POST", url, json=body, headers=headers, follow_redirects=False) as response:
                 if not response.is_success:
@@ -132,7 +157,6 @@ async def _chat(preset: dict, jpeg: bytes, system: str, description: str, timeou
                 return data
 
     try:
-        # The wall deadline covers DNS, upload, inference and the entire response.
         data = await asyncio.wait_for(request(), timeout)
     except (TimeoutError, asyncio.TimeoutError, httpx.TimeoutException):
         raise VisionError("vision_timeout", 504) from None

@@ -79,6 +79,14 @@ async def _clean_registry_and_servers(monkeypatch):
     mc._server_status.clear()
 
 
+def test_facade_policy_override_is_used_by_private_validator(monkeypatch):
+    monkeypatch.setattr(mc._policy, "_require_local_policy", lambda: False)
+    monkeypatch.setattr(mc, "_require_local_policy", lambda: True)
+
+    with pytest.raises(ValueError, match="allow_tools"):
+        mc._validated_local_tool_policy({"name": "strict"})
+
+
 async def _noop_transport(stack, server_cfg):
     return None, None
 
@@ -723,6 +731,7 @@ class TestCallTool:
         monkeypatch.setitem(td._TOOL_REGISTRY, "mcp__hardware__hardware_sequence", {
             "func": _unknown, "description": "", "dangerous": False,
             "category": "mcp", "parameters": {}, "effect": "actuate",
+            "outcome_unknown_exceptions": (mc.McpOutcomeUnknown,),
             "mcp_server": "hardware", "mcp_tool": "hardware_sequence",
         })
         monkeypatch.setattr("core.memory.action_trace.record", lambda *args, **kwargs: None)
