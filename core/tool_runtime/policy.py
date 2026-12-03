@@ -254,6 +254,13 @@ def execution_admission(tool_name, tool_args, tool_info, scope: InvocationScope,
             logger.warning("[tool_dispatcher] principal hook failed closed: tool=%s", tool_name, exc_info=True)
             return _execution_outcome("tool_failed", tool_info.get("admission_denial_message"))
 
+    if tool_info.get("scoped_memory_read"):
+        try:
+            _require_memory_read_scope(scope.user_id, scope.char_id)
+        except Exception:
+            logger.info("[tool_dispatcher] scoped memory read rejected: tool=%s", tool_name)
+            return _execution_outcome("tool_failed", "当前会话无权读取这条记忆。")
+
     if tool_info.get("self_management"):
         if scope.origin not in {"assistant_self_management", "autonomy_self_management"}:
             trace("failed", "self-management origin rejected")
@@ -290,6 +297,12 @@ def parameter_principal_admission(tool_name, tool_args, tool_info, scope: Invoca
 
 def permission_admission(tool_name, tool_args, tool_info, scope: InvocationScope, trace):
     """Run an optional domain-owned permission callback."""
+    if tool_info.get("owner_only_hardware"):
+        owner_id = str(config_loader.get_config().get("scheduler", {}).get("owner_id") or "")
+        if scope.is_group or not owner_id or str(scope.user_id) != owner_id:
+            message = "硬件控制只允许 owner 私聊触发"
+            trace("failed", message)
+            return _execution_outcome("tool_failed", message)
     return _run_domain_check("permission_check", tool_name, tool_args, tool_info, scope, trace)
 
 

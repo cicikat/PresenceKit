@@ -295,7 +295,7 @@ async def _execute_structured_impl(
             logger.warning("[tool_dispatcher.execute] MCP 动作结果不明: tool=%s", tool_name)
             _trace("outcome_unknown", result_text)
             await _notify_status("outcome_unknown")
-            return _execution_outcome("tool_failed", result_text)
+            return _execution_outcome("outcome_unknown", result_text)
         outcome.log_execution_error(tool_name, origin, e)
         _log_execute_failure_context(tool_name, tool_args, origin)
         server_reason = outcome.failure_hint(tool_name, e, char_id)
