@@ -82,6 +82,7 @@ LAYER_AUTHORITY: dict[str, dict] = {
     "11.5_post_history": _e("character_card", "character_self"),
     "11.7_pinned_facts": _e("pinned_facts", "user_stated_fact"),
     "12_time_hint": _SYS,
+    "12_turn_context": _e("turn_context", "system"),
     "10.6_pending_material": _e("material", "system"),
     "10.7_recent_material": _e("material", "system"),
     "10.8_recent_tool_results": _e("tool", "system"),
