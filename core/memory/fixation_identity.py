@@ -12,6 +12,18 @@ import logging
 
 logger = logging.getLogger("core.memory.fixation_pipeline")
 
+
+class _FacadeProxy:
+    """惰性门面代理：fixation 家族内部互调一律经 fixation_pipeline 门面解析，
+    保证 patch 在门面模块上的符号能穿透到每个子模块调用点（与 handler 转发同一契约）。"""
+
+    def __getattr__(self, name):
+        from core.memory import fixation_pipeline
+        return getattr(fixation_pipeline, name)
+
+
+_facade = _FacadeProxy()
+
 from core.memory.fixation_state import (_episode_day, _get_scope_from_payload, _log_fixation, _refresh_fixation_from_evidence)
 from core.memory import fixation_midterm as _fixation_midterm
 
@@ -145,7 +157,7 @@ async def _synthesize_identity(
     # （角色的解读不能当事实证据）。低置信语音转写的 episode 不参与证据；旧 episode 没有 user_said 时退回 raw_facts。
     eligible = [
         ep for ep in new_episodes
-        if not ep.get("voice_low_confidence") and not _fixation_midterm._is_low_conf_voice(ep)
+        if not ep.get("voice_low_confidence") and not _facade._is_low_conf_voice(ep)
     ]
     if not eligible:
         return {}, []
@@ -154,7 +166,7 @@ async def _synthesize_identity(
     for idx, ep in enumerate(eligible, 1):
         said = ep.get("user_said") or ep.get("raw_facts") or []
         said_text = "；".join(str(x) for x in said if x) or "（无）"
-        day_by_idx[idx] = _episode_day(ep)
+        day_by_idx[idx] = _facade._episode_day(ep)
         episodes_lines.append(f"[{idx}] {day_by_idx[idx]}：{said_text}")
     episodes_formatted = "\n".join(episodes_lines)
 
@@ -303,8 +315,8 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
     if not new_episodes:
         if episode_ids is not None:
             async with locks.uid_lock(uid):
-                _refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id))
-        _log_fixation("consolidate_to_identity", uid, {}, "ok", "no unconsolidated episodes")
+                _facade._refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id))
+        _facade._log_fixation("consolidate_to_identity", uid, {}, "ok", "no unconsolidated episodes")
         return True
 
     from core.post_process import memory_outbox
@@ -314,10 +326,10 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
     plan = memory_outbox.payload_for(recovery_key).get("identity_plan")
 
     # identity-1: counter_evidence_count 半衰期衰减，衰减后的版本参与 LLM 合成判断（Brief 47）
-    decayed_identity, decay_events = _decay_counter_evidence(old_identity, time.time())
+    decayed_identity, decay_events = _facade._decay_counter_evidence(old_identity, time.time())
 
     # LLM 合成（锁外）
-    _synth = (plan["new_identity"], plan["global_facts_items"]) if plan else await _synthesize_identity(
+    _synth = (plan["new_identity"], plan["global_facts_items"]) if plan else await _facade._synthesize_identity(
         uid,
         decayed_identity,
         new_episodes,
@@ -328,7 +340,7 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
 
     if _synth is None:
         record_failure(_fail_key, "synthesis returned None", uid)
-        _log_fixation("consolidate_to_identity", uid, {}, "error", "LLM 合成失败")
+        _facade._log_fixation("consolidate_to_identity", uid, {}, "error", "LLM 合成失败")
         raise RuntimeError(f"consolidate_to_identity LLM 合成失败: uid={uid}")
 
     new_identity, global_facts_items = _synth
@@ -356,7 +368,7 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
         else:
             ok = True
         if not ok:
-            _log_fixation("consolidate_to_identity", uid, {}, "error", "identity 写入失败")
+            _facade._log_fixation("consolidate_to_identity", uid, {}, "error", "identity 写入失败")
             raise RuntimeError(f"consolidate_to_identity identity 写入失败: uid={uid}")
 
         # Provenance: record each dimension whose text changed
@@ -384,7 +396,7 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
                 trigger_signal="counter_decay",
             )
     else:
-        _log_fixation("consolidate_to_identity", uid, {}, "ok", "no dimension updated")
+        _facade._log_fixation("consolidate_to_identity", uid, {}, "ok", "no dimension updated")
 
     # global_facts 分流（Brief 89）：与 identity 主产物是否变更无关，独立落盘；
     # 内部完全防御，坏/空段零动作，不影响上面已完成的主产物写入
@@ -409,11 +421,11 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
         if any(ep.get("id") in snapshot_ids and ep.get("consolidated_at") is None for ep in persisted):
             raise RuntimeError("identity_evidence_commit_incomplete")
 
-        _refresh_fixation_from_evidence(uid,char_id,persisted)
+        _facade._refresh_fixation_from_evidence(uid,char_id,persisted)
 
     ep_count = len(snapshot_ids)
     duration_ms = int((time.time() - _ts_start) * 1000)
-    _log_fixation("consolidate_to_identity", uid, {
+    _facade._log_fixation("consolidate_to_identity", uid, {
         "ep_count": ep_count,
         "duration_ms": duration_ms,
     }, "ok")
@@ -426,7 +438,6 @@ async def consolidate_to_identity(uid: str, llm_client, *, char_id: str = DEFAUL
 
 async def handler_consolidate_to_identity(payload: dict) -> None:
     from core import llm_client
-    scope = _get_scope_from_payload(payload, "handler_consolidate_to_identity")
-    from core.memory import fixation_pipeline as _facade
+    scope = _facade._get_scope_from_payload(payload, "handler_consolidate_to_identity")
     await _facade.consolidate_to_identity(uid=scope.uid, llm_client=llm_client, char_id=scope.character_id,
         **({"episode_ids":payload["episode_ids"]} if "episode_ids" in payload else {}))

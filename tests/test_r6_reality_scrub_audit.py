@@ -208,7 +208,7 @@ def test_s1c_scrub_call_site_turn_sink():
 
 def test_s1d_scrub_call_site_capture_turn_defense_in_depth():
     """S1d: capture_turn must call scrub as defense-in-depth at the actual write point."""
-    src = _source("core/memory/fixation_pipeline.py")
+    src = _source("core/memory/fixation_capture.py")
     lines = src.splitlines()
     in_capture = False
     found = False

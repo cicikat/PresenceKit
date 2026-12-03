@@ -13,6 +13,18 @@ import logging
 
 logger = logging.getLogger("core.memory.fixation_pipeline")
 
+
+class _FacadeProxy:
+    """惰性门面代理：fixation 家族内部互调一律经 fixation_pipeline 门面解析，
+    保证 patch 在门面模块上的符号能穿透到每个子模块调用点（与 handler 转发同一契约）。"""
+
+    def __getattr__(self, name):
+        from core.memory import fixation_pipeline
+        return getattr(fixation_pipeline, name)
+
+
+_facade = _FacadeProxy()
+
 from core.memory.fixation_state import (_DATE_MDY_RE, _WEEKDAY_BY_CN, _enqueue_identity_if_due, _get_scope_from_payload, _log_fixation, _refresh_fixation_from_evidence, _should_consolidate)
 from core.memory import fixation_midterm as _fixation_midterm
 
@@ -161,7 +173,7 @@ def _derive_occurred_at(to_process: list[dict], fallback: float) -> float:
     """取这批 mid_term 来源 turn 的最早真实时刻；都拿不到则回退（=反思时刻）。"""
     times = []
     for e in to_process:
-        ms = _parse_turn_ms(e.get("source_turn_id") or "")
+        ms = _facade._parse_turn_ms(e.get("source_turn_id") or "")
         if ms is not None:
             times.append(ms)
         elif isinstance(e.get("ts"), (int, float)):
@@ -176,7 +188,7 @@ def _batch_occurred_at(to_process: list[dict], fallback: float) -> float:
     times = [e["occurred_at"] for e in to_process if isinstance(e.get("occurred_at"), (int, float))]
     if times:
         return min(times)
-    return _derive_occurred_at(to_process, fallback)
+    return _facade._derive_occurred_at(to_process, fallback)
 
 
 
@@ -454,8 +466,8 @@ async def reflect_to_episodic(
         to_process = [e for e in to_process if role_source_allowed(e.get("source")) and not e.get("invalidated")]
 
         if not to_process:
-            _enqueue_identity_if_due(uid,char_id,_refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id)))
-            _log_fixation("reflect_to_episodic", uid, {
+            _facade._enqueue_identity_if_due(uid,char_id,_facade._refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id)))
+            _facade._log_fixation("reflect_to_episodic", uid, {
                 "mid_ids": mid_ids, "trigger": trigger,
             }, "ok", "already promoted")
             return None
@@ -472,7 +484,7 @@ async def reflect_to_episodic(
             raise RuntimeError("reflection_lineage_commit_incomplete")
         to_process = [e for e in to_process if e.get("mid_id") not in covered]
         if not to_process:
-            _enqueue_identity_if_due(uid,char_id,_refresh_fixation_from_evidence(uid,char_id,existing_eps))
+            _facade._enqueue_identity_if_due(uid,char_id,_facade._refresh_fixation_from_evidence(uid,char_id,existing_eps))
             return None
 
         # 构造 LLM 输入
@@ -493,7 +505,7 @@ async def reflect_to_episodic(
         if trigger == "emotional_run":
             prompt_system += _REFLECT_RUN_ADDENDUM
         base_user = f"对话摘要：\n{summaries_text}"
-        _quotes = _fixation_midterm._collect_user_quotes(uid, char_id, to_process)
+        _quotes = _facade._collect_user_quotes(uid, char_id, to_process)
         if _quotes:
             base_user += (
                 "\n\n用户原话（逐条截取，user_said 请尽量贴这里的原话；摘要里的归属若与原话不符，以原话为准）：\n"
@@ -515,7 +527,7 @@ async def reflect_to_episodic(
             try:
                 cleaned = re.sub(r"```json|```", "", _last_raw or "").strip()
                 candidate = json.loads(cleaned)
-                if _validate_episode(candidate):
+                if _facade._validate_episode(candidate):
                     data = candidate
                     break
             except Exception:
@@ -523,14 +535,14 @@ async def reflect_to_episodic(
 
         if data is None:
             record_failure(_fail_key, (_last_raw or "")[:200], uid)
-            _log_fixation("reflect_to_episodic", uid, {
+            _facade._log_fixation("reflect_to_episodic", uid, {
                 "mid_ids": mid_ids, "trigger": trigger,
             }, "error", "LLM 解析失败")
             raise RuntimeError("reflection_synthesis_invalid")
 
         ep_id = f"ep_{int(time.time() * 1000)}"
         if data.get("is_closure"):
-            _resolve_matching_open_episodes(
+            _facade._resolve_matching_open_episodes(
                 uid,
                 data.get("closure_keywords", []),
                 ep_id,
@@ -552,7 +564,7 @@ async def reflect_to_episodic(
             if _is_group_source:
                 data["strength"] = 0.4
             else:
-                _log_fixation("reflect_to_episodic", uid, {
+                _facade._log_fixation("reflect_to_episodic", uid, {
                     "mid_ids": mid_ids, "trigger": trigger,
                 }, "ok", "neutral skip")
                 return None
@@ -561,7 +573,7 @@ async def reflect_to_episodic(
         episode: dict = {
             "id": ep_id,
             "timestamp": _now,
-            "occurred_at": _batch_occurred_at(to_process, _now),
+            "occurred_at": _facade._batch_occurred_at(to_process, _now),
             "raw_facts": data.get("raw_facts", []),
             "topic_keywords": data.get("topic_keywords", []),
             "emotion_peak": data.get("emotion_peak", "neutral"),
@@ -588,7 +600,7 @@ async def reflect_to_episodic(
             episode["user_said"] = data["user_said"]
         if data.get("char_reading"):
             episode["char_reading"] = data["char_reading"]
-        if to_process and all(_fixation_midterm._is_low_conf_voice(e) for e in to_process):
+        if to_process and all(_facade._is_low_conf_voice(e) for e in to_process):
             episode["voice_low_confidence"] = True  # A3 标记缺失时恒为 False，不写字段
         _kind = data.get("episode_kind") or ("emotional" if trigger == "emotional_run" else None)
         if _kind:
@@ -597,7 +609,7 @@ async def reflect_to_episodic(
             episode["outcome"] = data["outcome"]
             if data.get("repair_note"):
                 episode["repair_note"] = data["repair_note"]
-        event_time = _parse_event_time_hint(data.get("event_time_hint", ""))
+        event_time = _facade._parse_event_time_hint(data.get("event_time_hint", ""))
         if event_time is not None:
             episode["event_time"] = event_time
             if episode["temporal_ref"] == "future":
@@ -618,7 +630,7 @@ async def reflect_to_episodic(
         # Patch A — core dedup: if a similar is_core episode already exists, merge
         # rather than creating a recycled clone with a fresh timestamp (which would
         # bypass the age-based guard in retrieve_fallback and restart the loop).
-        _dup_ep = _find_core_duplicate(
+        _dup_ep = _facade._find_core_duplicate(
             episode.get("topic_keywords", []),
             episode.get("narrative_summary", ""),
             existing_eps,
@@ -651,7 +663,7 @@ async def reflect_to_episodic(
                 "[fixation.reflect_to_episodic] core 记忆去重合并 uid=%s dup=%s",
                 uid, _dup_ep.get("id"),
             )
-            _log_fixation("reflect_to_episodic", uid, {
+            _facade._log_fixation("reflect_to_episodic", uid, {
                 "mid_ids": mid_ids, "trigger": trigger,
                 "core_dedup": _dup_ep.get("id"),
             }, "ok", "core dedup merge")
@@ -669,7 +681,7 @@ async def reflect_to_episodic(
                 source_event_ids=episode.get("source_event_ids"),
             )
             if data.get("repairs_conflict"):
-                _attach_repair_to_conflict(uid, char_id, episode, data.get("repair_note") or "")
+                _facade._attach_repair_to_conflict(uid, char_id, episode, data.get("repair_note") or "")
             # 语义索引（fail-open，不阻塞主流程）
             try:
                 from core.memory import vector_store as _vs
@@ -696,10 +708,10 @@ async def reflect_to_episodic(
         if any(e.get("mid_id") in episode["source_mid_ids"] and e.get("promoted_to_episodic_id") != ep_id
                for e in _mt.load(uid,char_id=char_id)):
             raise RuntimeError("reflection_lineage_commit_incomplete")
-        state = _refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id))
+        state = _facade._refresh_fixation_from_evidence(uid,char_id,_load_memories(uid,char_id=char_id))
 
     # uid_lock 释放后检查阈值，携带入队时的 char_id 快照
-    if _should_consolidate(state):
+    if _facade._should_consolidate(state):
         slow_queue.enqueue("consolidate_to_identity", {
             "uid": uid,
             "char_id": char_id,
@@ -708,7 +720,7 @@ async def reflect_to_episodic(
         logger.info(f"[fixation] consolidate_to_identity 已入队: uid={uid}")
 
     duration_ms = int((time.time() - _ts_start) * 1000)
-    _log_fixation("reflect_to_episodic", uid, {
+    _facade._log_fixation("reflect_to_episodic", uid, {
         "ep_id": ep_id,
         "input_ids": mid_ids,
         "output_id": ep_id,
@@ -734,7 +746,7 @@ async def handler_storyline_evicted_input(payload: dict) -> None:
     同原 digest job：这里没有可重新触发的上游事件，重试没有意义）。"""
     from core.memory import storyline as _sl
 
-    scope = _get_scope_from_payload(payload, "handler_storyline_evicted_input")
+    scope = _facade._get_scope_from_payload(payload, "handler_storyline_evicted_input")
     episodes = payload.get("episodes", [])
     if not episodes:
         return
@@ -758,11 +770,11 @@ async def handler_storyline_evicted_input(payload: dict) -> None:
 
     try:
         _sl.append_to_inbox(scope.uid, entries, char_id=scope.character_id)
-        _log_fixation("storyline_evicted_input", scope.uid, {
+        _facade._log_fixation("storyline_evicted_input", scope.uid, {
             "ep_ids": ep_ids, "count": len(episodes),
         }, "ok")
     except Exception as e:
-        _log_fixation("storyline_evicted_input", scope.uid, {
+        _facade._log_fixation("storyline_evicted_input", scope.uid, {
             "ep_ids": ep_ids, "count": len(episodes),
         }, "error", str(e))
 
@@ -777,11 +789,8 @@ async def handler_storyline_evicted_input(payload: dict) -> None:
     )
 
 
-
-
 async def handler_reflect_to_episodic(payload: dict) -> None:
-    scope = _get_scope_from_payload(payload, "handler_reflect_to_episodic")
-    from core.memory import fixation_pipeline as _facade
+    scope = _facade._get_scope_from_payload(payload, "handler_reflect_to_episodic")
     await _facade.reflect_to_episodic(
         uid=scope.uid,
         mid_ids=payload.get("mid_ids", []),

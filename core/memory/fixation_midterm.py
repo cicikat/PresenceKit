@@ -9,6 +9,18 @@ import logging
 
 logger = logging.getLogger("core.memory.fixation_pipeline")
 
+
+class _FacadeProxy:
+    """惰性门面代理：fixation 家族内部互调一律经 fixation_pipeline 门面解析，
+    保证 patch 在门面模块上的符号能穿透到每个子模块调用点（与 handler 转发同一契约）。"""
+
+    def __getattr__(self, name):
+        from core.memory import fixation_pipeline
+        return getattr(fixation_pipeline, name)
+
+
+_facade = _FacadeProxy()
+
 from core.memory.fixation_state import (_get_scope_from_payload, _load_fixation_state, _log_fixation, _save_fixation_state)
 from core.memory import fixation_episodic as _fixation_episodic
 
@@ -71,7 +83,7 @@ async def summarize_to_midterm(
             logger.debug(f"[fixation] summarize_to_midterm 幂等命中: turn_id={turn_id}")
             mid = next(e for e in existing if e.get("source_turn_id") == turn_id)
             if mid.get("mid_id"):
-                _complete_summary_followups(uid,char_id,mid["mid_id"],emotion,force_reflect)
+                _facade._complete_summary_followups(uid,char_id,mid["mid_id"],emotion,force_reflect)
             return None
 
     summary = await llm_client.summarize_turn(
@@ -91,7 +103,7 @@ async def summarize_to_midterm(
             logger.debug(f"[fixation] summarize_to_midterm 幂等命中: turn_id={turn_id}")
             mid = next(e for e in existing if e.get("source_turn_id") == turn_id)
             if mid.get("mid_id"):
-                _complete_summary_followups(uid,char_id,mid["mid_id"],emotion,force_reflect)
+                _facade._complete_summary_followups(uid,char_id,mid["mid_id"],emotion,force_reflect)
             return None
         append_kwargs = {"char_id": char_id}
         if source_refs:
@@ -115,7 +127,7 @@ async def summarize_to_midterm(
             mid_id=mid_id,
             source_turn_id=turn_id,
             source_event_ids=event_ids_for_turn(turn_id, is_trigger_turn=bool(trigger_name)),
-            occurred_at=_fixation_episodic._parse_turn_ms(turn_id),
+            occurred_at=_facade._parse_turn_ms(turn_id),
             **append_kwargs,
         )
         if not any(e.get("mid_id")==mid_id for e in _mt.load(uid,char_id=char_id)):
@@ -131,12 +143,12 @@ async def summarize_to_midterm(
         )
 
     duration_ms = int((time.time() - _ts_start) * 1000)
-    _log_fixation("summarize_to_midterm", uid, {
+    _facade._log_fixation("summarize_to_midterm", uid, {
         "mid_id": mid_id, "turn_id": turn_id, "duration_ms": duration_ms,
     }, "ok")
 
     async with locks.uid_lock(uid):
-        _complete_summary_followups(uid,char_id,mid_id,emotion,force_reflect)
+        _facade._complete_summary_followups(uid,char_id,mid_id,emotion,force_reflect)
     return mid_id
 
 
@@ -149,7 +161,7 @@ def _complete_summary_followups(uid: str, char_id: str, mid_id: str, emotion: st
     # 段落收尾时整段入队一次。happy / force_reflect 保持 eager。
     eager = bool(force_reflect)
     if not force_reflect:
-        _closed_runs, _in_run = _advance_emotional_run(uid, char_id, mid_id, emotion, time.time())
+        _closed_runs, _in_run = _facade._advance_emotional_run(uid, char_id, mid_id, emotion, time.time())
         if emotion == "happy" and not _in_run:
             eager = True
     if eager:
@@ -232,7 +244,7 @@ def _advance_emotional_run(
     run 打开期间后续每轮（不论情绪）都追加；连续 3 轮非 sad/angry、距上次追加超 30 分钟、
     或长度达 12 时关闭。
     """
-    state = _load_fixation_state(uid, char_id=char_id)
+    state = _facade._load_fixation_state(uid, char_id=char_id)
     run = state.get("open_emotional_run")
     if isinstance(run,dict) and mid_id in (run.get("mid_ids") or []):
         return [], True
@@ -265,9 +277,9 @@ def _advance_emotional_run(
         # Persist downstream work before clearing a closed run. A replay of
         # the old state re-admits the same durable ID rather than losing it.
         for mids in closed:
-            _enqueue_emotional_run(uid,char_id,mids)
+            _facade._enqueue_emotional_run(uid,char_id,mids)
         state["open_emotional_run"] = run
-        _save_fixation_state(uid, state, char_id=char_id)
+        _facade._save_fixation_state(uid, state, char_id=char_id)
     return closed, in_run
 
 
@@ -278,16 +290,16 @@ async def close_stale_emotional_run(uid: str, char_id: str, now: float | None = 
     from core.memory import locks
     now = time.time() if now is None else now
     async with locks.uid_lock(uid):
-        state = _load_fixation_state(uid, char_id=char_id)
+        state = _facade._load_fixation_state(uid, char_id=char_id)
         run = state.get("open_emotional_run")
         if not isinstance(run, dict) or not run.get("mid_ids"):
             return False
         if now - float(run.get("last_at") or 0.0) <= _RUN_IDLE_SECONDS:
             return False
         mids = list(run["mid_ids"])
-        _enqueue_emotional_run(uid, char_id, mids)
+        _facade._enqueue_emotional_run(uid, char_id, mids)
         state["open_emotional_run"] = None
-        _save_fixation_state(uid, state, char_id=char_id)
+        _facade._save_fixation_state(uid, state, char_id=char_id)
     return True
 
 
@@ -320,7 +332,7 @@ async def handler_summarize_to_midterm(payload: dict) -> None:
         )
         logger.debug("[fixation] handler_summarize_to_midterm skipped (%s=True)", _echo_reason)
         return
-    scope = _get_scope_from_payload(payload, "handler_summarize_to_midterm")
+    scope = _facade._get_scope_from_payload(payload, "handler_summarize_to_midterm")
     kwargs = {
         "turn_id": payload["turn_id"],
         "uid": scope.uid,
@@ -343,7 +355,6 @@ async def handler_summarize_to_midterm(payload: dict) -> None:
     if payload.get("input_modality") == "voice":
         kwargs["input_modality"] = "voice"
         kwargs["asr_low_confidence"] = bool(payload.get("asr_low_confidence"))
-    from core.memory import fixation_pipeline as _facade
     await _facade.summarize_to_midterm(
         **kwargs,
     )

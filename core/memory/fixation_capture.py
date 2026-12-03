@@ -10,6 +10,18 @@ import logging
 
 logger = logging.getLogger("core.memory.fixation_pipeline")
 
+
+class _FacadeProxy:
+    """惰性门面代理：fixation 家族内部互调一律经 fixation_pipeline 门面解析，
+    保证 patch 在门面模块上的符号能穿透到每个子模块调用点（与 handler 转发同一契约）。"""
+
+    def __getattr__(self, name):
+        from core.memory import fixation_pipeline
+        return getattr(fixation_pipeline, name)
+
+
+_facade = _FacadeProxy()
+
 from core.memory.fixation_state import (_TRIGGER_AUDIT_EXTRA_FIELDS, _forward_audit_extras, _get_scope_from_payload)
 
 
@@ -356,10 +368,9 @@ def capture_turn(
         # Conversational triggers (those that speak to the user and expect a reply)
         # additionally write their assistant reply to short_term so that the next
         # user turn has context.  The forensic audit path is unchanged for all triggers.
-        from core.memory import fixation_pipeline as _facade
         _facade._write_trigger_audit_log(
             uid, turn_id, trigger_name, _scrubbed_reply, emotion, char_id,
-            **_forward_audit_extras(audit_extras),
+            **_facade._forward_audit_extras(audit_extras),
         )
         writes = [
             event_log.append(uid, "assistant", _scrubbed_reply, emotion=emotion, turn_id=turn_id, trigger_name=trigger_name, char_id=char_id, source=source, occurred_at=ts)
@@ -384,7 +395,7 @@ def capture_turn(
         _event_topics = set(get_tags(user_msg))
     except Exception:
         _event_topics = set()
-    _ledger_result = _append_event_ledger(
+    _ledger_result = _facade._append_event_ledger(
         uid=uid,
         char_id=char_id,
         turn_id=turn_id,
@@ -455,7 +466,7 @@ async def handler_capture_turn_retry(payload: dict) -> None:
     from core.memory import locks
     from core.write_envelope import WriteEnvelope, SourceType
 
-    scope = _get_scope_from_payload(payload, "handler_capture_turn_retry")
+    scope = _facade._get_scope_from_payload(payload, "handler_capture_turn_retry")
     uid = scope.uid
     char_id = scope.character_id
     # Only authorized captures are admitted; keep the original source. Legacy
@@ -486,7 +497,6 @@ async def handler_capture_turn_retry(payload: dict) -> None:
         for key in ("source", "event_channel", "event_source", "media_refs", "visible_reply", "raw_user_text"):
             if payload.get(key) is not None:
                 capture_kwargs[key] = payload[key]
-        from core.memory import fixation_pipeline as _facade
         _facade.capture_turn(
             uid,
             payload["user_content"],

@@ -19,6 +19,18 @@ import logging
 logger = logging.getLogger("core.memory.fixation_pipeline")
 
 
+class _FacadeProxy:
+    """惰性门面代理：fixation 家族内部互调一律经 fixation_pipeline 门面解析，
+    保证 patch 在门面模块上的符号能穿透到每个子模块调用点（与 handler 转发同一契约）。"""
+
+    def __getattr__(self, name):
+        from core.memory import fixation_pipeline
+        return getattr(fixation_pipeline, name)
+
+
+_facade = _FacadeProxy()
+
+
 _HIGH_STRENGTH_THRESHOLD = 0.6     # episodic strength 达到此值算"高强度"
 
 
@@ -89,7 +101,7 @@ def _state_write_file(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> Path:
 
 def _load_fixation_state(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> dict:
     """读取 fixation_state，缺失字段按默认值填充，不阻塞读路径。"""
-    path = _state_read_file(uid, char_id=char_id)
+    path = _facade._state_read_file(uid, char_id=char_id)
     try:
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -104,7 +116,7 @@ def _load_fixation_state(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> dict:
 
 
 def _save_fixation_state(uid: str, state: dict, *, char_id: str = DEFAULT_CHAR_ID) -> None:
-    safe_write_json(_state_write_file(uid, char_id=char_id), state)
+    safe_write_json(_facade._state_write_file(uid, char_id=char_id), state)
 
 
 
@@ -115,20 +127,20 @@ def _refresh_fixation_from_evidence(uid: str, char_id: str, episodes: list[dict]
     remaining = [ep for ep in episodes if ep.get("consolidated_at") is None
         and not ep.get("invalidated") and role_source_allowed(ep.get("source"))]
     strong = [ep for ep in remaining if float(ep.get("strength") or 0) >= _HIGH_STRENGTH_THRESHOLD]
-    state = _load_fixation_state(uid,char_id=char_id)
+    state = _facade._load_fixation_state(uid,char_id=char_id)
     state.update(episodic_since_last=len(remaining),high_strength_since_last=len(strong),
-        high_strength_days=sorted({_episode_day(ep) for ep in strong})[-60:],
+        high_strength_days=sorted({_facade._episode_day(ep) for ep in strong})[-60:],
         strength_accumulated=round(sum(float(ep.get("strength") or 0) for ep in remaining),3))
     state["last_consolidated_at"] = max([float(state.get("last_consolidated_at") or 0)] +
         [float(ep.get("consolidated_at") or 0) for ep in episodes])
-    _save_fixation_state(uid,state,char_id=char_id)
+    _facade._save_fixation_state(uid,state,char_id=char_id)
     return state
 
 
 
 
 def _enqueue_identity_if_due(uid: str, char_id: str, state: dict) -> None:
-    if _should_consolidate(state):
+    if _facade._should_consolidate(state):
         from core.post_process import slow_queue
         slow_queue.enqueue("consolidate_to_identity",{"uid":uid,"char_id":char_id,
             "scope":MemoryScope.reality_scope(uid,char_id).to_payload()})
@@ -344,29 +356,28 @@ def _write_trigger_audit_log(
             record["external_id_hash"] = external_id_hash
         if raw_hash:
             record["raw_hash"] = raw_hash
-        run_id_text = _bounded_audit_text(run_id)
+        run_id_text = _facade._bounded_audit_text(run_id)
         if run_id_text:
             record["run_id"] = run_id_text
-        correlation_text = _bounded_audit_text(correlation_id)
+        correlation_text = _facade._bounded_audit_text(correlation_id)
         if correlation_text:
             record["correlation_id"] = correlation_text
-        trigger_source_text = _bounded_audit_text(trigger_source)
+        trigger_source_text = _facade._bounded_audit_text(trigger_source)
         if trigger_source_text:
             record["trigger_source"] = trigger_source_text
-        delivery_kind_text = _bounded_audit_text(delivery_kind)
+        delivery_kind_text = _facade._bounded_audit_text(delivery_kind)
         if delivery_kind_text:
             record["delivery_kind"] = delivery_kind_text
-        dream_id_text = _bounded_audit_text(dream_id)
+        dream_id_text = _facade._bounded_audit_text(dream_id)
         if dream_id_text:
             record["dream_id"] = dream_id_text
-        provenance_text = _bounded_audit_text(provenance_origin)
+        provenance_text = _facade._bounded_audit_text(provenance_origin)
         if provenance_text:
             record["provenance_origin"] = provenance_text
         if user_authored is not None:
             record["user_authored"] = bool(user_authored)
         audit_path = get_paths()._p("event_log") / _suid(uid) / "trigger_audit.jsonl"
         audit_path.parent.mkdir(parents=True, exist_ok=True)
-        from core.memory import fixation_pipeline as _facade
         _facade.safe_append_jsonl(audit_path, record)
     except Exception as _e:
         log_error("trigger_audit_log.write", _e)
