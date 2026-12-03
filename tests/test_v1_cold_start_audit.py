@@ -72,7 +72,7 @@ def test_clean_install_has_a_loadable_neutral_character_seed():
 
 
 def test_cold_start_runbook_documents_recovery_and_readiness_contract():
-    text = Path("docs/v1-cold-start-single-user-deployment.md").read_text(encoding="utf-8")
+    text = Path("docs/modules/system/v1-cold-start-single-user-deployment.md").read_text(encoding="utf-8")
     sections = {
         "## 全新安装": ("config.example.yaml", "setup_auth.py", "python main.py"),
         "## 保守默认值": ("scheduler.enabled: false", "/settings/mcp"),

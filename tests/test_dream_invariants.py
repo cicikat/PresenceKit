@@ -27,7 +27,9 @@ def test_merge_appends_contradiction_to_high_convergence_entry():
 
 def test_conversation_prompt_modules_cannot_read_invariants_store():
     from pathlib import Path
-    for name in ("core/prompt_builder.py", "core/dream/dream_prompt.py"):
+    for name in ("core/prompt_builder.py", "core/prompt_context.py",
+                 "core/prompt_persona.py", "core/prompt_memory_layers.py",
+                 "core/prompt_signal_layers.py", "core/dream/dream_prompt.py"):
         source = Path(name).read_text(encoding="utf-8")
         assert "dreams_invariants" not in source
         assert "core.dream.invariants" not in source
