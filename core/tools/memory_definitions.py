@@ -7,7 +7,6 @@ import core.tools.activity_records as _domain_core_tools_activity_records
 import core.tools.event_tools as _domain_core_tools_event_tools
 import core.tools.message_context as _domain_core_tools_message_context
 
-from core.tool_runtime.context import _active_char_id
 from core.tools.memory_dossiers import get_memory_consolidation_status as _get_memory_consolidation_status_wrapper
 from core import quote_notebook as _quote_notebook
 from core.food_memory import read_food_preferences as _read_food_preferences
@@ -25,9 +24,9 @@ import logging
 logger = logging.getLogger("core.tool_dispatcher")
 
 
-async def _read_diary_wrapper(user_id: str, date: str = "", *, char_id: str | None = None) -> str:
+async def _read_diary_wrapper(user_id: str, date: str = "", *, char_id: str) -> str:
     from core.tools.character_recall import read_character_diary_for_user
-    return await read_character_diary_for_user(user_id, char_id or _active_char_id(), date_str=date)
+    return await read_character_diary_for_user(user_id, char_id, date_str=date)
 
 
 async def _backfill_diary_wrapper(user_id: str, date: str = "", *, char_id: str) -> str:
@@ -35,21 +34,21 @@ async def _backfill_diary_wrapper(user_id: str, date: str = "", *, char_id: str)
     return await backfill_diary(user_id, char_id, date)
 
 
-async def _read_watch_wrapper(user_id: str, query: str = "", *, char_id: str | None = None) -> str:
+async def _read_watch_wrapper(user_id: str, query: str = "", *, char_id: str) -> str:
     from core.tools.watch_tool import read_watch_for_user
-    return read_watch_for_user(user_id, query, char_id=char_id or _active_char_id())
+    return read_watch_for_user(user_id, query, char_id=char_id)
 
 
-async def _read_hds_heart_rate_wrapper(user_id: str, *, char_id: str | None = None) -> str:
+async def _read_hds_heart_rate_wrapper(user_id: str, *, char_id: str) -> str:
     from core.hds_local import read_status
-    return json.dumps(read_status(user_id, char_id=char_id or _active_char_id()), ensure_ascii=False)
+    return json.dumps(read_status(user_id, char_id=char_id), ensure_ascii=False)
 
 
 async def _search_diary_wrapper(
-    user_id: str, query: str = "", date: str = "", *, char_id: str | None = None,
+    user_id: str, query: str = "", date: str = "", *, char_id: str,
 ) -> str:
     from core.tools.character_recall import search_character_diary_for_user
-    return await search_character_diary_for_user(user_id, char_id or _active_char_id(), query, date_str=date)
+    return await search_character_diary_for_user(user_id, char_id, query, date_str=date)
 
 
 async def _search_documents_wrapper(user_id: str, query: str = "", media_type: str = "", *, char_id: str):
@@ -304,7 +303,7 @@ async def _invoke_read_hds_heart_rate(call):
     user_id = call.user_id
     char_id = call.char_id
     _require_memory_read_scope(user_id, char_id)
-    result = await func(user_id=user_id, **tool_args)
+    result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
     return result
 
@@ -313,7 +312,9 @@ async def _invoke_read_watch(call):
     func = call.func
     tool_args = call.tool_args
     user_id = call.user_id
-    result = await func(user_id=user_id, **tool_args)
+    char_id = call.char_id
+    _require_memory_read_scope(user_id, char_id)
+    result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
     return result
 

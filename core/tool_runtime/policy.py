@@ -146,35 +146,19 @@ def mcp_domain_selector_allows(info: dict) -> bool:
 
 
 def _effective_tool_loop_enabled(global_enabled: bool) -> bool:
-    """返回活跃角色卡覆盖后的 Path C 开关。
+    """Return the Path C setting after an active character-card override."""
+    from core.tool_runtime.runtime_ports import loaded_tool_loop_override
 
-    presence_ext.tool_loop 只接受 ``on`` / ``off``。字段缺失、角色尚未加载、或卡内容
-    非法时都回落全局值，避免一张损坏的角色卡阻断正常对话。
-    """
-    try:
-        from core import pipeline_registry
-
-        pipeline = pipeline_registry.get()
-        character = pipeline.character_state.character if pipeline is not None else None
-        override = (getattr(character, "presence_ext", None) or {}).get("tool_loop")
-        if override == "on":
-            return True
-        if override == "off":
-            return False
-    except Exception:
-        pass
+    override = loaded_tool_loop_override()
+    if override == "on":
+        return True
+    if override == "off":
+        return False
     return global_enabled
 
 
 def tool_loop_active(uid: str) -> bool:
-    """Brief 28/109 · Path C 总闸：有效 tool-loop 开关、owner 真实私聊与 chat preset
-    的 function_calling 模式三者同时成立才为真。
-
-    群聊 / scheduler trigger / 梦境 / Stage 的调用点在到达这个判断之前就已经走了别的分支
-    （群聊在 main.py 里提前 return），本函数只需要核对 uid 是否为 owner。
-    main.py 与 admin/routers/chat.py 用同一个 helper 判断"是否跳过探针"和"是否走
-    run_agentic_loop"，两处判断必须一致，故抽在这里而不是各自内联。
-    """
+    """Require the effective Path C setting, owner DM and function-calling preset."""
     cfg = config_loader.get_config().get("tool_loop", {})
     if not _effective_tool_loop_enabled(bool(cfg.get("enabled", False))):
         return False

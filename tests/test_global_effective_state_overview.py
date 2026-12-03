@@ -18,14 +18,32 @@ def test_embedding_effective_state_requires_usable_key():
 
 def test_character_can_enable_tool_loop_when_global_default_is_off(monkeypatch):
     from core.control_center.effective_state import _tool_loop_row
-    from core import pipeline_registry, tool_dispatcher
+    from core import tool_dispatcher
+    from core.tool_runtime import runtime_ports
 
     monkeypatch.setattr(tool_dispatcher, "tool_loop_active", lambda uid: True)
-    monkeypatch.setattr(pipeline_registry, "get", lambda: SimpleNamespace(character_state=CharacterSession(SimpleNamespace(presence_ext={'tool_loop': 'on'}), None, '')))
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.ToolRuntimePorts(loaded_tool_loop_override_reader=lambda: "on"),
+    )
     row = _tool_loop_row({"tool_loop": {"enabled": False}}, "owner")
     assert row["configured_value"] is False
     assert row["effective_value"] is True
     assert row["override_source"] == "character_card"
+
+
+def test_tool_loop_overview_does_not_infer_loaded_override_without_runtime(monkeypatch):
+    from core.control_center.effective_state import _tool_loop_row
+    from core import tool_dispatcher
+    from core.tool_runtime import runtime_ports
+
+    monkeypatch.setattr(tool_dispatcher, "tool_loop_active", lambda uid: False)
+    monkeypatch.setattr(runtime_ports, "_ports", runtime_ports.ToolRuntimePorts())
+    row = _tool_loop_row({"tool_loop": {"enabled": False}}, "owner")
+    assert row["effective_value"] is False
+    assert row["override_source"] == "config"
+    assert row["blocking_reason"] == "tool_loop_disabled"
 
 
 def test_routing_summary_is_safe_and_follows_global_after_reset(monkeypatch):

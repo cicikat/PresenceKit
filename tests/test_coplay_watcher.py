@@ -6,7 +6,7 @@ tests/test_coplay_watcher.py — Brief 39 验收：模拟进程列表的 watcher
 Steam 注册表读取 / psutil 进程扫描 / 桌宠 spawn 全部打桩，不依赖真实机器环境。
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -58,6 +58,53 @@ def _fake_process(name: str):
     p = MagicMock()
     p.info = {"name": name}
     return p
+
+
+@pytest.mark.asyncio
+async def test_check_coplay_watch_skips_without_loaded_role(sandbox, monkeypatch):
+    from core.scheduler.triggers import coplay_watch
+    from core.coplay import observer, session, session_close, watcher as watch
+
+    monkeypatch.setattr(coplay_watch, "get_config", lambda: {
+        "coplay": {"enabled": True}, "scheduler": {"owner_id": "fixture-owner"},
+    })
+    tick = AsyncMock()
+    read_state = MagicMock()
+    observe = AsyncMock()
+    close = AsyncMock()
+    monkeypatch.setattr(watch, "tick", tick)
+    monkeypatch.setattr(session, "read_state", read_state)
+    monkeypatch.setattr(observer, "tick", observe)
+    monkeypatch.setattr(session_close, "run_session_close", close)
+
+    await coplay_watch._check_coplay_watch(loaded_role_reader=lambda: None)
+
+    tick.assert_not_awaited()
+    read_state.assert_not_called()
+    observe.assert_not_awaited()
+    close.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_check_coplay_watch_reads_live_role_on_each_tick(sandbox, monkeypatch):
+    from core.scheduler.triggers import coplay_watch
+    from core.coplay import session, watcher as watch
+
+    monkeypatch.setattr(coplay_watch, "get_config", lambda: {
+        "coplay": {"enabled": True}, "scheduler": {"owner_id": "fixture-owner"},
+    })
+    roles = iter(("live-role-a", "live-role-b"))
+    tick = AsyncMock()
+    read_state = MagicMock(return_value={"status": session.CoplayStatus.OFF.value})
+    monkeypatch.setattr(watch, "tick", tick)
+    monkeypatch.setattr(session, "read_state", read_state)
+
+    reader = lambda: next(roles)
+    await coplay_watch._check_coplay_watch(loaded_role_reader=reader)
+    await coplay_watch._check_coplay_watch(loaded_role_reader=reader)
+
+    assert [call.kwargs["char_id"] for call in tick.await_args_list] == ["live-role-a", "live-role-b"]
+    assert [call.kwargs["char_id"] for call in read_state.call_args_list] == ["live-role-a", "live-role-b"]
 
 
 def test_detect_running_game_via_whitelist(sandbox):
