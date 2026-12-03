@@ -1,0 +1,270 @@
+"""Multi-step tool-loop state machine, independent of concrete tool domains."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import json
+import logging
+import time
+from typing import Any
+
+logger = logging.getLogger("core.pipeline")
+
+
+@dataclass
+class ToolLoopStepState:
+    loop_msgs: list[dict]
+    tools: list[dict]
+    discovery: Any
+    used_tool: bool = False
+    successful_tool_call: bool = False
+    outcome: tuple[str, str] | None = None
+
+
+def tool_message_content(result, ask_confirm, *, generated_at=None,
+                         discovery_result=False, status=None) -> str:
+    """Keep confirmation state outside the untrusted tool-data frame."""
+    from core.prompt_language import text as pt
+    from core.tools.tool_result import frame_tool_message
+    if discovery_result:
+        return result or pt("分类未加载；未执行任何业务操作。")
+    if ask_confirm:
+        return ask_confirm
+    if result:
+        from core.tool_grounding import classify_tool_outcome
+        kind = classify_tool_outcome(status)
+        validity = (
+            "current_turn" if kind == "ok"
+            else "outcome_unknown" if status == "outcome_unknown"
+            else "unconfirmed" if kind == "info"
+            else "execution_failed"
+        )
+        return frame_tool_message(result, generated_at=generated_at, validity=validity)
+    return pt("（工具无结果或执行失败）")
+
+
+def private_context_fields(tool_registry, tool_name: str) -> dict[str, bool]:
+    flag = (tool_registry.get(tool_name) or {}).get("private_context_flag")
+    return {flag: True} if isinstance(flag, str) and flag.startswith("_private_") else {}
+
+
+async def run_tool_steps(
+    state: ToolLoopStepState,
+    *,
+    uid: str,
+    char_id: str,
+    is_group: bool,
+    is_proactive: bool,
+    session_state,
+    max_steps: int,
+    caller_allowed_tool_names: frozenset[str] | None,
+    categories: list[str],
+    tool_registry,
+    discovery_prefix: str,
+    record_discovery,
+    format_mcp_opaque_params_note,
+    llm_client,
+    log_error,
+    parse_tail_brace,
+    resolve_relay_intent,
+    get_tool_loop_relay_prompt,
+    execute_with_ephemeral_status,
+    bypass_read_log: bool,
+    pin_tool: str,
+    pin_hashes: frozenset[str],
+    tool_event_observer,
+    waiting_after_s: float,
+) -> None:
+    """Run the bounded tool/receipt loop and store its terminal state in ``state``."""
+    from core.prompt_language import text as pt
+    from core.tool_dispatcher import ToolExecutionOutcome, is_side_effect_tool
+    from core.tool_runtime.read_cache import ReadCache
+    from core.llm_turn_route import current_route
+
+    business_steps = 0
+    discovery_steps = 0
+    life_record_reads = ReadCache(uid, char_id, origin="owner_chat")
+    action_receipts: dict[str, ToolExecutionOutcome] = {}
+
+    async def call_tool(call, *, index, total, origin):
+        name = call["name"]
+        if name not in offered_names:
+            record_discovery(category="tool_loop_discovery", code="unoffered_call", status="attention")
+            return ToolExecutionOutcome(
+                status="tool_failed", result=pt("工具调用被拒绝：本轮未提供该工具。请先加载分类。"),
+            )
+        if name.startswith(discovery_prefix):
+            result, loaded = state.discovery.load(name, call["arguments"])
+            record_discovery(
+                category="tool_loop_discovery", code="category_loaded" if loaded else "invalid_discovery",
+                status="ok" if loaded else "attention",
+                context={"loaded_count": len(state.discovery.loaded), "schema_count": len(state.discovery.schemas())},
+            )
+            if loaded:
+                note = format_mcp_opaque_params_note(state.discovery.schemas())
+                if note:
+                    result += "\n" + note
+            return ToolExecutionOutcome(status="discovery", result=result)
+
+        state.used_tool = True
+        action_key = json.dumps([name, call["arguments"]], sort_keys=True, ensure_ascii=False)
+        route = current_route()
+        if (route is not None and route.effective is not None
+                and is_side_effect_tool(name) and action_key in action_receipts):
+            record_discovery(category="tool_loop_dedupe", code="action_receipt_reused", status="ok")
+            return action_receipts[action_key]
+        read_key = life_record_reads.key(name, call["arguments"])
+        previous = life_record_reads.get(read_key)
+        if previous is not None:
+            record_discovery(category="tool_loop_dedupe", code="same_read_reused", status="ok",
+                             context={"tool": name})
+            return ToolExecutionOutcome(
+                status=previous.status,
+                result=(previous.result or "") + pt(
+                    "\n同一查询本轮已经读取，数据版本未变，没有新增证据。需要继续时使用返回的记录 ID、分页位置或新的筛选条件。"
+                ),
+            )
+
+        tool_outcome = await execute_with_ephemeral_status(
+            call_id=call["id"], tool_name=name, tool_args=call["arguments"],
+            index=index, total=total, origin=origin, uid=uid, char_id=char_id,
+            is_group=is_group, session_state=session_state,
+            bypass_read_log=bypass_read_log, pin_tool=pin_tool,
+            pin_hashes=pin_hashes, caller_allowed_tool_names=caller_allowed_tool_names,
+            tool_event_observer=tool_event_observer, waiting_after_s=waiting_after_s,
+        )
+        action_receipts[action_key] = tool_outcome
+        if read_key is not None:
+            life_record_reads.put(
+                name, call["arguments"], tool_outcome,
+                successful=tool_outcome.status == "tool_executed", expected_key=read_key,
+            )
+        else:
+            life_record_reads.clear()
+        return tool_outcome
+
+    def charge(calls):
+        nonlocal business_steps, discovery_steps
+        if (discovery_steps < len(state.discovery.groups) and calls
+                and all(call["name"].startswith(discovery_prefix) for call in calls)):
+            discovery_steps += 1
+        else:
+            business_steps += 1
+
+    while business_steps < max_steps:
+        state.tools = state.discovery.schemas()
+        record_discovery(category="tool_loop_discovery", code="request_surface", status="ok",
+                         context={"schema_count": len(state.tools), "loaded_count": len(state.discovery.loaded)})
+        if len(state.tools) > 20:
+            record_discovery(category="tool_loop_capacity", code="tool_schema_over_budget", status="attention",
+                             context={"tool_count": len(state.tools), "category_count": len(state.discovery.loaded)})
+        offered_names = {(tool.get("function") or tool)["name"] for tool in state.tools}
+        turn = await llm_client.chat_turn(
+            state.loop_msgs, state.tools, char_id=char_id, is_proactive=is_proactive,
+        )
+        from core.context_continuity import acknowledge
+        acknowledge(state.loop_msgs)
+        if not turn.tool_calls:
+            if not turn.content.strip():
+                logger.warning(
+                    "[pipeline.run_agentic_loop] empty assistant completion without tool_calls; "
+                    "falling back to tool-free final generation"
+                )
+                state.outcome = ("empty", "")
+                return
+            display_text, intent_text = parse_tail_brace(turn.content)
+            if intent_text:
+                relay_calls = await resolve_relay_intent(
+                    intent_text, llm_client=llm_client, tools=state.tools,
+                    categories=categories, char_id=char_id,
+                    is_proactive=is_proactive, get_relay_prompt=get_tool_loop_relay_prompt,
+                )
+                if relay_calls:
+                    logger.info(
+                        "[pipeline.run_agentic_loop] tail-brace relay 触发: intent=%r resolved=%s",
+                        intent_text, [call["name"] for call in relay_calls],
+                    )
+                    state.loop_msgs.append({
+                        "role": "assistant", "content": display_text,
+                        "tool_calls": [
+                            {"id": call["id"], "type": "function", "function": {
+                                "name": call["name"],
+                                "arguments": json.dumps(call["arguments"], ensure_ascii=False),
+                            }} for call in relay_calls
+                        ],
+                    })
+                    for index, call in enumerate(relay_calls, start=1):
+                        if call["name"] == "manage_self_capability":
+                            state.loop_msgs.append({
+                                "role": "tool", "tool_call_id": call["id"],
+                                "content": "该操作必须使用原生工具调用。未执行。",
+                            })
+                            continue
+                        try:
+                            tool_outcome = await call_tool(
+                                call, index=index, total=len(relay_calls), origin="assistant_loop_relay",
+                            )
+                        except Exception as error:
+                            log_error("pipeline.run_agentic_loop.relay_execute", error)
+                            tool_outcome = ToolExecutionOutcome(status="tool_failed")
+                        result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
+                        if tool_outcome.status == "outcome_unknown":
+                            state.outcome = ("unknown", "")
+                            return
+                        if tool_outcome.status == "tool_executed" and not ask_confirm:
+                            state.successful_tool_call = True
+                        state.loop_msgs.append({
+                            "role": "tool", "tool_call_id": call["id"],
+                            **private_context_fields(tool_registry, call["name"]),
+                            "content": tool_message_content(
+                                result, ask_confirm, generated_at=time.time(),
+                                discovery_result=call["name"].startswith(discovery_prefix),
+                                status=tool_outcome.status,
+                            ),
+                        })
+                        if ask_confirm:
+                            state.outcome = ("confirm", ask_confirm)
+                            return
+                    charge(relay_calls)
+                    continue
+                state.outcome = ("natural", display_text)
+                return
+            state.outcome = ("natural", display_text)
+            return
+
+        from core.llm_protocol import canonical_tool_history
+        state.loop_msgs.extend(canonical_tool_history(
+            turn.continuation_items or [turn.assistant_message], validate=False,
+        ))
+        for index, call in enumerate(turn.tool_calls, start=1):
+            try:
+                tool_outcome = await call_tool(
+                    call, index=index, total=len(turn.tool_calls),
+                    origin=("assistant_self_management" if call["name"] == "manage_self_capability" else "assistant_loop"),
+                )
+            except Exception as error:
+                log_error("pipeline.run_agentic_loop.execute", error)
+                tool_outcome = ToolExecutionOutcome(status="tool_failed")
+            result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
+            if tool_outcome.status == "outcome_unknown":
+                state.outcome = ("unknown", "")
+                return
+            if tool_outcome.status == "tool_executed" and not ask_confirm:
+                state.successful_tool_call = True
+            state.loop_msgs.append({
+                "role": "tool", "tool_call_id": call["id"],
+                **private_context_fields(tool_registry, call["name"]),
+                "_continuity_receipt": getattr(result, "continuity_receipt", None),
+                "content": tool_message_content(
+                    result, ask_confirm, generated_at=time.time(),
+                    discovery_result=call["name"].startswith(discovery_prefix),
+                    status=tool_outcome.status,
+                ),
+            })
+            if ask_confirm:
+                state.outcome = ("confirm", ask_confirm)
+                return
+        charge(turn.tool_calls)
+
+    record_discovery(category="tool_loop_discovery", code="budget_exhausted", status="attention",
+                     context={"business_steps": business_steps, "discovery_steps": discovery_steps})
+    state.outcome = ("exhausted", "")

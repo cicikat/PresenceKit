@@ -26,6 +26,10 @@ def allowed(name: str, uid: str | None, char_id: str | None) -> bool:
     return gmail.allowed(uid, char_id, *scopes(name))
 
 
+def _principal_check(name: str):
+    return lambda uid, char_id, autonomy=False: allowed(name, uid, char_id)
+
+
 def _result(data: dict) -> ToolResult:
     text = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return ToolResult(raw_data="", safe_summary=sanitize_for_prompt(text),
@@ -150,6 +154,11 @@ def register(registry: dict) -> None:
         name = func.__name__
         registry[name] = {
             "func": func, "category": "gmail", "probe": False, "dangerous": False,
+            "allow_in_group": False, "private_context_flag": "_private_gmail_result",
+            "private_receipt": True, "receipt_validity_mode": "required",
+            "allowed_origins": frozenset({"assistant_loop", "assistant_loop_relay", "autonomy_loop"}),
+            "principal_allowed": _principal_check(name),
+            "admission_denial_message": "gmail_not_authorized",
             "effect": "write" if name in SEND_TOOLS | PENDING_WRITE_TOOLS else "read",
             "description": f"{desc}。需要角色 Gmail 授权。", "ui_label": "Gmail",
             "examples": [example], "keywords": keywords, "echo_event_log": False,

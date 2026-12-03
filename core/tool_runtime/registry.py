@@ -82,6 +82,9 @@ if "_BUILTIN_ADAPTERS" not in globals():
 
 
 from contextlib import contextmanager
+import logging
+
+logger = logging.getLogger("core.tool_runtime.registry")
 
 
 @contextmanager
@@ -111,3 +114,65 @@ def prepare_overrides(entries, *, inherit_builtin_adapters=False):
             if name in _BUILTIN_ADAPTERS:
                 spec.setdefault("invoke", _BUILTIN_ADAPTERS[name])
     return replacements
+
+
+def get_loop_direct_tool_names() -> frozenset[str]:
+    """Return the registered tool names marked for direct Path C exposure."""
+    return frozenset(
+        name for name, spec in _TOOL_REGISTRY.items() if spec.get("loop_direct") is True
+    )
+
+
+def get_loop_context(context) -> dict:
+    """Collect domain-supplied Path C context without importing tool domains."""
+    result = {
+        "messages": [], "discovery_notes": {}, "presentation_hints": [],
+        "observability": {},
+    }
+    seen = set()
+
+    def consume(value):
+        if value is None:
+            return
+        if isinstance(value, dict) and any(
+            key in value for key in ("messages", "discovery_notes", "presentation_hints", "observability")
+        ):
+            for key in ("discovery_notes", "observability"):
+                nested = value.get(key)
+                if isinstance(nested, dict):
+                    result[key].update(nested)
+            hints = value.get("presentation_hints")
+            if isinstance(hints, str):
+                hints = [hints]
+            if isinstance(hints, (list, tuple)):
+                result["presentation_hints"].extend(item for item in hints if isinstance(item, str) and item)
+            consume(value.get("messages"))
+            return
+        values = value if isinstance(value, (list, tuple)) else [value]
+        for item in values:
+            if isinstance(item, str):
+                item = {"role": "system", "content": item}
+            if not isinstance(item, dict):
+                continue
+            key = (item.get("role"), item.get("_layer"), item.get("content"))
+            if key in seen:
+                continue
+            seen.add(key)
+            result["messages"].append(item)
+
+    for name, spec in _TOOL_REGISTRY.items():
+        provider = spec.get("loop_context_provider")
+        if not callable(provider):
+            continue
+        try:
+            provided = provider(context)
+        except Exception:
+            logger.debug("loop context provider failed: tool=%s", name, exc_info=True)
+            continue
+        consume(provided)
+    return result
+
+
+def get_loop_context_messages(context) -> list[dict]:
+    """Compatibility helper for callers that need only provider messages."""
+    return get_loop_context(context)["messages"]

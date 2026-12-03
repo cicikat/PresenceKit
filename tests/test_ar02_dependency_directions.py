@@ -167,7 +167,14 @@ def test_large_backend_modules_do_not_grow():
         "admin/routers/settings_llm_image_gen.py": 350,
         "admin/routers/settings_llm_stt.py": 150,
         "core/autonomy/runner.py": 1567,
+        "core/owner_chat/tool_loop.py": 500,
     }
+    # New tool-loop split modules are discovered rather than named in advance.
+    ceilings.update({
+        path.relative_to(ROOT).as_posix(): 550
+        for path in (ROOT / "core/owner_chat").glob("tool_loop*.py")
+        if path.name != "tool_loop.py"
+    })
     exceeded = []
     for rel, max_lines in ceilings.items():
         actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())
@@ -292,12 +299,29 @@ def forbidden_targets(module):
 
 def dependency_violations(source, module):
     forbidden = forbidden_targets(module)
+    skill_boundary = (
+        (module.startswith("core.tool_runtime.") and module != "core.tool_runtime.registry")
+        or module.startswith("core.owner_chat.tool_loop")
+    )
+    forbidden_skills = (
+        "core.qzone_service", "core.agent_runtime", "core.image_gen",
+        "core.video_call", "core.hds_local", "core.player_adapter",
+        "core.perception",
+    )
     tree = ast.parse(source)
     errors = []
     aliases = {}
 
     def is_forbidden(target):
-        return any(target == prefix or target.startswith(prefix + ".") for prefix in forbidden)
+        if any(target == prefix or target.startswith(prefix + ".") for prefix in forbidden):
+            return True
+        if not skill_boundary:
+            return False
+        if any(target == prefix or target.startswith(prefix + ".") for prefix in forbidden_skills):
+            return True
+        if target == "core.tools" or target.startswith("core.tools."):
+            return not (target == "core.tools.tool_result" or target.startswith("core.tools.tool_result."))
+        return False
 
     def resolve(node):
         if isinstance(node, ast.Name):

@@ -303,7 +303,6 @@ async def route_pretool(
 ) -> PreToolRouteResult:
     """Run the shared fast-match/probe/execute pre-tool contract."""
     effective_channel = provenance_channel or channel
-    from core.agent_runtime import computer_use
     from core.tool_exposure import (
         filter_schemas as filter_exposure_schemas,
         resolve as resolve_exposure,
@@ -311,13 +310,22 @@ async def route_pretool(
     exposure = resolve_exposure(exposure_path, char_id=char_id)
     effective_categories = list(categories) if categories is not None else list(exposure.categories)
     # Preserve the registry helper's long-standing call shape for local test
-    # and plugin compatibility, then apply the same character gates explicitly.
+    # and plugin compatibility, then re-evaluate domain-scoped entries with the
+    # frozen invocation identity instead of teaching this router skill names.
     schemas = tool_dispatcher.get_tools_schema(categories=effective_categories)
-    if not tool_loop_enabled and not is_group and computer_use.enabled():
-        schemas += tool_dispatcher.get_tools_schema(
-            categories=effective_categories, char_id=char_id, uid=uid,
-            only_names=computer_use.OWNER_TOOL_NAMES,
-        )
+    scoped_names = frozenset(
+        name for name, spec in tool_dispatcher._TOOL_REGISTRY.items()
+        if (callable(spec.get("expose_filter")) or callable(spec.get("principal_allowed")))
+        and not (tool_loop_enabled and spec.get("loop_direct"))
+    )
+    scoped_schemas = tool_dispatcher.get_tools_schema(
+        categories=effective_categories, char_id=char_id, uid=uid,
+        only_names=scoped_names,
+    )
+    schemas = [
+        schema for schema in schemas
+        if str((schema.get("function") or schema).get("name") or "") not in scoped_names
+    ] + scoped_schemas
     from core.self_management.policy import tool_allowed
 
     schemas = [
@@ -335,6 +343,13 @@ async def route_pretool(
             if str((schema.get("function") or schema).get("name") or "") in allowed_tool_names
         ]
     schemas = filter_exposure_schemas(schemas, exposure)
+    if is_group:
+        schemas = [
+            schema for schema in schemas
+            if tool_dispatcher._TOOL_REGISTRY.get(
+                str((schema.get("function") or schema).get("name") or ""), {}
+            ).get("allow_in_group", True)
+        ]
     available = [
         str((schema.get("function") or schema).get("name") or "")
         for schema in schemas
@@ -457,6 +472,7 @@ async def route_pretool(
             + result.probe_context
         )
     try:
+        from core.agent_runtime import computer_use
         from core.agent_runtime.models import TaskPrincipal
         from core.decision_probe import probe
         waiting = computer_use.waiting_user_prompt(TaskPrincipal.reality(uid, char_id), available_set)

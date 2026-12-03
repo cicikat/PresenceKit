@@ -670,8 +670,7 @@ def test_tool_loop_active_gating(monkeypatch):
 def test_tool_loop_active_character_override(monkeypatch):
     """109-a：角色卡 on/off 覆盖全局；缺失/非法值仍回落全局。"""
     from dataclasses import dataclass
-    from core import pipeline_registry
-    from core.character_session import CharacterSession
+    from core.tool_runtime import runtime_ports
     from core.tool_dispatcher import tool_loop_active
 
     @dataclass
@@ -691,21 +690,38 @@ def test_tool_loop_active_character_override(monkeypatch):
     )
     monkeypatch.setattr("core.model_registry.get_model_client", lambda cat: _FakeMcFc())
 
-    pipeline_registry.register(_Pipeline(CharacterSession(_Char({"tool_loop": "on"}), None, TEST_CHAR_ID)))
+    live_character = _Char({"tool_loop": "on"})
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.ToolRuntimePorts(
+            loaded_tool_loop_override_reader=lambda: live_character.presence_ext.get("tool_loop")
+        ),
+    )
     assert tool_loop_active("u1") is True
 
-    pipeline_registry.register(_Pipeline(CharacterSession(_Char({"tool_loop": "off"}), None, TEST_CHAR_ID)))
+    live_character = _Char({"tool_loop": "off"})
     assert tool_loop_active("u1") is False
 
     monkeypatch.setattr(
         'core.config_loader.get_config',
         lambda: {"tool_loop": {"enabled": True}, "scheduler": {"owner_id": "u1"}},
     )
-    pipeline_registry.register(_Pipeline(CharacterSession(_Char({}), None, TEST_CHAR_ID)))
+    live_character = _Char({})
     assert tool_loop_active("u1") is True
-    pipeline_registry.register(_Pipeline(CharacterSession(_Char({"tool_loop": "invalid"}), None, TEST_CHAR_ID)))
+    live_character = _Char({"tool_loop": "invalid"})
     assert tool_loop_active("u1") is True
-    pipeline_registry.register(None)
+
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.ToolRuntimePorts(),
+    )
+    monkeypatch.setattr(
+        'core.config_loader.get_config',
+        lambda: {"tool_loop": {"enabled": False}, "scheduler": {"owner_id": "u1"}},
+    )
+    assert tool_loop_active("u1") is False
 
 
 # ── 9. stream：工具步非流式，最终答案经 chat_stream 出口逐 token yield ─────

@@ -11,6 +11,45 @@ from core.tools.tool_result import ToolResult
 _QZONE_TOOL_NAMES = frozenset({"qzone_get_feeds", "qzone_get_posts", "qzone_get_comments",
                                "qzone_publish", "qzone_comment", "qzone_set_like", "qzone_delete_post"})
 
+def _principal_allowed(user_id, char_id, autonomy=False, *, name=None):
+    """Keep QZone exposure bound to the configured owner and allowed character."""
+    if autonomy:
+        return bool(name and qzone_service.autonomy_tool_allowed(name, user_id, char_id))
+    return qzone_service.allowed(user_id, char_id)
+
+def _is_enabled():
+    """Domain-level QZone enablement; per-tool config remains a runtime gate."""
+    try:
+        cfg = qzone_service.settings()
+        return bool(cfg.enabled and cfg.account_id and cfg.allowed_char_ids)
+    except (ValueError, TypeError):
+        return False
+
+def _exposed(uid, char_id, autonomy, *, write, name):
+    """Hide tools unless this owner/character binding can use their effect."""
+    if autonomy:
+        return qzone_service.autonomy_tool_allowed(name, uid, char_id)
+    return qzone_service.allowed(uid, char_id, write=write)
+
+
+def _admission_check(tool_name, tool_args, tool_info, scope, trace):
+    from core.tool_runtime.contracts import ToolExecutionOutcome
+
+    if any(key in tool_args for key in ("user_id", "uid", "char_id", "owner", "realm")):
+        trace("failed", "grant_principal_mismatch")
+        return ToolExecutionOutcome("tool_failed", "grant_principal_mismatch")
+    autonomy_allowed = (
+        scope.origin != "autonomy_loop"
+        or qzone_service.autonomy_tool_allowed(tool_name, scope.user_id, scope.char_id)
+    )
+    if (scope.is_group
+            or scope.origin not in {"user_live", "assistant_loop", "assistant_loop_relay", "autonomy_loop"}
+            or not autonomy_allowed
+            or not qzone_service.allowed(scope.user_id, scope.char_id)):
+        trace("failed", "qzone_not_authorized")
+        return ToolExecutionOutcome("tool_failed", "QQ 空间未授权给当前会话/角色。")
+    return None
+
 
 async def _call(action, params, *, user_id, char_id):
     valid = True
@@ -92,6 +131,18 @@ def register_tools(registry):
     for name, func, description, effect, properties, required, examples, keywords in definitions:
         registry[name] = {"func": func, "description": description, "effect": effect,
                           "category": "qzone", "dangerous": False,
+                          "is_enabled": _is_enabled,
+                          "principal_allowed": lambda uid, char_id, autonomy, _name=name: _principal_allowed(
+                              uid, char_id, autonomy, name=_name),
+                          "expose_filter": lambda uid, char_id, autonomy, write=(effect == "write"), _name=name: _exposed(
+                              uid, char_id, autonomy, write=write, name=_name),
+                          "allowed_origins": frozenset({"user_live", "assistant_loop", "assistant_loop_relay", "autonomy_loop"}),
+                          "admission_check": _admission_check,
+                          "allow_in_group": False,
+                          "reject_identity_args": True,
+                          "admission_denial_message": "QZone 仅限已授权的 owner 私聊会话使用。",
+                          "private_receipt": effect == "write",
+                          "receipt_validity_mode": "tool_result",
                           "parameters": {"type": "object", "properties": properties, "required": required},
                           "examples": examples, "keywords": keywords, "trace_args": ["post_id"],
                           "echo_event_log": False}

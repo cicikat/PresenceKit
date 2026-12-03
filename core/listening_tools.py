@@ -64,6 +64,10 @@ def _require_owner(user_id: str | None, char_id: str | None) -> tuple[str, str] 
     return uid, safe_character_id(cid)
 
 
+def _music_tools_enabled() -> bool:
+    return bool(music_control_enabled())
+
+
 def _compact_track(track: dict[str, Any] | None) -> dict[str, Any] | None:
     if not track:
         return None
@@ -385,3 +389,9 @@ def register_tools(registry: dict) -> None:
         "keywords": ["下一首放", "选下一首", "切到这首"],
         "trace_args": ["track_id"],
     }
+
+    for _name in LISTENING_TOOL_NAMES:
+        registry[_name].update({
+            "is_enabled": _music_tools_enabled,
+            "reject_identity_args": frozenset({"user_id", "uid", "char_id", "owner"}),
+        })

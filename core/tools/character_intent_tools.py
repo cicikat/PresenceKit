@@ -99,6 +99,7 @@ def register(registry: dict) -> None:
         registry[func.__name__] = {
             "func": func, "description": description, "category": "character_intents",
             "autonomy_only": True, "dangerous": False, "probe": False, "echo_event_log": False,
+            "private_receipt": True, "receipt_validity_mode": "required",
             "effect": "read" if func is list_character_intents else "write",
             "examples": [example], "keywords": ["私有意图"],
             "parameters": {"type": "object", "properties": properties,
