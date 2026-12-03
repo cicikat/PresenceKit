@@ -454,6 +454,11 @@ async def _invoke_fs_list(call):
 
 
 def register_tools(registry):
+    def _agent_task_start_enabled():
+        from core.agent_runtime.agent_tasks import capability_snapshot
+        state = capability_snapshot()
+        return bool(state["configured"] and state["workspace_status"] == "enabled")
+
     registry["fs_list"] = {
         "func": _fs_list_wrapper,
         "description": (
@@ -591,6 +596,7 @@ def register_tools(registry):
 
     registry["start_agent_task"] = {
         "func": _start_agent_task_wrapper,
+        "is_enabled": _agent_task_start_enabled,
         "description": (
             "启动一个当前角色的有界后台工作任务，并立即返回 task_id。"
             "仅选择服务端已授权的 workspace_id；不要提供 shell、绝对路径、确认票据或身份字段。"

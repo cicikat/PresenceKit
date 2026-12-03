@@ -505,7 +505,7 @@
       "source": "core/tool_runtime/policy.py",
       "owner": "_effective_tool_loop_enabled",
       "operation": "get",
-      "line": 233,
+      "line": 157,
       "decision": "retain",
       "classification": "legacy unscoped tool policy",
       "chain": "tool_loop_active -> effective loop enablement",

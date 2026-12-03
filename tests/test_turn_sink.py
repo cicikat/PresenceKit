@@ -61,21 +61,6 @@ class _Channel:
         self.msg_ids.append(msg_id)
 
 
-def _bind_autonomy_delivery(monkeypatch):
-    from core import pipeline_registry
-    from core.autonomy import runtime_ports
-    from core.autonomy_delivery import send as deliver
-
-    async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=pipeline_registry.get(), **kwargs)
-
-    monkeypatch.setattr(
-        runtime_ports,
-        "_ports",
-        runtime_ports.AutonomyRuntimePorts(delivery_operation=bound_delivery),
-    )
-
-
 async def test_autonomy_rechecks_policy_after_waiting_for_conversation_gate(sandbox, monkeypatch):
     """R4/F3: revocation while a user turn holds the gate must prevent persistence and send."""
     from core.autonomy import talk_gate, store
@@ -86,9 +71,8 @@ async def test_autonomy_rechecks_policy_after_waiting_for_conversation_gate(sand
     monkeypatch.setattr(registry, "_channels", {"inbox":channel})
     pipeline = _FakePipeline()
     monkeypatch.setattr("core.pipeline_registry.get", lambda:pipeline)
-    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate, "check", lambda *a, **k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
-    monkeypatch.setattr("core.proactive.ledger.record_send", lambda *a, **k:None)
+    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send", lambda *a, **k:None)
     async with conversation_lock("guard-owner"):
         task = asyncio.create_task(talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="guard-run"))
         for _ in range(5):
@@ -114,9 +98,8 @@ async def test_autonomy_rechecks_revocation_after_critical_write_wait(sandbox,mo
             return await super().capture_critical(*args,**kwargs)
     monkeypatch.setattr(registry,"_channels",{"inbox":channel})
     monkeypatch.setattr("core.pipeline_registry.get",lambda:WaitingPipeline())
-    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
-    monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
+    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send",lambda *a,**k:None)
     task=asyncio.create_task(talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="critical-guard-run"))
     await asyncio.wait_for(entered.wait(),2)
     allowed[0]=False;release.set()
@@ -138,9 +121,8 @@ async def test_autonomy_revocation_stops_later_channels_without_replaying_first(
     first,second=First("first"),_Channel("second")
     monkeypatch.setattr(registry,"_channels",{"first":first,"second":second})
     monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
-    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
-    monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
+    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send",lambda *a,**k:None)
     assert await talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="partial-guard-run")== (True,"sent")
     assert len(first.sent)==1 and second.sent==[]
     receipt=store.load("guard-owner","fixture_character")["delivery_receipts"][-1]
@@ -157,7 +139,6 @@ async def test_stale_desktop_activity_is_not_a_live_proactive_receiver(sandbox,m
     monkeypatch.setattr(registry,"_channels",{"desktop":_Channel("desktop")})
     monkeypatch.setattr("channels.desktop_ws.is_connected",lambda:False)
     monkeypatch.setattr("core.pipeline_registry.get",lambda:pipeline)
-    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))
     result=await talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="stale-desktop-run")
     assert result==(False,"no_delivery_channel")
@@ -177,11 +158,10 @@ async def test_running_autonomy_job_observes_talk_revocation_while_waiting(sandb
     channel=_Channel("inbox")
     monkeypatch.setattr(registry,"_channels",{"inbox":channel})
     monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
-    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(runner,"_runtime_tools",lambda *a:([],{}))
     monkeypatch.setattr(runner,"_user_became_active_for_job",lambda job:False)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))
-    monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
+    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send",lambda *a,**k:None)
     async def chat_turn(*args,**kwargs):
         return SimpleNamespace(tool_calls=[{"id":"synthetic-talk","name":"talk_owner","arguments":{"text":"synthetic current fact","reason":"synthetic observation"}}],continuation_items=[],assistant_message={})
     monkeypatch.setattr("core.llm_client.chat_turn",chat_turn)
