@@ -113,7 +113,10 @@ class Pipeline:
 
         scoped_character = context.get("_scoped_character", self.character_state.character)
         scoped_author_note = self.character_state.author_note_extra if self.character_state.is_active_character(_char_id) else ""
-        _prompt_kwargs = dict(
+        from core.prompt_context import PromptContext
+        from dataclasses import replace
+
+        prompt_context = PromptContext(
             character=scoped_character,
             user_id=user_id,
             user_message=content,
@@ -163,15 +166,15 @@ class Pipeline:
         if (channel in {'qq', 'wechat', 'desktop', 'mobile'} and context.get('_continuity_private')
                 and not context.get('stage_presence') and not context.get('stage_transcript')):
             from core.context_continuity import messages as continuity_messages
-            _prompt_kwargs['continuity_messages'] = continuity_messages(user_id, _char_id)
+            prompt_context = replace(prompt_context, continuity_messages=continuity_messages(user_id, _char_id))
         if _hardware_jobs_for_prompt:
-            _prompt_kwargs["hardware_jobs_text"] = _hardware_jobs_for_prompt
+            prompt_context = replace(prompt_context, hardware_jobs_text=_hardware_jobs_for_prompt)
         try:
             from core.character_self import load_agent_md_snapshot
-            _prompt_kwargs["self_agent_md_snapshot"] = load_agent_md_snapshot(user_id, _char_id)
+            prompt_context = replace(prompt_context, self_agent_md_snapshot=load_agent_md_snapshot(user_id, _char_id))
         except Exception:
-            _prompt_kwargs["self_agent_md_snapshot"] = None
-        messages, debug_info = prompt_builder.build(**_prompt_kwargs)
+            pass
+        messages, debug_info = prompt_builder.build_from_context(prompt_context)
         if self.character_state.is_active_character(_char_id):
             self.character_state.author_note_extra = ""
         debug_info["pending_paths"] = _pending_paths

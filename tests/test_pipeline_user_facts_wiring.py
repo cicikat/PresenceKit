@@ -171,19 +171,7 @@ def test_fetch_context_returns_user_facts_text_key(chars_tree, sandbox, registry
 # ── 3. build_prompt passes user_facts_text to prompt_builder.build() ─────────
 
 def test_build_prompt_passes_user_facts_text(chars_tree, sandbox, registry, monkeypatch):
-    """build_prompt must pass context['user_facts_text'] → prompt_builder.build()."""
-    import core.prompt_builder as _pb
-
-    received: dict = {}
-
-    def _capturing_build(*args, **kwargs):
-        received.update(kwargs)
-        # Return stub so build_prompt doesn't need real character files.
-        return ([], {"layers_used": []})
-
-    # prompt_builder is a lazy import inside build_prompt; patch the module directly.
-    monkeypatch.setattr(_pb, "build", _capturing_build)
-
+    """The real Pipeline entry must retain user facts in the assembled prompt."""
     pipeline = _make_pipeline(TEST_CHAR_ID, registry)
     _write_active(sandbox, TEST_CHAR_ID)
 
@@ -204,10 +192,9 @@ def test_build_prompt_passes_user_facts_text(chars_tree, sandbox, registry, monk
         "dream_impression_text": "",
     }
 
-    pipeline.build_prompt("u1", "hello", context)
-
-    assert "user_facts_text" in received, "prompt_builder.build() was not passed user_facts_text"
-    assert received["user_facts_text"] == "device_os: Windows"
+    messages, _ = pipeline.build_prompt("u1", "hello", context)
+    assert any(message.get("_layer") == "5.1_user_facts"
+               and "device_os: Windows" in message["content"] for message in messages)
 
 
 # ── 4. yexuan and character_b same uid → same user_facts ─────────────────────────

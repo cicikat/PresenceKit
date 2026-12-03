@@ -284,7 +284,7 @@ def forbidden_targets(module):
         return ("admin.routers",)
     if module == "core.autonomy.runner":
         return ("admin.routers", "core.scheduler.loop")
-    if module in {"core.prompt_sections", "core.prompt_budget", "core.memory.prompt_sources",
+    if module.startswith("core.prompt_") or module in {"core.memory.prompt_sources",
                   "core.memory.reality_context", "core.post_process.turn_effects"}:
         return ("admin", "core.pipeline", "core.tool_dispatcher")
     raise ValueError(module)
@@ -357,7 +357,7 @@ def target_files():
         *(ROOT / "core/owner_chat").rglob("*.py"),
         *ROOT.glob("admin/routers/dream_*.py"),
         *(ROOT / "core/dream").rglob("*.py"),
-        *(ROOT / "core").glob("prompt_budget.py"),
+        *(ROOT / "core").glob("prompt_*.py"),
         ROOT / "core/prompt_sections.py",
         ROOT / "core/memory/prompt_sources.py",
         ROOT / "core/memory/reality_context.py",
@@ -384,6 +384,10 @@ def test_domain_dependency_directions():
     ("admin.routers.dream_sessions", "admin.routers.dream", "admin.routers", "dream"),
     ("core.prompt_budget", "core.pipeline", "core", "pipeline"),
     ("core.prompt_sections", "core.tool_dispatcher", "core", "tool_dispatcher"),
+    *[(module, target, "core", target.rsplit(".", 1)[1])
+      for module in ("core.prompt_context", "core.prompt_persona", "core.prompt_memory_layers",
+                     "core.prompt_signal_layers", "core.prompt_persona_assets", "core.prompt_finalization")
+      for target in ("core.pipeline", "core.tool_dispatcher")],
     ("core.autonomy.runner", "core.scheduler.loop", "core.scheduler", "loop"),
 ])
 @pytest.mark.parametrize("template", [
