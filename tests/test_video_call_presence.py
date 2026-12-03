@@ -33,12 +33,12 @@ def _open_call(uid="owner", char_id="char"):
 
 def _admission_ready(monkeypatch, trigger_state_name="QUIET", last_owner_turn_ago=None):
     from core.dream.dream_state import DreamGuardStatus
-    from core.scheduler import state_machine
+    from core.autonomy import policy
 
     monkeypatch.setattr("core.character_loader.is_proactive_disabled", lambda: False)
     monkeypatch.setattr("core.dream.dream_state.get_reality_guard_status", lambda _uid: DreamGuardStatus.ALLOW)
-    monkeypatch.setattr(state_machine, "get_state", lambda _uid: getattr(state_machine.TriggerState, trigger_state_name))
-    monkeypatch.setattr(state_machine, "snapshot", lambda _uid: {
+    monkeypatch.setattr(policy, "get_state", lambda _uid: getattr(policy.TriggerState, trigger_state_name))
+    monkeypatch.setattr(policy, "snapshot", lambda _uid: {
         "last_owner_turn_ts": time.time() - (last_owner_turn_ago or 0)})
     monkeypatch.setattr("core.conversation_gate.conversation_lock", lambda _uid: SimpleNamespace(locked=lambda: False))
     monkeypatch.setattr("core.message_queue.active_sessions", lambda: set())
@@ -161,41 +161,49 @@ def test_talk_gate_swaps_only_the_gap_and_daily_checks(monkeypatch):
     from core.autonomy import talk_gate
     from core.dream.dream_state import DreamGuardStatus
 
-    monkeypatch.setattr("core.scheduler.proactive_ledger.can_send", lambda *a, **k: (False, "gap_not_elapsed"))
-    monkeypatch.setattr("core.scheduler.proactive_ledger.continuity_status",
+    monkeypatch.setattr(talk_gate, "can_send", lambda *a, **k: (False, "gap_not_elapsed"))
+    monkeypatch.setattr(talk_gate, "continuity_status",
                         lambda uid: {"consecutive_unanswered_talks": 0})
     monkeypatch.setattr("core.character_loader.is_proactive_disabled", lambda: False)
-    monkeypatch.setattr("core.scheduler.triggers.dnd.is_dnd", lambda uid: False)
+    monkeypatch.setattr(talk_gate, "is_dnd", lambda uid: False)
     monkeypatch.setattr("core.dream.dream_state.get_reality_guard_status", lambda _uid: DreamGuardStatus.ALLOW)
     _enable(monkeypatch)
     _open_call()
     assert talk_gate.check("owner") == ("soft", "gap_not_elapsed")  # global rule
     assert talk_gate.check("owner", call_char_id="char") == ("allow", "ok")  # call-scoped rule
     # Hard rules still bind inside a call.
-    monkeypatch.setattr("core.scheduler.proactive_ledger.continuity_status",
+    monkeypatch.setattr(talk_gate, "continuity_status",
                         lambda uid: {"consecutive_unanswered_talks": 2})
     assert talk_gate.check("owner", call_char_id="char")[0] == "hard"
-    monkeypatch.setattr("core.scheduler.proactive_ledger.continuity_status",
+    monkeypatch.setattr(talk_gate, "continuity_status",
                         lambda uid: {"consecutive_unanswered_talks": 0})
-    monkeypatch.setattr("core.scheduler.triggers.dnd.is_dnd", lambda uid: True)
+    monkeypatch.setattr(talk_gate, "is_dnd", lambda uid: True)
     assert talk_gate.check("owner", call_char_id="char")[0] == "hard"
 
 
 @pytest.mark.asyncio
 async def test_in_call_talk_is_still_recorded_in_the_ledger(monkeypatch):
-    from core.autonomy import talk_gate
+    from core.autonomy import talk_gate, runtime_ports
+    from core.autonomy_delivery import send as deliver
 
     recorded = []
     monkeypatch.setattr(talk_gate, "check", lambda *a, **k: ("allow", "ok"))
-    monkeypatch.setattr("core.pipeline_registry.get", lambda: SimpleNamespace(effects=object()))
     monkeypatch.setattr("channels.registry.get_active", lambda: ["desktop"])
 
     async def fake_turn(**_kwargs):
         return SimpleNamespace(fanout_targets=["desktop"])
 
     monkeypatch.setattr("core.turn_sink.record_assistant_turn", fake_turn)
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send",
+    monkeypatch.setattr("core.proactive.ledger.record_send",
                         lambda *a, **k: recorded.append((a, k)))
+    async def bound_delivery(*args, **kwargs):
+        return await deliver(*args, pipeline=SimpleNamespace(effects=object()), **kwargs)
+
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.AutonomyRuntimePorts(delivery_operation=bound_delivery),
+    )
     _enable(monkeypatch)
     _open_call()
     ok, reason = await talk_gate.send("owner", "char", "你在看什么呀", source="autonomy",
