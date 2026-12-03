@@ -25,7 +25,7 @@ R2-D: defer 队列最小实现 + DND 主入口接线专项测试
 19. execution 层不重新做 winner/block 决策（no active_window/DND in _pipeline_send）
 20. policy.py 被 gating runtime 路径使用（import 链完整）
 21. defer 触发器被 block 时不调用 _mark
-22. main.py 中 detect_and_set 调用点存在（DND 接线审计）
+22. QQ ingress owner 消息路径调用 detect_and_set，main facade 保持转发
 """
 
 from __future__ import annotations
@@ -767,36 +767,40 @@ class TestDeferNoMark:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 22. main.py DND 接线审计
+# 22. QQ ingress DND 接线审计
 # ─────────────────────────────────────────────────────────────────────────────
 
-class TestMainDNDWiring:
-    """Structural audit: main.py calls detect_and_set in the owner message path."""
+class TestIngressDNDWiring:
+    """Structural audit: main facade reaches the owner-gated ingress DND hook."""
 
-    def test_main_py_calls_detect_and_set(self):
-        """main.py imports and calls dnd.detect_and_set (R2-D DND wiring)."""
+    def test_main_facade_forwards_to_dnd_wired_handler(self):
+        """The facade delegates message handling to the implementation containing DND wiring."""
         main_src = (ROOT / "main.py").read_text(encoding="utf-8")
-        assert "detect_and_set" in main_src, (
-            "main.py must call dnd.detect_and_set for DND wiring (R2-D)"
+        handler_src = (ROOT / "core/ingress/qq_message_handler.py").read_text(encoding="utf-8")
+        assert "_qq_handler.handle_message" in main_src, (
+            "main.py must forward handle_message to the QQ ingress handler"
+        )
+        assert "detect_and_set" in handler_src, (
+            "QQ ingress handler must call dnd.detect_and_set for R2-D wiring"
         )
 
-    def test_main_py_dnd_in_owner_block(self):
-        """detect_and_set call in main.py is inside the owner_id check block."""
-        main_src = (ROOT / "main.py").read_text(encoding="utf-8")
+    def test_dnd_in_owner_block(self):
+        """detect_and_set in the ingress implementation remains inside the owner check."""
+        handler_src = (ROOT / "core/ingress/qq_message_handler.py").read_text(encoding="utf-8")
         # The call must appear after the owner_id == user_id check
-        owner_check_pos = main_src.find("str(user_id) == owner_id")
-        detect_pos = main_src.find("detect_and_set")
-        assert owner_check_pos != -1, "owner_id check must be present in main.py"
-        assert detect_pos != -1, "detect_and_set must be present in main.py"
+        owner_check_pos = handler_src.find("str(user_id) == owner_id")
+        detect_pos = handler_src.find("detect_and_set")
+        assert owner_check_pos != -1, "owner_id check must be present in QQ ingress handler"
+        assert detect_pos != -1, "detect_and_set must be present in QQ ingress handler"
         assert detect_pos > owner_check_pos, (
             "detect_and_set call must appear AFTER the owner_id check"
         )
 
-    def test_main_py_dnd_imports_from_dnd_module(self):
-        """main.py imports detect_and_set from core.scheduler.triggers.dnd."""
-        main_src = (ROOT / "main.py").read_text(encoding="utf-8")
-        assert "core.scheduler.triggers.dnd" in main_src, (
-            "main.py must import from core.scheduler.triggers.dnd"
+    def test_dnd_imports_from_dnd_module(self):
+        """The ingress handler imports detect_and_set from the DND trigger module."""
+        handler_src = (ROOT / "core/ingress/qq_message_handler.py").read_text(encoding="utf-8")
+        assert "core.scheduler.triggers.dnd" in handler_src, (
+            "QQ ingress handler must import from core.scheduler.triggers.dnd"
         )
 
     def test_dnd_module_detect_and_set_exists(self):

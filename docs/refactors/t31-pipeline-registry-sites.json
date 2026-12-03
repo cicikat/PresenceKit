@@ -231,6 +231,18 @@
   ],
   "retained": [
     {
+      "source": "core/bootstrap.py",
+      "owner": "_init_modules",
+      "operation": "register",
+      "line": 137,
+      "decision": "retain",
+      "classification": "composition root",
+      "chain": "bootstrap startup -> one Pipeline construction -> register",
+      "capability": "publish the sole process runtime",
+      "reason": "Registration only follows successful construction; no lookup or business dispatch is performed by this call.",
+      "exit_condition": "Retain while the sole runtime registry exists; remove only after all independently owned ingress lifetimes are explicitly composed."
+    },
+    {
       "source": "core/character_cleanup.py",
       "owner": "_active_reasons",
       "operation": "get",
@@ -447,10 +459,10 @@
       "exit_condition": "Pass a loaded-card snapshot into completeness from both startup and Admin diagnostic callers."
     },
     {
-      "source": "core/scheduler/loop.py",
+      "source": "core/scheduler/delivery.py",
       "owner": "_compose_trigger_reply",
       "operation": "get",
-      "line": 774,
+      "line": 316,
       "decision": "retain",
       "classification": "background generation",
       "chain": "scheduler stimulus executor -> compose trigger reply",
@@ -459,10 +471,10 @@
       "exit_condition": "Bind narrow reply operations in scheduler startup and preserve frozen trigger scope, tool permissions and hot-swap behavior."
     },
     {
-      "source": "core/scheduler/loop.py",
+      "source": "core/scheduler/delivery.py",
       "owner": "_pipeline_send",
       "operation": "get",
-      "line": 427,
+      "line": 118,
       "decision": "retain",
       "classification": "background delivery",
       "chain": "legacy execution-only scheduler trigger -> pipeline send",
@@ -493,18 +505,6 @@
       "capability": "loaded character for preview voice/preset",
       "reason": "Preview may run from standalone Admin and must reflect the loaded card when present, not just selected authored assets.",
       "exit_condition": "Pass an explicit preview card/availability capability from the settings composition path."
-    },
-    {
-      "source": "main.py",
-      "owner": "_init_modules",
-      "operation": "register",
-      "line": 188,
-      "decision": "retain",
-      "classification": "composition root",
-      "chain": "main startup -> one Pipeline construction -> register",
-      "capability": "publish the sole process runtime",
-      "reason": "Registration only follows successful construction; no lookup or business dispatch is performed by this call.",
-      "exit_condition": "Retain while the sole runtime registry exists; remove only after all independently owned ingress lifetimes are explicitly composed."
     }
   ]
 }

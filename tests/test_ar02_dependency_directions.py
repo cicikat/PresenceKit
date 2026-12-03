@@ -168,6 +168,19 @@ def test_large_backend_modules_do_not_grow():
         "admin/routers/settings_llm_stt.py": 150,
         "core/autonomy/runner.py": 550,
         "core/owner_chat/tool_loop.py": 500,
+        "main.py": 350,
+        "core/bootstrap.py": 550,
+        "core/ingress/qq_message_handler.py": 550,
+        "core/ingress/qq_reality_reply_adapter.py": 550,
+        "core/scheduler/loop.py": 350,
+        "core/scheduler/facade_compat.py": 550,
+        "core/scheduler/state_store.py": 550,
+        "core/scheduler/delivery.py": 550,
+        "core/scheduler/maintenance.py": 550,
+        "core/scheduler/triggers/time_based.py": 250,
+        "core/scheduler/triggers/time_based_ambient_domain.py": 550,
+        "core/scheduler/triggers/time_based_diary_domain.py": 550,
+        "core/scheduler/triggers/time_based_memory_domain.py": 550,
     }
     # New tool-loop split modules are discovered rather than named in advance.
     ceilings.update({

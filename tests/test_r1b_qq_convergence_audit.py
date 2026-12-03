@@ -2,11 +2,11 @@
 tests/test_r1b_qq_convergence_audit.py — R1-B: QQ main entry full-convergence audit
 (2026-06-11)
 
-Pins the current-state contracts for main.py handle_message and
+Pins the current-state contracts for core/ingress/qq_message_handler.py handle_message and
 _reply_with_tool_result against the unified turn_sink convergence target.
 
 ───────────────────────────────────────────────────────────────────────────────
-text_output.send classification (all sites in main.py):
+text_output.send classification (all sites in core/ingress/qq_message_handler.py):
 
   LLM_ASSISTANT_REPLY (×2):
     handle_message              — segments → visible QQ send  (→ await post_process)
@@ -22,7 +22,7 @@ text_output.send classification (all sites in main.py):
     handle_message WAITING_INPUT ask_text  — dynamic ask_text string
     handle_message tool-probe ask_text     — dynamic ask_text string
 
-post_process classification (all sites in main.py):
+post_process classification (all sites in core/ingress/qq_message_handler.py):
   handle_message main LLM reply       — await, frozen_scope=_frozen_scope  ✓
   _reply_with_tool_result tool reply  — await, frozen_scope=frozen_scope   ✓
 
@@ -105,7 +105,7 @@ def _function_body_text(src: str, func_name: str) -> str:
 
 def test_a1a_text_output_send_count():
     """
-    A1a (Brief 136 updated): Exactly 3 text_output.send( calls in main.py non-comment lines.
+    A1a (Brief 136 updated): Exactly 3 text_output.send( call sites across the QQ ingress modules.
 
     FIX-09 added _handle_group_message (group isolated path) with its own direct send.
     Brief 136 collapsed confirmation, missing-input, and cancellation responses into
@@ -117,20 +117,21 @@ def test_a1a_text_output_send_count():
       group reply             GROUP_ISOLATED_REPLY   (_handle_group_message)
     """
     hits = [
-        (lineno, ln)
-        for lineno, ln in _non_comment_lines("main.py")
+        (filename, lineno, ln)
+        for filename in ("core/ingress/qq_message_handler.py", "core/ingress/qq_reality_reply_adapter.py")
+        for lineno, ln in _non_comment_lines(filename)
         if "text_output.send(" in ln
     ]
     assert len(hits) == 3, (
-        f"Expected 3 text_output.send( calls in main.py (Brief 136: 1 pre-tool + 1 adapter + 1 group), "
+        f"Expected 3 text_output.send( calls across ingress modules (pre-tool + adapter + group), "
         f"found {len(hits)}:\n"
-        + "\n".join(f"  L{lineno}: {ln.strip()}" for lineno, ln in hits)
+        + "\n".join(f"  {filename}:{lineno}: {ln.strip()}" for filename, lineno, ln in hits)
     )
 
 
 def test_a1b_dg_send_count():
     """
-    A1b: Exactly 3 _to_dg.send( calls in main.py (dream-guard SYSTEM_SHORT_TEXT).
+    A1b: Exactly 3 _to_dg.send( calls in core/ingress/qq_message_handler.py (dream-guard SYSTEM_SHORT_TEXT).
 
     All three occur inside the dream-guard block and immediately return —
     they must not be reclassified to LLM_ASSISTANT_REPLY without a corresponding
@@ -138,11 +139,11 @@ def test_a1b_dg_send_count():
     """
     hits = [
         (lineno, ln)
-        for lineno, ln in _non_comment_lines("main.py")
+        for lineno, ln in _non_comment_lines("core/ingress/qq_message_handler.py")
         if "_to_dg.send)" in ln
     ]
     assert len(hits) == 3, (
-        f"Expected 3 _to_dg.send( calls in main.py (dream-guard sends), "
+        f"Expected 3 _to_dg.send( calls in core/ingress/qq_message_handler.py (dream-guard sends), "
         f"found {len(hits)}:\n"
         + "\n".join(f"  L{lineno}: {ln.strip()}" for lineno, ln in hits)
     )
@@ -161,7 +162,7 @@ def test_a2_llm_reply_sends_use_segments():
     R1-C: both LLM paths route through the adapter, so there is exactly 1 send
     that moves LLM output to QQ.  The adapter uses `clean` (strip_render_tags output).
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_reality_reply_adapter.py")
     adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
     hits_in_adapter = [
         ln for ln in adapter_body.splitlines()
@@ -180,10 +181,11 @@ def test_a2b_llm_reply_sends_in_expected_functions():
     _qq_reality_reply_adapter, NOT in handle_message or _reply_with_tool_result.
     Both calling functions delegate to the adapter rather than sending directly.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
+    adapter_src = _src("core/ingress/qq_reality_reply_adapter.py")
     hm_body = _function_body_text(src, "handle_message")
     tr_body = _function_body_text(src, "_reply_with_tool_result")
-    adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
+    adapter_body = _function_body_text(adapter_src, "_qq_reality_reply_adapter")
 
     assert "text_output.send(" not in hm_body or all(
         "segments" not in ln and "clean" not in ln
@@ -208,16 +210,16 @@ def test_a2b_llm_reply_sends_in_expected_functions():
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# A3. No bare asyncio.create_task wrapping post_process in main.py
+# A3. No bare asyncio.create_task wrapping post_process in core/ingress/qq_message_handler.py
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def test_a3_no_create_task_for_post_process():
     """
-    A3: main.py must not use asyncio.create_task to schedule post_process.
+    A3: core/ingress/qq_message_handler.py must not use asyncio.create_task to schedule post_process.
     N10 fix: both LLM reply paths now await post_process directly.
     A create_task pattern would re-introduce the N10 regression (dropped write reference).
     """
-    lines = _lines("main.py")
+    lines = _lines("core/ingress/qq_message_handler.py")
     violations: list[str] = []
     for i, ln in enumerate(lines):
         stripped = ln.strip()
@@ -228,26 +230,27 @@ def test_a3_no_create_task_for_post_process():
         # Check the call line + next 4 lines for post_process reference
         context = "\n".join(lines[i : i + 5])
         if "post_process" in context:
-            violations.append(f"main.py:{i + 1}: {stripped}")
+            violations.append(f"core/ingress/qq_message_handler.py:{i + 1}: {stripped}")
 
     assert not violations, (
-        "main.py uses create_task for post_process — N10 regression:\n"
+        "core/ingress/qq_message_handler.py uses create_task for post_process — N10 regression:\n"
         + "\n".join(violations)
     )
 
 
 def test_a3b_create_task_calls_are_startup_only():
     """
-    A3b: All asyncio.create_task calls in main.py are startup infrastructure
+    A3b: All asyncio.create_task calls in core/bootstrap.py are startup infrastructure
     (admin_server or qq_adapter), not post_process paths.
     """
-    lines = _lines("main.py")
+    lines = _lines("core/bootstrap.py")
     _ALLOWED_TARGETS = {
         "start_admin_server",
         "_qq_service.run",
         "_minecraft_service.run",
         "_life_records_worker",
             "_stt_local.warmup_async",
+        "_run_long_lived_service",
             "start_hds_local",
             "_wechat_service.run",
     }
@@ -259,10 +262,10 @@ def test_a3b_create_task_calls_are_startup_only():
         if "create_task(" not in ln:
             continue
         if not any(t in ln for t in _ALLOWED_TARGETS):
-            violations.append(f"main.py:{i}: {stripped}")
+            violations.append(f"core/bootstrap.py:{i}: {stripped}")
 
     assert not violations, (
-        "Unexpected create_task call in main.py (not a startup task):\n"
+        "Unexpected create_task call in core/bootstrap.py (not a startup task):\n"
         + "\n".join(violations)
     )
 
@@ -278,9 +281,10 @@ def test_a4_handle_message_awaits_post_process():
     post_process is invoked inside turn_sink, so the contract is still satisfied
     but at a higher abstraction level.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
+    adapter_src = _src("core/ingress/qq_reality_reply_adapter.py")
     hm_body = _function_body_text(src, "handle_message")
-    adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
+    adapter_body = _function_body_text(adapter_src, "_qq_reality_reply_adapter")
     assert "_qq_reality_reply_adapter(" in hm_body, (
         "handle_message: _qq_reality_reply_adapter call missing — R1-C adapter not wired"
     )
@@ -301,9 +305,10 @@ def test_a4b_tool_reply_awaits_post_process():
     _qq_reality_reply_adapter, which calls record_assistant_turn (turn_sink chain).
     post_process is invoked inside turn_sink rather than directly.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
+    adapter_src = _src("core/ingress/qq_reality_reply_adapter.py")
     tr_body = _function_body_text(src, "_reply_with_tool_result")
-    adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
+    adapter_body = _function_body_text(adapter_src, "_qq_reality_reply_adapter")
     assert "_qq_reality_reply_adapter(" in tr_body, (
         "_reply_with_tool_result: _qq_reality_reply_adapter call missing — "
         "R1-C adapter not wired into tool-reply path"
@@ -327,7 +332,7 @@ def test_a5_handle_message_passes_frozen_scope():
     """
     A5: handle_message must pass frozen_scope=_frozen_scope to post_process (N1).
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     body = _function_body_text(src, "handle_message")
     assert "frozen_scope=_frozen_scope" in body, (
         "handle_message: frozen_scope=_frozen_scope not found in post_process call — "
@@ -340,7 +345,7 @@ def test_a5b_tool_reply_passes_frozen_scope():
     A5b: _reply_with_tool_result must pass frozen_scope=frozen_scope to post_process.
     When frozen_scope is None (legacy fallback), post_process will freeze internally.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     body = _function_body_text(src, "_reply_with_tool_result")
     assert "frozen_scope=frozen_scope" in body, (
         "_reply_with_tool_result: frozen_scope not forwarded to post_process — "
@@ -357,7 +362,7 @@ def test_a6_tool_reply_has_frozen_scope_param():
     A6: _reply_with_tool_result function signature must include frozen_scope=None.
     This enables handle_message to pass the already-frozen scope (N1).
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     body = _function_body_text(src, "_reply_with_tool_result")
     # Signature lines are included in body_text
     assert "frozen_scope=None" in body, (
@@ -371,7 +376,7 @@ def test_a6b_handle_message_passes_frozen_scope_to_pretool_router():
     A6b (Brief 136): the shared pre-tool router must receive the frozen character id.
     Without this, probe exposure and execution could cross character scope.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     body = _function_body_text(src, "handle_message")
     assert "route_pretool(" in body, (
         "handle_message does not call the shared pre-tool router"
@@ -392,7 +397,7 @@ def test_a7_handle_message_uses_scrub_and_strip():
     inside _qq_reality_reply_adapter, which handle_message invokes.  The R6-A/B
     pre-scrub contract is preserved — it's just consolidated into the adapter.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_reality_reply_adapter.py")
     adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
     assert "scrub_reality_output_text" in adapter_body, (
         "_qq_reality_reply_adapter: scrub_reality_output_text missing — "
@@ -410,9 +415,10 @@ def test_a7b_tool_reply_uses_scrub_and_strip():
     _qq_reality_reply_adapter, which provides both scrub_reality_output_text
     and strip_render_tags.  R6-A/B pre-scrub contract still holds.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
+    adapter_src = _src("core/ingress/qq_reality_reply_adapter.py")
     tr_body = _function_body_text(src, "_reply_with_tool_result")
-    adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
+    adapter_body = _function_body_text(adapter_src, "_qq_reality_reply_adapter")
     assert "_qq_reality_reply_adapter(" in tr_body, (
         "_reply_with_tool_result: adapter call missing — scrub/strip no longer guaranteed"
     )
@@ -430,15 +436,15 @@ def test_a7b_tool_reply_uses_scrub_and_strip():
 
 def test_a8_qq_and_turn_sink_both_pre_scrub():
     """
-    A8: Both the QQ inlet (main.py) and the non-QQ inlet (turn_sink.py) call
+    A8: Both the QQ inlet (core/ingress/qq_message_handler.py) and the non-QQ inlet (turn_sink.py) call
     scrub_reality_output_text as defense-in-depth before post_process.
     Removing scrub from either path would create an asymmetric contract.
     """
-    main_src = _src("main.py")
+    main_src = _src("core/ingress/qq_reality_reply_adapter.py")
     sink_src = _src("core/turn_sink.py")
 
     assert "scrub_reality_output_text" in main_src, (
-        "main.py (QQ inlet): scrub_reality_output_text not imported/called"
+        "core/ingress/qq_message_handler.py (QQ inlet): scrub_reality_output_text not imported/called"
     )
     assert "scrub_reality_output_text" in sink_src, (
         "core/turn_sink.py (non-QQ inlet): scrub_reality_output_text not imported/called"
@@ -475,15 +481,15 @@ def test_a8b_r6b_contract_still_holds():
 
 def test_a9_qq_now_using_record_assistant_turn():
     """
-    A9 (R1-D: INVERTED from R1-B marker): main.py must import and call
+    A9 (R1-D: INVERTED from R1-B marker): core/ingress/qq_message_handler.py must import and call
     record_assistant_turn (via alias _record_turn) through _qq_reality_reply_adapter.
 
     R1-D completed the turn_sink migration; the old direct-send + post_process pattern
     in the adapter has been replaced by the unified turn_sink chain.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_reality_reply_adapter.py")
     assert "record_assistant_turn" in src, (
-        "main.py: record_assistant_turn not found — "
+        "core/ingress/qq_message_handler.py: record_assistant_turn not found — "
         "R1-D turn_sink migration not in effect; adapter must call _record_turn"
     )
     # Old direct-call pattern must be gone from the adapter
