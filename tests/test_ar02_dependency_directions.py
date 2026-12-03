@@ -144,9 +144,28 @@ def test_t8_retired_symbols_cannot_return_across_runtime():
 def test_large_backend_modules_do_not_grow():
     """Soft line-count ceiling on unsplit backend monoliths (shrink-only until split)."""
     ceilings = {
-        "core/prompt_builder.py": 1792,
-        "core/memory/fixation_pipeline.py": 2296,
-        "admin/routers/settings_llm.py": 1710,
+        "core/prompt_builder.py": 375,
+        "core/prompt_context.py": 215,
+        "core/prompt_persona.py": 640,
+        "core/prompt_memory_layers.py": 530,
+        "core/prompt_signal_layers.py": 530,
+        # fixation_pipeline 已拆为薄门面 + 5 个同级子模块（Phase 1 拆分工单）：
+        # 门面只剩 re-export；子模块上限按拆分后实际体量收紧（episodic 因
+        # reflect_to_episodic 本体与其提示模板/闭合工具同模块，体量最大）。
+        "core/memory/fixation_pipeline.py": 120,
+        "core/memory/fixation_state.py": 450,
+        "core/memory/fixation_capture.py": 550,
+        "core/memory/fixation_midterm.py": 400,
+        "core/memory/fixation_episodic.py": 800,
+        "core/memory/fixation_identity.py": 500,
+        "admin/routers/settings_llm.py": 160,
+        "admin/routers/settings_llm_shared.py": 200,
+        "admin/routers/settings_llm_chat.py": 400,
+        "admin/routers/settings_llm_presets.py": 600,
+        "admin/routers/settings_llm_routing.py": 300,
+        "admin/routers/settings_llm_vision.py": 250,
+        "admin/routers/settings_llm_image_gen.py": 350,
+        "admin/routers/settings_llm_stt.py": 150,
         "core/autonomy/runner.py": 1567,
     }
     exceeded = []

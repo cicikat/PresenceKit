@@ -8,7 +8,7 @@ from pathlib import Path
 
 PROPOSED_ROOT = Path(__file__).parent / "protocol_fixtures" / "session-scope-proposed"
 V1_ROOT = Path(__file__).parent / "protocol_fixtures" / "v1"
-CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "session-scope-contract.md"
+CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "contracts" / "session-scope-contract.md"
 
 
 def _load(root: Path, name: str) -> object:

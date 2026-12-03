@@ -618,7 +618,17 @@ def test_6g_earliest_in_droppable(sandbox):
     import re
     import pathlib
 
-    src = pathlib.Path("core/prompt_builder.py").read_text(encoding="utf-8")
+    # Phase 2 拆分后各层分布在 prompt 模块族；按整族源码扫描，断言口径不变。
+    src = "\n".join(
+        pathlib.Path(p).read_text(encoding="utf-8")
+        for p in (
+            "core/prompt_builder.py",
+            "core/prompt_context.py",
+            "core/prompt_persona.py",
+            "core/prompt_memory_layers.py",
+            "core/prompt_signal_layers.py",
+        )
+    )
 
     def _find_priority(layer_name: str) -> int | None:
         # Match "_layer": "NAME" ... "_drop_priority": N within ~200 chars
@@ -661,7 +671,8 @@ def test_reality_pipeline_has_no_impression_imports():
 
     _TARGETS = [
         pathlib.Path("core/pipeline.py"),
-        pathlib.Path("core/memory/fixation_pipeline.py"),
+        # fixation 拆分后：门面 + 全部 fixation_* 子模块都受 I1/I2 隔离约束
+        *sorted(pathlib.Path("core/memory").glob("fixation_*.py")),
     ]
 
     for target in _TARGETS:

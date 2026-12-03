@@ -7,7 +7,8 @@ Confirms the R6 final convergence state after R1-D (2026-06-11):
   - capture_turn remains the REALITY_MEMORY authority scrub point.
   - System short texts (Dream guard / cancel / ask_text) do not write memory.
   - Dream modules remain isolated from reality_output_scrubber.
-  - docs/known-issues.md and docs/assistant-turn-sink.md reflect R6-final stable state.
+  - docs/archive/system/known-issues.md (completed-entry archive) and
+    docs/modules/conversation/assistant-turn-sink.md reflect R6-final stable state.
 
 These tests complement R6-A (test_r6_reality_scrub_audit.py) and R6-B
 (test_r6b_reality_scrub_contract.py) by confirming the *post-R1-D convergence* invariants.
@@ -327,12 +328,12 @@ def test_f4c_turn_sink_record_assistant_turn_calls_scrub():
 
 def test_f5_capture_turn_authority_scrub_intact():
     """
-    F5: capture_turn in fixation_pipeline.py must still call scrub_reality_output_text
+    F5: capture_turn in fixation_capture.py must still call scrub_reality_output_text
     AND the scrub must happen before the short_term.append call.
     This is the REALITY_MEMORY authority scrub — removing it would allow action/narration
     into memory whenever an upstream pre-scrub is skipped.
     """
-    src = _src("core/memory/fixation_pipeline.py")
+    src = _src("core/memory/fixation_capture.py")
     body_text = _function_body_text(src, "capture_turn")
 
     scrub_pos = body_text.find("scrub_reality_output_text")
@@ -394,11 +395,15 @@ def test_f6_known_issues_no_r6_pending_r1c():
 
 def test_f6b_known_issues_has_r6_final_entry():
     """
-    F6b: docs/known-issues.md must have an R6 final entry marking it as completed.
+    F6b: the known-issues record must have an R6 final entry marking it as
+    completed. Since the 2026-12-02 docs restructure, docs/known-issues.md is
+    a live doc of unresolved items only; completed entries live in the full
+    archive at docs/archive/system/known-issues.md (the live doc's header
+    points there), so the entry is asserted against the archive.
     """
-    src = _src("docs/known-issues.md")
+    src = _src("docs/archive/system/known-issues.md")
     assert "R6-final" in src or "R6 final" in src, (
-        "docs/known-issues.md has no R6-final entry — "
+        "docs/archive/system/known-issues.md has no R6-final entry — "
         "add a bullet confirming R6 final stable state"
     )
     # Must be marked as completed / stable, not just referenced
@@ -410,40 +415,40 @@ def test_f6b_known_issues_has_r6_final_entry():
             or "final" in src.lower()
         )
     ), (
-        "docs/known-issues.md references R6 final but does not mark it complete/stable"
+        "docs/archive/system/known-issues.md references R6 final but does not mark it complete/stable"
     )
 
 
 def test_f6c_assistant_turn_sink_has_r6_final_section():
     """
-    F6c: docs/assistant-turn-sink.md must have a section documenting R6 final status.
+    F6c: docs/modules/conversation/assistant-turn-sink.md must have a section documenting R6 final status.
     """
-    src = _src("docs/assistant-turn-sink.md")
+    src = _src("docs/modules/conversation/assistant-turn-sink.md")
     assert "R6 final" in src or "R6-final" in src, (
-        "docs/assistant-turn-sink.md has no R6 final section — "
+        "docs/modules/conversation/assistant-turn-sink.md has no R6 final section — "
         "add documentation of the single-exit stable state"
     )
 
 
 def test_f6d_assistant_turn_sink_names_adapter_as_stable_exit():
     """
-    F6d: docs/assistant-turn-sink.md must reference _qq_reality_reply_adapter as
+    F6d: docs/modules/conversation/assistant-turn-sink.md must reference _qq_reality_reply_adapter as
     the stable QQ convergence point.
     """
-    src = _src("docs/assistant-turn-sink.md")
+    src = _src("docs/modules/conversation/assistant-turn-sink.md")
     assert "_qq_reality_reply_adapter" in src, (
-        "docs/assistant-turn-sink.md does not name _qq_reality_reply_adapter — "
+        "docs/modules/conversation/assistant-turn-sink.md does not name _qq_reality_reply_adapter — "
         "document the adapter as the stable QQ LLM_ASSISTANT_REPLY exit point"
     )
 
 
 def test_f6e_assistant_turn_sink_mentions_r1d():
     """
-    F6e: docs/assistant-turn-sink.md must mention R1-D (either as completed or as a step).
+    F6e: docs/modules/conversation/assistant-turn-sink.md must mention R1-D (either as completed or as a step).
     """
-    src = _src("docs/assistant-turn-sink.md")
+    src = _src("docs/modules/conversation/assistant-turn-sink.md")
     assert "R1-D" in src, (
-        "docs/assistant-turn-sink.md does not mention R1-D — "
+        "docs/modules/conversation/assistant-turn-sink.md does not mention R1-D — "
         "document R1-D turn_sink migration status"
     )
 
