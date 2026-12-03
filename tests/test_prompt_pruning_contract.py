@@ -76,8 +76,13 @@ NON_DROPPABLE_ALLOWLIST: dict[str, str] = {
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _get_pb_source() -> str:
+    # Phase 2 拆分后组装分布在 prompt 模块族；按整族源码扫描，规则口径不变。
     import core.prompt_builder as pb
-    return inspect.getsource(pb)
+    import core.prompt_context as pctx
+    import core.prompt_memory_layers as pml
+    import core.prompt_persona as pp
+    import core.prompt_signal_layers as psl
+    return "\n".join(inspect.getsource(m) for m in (pb, pctx, pp, pml, psl))
 
 
 def _extract_layers_from_source(src: str) -> list[tuple[str, int | None]]:
@@ -717,7 +722,7 @@ class TestOverBudgetWarning:
 
     def test_prompt_builder_has_over_budget_warning_in_source(self):
         import core.prompt_builder as pb
-        src = inspect.getsource(pb.build)
+        src = inspect.getsource(pb.build_from_context)
         assert "裁完仍超预算" in src, (
             "build() must log a warning when all droppable layers are exhausted "
             "but token_estimate still exceeds 18000"

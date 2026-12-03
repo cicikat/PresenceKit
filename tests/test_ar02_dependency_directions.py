@@ -144,7 +144,11 @@ def test_t8_retired_symbols_cannot_return_across_runtime():
 def test_large_backend_modules_do_not_grow():
     """Soft line-count ceiling on unsplit backend monoliths (shrink-only until split)."""
     ceilings = {
-        "core/prompt_builder.py": 1792,
+        "core/prompt_builder.py": 375,
+        "core/prompt_context.py": 215,
+        "core/prompt_persona.py": 640,
+        "core/prompt_memory_layers.py": 530,
+        "core/prompt_signal_layers.py": 530,
         "core/memory/fixation_pipeline.py": 2296,
         "admin/routers/settings_llm.py": 1710,
         "core/autonomy/runner.py": 1567,

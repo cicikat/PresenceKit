@@ -186,6 +186,18 @@ class Pipeline:
 
         return messages, debug_info
 
+    def build_from_context(self, ctx) -> tuple[list[dict], dict]:
+        """以 PromptContext 直接组装 prompt（拆分工单 Phase 2 新增入口）。
+
+        与 build_prompt 共用 core.prompt_builder 的同一条组装路径，
+        只是入参已由调用方打包为 PromptContext；不做 context 抓取、
+        capture 与 shadow 记录。现有调用行为不变。
+        """
+        from core import prompt_builder
+
+        result = prompt_builder.build_from_context(ctx)
+        return result.messages, result.debug_info
+
     # ──────────────────────────────────────────────────────────────────────────
     # 步骤 3：调用 LLM（含重试）
     # ──────────────────────────────────────────────────────────────────────────
