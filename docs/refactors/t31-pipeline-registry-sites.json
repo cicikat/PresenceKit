@@ -119,12 +119,28 @@
       "replacement": "formal character loader/name owner"
     },
     {
+      "source": "core/autonomy/effective_state.py",
+      "owner": "build_effective_state",
+      "operation": "get",
+      "line": 243,
+      "decision": "removed",
+      "replacement": "explicit AutonomyRuntimePorts.loaded_role_reader"
+    },
+    {
       "source": "core/autonomy/runner.py",
       "owner": "_character_for",
       "operation": "get",
       "line": 1206,
       "decision": "removed",
       "replacement": "formal character loader/name owner"
+    },
+    {
+      "source": "core/autonomy/talk_gate.py",
+      "owner": "send",
+      "operation": "get",
+      "line": 77,
+      "decision": "removed",
+      "replacement": "explicit AutonomyRuntimePorts.delivery_operation"
     },
     {
       "source": "core/dream/dream_pipeline.py",

@@ -1001,6 +1001,7 @@ async def _connect_server(name: str, server_cfg: dict) -> None:
             "mcp_metadata_status": metadata["metadata_status"],
             "mcp_metadata_schema_version": metadata["metadata_schema_version"],
             "mcp_domains": list(metadata["final_domains"]),
+            "outcome_unknown_exceptions": (McpOutcomeUnknown,),
             # MCP annotations are optional.  Keep the read-only declaration so
             # the tool-loop can safely point models at server-provided docs /
             # inspection tools without guessing from a tool's name.

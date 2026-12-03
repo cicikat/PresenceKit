@@ -61,13 +61,12 @@ class _Channel:
         self.msg_ids.append(msg_id)
 
 
-def _bind_autonomy_delivery(monkeypatch):
-    from core import pipeline_registry
+def _bind_autonomy_delivery(monkeypatch, pipeline):
     from core.autonomy import runtime_ports
     from core.autonomy_delivery import send as deliver
 
     async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=pipeline_registry.get(), **kwargs)
+        return await deliver(*args, pipeline=pipeline, **kwargs)
 
     monkeypatch.setattr(
         runtime_ports,
@@ -85,8 +84,7 @@ async def test_autonomy_rechecks_policy_after_waiting_for_conversation_gate(sand
     channel = _Channel("inbox")
     monkeypatch.setattr(registry, "_channels", {"inbox":channel})
     pipeline = _FakePipeline()
-    monkeypatch.setattr("core.pipeline_registry.get", lambda:pipeline)
-    _bind_autonomy_delivery(monkeypatch)
+    _bind_autonomy_delivery(monkeypatch, pipeline)
     monkeypatch.setattr(talk_gate, "check", lambda *a, **k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
     monkeypatch.setattr("core.proactive.ledger.record_send", lambda *a, **k:None)
     async with conversation_lock("guard-owner"):
@@ -113,8 +111,8 @@ async def test_autonomy_rechecks_revocation_after_critical_write_wait(sandbox,mo
             entered.set();await release.wait()
             return await super().capture_critical(*args,**kwargs)
     monkeypatch.setattr(registry,"_channels",{"inbox":channel})
-    monkeypatch.setattr("core.pipeline_registry.get",lambda:WaitingPipeline())
-    _bind_autonomy_delivery(monkeypatch)
+    pipeline = WaitingPipeline()
+    _bind_autonomy_delivery(monkeypatch, pipeline)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
     monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
     task=asyncio.create_task(talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="critical-guard-run"))
@@ -137,8 +135,7 @@ async def test_autonomy_revocation_stops_later_channels_without_replaying_first(
             allowed[0]=False
     first,second=First("first"),_Channel("second")
     monkeypatch.setattr(registry,"_channels",{"first":first,"second":second})
-    monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
-    _bind_autonomy_delivery(monkeypatch)
+    _bind_autonomy_delivery(monkeypatch, _FakePipeline())
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok") if allowed[0] else ("hard","permission_revoked"))
     monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
     assert await talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="partial-guard-run")== (True,"sent")
@@ -156,8 +153,7 @@ async def test_stale_desktop_activity_is_not_a_live_proactive_receiver(sandbox,m
     pipeline.effects.capture_critical=critical
     monkeypatch.setattr(registry,"_channels",{"desktop":_Channel("desktop")})
     monkeypatch.setattr("channels.desktop_ws.is_connected",lambda:False)
-    monkeypatch.setattr("core.pipeline_registry.get",lambda:pipeline)
-    _bind_autonomy_delivery(monkeypatch)
+    _bind_autonomy_delivery(monkeypatch, pipeline)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))
     result=await talk_gate.send("guard-owner","fixture_character","hello",source="test",run_id="stale-desktop-run")
     assert result==(False,"no_delivery_channel")
@@ -176,8 +172,7 @@ async def test_running_autonomy_job_observes_talk_revocation_while_waiting(sandb
     state=store.load(uid,char_id);state["config"]["enabled"]=True;store.save(uid,char_id,state)
     channel=_Channel("inbox")
     monkeypatch.setattr(registry,"_channels",{"inbox":channel})
-    monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
-    _bind_autonomy_delivery(monkeypatch)
+    _bind_autonomy_delivery(monkeypatch, _FakePipeline())
     monkeypatch.setattr(runner,"_runtime_tools",lambda *a:([],{}))
     monkeypatch.setattr(runner,"_user_became_active_for_job",lambda job:False)
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))

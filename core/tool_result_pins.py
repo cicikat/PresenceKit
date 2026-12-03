@@ -19,6 +19,10 @@ class PinError(ValueError):
         self.hint = hint
 
 
+def failure_hint(error, _char_id):
+    return error.hint if isinstance(error, PinError) else None
+
+
 def reset_projection(uid,char_id):
     _projection.set((str(uid),char_id,[]))
 
