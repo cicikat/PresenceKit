@@ -150,7 +150,14 @@ def test_large_backend_modules_do_not_grow():
         "core/prompt_memory_layers.py": 530,
         "core/prompt_signal_layers.py": 530,
         "core/memory/fixation_pipeline.py": 2296,
-        "admin/routers/settings_llm.py": 1710,
+        "admin/routers/settings_llm.py": 160,
+        "admin/routers/settings_llm_shared.py": 200,
+        "admin/routers/settings_llm_chat.py": 400,
+        "admin/routers/settings_llm_presets.py": 600,
+        "admin/routers/settings_llm_routing.py": 300,
+        "admin/routers/settings_llm_vision.py": 250,
+        "admin/routers/settings_llm_image_gen.py": 350,
+        "admin/routers/settings_llm_stt.py": 150,
         "core/autonomy/runner.py": 1567,
     }
     exceeded = []
