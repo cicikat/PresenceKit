@@ -3,8 +3,8 @@
   "scan": "All Git-visible production Python AST; scoped imports, local aliases, simple assignment aliases and recognizable dynamic loads/members. No arbitrary runtime-string proof.",
   "baseline_python_files": 698,
   "baseline_calls": 49,
-  "current_calls": 31,
-  "removed_calls": 18,
+  "current_calls": 28,
+  "removed_calls": 21,
   "removed": [
     {
       "source": "admin/routers/chat.py",
@@ -127,6 +127,22 @@
       "replacement": "formal character loader/name owner"
     },
     {
+      "source": "core/autonomy/effective_state.py",
+      "owner": "build_effective_state",
+      "operation": "get",
+      "line": 243,
+      "decision": "removed",
+      "replacement": "explicit AutonomyRuntimePorts.loaded_role_reader"
+    },
+    {
+      "source": "core/autonomy/talk_gate.py",
+      "owner": "send",
+      "operation": "get",
+      "line": 77,
+      "decision": "removed",
+      "replacement": "explicit AutonomyRuntimePorts.delivery_operation"
+    },
+    {
       "source": "core/dream/dream_pipeline.py",
       "owner": "enter_dream",
       "operation": "get",
@@ -176,30 +192,6 @@
       "capability": "loaded role used to validate device principal",
       "reason": "Configured selection alone does not prove the live owner of a resumed computer-use job; changing this could grant stale device authority.",
       "exit_condition": "Bind an active-role predicate at supervisor startup and verify restart/revocation across the durable queue."
-    },
-    {
-      "source": "core/autonomy/effective_state.py",
-      "owner": "build_effective_state",
-      "operation": "get",
-      "line": 243,
-      "decision": "retain",
-      "classification": "availability",
-      "chain": "Admin effective state / scheduler -> autonomy effective state",
-      "capability": "running executor availability",
-      "reason": "This shared status builder is called by HTTP and background admission; a selected card cannot establish that a runtime exists.",
-      "exit_condition": "Thread executor availability through both status callers and admission from their lifecycle owner."
-    },
-    {
-      "source": "core/autonomy/talk_gate.py",
-      "owner": "send",
-      "operation": "get",
-      "line": 77,
-      "decision": "retain",
-      "classification": "delivery admission",
-      "chain": "talk_owner Invocation -> talk_gate.send -> turn_sink",
-      "capability": "turn effects for accepted proactive delivery",
-      "reason": "Invocation carries principal and scope, not a live effects owner; adding an ad-hoc global effects handle would create a second registry.",
-      "exit_condition": "Bind effects at the tool invocation composition boundary and preserve receipt/idempotency and revocation tests."
     },
     {
       "source": "core/character_cleanup.py",

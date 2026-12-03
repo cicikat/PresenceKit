@@ -408,7 +408,7 @@ def claim_due(uid: str, char_id: str) -> Job | None:
                     signal_count=len(job.signal_sources), evaluation_status="expired",
                 ).to_dict())
                 continue
-            raw["status"] = "processing"; raw["lease_until"] = now + LEASE_SECONDS; raw["lease_token"] = __import__("uuid").uuid4().hex; raw["attempts"] = int(raw.get("attempts") or 0) + 1
+            raw["status"] = "processing"; raw["lease_until"] = now + LEASE_SECONDS; raw["lease_token"] = uuid4().hex; raw["attempts"] = int(raw.get("attempts") or 0) + 1
             _save_unlocked(uid, char_id, state)
             return Job.from_dict(raw)
         if changed:
