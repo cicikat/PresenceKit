@@ -243,6 +243,44 @@ def test_large_backend_modules_do_not_grow():
         "core/tools/artifact_store.py": 550,
         "core/tools/devices_definitions.py": 550,
     })
+    # P2-3 memory and character-self cutover: stable facades stay thin and
+    # every focused implementation remains within a small-module ceiling.
+    ceilings.update({
+        "core/memory/history_reconciliation.py": 100,
+        "core/memory/reconciliation_inventory.py": 550,
+        "core/memory/reconciliation_manifest.py": 550,
+        "core/memory/reconciliation_calibration.py": 300,
+        "core/memory/reconciliation_runner.py": 550,
+        "core/memory/reconciliation_reporting.py": 250,
+        "core/memory/reconciliation_backup.py": 150,
+        "core/memory/event_store.py": 550,
+        "core/memory/event_store_schema.py": 550,
+        "core/memory/event_store_write.py": 550,
+        "core/memory/event_store_edges.py": 550,
+        "core/memory/event_store_queries.py": 550,
+        "core/memory/dossiers.py": 250,
+        "core/memory/dossier_store.py": 550,
+        "core/memory/dossier_recall.py": 550,
+        "core/memory/dossier_source_items.py": 550,
+        "core/memory/dossier_maintenance.py": 550,
+        "core/memory/user_hidden_state.py": 100,
+        "core/memory/user_hidden_state_schema.py": 550,
+        "core/memory/user_hidden_state_dynamics.py": 550,
+        "core/memory/user_hidden_state_projection.py": 550,
+        "core/memory/episodic_memory.py": 100,
+        "core/memory/episodic_store.py": 550,
+        "core/memory/episodic_write.py": 550,
+        "core/memory/episodic_retrieval.py": 550,
+        "core/memory/episodic_spontaneous.py": 150,
+        "core/memory/episodic_prompt.py": 250,
+        "core/character_self.py": 250,
+        "core/character_self_guard.py": 550,
+        "core/character_self_fs.py": 550,
+        "core/character_self_revisions.py": 550,
+        "core/character_self_agent_md.py": 350,
+        "core/character_self_tools.py": 400,
+        "core/self_tool_recipes.py": 100,
+    })
     exceeded = []
     for rel, max_lines in ceilings.items():
         actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())
