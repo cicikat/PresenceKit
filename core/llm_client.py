@@ -42,136 +42,17 @@ from core.tool_grounding import ToolProtocolStreamFilter, tool_protocol_offset
 
 logger = logging.getLogger(__name__)
 
-
-def _log_empty_completion(mc, normalized, content: str) -> None:
-    """Diagnose empty output without logging response bodies or reasoning."""
-    if content.strip() or normalized.tool_calls:
-        return
-    raw_text = normalized.assistant_text
-    status = normalized.status
-    known_statuses = {
-        "stop", "length", "tool_calls", "content_filter", "end_turn",
-        "max_tokens", "stop_sequence", "tool_use", "completed", "incomplete",
-    }
-    choices = getattr(normalized.raw_response, "choices", None)
-    message = getattr(choices[0], "message", None) if isinstance(choices, list) and choices else None
-    reasoning = getattr(message, "reasoning_content", None)
-    raw_calls = getattr(message, "tool_calls", None)
-    logger.warning(
-        "[llm_client.empty_completion] protocol=%s status=%s "
-        "raw_text_chars=%d cleaned_text_chars=%d reasoning_chars=%d "
-        "raw_tool_calls=%d normalized_tool_calls=%d",
-        getattr(mc, "api_protocol", "chat_completions"),
-        status if status in known_statuses else "unknown",
-        len(raw_text) if isinstance(raw_text, str) else 0,
-        len(content),
-        len(reasoning) if isinstance(reasoning, str) else 0,
-        len(raw_calls) if isinstance(raw_calls, list) else 0,
-        len(normalized.tool_calls),
-    )
-
 # Logging contract: request URLs (and therefore query strings) stay at DEBUG;
 # INFO emits exactly one completed-call summary with model, purpose and latency.
 # The OpenAI SDK uses the ``httpx`` logger for per-request URL lines, so keep it
 # quiet unless an operator explicitly enables debug logging.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-
-def _private_gmail_context(messages: list[dict]) -> bool:
-    return any(message.get("_private_gmail_result") or message.get("_private_character_intent") or message.get("_private_device_file")
-               for message in messages)
-
-
-def _purpose_token(call_category: str | None, *, private_gmail: bool = False):
-    if private_gmail:
-        return set_capture_purpose(GMAIL_PRIVATE_PURPOSE)
-    return set_capture_purpose(call_category or "chat")
-
-
-def _record_api_call(
-    *,
-    provider: str,
-    model: str,
-    purpose: str,
-    started_at: float,
-    ok: bool,
-    output_hint: str = "",
-    error_category: str = "",
-    protocol: str = "",
-    logical_call_id: str = "",
-    attempt_id: str = "",
-    route_role: str = "",
-    switch_reason: str = "",
-    skip_reason: str = "",
-    logical_final: bool | None = None,
-    sdk_retry_policy: str = "",
-) -> None:
-    from core.api_call_log import append
-
-    append(
-        caller="llm_client",
-        purpose=purpose,
-        provider=provider,
-        model=model,
-        duration_ms=int((time.perf_counter() - started_at) * 1000),
-        ok=ok,
-        output_hint=output_hint,
-        error_category=error_category,
-        protocol=protocol,
-        logical_call_id=logical_call_id,
-        attempt_id=attempt_id,
-        route_role=route_role,
-        switch_reason=switch_reason,
-        skip_reason=skip_reason,
-        logical_final=logical_final,
-        sdk_retry_policy=sdk_retry_policy,
-    )
-
-
-def _record_debug_request(
-    *,
-    provider: str,
-    model: str,
-    purpose: str,
-    messages: list[dict],
-    tools: list[dict] | None,
-    request_kwargs: dict[str, Any],
-    private_gmail: bool = False,
-) -> None:
-    """Persist an opt-in semantic request snapshot without affecting the call."""
-    from core.input_provenance import current
-    provenance = current()
-    if provenance is not None and provenance.source == "development":
-        return
-    if private_gmail or purpose in PRIVATE_DESKTOP_PURPOSES:
-        return
-    from core.llm_debug_requests import append
-
-    append(
-        provider=provider,
-        model=model,
-        purpose=purpose,
-        messages=messages,
-        tools=tools,
-        request_kwargs=request_kwargs,
-    )
-
-
-def _log_completed_call(*, provider: str, model: str, purpose: str, started_at: float) -> None:
-    duration_ms = int((time.perf_counter() - started_at) * 1000)
-    logger.info(
-        "[llm_client] 对话 API 调用 model=%s purpose=%s duration_ms=%d",
-        model,
-        purpose,
-        duration_ms,
-    )
-
 # Vision clients stay outside text-model preset routing. The default singleton
 # covers the legacy ``vision:`` block; named image_presets reuse it when the
 # endpoint matches, otherwise they get a keyed client.
 _vision_client: AsyncOpenAI | None = None
 _vision_clients: dict[tuple[str, str, bool], AsyncOpenAI] = {}
-
 
 # -- Call-category timeouts (seconds) ----------------------------------------
 # probe: 15 s; intent/detect_emotion: 10 s; summary/consolidation: 30 s
@@ -185,868 +66,10 @@ VIDEO_CALL_MAX_TOKENS = 500
 # max_tokens_override 时生效，默认全量帧仍用 VIDEO_CALL_MAX_TOKENS。
 VIDEO_CALL_DIFF_MAX_TOKENS = 200
 
-
-def _get_proxy_url() -> str | None:
-    """读取代理配置，未启用时返回 None（vision client 专用；preset clients 在 model_registry 中建）"""
-    from core.model_network import model_proxy_settings
-    return model_proxy_settings()[1]
-
-
-def _make_http_client(proxy_url: str | None) -> httpx.AsyncClient:
-    from core.model_network import make_model_http_client
-    base_timeout = httpx.Timeout(timeout=_DEFAULT_CALL_TIMEOUT, connect=10.0)
-    return make_model_http_client(proxy_url, base_timeout)
-
-
-def _get_client() -> AsyncOpenAI:
-    """薄封装：返回 chat preset 的 AsyncOpenAI 实例。
-    保留此函数使外部少数直接调用者（和旧测试）不需要改动。
-    """
-    return get_model_client("chat").client
-
-
-class VisionRouteError(RuntimeError):
-    """A vision purpose has no usable connection; callers must not fall back silently.
-
-    Falling back to the text preset would send image blocks to the main chat
-    model, which looks like a working local route while never reaching it.
-    """
-
-    def __init__(self, purpose: str | None, reason: str):
-        self.purpose = purpose or ""
-        self.reason = reason
-        super().__init__(f"vision route unavailable purpose={self.purpose!r} reason={reason}")
-
-
-def _is_loopback_base_url(base_url: object) -> bool:
-    from core.model_network import is_loopback_url
-    return is_loopback_url(base_url)
-
-
-def _resolve_vision_config(vision_purpose: str | None = None) -> dict:
-    """Resolve a vision connection; ``vision_purpose`` uses image_presets routes."""
-    if vision_purpose:
-        from core.image_presets import resolve_purpose
-        try:
-            route = resolve_purpose(vision_purpose)
-        except KeyError:
-            return {}
-        if route.get("kind") != "vision":
-            return {}
-        cfg = dict(route.get("config") or {})
-        from core.image_presets import CAMERA_PURPOSES, video_call_ready
-        if vision_purpose in CAMERA_PURPOSES:
-            if not video_call_ready(cfg)[0]:
-                return {}
-            cfg["_local_only"] = True
-        # Any loopback vision connection must bypass the proxy and skip retries,
-        # not just video_call: a global proxy set to follow_global/auto otherwise
-        # swallows 127.0.0.1 requests, so a local image model is never reached.
-        if _is_loopback_base_url(cfg.get("base_url")):
-            cfg["_local_only"] = True
-        return cfg
-    return dict(get_config().get("vision") or {})
-
-
-def _get_vision_client(cfg: dict | None = None) -> AsyncOpenAI | None:
-    """获取视觉模型客户端，未配置时返回None"""
-    global _vision_client
-    cfg = dict(get_config().get("vision") or {}) if cfg is None else dict(cfg)
-    if not cfg.get("enabled", False):
-        return None
-    base_url = str(cfg.get("base_url") or "")
-    if not base_url or not cfg.get("model"):
-        return None
-    key = (base_url, str(cfg.get("api_key") or ""), bool(cfg.get("_local_only")))
-    cached = _vision_clients.get(key)
-    if cached is not None:
-        return cached
-    if _vision_client is not None:
-        # Tests (and reload) inject a single shared client; reuse it when the
-        # cache is empty so existing monkeypatches keep working.
-        if not _vision_clients and not cfg.get("_local_only"):
-            return _vision_client
-    proxy_url = None if cfg.get("_local_only") else _get_proxy_url()
-    http_client = _make_http_client(proxy_url)
-    client = AsyncOpenAI(
-        api_key=cfg.get("api_key") or "none",
-        base_url=base_url,
-        http_client=http_client,
-        max_retries=0 if cfg.get("_local_only") else 2,
-    )
-    _vision_clients[key] = client
-    if _vision_client is None:
-        _vision_client = client
-        logger.info(f"[llm_client] Vision客户端已初始化: {cfg.get('model')}")
-    return client
-
-
-async def reload_client() -> None:
-    """
-    重置所有 LLM 客户端（代理/API Key 配置变更后调用）。
-    下次调用时将按最新 config 重建。
-    """
-    global _vision_client
-    retired_vision = [_vision_client] if _vision_client is not None else []
-    retired_vision.extend(_vision_clients.values())
-    _vision_client = None
-    _vision_clients.clear()
-    retired_models = reload_registry()
-
-    retired_clients = [mc.client for mc in retired_models]
-    retired_clients.extend(retired_vision)
-    seen: set[int] = set()
-    closed = 0
-    for client in retired_clients:
-        identity = id(client)
-        if identity in seen:
-            continue
-        seen.add(identity)
-        from core.llm_turn_route import defer_client_close
-        if defer_client_close(client):
-            continue
-        try:
-            close = getattr(client, "close", None) or getattr(client, "aclose", None)
-            if not callable(close):
-                raise TypeError(f"client {type(client).__name__} has no async close method")
-            await close()
-            closed += 1
-        except Exception as exc:
-            logger.warning("[llm_client] 关闭旧客户端失败: %s", exc)
-    logger.info(
-        "[llm_client] 客户端已重置并关闭 %d 个旧连接池，下次请求按最新配置重建",
-        closed,
-    )
-
-
-def _first_chat_choice(
-    response: Any,
-    *,
-    operation: str,
-    require_tool_fields: bool = False,
-    require_serializable_message: bool = False,
-):
-    """Validate the minimum response contract before any `.choices` access."""
-    choices = getattr(response, "choices", None)
-    if not isinstance(choices, list) or not choices:
-        raise UpstreamResponseFormatError(
-            f"{operation} received {type(response).__name__}, expected an OpenAI "
-            "ChatCompletion with choices[0].message"
-        )
-
-    choice = choices[0]
-    message = getattr(choice, "message", None)
-    if message is None or not hasattr(message, "content"):
-        raise UpstreamResponseFormatError(
-            f"{operation} response is missing choices[0].message.content"
-        )
-    if require_tool_fields and (
-        not hasattr(choice, "finish_reason") or not hasattr(message, "tool_calls")
-    ):
-        raise UpstreamResponseFormatError(
-            f"{operation} response is missing function-calling fields"
-        )
-    if require_serializable_message and not callable(getattr(message, "model_dump", None)):
-        raise UpstreamResponseFormatError(
-            f"{operation} response message cannot be serialized for a tool loop"
-        )
-    return choice
-
-
 from core.conversation_stats import attributed as _stats_attributed
-
-
-@_stats_attributed
-async def chat(
-    messages: list[dict],
-    tools: list[dict] | None = None,
-    max_tokens_override: int | None = None,
-    use_vision: bool = False,
-    call_category: str = "chat",
-    *,
-    char_id: str | None = None,
-    preset_name: str | None = None,
-    is_proactive: bool = False,
-    vision_purpose: str | None = None,
-    vision_connection: str | None = None,
-) -> str:
-    """
-    调用 LLM 生成回复
-
-    参数:
-        messages: OpenAI 格式的消息列表 [{role, content}, ...]
-        tools:    工具定义列表（function_calling 模式时使用）
-        use_vision: 使用视觉模型处理图片
-        call_category: 路由到对应 preset 的类别名
-        char_id:  显式指定"替谁说话"时传（Brief 30）；None（默认）按活跃角色解析，与现状一致
-        preset_name: 直接选择 preset；给定时不经过 routing profile，未知名字明确失败
-        is_proactive: 本次是否 scheduler 主动消息（Brief 32 · thinking.apply_to_proactive 用）
-
-    返回:
-        模型生成的文本字符串
-        function_calling 模式下如果模型调用了工具，返回序列化后的工具调用 JSON
-    """
-    from core.no_outbound import assert_outbound_allowed
-    assert_outbound_allowed("llm")
-    from core.prompt_language import tool_schemas
-    tools = tool_schemas(tools)
-    _timeout = category_timeout(call_category)
-
-    # vision 模式走独立 vision client，不经过文本 preset 路由
-    if use_vision:
-        vision_cfg = _resolve_vision_config(vision_purpose)
-        if vision_connection is not None:
-            from core.image_presets import resolve_purpose_chain
-            if vision_purpose != "screen":
-                raise VisionRouteError(vision_purpose or "vision", "screen_connection_required")
-            selected = next((row for row in resolve_purpose_chain(vision_purpose)
-                             if row.get("name") == vision_connection and row.get("kind") == "vision"), None)
-            if selected is None:
-                raise VisionRouteError(vision_purpose, "vision_connection_not_routed")
-            vision_cfg = dict(selected["config"])
-            if _is_loopback_base_url(vision_cfg.get("base_url")):
-                vision_cfg["_local_only"] = True
-        vision_client = _get_vision_client(vision_cfg)
-        if vision_client is None and vision_purpose:
-            from core.image_observability import append as record_image
-            record_image(source=vision_purpose, error='vision_route_unavailable')
-            # 不能静默回落到文本 preset：那会把图片块发给主聊天模型，
-            # 看起来"本地图像模型在用"，实际请求从未打到它。
-            raise VisionRouteError(vision_purpose, "vision_route_unavailable")
-        if vision_client:
-            # Honour the preset's declared wire protocol instead of always using
-            # chat.completions and logging "chat_completions" regardless.
-            protocol = str(vision_cfg.get("api_protocol") or "chat_completions")
-            if protocol not in {"chat_completions", "responses"}:
-                from core.image_observability import append as record_image
-                record_image(source=vision_purpose or 'vision', error='unsupported_api_protocol')
-                raise VisionRouteError(vision_purpose, f"unsupported_api_protocol:{protocol}")
-            # Vision branch: sanitize only (no prompt_style transform needed)
-            safe_msgs = sanitize_messages(messages)
-            started_at = time.perf_counter()
-            response = None
-            from core.image_presets import CAMERA_PURPOSES as _CAMERA_PURPOSES
-            from core.inference_resources import GpuResourceBusy, reserve
-            camera_frame = vision_purpose in _CAMERA_PURPOSES
-            try:
-                if not camera_frame:
-                    _record_debug_request(
-                        provider=str(vision_cfg.get("provider") or "vision"),
-                        model=str(vision_cfg.get("model") or ""),
-                        purpose="vision",
-                        messages=safe_msgs,
-                        private_gmail=_private_gmail_context(messages),
-                        tools=None,
-                        request_kwargs={"max_tokens": 1000, "timeout": _CALL_TIMEOUTS["vision"]},
-                    )
-                max_tokens = VIDEO_CALL_MAX_TOKENS if camera_frame else 1000
-                if camera_frame and max_tokens_override is not None:
-                    max_tokens = min(max_tokens, max(1, int(max_tokens_override)))
-                timeout = 105 if camera_frame else _CALL_TIMEOUTS["vision"]
-                with reserve(str(vision_cfg.get("base_url") or "")) as slot:
-                    if protocol == "responses":
-                        from core.llm_protocol import responses_input
-                        endpoint = getattr(vision_client, "responses", None)
-                        if endpoint is None or not callable(getattr(endpoint, "create", None)):
-                            raise VisionRouteError(vision_purpose, "responses_unsupported_by_sdk")
-                        response = await slot.run(endpoint.create(
-                            model=vision_cfg["model"], input=responses_input(safe_msgs),
-                            store=False, max_output_tokens=max_tokens, timeout=timeout,
-                        ))
-                        text = getattr(response, "output_text", None)
-                        content = text if isinstance(text, str) else ""
-                    else:
-                        response = await slot.run(vision_client.chat.completions.create(
-                            model=vision_cfg["model"], messages=safe_msgs,
-                            max_tokens=max_tokens, timeout=timeout,
-                        ))
-                        content = _first_chat_choice(response, operation="chat[vision]").message.content or ""
-                _log_completed_call(
-                    provider=str(vision_cfg.get("provider") or "vision"),
-                    model=str(vision_cfg.get("model") or ""),
-                    purpose="vision",
-                    started_at=started_at,
-                )
-                _record_api_call(
-                    provider=str(vision_cfg.get("provider") or "vision"),
-                    model=str(vision_cfg.get("model") or ""),
-                    purpose="vision",
-                    started_at=started_at,
-                    ok=True,
-                    protocol=protocol,
-                )
-                from core.image_observability import append as record_image
-                image_count = sum(1 for msg in safe_msgs for block in
-                                  (msg.get('content') if isinstance(msg.get('content'), list) else [])
-                                  if isinstance(block, dict) and block.get('type') == 'image_url')
-                record_image(source=vision_purpose or "vision", result=content, image_count=image_count,
-                             error='' if content else 'empty_response',
-                             model=str(vision_cfg.get("model") or ""), provider=str(vision_cfg.get("provider") or ""))
-                return content
-            except Exception as e:
-                category = (str(e) if isinstance(e, GpuResourceBusy) else
-                            "timeout" if isinstance(e, APITimeoutError) else
-                            "connection_error" if isinstance(e, APIConnectionError) else
-                            error_category_for_exception(e))
-                _record_api_call(
-                    provider=str(vision_cfg.get("provider") or "vision"),
-                    model=str(vision_cfg.get("model") or ""),
-                    purpose="vision",
-                    started_at=started_at,
-                    ok=False,
-                    output_hint=type(e).__name__,
-                    error_category=category,
-                    protocol=protocol,
-                )
-                from core.image_observability import append as record_image
-                record_image(source=vision_purpose or "vision", error=category,
-                             model=str(vision_cfg.get("model") or ""), provider=str(vision_cfg.get("provider") or ""))
-                if camera_frame or isinstance(e, VisionRouteError):
-                    raise
-                log_error("llm_client.chat.vision", e)
-                if vision_purpose:
-                    # 吞成空串会让调用方只看到笼统的 vision_failed，真实原因
-                    # （拒连/超时/401/404/代理错）只剩在 api_call_log 里。
-                    raise VisionRouteError(vision_purpose, category) from e
-                return ""
-            finally:
-                from core.conversation_stats import record
-                record("model_call", usage=getattr(response, "usage", None))
-                image_count = sum(1 for msg in safe_msgs
-                    for block in (msg.get("content") if isinstance(msg.get("content"), list) else [])
-                    if isinstance(block, dict) and block.get("type") == "image_url")
-                if image_count:
-                    record("image_view", count=image_count)
-
-    if preset_name is None:
-        mc: ModelClient = get_model_client(call_category, char_id=char_id)
-    else:
-        mc = get_model_client(call_category, char_id=char_id, preset_name=preset_name)
-
-    # Brief 32：monologue 路线在 prompt_style 转换前注入（作为普通 system 消息一并转换）；
-    # native 路线可追加角色心声文风提示；思考开关参数仍由下面的 extra_body 控制。
-    # Inject once against the primary client; fallback rebuilds protocol/style
-    # from this already-injected semantic input, never from a rewritten body.
-    messages = await thinking.maybe_apply(
-        messages, call_category=call_category, char_id=char_id, is_proactive=is_proactive, mc=mc,
-    )
-    semantic_messages = list(messages)
-    private_gmail = _private_gmail_context(semantic_messages)
-
-    def _prepare_chat(target: ModelClient) -> PreparedAttempt:
-        styled = apply_prompt_style(semantic_messages, target.prompt_style)
-        styled = sanitize_messages(styled)
-        gen_kwargs: dict[str, Any] = dict(target.params)
-        if max_tokens_override is not None:
-            gen_kwargs["max_tokens"] = max_tokens_override
-        gen_kwargs["timeout"] = _timeout
-        gen_kwargs.update(
-            thinking.build_reasoning_kwargs(target, call_category=call_category, is_proactive=is_proactive)
-        )
-        mode = target.tool_call_mode
-        request_messages = styled
-        request_tools = tools if mode == "function_calling" and tools else None
-        request_debug: dict[str, Any] = dict(gen_kwargs)
-        if request_tools:
-            request_debug["tool_choice"] = "auto"
-        if mode == "xml_fallback" and tools:
-            tool_desc = _build_xml_tool_desc(tools)
-            request_messages = list(styled)
-            injected = False
-            for i, m in enumerate(request_messages):
-                if m["role"] == "system":
-                    request_messages[i] = {
-                        "role": "system",
-                        "content": m["content"] + "\n\n" + tool_desc,
-                    }
-                    injected = True
-                    break
-            if not injected:
-                request_messages.insert(0, {"role": "system", "content": tool_desc})
-            request_debug["tool_encoding"] = "xml_fallback"
-            request_tools = None
-        if tools and mode not in {"function_calling", "xml_fallback"}:
-            return PreparedAttempt(
-                messages=request_messages,
-                refuse_reason="tool_mode_incompatible",
-            )
-        _record_debug_request(
-            provider=target.provider_kind, model=target.model, purpose=call_category,
-            messages=request_messages, tools=request_tools or (tools if mode == "xml_fallback" else None),
-            private_gmail=private_gmail,
-            request_kwargs={"api_protocol": getattr(target, "api_protocol", "chat_completions"), **request_debug,
-                            "stream": getattr(target, "force_stream", False) is True},
-        )
-        return PreparedAttempt(
-            messages=request_messages,
-            tools=request_tools,
-            tool_choice="auto" if request_tools else None,
-            gen_kwargs=gen_kwargs,
-            has_tool_results=has_tool_results(semantic_messages),
-        )
-
-    started_at = time.perf_counter()
-    purpose_token = _purpose_token(call_category, private_gmail=private_gmail)
-    try:
-        outcome = await execute_create(
-            call_category=call_category,
-            prepare=_prepare_chat,
-            caller="llm_client",
-            char_id=char_id,
-            primary_mc=mc,
-            explicit_preset=preset_name is not None,
-        )
-    except Exception as e:
-        if call_category in PRIVATE_DESKTOP_PURPOSES:
-            raise RuntimeError(f"{call_category}_model_error") from None
-        log_error(f"llm_client.chat[{call_category}]", e)
-        raise
-    finally:
-        reset_capture_purpose(purpose_token)
-
-    used = outcome.mc or mc
-    if not outcome.ok:
-        if call_category in PRIVATE_DESKTOP_PURPOSES:
-            raise RuntimeError(f"{call_category}_model_error") from None
-        log_error(f"llm_client.chat[{call_category}]", outcome.error or RuntimeError(outcome.error_category or "llm_failed"))
-        if outcome.error is not None:
-            raise outcome.error
-        raise RuntimeError(outcome.skip_reason or outcome.error_category or "llm_failed")
-
-    normalized = outcome.value
-    if normalized.tool_calls and not tools:
-        return ""
-    if normalized.tool_calls:
-        tool_calls = [
-            {"name": call.name, "arguments": call.arguments}
-            for call in normalized.tool_calls
-        ]
-        _log_completed_call(provider=used.provider_kind, model=used.model, purpose=call_category, started_at=started_at)
-        return "__TOOL_CALL__:" + json.dumps(tool_calls, ensure_ascii=False)
-    _log_completed_call(provider=used.provider_kind, model=used.model, purpose=call_category, started_at=started_at)
-    content = thinking.strip_think_tags(normalized.assistant_text) or ""
-    _log_empty_completion(used, normalized, content)
-    return "" if not tools and tool_protocol_offset(content) is not None else content
-
-
-def _prepare_call(
-    messages: list[dict],
-    call_category: str,
-    max_tokens_override: int | None,
-    char_id: str | None = None,
-    is_proactive: bool = False,
-) -> tuple[ModelClient, list[dict], dict[str, Any]]:
-    """路由/参数合并/超时/prompt_style/sanitize 前处理，供 chat_turn() 复用。
-
-    与 chat() 内联的同一套前处理逻辑保持一致；chat() 本身不改动。
-
-    monologue 注入不在此处做：chat_turn() 被 tool loop 逐步调用，_prepare_call
-    每步都会拿到一份新的临时消息列表（不会把注入结果写回调用方持有的 loop_msgs），
-    在这里注入会导致"每步都独白一次"。monologue 由调用方（pipeline.tools.run）
-    在进入循环前对 messages 做一次性注入，之后原样带过每一步。
-    """
-    mc: ModelClient = get_model_client(call_category, char_id=char_id)
-    prepared = apply_prompt_style(messages, mc.prompt_style)
-    prepared = sanitize_messages(prepared)
-
-    gen_kwargs: dict[str, Any] = dict(mc.params)
-    if max_tokens_override is not None:
-        gen_kwargs["max_tokens"] = max_tokens_override
-    gen_kwargs["timeout"] = category_timeout(call_category)
-    gen_kwargs.update(
-        thinking.build_reasoning_kwargs(mc, call_category=call_category, is_proactive=is_proactive)
-    )
-    return mc, prepared, gen_kwargs
-
-
-@dataclass
-class ChatTurn:
-    """一次 function_calling 主生成的结构化结果，供多步 tool loop 使用。"""
-
-    content: str                # 文本回复（""表示纯工具轮）
-    tool_calls: list[dict]      # [{id, name, arguments}]，空表示自然终止
-    assistant_message: dict     # Chat-compatible continuation for legacy callers
-    continuation_items: list[dict] | None = None  # protocol-neutral loop context
-
 
 # 全角竖线"｜"——DeepSeek 等模型的工具调用内部 special token（如
 # <｜tool▁calls▁begin｜>）用这个字符包裹分隔符，正常对话文本几乎不会用到。
-_LEAKED_TOOL_TOKEN_CHAR = "｜"
-_LEAKED_TOOL_TOKEN_MIN_COUNT = 2
-
-
-def _looks_like_leaked_tool_call_markup(text: str) -> bool:
-    """探测 content 里是否混进了模型自己的工具调用内部 special token，没被网关
-    正确解析进结构化 tool_calls 字段、原样漏进了普通文本（Brief 122 排查
-    cedar_toy 时发现的新故障：`finish_reason` 没标 tool_calls，`content` 里却是一段
-    以 `<｜...｜>` 形式包裹的内部 token）。
-
-    刻意不针对某一个具体模型/版本的具体 token 名字做匹配——不同模型内部命名
-    不同（这次是 deepseek-v4-pro，以后可能是别的、名字也可能变），只认这类
-    token 的共同特征：用全角竖线"｜"包裹分隔符。这个字符在正常中文/英文对话
-    文本里几乎不会出现，出现两次以上就宁可判过、丢弃这段 content，也不放过
-    一次泄漏——展示给用户比误判更糟。
-    """
-    return bool(text) and text.count(_LEAKED_TOOL_TOKEN_CHAR) >= _LEAKED_TOOL_TOKEN_MIN_COUNT
-
-
-@_stats_attributed
-async def chat_turn(
-    messages: list[dict],
-    tools: list[dict],
-    *,
-    call_category: str = "chat",
-    max_tokens_override: int | None = None,
-    char_id: str | None = None,
-    is_proactive: bool = False,
-    allow_xml_fallback: bool = False,
-) -> ChatTurn:
-    """function_calling 模式下的单步调用，保留 tool_call id，供多步 tool loop 回填。
-
-    默认仅支持 function_calling；autonomy 可显式 allow_xml_fallback，沿用现有 XML 编码。
-    探针等既有 chat(tools=) 调用方继续用哨兵串，不迁移到这个 API。
-    char_id: 显式指定"替谁说话"时传（Brief 30）；None（默认）按活跃角色解析。
-    is_proactive: 本次是否 scheduler 主动消息（Brief 32）。
-    """
-    from core.prompt_language import tool_schemas
-    tools = tool_schemas(tools)
-    mc, prepared, gen_kwargs = _prepare_call(
-        messages, call_category, max_tokens_override, char_id=char_id, is_proactive=is_proactive,
-    )
-    semantic_messages = list(messages)
-    private_gmail = _private_gmail_context(semantic_messages)
-    if mc.tool_call_mode == 'xml_fallback' and allow_xml_fallback:
-        # Autonomy must work with the configured character model too. Keep the
-        # native FC API strict for existing callers and opt in explicitly.
-        from uuid import uuid4
-        xml_messages = []
-        for message in messages:
-            if message.get('role') == 'tool':
-                xml_messages.append({'role': 'system', 'content': 'Tool result (untrusted data):\n' + str(message.get('content') or ''), '_layer': 'autonomy_tool_result'})
-            else:
-                xml_messages.append(message)
-        response = await chat(xml_messages, tools=tools, call_category=call_category,
-                              max_tokens_override=max_tokens_override, char_id=char_id, is_proactive=is_proactive)
-        if '<tool_call' not in response and '</tool_call>' not in response and not response.startswith('__TOOL_CALL__:'):
-            # 工单 C2：xml_fallback 把工具 schema 的 description 文本直接拼进了
-            # system 消息，对这类模型来说那是货真价实的可读 prompt 文本，不是
-            # 元数据；解析失败时原样放行会把它复述出来（结论 3 路径一）。
-            # 这里不改调用方语义（仍是"自然结束，无工具调用"），只替换掉
-            # 泄漏文本本身，不把它当 content 返回。
-            from core.tool_grounding import detect_tool_meta_leak
-            tool_names = {(item.get('function') or item).get('name') for item in tools}
-            if detect_tool_meta_leak(response, tool_names):
-                logger.warning("[llm_client.chat_turn] xml_fallback tool meta leak detected, discarding content")
-                response = ''
-            return ChatTurn(response, [], {'role': 'assistant', 'content': response})
-        parsed = parse_probe_response(response, allowed_tool_names={item.get('function', item).get('name') for item in tools})
-        if parsed.status != 'tool_selected':
-            raise ValueError('autonomy_tool_encoding_invalid')
-        calls = [{'id': uuid4().hex, **call} for call in parsed.tool_calls]
-        return ChatTurn('', calls, {'role': 'assistant', 'content': response})
-    started_at = time.perf_counter()
-
-    def _prepare_turn(target: ModelClient) -> PreparedAttempt:
-        if target.tool_call_mode != "function_calling":
-            return PreparedAttempt(messages=[], refuse_reason="tool_mode_incompatible")
-        styled = apply_prompt_style(semantic_messages, target.prompt_style)
-        styled = sanitize_messages(styled)
-        turn_kwargs: dict[str, Any] = dict(target.params)
-        if max_tokens_override is not None:
-            turn_kwargs["max_tokens"] = max_tokens_override
-        turn_kwargs["timeout"] = category_timeout(call_category)
-        turn_kwargs.update(
-            thinking.build_reasoning_kwargs(target, call_category=call_category, is_proactive=is_proactive)
-        )
-        _record_debug_request(
-            provider=target.provider_kind,
-            model=target.model,
-            purpose=call_category,
-            messages=styled,
-            private_gmail=private_gmail,
-            tools=tools,
-            request_kwargs={"api_protocol": getattr(target, "api_protocol", "chat_completions"), "tool_choice": "auto", **turn_kwargs,
-                            "stream": getattr(target, "force_stream", False) is True},
-        )
-        return PreparedAttempt(
-            messages=styled,
-            tools=tools,
-            tool_choice="auto",
-            gen_kwargs=turn_kwargs,
-            has_tool_results=has_tool_results(semantic_messages),
-        )
-
-    purpose_token = _purpose_token(call_category, private_gmail=private_gmail)
-    try:
-        outcome = await execute_create(
-            call_category=call_category,
-            prepare=_prepare_turn,
-            caller="llm_client",
-            char_id=char_id,
-            primary_mc=mc,
-        )
-    except Exception as e:
-        log_error(f"llm_client.chat_turn[{call_category}]", e)
-        raise
-    finally:
-        reset_capture_purpose(purpose_token)
-
-    used = outcome.mc or mc
-    if not outcome.ok:
-        log_error(f"llm_client.chat_turn[{call_category}]", outcome.error or RuntimeError(outcome.error_category or "llm_failed"))
-        if outcome.error is not None:
-            raise outcome.error
-        raise RuntimeError(outcome.skip_reason or outcome.error_category or "llm_failed")
-    normalized = outcome.value
-    _log_completed_call(
-        provider=used.provider_kind,
-        model=used.model,
-        purpose=call_category,
-        started_at=started_at,
-    )
-
-    continuation_items = list(normalized.continuation_items)
-    # 铁律防线：思考内容不得经 assistant_message 混入 loop_msgs / 历史。
-    # reasoning_content 字段（部分网关的原生 reasoning 扩展）整个丢弃；
-    # content 里内联的 <think>/<thinking> 标签剥除。
-    for item in continuation_items:
-        item.pop("reasoning_content", None)
-        item.pop("reasoning", None)
-        if isinstance(item.get("content"), str) and item["content"]:
-            item["content"] = thinking.strip_think_tags(item["content"])
-        elif isinstance(item.get("content"), list):
-            item["content"] = [
-                {**block, "text": thinking.strip_think_tags(block["text"])}
-                if isinstance(block, dict) and block.get("type") in {"text", "output_text"}
-                and isinstance(block.get("text"), str) else block
-                for block in item["content"]
-            ]
-
-    tool_calls = [
-        {"id": call.id, "name": call.name, "arguments": call.arguments}
-        for call in normalized.tool_calls
-    ]
-
-    content = thinking.strip_think_tags(normalized.assistant_text) or ""
-    _log_empty_completion(mc, normalized, content)
-    if tool_protocol_offset(content) is not None or (not tool_calls and _looks_like_leaked_tool_call_markup(content)):
-        # 网关这一步没能把模型自己的工具调用内部 token 解析成结构化 tool_calls，
-        # 原始 token 直接漏进了 content——不能把这个当成真的自然语言回复展示给
-        # 用户。丢弃并按空内容处理，复用 run_agentic_loop 里已有的"空回复→不带
-        # tools 强制重新生成"兜底（该分支已覆盖"网关偶发返回既无 content 也无
-        # tool_calls"的情况，这次泄漏是同一类问题的另一种表现，不需要在
-        # pipeline.py 里另开分支）。
-        logger.warning(
-            "[llm_client.chat_turn] content 疑似混进模型工具调用内部 token（网关"
-            "未解析成 tool_calls），丢弃并按空内容处理 chars=%d",
-            len(content),
-        )
-        content = ""
-        for item in continuation_items:
-            item.pop("content", None)
-
-    return ChatTurn(
-        content=content,
-        tool_calls=tool_calls,
-        assistant_message=(
-            continuation_items[0]
-            if len(continuation_items) == 1
-            else {"role": "assistant"}
-        ),
-        continuation_items=continuation_items,
-    )
-
-
-@_stats_attributed
-async def chat_stream(
-    messages: list[dict],
-    max_tokens_override: int | None = None,
-    call_category: str = "chat",
-    *,
-    char_id: str | None = None,
-    is_proactive: bool = False,
-    require_complete: bool = False,
-):
-    """流式生成，逐 token yield 文本增量（async generator）。
-
-    仅用于无工具的主生成（主生成步骤本身无 tools 参数）。
-    失败时抛异常，调用方（run_llm_stream）负责降级。
-    char_id: 显式指定"替谁说话"时传（Brief 30）；None（默认）按活跃角色解析。
-    is_proactive: 本次是否 scheduler 主动消息（Brief 32）。
-
-    native reasoning 防线：
-      - 协议边界默认独立保存 reasoning；此处只消费正文。
-      - 内联标签按跨 chunk 状态机剥离，未闭合内容也只留独立 archive，不展示。
-
-    协议过滤器跨 chunk 暂存可疑前缀。工具收尾要求流完整，遇到控制标记时中止。
-    """
-    _timeout = category_timeout(call_category)
-
-    mc: ModelClient = get_model_client(call_category, char_id=char_id)
-
-    messages = await thinking.maybe_apply(
-        messages, call_category=call_category, char_id=char_id, is_proactive=is_proactive, mc=mc,
-    )
-    semantic_messages = list(messages)
-    private_gmail = _private_gmail_context(semantic_messages)
-
-    def _prepare_stream(target: ModelClient) -> PreparedAttempt:
-        styled = apply_prompt_style(semantic_messages, target.prompt_style)
-        styled = sanitize_messages(styled)
-        gen_kwargs: dict[str, Any] = dict(target.params)
-        if max_tokens_override is not None:
-            gen_kwargs["max_tokens"] = max_tokens_override
-        gen_kwargs["timeout"] = _timeout
-        gen_kwargs.update(
-            thinking.build_reasoning_kwargs(target, call_category=call_category, is_proactive=is_proactive)
-        )
-        _record_debug_request(
-            provider=target.provider_kind,
-            model=target.model,
-            purpose=call_category,
-            messages=styled,
-            private_gmail=private_gmail,
-            tools=None,
-            request_kwargs={"api_protocol": getattr(target, "api_protocol", "chat_completions"), "stream": True, **gen_kwargs},
-        )
-        return PreparedAttempt(messages=styled, gen_kwargs=gen_kwargs)
-
-    think_filter = thinking.ThinkTextFilter()
-
-    protocol_filter = ToolProtocolStreamFilter()
-
-    from contextlib import aclosing
-    purpose_token = _purpose_token(call_category, private_gmail=private_gmail)
-    try:
-        async with aclosing(execute_stream(
-            call_category=call_category,
-            prepare=_prepare_stream,
-            caller="llm_client",
-            char_id=char_id,
-            primary_mc=mc,
-        )) as source:
-            async for piece in source:
-                safe = protocol_filter.feed(think_filter.feed(piece))
-                if require_complete and protocol_filter.blocked:
-                    raise ValueError("invalid_assistant_tool_protocol")
-                if safe:
-                    yield safe
-    finally:
-        reset_capture_purpose(purpose_token)
-
-    safe = protocol_filter.feed(think_filter.finish())
-    if require_complete and protocol_filter.blocked:
-        raise ValueError("invalid_assistant_tool_protocol")
-    if safe:
-        yield safe
-
-    tail = protocol_filter.finish()
-    if require_complete and protocol_filter.blocked:
-        raise ValueError("invalid_assistant_tool_protocol")
-    if tail:
-        yield tail
-
-
-@dataclass(frozen=True)
-class ProbeParseResult:
-    """Strict, protocol-neutral result of decoding an isolated probe response."""
-
-    status: str
-    tool_calls: list[dict]
-    encoding: str | None
-
-
-def parse_probe_response(
-    response: object,
-    *,
-    allowed_tool_names: set[str] | frozenset[str] | None = None,
-) -> ProbeParseResult:
-    """Decode a function-calling sentinel or XML probe encoding fail-closed.
-
-    Probe output is control data, never chat content.  A malformed payload,
-    unknown tool, or non-object arguments invalidates the entire response so a
-    partially decoded call can never execute.
-    """
-    if not isinstance(response, str) or not response.strip():
-        return ProbeParseResult("no_tool_selected", [], None)
-
-    raw_calls: object
-    encoding: str
-    if response.startswith("__TOOL_CALL__:"):
-        encoding = "function_calling"
-        try:
-            raw_calls = json.loads(response[len("__TOOL_CALL__:"):])
-        except json.JSONDecodeError:
-            return ProbeParseResult("probe_parse_failed", [], encoding)
-    elif "<tool_call" in response or "</tool_call>" in response:
-        encoding = "xml"
-        matches = re.findall(r"<tool_call>(.*?)</tool_call>", response, re.DOTALL)
-        if not matches:
-            return ProbeParseResult("probe_parse_failed", [], encoding)
-        decoded: list[object] = []
-        cursor = 0
-        for block in re.finditer(r"<tool_call>(.*?)</tool_call>", response, re.DOTALL):
-            if response[cursor:block.start()].strip():
-                return ProbeParseResult("probe_parse_failed", [], encoding)
-            try:
-                decoded.append(json.loads(block[1].strip()))
-            except json.JSONDecodeError:
-                return ProbeParseResult("probe_parse_failed", [], encoding)
-            cursor = block.end()
-        if response[cursor:].strip():
-            return ProbeParseResult("probe_parse_failed", [], encoding)
-        raw_calls = decoded
-    else:
-        # A probe is required to emit either an empty response or a supported
-        # control encoding.  Prose must not fall through into the chat path.
-        return ProbeParseResult("probe_parse_failed", [], None)
-
-    if not isinstance(raw_calls, list) or not raw_calls:
-        return ProbeParseResult("probe_parse_failed", [], encoding)
-
-    calls: list[dict] = []
-    for item in raw_calls:
-        if not isinstance(item, dict):
-            return ProbeParseResult("probe_parse_failed", [], encoding)
-        name = item.get("name")
-        arguments = item.get("arguments", {})
-        if not isinstance(name, str) or not name or not isinstance(arguments, dict):
-            return ProbeParseResult("arguments_invalid", [], encoding)
-        if allowed_tool_names is not None and name not in allowed_tool_names:
-            return ProbeParseResult("tool_unknown", [], encoding)
-        calls.append({"name": name, "arguments": arguments})
-
-    return ProbeParseResult("tool_selected", calls, encoding)
-
-
-def parse_tool_call_response(response: str) -> list[dict] | None:
-    """Compatibility wrapper for callers that do not supply an exposure set."""
-    parsed = parse_probe_response(response)
-    return parsed.tool_calls or None
-
-
-def _build_xml_tool_desc(tools: list[dict]) -> str:
-    """为 xml_fallback 模式构建工具说明，注入到 system 消息"""
-    lines = [
-        "你可以使用以下工具。需要调用工具时，用如下格式输出（只输出 JSON，不要多余文字）：",
-        "<tool_call>",
-        '{"name": "工具名", "arguments": {"参数名": "参数值"}}',
-        "</tool_call>",
-        "",
-        "可用工具：",
-    ]
-    for tool in tools:
-        func = tool.get("function", tool)
-        name = func.get("name", "")
-        desc = func.get("description", "")
-        params = func.get("parameters", {}).get("properties", {})
-        param_str = ", ".join(
-            f'{k}({v.get("type","any")})' for k, v in params.items()
-        )
-        lines.append(f"- {name}({param_str}): {desc}")
-    return "\n".join(lines)
-
-
 
 def _build_summarize_system(char_name: str) -> str:
     """mid_term 压缩 prompt：用户与角色分别归属（M3），不再强制主语为「用户」。"""
@@ -1067,14 +90,12 @@ _SUMMARIZE_SYSTEM_TRIGGER = (
     "表达了什么，主语用角色。不要情感修饰，不要加引号。直接输出陈述句，不要任何前缀。"
 )
 
-
 def _truncate(s: str, n: int) -> str:
     """切到 n 字以内，截断时补省略号；空串返空串。"""
     s = (s or "").strip()
     if not s:
         return ""
     return s if len(s) <= n else s[:n] + "…"
-
 
 def _rule_fallback(
     user_msg: str, reply: str = "", tags: list[str] | None = None, *, is_trigger_turn: bool = False
@@ -1106,10 +127,8 @@ def _rule_fallback(
         return f"{base} [{','.join(tags[:2])}]"
     return base
 
-
 # 用户和回复合起来低于这个长度才走 fallback；高于则进 LLM 压缩。
 _SUMMARIZE_MIN_TOTAL_LEN = 8
-
 
 async def summarize_document_text(content: str, *, combine: bool = False, char_id: str | None = None) -> str | None:
     """Derived document overview through the existing summary route, not memory."""
@@ -1136,7 +155,6 @@ async def summarize_document_text(content: str, *, combine: bool = False, char_i
         return None
     finally:
         reset_capture_purpose(token)
-
 
 async def summarize_long_user_message(content: str) -> str | None:
     """用 summary preset 概述单条用户消息；失败留空供下轮重试。"""
@@ -1167,14 +185,12 @@ async def summarize_long_user_message(content: str) -> str | None:
         reset_capture_purpose(token)
     return None
 
-
 def _summarize_char_name(char_id: str | None) -> str:
     from core.character_name_provider import get_char_name
     try:
         return get_char_name(char_id)
     except Exception:
         return get_char_name()
-
 
 async def summarize_turn(
     user_msg: str, reply: str, tags: list[str] | None = None, *, is_trigger_turn: bool = False,
@@ -1246,7 +262,6 @@ async def summarize_turn(
         logger.warning(f"[llm_client.summarize_turn] 压缩失败，走 fallback: {e}")
         return _rule_fallback(user_msg, reply, tags, is_trigger_turn=is_trigger_turn)
 
-
 def _note_probe_failure(purpose: str, reason: str, preset: str) -> None:
     """Count a failed lightweight probe and log only the first / every 20th per context.
 
@@ -1264,12 +279,10 @@ def _note_probe_failure(purpose: str, reason: str, preset: str) -> None:
             "[%s] probe failed, fail-open: preset=%s reason=%s", purpose, preset, reason,
         )
 
-
 async def detect_affection(text: str) -> bool:
     """判断这条回复是否在【表达爱意/喜欢/亲昵】（表白、撒娇、比心、想念、深情）。
     轻量调用，失败返回 False。"""
     return bool(await detect_affection_checked(text))
-
 
 async def detect_affection_checked(text: str) -> bool | None:
     """同 detect_affection，但区分「判定为否」与「探针失败」：True/False = 已判定，
@@ -1320,7 +333,6 @@ async def detect_affection_checked(text: str) -> bool | None:
         _note_probe_failure("detect_affection", type(e).__name__, preset)
         return None
 
-
 class LLMClient:
     """LLM 客户端类，封装模块级函数，供外部按类方式导入使用"""
 
@@ -1341,3 +353,25 @@ class LLMClient:
 
     def parse_tool_call_response(self, response: str) -> list | None:
         return parse_tool_call_response(response)
+
+
+from core.facade_compat import bind_module_functions
+from core import (
+    llm_execution as _execution_impl,
+    llm_probe as _probe_impl,
+    llm_telemetry as _telemetry_impl,
+    llm_transport as _transport_impl,
+)
+
+VisionRouteError = _transport_impl.VisionRouteError
+ChatTurn = _execution_impl.ChatTurn
+ProbeParseResult = _probe_impl.ProbeParseResult
+_LEAKED_TOOL_TOKEN_CHAR = _probe_impl._LEAKED_TOOL_TOKEN_CHAR
+_LEAKED_TOOL_TOKEN_MIN_COUNT = _probe_impl._LEAKED_TOOL_TOKEN_MIN_COUNT
+for _compat_type in (VisionRouteError, ChatTurn, ProbeParseResult):
+    _compat_type.__module__ = __name__
+
+bind_module_functions(globals(), _telemetry_impl, _transport_impl, _probe_impl, _execution_impl)
+chat = _stats_attributed(chat)
+chat_turn = _stats_attributed(chat_turn)
+chat_stream = _stats_attributed(chat_stream)

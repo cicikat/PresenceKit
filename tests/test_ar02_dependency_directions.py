@@ -181,6 +181,20 @@ def test_large_backend_modules_do_not_grow():
         "core/scheduler/triggers/time_based_ambient_domain.py": 550,
         "core/scheduler/triggers/time_based_diary_domain.py": 550,
         "core/scheduler/triggers/time_based_memory_domain.py": 550,
+        "core/facade_compat.py": 100,
+        "core/llm_client.py": 850,
+        "core/llm_execution.py": 750,
+        "core/llm_probe.py": 220,
+        "core/llm_telemetry.py": 220,
+        "core/llm_transport.py": 320,
+        "core/llm_protocol.py": 1050,
+        "core/llm_protocol_anthropic.py": 420,
+        "core/llm_protocol_chat.py": 600,
+        "core/llm_protocol_errors.py": 250,
+        "core/llm_protocol_responses.py": 500,
+        "core/llm_breaker.py": 400,
+        "core/llm_failover.py": 700,
+        "core/llm_failover_runner.py": 800,
     }
     # New tool-loop split modules are discovered rather than named in advance.
     ceilings.update({
