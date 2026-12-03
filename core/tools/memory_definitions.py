@@ -831,6 +831,10 @@ def register_tools(registry):
         if _name in registry:
             registry[_name]["scoped_memory_read"] = True
 
+    for _name in ("search_events", "expand_event_window", "get_related_events"):
+        if _name in registry:
+            registry[_name]["scoped_event_trace"] = True
+
     for _name in (
         "read_long_user_message", "search_events", "expand_event_window", "get_related_events",
         "search_memory_dossiers", "read_memory_dossier", "search_dossier_events",
