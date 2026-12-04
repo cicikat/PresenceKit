@@ -24,11 +24,16 @@ SANDBOX_ARTIFACT_KIND = "sandbox_artifact"
 # Task-level result statuses (frozen).  ``waiting_user_confirm`` is reserved
 # for the F2 phone-control line: high-risk steps park there until the owner
 # confirms.  It is a valid shared status slot, not a sandbox terminal state.
+# ``waiting_input`` (PR-2) is likewise a non-terminal task status: the
+# subagent parked itself via sandbox_ask_supervisor and can be resumed in
+# place by reply_sandbox_task.  It must never enter SANDBOX_RESULT_STATUSES,
+# so SandboxTaskResult keeps rejecting it and terminal-state consumers
+# (cleanup, completion signals) never treat a parked task as finished.
 SANDBOX_RESULT_STATUSES = frozenset({
     "completed", "failed", "cancelled", "timeout", "outcome_unknown",
 })
 SANDBOX_TASK_STATUSES = SANDBOX_RESULT_STATUSES | frozenset({
-    "pending", "running", "waiting_user_confirm",
+    "pending", "running", "waiting_user_confirm", "waiting_input",
 })
 
 MAX_GOAL_CHARS = 4000
