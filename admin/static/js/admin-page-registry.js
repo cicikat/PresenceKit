@@ -24,6 +24,7 @@ const AdminPageRegistry = (() => {
     logs: () => { _runtimeWarningOffset = 0; loadLogs(); },
     'observe-runtime': () => loadObserveRuntime(),
     'auth-tokens': () => AdminPageData.loadObservations('auth-tokens'),
+    vault: () => loadVaultPage(),
     'owner-turn-api': () => loadOwnerTurnApiPage(),
     other: () => AdminPageData.loadObservations('other'),
   };
@@ -49,6 +50,7 @@ const AdminPageRegistry = (() => {
     logs: {fragment: 'pages/logs.html', owners: ['js/status-users.js'], retention: 'keep-draft'},
     'observe-runtime': {fragment: 'pages/observe-runtime.html', owners: ['js/observe-runtime.js'], retention: 'keep-draft'},
     'auth-tokens': {fragment: 'pages/auth-tokens.html', owners: ['js/settings-auth-network.js', 'js/observe-runtime.js'], retention: 'keep-draft'},
+    vault: {fragment: 'pages/vault.html', owners: ['js/vault.js'], retention: 'keep-draft'},
     'owner-turn-api': {fragment: 'pages/owner-turn-api.html', owners: ['js/owner-turn-api.js', 'js/core.js'], retention: 'keep-draft'},
     other: {fragment: 'pages/other.html', owners: ['js/runtime-config.js', 'js/observe-traces.js'], retention: 'keep-draft'},
   };

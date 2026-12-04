@@ -28,7 +28,7 @@
 
 ## 跨模块区
 
-- [contracts/](contracts/README.md)：跨模块/跨仓现行契约单一权威区（23 篇，含三仓接口契约 `contracts/three-repo/`）。
+- [contracts/](contracts/README.md)：跨模块/跨仓现行契约单一权威区（24 篇，含三仓接口契约 `contracts/three-repo/`）。
 - [user/](user/README.md)：面向使用者的部署与运维文档（3 篇）。
 - [other/](other/README.md)：「其他」兜底区——归属待定的文档暂存于此，逐篇有理由记录。
 
