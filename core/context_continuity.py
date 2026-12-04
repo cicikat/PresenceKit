@@ -40,7 +40,7 @@ def _db(uid, char_id, write=False):
         return
     if write:
         path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path if write else path.resolve().as_uri() + '?mode=ro', uri=not write, timeout=.25)
+    db = sqlite3.connect(path if write else path.resolve().as_uri() + '?mode=ro', uri=not write, timeout=.25 if write else 1.0)
     db.row_factory = sqlite3.Row
     try:
         if write:

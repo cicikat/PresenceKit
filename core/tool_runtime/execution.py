@@ -272,7 +272,7 @@ async def _execute_structured_impl(
                         f'（需要后续多轮复用时可调用 pin_tool_result，rounds=1..10）\n结果：{safe_summary}'
                     )
             except Exception:
-                logger.warning('[tool_result_pins] candidate unavailable')
+                logger.warning('[tool_result_pins] candidate unavailable', exc_info=True)
         if tool_result.meta.get('continuity_receipt'):
             from core.context_continuity import ReceiptText
             outward = ReceiptText(outward, tool_result.meta['continuity_receipt'])
