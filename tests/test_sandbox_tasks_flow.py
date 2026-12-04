@@ -202,3 +202,15 @@ def test_observability_snapshot_is_redacted(sandbox, monkeypatch):
     assert "private user text" not in blob
     assert "private summary text" not in blob
     assert str(sandbox_store.task_record_path(UID, CHAR, "b" * 32)) not in blob
+
+
+def test_f2_reserved_slots_exist():
+    """Phase 4 预留位：waiting_user_confirm 状态与同构底座契约在册，不开发执行器。"""
+    from core.agent_runtime.sandbox_contracts import SANDBOX_TASK_STATUSES
+
+    assert "waiting_user_confirm" in SANDBOX_TASK_STATUSES
+    assert "outcome_unknown" in SANDBOX_TASK_STATUSES
+    from core.agent_runtime.models import TaskPrincipal
+
+    principal = TaskPrincipal.reality("u1", "c1")
+    assert principal.realm == "reality"
