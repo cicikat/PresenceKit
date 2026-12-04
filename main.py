@@ -1138,6 +1138,8 @@ async def _main_with_services():
             await _stop_agent_tasks()
             from core.agent_runtime.device_file_agent import shutdown as _stop_device_file_agent
             await _stop_device_file_agent()
+            from core.agent_runtime.sandbox_tasks import shutdown as _stop_sandbox_tasks
+            await _stop_sandbox_tasks()
         except Exception:
             logger.warning("Agent Runtime executable-task workers failed to stop", exc_info=True)
         try:

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -34,7 +36,10 @@ async def test_local_stub_session_exec_and_files(quota):
     provider = LocalTempSandboxProvider()
     session_id = await provider.create_session(quota)
     await provider.write_file(session_id, "notes/result.txt", "hello sandbox")
-    result = await provider.exec_command(session_id, "cat notes/result.txt")
+    result = await provider.exec_command(
+        session_id,
+        f"{sys.executable} -c \"import pathlib; print(pathlib.Path('notes/result.txt').read_text(), end='')\"",
+    )
     assert result.exit_code == 0
     assert "hello sandbox" in result.stdout
     assert await provider.read_file(session_id, "notes/result.txt") == "hello sandbox"
@@ -49,10 +54,11 @@ async def test_local_stub_session_exec_and_files(quota):
 async def test_local_stub_timeout_and_truncation(quota):
     provider = LocalTempSandboxProvider()
     session_id = await provider.create_session(quota)
-    slow = await provider.exec_command(session_id, "sleep 10", timeout_s=1)
+    slow = await provider.exec_command(
+        session_id, f"{sys.executable} -c \"import time; time.sleep(10)\"", timeout_s=1)
     assert slow.timed_out is True
     big = await provider.exec_command(
-        session_id, "python3 -c \"print('x' * 50000)\" || head -c 50000 /dev/zero | tr '\\0' 'x'"
+        session_id, f"{sys.executable} -c \"print('x' * 50000)\""
     )
     assert big.truncated is True
     assert len(big.stdout) <= 12_500
@@ -63,7 +69,8 @@ async def test_host_env_never_injected(quota, monkeypatch):
     monkeypatch.setenv("PK_LEAK_SENTINEL", "host-secret-marker")
     provider = LocalTempSandboxProvider()
     session_id = await provider.create_session(quota)
-    result = await provider.exec_command(session_id, "env")
+    result = await provider.exec_command(
+        session_id, f"{sys.executable} -c \"import os; print(os.environ)\"")
     assert "host-secret-marker" not in result.stdout
     assert "PK_LEAK_SENTINEL" not in result.stdout
     await provider.destroy_session(session_id)
@@ -77,6 +84,10 @@ async def test_path_traversal_rejected(quota):
             await provider.write_file(session_id, bad, "x")
     with pytest.raises(SandboxProviderError):
         validate_remote_path("..\\windows\\escape")
+    # PurePosixPath 校验：POSIX 绝对路径与 Windows 盘符在任何宿主平台都必须被拒
+    for bad in ("/etc/passwd", "C:/Windows/evil.txt", "C:\\Windows\\evil.txt", "d:relative.txt"):
+        with pytest.raises(SandboxProviderError):
+            validate_remote_path(bad)
     await provider.destroy_session(session_id)
 
 
@@ -184,3 +195,52 @@ def test_remote_blocked_tools_unchanged_for_sandbox():
     assert "start_sandbox_task" not in REMOTE_BLOCKED_TOOLS
     assert "get_sandbox_task" not in REMOTE_BLOCKED_TOOLS
     assert "cancel_sandbox_task" not in REMOTE_BLOCKED_TOOLS
+
+
+# ── B1: /exec read timeout 按命令超时动态放大（修固定 30s 误杀） ─────────────
+
+class _SlowWorkerHandler(_StubWorkerHandler):
+    def do_POST(self):
+        if self.path.endswith("/exec"):
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            time.sleep(2)
+            return self._reply({"exit_code": 0, "stdout": "slow ok", "stderr": "", "timed_out": False})
+        return super().do_POST()
+
+
+@pytest.fixture
+def slow_worker():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _SlowWorkerHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+
+
+async def test_http_exec_read_timeout_scales_with_cmd_timeout(slow_worker):
+    # 基准短超时 0.5s：靠当次 timeout_s 放大后，2s 的慢命令不应被误杀
+    provider = HttpWorkerProvider(slow_worker, request_timeout_s=0.5)
+    result = await provider.exec_command("stubsession1234", "slow", timeout_s=5)
+    assert result.stdout == "slow ok"
+    # 靠构造时注入的默认 cmd_timeout_s 同样放大
+    provider = HttpWorkerProvider(slow_worker, request_timeout_s=0.5, cmd_timeout_s=5)
+    result = await provider.exec_command("stubsession1234", "slow")
+    assert result.stdout == "slow ok"
+    # 两者都没有时仍是短超时：慢命令如实报 unavailable，不假装成功
+    provider = HttpWorkerProvider(slow_worker, request_timeout_s=0.5)
+    with pytest.raises(SandboxProviderError) as excinfo:
+        await provider.exec_command("stubsession1234", "slow")
+    assert excinfo.value.code == "sandbox_worker_unavailable"
+
+
+def test_build_provider_passes_config_cmd_timeout():
+    provider = build_provider({"sandbox": {
+        "provider": "remote_http",
+        "endpoint": "https://node.example.test:8710",
+        "cmd_timeout_s": 7,
+    }})
+    assert provider is not None
+    assert provider._cmd_timeout_s == 7

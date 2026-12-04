@@ -42,7 +42,7 @@ class _NoStoreRoute(APIRoute):
 
 
 router = APIRouter(prefix="/computer-use", tags=["Computer Use"], route_class=_NoStoreRoute)
-_desktop = require_scopes("ws.desktop", "sensor.write")
+_desktop = require_scopes("ws.desktop", "sensor.write", strict=True)
 
 
 class VisionSettings(Strict):
@@ -58,7 +58,7 @@ class SessionControl(Strict):
 
 
 @router.get("/agent-session")
-async def agent_session_status(session_id: str = "", auth=Depends(require_scopes("state.read"))):
+async def agent_session_status(session_id: str = "", auth=Depends(require_scopes("state.read", strict=True))):
     actor = service.principal()
     return agent_sessions.status(actor, session_id) if actor else {"status": "unavailable"}
 
@@ -86,7 +86,7 @@ async def result(body: Result, request: Request, auth=Depends(_desktop)):
 
 
 @router.put("/vision/settings")
-async def update_vision_settings(body: VisionSettings, auth=Depends(require_scopes("admin"))):
+async def update_vision_settings(body: VisionSettings, auth=Depends(require_scopes("admin", strict=True))):
     path = config_loader.get_config_path()
     config = read_config_file(path)
     block = config.get("computer_use")
@@ -199,5 +199,5 @@ async def locate(request: Request, auth=Depends(_desktop)):
 
 
 @router.get("/status")
-async def status(auth=Depends(require_scopes("state.read"))):
+async def status(auth=Depends(require_scopes("state.read", strict=True))):
     return service.snapshot()

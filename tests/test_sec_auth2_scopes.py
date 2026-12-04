@@ -42,6 +42,13 @@ def _patch_legacy_secret(monkeypatch):
     monkeypatch.setattr("admin.auth.get_admin_secret", lambda: VALID_SECRET)
 
 
+@pytest.fixture()
+def strict_scopes(monkeypatch):
+    """关掉 unified_owner_auth，验证旧严格 scope 分层（工单 A.2.4 保留项）。"""
+    monkeypatch.setattr(
+        "admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
+
+
 def _write_tokens_yaml(sandbox, entries: list[dict]):
     import yaml
     path = sandbox.auth_tokens_file()
@@ -211,7 +218,7 @@ def test_invalid_token_401(client, sandbox):
     assert "打开密钥本" in resp.json()["detail"]["hint"]
 
 
-def test_insufficient_scope_403(client, sandbox):
+def test_insufficient_scope_403(client, sandbox, strict_scopes):
     raw = "emt_chat_only"
     _write_tokens_yaml(sandbox, [{"label": "mobile-1", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
     resp = client.get("/admin-only", headers={"Authorization": f"Bearer {raw}"})
@@ -308,7 +315,7 @@ def real_client(sandbox):
     return TestClient(real_app, raise_server_exceptions=False)
 
 
-def test_p2_chat_token_denied_on_diary(real_client, sandbox):
+def test_p2_chat_token_denied_on_diary(real_client, sandbox, strict_scopes):
     """item 2: chat token 访问 /diary/list → 403"""
     raw = "emt_p2_chat"
     _write_tokens_yaml(sandbox, [{"label": "t-chat", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
@@ -369,7 +376,7 @@ def test_p2_bad_token_401_with_no_leak(real_client):
     assert bad not in resp.text
 
 
-def test_p2_insufficient_scope_403_detail_lists_needed_scope(real_client, sandbox):
+def test_p2_insufficient_scope_403_detail_lists_needed_scope(real_client, sandbox, strict_scopes):
     """item 4: scope 不足 → 403 且 detail 含所需 scope"""
     raw = "emt_p2_detail"
     _write_tokens_yaml(sandbox, [{"label": "t-detail", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
@@ -481,7 +488,7 @@ def _admin_headers():
     return {"Authorization": f"Bearer {VALID_SECRET}"}
 
 
-def test_p3_auth_tokens_requires_admin_scope(real_client, sandbox):
+def test_p3_auth_tokens_requires_admin_scope(real_client, sandbox, strict_scopes):
     raw = "emt_p3_notadmin"
     _write_tokens_yaml(sandbox, [{"label": "na", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
     resp = real_client.get("/auth/tokens", headers={"Authorization": f"Bearer {raw}"})
@@ -599,7 +606,7 @@ def test_list_profiles_returns_constant_table(real_client, sandbox):
     assert profiles["mobile"] == sorted(PROFILES["mobile"])
 
 
-def test_list_profiles_requires_admin_scope(real_client, sandbox):
+def test_list_profiles_requires_admin_scope(real_client, sandbox, strict_scopes):
     raw = "emt_profiles_notadmin"
     _write_tokens_yaml(sandbox, [{"label": "na2", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
     resp = real_client.get("/auth/profiles", headers={"Authorization": f"Bearer {raw}"})
@@ -655,7 +662,7 @@ def test_patch_missing_label_returns_404(real_client, sandbox):
     assert resp.status_code == 404
 
 
-def test_patch_requires_admin_scope(real_client, sandbox):
+def test_patch_requires_admin_scope(real_client, sandbox, strict_scopes):
     raw = "emt_patch_notadmin"
     _write_tokens_yaml(sandbox, [{"label": "np", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
     resp = real_client.patch(
@@ -687,8 +694,92 @@ def test_p3_rate_limit_does_not_block_valid_requests_before_threshold(real_clien
 
 def test_p3_rate_limit_403_does_not_count_toward_401_threshold(real_client, sandbox):
     """scope_denied (403) 不应计入限速窗口——限速只针对认证失败（401），不针对权限不足。"""
+    # sensor.write 是纯外设受限 token，unified 开/关都对 /diary/list 回 403，
+    # 正好验证 403 不计入 401 限速窗口（与统一登录态无关）。
     raw = "emt_p3_ratelimit_scope"
-    _write_tokens_yaml(sandbox, [{"label": "rl", "hash": token_registry.hash_token(raw), "scopes": ["chat"]}])
+    _write_tokens_yaml(sandbox, [{"label": "rl", "hash": token_registry.hash_token(raw), "scopes": ["sensor.write"]}])
     for _ in range(15):
         resp = real_client.get("/diary/list", headers={"Authorization": f"Bearer {raw}"})
         assert resp.status_code == 403
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 单人统一登录态 unified_owner_auth（工单 A.2.4）
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def test_unified_owner_auth_defaults_on(sandbox):
+    from admin.auth import unified_owner_auth_enabled
+    assert unified_owner_auth_enabled() is True
+
+
+def test_unified_owner_tokens_pass_panel_routes(real_client, sandbox):
+    """默认 unified=True：desktop/mobile/panel/owner-input token 均可访问
+    /logs、/model-presets、/auth/tokens 等面板接口，whoami 仍返回各自 label。"""
+    for profile in ("desktop", "mobile", "panel", "owner-input"):
+        raw = token_registry.create_token(f"u-{profile}", scopes=[f"profile:{profile}"])
+        headers = {"Authorization": f"Bearer {raw}"}
+        who = real_client.get("/auth/whoami", headers=headers)
+        assert who.status_code == 200, profile
+        assert who.json()["label"] == f"u-{profile}"
+        for path in ("/logs", "/model-presets", "/auth/tokens"):
+            resp = real_client.get(path, headers=headers)
+            assert resp.status_code not in (401, 403), (profile, path, resp.status_code)
+
+
+def test_unified_still_rejects_invalid_token_401(real_client, sandbox):
+    resp = real_client.get("/auth/tokens", headers={"Authorization": "Bearer <redacted>"})
+    assert resp.status_code == 401
+    assert "打开密钥本" in resp.json()["detail"]["hint"]
+
+
+def test_unified_peripheral_token_stays_restricted(real_client, sandbox):
+    """纯外设受限 token 不在统一登录态等价范围内：sensor 仍只写不读。"""
+    raw = "emt_unified_sensor"
+    _write_tokens_yaml(sandbox, [{"label": "u-sensor", "hash": token_registry.hash_token(raw), "scopes": ["sensor.write"]}])
+    resp = real_client.get("/sensor/realtime", headers={"Authorization": f"Bearer {raw}"})
+    assert resp.status_code == 403
+
+
+def test_unified_development_token_still_isolated(client, sandbox):
+    """development.run 合成测试 token 在 unified=True 下仍严禁进入生产接口。"""
+    raw = "emt_unified_dev"
+    _write_tokens_yaml(sandbox, [{"label": "u-dev", "hash": token_registry.hash_token(raw), "scopes": ["development.run"]}])
+    for path in ("/admin-only", "/chat-only"):
+        resp = client.get(path, headers={"Authorization": f"Bearer {raw}"})
+        assert resp.status_code == 403
+
+
+def test_unified_scopes_ok_matrix():
+    from admin.auth import _scopes_ok
+    # _scopes_ok 本身保持严格分层；统一登录态等价在 _authorized/_unified_equivalent 层
+    assert _scopes_ok(frozenset({"chat"}), ("admin",)) is False
+    assert _scopes_ok(frozenset({"sensor.write"}), ("admin",)) is False
+    assert _scopes_ok(frozenset({"sensor.write"}), ("sensor.write",)) is True
+    assert _scopes_ok(frozenset({"development.run"}), ("admin",)) is False
+    assert _scopes_ok(frozenset({"development.run", "admin"}), ("admin",)) is False
+    assert _scopes_ok(frozenset({"development.run"}), ("development.run",)) is True
+
+
+def test_unified_equivalent_is_profile_keyed():
+    """等价只认所有者端 profile：单 scope 的用途受限 token 不被抬成全权。"""
+    from admin.auth import TokenInfo, _authorized, _unified_equivalent
+    mobile = TokenInfo(label="m", scopes=frozenset({"chat"}), profile="mobile")
+    assert _unified_equivalent(mobile) is True
+    assert _authorized(mobile, ("admin",)) is True
+    for profile in ("panel", "desktop", "owner-input"):
+        info = TokenInfo(label="x", scopes=frozenset({"chat"}), profile=profile)
+        assert _unified_equivalent(info) is True
+    restricted = TokenInfo(label="r", scopes=frozenset({"memory.read"}), profile=None)
+    assert _unified_equivalent(restricted) is False
+    assert _authorized(restricted, ("admin",)) is False
+    assert _authorized(restricted, ("memory.read",)) is True
+    dev = TokenInfo(label="d", scopes=frozenset({"development.run"}), profile="mobile")
+    assert _unified_equivalent(dev) is False
+
+
+def test_unified_equivalent_off_in_strict_mode(monkeypatch):
+    monkeypatch.setattr(
+        "admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
+    from admin.auth import TokenInfo, _unified_equivalent
+    info = TokenInfo(label="m", scopes=frozenset({"chat"}), profile="mobile")
+    assert _unified_equivalent(info) is False

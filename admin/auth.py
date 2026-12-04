@@ -102,6 +102,29 @@ def resolve_token(raw: str) -> "TokenInfo | None":
     return TokenInfo(label=record.label, scopes=record.scopes, profile=profile)
 
 
+# 单人统一登录态下等价的所有者端 profile（工单点名）：面板/桌面/手机/
+# owner-input 是所有者本人各端的登录 token，等价放行普通业务与管理接口。
+# 等价只认 profile，不认 scope 集合：专门为受限用途签发的单 scope token
+# （如只有 memory.read 的只读 token）不因统一登录态被抬成全权——那是提权。
+_OWNER_PROFILES = frozenset({"panel", "desktop", "mobile", "owner-input"})
+
+
+def unified_owner_auth_enabled() -> bool:
+    """admin.unified_owner_auth 开关（默认 True，单人部署）。
+
+    config 读取失败时 fail-open 到默认开启：这是单人部署的拍板默认，
+    且无/无效 token 的 401 与限速防线不依赖此开关。
+    """
+    try:
+        admin_cfg = get_config().get("admin", {}) or {}
+        value = admin_cfg.get("unified_owner_auth", True)
+    except Exception:
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() not in {"false", "0", "no", "off"}
+    return bool(value)
+
+
 def _scopes_ok(have: frozenset[str], need: tuple[str, ...]) -> bool:
     # Development is a separate execution realm, including accidentally mixed
     # credentials. Admin/chat scopes cannot promote it into production.
@@ -112,11 +135,27 @@ def _scopes_ok(have: frozenset[str], need: tuple[str, ...]) -> bool:
     return set(need) <= have
 
 
-def require_scopes(*scopes: str):
+def _unified_equivalent(info: "TokenInfo") -> bool:
+    """unified 开启时，所有者端 profile token 与 admin 等价（development 除外）。"""
+    if "development.run" in info.scopes:
+        return False
+    if not unified_owner_auth_enabled():
+        return False
+    return getattr(info, "profile", None) in _OWNER_PROFILES
+
+
+def _authorized(info: "TokenInfo", need: tuple[str, ...]) -> bool:
+    return _scopes_ok(info.scopes, need) or _unified_equivalent(info)
+
+
+def require_scopes(*scopes: str, strict: bool = False):
     """FastAPI dependency 工厂：无效/缺失 token → 401；scope 不足 → 403。
 
     401 失败按来源 IP 计入限速窗口（60s 内 ≥10 次 → 429，持续 300s）；
     401/403 均写审计（data/runtime/auth/audit.jsonl，fail-open，不记 token 值）。
+
+    strict=True 的机器控制面（如 computer_use）不适用统一登录态等价：
+    设备 token 的窄 scope 是设计好的安全分层，必须逐项对应。
     """
     async def _dep(
         request: Request,
@@ -134,7 +173,7 @@ def require_scopes(*scopes: str):
             _note_auth_failure(ip)
             audit.log_event("auth_failed", path=request.url.path, ip=ip)
             raise HTTPException(status_code=401, detail=_UNAUTHORIZED_DETAIL)
-        if not _scopes_ok(info.scopes, scopes):
+        if not (_scopes_ok(info.scopes, scopes) if strict else _authorized(info, scopes)):
             audit.log_event("scope_denied", label=info.label, path=request.url.path, ip=ip)
             raise HTTPException(
                 status_code=403,
@@ -172,6 +211,8 @@ def authenticate_ws(websocket, required_scope: str) -> "TokenInfo | None":
     info = resolve_token(token)
     if info is None:
         return None
+    # WS 通道身份不走统一登录态等价：desktop 通道与 device 通道必须严格
+    # 对应各自 scope，通道身份不是管理权限（等价只覆盖 HTTP 接口）。
     if not _scopes_ok(info.scopes, (required_scope,)):
         return None
     return info

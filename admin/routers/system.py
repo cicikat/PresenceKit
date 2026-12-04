@@ -148,9 +148,23 @@ async def get_data_path(auth=Depends(require_scopes("admin"))):
 _SECRETS_LOCAL_PATH = Path("secrets.local.yaml")
 
 
+_LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
 def _is_localhost_request(request: Request) -> bool:
     host = request.client.host if request.client else ""
-    return host in ("127.0.0.1", "::1", "localhost")
+    if host not in _LOOPBACK_HOSTS:
+        return False
+    # 经本机 Nginx 反代到达时 client.host 恒为 127.0.0.1：只要转发头里
+    # 出现非回环地址，就说明请求来自公网穿透，一律不算本机，
+    # 防止公网请求骗过 localhost 校验触达 /system/secrets-book*。
+    for header in ("x-forwarded-for", "x-real-ip"):
+        raw = request.headers.get(header)
+        if raw:
+            hops = [part.strip() for part in raw.split(",") if part.strip()]
+            if any(hop not in _LOOPBACK_HOSTS for hop in hops):
+                return False
+    return True
 
 
 @router.get("/system/secrets-book", summary="密钥本快捷入口是否可用（本机判定，供面板悬浮按钮显隐）")

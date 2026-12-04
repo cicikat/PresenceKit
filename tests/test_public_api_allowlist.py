@@ -55,4 +55,29 @@ def test_real_bootstrap_contracts_are_public_but_still_application_authenticated
                  "/settings/gmail/oauth/authorize", "/settings/gmail/oauth/callback"):
         for method in ("GET", "PUT", "POST"):
             assert not permitted(app, method, path)  # OAuth GETs use exact TLS-only Nginx locations.
-    assert 'default 0;' in nginx_map(app)
+    assert 'default 0;' in nginx_map(app, mode="legacy-allowlist")
+
+
+# ── deny-list 模式（工单 A.2.4：默认模式） ──────────────────────────────────
+
+def test_deny_list_is_the_default_mode():
+    from scripts.build_public_api_allowlist import deny_list_map
+    text = nginx_map()  # 无 app 也可生成：默认即 deny-list
+    assert text == deny_list_map()
+    assert 'default 1;' in text
+    assert 'default 0;' not in text
+
+
+def test_deny_list_blocks_only_the_tiny_blacklist():
+    from scripts.build_public_api_allowlist import DENY_URI_PATTERNS, deny_list_denied, deny_list_map
+    for path in ("/system/secrets-book", "/system/secrets-book/open",
+                 "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"):
+        assert deny_list_denied(path), path
+    # 未在名单出现的虚构新路由与全部业务/管理接口默认放行（后端 token 把关）
+    for path in ("/api/new-feature-test", "/", "/logs", "/logs/runtime-warnings",
+                 "/model-presets", "/auth/tokens", "/auth/profiles",
+                 "/settings/prompt-assets", "/observability/api-calls",
+                 "/system/data-path", "/system/health"):
+        assert not deny_list_denied(path), path
+    text = deny_list_map()
+    assert text.count(" 0;") == len(DENY_URI_PATTERNS) == 5

@@ -131,7 +131,11 @@ def test_phone_confidence_kind_consent_and_cooldown(phone):
     assert len(candidate(phone))==2
 
 
-def test_admin_phone_policy_and_redacted_diagnostics_share_mobile_state(phone):
+def test_admin_phone_policy_and_redacted_diagnostics_share_mobile_state(phone, monkeypatch):
+    # 本用例守的是「手机设备 token 不能反向改 admin 策略」这条设备侧安全属性：
+    # pin unified=False 在严格分层下验证（unified 默认开启时 mobile 属所有者端
+    # profile、按单人拍板等价，见 tests/test_sec_auth2_scopes.py 的 unified 覆盖）。
+    monkeypatch.setattr("admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
     admin_headers={"Authorization":"Bearer synthetic-admin"}
     response=phone.client.patch("/admin/autonomy/config",headers=admin_headers,json={"phone_ambient":{"enabled":True}})
     assert response.status_code==200,response.text

@@ -154,4 +154,7 @@ def test_language_api_persists_validates_and_requires_admin(tmp_path, monkeypatc
     assert client.post('/settings/prompt-language', json={'language': 'fr'}).status_code == 422
     monkeypatch.setattr('admin.auth.resolve_token', lambda raw: TokenInfo('reader', frozenset({'persona'}), 'fixture'))
     assert client.get('/settings/prompt-language').status_code == 200
+    # 本用例验证的是严格分层下「写接口需要 admin」：pin unified=False
+    #（unified 开启时 persona 属常规所有者 token，按单人拍板等价放行）。
+    monkeypatch.setattr('admin.auth.get_config', lambda: {'admin': {'unified_owner_auth': False}})
     assert client.post('/settings/prompt-language', json={'language': 'zh'}).status_code == 403
