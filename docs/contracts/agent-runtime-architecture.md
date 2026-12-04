@@ -454,3 +454,23 @@ CU-05 云端定位复用同一 `Run → Delivery → Result`。授权在首个�
 Worker 通过 `next_action`、`observation_needed`、`need_user_input`、`finish_candidate` 和 `unable` 回传。完成候选须准确引用当前节点名或值。最近四个已确认动作只保留类型、键码、输入字节数和回执状态，帮助区分没有画面变化的成功快捷键。协调器根据当前修订下的证据判断整个目标是否完成；对话只在正常主人聊天中使用同一角色的口吻。两层的模型调试请求和原始推理不归档。
 
 AGENT-06A 在当前修订中登记最多八个必需子目标，由协调器分配 ID。`agent_finish` 必须声明全部 ID，且每项都有 Worker 已核验的成功回执。另一次有预算限制的覆盖核验将证据对照主人原请求及改令，检查漏项和无关证据。改令后重建账本，旧证据只作为历史参考。同一要求重新执行时从新观察开始，并拦截已回执的相同键操作或同字节长度的输入，防止盲目重复。未收到已下发动作回执的会话进入 `outcome_unknown`。
+
+## 第三层云沙盒子代理（工单 2026-12-04，Phase 0–3 已落地）
+
+主脑（Reality 主进程）之下新增一条远程执行副链：主脑经 `start_sandbox_task` / `get_sandbox_task` / `cancel_sandbox_task` 只下达高层意图与约束，独立 Sandbox Subagent Runner（`core/agent_runtime/sandbox_worker.py`）在远端云沙盒容器内多步执行，终态经 autonomy `enqueue_signal`（`sandbox_task_completed`）+ conversation_gate + Dream 隔离唤醒主脑统合汇报，产物经 `chat_artifacts` 与统一 turn sink 下发。
+
+冻结契约（`core/agent_runtime/sandbox_contracts.py`）：
+
+- 身份与生命周期与 F1 底座同构：`TaskPrincipal.reality(uid, char_id)` + Task Manager 任务（capability `sandbox_exec`）+ WorkSession（artifact_kind `sandbox_artifact`）；状态集含 `pending / running / waiting_user_confirm / completed / failed / cancelled / timeout / outcome_unknown`，其中 `waiting_user_confirm` 为 F2 高风险确认预留位。
+- 子代理独立模型路由 `call_category="sandbox_worker"`，不吃角色卡 `model_routing` 覆盖，未配置回退 `default_preset` → `chat`；系统提示词纯技术向，物理隔离 persona / memory layers / episodic / mood / short_term，零直写主端记忆与用户通道。
+- Provider 协议（`core/agent_runtime/sandbox_provider.py`）只依赖 HTTP(S)：会话创建/执行/文件/产物/销毁/健康检查。Worker 部署形态为任意普通 Linux VPS + 本机 Docker 落地配额与销毁（参考实现 `tools/sandbox_worker_node.py`），不依赖任何云厂商专有 API 或元数据服务；临时节点（如云厂商免费试用机）可直接充当首个真实 Worker。
+- 首期只锁资源配额（CPU/内存/PID/磁盘/单命令超时/任务 TTL/步数/闲置销毁，均在 Worker 容器侧强制），不出网白名单与禁装包约束；主端凭据、env、`data/` 绝不注入沙盒。主端 `REMOTE_BLOCKED_TOOLS` 对 `process_run` / `workspace_*` 的宿主机封锁不变。
+- 总开关 `sandbox.enabled` 默认 `false`：关闭即工具隐藏、回到纯伴侣态；未配置或 Worker 离线时 fail-closed。只读观测：`GET /observability/sandbox-tasks`（`state.read`，脱敏）。
+
+## F2 手机控制路线位（仅预留，未开发 Android 执行器）
+
+F2 与云沙盒共用同一底座：`TaskPrincipal` / WorkSession 租约与状态机、主脑下达高层目标 → 独立规划子代理步进 → 紧凑结果 + `enqueue_signal` 唤醒的解耦模式。立项前已登记的端侧待补缺口（留待另单与 PresenceKit-mobile 协同评估）：
+
+1. Android 端感知与注入层：`AccessibilityService`（UI 节点树读取与点击/滑动/输入）+ `MediaProjection`（按需截屏供视觉模型识别）——现 `core/phone_control/task_state.py`、`admin/routers/phone_control.py`、`channels/mobile.py` 只有任务状态草稿与 HTTP 轮询壳子，无真实端侧控制闭环。
+2. 实时双向传输：需轻量 WebSocket 步进指令与 ACK 通道，现有手机轮询延迟无法支撑连贯界面操作。
+3. 人机共驾安全闸门（高优先）：支付、转账、删除数据、对外发送消息/发帖等高风险操作必须先挂起进入 `waiting_user_confirm` 等待主人确认；手机端须提供随时覆盖与物理/悬浮窗一键急停优先权。

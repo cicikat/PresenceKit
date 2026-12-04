@@ -30,6 +30,7 @@ CAPABILITY_MANIFESTS: dict[str, frozenset[str]] = {
     "authored_diary": frozenset({"authored_diary"}),
     "document_summary": frozenset({"document_summary"}),
     "workspace_artifact": frozenset({"workspace_artifact"}),
+    "sandbox_exec": frozenset({"sandbox_artifact"}),
     "agent.coding": frozenset({"agent_task_result"}),
     "agent.inspect": frozenset({"agent_task_result"}),
     "memory.consolidation": frozenset({"memory_consolidation_receipt"}),

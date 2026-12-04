@@ -123,11 +123,17 @@ def resolve_reply_context(
             }
         if event is not None:
             item = message_item(event)
-            full_text = str(event.get('visible_text') or event.get('memory_text') or '')
+            raw_visible_text = str(event.get('visible_text') or event.get('memory_text') or '')
+            full_text = raw_visible_text
+            # verified_focus 必须对齐客户端真实展示气泡：用仅剥离渲染标签的
+            # 展示态原文校验，含长括号动作的原文也不得被脱敏文本顶替；
+            # _source_text_hash 则继续用脱敏文本，与 short_term 存储口径一致。
+            visible_for_focus = raw_visible_text
             if item['author'] == 'assistant':
                 from core.memory.short_term import _sanitize_assistant_message
                 from core.response_processor import strip_render_tags
-                full_text = strip_render_tags(_sanitize_assistant_message(full_text, uid=str(user_id)))
+                visible_for_focus = strip_render_tags(raw_visible_text)
+                full_text = strip_render_tags(_sanitize_assistant_message(raw_visible_text, uid=str(user_id)))
             from core.reply_focus import verified_focus, text_fingerprint
             return {
                 "text": str(item["text"])[:_MAX_TEXT_LEN],
@@ -138,7 +144,7 @@ def resolve_reply_context(
                 "datetime": str(item["datetime"]),
                 '_source_turn_id': item['turn_id'],
                 '_source_text_hash': text_fingerprint(full_text),
-                **verified_focus(full_text, reply_to),
+                **verified_focus(visible_for_focus, reply_to),
             }
         # 区分「确定已撤回」与「只是查不到」：原始事件存在且 tombstone →
         # unavailable，客户端片段也不得复活它；其余（不存在/隔离来源/

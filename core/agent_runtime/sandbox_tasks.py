@@ -1,0 +1,477 @@
+"""Main-process orchestration for cloud sandbox tasks (Phase 3).
+
+The main brain only expresses intent: start / get / cancel.  Execution runs
+in the background SandboxWorkerRunner; terminal states wake the main brain
+through the autonomy signal queue (sandbox_task_completed) so the result is
+reported in the character's own voice through the normal conversation gate,
+Dream isolation and turn sink — never as raw sandbox output dumped into a
+channel.
+
+Fail-closed: when sandbox.enabled is false or no provider is configured,
+starting a task returns a stable error code and no session is created.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import time
+from pathlib import Path
+from typing import Any
+
+from core.agent_runtime import sandbox_store, task_manager
+from core.agent_runtime.models import CausationRef, RetryPolicy, TaskPrincipal
+from core.agent_runtime.sandbox_contracts import (
+    MAX_CONTEXT_BRIEF_CHARS,
+    MAX_EXPECTED_OUTPUTS,
+    MAX_GOAL_CHARS,
+    SandboxTaskRequest,
+    get_sandbox_config,
+    quota_from_config,
+    sandbox_config_snapshot,
+    sandbox_enabled,
+)
+from core.agent_runtime.sandbox_provider import SandboxProvider, build_provider
+
+logger = logging.getLogger(__name__)
+
+CAPABILITY = "sandbox_exec"
+_TERMINAL = frozenset({"completed", "failed", "cancelled", "timeout", "outcome_unknown"})
+
+_running: dict[str, dict[str, Any]] = {}
+_provider_override: SandboxProvider | None = None
+_chat_turn_override = None
+
+
+class SandboxTaskError(RuntimeError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def set_provider_override(provider: SandboxProvider | None) -> None:
+    """Test/embedder seam: substitute the provider built from config."""
+    global _provider_override
+    _provider_override = provider
+
+
+def set_chat_turn_override(chat_turn) -> None:
+    """Test/embedder seam: substitute the runner's model callable."""
+    global _chat_turn_override
+    _chat_turn_override = chat_turn
+
+
+def capability_snapshot(config: dict[str, Any] | None = None) -> dict[str, Any]:
+    snap = sandbox_config_snapshot(config)
+    return {
+        "enabled": snap["enabled"],
+        "configured": snap["configured"],
+        "provider": snap["provider"],
+        "running": len(_running),
+    }
+
+
+def _provider(config: dict[str, Any] | None) -> SandboxProvider | None:
+    if _provider_override is not None:
+        return _provider_override
+    return build_provider(config)
+
+
+def _public_record(record: dict[str, Any]) -> dict[str, Any]:
+    result = record.get("result") or {}
+    return {
+        "task_id": record["task_id"],
+        "status": record["status"],
+        "created_at": record.get("created_at"),
+        "updated_at": record.get("updated_at"),
+        "steps_used": result.get("steps_used", record.get("steps_used", 0)),
+        "duration_s": result.get("duration_s", 0.0),
+        "summary": result.get("summary", ""),
+        "error_code": result.get("error_code", ""),
+        "artifacts": [
+            {key: item.get(key) for key in ("path", "status", "size", "artifact_id", "filename")}
+            for item in (result.get("artifacts") or [])
+            if isinstance(item, dict)
+        ],
+        "audit_tail": [
+            {key: entry.get(key) for key in ("step", "tool", "ok", "exit_code")}
+            for entry in (record.get("audit") or [])[-5:]
+        ],
+    }
+
+
+async def start_sandbox_task(
+    principal: TaskPrincipal,
+    *,
+    goal: str,
+    context_brief: str = "",
+    expected_outputs: list[str] | None = None,
+    request_id: str,
+    origin: str = "tool",
+) -> dict[str, Any]:
+    """Create a sandbox task and return an immediate acceptance receipt."""
+    config = None
+    if not sandbox_enabled(config):
+        raise SandboxTaskError("sandbox_not_enabled")
+    provider = _provider(config)
+    if provider is None:
+        raise SandboxTaskError("sandbox_not_configured")
+    block = get_sandbox_config(config)
+    quota = quota_from_config(block)
+    if len(_running) >= quota.max_concurrent_sessions:
+        raise SandboxTaskError("sandbox_concurrency_exceeded")
+    goal = str(goal or "").strip()
+    if not goal:
+        raise SandboxTaskError("sandbox_goal_required")
+    fingerprint = hashlib.sha256(
+        json.dumps([origin, request_id, goal, context_brief, expected_outputs or []],
+                   ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    receipt, created = task_manager.create_task(
+        principal,
+        capability=CAPABILITY,
+        source="autonomy" if origin == "autonomy_loop" else "tool",
+        idempotency_key=f"sandbox-task:{origin}:{request_id}",
+        ttl_seconds=quota.task_ttl_s,
+        retry_policy=RetryPolicy.NEVER.value,
+        causation_ref=CausationRef("tool_request", fingerprint),
+        request_fingerprint=fingerprint,
+        request_summary={"kind": "sandbox_task"},
+    )
+    task_id = receipt["task_id"]
+    if not created:
+        existing = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
+        if existing is not None:
+            return _public_record(existing)
+        return {"task_id": task_id, "status": receipt["status"], "duplicate": True}
+    lease = task_manager.claim_next(principal, task_id=task_id, capabilities={CAPABILITY})
+    if lease is None:
+        raise SandboxTaskError("sandbox_task_claim_failed")
+    from core.agent_runtime.work_sessions import (
+        create_work_session,
+        start_work_session,
+    )
+
+    session = create_work_session(
+        principal,
+        task_id=task_id,
+        capability=CAPABILITY,
+        artifact_kind="sandbox_artifact",
+        context=(goal + "\n" + str(context_brief or ""))[:12000],
+        idempotency_key=f"sandbox-session:{task_id}",
+    )
+    start_work_session(principal, session["work_session_id"])
+    request = SandboxTaskRequest(
+        task_id=task_id,
+        uid=principal.uid,
+        char_id=principal.char_id,
+        goal=goal[:MAX_GOAL_CHARS],
+        context_brief=str(context_brief or "")[:MAX_CONTEXT_BRIEF_CHARS],
+        expected_outputs=[str(item)[:256] for item in (expected_outputs or [])][:MAX_EXPECTED_OUTPUTS],
+        quota=quota,
+    )
+    record: dict[str, Any] = {
+        "task_id": task_id,
+        "uid": principal.uid,
+        "char_id": principal.char_id,
+        "status": "running",
+        "created_at": time.time(),
+        "updated_at": time.time(),
+        "goal_digest": hashlib.sha256(goal.encode("utf-8")).hexdigest(),
+        "work_session_id": session["work_session_id"],
+        "audit": [],
+        "result": None,
+    }
+    sandbox_store.save_record(record)
+    cancel_event = asyncio.Event()
+    background = asyncio.create_task(
+        _run_and_finish(principal, lease, request, provider, cancel_event)
+    )
+    _running[task_id] = {"task": background, "cancel_event": cancel_event}
+    return {"task_id": task_id, "status": "running", "accepted": True}
+
+
+async def _run_and_finish(principal, lease, request, provider, cancel_event) -> None:
+    from core.agent_runtime.sandbox_worker import SandboxWorkerRunner
+
+    task_id = request.task_id
+    record = sandbox_store.load_record(principal.uid, principal.char_id, task_id) or {}
+
+    def _on_audit(entry: dict[str, Any]) -> None:
+        sandbox_store.append_audit(record, entry)
+        sandbox_store.save_record(record)
+
+    runner = SandboxWorkerRunner(provider, chat_turn=_chat_turn_override)
+    try:
+        outcome = await runner.run(request, cancel_event=cancel_event, on_audit=_on_audit)
+    except asyncio.CancelledError:
+        outcome = None
+    try:
+        if outcome is None:
+            from core.agent_runtime.sandbox_contracts import SandboxTaskResult
+
+            outcome_result = SandboxTaskResult(
+                task_id=task_id, status="cancelled", summary="Runner task was cancelled."
+            )
+            artifact_bytes: dict[str, bytes] = {}
+        else:
+            outcome_result = outcome.result
+            artifact_bytes = outcome.artifact_bytes
+        stored_artifacts = _store_artifacts(principal, outcome_result.artifacts, artifact_bytes)
+        if outcome_result.status == "completed" and not any(
+            item.get("artifact_id") for item in stored_artifacts
+        ):
+            # WorkSession 的 sandbox_artifact 契约要求终态挂一个产物：用脱敏
+            # 结论摘要作为结果产物（同时经 turn_sink 随主脑汇报下发）。
+            try:
+                from core.tools import chat_artifacts
+
+                raw = chat_artifacts.write_artifact(
+                    f"sandbox-result-{task_id[:8]}.md",
+                    outcome_result.summary or "(no summary)",
+                    user_id=principal.uid, char_id=principal.char_id,
+                )
+                stored_artifacts.append({
+                    "path": "result-summary.md", "status": "ready",
+                    "artifact_id": json.loads(raw)["id"],
+                    "filename": f"sandbox-result-{task_id[:8]}.md",
+                })
+            except Exception:
+                logger.warning("sandbox summary artifact store failed", exc_info=True)
+        result_dict = outcome_result.to_dict()
+        result_dict["artifacts"] = stored_artifacts
+        record["status"] = outcome_result.status
+        record["result"] = result_dict
+        record["updated_at"] = time.time()
+        sandbox_store.save_record(record)
+        _finish_task_manager(principal, lease, outcome_result)
+        _finish_work_session(principal, record, outcome_result)
+        _emit_completion_signal(principal, record, outcome_result)
+    finally:
+        _running.pop(task_id, None)
+
+
+def _store_artifacts(principal, artifacts, artifact_bytes) -> list[dict[str, Any]]:
+    """Land pulled artifacts in chat_artifacts (text) / image store (binary)."""
+    stored: list[dict[str, Any]] = []
+    for item in artifacts:
+        entry = dict(item)
+        if entry.get("status") == "ready":
+            data = artifact_bytes.get(str(entry.get("path") or ""))
+            if data is not None:
+                filename = Path(str(entry["path"])).name
+                try:
+                    from core.tools import chat_artifacts
+
+                    suffix = Path(filename).suffix.lower()
+                    if suffix in chat_artifacts.IMAGE_EXTENSIONS:
+                        record = chat_artifacts.store_generated_image(
+                            data, ext=suffix, user_id=principal.uid, char_id=principal.char_id
+                        )
+                        entry["artifact_id"] = record["id"]
+                        entry["filename"] = record["filename"]
+                    else:
+                        raw = chat_artifacts.write_artifact(
+                            filename, data.decode("utf-8"),
+                            user_id=principal.uid, char_id=principal.char_id,
+                        )
+                        entry["artifact_id"] = json.loads(raw)["id"]
+                        entry["filename"] = filename
+                except Exception:
+                    entry["status"] = "store_failed"
+                    logger.warning("sandbox artifact store failed", exc_info=True)
+        stored.append(entry)
+    return stored
+
+
+def _finish_task_manager(principal, lease, result) -> None:
+    metadata = {
+        "outcome_code": result.status,
+        "counters": {"steps": result.steps_used, "artifacts": len(result.artifacts)},
+    }
+    try:
+        if result.status == "completed":
+            task_manager.complete_task(principal, lease, result_metadata=metadata)
+        elif result.status == "cancelled":
+            try:
+                task_manager.acknowledge_cancel(principal, lease)
+            except Exception:
+                task_manager.fail_task(principal, lease, error_code="sandbox_cancelled")
+        elif result.status == "outcome_unknown":
+            task_manager.unknown_task(
+                principal, lease,
+                error_code=result.error_code or "outcome_unknown",
+                recovery_reason="sandbox_result_unknown",
+            )
+        else:
+            task_manager.fail_task(
+                principal, lease, error_code=result.error_code or f"sandbox_{result.status}"
+            )
+    except Exception:
+        logger.warning("sandbox task manager finish failed", exc_info=True)
+
+
+def _finish_work_session(principal, record, result) -> None:
+    session_id = record.get("work_session_id")
+    if not session_id:
+        return
+    try:
+        from core.agent_runtime import work_sessions
+
+        if result.status == "completed":
+            artifact_id = next(
+                (item.get("artifact_id") for item in (record.get("result") or {}).get("artifacts") or []
+                 if isinstance(item, dict) and item.get("artifact_id")),
+                "",
+            )
+            work_sessions.complete_work_session(
+                principal, session_id, artifact_id=str(artifact_id or ""), artifact_version=1
+            )
+        elif result.status == "cancelled":
+            work_sessions.cancel_work_session(principal, session_id)
+        elif result.status == "outcome_unknown":
+            work_sessions.unknown_work_session(principal, session_id)
+        else:
+            work_sessions.fail_work_session(
+                principal, session_id, error_code=result.error_code or "sandbox_failed"
+            )
+    except Exception:
+        logger.warning("sandbox work session finish failed", exc_info=True)
+
+
+def _emit_completion_signal(principal, record, result) -> None:
+    """Wake the main brain via autonomy; the gate/Dream layers decide delivery."""
+    try:
+        from core.autonomy.models import ActionMode, Signal
+        from core.autonomy.store import enqueue_signal
+
+        signal = Signal(
+            source="sandbox_task_completed",
+            reason="A cloud sandbox task finished and may be reported to the owner.",
+            evidence=[{
+                "fact": "sandbox_task_completed",
+                "task_id": record["task_id"],
+                "source_ref": f"sandbox-task:{record['task_id']}",
+                "read_tool": "get_sandbox_task",
+                "status": result.status,
+                "summary": result.summary[:300],
+                "artifact_count": len(result.artifacts),
+            }],
+            expiry=time.time() + 3600,
+            priority=0.6,
+            action_mode=ActionMode.TALK.value,
+        )
+        enqueue_signal(
+            principal.uid, principal.char_id, signal,
+            dedupe_key=f"sandbox-task:{record['task_id']}",
+        )
+    except Exception:
+        logger.warning("sandbox completion signal failed", exc_info=True)
+
+
+def get_sandbox_task(principal: TaskPrincipal, task_id: str, *, collect_artifacts: bool = True) -> dict[str, Any]:
+    record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
+    if record is None:
+        raise SandboxTaskError("sandbox_task_not_found")
+    public = _public_record(record)
+    if collect_artifacts and record["status"] in _TERMINAL:
+        _collect_terminal_artifacts(principal, record)
+    return public
+
+
+def _collect_terminal_artifacts(principal, record) -> None:
+    """Attach stored artifacts to the current turn collection, if one is live.
+
+    Delivery downstream flows through the unified turn sink; without a live
+    collection this is a no-op and artifacts stay addressable by id.
+    """
+    result = record.get("result") or {}
+    for item in result.get("artifacts") or []:
+        artifact_id = item.get("artifact_id") if isinstance(item, dict) else None
+        if not artifact_id:
+            continue
+        try:
+            from core.tools import chat_artifacts
+
+            stored = chat_artifacts.get_artifact_record(
+                str(artifact_id), uid=principal.uid, char_id=principal.char_id
+            )
+            if stored is not None:
+                chat_artifacts._collect(stored)
+        except Exception:
+            pass
+
+
+def cancel_sandbox_task(principal: TaskPrincipal, task_id: str) -> dict[str, Any]:
+    record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
+    if record is None:
+        raise SandboxTaskError("sandbox_task_not_found")
+    if record["status"] in _TERMINAL:
+        return _public_record(record)
+    try:
+        task_manager.request_cancel(principal, task_id)
+    except Exception:
+        pass
+    running = _running.get(task_id)
+    if running is not None:
+        running["cancel_event"].set()
+    record["status"] = "cancelling"
+    record["updated_at"] = time.time()
+    sandbox_store.save_record(record)
+    return _public_record(record)
+
+
+def observability_snapshot(limit: int = 100) -> dict[str, Any]:
+    """Redacted aggregate for the admin observability endpoint.
+
+    Contains counts and bounded step metadata only: no goal text, no raw
+    summaries, no host paths, no credentials.
+    """
+    records = sandbox_store.iter_all_records(limit=limit)
+    by_status: dict[str, int] = {}
+    steps: list[int] = []
+    durations: list[float] = []
+    quota_hits = 0
+    items: list[dict[str, Any]] = []
+    for record in records:
+        status = str(record.get("status") or "unknown")
+        by_status[status] = by_status.get(status, 0) + 1
+        result = record.get("result") or {}
+        if result:
+            steps.append(int(result.get("steps_used") or 0))
+            durations.append(float(result.get("duration_s") or 0.0))
+            quota_hits += sum(int(v) for v in (result.get("quota_hits") or {}).values())
+        items.append({
+            "task_id": record.get("task_id"),
+            "status": status,
+            "created_at": record.get("created_at"),
+            "steps_used": result.get("steps_used", 0),
+            "duration_s": result.get("duration_s", 0.0),
+            "audit_tail": [
+                {key: entry.get(key) for key in ("step", "tool", "ok", "exit_code")}
+                for entry in (record.get("audit") or [])[-3:]
+            ],
+        })
+    snap = capability_snapshot()
+    return {
+        "enabled": snap["enabled"],
+        "configured": snap["configured"],
+        "provider": snap["provider"],
+        "running": snap["running"],
+        "total": len(records),
+        "by_status": by_status,
+        "avg_steps": round(sum(steps) / len(steps), 2) if steps else 0.0,
+        "avg_duration_s": round(sum(durations) / len(durations), 3) if durations else 0.0,
+        "quota_hits": quota_hits,
+        "items": items,
+    }
+
+
+async def shutdown() -> None:
+    tasks = [entry["task"] for entry in list(_running.values()) if not entry["task"].done()]
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)

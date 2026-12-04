@@ -160,7 +160,7 @@
   "stdout 与 stderr 合计的最大字节数，超出部分会截断。": "Maximum combined stdout/stderr bytes; excess output is truncated.",
   "后台任务的具体目标。": "Concrete objective of the background task.",
   "服务端配置的稳定 workspace ID。": "Stable workspace ID configured by the server.",
-  "本次调用的幂等 ID；重试时保持不变。": "Idempotency ID for this invocation; reuse for retries.",
+  "本次调用的幂等 ID；重试时保持不变。": "Idempotency ID for this call; keep it unchanged on retries.",
   "coding 可按 manifest 修改并验证；inspect 只读。": "coding may modify and validate according to the manifest; inspect is read-only.",
   "workspace 内有限相对文件引用。": "Bounded relative file references inside the workspace.",
   "本次任务的步骤、时间和 token 上限，不能超出管理面配置。": "Step, time, and token limits for this task; cannot exceed admin configuration.",
@@ -250,5 +250,9 @@
   "角色自己的短注释。": "The character own short annotation.",
   "已有注释的 revision；没有注释时可省略。": "Existing annotation revision; may be omitted if none exists.",
   "曲库或当前队列里的 track_id。": "track_id from the library or current queue.",
-  "当前队列 revision，不一致时拒绝。": "Current queue revision; mismatches are rejected."
+  "当前队列 revision，不一致时拒绝。": "Current queue revision; mismatches are rejected.",
+  "要派给沙盒子代理的具体技术目标。": "The concrete technical goal to delegate to the sandbox subagent.",
+  "完成任务所需的背景说明；不要包含凭据或私密全文。": "Background needed to complete the task; never include credentials or private full text.",
+  "期望产出的文件或结果说明。": "Files or results the task is expected to produce.",
+  "任务的32位标识，取自 start_sandbox_task 返回值。": "The 32-character task ID returned by start_sandbox_task."
 }
