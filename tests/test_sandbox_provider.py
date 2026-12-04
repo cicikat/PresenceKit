@@ -236,6 +236,95 @@ async def test_http_exec_read_timeout_scales_with_cmd_timeout(slow_worker):
     assert excinfo.value.code == "sandbox_worker_unavailable"
 
 
+# ── B2: list 根目录契约（主端发 "."、节点认 "."/空 path） ───────────────────
+# 回归来源：主端曾把 "" 与 "." 都归一成 "" 发出，节点 _safe_rel("") 判
+# sandbox_path_forbidden → 列根目录恒失败，reply_sandbox_task 的会话存活
+# 检查（list_files(session_id, "")）在 remote_http 下恒误判 session 不存在。
+
+class _RecordingListHandler(_StubWorkerHandler):
+    seen_list_paths: list[str] = []
+
+    def do_GET(self):
+        if "/list" in self.path:
+            from urllib.parse import parse_qs, urlparse
+
+            query = parse_qs(urlparse(self.path).query)
+            type(self).seen_list_paths.append((query.get("path") or [""])[0])
+            return self._reply({"entries": [{"name": "a.txt", "is_dir": False, "size": 1}]})
+        return super().do_GET()
+
+
+@pytest.fixture
+def list_worker():
+    _RecordingListHandler.seen_list_paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _RecordingListHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+
+
+async def test_http_list_root_sends_dot(list_worker):
+    provider = HttpWorkerProvider(list_worker)
+    for root_path in ("", ".", "./"):
+        entries = await provider.list_files("stubsession1234", root_path)
+        assert entries and entries[0]["name"] == "a.txt"
+    assert _RecordingListHandler.seen_list_paths == [".", ".", "."]
+    # 子路径行为不变；穿越仍在主端先行拒绝、不发请求
+    await provider.list_files("stubsession1234", "sub/dir")
+    assert _RecordingListHandler.seen_list_paths[-1] == "sub/dir"
+    with pytest.raises(SandboxProviderError) as excinfo:
+        await provider.list_files("stubsession1234", "../escape")
+    assert excinfo.value.code == "sandbox_path_forbidden"
+    assert len(_RecordingListHandler.seen_list_paths) == 4
+
+
+def _load_worker_node_module():
+    import importlib.util
+    from pathlib import Path
+
+    node_path = Path(__file__).resolve().parent.parent / "tools" / "sandbox_worker_node.py"
+    spec = importlib.util.spec_from_file_location("sandbox_worker_node_under_test", node_path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+async def test_real_node_list_root_contract(tmp_path):
+    # 用仓内真节点 Handler 做端到端契约（list 不触 Docker）：主端经
+    # HttpWorkerProvider 列根目录应 200 拿到条目；原始空 path 直打节点
+    # 也应被纵深防御接住，而 files 的空 path 仍判 forbidden。
+    import httpx
+
+    node = _load_worker_node_module()
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    (workdir / "hello.txt").write_text("hi", encoding="utf-8")
+    (workdir / "sub").mkdir()
+    node._sessions["contractsession1"] = {"workdir": workdir, "last_used": time.time()}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), node.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        endpoint = f"http://127.0.0.1:{server.server_address[1]}"
+        provider = HttpWorkerProvider(endpoint)
+        for root_path in ("", "."):
+            entries = await provider.list_files("contractsession1", root_path)
+            assert {e["name"] for e in entries} == {"hello.txt", "sub"}
+        async with httpx.AsyncClient(trust_env=False) as client:
+            raw = await client.get(f"{endpoint}/v1/sessions/contractsession1/list", params={"path": ""})
+            assert raw.status_code == 200
+            raw_files = await client.get(
+                f"{endpoint}/v1/sessions/contractsession1/files", params={"path": ""})
+            assert raw_files.status_code == 400
+            assert raw_files.json()["error_code"] == "sandbox_path_forbidden"
+    finally:
+        server.shutdown()
+        node._sessions.pop("contractsession1", None)
+
+
 def test_build_provider_passes_config_cmd_timeout():
     provider = build_provider({"sandbox": {
         "provider": "remote_http",
