@@ -8,6 +8,7 @@ Worker 失联落 outcome_unknown、预算提醒注入、messages 零角色/记�
 from __future__ import annotations
 
 import asyncio
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -63,7 +64,7 @@ async def test_multi_step_self_correction_and_submit():
     llm = _ScriptedLLM([
         _turn(_call("c1", "sandbox_bash", command="exit 3")),
         _turn(_call("c2", "sandbox_write_file", path="result.txt", content="42")),
-        _turn(_call("c3", "sandbox_bash", command="cat result.txt")),
+        _turn(_call("c3", "sandbox_bash", command=f"{sys.executable} -c \"import pathlib; print(pathlib.Path('result.txt').read_text(), end='')\"")),
         _turn(_call("c4", "sandbox_submit_result", summary="wrote and verified 42",
                     artifacts=["result.txt"])),
     ])

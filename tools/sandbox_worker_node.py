@@ -33,7 +33,7 @@ import threading
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, urlparse
 
 API_KEY = os.environ.get("PRESENCEKIT_SANDBOX_API_KEY", "")
@@ -49,9 +49,12 @@ def _docker(args: list[str], *, timeout: int = 60) -> subprocess.CompletedProces
 
 
 def _safe_rel(raw: str) -> str | None:
+    # PurePosixPath on purpose: host Path("/etc/passwd").is_absolute() is
+    # False on Windows, which would let POSIX absolutes slip through.
     text = str(raw or "").replace("\\", "/").strip()
-    pure = Path(text)
-    if not text or pure.is_absolute() or ".." in pure.parts:
+    pure = PurePosixPath(text)
+    drive = bool(pure.parts) and ":" in pure.parts[0]
+    if not text or text.startswith("/") or pure.is_absolute() or drive or ".." in pure.parts:
         return None
     return "/".join(part for part in pure.parts if part not in {"", "."})
 
@@ -250,11 +253,25 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="PresenceKit sandbox Worker node")
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8710)
+    parser.add_argument(
+        "--allow-insecure-no-auth", action="store_true",
+        help="调试专用：允许在未设置 PRESENCEKIT_SANDBOX_API_KEY 时无鉴权启动",
+    )
     args = parser.parse_args()
+    if not API_KEY and not args.allow_insecure_no_auth:
+        parser.error(
+            "PRESENCEKIT_SANDBOX_API_KEY is required: set a strong random token, "
+            "or pass --allow-insecure-no-auth for local debugging only"
+        )
+    if not API_KEY:
+        print("WARNING: starting WITHOUT authentication (--allow-insecure-no-auth); "
+              "anyone who can reach this port can run commands in sandbox containers")
     WORK_ROOT.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=_reaper, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"sandbox worker listening on {args.host}:{args.port} image={IMAGE}")
+    print(f"session workdirs: {WORK_ROOT} bind-mounted into containers as /work "
+          "(host directory, not size-capped); quota disk_mb caps only the /scratch tmpfs")
     server.serve_forever()
 
 

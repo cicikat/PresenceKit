@@ -347,6 +347,9 @@ def _scoped(sandbox, raw, scopes):
 
 
 def test_download_preview_and_observability_scopes(sandbox, monkeypatch):
+    # 本用例验证严格分层下的 scope 分离：pin unified=False
+    #（unified 开启时 chat/state.read 属常规所有者 token，按单人拍板等价放行）。
+    monkeypatch.setattr("admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
     written = _write("page.html", "<p>hi</p>")
     client = _client(monkeypatch)
 

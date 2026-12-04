@@ -174,6 +174,11 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
     previously_allowed_names = {(item.get('function') or item).get('name') for item in tools}
     deadline = time.monotonic() + max(1.0, float(cfg.get("total_timeout_seconds") or 120))
     try:
+        # 工具执行期间必须开启产物收集：get_sandbox_task 等工具靠
+        # chat_artifacts._collect 把产物挂进本轮，talk_owner 送出时
+        # turn_sink 才能 drain 带走；不开收集则 _collect 直接空转丢附件。
+        from core.tools.chat_artifacts import begin_turn_collection
+        begin_turn_collection()
         from core import llm_client
         for _ in range(max_steps):
             if _user_became_active_for_job(job):
@@ -400,6 +405,14 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
         _record_event(run, 'evaluation_error', error_type=type(exc).__name__)
         logger.warning('[autonomy] evaluation failed: %s', type(exc).__name__)
     finally:
+        if not run.talk_sent:
+            # talk_owner 已送出时 turn_sink 已 drain 收集；未送出则兜底清零，
+            # 防止本轮收集到的产物串进下一轮。
+            try:
+                from core.tools.chat_artifacts import drain_turn_artifacts
+                drain_turn_artifacts()
+            except Exception:
+                pass
         _set_prompt_snapshot(run, messages)
         from core.context_continuity import mark_run_talk
         mark_run_talk(job.uid, job.char_id, started_at=run.started_at, talk_sent=run.talk_sent)

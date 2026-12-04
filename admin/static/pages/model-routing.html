@@ -67,6 +67,7 @@
           <div class="pk-muted-list">
             <div><code class="pk-mono">event_edge_proposer</code> - Generates bounded, unreviewed relation candidates in the background; it never changes deterministic edges or recall.</div>
             <div><code class="pk-mono">chat</code> —— 角色的正式回复，用户实际看到的每一句话。质量要求最高，建议配主力模型。</div>
+            <div><code class="pk-mono">sandbox_worker</code> <span data-i18n="routing.category.sandbox_worker">—— 云沙盒子代理（第三层）的专属模型：独立子代理在隔离沙盒里多步跑工具（写脚本/抓取/调试），不带角色人设与记忆。建议配强 Tool Calling 与代码推理的模型；未配置时回退 default_preset → chat。</span></div>
             <div><code class="pk-mono">intent</code> —— 判断"要不要触发某个动作"的轻量辅助判断，不面向用户，配便宜模型即可。</div>
             <div><code class="pk-mono">probe</code> —— 每轮先判断要不要调用工具的轻量"探针"调用，配便宜模型即可。</div>
             <div><code class="pk-mono">summary</code> —— 生成摘要（压缩长对话、总结一局陪玩/一场梦），配便宜模型即可。</div>

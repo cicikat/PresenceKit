@@ -1,7 +1,7 @@
 let _mrData = { presets: {}, routing_profiles: {}, fallback_routes: {}, routing_effective: {}, active_routing: 'default', default_preset: '' };
 let _mrEditingPresetName = null;
 let _mrEditingProfileName = null;
-const MR_CATEGORIES = ['chat', 'intent', 'probe', 'summary', 'detect_emotion', 'consolidation', 'perform', 'monologue', 'sensor_judge', 'ime_judge', 'minecraft_reaction', 'scenario_reconcile', 'letter_eval', 'invariants_relation', 'event_edge_proposer', 'rpg_kp', 'food_extract'];
+const MR_CATEGORIES = ['chat', 'sandbox_worker', 'intent', 'probe', 'summary', 'detect_emotion', 'consolidation', 'perform', 'monologue', 'sensor_judge', 'ime_judge', 'minecraft_reaction', 'scenario_reconcile', 'letter_eval', 'invariants_relation', 'event_edge_proposer', 'rpg_kp', 'food_extract'];
 const MR_CATEGORY_DESC = {
   minecraft_reaction: 'Minecraft 快速动作判断：可选小模型 JSON 或 Jev 原生 systemone 预设；3秒总预算、零SDK重试，失败回到本地规则。未分配沿用 sensor_judge → intent → chat。主模型仍负责角色表达。',
   food_extract: '饮食事实抽取：仅处理用户明确评价与实际吃过事件；建议轻量模型，未配置沿用默认模型路由。20秒超时，零 SDK 重试。',
@@ -13,6 +13,7 @@ const MR_CATEGORY_DESC = {
   event_edge_proposer: 'Bounded background proposal of unreviewed Memory Event relations; this never changes recall or facts.',
   rpg_kp: 'RPG Dream 中立裁决（KP）；未配置时回退 chat。30 秒超时、零 SDK 重试。',
   chat:           '角色的正式回复，用户实际看到的每一句话（建议配主力模型）',
+  sandbox_worker: '云沙盒子代理（第三层）的专属模型：独立子代理在隔离沙盒里跑多步工具循环（写脚本/抓取/调试），不带角色人设与记忆。建议配强 Tool Calling 与代码推理的模型；未配置时回退 default_preset → chat。单次 120 秒、总墙钟 900 秒。',
   intent:         '判断要不要触发某个动作的轻量辅助判断（便宜模型即可）',
   probe:          '每轮先判断要不要调用工具的轻量探针（便宜模型即可）',
   summary:        '生成摘要，如压缩长对话/总结一局陪玩（便宜模型即可）',

@@ -24,7 +24,7 @@ import tempfile
 import time
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from core.agent_runtime.sandbox_contracts import SandboxQuota
@@ -60,10 +60,16 @@ def truncate_head_tail(text: str, limit: int = MAX_OUTPUT_CHARS) -> tuple[str, b
 
 
 def validate_remote_path(path: str) -> str:
-    """Normalize a sandbox-relative path; reject traversal and absolutes."""
+    """Normalize a sandbox-relative path; reject traversal and absolutes.
+
+    PurePosixPath on purpose: host-platform Path("/etc/passwd").is_absolute()
+    is False on Windows, which would let POSIX absolutes slip through.
+    """
     text = str(path or "").strip().replace("\\", "/")
-    pure = Path(text)
-    if not text or len(text) > 1024 or pure.is_absolute() or ".." in pure.parts:
+    pure = PurePosixPath(text)
+    drive = bool(pure.parts) and ":" in pure.parts[0]
+    if (not text or len(text) > 1024 or text.startswith("/")
+            or pure.is_absolute() or drive or ".." in pure.parts):
         raise SandboxProviderError("sandbox_path_forbidden")
     return "/".join(part for part in pure.parts if part not in {"", "."})
 
@@ -237,10 +243,14 @@ class HttpWorkerProvider(SandboxProvider):
 
     kind = "remote_http"
 
-    def __init__(self, endpoint: str, api_key: str = "", *, request_timeout_s: float = 30.0) -> None:
+    def __init__(self, endpoint: str, api_key: str = "", *, request_timeout_s: float = 30.0,
+                 cmd_timeout_s: int | None = None) -> None:
         self._endpoint = str(endpoint or "").rstrip("/")
         self._api_key = api_key
         self._timeout = request_timeout_s
+        # 默认单命令超时（来自 config quota）：exec 的 read timeout 按它放大，
+        # 避免固定 request_timeout 把长命令误杀成 worker unavailable。
+        self._cmd_timeout_s = int(cmd_timeout_s) if cmd_timeout_s else None
         if not self._endpoint.startswith(("https://", "http://")):
             raise SandboxProviderError("sandbox_endpoint_invalid")
 
@@ -250,12 +260,14 @@ class HttpWorkerProvider(SandboxProvider):
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+    async def _request(self, method: str, path: str, *, timeout: Any = None,
+                       **kwargs: Any) -> dict[str, Any]:
         import httpx
 
         try:
             # 直连 Worker 节点：不吃宿主机系统代理 env，避免节点地址被代理劫持。
-            async with httpx.AsyncClient(timeout=self._timeout, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=timeout if timeout is not None else self._timeout,
+                                         trust_env=False) as client:
                 response = await client.request(
                     method, f"{self._endpoint}{path}", headers=self._headers(), **kwargs
                 )
@@ -281,9 +293,22 @@ class HttpWorkerProvider(SandboxProvider):
         return session_id
 
     async def exec_command(self, session_id: str, command: str, *, timeout_s: int | None = None) -> ExecResult:
+        import httpx
+
+        # /exec 在 Worker 侧同步等命令跑完：read timeout 必须按当次命令超时
+        # 放大（max(默认超时, cmd_timeout+15s)），否则 >30s 的安装/抓取命令
+        # 会被固定短超时误杀；connect 仍保持 10s 短超时，节点真挂时快速失败。
+        effective_cmd_timeout = int(timeout_s or self._cmd_timeout_s or 0)
+        read_timeout = (max(self._timeout, effective_cmd_timeout + 15.0)
+                        if effective_cmd_timeout else self._timeout)
+        timeout = httpx.Timeout(
+            connect=10.0, read=read_timeout,
+            write=max(10.0, self._timeout), pool=10.0,
+        )
         data = await self._request(
             "POST", f"/v1/sessions/{session_id}/exec",
             json={"command": command, "timeout_s": timeout_s},
+            timeout=timeout,
         )
         stdout, t1 = truncate_head_tail(str(data.get("stdout") or ""))
         stderr, t2 = truncate_head_tail(str(data.get("stderr") or ""))
@@ -476,6 +501,7 @@ def build_provider(config: dict[str, Any] | None = None) -> SandboxProvider | No
     """Build the configured provider, or None when unconfigured (fail-closed)."""
     from core.agent_runtime.sandbox_contracts import (
         get_sandbox_config,
+        quota_from_config,
         sandbox_api_key,
         sandbox_provider_kind,
     )
@@ -486,7 +512,10 @@ def build_provider(config: dict[str, Any] | None = None) -> SandboxProvider | No
         endpoint = str(block.get("endpoint") or "").strip()
         if not endpoint:
             return None
-        return HttpWorkerProvider(endpoint, sandbox_api_key(config))
+        return HttpWorkerProvider(
+            endpoint, sandbox_api_key(config),
+            cmd_timeout_s=quota_from_config(block).cmd_timeout_s,
+        )
     if kind == "local_docker":
         if not block.get("local_docker_enabled", False):
             return None

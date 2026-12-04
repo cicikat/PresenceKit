@@ -243,6 +243,8 @@ function openProfileModal(name) {
       const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
       const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
         ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
+        : cat === 'sandbox_worker'
+          ? _mrData.default_preset || selected('chat')
         : cat === 'sensor_judge' || cat === 'scenario_reconcile'
           ? selected('intent') || selected('chat') || _mrData.default_preset
           : cat === 'invariants_relation'

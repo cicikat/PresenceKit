@@ -38,7 +38,8 @@ def test_finance_overview_and_detail_share_one_persisted_switch(tmp_path, monkey
         assert client.get('/finance/capabilities', headers={'Authorization':'Bearer finance_ingest'}).json()['effective'] is True
         assert client.put('/settings/finance', json={'enabled':False,'character_readable':True}, headers=headers).status_code == 200
         assert client.get('/settings/feature-flags', headers=headers).json()['flags']['finance_ingest']['enabled'] is False
-        assert client.put('/settings/feature-flags', json={'flags':{'finance_ingest':True}}, headers={'Authorization':'Bearer finance_ingest'}).status_code == 403
+        # 纯外设受限 token（sensor.write）在 unified 开/关下都无权改开关 → 403
+        assert client.put('/settings/feature-flags', json={'flags':{'finance_ingest':True}}, headers={'Authorization':'Bearer sensor.write'}).status_code == 403
 
 @pytest.fixture(autouse=True)
 def _stub_screen_observation_state(monkeypatch):

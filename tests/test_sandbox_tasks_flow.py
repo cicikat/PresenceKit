@@ -214,3 +214,85 @@ def test_f2_reserved_slots_exist():
 
     principal = TaskPrincipal.reality("u1", "c1")
     assert principal.realm == "reality"
+
+
+async def test_autonomy_wake_collects_sandbox_artifacts(sandbox, monkeypatch):
+    """B2 回归：沙盒完成信号唤醒 autonomy 后，主脑调 get_sandbox_task 收集到的
+    产物必须能被 talk_owner 送出路径带走（turn_sink 在送出时 drain 本轮收集）；
+    若 _run_locked 不开 begin_turn_collection，_collect 会因收集未开启而空转丢附件。
+    第二段验证：没 talk 送出的轮次，finally 兜底 drain 清零、不串下一轮。"""
+    _enable(monkeypatch)
+    sandbox_tasks.set_chat_turn_override(_LLM([
+        _turn(_call("c1", "sandbox_write_file", path="result.txt", content="42")),
+        _turn(_call("c2", "sandbox_submit_result", summary="produced result.txt",
+                    artifacts=["result.txt"])),
+    ]))
+    receipt = await sandbox_tasks.start_sandbox_task(
+        PRINCIPAL, goal="write 42 into result.txt", request_id="req-wake-0001")
+    view = await _wait_terminal(receipt["task_id"])
+    assert view["status"] == "completed"
+    artifact_id = view["artifacts"][0]["artifact_id"]
+    from core.autonomy.store import drain_pending_signals
+    signals = drain_pending_signals(UID, CHAR)
+    assert any(s.source == "sandbox_task_completed" for s in signals)
+
+    from core.autonomy import runner, store
+    from core.autonomy.models import Job, Run
+    from core.tools import chat_artifacts
+
+    state = store.load(UID, CHAR)
+    state["config"]["enabled"] = True
+    monkeypatch.setattr("core.autonomy.runner._user_became_active", lambda _uid: False)
+    monkeypatch.setattr(runner.policy, "admission", lambda *a, **k: None)
+    monkeypatch.setattr(runner.policy, "allowed_tools", lambda *a, **k: [
+        {"type": "function", "function": {"name": "get_sandbox_task", "parameters": {}}}])
+    monkeypatch.setattr(runner.talk_gate, "check", lambda *a, **k: ("allow", "ok"))
+    drained: dict = {}
+
+    async def fake_send(uid, char_id, text, **kwargs):
+        # 复刻 turn_sink 送出时的收口动作：drain 本轮收集并随消息带出
+        drained["items"] = chat_artifacts.drain_turn_artifacts()
+        drained["text"] = text
+        return True, "ok"
+
+    monkeypatch.setattr(runner.talk_gate, "send", fake_send)
+
+    async def fake_execute(name, args, job, session, cfg, run):
+        assert name == "get_sandbox_task"
+        return sandbox_tasks.get_sandbox_task(PRINCIPAL, receipt["task_id"]), "ok"
+
+    monkeypatch.setattr(runner, "_execute_tool", fake_execute)
+
+    def _script(*turns):
+        calls = iter(turns)
+
+        async def chat_turn(*a, **k):
+            return next(calls)
+        return chat_turn
+
+    get_call = SimpleNamespace(
+        tool_calls=[{"id": "t1", "name": "get_sandbox_task",
+                     "arguments": {"task_id": receipt["task_id"]}}],
+        continuation_items=[], assistant_message={})
+    talk_call = SimpleNamespace(
+        tool_calls=[{"id": "t2", "name": "talk_owner",
+                     "arguments": {"text": "沙盒任务完成了，结果文件已经带回。",
+                                   "reason": "current observation"}}],
+        continuation_items=[], assistant_message={})
+    empty_turn = SimpleNamespace(tool_calls=[], continuation_items=[], assistant_message={})
+
+    monkeypatch.setattr("core.llm_client.chat_turn", _script(get_call, talk_call))
+    run = await runner._run_locked(
+        Job(uid=UID, char_id=CHAR, source="signal"), state,
+        Run(uid=UID, char_id=CHAR, source="signal", job_id="job-wake"))
+    assert run.talk_sent is True
+    assert [item["id"] for item in drained["items"]] == [artifact_id]
+    assert chat_artifacts.peek_turn_artifacts() == []
+
+    # 无 talk 送出的轮次：收集到的产物必须被 finally 兜底清零，不串轮
+    monkeypatch.setattr("core.llm_client.chat_turn", _script(get_call, empty_turn))
+    run2 = await runner._run_locked(
+        Job(uid=UID, char_id=CHAR, source="signal"), state,
+        Run(uid=UID, char_id=CHAR, source="signal", job_id="job-wake-2"))
+    assert run2.talk_sent is False
+    assert chat_artifacts.peek_turn_artifacts() == []
