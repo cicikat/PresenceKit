@@ -383,6 +383,7 @@ async def _invoke_agent_session_start(call):
 
 def register_tools(registry):
     registry["device_shutdown"] = {
+        "effect": "actuate",
         "func": _device_shutdown,
         "description": "请求关闭用户的电脑。仅在用户明确要求关机时调用；执行前仍会要求确认。",
         "config_group": "device_control",
@@ -402,6 +403,7 @@ def register_tools(registry):
     }
 
     registry["device_sleep"] = {
+        "effect": "actuate",
         "func": _device_sleep,
         "description": "请求让用户电脑进入睡眠或休眠。仅在用户明确要求时调用；执行前仍会要求确认。",
         "config_group": "device_control",
@@ -416,6 +418,7 @@ def register_tools(registry):
     }
 
     registry["desktop_minimize"] = {
+        "effect": "actuate",
         "func": _desktop_minimize_wrapper,
         "description": "最小化用户指定的桌面窗口。仅在用户明确要求最小化该窗口时调用；不要因主观判断自行操作。",
         "dangerous": False,
@@ -436,6 +439,7 @@ def register_tools(registry):
     }
 
     registry["desktop_open_url"] = {
+        "effect": "actuate",
         "func": _desktop_open_url_wrapper,
         "description": "在用户电脑上打开一个已知网址。用户明确要求打开链接或确认要访问某个页面时调用。",
         "dangerous": False,
@@ -456,6 +460,7 @@ def register_tools(registry):
     }
 
     registry["desktop_play_pause"] = {
+        "effect": "actuate",
         "func": _desktop_play_pause_wrapper,
         "description": "切换用户电脑当前媒体的播放或暂停状态。仅在用户明确要求播放、继续或暂停时调用。",
         "dangerous": False,
@@ -470,6 +475,7 @@ def register_tools(registry):
     }
 
     registry["desktop_notify"] = {
+        "effect": "actuate",
         "func": _desktop_notify_wrapper,
         "description": "向用户设备发送一条系统通知。用户要求弹出通知，或已有明确且必要的提醒内容时调用。",
         "dangerous": False,
@@ -655,6 +661,7 @@ def register_tools(registry):
     }
 
     registry["toy_vibrate"] = {
+        "effect": "actuate",
         "func": _toy_vibrate_wrapper,
         "requires_intiface_opt_in": True,
         "owner_only_hardware": True,
@@ -675,6 +682,7 @@ def register_tools(registry):
     }
 
     registry["toy_stop"] = {
+        "effect": "emergency",
         "func": _toy_stop_wrapper,
         "requires_intiface_opt_in": True,
         "owner_only_hardware": True,
@@ -694,6 +702,7 @@ def register_tools(registry):
     }
 
     registry["toy_pattern"] = {
+        "effect": "actuate",
         "func": _toy_pattern_wrapper,
         "requires_intiface_opt_in": True,
         "owner_only_hardware": True,
@@ -737,7 +746,11 @@ def register_tools(registry):
         "trace_args": ["job_id"],
     }
 
+    from core.tools.hardware_tools import intiface_opted_in, admission_check
+
     for _name in ("toy_vibrate", "toy_stop", "toy_pattern", "toy_job_status"):
+        registry[_name]["is_enabled"] = intiface_opted_in
+        registry[_name]["admission_check"] = admission_check
         registry[_name]["disabled_message"] = "Intiface 硬件能力当前处于冻结状态，需要显式 opt-in"
 
 

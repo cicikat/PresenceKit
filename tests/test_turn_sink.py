@@ -66,7 +66,13 @@ def _bind_autonomy_delivery(monkeypatch, pipeline):
     from core.autonomy_delivery import send as deliver
 
     async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=pipeline, **kwargs)
+        from channels import registry, desktop_ws
+        return await deliver(
+            *args, pipeline=pipeline,
+            receivers_reader=lambda: [channel for channel in registry.get_active()
+                if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()],
+            **kwargs,
+        )
 
     monkeypatch.setattr(
         runtime_ports,

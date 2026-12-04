@@ -197,7 +197,13 @@ async def test_in_call_talk_is_still_recorded_in_the_ledger(monkeypatch):
     monkeypatch.setattr("core.proactive.ledger.record_send",
                         lambda *a, **k: recorded.append((a, k)))
     async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=SimpleNamespace(effects=object()), **kwargs)
+        from channels import registry, desktop_ws
+        return await deliver(
+            *args, pipeline=SimpleNamespace(effects=object()),
+            receivers_reader=lambda: [channel for channel in registry.get_active()
+                if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()],
+            **kwargs,
+        )
 
     monkeypatch.setattr(
         runtime_ports,

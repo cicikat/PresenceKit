@@ -31,17 +31,6 @@ _SCOPED_MEMORY_READ_TOOLS: frozenset[str] = frozenset(
     name for name, spec in _TOOL_REGISTRY.items() if spec.get("scoped_memory_read")
 )
 
-_SIDE_EFFECT_TOOLS: frozenset[str] = frozenset({
-    # Compatibility fallback for legacy tools which predate explicit effect metadata.
-    "desktop_minimize", "desktop_open_url", "desktop_play_pause", "desktop_notify",
-    "play_song", "toy_vibrate", "toy_stop", "toy_pattern", "write_toy_file",
-    "add_reminder", "update_reminder", "cancel_reminder", "restore_reminder",
-    "water_garden", "self_create", "self_update", "self_move", "self_delete",
-    "self_restore", "write_track_note", "choose_next_track", "exit_yandere",
-    "forget_episodic", "clear_midterm", "device_shutdown", "device_sleep",
-})
-
-
 def _require_memory_read_scope(user_id: str, char_id: str) -> None:
     """Reject a memory read before a wrapper can fall back to another bucket."""
     from core.memory.scope import MemoryScope
@@ -61,14 +50,10 @@ def is_side_effect_tool(tool_name: str) -> bool:
     effect = get_tool_effect(tool_name)
     if effect:
         return effect != "read"
-    from core.deployment_capabilities import tool_allowed
-    allowed, reason = tool_allowed(tool_name)
-    if not allowed:
-        return reason
     spec = _TOOL_REGISTRY.get(tool_name, {})
     if spec.get("dangerous", False):
         return True
-    return tool_name in _SIDE_EFFECT_TOOLS
+    return False
 
 
 def tool_fast_path_risk(tool_name: str) -> str:
@@ -88,9 +73,6 @@ def _is_tool_enabled(tool_name: str) -> bool:
             logger.warning("[tool_dispatcher] tool enablement hook failed: tool=%s", tool_name, exc_info=True)
             return False
 
-    if spec.get("requires_intiface_opt_in") and not intiface_opted_in():
-        return False
-
     cfg = config_loader.get_config() or {}
     tools_cfg = cfg.get("tools", {}) if isinstance(cfg, dict) else {}
     if not isinstance(tools_cfg, dict):
@@ -102,12 +84,6 @@ def _is_tool_enabled(tool_name: str) -> bool:
     group = spec.get("config_group", tool_name)
     value = tools_cfg.get(group, {})
     return bool(value.get("enabled", True)) if isinstance(value, dict) else bool(value)
-
-
-def intiface_opted_in() -> bool:
-    """Return whether the dormant Intiface reserve line was explicitly opted in."""
-    hardware = (config_loader.get_config() or {}).get("hardware", {})
-    return bool(isinstance(hardware, dict) and hardware.get("intiface_opt_in") is True)
 
 
 def mcp_domain_selector_allows(info: dict) -> bool:
@@ -127,7 +103,7 @@ def mcp_domain_selector_allows(info: dict) -> bool:
     if server_cfg is None or server_cfg.get("domain_selector") is None:
         return True
     try:
-        from core.mcp_client import normalize_domain_selector
+        from core.mcp_contract import normalize_domain_selector
         selector = normalize_domain_selector(server_cfg.get("domain_selector"))
     except (ImportError, ValueError) as exc:
         logger.warning(
@@ -211,11 +187,6 @@ def execution_admission(tool_name, tool_args, tool_info, scope: InvocationScope,
     """Apply generic origin, group, principal and feature gates from the spec."""
     if tool_info.get("autonomy_only") and (scope.is_group or scope.origin != "autonomy_loop"):
         return _execution_outcome("tool_failed", "intent_context_required")
-
-    if tool_info.get("requires_intiface_opt_in") and not intiface_opted_in():
-        message = tool_info.get("disabled_message") or "能力当前未启用。"
-        trace("failed", message)
-        return _execution_outcome("tool_failed", message)
 
     allowed_origins = tool_info.get("allowed_origins")
     if allowed_origins is not None and scope.origin not in allowed_origins:

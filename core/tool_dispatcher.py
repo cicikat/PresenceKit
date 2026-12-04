@@ -14,9 +14,10 @@ from core.tool_runtime.exposure import (
     get_tools_schema, format_mcp_opaque_params_note,
     get_probe_prompt, get_tool_loop_relay_prompt,
 )
+from core.tools.hardware_tools import intiface_opted_in
 from core.tool_runtime.policy import (
     get_tool_effect, is_side_effect_tool, tool_fast_path_risk,
-    intiface_opted_in, tool_loop_active,
+    tool_loop_active,
 )
 from core.tool_runtime.outcome import ToolExecutionOutcome
 from core.tools.devices_definitions import resolve_action_target

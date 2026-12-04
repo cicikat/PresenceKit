@@ -144,9 +144,21 @@ def test_t8_retired_symbols_cannot_return_across_runtime():
 def test_large_backend_modules_do_not_grow():
     """Soft line-count ceiling on unsplit backend monoliths (shrink-only until split)."""
     ceilings = {
-        "core/prompt_builder.py": 400,
+        "core/prompt_builder.py": 280,
         "core/prompt_context.py": 215,
-        "core/prompt_persona.py": 640,
+        "core/prompt_finalization.py": 200,
+        "core/prompt_persona_assets.py": 250,
+        "core/memory/fixation_episode_resolution.py": 320,
+        "core/proactive/state.py": 350,
+        "core/proactive/ledger.py": 350,
+        "core/proactive/overflow.py": 350,
+        "core/proactive/dnd.py": 350,
+        "core/memory/recall_recency.py": 350,
+        "core/autonomy_delivery.py": 350,
+        "core/autonomy/store.py": 634,
+        "core/autonomy/signal_adapters.py": 621,
+        "core/mcp_contract.py": 150,
+        "core/prompt_persona.py": 480,
         "core/prompt_memory_layers.py": 530,
         "core/prompt_signal_layers.py": 530,
         # fixation_pipeline 已拆为薄门面 + 5 个同级子模块（Phase 1 拆分工单）：
@@ -156,7 +168,7 @@ def test_large_backend_modules_do_not_grow():
         "core/memory/fixation_state.py": 450,
         "core/memory/fixation_capture.py": 550,
         "core/memory/fixation_midterm.py": 400,
-        "core/memory/fixation_episodic.py": 800,
+        "core/memory/fixation_episodic.py": 570,
         "core/memory/fixation_identity.py": 500,
         "admin/routers/settings_llm.py": 160,
         "admin/routers/settings_llm_shared.py": 200,
@@ -287,6 +299,10 @@ T31_COMPONENT_MODULES = {
 
 
 def forbidden_targets(module):
+    if module.startswith("core.proactive.") or module == "core.memory.recall_recency":
+        return ("admin", "channels", "core.pipeline", "core.tool_dispatcher", "core.scheduler", "core.autonomy")
+    if module == "core.autonomy_delivery":
+        return ("admin", "channels", "core.pipeline", "core.tool_dispatcher")
     if module in T31_COMPONENT_MODULES:
         existing = ("admin", "core.tool_dispatcher") if module in {"core.memory.reality_context", "core.post_process.turn_effects"} else ("admin.routers",)
         return (*existing, "core.pipeline", "core.pipeline_registry")
@@ -301,7 +317,7 @@ def forbidden_targets(module):
     if module == "core.scheduler.loop":
         return ("admin.routers",)
     if module.startswith("core.autonomy."):
-        return ("admin", "channels", "core.scheduler", "core.pipeline", "core.pipeline_registry")
+        return ("admin", "channels", "core.scheduler", "core.pipeline", "core.pipeline_registry", "core.mcp_client")
     if module.startswith("core.prompt_") or module in {"core.memory.prompt_sources",
                   "core.memory.reality_context", "core.post_process.turn_effects"}:
         return ("admin", "core.pipeline", "core.tool_dispatcher")
@@ -317,7 +333,7 @@ def dependency_violations(source, module):
     forbidden_skills = (
         "core.qzone_service", "core.agent_runtime", "core.image_gen",
         "core.video_call", "core.hds_local", "core.player_adapter",
-        "core.perception",
+        "core.perception", "core.user_relation", "core.mcp_client",
     )
     tree = ast.parse(source)
     errors = []
@@ -399,6 +415,9 @@ def target_files():
         ROOT / "core/post_process/turn_effects.py",
         ROOT / "core/scheduler/loop.py",
         *(ROOT / "core/autonomy").rglob("*.py"),
+        *(ROOT / "core/proactive").rglob("*.py"),
+        ROOT / "core/memory/recall_recency.py",
+        ROOT / "core/autonomy_delivery.py",
         *(ROOT / Path(*module.split(".")).with_suffix(".py") for module in T31_COMPONENT_MODULES),
     })
 
@@ -415,6 +434,13 @@ def test_domain_dependency_directions():
 
 @pytest.mark.parametrize("module,forbidden,parent,leaf", [
     ("core.tool_runtime.execution", "core.tool_dispatcher", "core", "tool_dispatcher"),
+    ("core.tool_runtime.execution", "core.user_relation", "core", "user_relation"),
+    ("core.tool_runtime.policy", "core.mcp_client", "core", "mcp_client"),
+    ("core.owner_chat.tool_loop_steps", "core.mcp_client", "core", "mcp_client"),
+    ("core.autonomy.policy", "core.mcp_client", "core", "mcp_client"),
+    ("core.proactive.state", "core.scheduler", "core", "scheduler"),
+    ("core.memory.recall_recency", "core.autonomy", "core", "autonomy"),
+    ("core.autonomy_delivery", "channels.registry", "channels", "registry"),
     ("core.owner_chat.service", "admin.routers.chat", "admin.routers", "chat"),
     ("admin.routers.dream_sessions", "admin.routers.dream", "admin.routers", "dream"),
     ("core.prompt_budget", "core.pipeline", "core", "pipeline"),

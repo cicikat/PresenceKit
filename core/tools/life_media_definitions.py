@@ -146,6 +146,7 @@ def register_tools(registry):
     }
 
     registry["play_song"] = {
+        "effect": "actuate",
         "func": _play_song_wrapper,
         "description": "搜索并播放用户指定的歌曲。用户明确要求播放、点播或听某首歌时调用；无需用户提供歌曲 ID。",
         "dangerous": False,
@@ -170,6 +171,7 @@ def register_tools(registry):
     }
 
     registry["water_garden"] = {
+        "effect": "write",
         "func": water_garden,
         "description": "为{char}的花园浇一次水。用户明确要求浇花，或询问花园状态并请求采取浇水动作时调用。",
         "dangerous": False,

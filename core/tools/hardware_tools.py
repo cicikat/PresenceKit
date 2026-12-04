@@ -3,6 +3,15 @@
 from __future__ import annotations
 
 
+from core import config_loader
+
+
+def intiface_opted_in() -> bool:
+    """Return whether the dormant Intiface reserve line was explicitly opted in."""
+    hardware = (config_loader.get_config() or {}).get("hardware", {})
+    return bool(isinstance(hardware, dict) and hardware.get("intiface_opt_in") is True)
+
+
 _PATTERNS: dict[str, list[tuple[float, int]]] = {
     "gentle": [(0.3, 400), (0.0, 200), (0.3, 400), (0.0, 200), (0.4, 600)],
     "pulse": [(0.6, 200), (0.0, 150), (0.6, 200), (0.0, 150), (0.6, 200)],
@@ -89,3 +98,13 @@ async def toy_job_status(job_id: str | None = None) -> str:
         else:
             lines.append(f"任务 {record['job_id'][:8]} 状态：{status}")
     return "；".join(lines)
+
+
+def admission_check(tool_name, tool_args, tool_info, scope, trace):
+    """Keep dormant hardware unavailable even for direct dispatch."""
+    if intiface_opted_in():
+        return None
+    from core.tool_runtime.outcome import _execution_outcome
+    message = tool_info.get("disabled_message")
+    trace("failed", message)
+    return _execution_outcome("tool_failed", message)

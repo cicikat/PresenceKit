@@ -2,7 +2,9 @@
 
 ## MCP（Model Context Protocol）外部工具客户端（Brief 29 · 4）
 
-文件：`core/mcp_client.py`。MCP 是 **Tool subsystem 的外部工具传输协议**，不是
+文件：`core/mcp_client.py`。策略层只消费 `core/mcp_contract.py` 的纯 selector 校验、审计上下文及连接/已注册工具名投影；不得读取 MCP client/session 内部实现。运行状态 reader 由 `main.py` 组合根绑定，未绑定或读取失败按离线处理；管理与传输适配仍可使用客户端公开管理接口。
+
+MCP 是 **Tool subsystem 的外部工具传输协议**，不是
 desktop/mobile ↔ backend 的客户端协议，不是 Interaction/Event kind，也不是新的事件总线。
 **只接外部工具，不接 resources/prompts、不接外部记忆库**——
 外接记忆库会绕过 prompt 层注入与固化链，裂成两套真相；MCP 在这套架构里只承担"给主 LLM

@@ -127,7 +127,13 @@ async def test_talk_owner_delivery_is_idempotent_per_correlation(sandbox, monkey
     sent = []
 
     async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=SimpleNamespace(effects=object()), **kwargs)
+        from channels import registry, desktop_ws
+        return await deliver(
+            *args, pipeline=SimpleNamespace(effects=object()),
+            receivers_reader=lambda: [channel for channel in registry.get_active()
+                if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()],
+            **kwargs,
+        )
 
     monkeypatch.setattr(
         runtime_ports,

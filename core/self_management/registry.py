@@ -98,7 +98,8 @@ def is_protected(capability_id: str) -> bool:
 
 def capability_for_tool(tool_name: str) -> str | None:
     from core.tool_runtime.registry import _TOOL_REGISTRY
-    from core.tool_runtime.policy import _INTIFACE_TOOL_NAMES, intiface_opted_in
+    from core.tool_runtime.policy import _INTIFACE_TOOL_NAMES
+    from core.tools.hardware_tools import intiface_opted_in
 
     info = _TOOL_REGISTRY.get(tool_name)
     if not isinstance(info, dict):
