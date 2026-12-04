@@ -604,7 +604,7 @@ async def _invoke_fs_list(call):
             result = "grant_principal_mismatch"
             break
     else:
-        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "list_sandbox_tasks", "cancel_sandbox_task", "reply_sandbox_task", "list_vault_credentials", "request_credential_input"}:
+        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "list_sandbox_tasks", "cancel_sandbox_task", "reply_sandbox_task", "list_vault_credentials", "request_credential_input", "pin_self_wakeup", "list_self_wakeups", "update_self_wakeup", "cancel_self_wakeup"}:
             result = await func(user_id=user_id, char_id=char_id, origin=origin, **tool_args)
         else:
             result = await func(user_id=user_id, char_id=char_id, **tool_args)
@@ -942,6 +942,9 @@ def register_tools(registry):
         "trace_args": ["label"],
     }
 
+    from core.tools.self_wake_tools import register_tools as _register_self_wake_tools
+    _register_self_wake_tools(registry)
+
     registry["browser_automation"] = {
         "func": _browser_automation_wrapper,
         "description": "在显式允许的网页域名中执行隔离浏览器操作；页面结果有界且不会暴露凭据、cookie、header 或 profile。操作按当前角色权限执行。",
@@ -1043,7 +1046,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('gmail_list_messages', 'gmail_search_messages', 'gmail_read_message', 'gmail_list_pending', 'gmail_mark_handled', 'gmail_reopen_pending', 'gmail_list_labels', 'gmail_send_message', 'gmail_reply_message'), _invoke_gmail_list_messages),
     **dict.fromkeys(('list_character_intents', 'propose_character_intent', 'revise_character_intent'), _invoke_list_character_intents),
     **dict.fromkeys(('self_tool_define', 'self_tool_list', 'self_tool_run'), _invoke_self_tool_define),
-    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'list_sandbox_tasks', 'cancel_sandbox_task', 'reply_sandbox_task', 'list_vault_credentials', 'request_credential_input', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
+    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'list_sandbox_tasks', 'cancel_sandbox_task', 'reply_sandbox_task', 'list_vault_credentials', 'request_credential_input', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post', 'pin_self_wakeup', 'list_self_wakeups', 'update_self_wakeup', 'cancel_self_wakeup'), _invoke_fs_list),
 }
 
 

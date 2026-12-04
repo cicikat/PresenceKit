@@ -451,6 +451,9 @@ def build_tool_layers(state) -> None:
     from core.agent_runtime.sandbox_tasks import format_live_status_hint as _sandbox_hint
     if _sandbox_hint_text := _sandbox_hint(ctx.user_id, char_id=ctx.char_id):
         messages.append({"role": "system", "content": _sandbox_hint_text, "_layer": "sandbox_status", "_drop_priority": 90})
+    from core.agent_runtime.self_wake import format_self_wake_hint as _self_wake_hint
+    if _self_wake_hint_text := _self_wake_hint(ctx.user_id, char_id=ctx.char_id):
+        messages.append({"role": "system", "content": _self_wake_hint_text, "_layer": "self_wake_status", "_drop_priority": 90})
 
 
 def append_collapse_hints(state) -> None:

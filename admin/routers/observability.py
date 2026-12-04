@@ -304,6 +304,20 @@ async def sandbox_tasks_observability(
 
 
 @router.get(
+    "/observability/self-wakeups",
+    summary="读取角色自唤醒 Pin 脱敏观测",
+    description=(
+        "仅返回各角色活跃/历史 Pin 计数、最近触发时间与静默完成/送达计数；"
+        "不返回交接便签全文、标题全文或宿主机绝对路径。"
+    ),
+)
+async def self_wakeups_observability(_auth=Depends(require_scopes("state.read"))):
+    from core.agent_runtime.self_wake import observability_snapshot
+
+    return observability_snapshot()
+
+
+@router.get(
     "/observability/sandbox-tasks/{task_id}",
     summary="读取单个云沙盒任务的脱敏看板详情",
     description=(

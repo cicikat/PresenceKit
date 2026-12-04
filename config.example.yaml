@@ -550,6 +550,15 @@ sandbox:
   max_concurrent_sessions: 2
   max_artifact_bytes: 10485760
 
+# 角色自唤醒 Pin（默认开启）：角色给自己定闹钟，到点静默醒来干自己的事，
+# 不受 autonomy 冷却/每日预算限制；Dream Guard 与主对话占用时延后不丢。
+# 关闭后停止新建与触发，已有 Pin 保留。管理面：/settings/self-wakeup。
+self_wakeup:
+  enabled: true
+  max_steps: 12          # 单次唤醒的工具回合上限（4..24）
+  total_timeout_s: 240   # 单次唤醒总超时（秒）
+  max_active_pins: 16    # 单角色活跃 Pin 上限（1..64）
+
 visual_perception:
   enabled: false
   base_url: ""

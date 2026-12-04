@@ -91,6 +91,8 @@ REGISTRY: dict[str, PathMeta] = {
     "agent_runtime_sandbox_artifacts_dir": PathMeta("runtime", "reality", "per_char_user", "ignore"),
     "agent_runtime_browser_profiles_root": PathMeta("runtime", "reality", "global", "ignore"),
     "agent_runtime_workspace_versions_dir": PathMeta("runtime", "reality", "per_char_user", "ignore"),
+    "agent_runtime_self_wakeups": PathMeta("runtime", "reality", "per_char_user", "ignore"),
+    "agent_runtime_self_wakeups_root": PathMeta("runtime", "reality", "global", "ignore"),
     "agent_runtime_schedules_root": PathMeta("runtime", "reality", "global", "ignore"),
     "agent_runtime_schedule_state": PathMeta("runtime", "reality", "per_char_user", "ignore"),
     "memory_consolidation_runtime_state": PathMeta("runtime", "reality", "global", "ignore"),

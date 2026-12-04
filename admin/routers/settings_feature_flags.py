@@ -22,6 +22,7 @@ FLAGS = {
     "computer_use": ("computer_use", "enabled", "Windows Computer Use"),
     "device_file_agent": ("device_file_agent", "enabled", "本地文件 Agent"),
     "sandbox": ("sandbox", "enabled", "云沙盒子代理（第三层）"),
+    "self_wakeup": ("self_wakeup", "enabled", "角色自唤醒 Pin（自己给自己定闹钟）"),
     "unified_owner_auth": ("admin", "unified_owner_auth", "单人统一鉴权（所有者 token 等价）"),
     "ime_ingest": ("ime_ingest", "enabled", "IME 草稿与编辑事件接收"),
     "ime_awareness": ("ime_awareness", "enabled", "IME 活动理解与主动关心"),
@@ -50,7 +51,7 @@ FLAGS = {
     "music_autonomy": ("audio_music", "music_autonomy", "听歌主动性"),
     "video_call_frame_diff": ("video_call_frame_diff", "enabled", "视频通话帧差分（首帧全量、后续只描述变化）"),
 }
-_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth"})
+_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup"})
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
 _FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
 
@@ -143,6 +144,16 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
             else:
                 item["effective_state"] = "enabled-not-run"
             item["description"] = "只生成未采纳的候选关系；不改变正式记忆或确定性关系边"
+        elif name == "self_wakeup":
+            from core.agent_runtime.self_wake import observability_snapshot
+
+            snap = observability_snapshot()
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = (
+                "默认开启；角色可给自己设唤醒 Pin，到点静默醒来干自己的事，不受主动冷却限制；"
+                "关闭即停止新建与触发，已有 Pin 保留。步数/上限在 /settings/self-wakeup 调整，"
+                f"当前活跃与历史计数见观测（总 Pin {snap['total']}）。"
+            )
         elif name == "self_management":
             item["description"] = (
                 "关闭 overlay、恢复全局工具/自主默认；不删除授权或审计，也不是能力总闸"
@@ -333,3 +344,48 @@ async def update_event_context_observer_settings(
     from core import config_loader
     config_loader.reload_config()
     return {**_event_context_observer_settings(), "reload_status": "reloaded"}
+
+
+class SelfWakeupUpdate(BaseModel):
+    enabled: bool | None = None
+    max_steps: int | None = None
+    max_active_pins: int | None = None
+    total_timeout_s: int | None = None
+
+
+def _self_wakeup_settings() -> dict:
+    from core.agent_runtime.self_wake import self_wakeup_settings
+
+    return {**self_wakeup_settings(), "apply_mode": "hot_reload"}
+
+
+@router.get("/settings/self-wakeup", summary="读取角色自唤醒 Pin 设置")
+async def get_self_wakeup_settings(auth=Depends(require_scopes("admin"))):
+    return _self_wakeup_settings()
+
+
+@router.put("/settings/self-wakeup", summary="更新角色自唤醒 Pin 设置（热生效）")
+async def update_self_wakeup_settings(
+    body: SelfWakeupUpdate,
+    auth=Depends(require_scopes("admin")),
+):
+    if body.max_steps is not None and not (4 <= body.max_steps <= 24):
+        raise HTTPException(status_code=422, detail="max_steps must be between 4 and 24")
+    if body.max_active_pins is not None and not (1 <= body.max_active_pins <= 64):
+        raise HTTPException(status_code=422, detail="max_active_pins must be between 1 and 64")
+    if body.total_timeout_s is not None and not (30 <= body.total_timeout_s <= 900):
+        raise HTTPException(status_code=422, detail="total_timeout_s must be between 30 and 900")
+    full_cfg = read_config_file(CONFIG_FILE)
+    section = full_cfg.setdefault("self_wakeup", {})
+    if body.enabled is not None:
+        section["enabled"] = bool(body.enabled)
+    if body.max_steps is not None:
+        section["max_steps"] = int(body.max_steps)
+    if body.max_active_pins is not None:
+        section["max_active_pins"] = int(body.max_active_pins)
+    if body.total_timeout_s is not None:
+        section["total_timeout_s"] = int(body.total_timeout_s)
+    write_config_file(CONFIG_FILE, full_cfg)
+    from core import config_loader
+    config_loader.reload_config()
+    return {**_self_wakeup_settings(), "reload_status": "reloaded"}
