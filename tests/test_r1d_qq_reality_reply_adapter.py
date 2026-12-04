@@ -91,7 +91,7 @@ def _function_body_text(src: str, func_name: str) -> str:
 
 def test_d1_adapter_calls_record_assistant_turn():
     """D1: _qq_reality_reply_adapter must call record_assistant_turn (or alias _record_turn)."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "record_assistant_turn" in body or "_record_turn" in body, (
         "_qq_reality_reply_adapter: record_assistant_turn not called — "
         "R1-D turn_sink migration missing"
@@ -100,7 +100,7 @@ def test_d1_adapter_calls_record_assistant_turn():
 
 def test_d1b_adapter_does_not_call_post_process_directly():
     """D1b: Adapter must not call _pipeline.post_process directly after R1-D."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     non_comment = [
         ln for ln in body.splitlines()
         if "_pipeline.post_process(" in ln and not ln.strip().startswith("#")
@@ -114,7 +114,7 @@ def test_d1b_adapter_does_not_call_post_process_directly():
 
 def test_d1c_adapter_does_not_call_scrub_directly():
     """D1c: Adapter must not call scrub_reality_output_text directly after R1-D."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     non_comment = [
         ln for ln in body.splitlines()
         if "scrub_reality_output_text" in ln and not ln.strip().startswith("#")
@@ -187,7 +187,7 @@ def test_d2d_turn_sink_accepts_frozen_scope():
 
 def test_d4_adapter_passes_frozen_scope():
     """D4: Adapter must pass frozen_scope to record_assistant_turn."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "frozen_scope=frozen_scope" in body, (
         "_qq_reality_reply_adapter: frozen_scope not forwarded to record_assistant_turn — "
         "N1 scope-freeze regression"
@@ -196,7 +196,7 @@ def test_d4_adapter_passes_frozen_scope():
 
 def test_d4b_adapter_passes_pending_paths():
     """D4b: Adapter must pass pending_paths to record_assistant_turn."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "pending_paths=" in body, (
         "_qq_reality_reply_adapter: pending_paths not forwarded to record_assistant_turn"
     )
@@ -204,7 +204,7 @@ def test_d4b_adapter_passes_pending_paths():
 
 def test_d4c_adapter_passes_target_id():
     """D4c: Adapter must pass target_id to record_assistant_turn."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "target_id=target_id" in body, (
         "_qq_reality_reply_adapter: target_id not forwarded to record_assistant_turn — "
         "QQ group routing or TTS side-effects will be wrong"
@@ -213,7 +213,7 @@ def test_d4c_adapter_passes_target_id():
 
 def test_d4d_adapter_passes_is_group():
     """D4d: Adapter must pass is_group to record_assistant_turn."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "is_group=is_group" in body, (
         "_qq_reality_reply_adapter: is_group not forwarded to record_assistant_turn"
     )
@@ -228,7 +228,7 @@ def test_d5_adapter_uses_bypass_gate():
     D5: Adapter must call record_assistant_turn with bypass_gate=True.
     The QQ adapter is already inside conversation_lock; re-entering would deadlock.
     """
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "bypass_gate=True" in body, (
         "_qq_reality_reply_adapter: bypass_gate=True missing — "
         "turn_sink would re-enter conversation_lock causing deadlock"
@@ -240,7 +240,7 @@ def test_d5b_adapter_uses_empty_fanout():
     D5b: Adapter must call record_assistant_turn with fanout=[] (empty list).
     Visible send is already done via text_output.send; turn_sink must not send again.
     """
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "fanout=[]" in body, (
         "_qq_reality_reply_adapter: fanout=[] missing — "
         "turn_sink would double-send the QQ message"
@@ -253,7 +253,7 @@ def test_d5b_adapter_uses_empty_fanout():
 
 def test_d6_strip_before_send():
     """D6: strip_render_tags must still be applied before text_output.send."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     strip_pos = body.find("strip_render_tags")
     send_pos = body.find("text_output.send(")
     assert strip_pos != -1, "Adapter missing strip_render_tags"
@@ -271,7 +271,7 @@ def test_d6b_turn_sink_before_send():
     不可出现"她看到了但我忘了"。此断言方向在 Brief 34 落地时由
     test_d6b_send_before_turn_sink 反转而来。
     """
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     send_pos = body.find("text_output.send(")
     ts_pos = body.find("_record_turn(")
     if ts_pos == -1:
@@ -289,7 +289,7 @@ def test_d6b_turn_sink_before_send():
 
 def test_d7_dream_guard_sends_direct():
     """D7: Dream guard SYSTEM_SHORT_TEXT must remain direct, not through record_assistant_turn."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     lines = src.splitlines()
     in_dg = False
     adapter_in_guard = False
@@ -308,7 +308,7 @@ def test_d7_dream_guard_sends_direct():
 
 def test_d7b_cancel_confirm_is_direct_send():
     """D7b: Cancel-confirm SYSTEM_SHORT_TEXT must stay direct, not through record_assistant_turn."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_reality_reply_adapter.py")
     adapter_body = _function_body_text(src, "_qq_reality_reply_adapter")
     assert "已取消" not in adapter_body, (
         "Cancel confirm send ended up inside _qq_reality_reply_adapter — "
@@ -318,7 +318,7 @@ def test_d7b_cancel_confirm_is_direct_send():
 
 def test_d7c_ask_text_not_in_adapter():
     """D7c: TOOL_CONFIRMATION_PROMPT (ask_text) must not appear in adapter."""
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "ask_text" not in body, (
         "_qq_reality_reply_adapter contains 'ask_text' — "
         "TOOL_CONFIRMATION_PROMPT must remain a direct send"
@@ -331,7 +331,7 @@ def test_d7c_ask_text_not_in_adapter():
 
 def test_d8_handle_message_calls_adapter():
     """D8: handle_message must still call _qq_reality_reply_adapter."""
-    body = _function_body_text(_src("main.py"), "handle_message")
+    body = _function_body_text(_src("core/ingress/qq_message_handler.py"), "handle_message")
     assert "_qq_reality_reply_adapter(" in body, (
         "handle_message: _qq_reality_reply_adapter not called"
     )
@@ -339,7 +339,7 @@ def test_d8_handle_message_calls_adapter():
 
 def test_d8b_tool_reply_calls_adapter():
     """D8b: _reply_with_tool_result must still call _qq_reality_reply_adapter."""
-    body = _function_body_text(_src("main.py"), "_reply_with_tool_result")
+    body = _function_body_text(_src("core/ingress/qq_message_handler.py"), "_reply_with_tool_result")
     assert "_qq_reality_reply_adapter(" in body, (
         "_reply_with_tool_result: _qq_reality_reply_adapter not called"
     )
@@ -623,7 +623,7 @@ def test_c2d_adapter_awaits_turn_sink():
     """
     C2d (R1-D): Adapter must await record_assistant_turn (N10: critical writes must not drop).
     """
-    body = _function_body_text(_src("main.py"), "_qq_reality_reply_adapter")
+    body = _function_body_text(_src("core/ingress/qq_reality_reply_adapter.py"), "_qq_reality_reply_adapter")
     assert "await _record_turn(" in body or "await record_assistant_turn(" in body, (
         "_qq_reality_reply_adapter: record_assistant_turn not awaited — "
         "N10 regression (memory writes may be dropped)"
@@ -635,7 +635,7 @@ def test_c2g_adapter_has_capture_turn_comment():
     C2g: Adapter body must contain a comment referencing capture_turn, documenting
     that capture_turn is the authority scrub point (R6-B C10 pattern).
     """
-    lines = _lines("main.py")
+    lines = _lines("core/ingress/qq_reality_reply_adapter.py")
     in_adapter = False
     found = False
     for ln in lines:
@@ -661,7 +661,7 @@ def test_c2g_adapter_has_capture_turn_comment():
 
 def test_c4_handle_message_passes_frozen_scope():
     """C4: handle_message must pass frozen_scope=_frozen_scope to the adapter (N1)."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     hm_body = _function_body_text(src, "handle_message")
     assert "frozen_scope=_frozen_scope" in hm_body, (
         "handle_message: frozen_scope=_frozen_scope not passed to adapter — "
@@ -671,7 +671,7 @@ def test_c4_handle_message_passes_frozen_scope():
 
 def test_c4b_tool_reply_passes_frozen_scope():
     """C4b: _reply_with_tool_result must pass frozen_scope=frozen_scope to the adapter."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     tr_body = _function_body_text(src, "_reply_with_tool_result")
     assert "frozen_scope=frozen_scope" in tr_body, (
         "_reply_with_tool_result: frozen_scope not forwarded to adapter — "
@@ -741,7 +741,7 @@ def test_c7d_qq_channel_passes_is_group_to_adapter():
 
 def test_c9_handle_message_passes_pending_paths():
     """C9: handle_message must pass pending_paths to the adapter."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     hm_body = _function_body_text(src, "handle_message")
     assert "pending_paths=" in hm_body, (
         "handle_message: pending_paths not passed to adapter — "
@@ -751,7 +751,7 @@ def test_c9_handle_message_passes_pending_paths():
 
 def test_c9b_tool_reply_passes_pending_paths():
     """C9b: _reply_with_tool_result must also pass pending_paths to the adapter."""
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     tr_body = _function_body_text(src, "_reply_with_tool_result")
     assert "pending_paths=" in tr_body, (
         "_reply_with_tool_result: pending_paths not passed to adapter"

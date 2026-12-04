@@ -1,7 +1,7 @@
 """
 tests/test_r6c_reality_scrub_final.py — R6-final: Reality output scrub single-exit stable state
 
-Confirms the R6 final convergence state after R1-D (2026-06-11):
+Confirms the R6 final convergence state after R1-D (2026-06-11), including P2-1 facades:
   - Both QQ LLM reply paths (handle_message + _reply_with_tool_result) route through
     _qq_reality_reply_adapter → record_assistant_turn (turn_sink) → post_process → capture_turn.
   - capture_turn remains the REALITY_MEMORY authority scrub point.
@@ -70,59 +70,72 @@ def _function_body_text(src: str, func_name: str) -> str:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# F1. Single post_process exit in main.py — adapter is the sole caller
+# F1. Single post_process exit in QQ ingress — adapter is the sole caller
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def test_f1_adapter_routes_memory_through_turn_sink():
     """
-    F1 (R1-D): In main.py, _pipeline.post_process must NOT be called directly at all.
-    After R1-D, both QQ LLM paths route through:
+    F1 (R1-D, P2-1): main.py is a forwarding facade; ingress code must not call
+    _pipeline.post_process directly. Both QQ LLM paths route through:
       _qq_reality_reply_adapter → record_assistant_turn (turn_sink) → post_process
 
-    A direct post_process call in main.py would mean the adapter is bypassed,
-    breaking the single-exit invariant.
+    A direct call in ingress or adapter code would bypass the single-exit invariant.
     """
-    src = _src("main.py")
-    lines = src.splitlines()
-
+    facade = _src("main.py")
+    handler = _src("core/ingress/qq_message_handler.py")
+    adapter = _src("core/ingress/qq_reality_reply_adapter.py")
+    assert "_qq_handler.handle_message" in facade
+    assert "_qq_reality_reply_adapter(" in handler
     violations: list[str] = []
-    for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if stripped.startswith("#"):
-            continue
-        if "_pipeline.post_process(" in ln:
-            violations.append(f"main.py:{i+1}: {stripped}")
+    for relpath, src in (
+        ("core/ingress/qq_message_handler.py", handler),
+        ("core/ingress/qq_reality_reply_adapter.py", adapter),
+    ):
+        for i, ln in enumerate(src.splitlines(), 1):
+            stripped = ln.strip()
+            if stripped.startswith("#"):
+                continue
+            if "_pipeline.post_process(" in ln:
+                violations.append(f"{relpath}:{i}: {stripped}")
 
     assert not violations, (
-        "main.py: _pipeline.post_process called directly — "
+        "QQ ingress: _pipeline.post_process called directly — "
         "R1-D: must route through _qq_reality_reply_adapter → record_assistant_turn:\n"
         + "\n".join(violations)
     )
+    assert "record_assistant_turn" in adapter and "_record_turn(" in adapter
 
 
-def test_f1b_adapter_does_not_directly_scrub_in_main():
+def test_f1b_no_direct_scrub_in_facade_or_ingress():
     """
-    F1b (R1-D): main.py must not directly call scrub_reality_output_text.
+    F1b (R1-D, P2-1): the forwarding facade and ingress code must not directly
+    call scrub_reality_output_text.
     After R1-D, scrub lives inside turn_sink.record_assistant_turn (defense-in-depth)
     and capture_turn (authority).  A direct scrub call in main.py would be redundant
     and signals a regression to the R1-C hand-written chain.
     """
-    src = _src("main.py")
-    lines = src.splitlines()
-
+    facade = _src("main.py")
+    handler = _src("core/ingress/qq_message_handler.py")
+    adapter = _src("core/ingress/qq_reality_reply_adapter.py")
     violations: list[str] = []
-    for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if stripped.startswith("#"):
-            continue
-        if "scrub_reality_output_text" in ln:
-            violations.append(f"main.py:{i+1}: {stripped}")
+    for relpath, src in (
+        ("main.py", facade),
+        ("core/ingress/qq_message_handler.py", handler),
+        ("core/ingress/qq_reality_reply_adapter.py", adapter),
+    ):
+        for i, ln in enumerate(src.splitlines(), 1):
+            stripped = ln.strip()
+            if stripped.startswith("#"):
+                continue
+            if "scrub_reality_output_text" in ln:
+                violations.append(f"{relpath}:{i}: {stripped}")
 
     assert not violations, (
-        "main.py: scrub_reality_output_text called directly — "
+        "QQ ingress facade/handler: scrub_reality_output_text called directly — "
         "R1-D: scrub must live in turn_sink (defense-in-depth) and capture_turn (authority):\n"
         + "\n".join(violations)
     )
+    assert "record_assistant_turn" in adapter
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -131,76 +144,49 @@ def test_f1b_adapter_does_not_directly_scrub_in_main():
 
 def test_f2_system_short_text_sends_outside_adapter_are_not_llm():
     """
-    F2: Every text_output.send (or _to_dg.send) in main.py that is NOT inside
-    _qq_reality_reply_adapter must contain only hardcoded string literals or
-    ask_text — confirming they are SYSTEM_SHORT_TEXT / TOOL_CONFIRMATION_PROMPT,
-    not LLM-generated content.
-
-    LLM-generated content always uses the `clean` variable (inside the adapter).
+    F2: Direct sends in the ingress handler may use only system/request text or
+    tag-cleaned group output. The reply adapter's LLM output must always use
+    `clean` on both QQ and shared-IM transports.
     """
-    src = _src("main.py")
-    lines = src.splitlines()
-
-    adapter_linenos: set[int] = set()
-    in_adapter = False
-    base_indent: int | None = None
-    for i, ln in enumerate(lines):
-        stripped = ln.lstrip()
-        indent = len(ln) - len(stripped)
-        if "async def _qq_reality_reply_adapter(" in ln:
-            in_adapter = True
-            base_indent = indent
-        if in_adapter:
-            adapter_linenos.add(i)
-            if stripped and indent <= base_indent and (
-                stripped.startswith("def ")
-                or stripped.startswith("async def ")
-                or stripped.startswith("class ")
-                or stripped.startswith("@")
-            ) and "async def _qq_reality_reply_adapter(" not in ln:
-                in_adapter = False
-
-    # LLM content marker: the adapter uses `clean` variable
-    llm_marker = "clean"
-    # Allowed patterns for system short texts
-    system_patterns = [
-        '["好的，已取消～"]',
-        "[ask_text]",
-        '["梦境状态暂时无法确认',
-        '["正在梦境中',
-        '["梦境状态暂时无法确认',
-    ]
-
+    facade = _src("main.py")
+    handler = _src("core/ingress/qq_message_handler.py")
+    adapter = _src("core/ingress/qq_reality_reply_adapter.py")
+    assert "_qq_handler.handle_message" in facade
+    assert "strip_render_tags" in handler and "clean = [" in handler
+    assert "strip_render_tags" in adapter and "clean = [" in adapter
     violations: list[str] = []
-    for i, ln in enumerate(lines):
-        stripped = ln.strip()
-        if stripped.startswith("#"):
-            continue
-        is_send = "text_output.send(" in ln or "_to_dg.send(" in ln
-        if not is_send:
-            continue
-        if i in adapter_linenos:
-            # Inside adapter — must use `clean` (not raw segments or LLM variable names)
-            if "clean" not in ln and "text_output.send(" in ln:
-                violations.append(f"main.py:{i+1} [inside adapter, not using clean]: {stripped}")
-            continue
-        # Outside adapter — must be a system text (not using LLM variables)
-        if "segments" in ln or "raw_reply" in ln:
-            violations.append(f"main.py:{i+1} [outside adapter, LLM variable]: {stripped}")
+    for relpath, src in (
+        ("core/ingress/qq_message_handler.py", handler),
+        ("core/ingress/qq_reality_reply_adapter.py", adapter),
+    ):
+        for i, ln in enumerate(src.splitlines(), 1):
+            stripped = ln.strip()
+            if stripped.startswith("#"):
+                continue
+            is_send = any(token in ln for token in (
+                "text_output.send(", "_to_dg.send(", "ingress.send_segments(",
+            ))
+            if not is_send:
+                continue
+            if relpath.endswith("qq_reality_reply_adapter.py"):
+                if "clean" not in ln:
+                    violations.append(f"{relpath}:{i} [adapter send not using clean]: {stripped}")
+            elif "segments" in ln.replace("send_segments", "") or "raw_reply" in ln:
+                violations.append(f"{relpath}:{i} [direct LLM variable send]: {stripped}")
 
     assert not violations, (
-        "main.py: unexpected LLM variable in text_output.send outside adapter:\n"
+        "QQ ingress: unsafe or uncleaned direct send found:\n"
         + "\n".join(violations)
     )
 
 
 def test_f2b_system_sends_not_followed_by_post_process():
     """
-    F2b: None of the SYSTEM_SHORT_TEXT sends in main.py (outside the adapter)
+    F2b: None of the SYSTEM_SHORT_TEXT sends in the ingress handler (outside the adapter)
     should be followed by a _pipeline.post_process call in the same function scope.
     This confirms system texts do NOT write to memory.
     """
-    src = _src("main.py")
+    src = _src("core/ingress/qq_message_handler.py")
     # Verify that the structured pre-tool request path has `return` after send.
     # by checking the full function bodies
     hm_body = _function_body_text(src, "handle_message")
@@ -214,6 +200,7 @@ def test_f2b_system_sends_not_followed_by_post_process():
             break
 
     assert request_send_idx is not None, "structured pre-tool request send not found in handle_message"
+    assert "await ingress.send_segments(target_id, [request], is_group)" in hm_body
 
     # Next non-blank non-comment line should be `return`
     found_return = False
@@ -297,14 +284,14 @@ def test_f4_desktop_chat_routes_through_turn_sink():
     )
 
 
-def test_f4b_scheduler_loop_routes_through_turn_sink():
+def test_f4b_scheduler_delivery_routes_through_turn_sink():
     """
-    F4b: core/scheduler/loop.py must call record_assistant_turn.
+    F4b: core/scheduler/delivery.py must call record_assistant_turn.
     Scheduler triggers must use turn_sink for the pre-scrub + post_process chain.
     """
-    src = _src("core/scheduler/loop.py")
+    src = _src("core/scheduler/delivery.py")
     assert "record_assistant_turn" in src, (
-        "core/scheduler/loop.py: record_assistant_turn not called — "
+        "core/scheduler/delivery.py: record_assistant_turn not called — "
         "scheduler trigger memory pre-scrub may be bypassed"
     )
 
@@ -345,13 +332,15 @@ def test_f5_capture_turn_authority_scrub_intact():
     )
 
 
-def test_f5b_no_bare_memory_writes_in_main_or_admin():
+def test_f5b_no_bare_memory_writes_in_ingress_main_or_admin():
     """
-    F5b: main.py and admin/ must not directly call short_term.append or event_log.append.
-    All memory writes must route through capture_turn.
+    F5b: QQ ingress, main.py, and admin/ must not directly call short_term.append
+    or event_log.append. All memory writes must route through capture_turn.
     """
     files_to_check = [
         "main.py",
+        "core/ingress/qq_message_handler.py",
+        "core/ingress/qq_reality_reply_adapter.py",
         "admin/routers/chat.py",
         "admin/routers/dream.py",
     ] + [path.relative_to(_ROOT).as_posix()
@@ -368,7 +357,7 @@ def test_f5b_no_bare_memory_writes_in_main_or_admin():
                 violations.append(f"{relpath}:{i}: {stripped}")
 
     assert not violations, (
-        "Direct short_term.append or event_log.append call found in main.py/admin — "
+        "Direct short_term.append or event_log.append call found in QQ ingress/main.py/admin — "
         "must route through pipeline.post_process → capture_turn:\n"
         + "\n".join(violations)
     )

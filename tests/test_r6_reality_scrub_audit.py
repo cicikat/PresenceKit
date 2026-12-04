@@ -4,7 +4,7 @@ Static + behavioral guards that pin the current scrub boundary so that:
  1. Every REALITY_VISIBLE exit applies strip_render_tags (no markup tags sent to users).
  2. Every REALITY_MEMORY write applies scrub_reality_output_text (no action/narration in history).
  3. DREAM_VISIBLE exits are isolated — reality scrub functions are never applied to dream output.
- 4. Outlet allowlist documents every text_output.send in main.py.
+ 4. Outlet allowlist documents every text_output.send in the QQ ingress implementation.
 
 Exit classification used in this test suite:
   REALITY_VISIBLE  — user-facing reality reply       → strip_render_tags only
@@ -13,13 +13,13 @@ Exit classification used in this test suite:
   SYSTEM_MSG       — hardcoded bot text (not LLM)   → no scrub needed
 
 Scrub ownership map (as of R6-A):
-  main.py handle_message         → pre-scrubs memory_reply before post_process  (S1a)
-  main.py _reply_with_tool_result → pre-scrubs memory_reply before post_process  (S1b)
+  QQ ingress handle_message         → adapter → turn_sink → post_process  (S1a)
+  QQ ingress _reply_with_tool_result → adapter → turn_sink → post_process  (S1b)
   core/turn_sink record_assistant_turn → pre-scrubs memory_text before post_process (S1c)
   core/memory/fixation_pipeline capture_turn → defense-in-depth scrub at write point (S1d)
 
-Double-scrub note: paths through turn_sink or main.py pre-scrub text, then capture_turn
-scrubs again.  This is intentional defense-in-depth and is idempotent (verified in B4).
+Double-scrub note: turn_sink pre-scrubs text, then capture_turn scrubs again.
+This is intentional defense-in-depth and is idempotent (verified in B4).
 """
 
 from __future__ import annotations
@@ -130,66 +130,56 @@ _OWNER_ID = "77777"
 # S1. Static inventory — scrub_reality_output_text call sites
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_s1a_scrub_call_site_main_handle_message():
+def test_s1a_scrub_call_site_qq_ingress_handle_message():
     """
-    S1a (R1-D updated): main.py no longer calls scrub_reality_output_text directly.
-    After R1-D the scrub lives inside record_assistant_turn → pipeline.post_process →
-    capture_turn.  The adapter must call record_assistant_turn (turn_sink chain) and
-    must NOT call scrub or post_process directly.
+    S1a (R1-D, P2-1): main.py is a facade; the ingress handler routes replies through
+    the adapter, which delegates to record_assistant_turn → post_process → capture_turn.
+    Neither the handler nor adapter may call post_process directly.
     """
-    src = _source("main.py")
-    # R1-D: scrub authority moved into turn_sink; no direct post_process call in adapter
-    assert "await _pipeline.post_process(" not in src, (
-        "main.py: direct await _pipeline.post_process found — "
-        "R1-D turn_sink migration regression; adapter must route through record_assistant_turn"
+    facade = _source("main.py")
+    handler = _source("core/ingress/qq_message_handler.py")
+    adapter = _source("core/ingress/qq_reality_reply_adapter.py")
+    assert "_qq_handler.handle_message" in facade, "main.py must forward the ingress entry point"
+    assert "await _qq_reality_reply_adapter(" in handler, "QQ handler must route its reply through the adapter"
+    assert "await _pipeline.post_process(" not in handler, (
+        "QQ handler: direct post_process found — replies must route through turn_sink"
     )
-    # R1-D: adapter must call record_assistant_turn (via import alias _record_turn)
-    assert "_record_turn(" in src or "record_assistant_turn(" in src, (
-        "main.py: record_assistant_turn/_record_turn call missing — "
-        "R1-D turn_sink chain not wired"
+    assert "await _pipeline.post_process(" not in adapter, (
+        "QQ reply adapter: direct post_process found — replies must route through turn_sink"
+    )
+    assert "_record_turn(" in adapter and "record_assistant_turn" in adapter, (
+        "QQ reply adapter must route memory through turn_sink.record_assistant_turn"
     )
 
 
-def test_s1b_scrub_call_site_main_tool_reply():
+def test_s1b_scrub_call_site_qq_ingress_tool_reply():
     """
-    S1b (R1-C updated): main.py _reply_with_tool_result routes to
-    _qq_reality_reply_adapter, which calls scrub_reality_output_text.
-
-    After R1-C the scrub lives in the adapter rather than directly in
-    _reply_with_tool_result; the R6 contract is still satisfied.
+    S1b (R1-D, P2-1): the facade forwards tool replies to the ingress handler;
+    that implementation routes through the adapter and turn_sink rather than
+    directly calling the scrubber or post_process.
     """
-    src = _source("main.py")
-    assert "_reply_with_tool_result" in src
-    # _reply_with_tool_result must call the adapter
-    lines = src.splitlines()
+    facade = _source("main.py")
+    handler = _source("core/ingress/qq_message_handler.py")
+    adapter = _source("core/ingress/qq_reality_reply_adapter.py")
+    assert "return await _handler_reply_impl" in facade
+    # The ingress _reply_with_tool_result must call the adapter.
+    lines = handler.splitlines()
     in_func = False
     found_adapter = False
     for ln in lines:
-        if "def _reply_with_tool_result(" in ln:
+        if "async def _reply_with_tool_result(" in ln:
             in_func = True
-        if in_func and "_qq_reality_reply_adapter(" in ln:
+        if in_func and "await _qq_reality_reply_adapter(" in ln:
             found_adapter = True
             break
         if in_func and ln.startswith("async def ") and "_reply_with_tool_result" not in ln:
             break
     assert found_adapter, (
-        "main.py _reply_with_tool_result: _qq_reality_reply_adapter not called — "
+        "QQ ingress _reply_with_tool_result: _qq_reality_reply_adapter not called — "
         "tool-reply memory path may leak action lines (R6-A/B regression)"
     )
-    # The adapter itself must call scrub
-    in_adapter = False
-    found_scrub = False
-    for ln in lines:
-        if "def _qq_reality_reply_adapter(" in ln:
-            in_adapter = True
-        if in_adapter and "scrub_reality_output_text" in ln:
-            found_scrub = True
-            break
-        if in_adapter and ln.startswith("async def ") and "_qq_reality_reply_adapter" not in ln:
-            break
-    assert found_scrub, (
-        "main.py _qq_reality_reply_adapter: scrub_reality_output_text not called — "
-        "tool-reply memory path may leak action lines (R6-A/B regression)"
+    assert "record_assistant_turn" in adapter and "_record_turn(" in adapter, (
+        "QQ reply adapter must route tool-reply memory through turn_sink"
     )
 
 
@@ -230,14 +220,14 @@ def test_s1d_scrub_call_site_capture_turn_defense_in_depth():
 # S2. Static inventory — strip_render_tags call sites
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_s2a_strip_tags_in_main_qq_visible():
-    """S2a: main.py must call strip_render_tags before visible QQ send."""
-    src = _source("main.py")
-    assert "strip_render_tags" in src, (
-        "main.py: strip_render_tags not found — render tags may leak to QQ"
+def test_s2a_strip_tags_in_qq_visible_adapter():
+    """S2a: the QQ reply adapter strips render tags before either visible-send path."""
+    src = _source("core/ingress/qq_reality_reply_adapter.py")
+    assert "strip_render_tags" in src and "_strip_rt" in src, (
+        "QQ reply adapter: strip_render_tags not found — render tags may leak to QQ"
     )
-    # Segments (visible output path) must be processed
-    assert "segments" in src
+    assert "clean = [" in src and "text_output.send(target_id, clean, is_group)" in src
+    assert "ingress.send_segments(target_id, clean, is_group)" in src
 
 
 def test_s2b_strip_tags_in_turn_sink_fanout():
@@ -302,48 +292,40 @@ def test_s3c_dream_router_no_reality_scrub(relpath):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# S4. Outlet allowlist — every text_output.send in main.py is accounted for
+# S4. Outlet allowlist — every QQ ingress/adapter text_output.send is accounted for
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def test_s4_text_output_send_allowlist():
     """
-    S4: Every text_output.send call in main.py is either:
+    S4: Every text_output.send call in the ingress handler and reply adapter is either:
       (a) A hardcoded SYSTEM_MSG (not LLM output — no scrub needed), or
       (b) A LLM-generated reply whose segments already had strip_render_tags applied.
     Fails if a new send site is added that doesn't match a known pattern.
     """
-    lines = (_ROOT / "main.py").read_text(encoding="utf-8").splitlines()
-    # Match only actual call sites (with open paren) — comments/docstrings say "text_output.send"
-    # without parens and must not be treated as call sites.
-    send_linenos = [i + 1 for i, ln in enumerate(lines) if "text_output.send(" in ln]
-    assert send_linenos, "No text_output.send( found in main.py — file may have changed"
-
-    # Patterns that are either SYSTEM_MSG (hardcoded strings) or LLM segments already
-    # processed through strip_render_tags.
-    covered_patterns = [
-        # SYSTEM_MSG — hardcoded, not LLM output
-        '["好的，已取消～"]',
-        "[ask_text]",
-        # Brief 136: router-owned confirmation/missing/cancel response.
-        "target_id, [request], is_group",
-        # LLM segments — strip_render_tags applied to 'segments' earlier in the function
-        # (R1-B baseline: called with `segments` variable)
-        "target_id, segments, is_group",
-        # R1-C: adapter uses `clean` (result of strip_render_tags applied to segments)
-        "target_id, clean, is_group",
-    ]
-
-    uncovered = []
-    for lineno in send_linenos:
-        line = lines[lineno - 1]
-        if not any(pat in line for pat in covered_patterns):
-            uncovered.append(f"main.py:{lineno}: {line.strip()}")
-
-    assert not uncovered, (
-        "New text_output.send call(s) not in R6 allowlist — "
-        "verify strip_render_tags is applied before send:\n"
-        + "\n".join(uncovered)
-    )
+    assert "_qq_handler.handle_message" in _source("main.py"), "main facade must forward ingress handling"
+    send_sources = {
+        "core/ingress/qq_message_handler.py": [
+            "target_id, [request], is_group",
+            "target_id, clean, is_group",
+        ],
+        "core/ingress/qq_reality_reply_adapter.py": ["target_id, clean, is_group"],
+    }
+    for relpath, covered_patterns in send_sources.items():
+        lines = _source(relpath).splitlines()
+        # Match actual call sites only; comments/docstrings are not send sites.
+        send_linenos = [i + 1 for i, ln in enumerate(lines) if "text_output.send(" in ln]
+        assert send_linenos, f"No text_output.send( found in {relpath} — file may have changed"
+        uncovered = [
+            f"{relpath}:{lineno}: {lines[lineno - 1].strip()}"
+            for lineno in send_linenos
+            if not any(pattern in lines[lineno - 1] for pattern in covered_patterns)
+        ]
+        assert not uncovered, (
+            f"New text_output.send call(s) not in R6 allowlist for {relpath} — "
+            "verify system-text classification or strip_render_tags before send:\n"
+            + "\n".join(uncovered)
+        )
+    assert "strip_render_tags" in _source("core/ingress/qq_reality_reply_adapter.py")
 
 
 def test_s4_no_registry_broadcast_from_reality_core():
@@ -354,8 +336,11 @@ def test_s4_no_registry_broadcast_from_reality_core():
     reality_files = [
         "core/pipeline.py",
         "main.py",
+        "core/ingress/qq_message_handler.py",
+        "core/ingress/qq_reality_reply_adapter.py",
         "admin/routers/chat.py",
         "core/scheduler/loop.py",
+        "core/scheduler/delivery.py",
     ] + [path.relative_to(_ROOT).as_posix()
          for path in sorted((_ROOT / "core/owner_chat").glob("*.py"))]
     violations = []
@@ -665,10 +650,10 @@ def test_s5a_desktop_chat_uses_record_assistant_turn():
 
 
 def test_s5b_scheduler_uses_record_assistant_turn():
-    """S5b: core/scheduler/loop.py _pipeline_send must use record_assistant_turn."""
-    src = _source("core/scheduler/loop.py")
+    """S5b: core/scheduler/delivery.py _pipeline_send must use record_assistant_turn."""
+    src = _source("core/scheduler/delivery.py")
     assert "record_assistant_turn" in src, (
-        "core/scheduler/loop.py: record_assistant_turn not called — "
+        "core/scheduler/delivery.py: record_assistant_turn not called — "
         "scheduler trigger memory write may bypass turn_sink scrub"
     )
 
