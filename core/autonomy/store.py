@@ -408,7 +408,7 @@ def claim_due(uid: str, char_id: str) -> Job | None:
                     signal_count=len(job.signal_sources), evaluation_status="expired",
                 ).to_dict())
                 continue
-            raw["status"] = "processing"; raw["lease_until"] = now + LEASE_SECONDS; raw["lease_token"] = __import__("uuid").uuid4().hex; raw["attempts"] = int(raw.get("attempts") or 0) + 1
+            raw["status"] = "processing"; raw["lease_until"] = now + LEASE_SECONDS; raw["lease_token"] = uuid4().hex; raw["attempts"] = int(raw.get("attempts") or 0) + 1
             _save_unlocked(uid, char_id, state)
             return Job.from_dict(raw)
         if changed:
@@ -618,8 +618,9 @@ def _update_finish_counters(state: dict, job: Job, run: Run) -> None:
 
 
 def roll_daily(state: dict) -> None:
-    from core.scheduler.rhythm import logical_day
-    day = logical_day(__import__("datetime").datetime.fromtimestamp(time.time())).isoformat()
+    from datetime import datetime
+    from core.logical_day import logical_day
+    day = logical_day(datetime.fromtimestamp(time.time())).isoformat()
     daily = state.setdefault("daily", {})
     if daily.get("day") != day:
         daily.update({"day": day, "evaluations": 0, "tools": 0, "talks": 0})

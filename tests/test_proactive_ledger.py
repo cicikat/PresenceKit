@@ -10,7 +10,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def _isolated_ledger_state(sandbox, monkeypatch):
     """每个测试用全新内存状态 + 固定 config，避免跨测试污染或读取真实 config.yaml。"""
-    from core.scheduler import proactive_ledger as ledger
+    from core.proactive import ledger
 
     monkeypatch.setattr(ledger, "_state", {
         "next_allowed_ts": 0.0,

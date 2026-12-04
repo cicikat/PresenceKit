@@ -30,7 +30,7 @@ def fixture(monkeypatch, sandbox):
               "deployment": {"mode": "remote_server"}}
     pipeline = SimpleNamespace(character_state=CharacterSession(None, None, 'fixture_char'))
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
-    monkeypatch.setattr(service.pipeline_registry, "get", lambda: pipeline)
+    monkeypatch.setattr(service, "_loaded_role_reader", pipeline.character_state.current_character_id)
     monkeypatch.setattr(service, "_device", None)
     monkeypatch.setattr(service, "_run", None)
     monkeypatch.setattr(service, "_last", {})
@@ -46,6 +46,12 @@ def fixture(monkeypatch, sandbox):
         "scope": "window", "state": "ready", "remaining_ms": 60_000, "focus_ready": True,
     }
     return config, pipeline, body
+
+
+def test_computer_use_principal_fails_closed_without_loaded_role(monkeypatch):
+    monkeypatch.setattr(service.config_loader, "get_config", lambda: {"scheduler": {"owner_id": "owner"}})
+    monkeypatch.setattr(service, "_loaded_role_reader", None)
+    assert service.principal() is None
 
 
 def observation(seq):

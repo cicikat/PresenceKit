@@ -105,8 +105,8 @@ async def test_continuation_cancels_when_new_reality_turn_arrives(sandbox, monke
     from core.dream import reality_continuation
     from core.dream.dream_state import write_state
     from core.dream.exit_observability import DELIVERY_CONTINUATION, get_record
-    from core.scheduler import proactive_ledger
-    from core.scheduler.proactive_ledger import record_user_message
+    from core.proactive import ledger as proactive_ledger
+    from core.proactive.ledger import record_user_message
 
     uid = "owner-continuation-race"
     dream_id = "dream-continuation-race"

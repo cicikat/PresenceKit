@@ -14,14 +14,13 @@ coplay_watch trigger — 陪玩模式游戏检测 + 感知轮询 + 收尾链（B
 """
 
 import logging
-from core.data_paths import DEFAULT_CHAR_ID
 
 from core.config_loader import get_config
 
 logger = logging.getLogger(__name__)
 
 
-async def _check_coplay_watch() -> None:
+async def _check_coplay_watch(*, loaded_role_reader=None) -> None:
     # coplay.enabled 是部署级"允许陪玩功能"开关，默认 True（缺省=允许）。
     # 运行时唯一开关是状态机 armed/off，由用户在前端"游戏模式"驱动——不需要
     # 用户在两处（config + 前端）都手动打开才能用（Brief 54-A，消灭双开关）。
@@ -33,9 +32,11 @@ async def _check_coplay_watch() -> None:
         return
 
     try:
-        from core.pipeline_registry import get as _get_pipeline
-        pl = _get_pipeline()
-        char_id = (pl.character_state.current_character_id() if pl else None) or DEFAULT_CHAR_ID
+        if not callable(loaded_role_reader):
+            return
+        char_id = loaded_role_reader()
+        if not isinstance(char_id, str) or not char_id:
+            return
 
         from core.coplay import watcher, session
         logger.debug("[coplay_watch] tick uid=%s char_id=%s", uid, char_id)

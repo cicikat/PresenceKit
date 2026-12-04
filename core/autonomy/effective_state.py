@@ -140,19 +140,12 @@ def _control(
 
 
 def _scheduler_runtime() -> dict:
-    from core.scheduler import loop
-
-    task = loop._scheduler_task
-    if task is None:
-        status = "not_started"
-    elif task.cancelled():
-        status = "cancelled"
-    elif task.done():
-        status = "failed" if task.exception() is not None else "stopped"
-    else:
-        status = "running"
-    return {"available": status == "running", "task_state": status}
-
+    from core.autonomy.runtime_ports import runtime_ports
+    reader = runtime_ports().scheduler_runtime_reader
+    if reader is None:
+        return {"available": False, "task_state": "not_bound"}
+    status = reader()
+    return status if isinstance(status, dict) else {"available": False, "task_state": "invalid"}
 
 def _self_capability_override(uid: str, char_id: str, capability_id: str) -> dict:
     from core.self_management import policy, registry, store
@@ -173,7 +166,7 @@ def _self_capability_override(uid: str, char_id: str, capability_id: str) -> dic
 
 
 def _trigger_rows(scheduler_cfg: dict, autonomy_cfg: dict, scheduler_effective: bool) -> list[dict]:
-    from core.scheduler.gating import TRIGGER_MIGRATION_STATUS
+    from core.trigger_catalog import TRIGGER_MIGRATION_STATUS
 
     rows: list[dict] = []
     for name, lifecycle in sorted(TRIGGER_MIGRATION_STATUS.items()):
@@ -210,10 +203,9 @@ def _trigger_rows(scheduler_cfg: dict, autonomy_cfg: dict, scheduler_effective: 
 
 def build_effective_state(uid: str, char_id: str) -> dict:
     """Build the one safe, read-only scheduler/autonomy control-plane view."""
-    from channels.registry import get_active
-    from core import pipeline_registry
     from core.autonomy import store, talk_gate
-    from core.scheduler.proactive_ledger import snapshot as ledger_snapshot
+    from core.autonomy.runtime_ports import runtime_ports
+    from core.proactive.ledger import snapshot as ledger_snapshot
 
     from core.config_loader import get_config
 
@@ -240,8 +232,10 @@ def build_effective_state(uid: str, char_id: str) -> dict:
     circuit_until = float((state.get("circuit") or {}).get("open_until") or 0)
     talk_mode, talk_reason = talk_gate.check(uid)
     talk_configured = bool(autonomy_cfg.get("talk_enabled", True))
-    pipeline_available = pipeline_registry.get() is not None
-    delivery_channels = len(get_active())
+    ports = runtime_ports()
+    loaded_role = ports.loaded_role_reader() if ports.loaded_role_reader is not None else None
+    pipeline_available = loaded_role is not None
+    delivery_channels = max(0, int(ports.delivery_channel_reader() or 0)) if ports.delivery_channel_reader is not None else 0
     talk_effective = bool(
         scheduler_effective
         and scheduler_runtime["available"]

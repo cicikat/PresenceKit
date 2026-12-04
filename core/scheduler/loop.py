@@ -1051,7 +1051,7 @@ async def manual_trigger(name: str) -> str:
 # 主循环 & 启动
 # ═══════════════════════════════════════════════════════════════════════════════
 
-async def _loop():
+async def _loop(*, loaded_role_reader=None):
     """调度器主循环，每 60 秒检查一次"""
     logger.info("[scheduler] 调度器已启动，每 60 秒检查一次")
     _log_effective_gap_if_changed()
@@ -1122,6 +1122,8 @@ async def _loop():
                 if oid:
                     try:
                         from core.autonomy.runner import tick as _autonomy_tick
+                        from core.scheduler.last_mentioned import recall_last_mentioned
+                        from core.scheduler.overflow_bucket import compute_signals as _overflow_signals
                         _autonomy_char = _active_char_id_or_none()
                         if _autonomy_char:
                             try:
@@ -1151,7 +1153,12 @@ async def _loop():
                             # claim/finalization and is deliberately slightly
                             # larger than the configured default.
                             await asyncio.wait_for(
-                                _autonomy_tick(oid, _autonomy_char),
+                                _autonomy_tick(
+                                    oid,
+                                    _autonomy_char,
+                                    last_mentioned_reader=recall_last_mentioned,
+                                    overflow_signal_reader=_overflow_signals,
+                                ),
                                 timeout=_autonomy_timeout,
                             )
                     except Exception as exc:
@@ -1194,7 +1201,7 @@ async def _loop():
                     _check_event_edge_proposer(),
                     _check_private_exchange(),
                     _check_sensor_aware(),
-                    _check_coplay_watch(),
+                    _check_coplay_watch(loaded_role_reader=loaded_role_reader),
                     _check_spend_monitor(),
                     check_gmail_poll(oid, _active_char_id_or_none()),
                     return_exceptions=True,
@@ -1217,6 +1224,9 @@ def start() -> asyncio.Task:
     """启动调度器后台 Task，返回 Task 对象供 main.py 管理"""
     global _scheduler_task
     _ensure_persistent_state_loaded()
-    _scheduler_task = asyncio.create_task(_loop())
+    from core.scheduler.runtime_ports import runtime_ports
+    _scheduler_task = asyncio.create_task(
+        _loop(loaded_role_reader=runtime_ports().loaded_role_reader)
+    )
     logger.info("[scheduler] 调度器 Task 已创建")
     return _scheduler_task

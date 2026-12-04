@@ -90,6 +90,7 @@ async def test_activity_expiring_during_model_call_denies_capture(clock):
 @pytest.mark.asyncio
 async def test_autonomy_tool_forwards_now_overlay_when_desktop_connected(monkeypatch):
     from core.autonomy.models import Job, Run
+    from core.autonomy import tool_executor
     from core.tool_dispatcher import ToolExecutionOutcome
     from core.tool_ephemeral import ToolEphemeralEvent
 
@@ -107,8 +108,8 @@ async def test_autonomy_tool_forwards_now_overlay_when_desktop_connected(monkeyp
         return True
 
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", execute)
-    monkeypatch.setattr("channels.desktop_ws.is_connected", lambda: True)
-    monkeypatch.setattr("channels.desktop_ws.push_tool_status", push)
+    monkeypatch.setattr(tool_executor, "_tool_status_observer", None)
+    runner.set_tool_status_observer(push)
     monkeypatch.setattr(runner.policy, "screen_observation_suppressed", lambda: False)
 
     result, outcome = await runner._execute_tool(

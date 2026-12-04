@@ -48,7 +48,7 @@ def test_two_unanswered_messages_hide_talk_and_real_user_message_resets(sandbox,
 
 def test_autonomy_tool_schema_never_contains_talk_when_cap_reached(sandbox, monkeypatch):
     from core.autonomy import talk_gate
-    monkeypatch.setattr("core.scheduler.proactive_ledger.continuity_status", lambda uid: {"consecutive_unanswered_talks": 2})
+    monkeypatch.setattr(talk_gate, "continuity_status", lambda uid: {"consecutive_unanswered_talks": 2})
     mode, reason = talk_gate.check("owner")
     assert mode == "hard" and reason == "suppressed_unanswered_cap"
 
@@ -69,7 +69,7 @@ def test_tools_only_run_never_imports_or_calls_turn_sink(sandbox, monkeypatch):
     def ledger_send(*_args, **_kwargs): raise AssertionError("silent tools must not count as proactive speech")
     monkeypatch.setattr("core.llm_client.chat_turn", chat_turn)
     monkeypatch.setattr(runner, "_execute_tool", execute)
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send", ledger_send)
+    monkeypatch.setattr("core.proactive.ledger.record_send", ledger_send)
     run = asyncio.run(runner._run_locked(Job(uid="owner", char_id="char", source="manual"), state, runner.Run(uid="owner", char_id="char", source="manual", job_id="job")))
     assert run.disposition == "completed_tools_only"
     assert run.talk_sent is False
@@ -649,8 +649,24 @@ def test_expired_lease_can_be_reclaimed_but_stale_finisher_cannot_overwrite(sand
     assert state.get("sources", {}).get("manual", {}).get("last_evaluated_at") is None
 
 
+def _bind_autonomy_delivery(monkeypatch):
+    from core.autonomy import runtime_ports
+    from core import pipeline_registry
+    from core.autonomy_delivery import send as deliver
+
+    async def bound_delivery(*args, **kwargs):
+        return await deliver(*args, pipeline=pipeline_registry.get(), **kwargs)
+
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.AutonomyRuntimePorts(delivery_operation=bound_delivery),
+    )
+
+
 def test_talk_does_not_enter_turn_sink_without_a_delivery_channel(sandbox, monkeypatch):
     from core.autonomy import talk_gate
+    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate, "check", lambda *_args, **_kwargs: ("allow", "ok"))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: SimpleNamespace(effects=object()))
     monkeypatch.setattr("channels.registry.get_active", lambda: [])
@@ -693,6 +709,7 @@ def test_temporary_retry_is_durably_backed_off(sandbox):
 
 def test_successful_talk_uses_turn_sink_then_records_shared_ledger(sandbox, monkeypatch):
     from core.autonomy import talk_gate
+    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate, "check", lambda *_args, **_kwargs: ("allow", "ok"))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: SimpleNamespace(effects=object()))
     monkeypatch.setattr("channels.registry.get_active", lambda: [object()])
@@ -703,7 +720,7 @@ def test_successful_talk_uses_turn_sink_then_records_shared_ledger(sandbox, monk
         order.append(("sink", kwargs)); return SimpleNamespace(fanout_targets=["desktop"])
     def ledger(*args, **kwargs): order.append(("ledger", kwargs))
     monkeypatch.setattr("core.turn_sink.record_assistant_turn", turn_sink)
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send", ledger)
+    monkeypatch.setattr("core.proactive.ledger.record_send", ledger)
     sent, reason = asyncio.run(talk_gate.send("owner", "char", "可以聊一句。", source="manual", run_id="run"))
     assert sent and reason == "sent"
     assert [item[0] for item in order] == ["sink", "ledger"]

@@ -187,7 +187,7 @@ def test_only_observed_restlessness_is_relaxed(monkeypatch):
     monkeypatch.setattr('core.autonomy.effective_state.autonomy_enabled',lambda *a:True)
     monkeypatch.setattr('core.character_loader.is_proactive_disabled',lambda:False)
     monkeypatch.setattr('core.dream.dream_state.get_reality_guard_status',lambda _:DreamGuardStatus.ALLOW)
-    monkeypatch.setattr('core.scheduler.state_machine.get_state',lambda _:TriggerState.RESTLESS)
+    monkeypatch.setattr(policy, 'get_state', lambda _:TriggerState.RESTLESS)
     monkeypatch.setattr('core.conversation_gate.conversation_lock',lambda _:SimpleNamespace(locked=lambda:False))
     monkeypatch.setattr('core.message_queue.active_sessions',lambda:set())
     monkeypatch.setattr('core.message_queue.queue_size',lambda _:0)
@@ -195,5 +195,5 @@ def test_only_observed_restlessness_is_relaxed(monkeypatch):
     monkeypatch.setattr('core.coplay.session.is_active',lambda *a,**kw:False)
     assert policy.admission('owner-fixture','character-fixture',state)=='blocked_user_active'
     assert policy.admission('owner-fixture','character-fixture',state,allow_observed_activity=True) is None
-    monkeypatch.setattr('core.scheduler.state_machine.get_state',lambda _:TriggerState.CHATTING)
+    monkeypatch.setattr(policy, 'get_state', lambda _:TriggerState.CHATTING)
     assert policy.admission('owner-fixture','character-fixture',state,allow_observed_activity=True)=='blocked_user_active'

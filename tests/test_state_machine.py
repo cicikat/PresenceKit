@@ -6,6 +6,7 @@ from pathlib import Path
 def _fresh_state_machine(monkeypatch, now=1_000.0):
     import core.sandbox as sandbox_mod
     from core.scheduler import state_machine as sm
+    from core.proactive import state as state_impl
 
     paths = sandbox_mod.DataPaths(mode="test", test_session_id="pytest_state_machine")
     base = Path("data") / "test_sandbox"
@@ -15,7 +16,7 @@ def _fresh_state_machine(monkeypatch, now=1_000.0):
     paths._tmp_guard = tmp_guard
     monkeypatch.setattr(sandbox_mod, "_instance", paths)
     current = {"value": now}
-    monkeypatch.setattr(sm, "_now", lambda: current["value"])
+    monkeypatch.setattr(state_impl, "_now", lambda: current["value"])
     sm._reset_for_tests()
     return sm, current, paths
 

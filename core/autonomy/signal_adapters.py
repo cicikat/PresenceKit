@@ -1,19 +1,18 @@
 """Pure adapters from scheduler/sensor facts to autonomy signals.
-
-Adapters deliberately carry facts only.  They never construct assistant text,
+Adapters deliberately carry facts only. They never construct assistant text,
 call an LLM, mark a trigger, or send through a channel.
 """
 from __future__ import annotations
-
 import hashlib
 import math
 import time
 from datetime import datetime
 from typing import Any
-
 from core.autonomy.models import ActionMode, ProactiveSignal
-
-
+from core.trigger_catalog import canonical_trigger_name, trigger_migration_status
+from core.memory.recall_recency import (
+    is_memory_recall_evaluated, is_recently_recalled, memory_key_for_recall,
+)
 ROUTINE_TRIGGER_NAMES = frozenset({
     "morning_greeting",
     "night_reminder",
@@ -58,7 +57,6 @@ _DESKTOP_WAKE_MAX_OFFLINE_SECONDS = 30 * 24 * 60 * 60
 
 def registered_signal_adapter(trigger_name: str):
     """Return the producer registered for a migrated conversational trigger."""
-    from core.scheduler.gating import trigger_migration_status
     return emit_trigger_signal if trigger_migration_status(trigger_name) == "migrated" else None
 
 
@@ -126,7 +124,6 @@ def emit_scheduler_proposal_signal(
     legacy executors and prompt factories: a winner becomes one autonomy
     signal, never another delivery path.
     """
-    from core.scheduler.gating import canonical_trigger_name
     name = canonical_trigger_name(str(getattr(proposal, "trigger_name", "") or "").strip())
     if not name:
         return False, "missing_trigger"
@@ -302,22 +299,13 @@ def adapt_memory_reactivation(
             summary = " ".join(str(item).strip() for item in facts if str(item).strip())[:120]
     if not summary:
         return None
-    try:
-        from core.scheduler.triggers.time_based import memory_key_for_recall
-        memory_key = memory_key_for_recall(memory)
-    except Exception:
-        memory_key = str(memory.get("id") or "").strip()
+    memory_key = memory_key_for_recall(memory)
     if not memory_key:
         return None
     now = time.time() if now is None else float(now)
     anchor = _normalise_anchor_context(anchor_context)
     if not anchor:
         try:
-            from core.scheduler.last_mentioned import (
-                is_memory_recall_evaluated,
-                is_recently_recalled,
-            )
-
             if is_recently_recalled(memory_key, now_ts=now) or is_memory_recall_evaluated(
                 memory_key, now_ts=now
             ):

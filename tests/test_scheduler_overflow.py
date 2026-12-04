@@ -26,6 +26,7 @@ def test_compute_signals_reads_current_models_and_picks_weighted_top(monkeypatch
     from core.memory import user_hidden_state_store
     from core.memory.user_hidden_state import default_hidden_state
     from core.scheduler import overflow_bucket
+    from core.proactive import overflow as overflow_impl
 
     now = 2_000_000_000.0
     hidden = default_hidden_state()
@@ -33,7 +34,7 @@ def test_compute_signals_reads_current_models_and_picks_weighted_top(monkeypatch
     hidden.sensitivity.baseline.value = 50.0
     hidden.touch_need.deficit.value = 100.0
 
-    monkeypatch.setattr(overflow_bucket.time, "time", lambda: now)
+    monkeypatch.setattr(overflow_impl.time, "time", lambda: now)
     monkeypatch.setattr(
         short_term,
         "load",
