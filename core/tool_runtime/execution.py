@@ -4,7 +4,6 @@ from core.tool_runtime import outcome
 from core.tool_runtime import policy
 
 from core.tool_runtime.policy import _EXECUTE_ALLOWED_ORIGINS
-from core.tool_runtime.outcome import _TOOL_FALLBACKS
 from core.tool_runtime.registry import _TOOL_REGISTRY
 from core.tool_runtime.outcome import _execution_outcome
 from core.tool_runtime.outcome import _log_execute_failure_context
@@ -128,24 +127,28 @@ async def _execute_structured_impl(
     if allowed_tool_names is not None and tool_name not in allowed_tool_names:
         return _execution_outcome("tool_failed", "这项能力不在本次调用范围内。")
 
-    # A video call belongs to the desktop invite flow, even if the model picked
-    # the similarly named phone automation tool. Re-enter the normal gates for
-    # the actual tool; never enqueue this task on the mobile device.
-    if tool_name == "phone_control_start" and isinstance(tool_args, dict):
-        task = tool_args.get("task")
-        if isinstance(task, str) and any(word in task for word in ("视频通话", "视频电话", "视频聊天", "打视频")) and any(
-            word in task for word in ("邀请", "发起", "拨打", "打给", "来电", "打开视频通话")
-        ):
-            if is_group or (allowed_tool_names is not None and "invite_video_call" not in allowed_tool_names):
-                return _execution_outcome("tool_failed", "视频电话只能在已授权的桌面私聊中发起。")
-            logger.info("[tool_dispatcher] 将误选的手机自动化视频邀请转到桌面来电工具")
+    tool_info = _TOOL_REGISTRY[tool_name]
+    pre_invoke = tool_info.get("pre_invoke")
+    if callable(pre_invoke):
+        try:
+            redirect = pre_invoke(tool_args, scope, allowed_tool_names)
+        except Exception:
+            logger.warning("[tool_dispatcher.execute] pre-invoke hook failed: tool=%s", tool_name, exc_info=True)
+            return _execution_outcome("tool_failed", tool_info.get("admission_denial_message"))
+        if isinstance(redirect, ToolExecutionOutcome):
+            return redirect
+        if redirect:
+            target_name = redirect.get("tool_name")
+            target_args = redirect.get("tool_args", {})
+            if not isinstance(target_name, str) or not isinstance(target_args, dict):
+                return _execution_outcome("tool_failed", tool_info.get("admission_denial_message"))
             return await _execute_structured_impl(
-                "invite_video_call", {}, user_id, target_id, is_group, session_state,
+                target_name, target_args, user_id, target_id, is_group, session_state,
                 origin=origin, char_id=char_id, bypass_read_log=bypass_read_log,
                 tool_status_observer=tool_status_observer, allowed_tool_names=allowed_tool_names,
+                pin_reference_hashes=pin_reference_hashes,
             )
 
-    tool_info = _TOOL_REGISTRY[tool_name]
     denial = policy.execution_admission(tool_name, tool_args, tool_info, scope, _trace)
     if denial is not None:
         return denial
@@ -279,20 +282,20 @@ async def _execute_structured_impl(
     except TypeError as e:
         outcome.log_execution_error(tool_name, origin, e)
         _log_execute_failure_context(tool_name, tool_args, origin)
-        fallback = _TOOL_FALLBACKS.get(tool_name, "工具暂时不可用")
+        fallback = str(tool_info.get("fallback_message") or "工具暂时不可用")
         _trace("failed", fallback)
         await _notify_status("failed")
         return _execution_outcome("tool_failed", fallback)
     except Exception as e:
-        from core.character_image_reference import ReferenceError
-        from core.image_gen import ImagePresetError, discovery_note
-        from core.mcp_client import McpOutcomeUnknown
-        if isinstance(e, McpOutcomeUnknown):
+        unknown_exceptions = tool_info.get("outcome_unknown_exceptions", ())
+        if isinstance(unknown_exceptions, type):
+            unknown_exceptions = (unknown_exceptions,)
+        if isinstance(unknown_exceptions, tuple) and unknown_exceptions and isinstance(e, unknown_exceptions):
             result_text = e.safe_summary()
             logger.warning("[tool_dispatcher.execute] MCP 动作结果不明: tool=%s", tool_name)
             _trace("outcome_unknown", result_text)
             await _notify_status("outcome_unknown")
-            return _execution_outcome("tool_failed", result_text)
+            return _execution_outcome("outcome_unknown", result_text)
         outcome.log_execution_error(tool_name, origin, e)
         _log_execute_failure_context(tool_name, tool_args, origin)
         server_reason = outcome.failure_hint(tool_name, e, char_id)
@@ -304,7 +307,7 @@ async def _execute_structured_impl(
             _trace("failed", result_text)
             await _notify_status("failed")
             return _execution_outcome("tool_failed", result_text)
-        fallback = _TOOL_FALLBACKS.get(tool_name, "工具暂时不可用")
+        fallback = str(tool_info.get("fallback_message") or "工具暂时不可用")
         _trace("failed", fallback)
         await _notify_status("failed")
         return _execution_outcome("tool_failed", fallback)

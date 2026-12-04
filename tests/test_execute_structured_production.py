@@ -9,8 +9,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCTION_ROOTS = (ROOT / "core", ROOT / "admin", ROOT / "channels")
 PRODUCTION_CALLERS = (
-    ROOT / "core" / "owner_chat" / "tool_loop.py",
-    ROOT / "core" / "autonomy" / "runner.py",
+    ROOT / "core" / "owner_chat" / "tool_loop_status.py",
+    ROOT / "core" / "autonomy" / "tool_executor.py",
     ROOT / "admin" / "routers" / "settings_mcp.py",
     ROOT / "core" / "character_permissions.py",
     ROOT / "core" / "pretool_router.py",

@@ -704,6 +704,7 @@ def register_tools(registry: dict) -> None:
     ):
         registry[name] = {
             "func": func, "description": description, "category": "artifacts",
+            "allow_in_group": False,
             "parameters": {"type": "object", "properties": properties, "required": required},
             "dangerous": False, "effect": "write" if name in {"write_artifact", "update_artifact"} else "read",
             "examples": keywords, "keywords": keywords, "trace_args": [],

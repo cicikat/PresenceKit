@@ -7,7 +7,6 @@ import core.tools.activity_records as _domain_core_tools_activity_records
 import core.tools.event_tools as _domain_core_tools_event_tools
 import core.tools.message_context as _domain_core_tools_message_context
 
-from core.tool_runtime.context import _active_char_id
 from core.tools.memory_dossiers import get_memory_consolidation_status as _get_memory_consolidation_status_wrapper
 from core import quote_notebook as _quote_notebook
 from core.food_memory import read_food_preferences as _read_food_preferences
@@ -25,9 +24,9 @@ import logging
 logger = logging.getLogger("core.tool_dispatcher")
 
 
-async def _read_diary_wrapper(user_id: str, date: str = "", *, char_id: str | None = None) -> str:
+async def _read_diary_wrapper(user_id: str, date: str = "", *, char_id: str) -> str:
     from core.tools.character_recall import read_character_diary_for_user
-    return await read_character_diary_for_user(user_id, char_id or _active_char_id(), date_str=date)
+    return await read_character_diary_for_user(user_id, char_id, date_str=date)
 
 
 async def _backfill_diary_wrapper(user_id: str, date: str = "", *, char_id: str) -> str:
@@ -35,21 +34,32 @@ async def _backfill_diary_wrapper(user_id: str, date: str = "", *, char_id: str)
     return await backfill_diary(user_id, char_id, date)
 
 
-async def _read_watch_wrapper(user_id: str, query: str = "", *, char_id: str | None = None) -> str:
+async def _read_watch_wrapper(user_id: str, query: str = "", *, char_id: str) -> str:
     from core.tools.watch_tool import read_watch_for_user
-    return read_watch_for_user(user_id, query, char_id=char_id or _active_char_id())
+    return read_watch_for_user(user_id, query, char_id=char_id)
 
 
-async def _read_hds_heart_rate_wrapper(user_id: str, *, char_id: str | None = None) -> str:
+async def _read_hds_heart_rate_wrapper(user_id: str, *, char_id: str) -> str:
     from core.hds_local import read_status
-    return json.dumps(read_status(user_id, char_id=char_id or _active_char_id()), ensure_ascii=False)
+    return json.dumps(read_status(user_id, char_id=char_id), ensure_ascii=False)
+
+
+def _hds_character_read_enabled() -> bool:
+    from core.hds_local import character_read_enabled
+    return character_read_enabled()
+
+
+def _owner_principal_allowed(user_id, _char_id, _autonomy) -> bool:
+    config = config_loader.get_config() or {}
+    owner_id = str(config.get("scheduler", {}).get("owner_id") or "")
+    return bool(owner_id and str(user_id) == owner_id)
 
 
 async def _search_diary_wrapper(
-    user_id: str, query: str = "", date: str = "", *, char_id: str | None = None,
+    user_id: str, query: str = "", date: str = "", *, char_id: str,
 ) -> str:
     from core.tools.character_recall import search_character_diary_for_user
-    return await search_character_diary_for_user(user_id, char_id or _active_char_id(), query, date_str=date)
+    return await search_character_diary_for_user(user_id, char_id, query, date_str=date)
 
 
 async def _search_documents_wrapper(user_id: str, query: str = "", media_type: str = "", *, char_id: str):
@@ -304,7 +314,7 @@ async def _invoke_read_hds_heart_rate(call):
     user_id = call.user_id
     char_id = call.char_id
     _require_memory_read_scope(user_id, char_id)
-    result = await func(user_id=user_id, **tool_args)
+    result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
     return result
 
@@ -313,7 +323,9 @@ async def _invoke_read_watch(call):
     func = call.func
     tool_args = call.tool_args
     user_id = call.user_id
-    result = await func(user_id=user_id, **tool_args)
+    char_id = call.char_id
+    _require_memory_read_scope(user_id, char_id)
+    result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
     return result
 
@@ -380,6 +392,8 @@ def register_tools(registry):
         registry[_pin_name]={'func':getattr(_tool_result_pins,_pin_name),'category':'memory','dangerous':False,
             'description':_pin_description,'parameters':{'type':'object','additionalProperties':False,'properties':_pin_properties,'required':_pin_required},
             'examples':[_pin_description],'keywords':['临时驻留','复用','标记工具结果'],'trace_args':list(_pin_properties),'echo_event_log':False}
+        if _pin_name == "pin_tool_result":
+            registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
 
     for _quote_tool, _quote_description, _quote_properties, _quote_required in (
         ('save_quote', '收藏用户或角色已经入账的原话到小本本。先从引用、search_events或read_message_context获取精确message_id；当前尚未完成的回复不能收藏。保存日期、来源及最多3条相关召回快照，可写笔记。',
@@ -404,6 +418,10 @@ def register_tools(registry):
             "工具自行核验是否缺失；不需要先读日记。"
         ),
         "dangerous": False, "category": "info", "effect": "write",
+        "allowed_origins": frozenset({"user_live", "assistant_loop", "assistant_loop_relay"}),
+        "allow_in_group": False,
+        "principal_allowed": _owner_principal_allowed,
+        "admission_denial_message": "补写日记仅允许在用户私聊请求中执行。",
         "echo_event_log": False,
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
             "date": {"type": "string", "description": "今天、昨天或 YYYY-MM-DD；省略时23点前补昨天，23点起补今天。"},
@@ -466,6 +484,7 @@ def register_tools(registry):
 
     registry["read_hds_heart_rate"] = {
         "func": _read_hds_heart_rate_wrapper,
+        "is_enabled": _hds_character_read_enabled,
         "description": "只读查询 Apple Watch HDS 当前心率样本、实时新鲜度、近 3 分钟统计，以及上次自动化心率评估和候选；想了解用户当前身体状态或心率变化时可主动调用。样本过期时不得称为实时，不作医疗诊断。",
         "dangerous": False,
         "category": "memory",
@@ -803,6 +822,28 @@ def register_tools(registry):
             "required": [],
         },
     }
+
+    for _name in (
+        "get_profile", "get_episodic", "read_long_user_message", "search_events",
+        "expand_event_window", "get_related_events", "search_documents", "read_document",
+        "search_character_notes", "search_memory_dossiers", "read_memory_dossier",
+        "search_dossier_events", "get_memory_consolidation_status",
+    ):
+        if _name in registry:
+            registry[_name]["scoped_memory_read"] = True
+
+    for _name in ("search_events", "expand_event_window", "get_related_events"):
+        if _name in registry:
+            registry[_name]["scoped_event_trace"] = True
+
+    for _name in (
+        "read_long_user_message", "search_events", "expand_event_window", "get_related_events",
+        "search_memory_dossiers", "read_memory_dossier", "search_dossier_events",
+        "update_memory_dossier", "get_memory_consolidation_status", "request_memory_consolidation",
+        "search_documents", "read_document", "search_character_notes",
+    ):
+        if _name in registry:
+            registry[_name]["allow_in_group"] = False
 
 
 INVOCATION_ADAPTERS = {

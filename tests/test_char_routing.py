@@ -26,7 +26,7 @@ async def test_unicode_owner_turn_runs_real_pipeline_and_scoped_persistence(sand
     from unittest.mock import AsyncMock
     from core import asset_registry, character_loader, config_loader, session_scope, conversation_execution
     from core import conversation_activity, session_state
-    from core.scheduler import state_machine, proactive_ledger
+    from core.proactive import state as state_machine, ledger as proactive_ledger
     from collections import deque
     from core.pipeline import Pipeline
     from core.lore_engine import LoreEngine

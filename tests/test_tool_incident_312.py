@@ -26,8 +26,8 @@ def file_device(monkeypatch, sandbox):
     config = {"device_file_agent": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
-    monkeypatch.setattr(computer_use.pipeline_registry, "get",
-                        lambda: SimpleNamespace(character_state=CharacterSession(None, None, "fixture_char")))
+    session = CharacterSession(None, None, "fixture_char")
+    monkeypatch.setattr(computer_use, "_loaded_role_reader", session.current_character_id)
     monkeypatch.setattr(service, "_devices", {})
     monkeypatch.setattr(service, "_runs", {})
     monkeypatch.setattr(service, "_completed", {})

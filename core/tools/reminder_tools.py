@@ -95,6 +95,7 @@ async def restore_reminder_tool(
 def register_tools(registry: dict) -> None:
     registry["list_reminders"] = {
         "func": list_reminders_tool,
+        "config_group": "reminder",
         "description": (
             "列出本角色的定时提醒。无时间的自由笔记请用 self 文件，不要把笔记当提醒。"
             "返回 schedule_id、revision、正文、到期时间和状态；不要靠文字匹配删除。"
@@ -117,6 +118,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["get_reminder"] = {
         "func": get_reminder_tool,
+        "config_group": "reminder",
         "description": "按 schedule_id 读取一条本角色提醒的安全投影。",
         "dangerous": False,
         "category": "schedule",
@@ -134,6 +136,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["add_reminder"] = {
         "func": add_reminder_tool,
+        "config_group": "reminder",
         "description": (
             "创建一条定时提醒。必须区分 target=user（提醒用户）与 self（提醒角色自己行动）。"
             "用户交办或角色明确计划的事项都可记录；不要把角色自己的工作转嫁给用户。"
@@ -167,6 +170,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["update_reminder"] = {
         "func": update_reminder_tool,
+        "config_group": "reminder",
         "description": "按 schedule_id 和 expected_revision 修改本角色提醒；冲突时拒绝。可改用户交办给本角色的提醒。",
         "dangerous": False,
         "category": "schedule",
@@ -193,6 +197,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["cancel_reminder"] = {
         "func": cancel_reminder_tool,
+        "config_group": "reminder",
         "description": "取消本角色的未来提醒，可按 revision 恢复；不需要用户再说一次“删除”。已进入发送的不能撤回。",
         "dangerous": False,
         "category": "schedule",
@@ -215,6 +220,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["restore_reminder"] = {
         "func": restore_reminder_tool,
+        "config_group": "reminder",
         "description": "按 revision 恢复已取消的提醒，生成新的可运行生命周期；不能复活已完成的那一次。",
         "dangerous": False,
         "category": "schedule",

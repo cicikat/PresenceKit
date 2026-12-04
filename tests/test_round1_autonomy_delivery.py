@@ -5,13 +5,29 @@ from types import SimpleNamespace
 import pytest
 
 
+def _bind_autonomy_delivery(monkeypatch):
+    from core.autonomy import runtime_ports
+    from core import pipeline_registry
+    from core.autonomy_delivery import send as deliver
+
+    async def bound_delivery(*args, **kwargs):
+        return await deliver(*args, pipeline=pipeline_registry.get(), **kwargs)
+
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.AutonomyRuntimePorts(delivery_operation=bound_delivery),
+    )
+
+
 @pytest.mark.parametrize("outcome", ["partial", "failed", "exception", "cancelled"])
 async def test_delivery_receipt_distinguishes_acceptance_and_unknown(sandbox, monkeypatch, outcome):
     from core.autonomy import store, talk_gate
+    _bind_autonomy_delivery(monkeypatch)
     monkeypatch.setattr(talk_gate, "check", lambda *a, **k: ("allow", "ok"))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: SimpleNamespace(effects=object()))
     monkeypatch.setattr("channels.registry.get_active", lambda: [object()])
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send", lambda *a, **k: None)
+    monkeypatch.setattr("core.proactive.ledger.record_send", lambda *a, **k: None)
     calls = []
 
     async def sink(**kwargs):
@@ -76,6 +92,7 @@ async def test_mobile_ack_confirms_only_matching_autonomy_receipt(sandbox,monkey
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from admin.routers import mobile as mobile_router
+    _bind_autonomy_delivery(monkeypatch)
     class Receiver(MobileChannel):
         async def send(self,*args,**kwargs):
             await super().send(*args,**kwargs)
@@ -88,7 +105,7 @@ async def test_mobile_ack_confirms_only_matching_autonomy_receipt(sandbox,monkey
     monkeypatch.setattr("channels.mobile._is_tts_available",lambda:False)
     monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send",lambda *a,**k:None)
+    monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)
     assert await talk_gate.send("owner","fixture_character","synthetic proactive",source="test",run_id="mobile-run")== (True,"sent")
     receipt=store.load("owner","fixture_character")["delivery_receipts"][-1]
     assert store.claim_delivery_correlation("owner","another-character","other-run")

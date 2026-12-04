@@ -53,21 +53,22 @@ async def test_hds_read_tool_reports_live_and_stale_without_consuming_signal(san
 
     monkeypatch.setattr(hds_local, "config", lambda: {"enabled": True})
     uid = "hds-read"
+    char_id = "hds-read-role"
     for offset, value in [(0, 70), (20, 72), (40, 71)]:
-        hds_local.ingest(uid, {"data": f"heartRate:{value}"}, now=1000 + offset)
-    assert hds_local.latest_change(uid, now=1040) is None
-    before = health_state.load(uid)
-    live = hds_local.read_status(uid, now=1050)
+        hds_local.ingest(uid, {"data": f"heartRate:{value}"}, now=1000 + offset, char_id=char_id)
+    assert hds_local.latest_change(uid, now=1040, char_id=char_id) is None
+    before = health_state.load(uid, char_id=char_id)
+    live = hds_local.read_status(uid, now=1050, char_id=char_id)
     assert live["live"] is True
     assert live["recent_3m"]["median_bpm"] == 71
     assert live["last_automation_analysis"]["outcome"] == "ordinary"
-    assert hds_local.read_status(uid, now=1400)["live"] is False
-    assert health_state.load(uid) == before
+    assert hds_local.read_status(uid, now=1400, char_id=char_id)["live"] is False
+    assert health_state.load(uid, char_id=char_id) == before
     assert "read_hds_heart_rate" in {item["function"]["name"] for item in get_tools_schema(["memory"])}
     assert _TOOL_REGISTRY["read_hds_heart_rate"]["examples"]
     assert _TOOL_REGISTRY["read_hds_heart_rate"]["keywords"]
     monkeypatch.setattr(hds_local.time, "time", lambda: 1050)
-    assert json.loads(await _read_hds_heart_rate_wrapper(uid))["latest"]["value"] == 71
+    assert json.loads(await _read_hds_heart_rate_wrapper(uid, char_id=char_id))["latest"]["value"] == 71
 
 
 def test_auto_source_follows_interface_address(monkeypatch):

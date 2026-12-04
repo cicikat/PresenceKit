@@ -149,6 +149,7 @@ async def test_wechat_uses_existing_tool_loop_and_turn_sink_with_canonical_ident
     import core.turn_sink as sink
     from core.conversation_gate import conversation_lock
     from core.memory.scope import MemoryScope
+    from tests.fixtures.public_assets import TEST_CHAR_ID
     from tests.test_qq_fast_path_tool_loop import (
         _make_pipeline, _patch_handle_message_dependencies, _SUCCESS_RESULT, _USER_ID,
     )
@@ -158,7 +159,7 @@ async def test_wechat_uses_existing_tool_loop_and_turn_sink_with_canonical_ident
     monkeypatch.setattr(main, "_qq_reality_reply_adapter", original_reply)
     def scope(uid):
         assert uid == _USER_ID and conversation_lock(uid).locked()
-        return MemoryScope.reality_scope(uid, "test_char")
+        return MemoryScope.reality_scope(uid, TEST_CHAR_ID)
     pipeline.character_state.reality_scope.side_effect = scope
     record = AsyncMock()
     monkeypatch.setattr(sink, "record_assistant_turn", record)

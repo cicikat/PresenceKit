@@ -257,6 +257,7 @@ def register_tools(registry):
 
     registry["get_ambient_state"] = {
         "func": _get_ambient_state,
+        "reject_identity_args": frozenset({"user_id", "uid", "char_id", "owner"}),
         "trace_result": False,
         "echo_event_log": False,
         "description": "读取用户授权设备的近期环境观测。只描述有来源的新鲜事实，不推断用户情绪、健康、睡眠或是否在场。",
@@ -273,6 +274,9 @@ def register_tools(registry):
         "examples": ["房间光线最近有变化吗", "手机能读到周围的亮度吗"],
         "keywords": ["环境光", "房间光线", "房间声音", "手机亮度"],
     }
+
+    for _name in ("read_life_records", "reread_image", "get_ambient_state"):
+        registry[_name]["allow_in_group"] = False
 
 
 INVOCATION_ADAPTERS = {

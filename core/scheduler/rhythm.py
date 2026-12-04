@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import date, datetime, time as dt_time, timedelta
+from core.logical_day import logical_day
 
 # TODO(policy.yaml): move logical day cutoff to scheduler policy.
 LOGICAL_DAY_CUTOFF_HOUR = 5
@@ -28,13 +29,6 @@ FILLER_SILENCE_THRESHOLD_SECONDS = 30 * 60
 COLD_START_MIN_REAL_TURNS = 5
 
 
-def logical_day(now: datetime | None = None, cutoff_hour: int = LOGICAL_DAY_CUTOFF_HOUR) -> date:
-    """Return the scheduler's logical day; pre-cutoff early morning belongs to yesterday."""
-    current = now or datetime.now()
-    day = current.date()
-    if current.hour < cutoff_hour:
-        return day - timedelta(days=1)
-    return day
 
 
 def is_present(

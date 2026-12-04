@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from core.autonomy.models import Disposition
+from core.proactive.state import TriggerState, get_state, snapshot
 
 DECISION_SOURCE_ALLOWLIST = "autonomy_allowlist"
 DECISION_SOURCE_INHERITANCE = "global_permission_inheritance"
@@ -113,7 +114,6 @@ def admission(uid: str, char_id: str, state: dict, *, allow_observed_activity: b
         return Disposition.BLOCKED_DREAM_UNCERTAIN.value
     if guard != DreamGuardStatus.ALLOW:
         return Disposition.BLOCKED_DREAM.value
-    from core.scheduler.state_machine import TriggerState, get_state, snapshot
     trigger_state = get_state(uid)
     silence = 120
     if call_scoped:

@@ -5,7 +5,10 @@ owners; the few compatibility exports below have repository production callers.
 """
 
 from core.control_markers import parse_tail_brace
-from core.tool_runtime.registry import _TOOL_REGISTRY
+from core.tool_runtime.registry import (
+    _TOOL_REGISTRY, get_loop_direct_tool_names, get_loop_context,
+    get_loop_context_messages,
+)
 from core.tool_runtime import execution as _execution, policy as _policy, outcome as _outcome
 from core.tool_runtime.exposure import (
     get_tools_schema, format_mcp_opaque_params_note,

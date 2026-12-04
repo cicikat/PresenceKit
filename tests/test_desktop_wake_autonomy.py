@@ -117,7 +117,7 @@ async def test_desktop_wake_path_b_only_queues_signal(sandbox, monkeypatch):
         "core.conversation_gate.conversation_lock", forbidden_sync
     )
     monkeypatch.setattr(
-        "core.scheduler.proactive_ledger.record_send", forbidden_sync
+        "core.proactive.ledger.record_send", forbidden_sync
     )
 
     async def forbidden_async(*_args, **_kwargs):

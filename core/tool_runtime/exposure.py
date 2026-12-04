@@ -3,10 +3,7 @@
 from core.tool_runtime import policy
 
 from core.tool_runtime.registry import _TOOL_REGISTRY
-from core.agent_runtime import computer_use as _computer_use
-from core.tools import device_file_tools as _device_file_tools
 from core import character_name_provider
-from core import config_loader
 
 _MCP_DOC_DESCRIPTION_HINTS: tuple[str, ...] = (
     "documentation", "document", "help", "usage", "schema", "parameter", "option", "describe",
@@ -35,11 +32,9 @@ def get_tools_schema(
             continue
         if not policy.principal_allowed(name, info, uid, char_id, autonomy=autonomy):
             continue
-        if name == "invite_video_call" and char_id is not None:
-            settings = config_loader.get_config().get("tools", {}).get(name) or {}
-            allowed = settings.get("allowed_char_ids") or [] if isinstance(settings, dict) else []
-            if char_id not in allowed:
-                continue
+        expose_filter = info.get("expose_filter")
+        if callable(expose_filter) and not expose_filter(uid, char_id, autonomy):
+            continue
         if info.get("self_management") or info.get("self_management_read"):
             # The gateway is added only by trusted agent loops.
             continue
@@ -55,12 +50,11 @@ def get_tools_schema(
             if not tool_allowed(uid, char_id, name):
                 continue
         parameters = tool_parameters(info.get("parameters") or {"type": "object", "properties": {}}, tool_name=name)
-        if name == "generate_image":
-            from core.image_gen import exposed_preset_names
-            image_presets = exposed_preset_names(char_id)
-            if not image_presets:
+        schema_mutator = info.get("schema_mutator")
+        if callable(schema_mutator):
+            parameters = schema_mutator(parameters, char_id)
+            if parameters is None:
                 continue
-            parameters["properties"]["preset"]["enum"] = [preset["name"] for preset in image_presets]
         schemas.append({
             "type": "function",
             "function": {
@@ -176,9 +170,12 @@ def _build_probe_prompt(
     for name, spec in _TOOL_REGISTRY.items():
         if spec.get("probe") is False:
             continue
-        if name in _device_file_tools.NAMES:
+        probe_visible = spec.get("probe_visible", True)
+        if callable(probe_visible) and not probe_visible(
+            frozenset(allowed_tool_names) if allowed_tool_names is not None else None
+        ):
             continue
-        if name in _computer_use.OWNER_TOOL_NAMES and allowed_tool_names is None:
+        if probe_visible is False:
             continue
         if allowed_tool_names is not None and name not in allowed_tool_names:
             continue

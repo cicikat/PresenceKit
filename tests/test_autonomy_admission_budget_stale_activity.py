@@ -16,12 +16,9 @@ def _admission_ready(monkeypatch):
         "core.dream.dream_state.get_reality_guard_status",
         lambda _uid: DreamGuardStatus.ALLOW,
     )
-    monkeypatch.setattr(
-        "core.scheduler.state_machine.get_state",
-        lambda _uid: __import__(
-            "core.scheduler.state_machine", fromlist=["TriggerState"]
-        ).TriggerState.QUIET,
-    )
+    from core.autonomy import policy
+    from core.proactive.state import TriggerState
+    monkeypatch.setattr(policy, "get_state", lambda _uid: TriggerState.QUIET)
     monkeypatch.setattr(
         "core.conversation_gate.conversation_lock",
         lambda _uid: SimpleNamespace(locked=lambda: False),
@@ -100,6 +97,17 @@ def test_zero_talk_budget_bypass_and_effective_state(sandbox, monkeypatch):
     monkeypatch.setattr("core.autonomy.talk_gate.check", lambda _uid: ("allow", ""))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: object())
     monkeypatch.setattr("channels.registry.get_active", lambda: ["desktop"])
+    from channels import registry
+    from core import pipeline_registry
+    from core.autonomy import runtime_ports
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.AutonomyRuntimePorts(
+            loaded_role_reader=pipeline_registry.get,
+            delivery_channel_reader=lambda: len(registry.get_active()),
+        ),
+    )
 
     payload = effective_state.build_effective_state("owner", "char")
     budget = payload["daily_evaluation_budget"]

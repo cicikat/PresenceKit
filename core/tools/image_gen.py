@@ -219,6 +219,41 @@ def image_gen_httpx_error_category(exc: BaseException) -> str:
 
 
 def register_tools(registry: dict) -> None:
+    def _image_enabled() -> bool:
+        return image_gen.tools_enabled()
+
+    def _mutate_image_schema(parameters: dict, char_id: str | None) -> dict | None:
+        presets = image_gen.exposed_preset_names(char_id)
+        if not presets:
+            return None
+        parameters.setdefault("properties", {}).setdefault("preset", {})["enum"] = [
+            item["name"] for item in presets
+        ]
+        return parameters
+
+    def _image_loop_context(context):
+        from core.prompt_language import text as pt
+
+        note = image_gen.discovery_note(context.get("char_id"))
+        result = {
+            "discovery_notes": {"media": note} if note else {},
+            "presentation_hints": [],
+            "observability": {"image_surface": "absent"},
+        }
+        names = set(context.get("tool_names") or ())
+        if "generate_image" not in names or not note:
+            return result
+        if context.get("is_group") or context.get("is_proactive"):
+            return result
+        direct = image_gen.looks_like_image_request(context.get("last_user_text"))
+        result["observability"]["image_surface"] = "direct" if direct else "discoverable"
+        result["presentation_hints"].append(
+            pt("本轮已提供 generate_image，可直接调用。用户明确要求画图或改图时使用；只询问能力时说明即可，不自动生图。")
+            if direct else pt("当前可用生图：先调用 load_tools_media，再使用返回的 generate_image 定义。")
+        )
+        result["presentation_hints"].append(note)
+        return result
+
     async def _generate(prompt, preset=None, width=None, height=None, reference_sha256=None, reference_artifact_id=None, use_character_reference=False, *, user_id, char_id):
         return await generate_image(prompt, preset=preset, width=width, height=height,
                                     reference_sha256=reference_sha256,
@@ -251,9 +286,13 @@ def register_tools(registry: dict) -> None:
         "keywords": ["固定参考图", "设为参考图"],
         "trace_result": False,
         "echo_event_log": False,
+        "loop_direct": True,
+        "loop_owner_only": True,
+        "requires_image_refs": True,
     }
     registry["generate_image"] = {
         "func": _generate,
+        "allow_in_group": False,
         "description": "按提示词生成图片。定义出现后可直接调用；preset 选你想用的图像预设（省略用默认），不要编造本机路径。传 reference_sha256 或 reference_artifact_id 时走图生图（edits），prompt 是改图指令。生成你自己的形象（包括自拍或自画像）时务必勾选 use_character_reference；没有固定图或连接不支持参考图时，说明原因，不能去掉参考图重试。其他主题默认不勾选。",
         "category": "media",
         "parameters": {
@@ -277,4 +316,10 @@ def register_tools(registry: dict) -> None:
         "trace_result": False,
         "echo_event_log": False,
         "image_gen": True,
+        "is_enabled": _image_enabled,
+        "schema_mutator": _mutate_image_schema,
+        "fallback_message": "图片暂时生成不了，请稍后再试。",
+        "private_receipt": True,
+        "receipt_validity_mode": "tool_result",
+        "loop_context_provider": _image_loop_context,
     }

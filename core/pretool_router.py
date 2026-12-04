@@ -303,21 +303,17 @@ async def route_pretool(
 ) -> PreToolRouteResult:
     """Run the shared fast-match/probe/execute pre-tool contract."""
     effective_channel = provenance_channel or channel
-    from core.agent_runtime import computer_use
     from core.tool_exposure import (
         filter_schemas as filter_exposure_schemas,
         resolve as resolve_exposure,
     )
     exposure = resolve_exposure(exposure_path, char_id=char_id)
     effective_categories = list(categories) if categories is not None else list(exposure.categories)
-    # Preserve the registry helper's long-standing call shape for local test
-    # and plugin compatibility, then apply the same character gates explicitly.
-    schemas = tool_dispatcher.get_tools_schema(categories=effective_categories)
-    if not tool_loop_enabled and not is_group and computer_use.enabled():
-        schemas += tool_dispatcher.get_tools_schema(
-            categories=effective_categories, char_id=char_id, uid=uid,
-            only_names=computer_use.OWNER_TOOL_NAMES,
-        )
+    # The registry applies domain principal and character exposure callbacks
+    # in one pass, avoiding duplicate provider work and ambiguous Path A scope.
+    schemas = tool_dispatcher.get_tools_schema(
+        categories=effective_categories, char_id=char_id, uid=uid,
+    )
     from core.self_management.policy import tool_allowed
 
     schemas = [
@@ -335,6 +331,13 @@ async def route_pretool(
             if str((schema.get("function") or schema).get("name") or "") in allowed_tool_names
         ]
     schemas = filter_exposure_schemas(schemas, exposure)
+    if is_group:
+        schemas = [
+            schema for schema in schemas
+            if tool_dispatcher._TOOL_REGISTRY.get(
+                str((schema.get("function") or schema).get("name") or ""), {}
+            ).get("allow_in_group", True)
+        ]
     available = [
         str((schema.get("function") or schema).get("name") or "")
         for schema in schemas
@@ -457,6 +460,7 @@ async def route_pretool(
             + result.probe_context
         )
     try:
+        from core.agent_runtime import computer_use
         from core.agent_runtime.models import TaskPrincipal
         from core.decision_probe import probe
         waiting = computer_use.waiting_user_prompt(TaskPrincipal.reality(uid, char_id), available_set)
