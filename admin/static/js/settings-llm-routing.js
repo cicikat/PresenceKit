@@ -75,12 +75,107 @@ async function loadModelRouting() {
 
     _renderPresetsTable(data.presets || {});
     _renderProfilesTable(data.routing_profiles || {}, data.presets || {}, data.fallback_routes || {}, data.routing_effective || {});
+    _renderSandboxWorkerCard(data);
     if (typeof loadLlmFailoverStats === 'function') loadLlmFailoverStats();
   } catch (e) {
     _renderActiveCharacterRoutingWarning(null);
     document.getElementById('mr-presets-body').innerHTML = `<div class="empty">加载失败: ${e.message}</div>`;
     document.getElementById('mr-profiles-body').innerHTML = '';
   }
+}
+
+// ── 云沙盒子代理（sandbox_worker）独立路由卡片 ──────────────────
+// 与 Routing Profiles 弹窗共用同一真相源：GET /model-presets 的
+// routing_profiles[active].sandbox_worker + fallback_routes[active].sandbox_worker，
+// 保存走同一个 PUT /model-presets/routing-profiles/{active} 合并更新。
+// 生效解析展示直接用后端 routing_effective（resolve_category_info），其回退链与
+// core/model_registry._resolve_preset_name 一致：sandbox_worker → default_preset →
+// chat → 第一个 preset，且不吃角色卡 model_routing 覆盖。
+function _renderSandboxWorkerCard(data) {
+  const detailEl = document.getElementById('mr-sandbox-effective');
+  const primarySel = document.getElementById('mr-sandbox-primary');
+  const fallbackSel = document.getElementById('mr-sandbox-fallback');
+  if (!detailEl || !primarySel || !fallbackSel) return;
+  const active = data.active_routing || 'default';
+  const profile = (data.routing_profiles || {})[active] || {};
+  const fallbackMap = (data.fallback_routes || {})[active] || {};
+  const eff = ((data.routing_effective || {})[active] || {}).sandbox_worker || {};
+  const presetNames = Object.keys(data.presets || {}).filter(name => data.presets[name].api_protocol !== 'systemone');
+  primarySel.innerHTML = `<option value="">${escapeHtml(t('routing.sandbox.primary_none', '（跟随默认：default_preset → chat）'))}</option>` +
+    presetNames.map(name => `<option value="${escapeHtml(name)}" ${profile.sandbox_worker === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
+  fallbackSel.innerHTML = `<option value="">${escapeHtml(t('routing.fallback.off', '关闭'))}</option>` +
+    presetNames.map(name => `<option value="${escapeHtml(name)}" ${fallbackMap.sandbox_worker === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
+
+  const sourceKeys = {
+    category: 'routing.source.category',
+    default_preset: 'routing.source.default_preset',
+    chat_fallback: 'routing.source.chat_fallback',
+    first_preset: 'routing.source.first_preset',
+  };
+  const sourceFallbacks = {
+    category: '该用途已单独映射',
+    default_preset: '未单独映射，使用 default_preset',
+    chat_fallback: '未单独映射，回退同一 profile 的 chat',
+    first_preset: '未单独映射，使用第一个 preset',
+  };
+  const source = eff.source || '';
+  const mode = source === 'category'
+    ? t('routing.sandbox.mode_dedicated', '单独指定')
+    : t('routing.sandbox.mode_inherited', '回退（未单独指定）');
+  const sourceText = sourceKeys[source] ? t(sourceKeys[source], sourceFallbacks[source]) : '';
+  const lines = [
+    `${t('routing.sandbox.active_profile', '当前生效方案')}: ${active}`,
+    `${t('routing.sandbox.effective_preset', '实际命中 Preset')}: ${eff.effective_preset || '-'} · ${t('routing.sandbox.effective_model', '实际模型')}: ${eff.model || '-'}`,
+    sourceText ? `${mode}（${sourceText}）` : mode,
+  ];
+  if (eff.fallback_refused_reason) {
+    lines.push(t('routing.sandbox.fallback_refused', '兜底未生效：{reason}', { reason: eff.fallback_refused_reason }));
+  } else if (eff.fallback_preset) {
+    lines.push(t('routing.sandbox.fallback_line', '失败兜底：{preset}', { preset: eff.fallback_preset }));
+  } else {
+    lines.push(t('routing.sandbox.fallback_none', '失败兜底：未配置'));
+  }
+  const effPreset = (data.presets || {})[eff.effective_preset] || {};
+  const toolMode = effPreset.tool_call_mode || 'function_calling';
+  if (eff.effective_preset && toolMode !== 'function_calling') {
+    lines.push(t('routing.sandbox.tool_calling_warn', '当前实际命中的 Preset「{preset}」的 tool_call_mode 是 {mode}，不是原生 function_calling，子代理工具循环可能退化。', { preset: eff.effective_preset, mode: toolMode }));
+  }
+  detailEl.innerHTML = lines.map(line => `<div>${escapeHtml(line)}</div>`).join('');
+}
+
+async function _putSandboxWorkerRouting(primary, fallbackPreset, successKey, successFallback) {
+  const active = _mrData.active_routing;
+  if (!active) return;
+  // PUT 的 fallback 是整表替换语义：必须带上该 profile 现有兜底全量，只改 sandbox_worker 一项，
+  // 否则会抹掉其他 category 的兜底配置。
+  const fallback = { ...((_mrData.fallback_routes || {})[active] || {}) };
+  if (fallbackPreset) fallback.sandbox_worker = fallbackPreset;
+  else delete fallback.sandbox_worker;
+  const statusEl = document.getElementById('mr-sandbox-status');
+  try {
+    await api('PUT', `/model-presets/routing-profiles/${encodeURIComponent(active)}`, {
+      sandbox_worker: primary,
+      fallback,
+    });
+    toast(t(successKey, successFallback, { profile: active }), 'ok');
+    if (statusEl) statusEl.textContent = '';
+    loadModelRouting();
+  } catch (e) {
+    const msg = t('routing.sandbox.save_failed', '保存 sandbox_worker 路由失败：{error}', { error: e.message });
+    toast(msg, 'err');
+    if (statusEl) statusEl.textContent = msg;
+  }
+}
+
+async function saveSandboxWorkerRouting() {
+  const primarySel = document.getElementById('mr-sandbox-primary');
+  const fallbackSel = document.getElementById('mr-sandbox-fallback');
+  if (!primarySel || !fallbackSel) return;
+  await _putSandboxWorkerRouting(primarySel.value, fallbackSel.value, 'routing.sandbox.saved', 'sandbox_worker 路由已保存到方案「{profile}」');
+}
+
+async function resetSandboxWorkerRouting() {
+  await _putSandboxWorkerRouting('', '', 'routing.sandbox.followed', '已恢复跟随默认（方案「{profile}」）');
 }
 
 async function switchActiveRouting() {
