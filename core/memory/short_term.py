@@ -383,6 +383,12 @@ def load(user_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> list[dict]:
                     msg["speaker_id"] = _default_speaker_id(role, char_id)
                 if msg.get("role") == "assistant":
                     msg["content"] = _sanitize_assistant_message(msg.get("content", ""), uid=user_id)
+                elif msg.get('role') == 'user':
+                    from core.reply_context import strip_legacy_reply_prefix, normalize_reply_sidecar
+                    msg['content'], legacy_reply = strip_legacy_reply_prefix(msg.get('content', ''))
+                    reply = normalize_reply_sidecar(msg.get('reply_to')) or legacy_reply
+                    if reply:
+                        msg['reply_to'] = reply
             from core.conversation_recovery import hidden_ids
             from core.memory.scope import MemoryScope
             hidden = hidden_ids(MemoryScope.reality_scope(str(user_id), char_id))

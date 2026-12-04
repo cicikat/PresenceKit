@@ -196,5 +196,6 @@
 - [x] VPS 只读调查：运行 manifest 为 afa0006b2c7205ea10e9397ab0ef117bb82de804；QQ enabled=true、reply_only、非 standalone，qzone 关闭。日志定位为每五秒重复 ServerDisconnectedError，三天约 5.1 万次连接异常。当前 chat preset 的空参占位开关为 false；当前角色 tool_audit 未找到目标工具样本，不能用它证明失败调用全量。旧引用样本 .md 带完整作者/时间/message_id 前缀，匹配事件 visible_text 已无该前缀但缺少 reply_to sidecar；后续投影需兼容两种存储。
 - [x] B3 代码与隔离验证：禁用/standalone/muted 早退，媒体转换前检查，发送中热关闭不记错误；退避 5/15/30/60/120/300 秒并在等待中复查配置，成功连接重置；既有运行状态新增安全错误类型、重试间隔与次数。四项回归先红；QQ 与微信相关 36 项通过。旧发送测试补显式 QQ enabled 前置条件，未降低投递断言。
 - [ ] B3 线上十分钟禁用与 NapCat 拔断/恢复验收（未触发生产对话测试，待正常使用观察）。
-- [ ] B4 线上版本核对、旧引用投影修补与验收。
+- [x] B4 三处缺口修复：允许旧前缀省略 message_id，多行引用仍匹配；stopped turn 投影剥离；短期历史 load 只读剥离并还原 sidecar。三项先红，reply_context_boundary / short_term / conversation_control 共 54 项通过；磁盘原文件不变与正文中间同形文字保留均有断言。
+- [ ] B4 部署、只读 GET /chat-log 存量样本验收；新生产对话不作为开发测试。
 - [ ] C1 后端与双端气泡引用。

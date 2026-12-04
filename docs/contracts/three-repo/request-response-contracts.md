@@ -29,6 +29,11 @@
 短时内容指纹兜底，不能把指纹当正式协议键。body 不接受权威 `char_id`；固定会话由
 `X-Presence-Session` 提供，见 [session-scope-contract.md](session-scope-contract.md)。
 
+引用内容通过 `reply_to` sidecar 保存与下发，不拼入用户正文。`message_id` 可选，核验状态为
+`verified`、`unverified` 或 `unavailable`；服务端核验成功时采用台账作者、时间与有界原文。
+历史 `.md`、user event、短期历史及 stopped turn 的旧引用前缀仅在读取投影时剥离并恢复 sidecar，
+不批量重写存量数据，不剥正文中间的同形文字。
+
 ### 4.2 Mobile durable queue
 
 ```text

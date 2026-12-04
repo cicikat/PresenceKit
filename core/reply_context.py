@@ -258,7 +258,7 @@ def render_reply_context(context: dict | None) -> str:
 # visible_text 的存量数据靠这里在读取投影时剥离，并尽量还原为 sidecar。
 
 _LEGACY_VERIFIED_RE = re.compile(
-    r"^用户引用回复：作者=(用户|角色)，时间=([^，\n]+)，message_id=([^，\n]+)，原文「([\s\S]*?)」："
+    r"^用户引用回复：作者=(用户|角色)，时间=([^，\n]+)(?:，message_id=([^，\n]+))?，原文「([\s\S]*?)」："
 )
 _LEGACY_UNVERIFIED_RE = re.compile(
     r"^用户引用回复：旧引用无稳定锚点，作者未经核验，客户端时间=([^，\n]+)，原文「([\s\S]*?)」："
@@ -290,10 +290,11 @@ def strip_legacy_reply_prefix(user_text: str) -> tuple[str, dict | None]:
     if match:
         sidecar: dict = {
             "text": match.group(4)[:_MAX_TEXT_LEN],
-            "message_id": match.group(3),
             "author": "user" if match.group(1) == "用户" else "assistant",
             "verification_status": VERIFIED,
         }
+        if match.group(3):
+            sidecar['message_id'] = match.group(3)
         ts = _epoch_from_iso(match.group(2))
         if ts is not None:
             sidecar["ts"] = ts
