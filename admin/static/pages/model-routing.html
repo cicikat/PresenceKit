@@ -23,6 +23,32 @@
     <p role="status" id="mr-thinking-status"></p>
   </div>
 </section>
+<section class="card" id="mr-sandbox-card">
+  <div class="card-header">
+    <h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由（sandbox_worker）</h3>
+    <button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button>
+  </div>
+  <p class="admin-description" data-i18n="routing.sandbox.hint">云沙盒子代理（第三层）独立子代理的专属模型：不吃角色卡绑定，只跟随当前全局路由方案。本卡片与 Routing Profiles 弹窗编辑的是同一份配置，改哪边都同步。</p>
+  <div id="mr-sandbox-effective" class="pk-muted-sm-mb-12"></div>
+  <div class="pk-row-center-wrap-lg">
+    <label class="field">
+      <span data-i18n="routing.sandbox.primary_preset">主 Preset</span>
+      <select id="mr-sandbox-primary" class="pk-input-min-200"></select>
+    </label>
+    <label class="field">
+      <span data-i18n="routing.fallback.preset">兜底 Preset（可不选）</span>
+      <select id="mr-sandbox-fallback" class="pk-input-min-200"></select>
+    </label>
+  </div>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.budget">预算：单步 120 秒 · 总墙钟 900 秒</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.tool_calling_hint">子代理靠原生 Tool Calling 多步跑工具：所选 Preset 应使用 function_calling 模式；xml_fallback 只是退化模拟，效果会打折。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.follow_default_hint">「恢复跟随默认」会清掉本方案 sandbox_worker 的主/兜底单独指定，回到 default_preset → chat 回退链。</p>
+  <div class="admin-card-actions">
+    <button class="btn btn-primary btn-sm" data-action="saveSandboxWorkerRouting" data-i18n="common.save">保存</button>
+    <button class="btn btn-ghost btn-sm" data-action="resetSandboxWorkerRouting" data-i18n="routing.sandbox.follow_default">恢复跟随默认</button>
+    <p role="status" id="mr-sandbox-status"></p>
+  </div>
+</section>
 <div class="card">
         <div class="card-header">
           <h3>当前生效路由方案</h3>
