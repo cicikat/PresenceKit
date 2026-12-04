@@ -475,7 +475,9 @@ def build_history_layers(state) -> None:
         if _hm.get("role", "user") == "user" and isinstance(_hm.get("reply_to"), dict):
             try:
                 from core.reply_context import render_reply_context as _render_history_reply
-                _reply_rendered = _render_history_reply(_hm["reply_to"])
+                from core.reply_focus import in_recent_history
+                _reply_rendered = _render_history_reply(_hm['reply_to'],
+                    in_recent_history=in_recent_history(_hm['reply_to'], _history_for_prompt))
                 if _reply_rendered:
                     _hm_content = _reply_rendered + "\n" + _hm_content
             except Exception:
@@ -487,6 +489,8 @@ def build_history_layers(state) -> None:
         }
         if "_raw_content" in _hm:
             _hm_out["_raw_content"] = _hm["_raw_content"]
+        if _hm.get('_turn_id'):
+            _hm_out['_turn_id'] = _hm['_turn_id']
         messages.append(_hm_out)
     messages.append({
         "role": "system",

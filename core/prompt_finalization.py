@@ -44,6 +44,7 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
                     "role": "system",
                     "content": _reply_rendered,
                     "_layer": "12_turn_context",
+                    '_reply_context': ctx.reply_context,
                 })
         except Exception:
             pass
@@ -74,6 +75,17 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
             else:
                 _keep.append(_m)
         messages = _keep
+
+    # Re-render against the selected history after ablation. History is not a
+    # droppable budget layer, so these are the messages the model will receive.
+    from core.reply_focus import in_recent_history
+    from core.reply_context import render_reply_context
+    selected_history = [m for m in messages if m.get('_layer') == '9_history']
+    for message in messages:
+        reply = message.pop('_reply_context', None)
+        if reply:
+            message['content'] = render_reply_context(reply,
+                in_recent_history=in_recent_history(reply, selected_history))
 
     # ─────────────────────────────────────────────────────────────────────────
     # 定界标签配平检查（轻量 integrity，不配平打 WARNING）
