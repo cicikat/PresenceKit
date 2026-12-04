@@ -15,6 +15,7 @@ import asyncio
 import json
 from datetime import datetime
 from types import SimpleNamespace
+import pytest
 
 from core.memory import event_store
 from core.memory.scope import MemoryScope
@@ -205,6 +206,45 @@ def test_strip_legacy_verified_prefix():
     assert sidecar["message_id"] == "t9:assistant"
     assert sidecar["text"] == "那句话"
     assert sidecar["ts"] == ts
+
+
+def test_legacy_prefix_without_id_and_multiline_quote():
+    dirty = '用户引用回复：作者=角色，时间=2026-12-03T08:15:56+08:00，原文「第一段\n第二段「引号」\n第三段」：我的正文'
+    clean, sidecar = strip_legacy_reply_prefix(dirty)
+    assert clean == '我的正文'
+    assert sidecar['text'] == '第一段\n第二段「引号」\n第三段'
+    assert 'message_id' not in sidecar
+
+
+def test_short_term_load_projects_legacy_user_reply_without_rewriting_file(sandbox):
+    from core.memory import short_term
+    dirty = '用户引用回复：作者=角色，时间=2026-12-03T08:15:56+08:00，message_id=old:assistant，原文「旧回复」：纯净正文'
+    path = short_term._history_path('owner', char_id='char')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    original = json.dumps([{'role': 'user', 'content': dirty}], ensure_ascii=False).encode('utf-8')
+    path.write_bytes(original)
+    loaded = short_term.load('owner', char_id='char')
+    assert loaded[0]['content'] == '纯净正文'
+    assert loaded[0]['reply_to']['message_id'] == 'old:assistant'
+    assert path.read_bytes() == original
+
+
+@pytest.mark.asyncio
+async def test_stopped_day_projects_legacy_reply_into_sidecar(sandbox, monkeypatch):
+    from tests.fixtures.session_grants import issue
+    from admin.routers import chat_log
+    from core import conversation_execution as execution
+    grant = issue(monkeypatch, owner='owner', char='char', label='fixture')
+    dirty = '用户引用回复：作者=角色，时间=2026-12-03T08:15:56+08:00，message_id=old:assistant，原文「旧回复」：中止正文'
+    execution.stop_request(grant.memory_scope, label=grant.token_label, request_id='legacy_stopped')
+    async def forbidden():
+        pytest.fail('pre-canceled request must not execute')
+    await execution.execute(grant=grant, request_id='legacy_stopped', payload={'message': dirty}, executor=forbidden)
+    result = await chat_log.get_day(datetime.now().strftime('%Y-%m-%d'), x_presence_session=grant.session_id,
+                                    auth=SimpleNamespace(label='fixture'))
+    row = next(item for item in result['entries'] if item.get('request_id') == 'legacy_stopped')
+    assert row['user'] == '中止正文'
+    assert row['reply_to']['text'] == '旧回复'
 
 
 def test_strip_legacy_unverified_prefix():

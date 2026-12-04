@@ -458,9 +458,12 @@ async def get_day(
     for stopped in stopped_turns(grant.memory_scope):
         at = datetime.fromtimestamp(stopped['created_at'])
         if at.strftime('%Y-%m-%d') == date:
+            from core.reply_context import strip_legacy_reply_prefix
+            stopped_user, stopped_reply = strip_legacy_reply_prefix(stopped['user_text'])
             entries.append({'time': at.strftime('%H:%M'), 'ts': stopped['created_at'],
                             'turn_id': stopped['turn_id'], 'request_id': stopped['request_id'],
-                            'user': stopped['user_text'], 'assistant': stopped['assistant_text'],
+                            'user': stopped_user, 'assistant': stopped['assistant_text'],
+                            **({'reply_to': stopped_reply} if stopped_reply else {}),
                             'state': 'stopped', 'incomplete': True,
                             'media_refs': _json.loads(stopped['media_refs'])})
     # Turn-level grouping + strictly monotonic ordering (Phase B).
