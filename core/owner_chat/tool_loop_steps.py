@@ -18,6 +18,7 @@ class ToolLoopStepState:
     used_tool: bool = False
     successful_tool_call: bool = False
     outcome: tuple[str, str] | None = None
+    pending_call: dict | None = None
 
 
 def tool_message_content(result, ask_confirm, *, generated_at=None,
@@ -89,9 +90,14 @@ async def run_tool_steps(
         name = call["name"]
         if name not in offered_names:
             record_discovery(category="tool_loop_discovery", code="unoffered_call", status="attention")
-            return ToolExecutionOutcome(
-                status="tool_failed", result=pt("工具调用被拒绝：本轮未提供该工具。请先加载分类。"),
-            )
+            from core.tool_runtime.outcome import rejected_call
+            groups = state.discovery.groups
+            pool = {((item.get('function') or item)['name'])
+                    for schemas in [state.discovery.direct, *groups.values()] for item in schemas}
+            category = next((cat for cat, schemas in groups.items()
+                             if any((item.get('function') or item)['name'] == name for item in schemas)), None)
+            return rejected_call(name, call['arguments'], uid, char_id, origin=origin,
+                                 offered_names=offered_names, available_names=pool, category=category)
         if name.startswith(discovery_prefix):
             result, loaded = state.discovery.load(name, call["arguments"])
             record_discovery(
@@ -99,6 +105,11 @@ async def run_tool_steps(
                 status="ok" if loaded else "attention",
                 context={"loaded_count": len(state.discovery.loaded), "schema_count": len(state.discovery.schemas())},
             )
+            if not loaded:
+                from core.tool_runtime.outcome import rejected_call
+                return rejected_call(name, call['arguments'], uid, char_id, origin=origin,
+                                     offered_names=offered_names, code='arguments_invalid',
+                                     reason_override='分类未加载。请使用当前分类入口及空对象参数，已加载分类无需重复加载。')
             if loaded:
                 note = format_mcp_opaque_params_note(state.discovery.schemas())
                 if note:
@@ -124,6 +135,7 @@ async def run_tool_steps(
                 ),
             )
 
+        state.pending_call = call
         tool_outcome = await execute_with_ephemeral_status(
             call_id=call["id"], tool_name=name, tool_args=call["arguments"],
             index=index, total=total, origin=origin, uid=uid, char_id=char_id,
@@ -132,6 +144,7 @@ async def run_tool_steps(
             pin_hashes=pin_hashes, caller_allowed_tool_names=caller_allowed_tool_names,
             tool_event_observer=tool_event_observer, waiting_after_s=waiting_after_s,
         )
+        state.pending_call = None
         action_receipts[action_key] = tool_outcome
         if read_key is not None:
             life_record_reads.put(
@@ -194,9 +207,13 @@ async def run_tool_steps(
                     })
                     for index, call in enumerate(relay_calls, start=1):
                         if call["name"] == "manage_self_capability":
+                            from core.tool_runtime.outcome import rejected_call
+                            failed = rejected_call(call['name'], call['arguments'], uid, char_id,
+                                origin='assistant_loop_relay', offered_names=(), code='tool_not_allowed',
+                                reason_override='该操作必须使用原生工具调用，未执行。')
                             state.loop_msgs.append({
                                 "role": "tool", "tool_call_id": call["id"],
-                                "content": "该操作必须使用原生工具调用。未执行。",
+                                "content": failed.result,
                             })
                             continue
                         try:
@@ -205,7 +222,10 @@ async def run_tool_steps(
                             )
                         except Exception as error:
                             log_error("pipeline.run_agentic_loop.relay_execute", error)
-                            tool_outcome = ToolExecutionOutcome(status="tool_failed")
+                            from core.tool_runtime.outcome import rejected_call
+                            tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,
+                                origin='assistant_loop_relay', offered_names=offered_names, code='tool_failed',
+                                reason_override=f'{type(error).__name__}：工具执行链内部失败，未取得可确认的结果。')
                         result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
                         if tool_outcome.status == "outcome_unknown":
                             state.outcome = ("unknown", "")
@@ -243,7 +263,10 @@ async def run_tool_steps(
                 )
             except Exception as error:
                 log_error("pipeline.run_agentic_loop.execute", error)
-                tool_outcome = ToolExecutionOutcome(status="tool_failed")
+                from core.tool_runtime.outcome import rejected_call
+                tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,
+                    origin='assistant_loop', offered_names=offered_names, code='tool_failed',
+                    reason_override=f'{type(error).__name__}：工具执行链内部失败，未取得可确认的结果。')
             result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
             if tool_outcome.status == "outcome_unknown":
                 state.outcome = ("unknown", "")

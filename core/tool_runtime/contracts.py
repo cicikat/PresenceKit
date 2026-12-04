@@ -26,6 +26,9 @@ class ToolExecutionOutcome:
     result: str | None = None
     confirmation_request: str | None = None
     missing_parameters: tuple[str, ...] = ()
+    failure_code: str | None = None
+    failure_reason: str | None = None
+    suggestions: tuple[str, ...] = ()
 
 
 AdmissionCheck = Callable[

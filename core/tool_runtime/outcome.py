@@ -3,6 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import json
+import re
+from difflib import get_close_matches
 from typing import Any
 
 from core.tool_runtime.contracts import ToolExecutionOutcome
@@ -47,7 +50,53 @@ def _execution_outcome(
         result=result,
         confirmation_request=confirmation_request,
         missing_parameters=tuple(missing_parameters),
+        failure_code=("unknown_tool" if status == "tool_unknown" else status)
+        if status not in {"tool_executed", "confirmation_required", "discovery", "outcome_unknown"} else None,
+        failure_reason=("调用未完成，请核对当前权限、参数与可用状态。"
+                        if status not in {"tool_executed", "confirmation_required", "discovery", "outcome_unknown"} else None),
     )
+
+
+def safe_failure_reason(value: str) -> str:
+    """Bound diagnostics; exceptions themselves must never be passed here."""
+    value = re.sub(r'(?i)(?:https?|wss?)://\S+', '<address>', str(value))
+    value = re.sub(r'(?i)(?:[a-z]:[\\/]|/(?:home|opt|tmp|etc|users|private)/)\S+', '<path>', value)
+    value = re.sub(r'(?i)(?:bearer\s+\S+|(?:token|secret|password|api[_-]?key)\s*[:=]\s*\S+)', '<redacted>', value)
+    return ' '.join(value.split())[:400]
+
+
+def failure_outcome(code: str, reason: str, *, suggestions=(), status=None, missing_parameters=()):
+    reason = safe_failure_reason(reason)
+    suggestions = tuple(name for name in suggestions if re.fullmatch(r'[\w.-]{1,128}', name))[:3]
+    payload = {'failure_code': code, 'reason': reason, 'suggestions': list(suggestions)}
+    return ToolExecutionOutcome(
+        status=status or code, result=json.dumps(payload, ensure_ascii=False),
+        missing_parameters=tuple(missing_parameters), failure_code=code,
+        failure_reason=reason, suggestions=suggestions,
+    )
+
+
+def rejected_call(tool_name, tool_args, uid, char_id, *, origin, offered_names,
+                  available_names=None, category=None, code=None, reason_override=None):
+    """Audit a rejected protocol call without executing it or widening its surface."""
+    pool = set(offered_names if available_names is None else available_names)
+    if category and tool_name in pool:
+        code = code or 'unoffered_call'
+        reason = f'本轮未提供该工具的定义。先调用 load_tools_{category}，等下一轮拿到 schema 后再调用；本次未执行。'
+        suggestions = [f'load_tools_{category}'] if f'load_tools_{category}' in offered_names else []
+    else:
+        code = code or ('unknown_tool' if tool_name not in _TOOL_REGISTRY else 'tool_not_allowed')
+        reason = {
+            'unknown_tool': '不存在该名称的工具。请核对名称并使用当前提供的工具。',
+            'timeout': '工具等待超时，未取得可确认的结果。',
+            'tool_failed': '工具执行链内部失败，未取得可确认的结果。',
+        }.get(code, '本轮未提供或无权调用该工具；本次未执行。')
+        suggestions = get_close_matches(str(tool_name), sorted(pool), n=3, cutoff=.6)
+    result = failure_outcome(code, reason_override or reason, suggestions=suggestions,
+                             status='tool_unknown' if code == 'unknown_tool' else 'tool_failed')
+    from core.tool_audit import record
+    record(uid, char_id, tool=tool_name, args=tool_args, origin=origin, outcome=result)
+    return result
 
 
 def private_receipt(tool_name):

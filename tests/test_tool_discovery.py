@@ -102,6 +102,31 @@ async def test_unloaded_and_same_response_guesses_never_execute(harness):
 
 
 @pytest.mark.asyncio
+async def test_unloaded_tool_failure_is_audited_with_loader_hint(harness, sandbox):
+    from core.tool_audit import query
+    script, requests, executions, run = harness
+    script.extend([turn(call('get_episodic')), turn(content='好了')])
+    await run()
+    rows = query('u1', 'c1')
+    assert rows[0]['error_code'] == 'unoffered_call'
+    assert 'load_tools_memory' in str(requests[1]['messages'])
+    assert executions == []
+
+
+@pytest.mark.asyncio
+async def test_running_tool_timeout_has_audit_receipt(harness, sandbox, monkeypatch):
+    from core.tool_audit import query
+    script, requests, executions, run = harness
+    _patch_tool_loop_config(monkeypatch, total_timeout_s=.05, exclude_tools=[])
+    async def slow(*args, **kwargs):
+        await asyncio.Event().wait()
+    monkeypatch.setattr('core.tool_dispatcher.execute_structured', slow)
+    script.extend([turn(call('load_tools_info')), turn(call('web_search', {'query': 'fixture'}))])
+    await run()
+    assert query('u1', 'c1')[0]['error_code'] == 'timeout'
+
+
+@pytest.mark.asyncio
 async def test_discovery_preserves_single_business_step(harness, monkeypatch):
     script, requests, executions, run = harness
     _patch_tool_loop_config(monkeypatch, max_steps=1, exclude_tools=[])

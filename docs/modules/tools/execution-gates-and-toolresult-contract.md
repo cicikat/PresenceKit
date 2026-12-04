@@ -4,6 +4,11 @@
 
 生产路径只走 `tool_dispatcher.execute_structured()`，返回 `ToolExecutionOutcome`
 （`status` / `result` / `confirmation_request` / `missing_parameters`）。
+失败另带 `failure_code`、有界脱敏 `failure_reason`、最多三个 `suggestions`；未知名称的建议只来自当前允许的工具集合。
+未知工具、禁用工具、参数错误及内部异常使用明确失败原因；内部异常只给类型与安全摘要，不返回异常原文或堆栈。
+Path C 未提供的工具不会执行：可见但未加载时提示对应分类入口，等下一轮取得定义后再调用。
+这些拒绝、Autonomy 误调用及等待超时也写入既有 tool_audit，可由只读观测接口和 `read_self_action_history` 查询。
+Autonomy 对名称错误或未提供工具返回 tool 回执，在原 max_steps 内允许自纠；执行前发现权限被撤销仍立即终止。
 tuple `execute()` 已删除，不再解包为 `(result, confirmation_request)`。
 `origin: str` 仍是**必填**关键字参数（无默认值）。
 

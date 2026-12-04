@@ -604,7 +604,9 @@ async def test_single_tool_exception_does_not_abort_loop(monkeypatch):
     assert result == "收尾"
     assert len(chat_turn_calls) == 2
     tool_msg = next(m for m in final_calls[-1] if m.get("tool_call_id") == "call_1")
-    assert tool_msg["content"] == "（工具无结果或执行失败）"
+    assert '"failure_code": "tool_failed"' in tool_msg['content']
+    assert 'RuntimeError' in tool_msg['content']
+    assert 'boom' not in tool_msg['content']
 
 
 # ── 7. ask_confirm → 立即强制收尾，询问文字在回填里 ─────────────────────────

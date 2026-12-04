@@ -188,7 +188,11 @@ async def _execute_tool(name: str, args: dict, job: Job, session, cfg: dict, run
                          else float(cfg.get("tool_timeout_seconds") or 30)),
             )
     except asyncio.TimeoutError:
-        return "tool timeout", "failed"
+        from core.tool_runtime.outcome import failure_outcome
+        from core.tool_audit import record
+        failed = failure_outcome('timeout', '工具等待超时，未取得可确认的结果。', status='tool_failed')
+        record(job.uid, job.char_id, tool=name, args=args, origin=origin, outcome=failed)
+        return failed.result, "failed"
     result, ask = tool_outcome.result, tool_outcome.confirmation_request
     if ask or tool_outcome.status == "confirmation_required":
         return "tool requires user confirmation and was not executed", "denied"

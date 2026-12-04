@@ -40,16 +40,21 @@ async def execute_structured(
     from core.input_provenance import assert_production_allowed
     assert_production_allowed()
     from core.tool_activity import execute_visible
-    outcome = await execute_visible(
-        _execution._execute_structured_impl,
-        tool_name, tool_args, user_id, target_id, is_group, session_state,
-        origin=origin,
-        char_id=char_id,
-        bypass_read_log=bypass_read_log,
-        tool_status_observer=tool_status_observer,
-        allowed_tool_names=allowed_tool_names,
-        pin_reference_hashes=pin_reference_hashes,
-    )
+    try:
+        outcome = await execute_visible(
+            _execution._execute_structured_impl,
+            tool_name, tool_args, user_id, target_id, is_group, session_state,
+            origin=origin,
+            char_id=char_id,
+            bypass_read_log=bypass_read_log,
+            tool_status_observer=tool_status_observer,
+            allowed_tool_names=allowed_tool_names,
+            pin_reference_hashes=pin_reference_hashes,
+        )
+    except Exception as error:
+        _outcome.log_execution_error(tool_name, origin, error)
+        outcome = _outcome.failure_outcome('timeout' if isinstance(error, TimeoutError) else 'tool_failed',
+                                           f'{type(error).__name__}：工具执行未取得可确认的结果。', status='tool_failed')
     if origin in _policy._EXECUTE_ALLOWED_ORIGINS:
         from core.tool_audit import record as record_tool_audit
         record_tool_audit(user_id, char_id, tool=tool_name,

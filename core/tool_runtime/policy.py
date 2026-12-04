@@ -230,10 +230,10 @@ def execution_admission(tool_name, tool_args, tool_info, scope: InvocationScope,
             return _execution_outcome("tool_failed", "这项能力尚未对当前角色开放。")
 
     if not _is_tool_enabled(tool_name):
-        from core.error_handler import get_tool_fail_response
-        message = get_tool_fail_response()
+        from core.tool_runtime.outcome import failure_outcome
+        message = "该工具当前已关闭，未执行。"
         trace("failed", message)
-        return _execution_outcome("tool_failed", message)
+        return failure_outcome("tool_disabled", message, status="tool_failed")
     return None
 
 
