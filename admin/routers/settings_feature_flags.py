@@ -22,6 +22,7 @@ FLAGS = {
     "computer_use": ("computer_use", "enabled", "Windows Computer Use"),
     "device_file_agent": ("device_file_agent", "enabled", "本地文件 Agent"),
     "sandbox": ("sandbox", "enabled", "云沙盒子代理（第三层）"),
+    "unified_owner_auth": ("admin", "unified_owner_auth", "单人统一鉴权（所有者 token 等价）"),
     "ime_ingest": ("ime_ingest", "enabled", "IME 草稿与编辑事件接收"),
     "ime_awareness": ("ime_awareness", "enabled", "IME 活动理解与主动关心"),
     "qq":   ("qq",   "enabled", "QQ 通道"),
@@ -49,7 +50,7 @@ FLAGS = {
     "music_autonomy": ("audio_music", "music_autonomy", "听歌主动性"),
     "video_call_frame_diff": ("video_call_frame_diff", "enabled", "视频通话帧差分（首帧全量、后续只描述变化）"),
 }
-_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine"})
+_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth"})
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
 _FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
 
@@ -110,6 +111,9 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
                 "disabled" if not enabled else "ready" if snap["configured"] else "enabled-not-configured"
             )
             item["description"] = "默认关闭；开启后还需配置 sandbox.provider/endpoint 才能派活，未配置时 fail-closed。关闭即隐藏沙盒工具并停止新任务，回到纯伴侣态。"
+        elif name == "unified_owner_auth":
+            item["effective_state"] = "enabled" if enabled else "strict-scopes"
+            item["description"] = "默认开启（单人部署）：手机/桌面/面板等常规所有者 token 等价放行普通业务、日志与管理接口，development.run 测试 token 仍硬隔离，纯外设 token 不受影响。关闭恢复按 scope 严格分层。无/无效 token 的 401 与同 IP 失败限速 429 不受此开关影响。"
         elif name == "computer_use":
             from core.agent_runtime.computer_use import snapshot
             status = snapshot(cfg)

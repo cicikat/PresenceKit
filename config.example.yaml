@@ -233,6 +233,12 @@ admin:
   # 边缘设备（手机/Watch/ESP32/手机轮询端）应改用 POST /auth/tokens 签发的最小权限 token
   # （P3 落地后可用；见 docs/security.md），不要把这个 secret_key 烧进边缘设备配置里。
   secret_key: YOUR_ADMIN_SECRET
+  # 单人统一登录态（默认 true）：开启时除 development.run 合成测试 token 仍硬隔离外，
+  # 全部常规所有者 token（legacy-admin / panel / desktop / mobile / owner-input 等）
+  # 等价放行普通业务、日志与管理接口，不再按端别拆 scope；已签发 token 无需重签。
+  # 无/无效 token 恒 401、同 IP 失败限速 429 两条防线不受此开关影响。
+  # 多人严控部署才改 false，恢复按 scope 严格分层。
+  unified_owner_auth: true
 deployment:
   mode: local  # local | remote_server; remote_server disables server-local OS/file capabilities
 notify:

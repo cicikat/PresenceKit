@@ -37,10 +37,17 @@ async function api(method, path, body, options = {}) {
   // semantics: a timeout must not imply that an uncertain save was rejected.
   return withAdminDeadline(async signal => {
     const r = await fetch(BASE + path, {...opts, ...(signal ? {signal} : {})});
+    const text = await r.text();
+    const contentType = r.headers.get('content-type') || '';
+    // 网关误拦/路径未命中时返回的是整页 HTML，绝不能把源码塞进提示框。
+    if (contentType.includes('text/html') || /^\s*<(!doctype|html)/i.test(text)) {
+      throw new Error(`网关返回 HTML ${r.status}（疑似反代拦截或路径未命中，非后端 JSON 响应）`);
+    }
     if (!r.ok) {
-      const text = await r.text();
       throw new Error(`HTTP ${r.status}: ${text}`);
     }
-    return r.json();
+    if (!text) return {};
+    try { return JSON.parse(text); }
+    catch { throw new Error(`网关返回非 JSON 响应 ${r.status}（疑似反代拦截或路径未命中，非后端 JSON 响应）`); }
   }, method === 'GET' ? (options.timeoutMs ?? 10000) : 0, options.signal);
 }

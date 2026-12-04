@@ -102,12 +102,46 @@ def resolve_token(raw: str) -> "TokenInfo | None":
     return TokenInfo(label=record.label, scopes=record.scopes, profile=profile)
 
 
+# 单人统一登录态下视为「常规所有者」的 scope 集合：任一命中即说明这是
+# 桌面/手机/面板/owner-input 等所有者端 token，而非纯外设受限 token。
+# 纯外设 token（sensor/watch 只有 sensor.write、device 只有 ws.device、
+# integration/companion 只有各自 write）不命中，仍走旧严格分支。
+_OWNER_EQUIVALENT_SCOPES = frozenset({
+    "chat", "chat.recovery", "state.read", "memory.read", "activity",
+    "persona", "hardware", "diary.sync", "life_records", "finance_ingest",
+    "ws.desktop",
+})
+
+
+def unified_owner_auth_enabled() -> bool:
+    """admin.unified_owner_auth 开关（默认 True，单人部署）。
+
+    config 读取失败时 fail-open 到默认开启：这是单人部署的拍板默认，
+    且无/无效 token 的 401 与限速防线不依赖此开关。
+    """
+    try:
+        admin_cfg = get_config().get("admin", {}) or {}
+        value = admin_cfg.get("unified_owner_auth", True)
+    except Exception:
+        return True
+    if isinstance(value, str):
+        return value.strip().lower() not in {"false", "0", "no", "off"}
+    return bool(value)
+
+
 def _scopes_ok(have: frozenset[str], need: tuple[str, ...]) -> bool:
     # Development is a separate execution realm, including accidentally mixed
     # credentials. Admin/chat scopes cannot promote it into production.
     if "development.run" in have:
         return bool(need) and set(need) <= {"development.run"}
     if "admin" in have:
+        return True
+    if unified_owner_auth_enabled() and have & _OWNER_EQUIVALENT_SCOPES:
+        # 单人统一登录态：常规所有者 token 等价，不再按端别拆 scope。
+        # 例外：WebSocket 通道身份 scope 仍严格对应（desktop token 不能
+        # 冒充硬件 device 通道，反之亦然），通道身份不是管理权限。
+        if need and set(need) <= {"ws.desktop", "ws.device"}:
+            return set(need) <= have
         return True
     return set(need) <= have
 

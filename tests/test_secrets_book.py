@@ -81,3 +81,44 @@ def test_open_invokes_os_startfile_on_local_request(app, tmp_path, monkeypatch):
     resp = _local_client(app).post("/system/secrets-book/open")
     assert resp.status_code == 200
     assert calls
+
+
+def test_status_unavailable_for_proxied_public_request(app, tmp_path, monkeypatch):
+    """本机反代穿透不算本机：client 是回环但带公网 X-Real-IP → available=False。"""
+    import admin.routers.system as sysmod
+    monkeypatch.setattr(sysmod, "_SECRETS_LOCAL_PATH", tmp_path / "secrets.local.yaml")
+    resp = _local_client(app).get(
+        "/system/secrets-book", headers={"X-Real-IP": "203.0.113.5"})
+    assert resp.status_code == 200
+    assert resp.json()["available"] is False
+
+
+def test_open_rejects_proxied_public_request(app, tmp_path, monkeypatch):
+    """带公网 X-Forwarded-For 的本机反代请求调 open → 403，防公网骗过 localhost 校验。"""
+    import admin.routers.system as sysmod
+    secrets_path = tmp_path / "secrets.local.yaml"
+    secrets_path.write_text("tokens: {}\n", encoding="utf-8")
+    monkeypatch.setattr(sysmod, "_SECRETS_LOCAL_PATH", secrets_path)
+    resp = _local_client(app).post(
+        "/system/secrets-book/open",
+        headers={"X-Forwarded-For": "203.0.113.5, 127.0.0.1"})
+    assert resp.status_code == 403
+
+
+def test_open_still_allows_pure_loopback_forwarded_for(app, tmp_path, monkeypatch):
+    """转发头全是回环地址时仍算本机（本机自反代不误伤）。"""
+    import sys
+    import admin.routers.system as sysmod
+    secrets_path = tmp_path / "secrets.local.yaml"
+    secrets_path.write_text("tokens: {}\n", encoding="utf-8")
+    monkeypatch.setattr(sysmod, "_SECRETS_LOCAL_PATH", secrets_path)
+    calls = []
+    if sys.platform == "win32":
+        monkeypatch.setattr(sysmod.os, "startfile", lambda p: calls.append(p), raising=False)
+    else:
+        import subprocess
+        monkeypatch.setattr(subprocess, "Popen", lambda args: calls.append(args))
+    resp = _local_client(app).post(
+        "/system/secrets-book/open", headers={"X-Forwarded-For": "127.0.0.1"})
+    assert resp.status_code == 200
+    assert calls
