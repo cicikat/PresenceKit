@@ -323,6 +323,30 @@ async def _cancel_sandbox_task_wrapper(
         return json.dumps({"status": "failed", "error_code": exc.code}, ensure_ascii=False)
 
 
+async def _reply_sandbox_task_wrapper(
+    task_id: str,
+    reply_text: str = "",
+    credential_ids: list[str] | None = None,
+    *,
+    user_id: str,
+    char_id: str,
+    origin: str,
+) -> str:
+    from core.agent_runtime.sandbox_tasks import SandboxTaskError, reply_sandbox_task
+    from core.agent_runtime.models import TaskPrincipal
+
+    try:
+        result = await reply_sandbox_task(
+            TaskPrincipal.reality(user_id, char_id),
+            task_id,
+            reply_text=reply_text,
+            credential_ids=credential_ids,
+        )
+        return json.dumps(result, ensure_ascii=False)
+    except SandboxTaskError as exc:
+        return json.dumps({"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+
+
 async def _browser_automation_wrapper(
     url: str,
     operation: str,
@@ -499,7 +523,7 @@ async def _invoke_fs_list(call):
             result = "grant_principal_mismatch"
             break
     else:
-        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "cancel_sandbox_task"}:
+        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "cancel_sandbox_task", "reply_sandbox_task"}:
             result = await func(user_id=user_id, char_id=char_id, origin=origin, **tool_args)
         else:
             result = await func(user_id=user_id, char_id=char_id, **tool_args)
@@ -710,10 +734,13 @@ def register_tools(registry):
     registry["start_sandbox_task"] = {
         "func": _start_sandbox_task_wrapper,
         "is_enabled": _sandbox_start_enabled,
+        "loop_direct": True,
         "description": (
             "把一个耗时的技术任务（跑脚本、批量处理文件、抓取与调试等）派给独立云沙盒子代理后台执行，并立即返回 task_id，不阻塞当前对话。"
             "子代理在隔离沙盒里多步执行，完成后会主动汇报。不要提供 shell 命令、绝对路径、凭据或身份字段；"
             "同一次调用重试必须复用 request_id，新请求使用新的 request_id。沙盒未开启或未配置时本工具不可用。"
+            "派单前先从当前对话与记忆里提炼清晰上下文写进 context_brief，并写明期望产物路径（expected_outputs），"
+            "如需登录某站点，先核对已启用的 credential_ids 凭据句柄并在 brief 里写明句柄名；不要只甩一句含糊需求给子代理。"
         ),
         "dangerous": False,
         "category": "info",
@@ -732,6 +759,7 @@ def register_tools(registry):
     registry["get_sandbox_task"] = {
         "func": _get_sandbox_task_wrapper,
         "is_enabled": _sandbox_enabled,
+        "loop_direct": True,
         "description": "查询云沙盒任务的进度、脱敏状态、结论摘要与产物引用。",
         "dangerous": False, "category": "info", "effect": "read",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
@@ -744,12 +772,32 @@ def register_tools(registry):
     registry["cancel_sandbox_task"] = {
         "func": _cancel_sandbox_task_wrapper,
         "is_enabled": _sandbox_enabled,
+        "loop_direct": True,
         "description": "取消正在执行的云沙盒任务；子代理会立即停止并销毁沙盒会话。",
         "dangerous": False, "category": "info", "effect": "write",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
             "task_id": {"type": "string", "minLength": 32, "maxLength": 32, "description": "任务的32位标识，取自 start_sandbox_task 返回值。"},
         }, "required": ["task_id"]},
         "examples": ["把刚才的沙盒任务停掉"], "keywords": ["取消沙盒任务", "停止沙盒", "停止后台任务"],
+        "trace_args": ["task_id"],
+    }
+
+    registry["reply_sandbox_task"] = {
+        "func": _reply_sandbox_task_wrapper,
+        "is_enabled": _sandbox_enabled,
+        "loop_direct": True,
+        "description": (
+            "回复一个停在 waiting_input 的云沙盒任务：子代理提问后会话被冻结保留，"
+            "用本工具把答复带回去，它会带着原上下文原地继续执行。任务不在等待状态、"
+            "或原会话已被回收时返回明确错误码；会话已回收时任务会落 failed 并提示重新派单。"
+        ),
+        "dangerous": False, "category": "info", "effect": "write",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "task_id": {"type": "string", "minLength": 32, "maxLength": 32, "description": "任务的32位标识，取自 start_sandbox_task 返回值。"},
+            "reply_text": {"type": "string", "maxLength": 4000, "description": "给子代理的答复正文；不要包含任何凭据明文。"},
+            "credential_ids": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}, "description": "要随答复注入的凭据句柄 ID 列表（仅 ID，绝不写明文）；凭证库未就绪时传非空会返回 credential_vault_unavailable。"},
+        }, "required": ["task_id"]},
+        "examples": ["回复沙盒子代理的问题，让它继续"], "keywords": ["回复沙盒任务", "沙盒追问", "子代理提问", "waiting_input"],
         "trace_args": ["task_id"],
     }
 
@@ -854,7 +902,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('gmail_list_messages', 'gmail_search_messages', 'gmail_read_message', 'gmail_list_pending', 'gmail_mark_handled', 'gmail_reopen_pending', 'gmail_list_labels', 'gmail_send_message', 'gmail_reply_message'), _invoke_gmail_list_messages),
     **dict.fromkeys(('list_character_intents', 'propose_character_intent', 'revise_character_intent'), _invoke_list_character_intents),
     **dict.fromkeys(('self_tool_define', 'self_tool_list', 'self_tool_run'), _invoke_self_tool_define),
-    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'cancel_sandbox_task', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
+    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'cancel_sandbox_task', 'reply_sandbox_task', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
 }
 
 

@@ -447,6 +447,11 @@ def build_tool_layers(state) -> None:
             "_layer": "10.6_hardware_jobs",
         })
 
+    # 层 sandbox_status：云沙盒任务轻量状态条（只读，拼装在 sandbox_tasks 内）。
+    from core.agent_runtime.sandbox_tasks import format_live_status_hint as _sandbox_hint
+    if _sandbox_hint_text := _sandbox_hint(ctx.user_id, char_id=ctx.char_id):
+        messages.append({"role": "system", "content": _sandbox_hint_text, "_layer": "sandbox_status", "_drop_priority": 90})
+
 
 def append_collapse_hints(state) -> None:
     ctx = state.ctx

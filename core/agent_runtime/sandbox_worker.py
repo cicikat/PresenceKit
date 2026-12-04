@@ -34,7 +34,8 @@ SANDBOX_SYSTEM_PROMPT = """You are an automated execution agent working inside a
 Complete the assigned technical task using the provided tools.
 
 Rules:
-- Work only inside the sandbox working directory. Do not ask for credentials, host paths, or any data outside the sandbox; none will be provided.
+- Work only inside the sandbox working directory. Never ask for credential values, host paths, or any data outside the sandbox directly; no plaintext secret will ever be provided to you.
+- If you are genuinely blocked on a decision only your supervisor can make, or you need the owner to supply a credential (you may only describe which site/account it is for, never receive its value), call sandbox_ask_supervisor and stop. Your session and progress are preserved and the task resumes in place once the supervisor replies.
 - Verify before you conclude: run the command, read the output, and check results instead of guessing.
 - If a command fails, read the error, adjust, and retry within budget. Report failures honestly; never fabricate output or claim success you did not observe.
 - Keep steps purposeful. When the task is done, call sandbox_submit_result with a concise factual summary and the relative paths of any files that should be returned.
@@ -99,6 +100,16 @@ SANDBOX_TOOL_SCHEMAS: list[dict] = [
         [],
     ),
     _tool_schema(
+        "sandbox_ask_supervisor",
+        "Park this task and ask your supervisor a question. Use only when blocked on a supervisor/owner decision or when a credential is required. Your sandbox session, conversation and step budget are frozen (not destroyed) and the task resumes in place after the supervisor replies via reply_sandbox_task. Never put any secret value in the question or hint.",
+        {
+            "question": {"type": "string", "description": "The single question to ask the supervisor, with enough context to answer it."},
+            "need_credential": {"type": "boolean", "description": "True when answering requires the owner to supply a credential."},
+            "credential_hint": {"type": "string", "description": "Metadata only: which site/account the credential is for (site name, URL, username). Never a secret value."},
+        },
+        ["question"],
+    ),
+    _tool_schema(
         "sandbox_submit_result",
         "Finish the task: submit the final summary and artifact paths to return.",
         {
@@ -120,12 +131,35 @@ SANDBOX_TOOL_NAMES = frozenset(
 
 @dataclass
 class SandboxRunOutcome:
-    result: SandboxTaskResult
+    result: SandboxTaskResult | None
     artifact_bytes: dict[str, bytes] = field(default_factory=dict)
     audit: list[dict[str, Any]] = field(default_factory=list)
+    # Set instead of ``result`` when the subagent parked itself with
+    # sandbox_ask_supervisor: {session_id, messages, steps_used, question,
+    # need_credential, credential_hint}.  The session is left alive.
+    waiting_input: dict[str, Any] | None = None
 
 
 ChatTurnCallable = Callable[..., Awaitable[Any]]
+
+
+def _freeze_messages(messages: list[dict]) -> list[dict]:
+    """Snapshot loop messages for a waiting_input park (redacted, bounded).
+
+    Frozen messages are persisted in sandbox_store and replayed on resume,
+    so every text field passes through the store redactor first and the
+    internal ``_submitted``/``_asked`` markers are stripped.
+    """
+    frozen: list[dict] = []
+    for message in messages:
+        clean = {
+            key: value for key, value in message.items()
+            if key in {"role", "content", "tool_call_id", "tool_calls", "name"}
+        }
+        if isinstance(clean.get("content"), str):
+            clean["content"] = sandbox_store.redact_text(clean["content"], limit=8000)
+        frozen.append(clean)
+    return frozen
 
 
 class SandboxWorkerRunner:
@@ -169,7 +203,15 @@ class SandboxWorkerRunner:
         *,
         cancel_event: asyncio.Event | None = None,
         on_audit: Callable[[dict[str, Any]], None] | None = None,
+        resume: dict[str, Any] | None = None,
     ) -> SandboxRunOutcome:
+        """Run the tool loop; with ``resume`` continue a parked session in place.
+
+        ``resume`` carries {session_id, messages, steps_used, reply_text} as
+        frozen by an earlier sandbox_ask_supervisor park.  The same provider
+        session is reused (never recreated); a vanished session surfaces as
+        outcome_unknown through the normal provider-error path.
+        """
         started = time.monotonic()
         audit: list[dict[str, Any]] = []
 
@@ -193,20 +235,44 @@ class SandboxWorkerRunner:
             )
             return SandboxRunOutcome(result=result, artifact_bytes=artifact_bytes or {}, audit=audit)
 
-        try:
-            session_id = await self._provider.create_session(request.quota)
-        except SandboxProviderError as exc:
-            return _finish("failed", error_code=exc.code)
-        except Exception:
-            return _finish("failed", error_code="sandbox_provider_error")
+        keep_session = False
+        if resume is not None:
+            session_id = str(resume.get("session_id") or "")
+            if not session_id:
+                return _finish("failed", error_code="sandbox_session_not_found")
+        else:
+            try:
+                session_id = await self._provider.create_session(request.quota)
+            except SandboxProviderError as exc:
+                return _finish("failed", error_code=exc.code)
+            except Exception:
+                return _finish("failed", error_code="sandbox_provider_error")
 
         submitted: dict[str, Any] | None = None
-        steps_used = 0
+        asked: dict[str, Any] | None = None
+        steps_used = int(resume.get("steps_used") or 0) if resume is not None else 0
         try:
-            messages: list[dict] = [
-                {"role": "system", "content": SANDBOX_SYSTEM_PROMPT},
-                {"role": "user", "content": self._user_brief(request)},
-            ]
+            if resume is not None:
+                messages = [dict(m) for m in (resume.get("messages") or [])]
+                if not messages:
+                    messages = [
+                        {"role": "system", "content": SANDBOX_SYSTEM_PROMPT},
+                        {"role": "user", "content": self._user_brief(request)},
+                    ]
+                reply_text = str(resume.get("reply_text") or "").strip()
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "Supervisor reply to your question: " + reply_text
+                        if reply_text else
+                        "Your supervisor resumed this task without additional text. Continue with your best judgement."
+                    ),
+                })
+            else:
+                messages = [
+                    {"role": "system", "content": SANDBOX_SYSTEM_PROMPT},
+                    {"role": "user", "content": self._user_brief(request)},
+                ]
             deadline = started + request.quota.task_ttl_s
             reminded = False
             while steps_used < request.quota.max_steps:
@@ -245,8 +311,26 @@ class SandboxWorkerRunner:
                     })
                     if submitted is None and isinstance(call, dict) and call.get("_submitted"):
                         submitted = call["_submitted"]
+                    if asked is None and isinstance(call, dict) and call.get("_asked"):
+                        asked = call["_asked"]
+                if asked is not None:
+                    break
                 if submitted is not None:
                     break
+            if asked is not None:
+                keep_session = True
+                return SandboxRunOutcome(
+                    result=None,
+                    audit=audit,
+                    waiting_input={
+                        "session_id": session_id,
+                        "messages": _freeze_messages(messages),
+                        "steps_used": steps_used,
+                        "question": str(asked.get("question") or ""),
+                        "need_credential": bool(asked.get("need_credential")),
+                        "credential_hint": str(asked.get("credential_hint") or ""),
+                    },
+                )
             if submitted is None:
                 return _finish("failed", summary="Step budget exhausted before the task submitted a result.",
                                error_code="sandbox_step_budget_exhausted", steps=steps_used)
@@ -266,10 +350,11 @@ class SandboxWorkerRunner:
                                error_code=exc.code, steps=steps_used)
             return _finish("failed", error_code=exc.code, steps=steps_used)
         finally:
-            try:
-                await self._provider.destroy_session(session_id)
-            except Exception:
-                pass
+            if not keep_session:
+                try:
+                    await self._provider.destroy_session(session_id)
+                except Exception:
+                    pass
 
     def _assistant_message(self, turn: Any, tool_calls: list[dict]) -> dict:
         prepared = getattr(turn, "assistant_message", None)
@@ -348,6 +433,19 @@ class SandboxWorkerRunner:
             elif name == "sandbox_list_files":
                 entries = await self._provider.list_files(session_id, str(args.get("path") or ""))
                 payload = json.dumps({"entries": entries}, ensure_ascii=False)
+                snippet = payload
+            elif name == "sandbox_ask_supervisor":
+                hint = str(args.get("credential_hint") or "")
+                call["_asked"] = {
+                    "question": sandbox_store.redact_text(
+                        str(args.get("question") or ""), limit=1000),
+                    "need_credential": bool(args.get("need_credential")),
+                    # Metadata only (site / account description).  This tool
+                    # has no secret parameter by design; the hint is still
+                    # redacted before it is frozen into the task record.
+                    "credential_hint": sandbox_store.redact_text(hint, limit=300),
+                }
+                payload = json.dumps({"waiting_input": True})
                 snippet = payload
             elif name == "sandbox_submit_result":
                 call["_submitted"] = {

@@ -41,6 +41,10 @@ CAPABILITY = "sandbox_exec"
 _TERMINAL = frozenset({"completed", "failed", "cancelled", "timeout", "outcome_unknown"})
 
 _running: dict[str, dict[str, Any]] = {}
+# Parked waiting_input tasks: task_id -> {lease, request, provider, session_id}.
+# The lease/request objects only exist in-process; the durable park state
+# (session_id, frozen messages, question) lives in the sandbox_store record.
+_waiting: dict[str, dict[str, Any]] = {}
 _provider_override: SandboxProvider | None = None
 _chat_turn_override = None
 
@@ -81,11 +85,15 @@ def _provider(config: dict[str, Any] | None) -> SandboxProvider | None:
 
 def _public_record(record: dict[str, Any]) -> dict[str, Any]:
     result = record.get("result") or {}
+    waiting = record.get("waiting") or {}
     return {
         "task_id": record["task_id"],
         "status": record["status"],
         "created_at": record.get("created_at"),
         "updated_at": record.get("updated_at"),
+        "reported_at": record.get("reported_at"),
+        "waiting_question": waiting.get("question", ""),
+        "need_credential": bool(waiting.get("need_credential")),
         "steps_used": result.get("steps_used", record.get("steps_used", 0)),
         "duration_s": result.get("duration_s", 0.0),
         "summary": result.get("summary", ""),
@@ -183,6 +191,7 @@ async def start_sandbox_task(
         "work_session_id": session["work_session_id"],
         "audit": [],
         "result": None,
+        "reported_at": None,
     }
     sandbox_store.save_record(record)
     cancel_event = asyncio.Event()
@@ -193,7 +202,7 @@ async def start_sandbox_task(
     return {"task_id": task_id, "status": "running", "accepted": True}
 
 
-async def _run_and_finish(principal, lease, request, provider, cancel_event) -> None:
+async def _run_and_finish(principal, lease, request, provider, cancel_event, resume=None) -> None:
     from core.agent_runtime.sandbox_worker import SandboxWorkerRunner
 
     task_id = request.task_id
@@ -205,9 +214,35 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event) -> 
 
     runner = SandboxWorkerRunner(provider, chat_turn=_chat_turn_override)
     try:
-        outcome = await runner.run(request, cancel_event=cancel_event, on_audit=_on_audit)
+        outcome = await runner.run(
+            request, cancel_event=cancel_event, on_audit=_on_audit, resume=resume)
     except asyncio.CancelledError:
         outcome = None
+    if outcome is not None and outcome.waiting_input is not None:
+        # Parked, not finished: freeze the park state into the record, keep
+        # the lease/request in-process for reply_sandbox_task, wake the main
+        # brain, and leave TaskManager/WorkSession open (non-terminal).
+        waiting = outcome.waiting_input
+        record["status"] = "waiting_input"
+        record["waiting"] = {
+            "session_id": waiting["session_id"],
+            "messages": waiting["messages"],
+            "steps_used": waiting["steps_used"],
+            "question": waiting["question"],
+            "need_credential": waiting["need_credential"],
+            "credential_hint": waiting["credential_hint"],
+            "asked_at": time.time(),
+        }
+        record["steps_used"] = waiting["steps_used"]
+        record["updated_at"] = time.time()
+        sandbox_store.save_record(record)
+        _waiting[task_id] = {
+            "lease": lease, "request": request, "provider": provider,
+            "session_id": waiting["session_id"],
+        }
+        _emit_waiting_signal(principal, record)
+        _running.pop(task_id, None)
+        return
     try:
         if outcome is None:
             from core.agent_runtime.sandbox_contracts import SandboxTaskResult
@@ -367,14 +402,58 @@ def _emit_completion_signal(principal, record, result) -> None:
             principal.uid, principal.char_id, signal,
             dedupe_key=f"sandbox-task:{record['task_id']}",
         )
+        # Delivered: mark reported so the live status hint stops resurfacing
+        # this terminal task (idempotent — only the first delivery stamps).
+        if record.get("reported_at") is None:
+            record["reported_at"] = time.time()
+            sandbox_store.save_record(record)
     except Exception:
         logger.warning("sandbox completion signal failed", exc_info=True)
+
+
+def _emit_waiting_signal(principal, record) -> None:
+    """Wake the main brain via the same autonomy signal queue as completions."""
+    try:
+        from core.autonomy.models import ActionMode, Signal
+        from core.autonomy.store import enqueue_signal
+
+        waiting = record.get("waiting") or {}
+        signal = Signal(
+            source="sandbox_task_waiting_input",
+            reason="A cloud sandbox subagent parked itself and asked its supervisor a question.",
+            evidence=[{
+                "fact": "sandbox_task_waiting_input",
+                "task_id": record["task_id"],
+                "source_ref": f"sandbox-task:{record['task_id']}",
+                "read_tool": "reply_sandbox_task",
+                "status": "waiting_input",
+                "question": str(waiting.get("question") or "")[:300],
+                "need_credential": bool(waiting.get("need_credential")),
+            }],
+            expiry=time.time() + 3600,
+            priority=0.7,
+            action_mode=ActionMode.TALK.value,
+        )
+        enqueue_signal(
+            principal.uid, principal.char_id, signal,
+            dedupe_key=(
+                f"sandbox-task:{record['task_id']}:waiting:"
+                f"{int(waiting.get('steps_used') or 0)}"
+            ),
+        )
+    except Exception:
+        logger.warning("sandbox waiting signal failed", exc_info=True)
 
 
 def get_sandbox_task(principal: TaskPrincipal, task_id: str, *, collect_artifacts: bool = True) -> dict[str, Any]:
     record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
     if record is None:
         raise SandboxTaskError("sandbox_task_not_found")
+    if record["status"] in _TERMINAL and record.get("reported_at") is None:
+        # The main brain has now seen this terminal result: stamp it so the
+        # live status hint does not resurface it every turn (idempotent).
+        record["reported_at"] = time.time()
+        sandbox_store.save_record(record)
     public = _public_record(record)
     if collect_artifacts and record["status"] in _TERMINAL:
         _collect_terminal_artifacts(principal, record)
@@ -404,11 +483,161 @@ def _collect_terminal_artifacts(principal, record) -> None:
             pass
 
 
+async def reply_sandbox_task(
+    principal: TaskPrincipal,
+    task_id: str,
+    *,
+    reply_text: str = "",
+    credential_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    """Resume a waiting_input task in place with the supervisor's reply.
+
+    The parked provider session is verified through the provider itself
+    before resuming.  If it was already recycled (idle destroy / TTL), the
+    task lands honestly in failed with outcome_unknown semantics instead of
+    pretending the reply was delivered.  ``credential_ids`` is a PR-2
+    signature placeholder only: Vault validation and injection land in
+    PR-3, so a non-empty value fails loudly rather than being swallowed.
+    """
+    if credential_ids:
+        raise SandboxTaskError("credential_vault_unavailable")
+    record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
+    if record is None:
+        raise SandboxTaskError("sandbox_task_not_found")
+    if record.get("status") != "waiting_input":
+        raise SandboxTaskError("sandbox_task_not_waiting_input")
+    waiting = record.get("waiting") or {}
+    session_id = str(waiting.get("session_id") or "")
+    ctx = _waiting.get(task_id)
+    provider = (ctx or {}).get("provider") or _provider(None)
+    session_alive = False
+    if provider is not None and session_id:
+        try:
+            await provider.list_files(session_id, "")
+            session_alive = True
+        except Exception:
+            session_alive = False
+    if not session_alive or ctx is None:
+        return _fail_waiting_task(principal, record, ctx)
+    record["status"] = "running"
+    record["updated_at"] = time.time()
+    sandbox_store.save_record(record)
+    _waiting.pop(task_id, None)
+    resume = {
+        "session_id": session_id,
+        "messages": waiting.get("messages") or [],
+        "steps_used": int(waiting.get("steps_used") or 0),
+        "reply_text": str(reply_text or ""),
+    }
+    cancel_event = asyncio.Event()
+    background = asyncio.create_task(
+        _run_and_finish(
+            principal, ctx["lease"], ctx["request"], provider, cancel_event,
+            resume=resume,
+        )
+    )
+    _running[task_id] = {"task": background, "cancel_event": cancel_event}
+    return {"task_id": task_id, "status": "running", "resumed": True}
+
+
+def _fail_waiting_task(principal, record, ctx) -> dict[str, Any]:
+    """Terminal landing for a parked task whose session can no longer resume."""
+    from core.agent_runtime.sandbox_contracts import SandboxTaskResult
+
+    result = SandboxTaskResult(
+        task_id=record["task_id"],
+        status="failed",
+        summary=(
+            "The sandbox session was already recycled before the reply "
+            "arrived, so the parked work's outcome is unknown "
+            "(outcome_unknown). Please re-dispatch the task."
+        ),
+        error_code="sandbox_session_not_found",
+        steps_used=int((record.get("waiting") or {}).get("steps_used") or 0),
+    )
+    result_dict = result.to_dict()
+    result_dict["artifacts"] = []
+    record["status"] = "failed"
+    record["result"] = result_dict
+    record["updated_at"] = time.time()
+    sandbox_store.save_record(record)
+    _waiting.pop(record["task_id"], None)
+    lease = (ctx or {}).get("lease")
+    if lease is not None:
+        _finish_task_manager(principal, lease, result)
+    _finish_work_session(principal, record, result)
+    _emit_completion_signal(principal, record, result)
+    return _public_record(record)
+
+
+def format_live_status_hint(uid: str, char_id: str) -> str:
+    """Compact read-only sandbox status lines for the prompt layer (1-4 lines).
+
+    Covers running tasks, waiting_input tasks (with the subagent's question
+    summary) and terminal tasks not yet reported (``reported_at is None``;
+    records written before PR-2 have no such field and count as unreported).
+    Returns "" when there is nothing worth surfacing.  Never raises.
+    """
+    try:
+        records = sandbox_store.iter_scope_records(uid, char_id)
+    except Exception:
+        return ""
+    lines: list[str] = []
+    for record in sorted(
+        records, key=lambda r: float(r.get("updated_at") or 0), reverse=True
+    ):
+        status = str(record.get("status") or "")
+        task_ref = str(record.get("task_id") or "")[:8]
+        if status == "waiting_input":
+            question = str((record.get("waiting") or {}).get("question") or "")[:80]
+            lines.append(
+                f"云沙盒子代理（任务 {task_ref}）停下来问：{question}"
+                "——需要你用 reply_sandbox_task 回复它，或先问主人。"
+            )
+        elif status == "running":
+            lines.append(f"云沙盒任务 {task_ref} 正在后台运行中。")
+        elif status in _TERMINAL and record.get("reported_at") is None:
+            summary = str((record.get("result") or {}).get("summary") or "")[:60]
+            lines.append(f"云沙盒任务 {task_ref} 已结束（{status}），结果还没转述给主人：{summary}")
+        if len(lines) >= 4:
+            break
+    return "\n".join(lines[:4])
+
+
 def cancel_sandbox_task(principal: TaskPrincipal, task_id: str) -> dict[str, Any]:
     record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
     if record is None:
         raise SandboxTaskError("sandbox_task_not_found")
     if record["status"] in _TERMINAL:
+        return _public_record(record)
+    if record["status"] == "waiting_input":
+        # No runner is alive to observe a cancel event: land the parked task
+        # as cancelled directly and best-effort destroy its frozen session.
+        from core.agent_runtime.sandbox_contracts import SandboxTaskResult
+
+        ctx = _waiting.pop(task_id, None)
+        result = SandboxTaskResult(
+            task_id=task_id,
+            status="cancelled",
+            summary="Cancelled while waiting for supervisor input.",
+            steps_used=int((record.get("waiting") or {}).get("steps_used") or 0),
+        )
+        result_dict = result.to_dict()
+        result_dict["artifacts"] = []
+        record["status"] = "cancelled"
+        record["result"] = result_dict
+        record["updated_at"] = time.time()
+        sandbox_store.save_record(record)
+        if ctx is not None:
+            _finish_task_manager(principal, ctx["lease"], result)
+            try:
+                loop = asyncio.get_running_loop()
+                loop.create_task(
+                    ctx["provider"].destroy_session(str(ctx.get("session_id") or ""))
+                )
+            except RuntimeError:
+                pass
+        _finish_work_session(principal, record, result)
         return _public_record(record)
     try:
         task_manager.request_cancel(principal, task_id)
@@ -475,3 +704,9 @@ async def shutdown() -> None:
         task.cancel()
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
+    for ctx in list(_waiting.values()):
+        try:
+            await ctx["provider"].destroy_session(str(ctx.get("session_id") or ""))
+        except Exception:
+            pass
+    _waiting.clear()
