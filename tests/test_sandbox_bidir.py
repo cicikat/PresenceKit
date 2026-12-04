@@ -3,7 +3,7 @@
 覆盖：sandbox_ask_supervisor 冻结落 waiting_input（会话不销毁、状态落盘、
 唤醒信号走既有 Autonomy 队列）、reply_sandbox_task 原地续接与步数累计、
 容器已回收时诚实落 failed + sandbox_session_not_found（outcome_unknown
-语义）、credential_ids 非空在 Vault 就绪前明确报错、format_live_status_hint
+语义）、credential_ids 经 Vault 校验拒绝未知 ID（PR-3 更新）、format_live_status_hint
 三类任务覆盖 + 无任务空串 + reported_at 打标后不再出现、四个沙盒工具
 loop_direct 注册断言。
 """
@@ -155,12 +155,13 @@ async def test_reply_after_session_recycled_fails_honestly(sandbox, monkeypatch,
     assert record["status"] == "failed"
 
 
-async def test_reply_rejects_credential_ids_until_vault_ready(sandbox, monkeypatch, _provider):
+async def test_reply_rejects_unknown_credential_ids(sandbox, monkeypatch, _provider):
+    # PR-3 起 credential_ids 走真实 Vault 校验：不存在的 ID 明确拒绝。
     task_id, _ = await _start_parked(monkeypatch, _provider)
     with pytest.raises(sandbox_tasks.SandboxTaskError) as excinfo:
         await sandbox_tasks.reply_sandbox_task(
             PRINCIPAL, task_id, reply_text="x", credential_ids=["cred-1"])
-    assert excinfo.value.code == "credential_vault_unavailable"
+    assert excinfo.value.code == "credential_disabled_or_missing"
     # 任务仍停在 waiting_input，没有被静默吞掉
     assert sandbox_store.load_record(UID, CHAR, task_id)["status"] == "waiting_input"
 

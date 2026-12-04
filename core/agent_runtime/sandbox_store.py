@@ -26,9 +26,9 @@ def redact_text(text: Any, *, limit: int = MAX_AUDIT_SNIPPET_CHARS) -> str:
     """Redact one text snippet for audit/result storage; fail-closed."""
     raw = str(text or "")
     try:
-        from core.sensitive_redaction import redact_for_export
+        from core.sensitive_redaction import redact_for_export, redact_registered_secrets
 
-        cleaned = redact_for_export(raw)
+        cleaned = redact_registered_secrets(redact_for_export(raw))
     except Exception:
         cleaned = "[redacted]"
     return cleaned[:limit]

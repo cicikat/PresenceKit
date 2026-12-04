@@ -170,6 +170,8 @@ app.include_router(perception.router,           prefix="", tags=["视觉感知"]
 app.include_router(spend.router,                prefix="", tags=["支出台账"])
 app.include_router(observability.router,        prefix="", tags=["观测"])
 app.include_router(listening.router,            prefix="", tags=["听歌"])
+from admin.routers import vault
+app.include_router(vault.router,                prefix="", tags=["密码保险箱"])
 app.include_router(character_library.router,    prefix="", tags=["角色资料库"])
 app.include_router(wake_bridge.router,          prefix="", tags=["外部集成"])
 app.include_router(autonomy.router,             prefix="", tags=["观测"])

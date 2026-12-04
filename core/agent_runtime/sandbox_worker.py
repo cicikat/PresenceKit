@@ -183,8 +183,11 @@ class SandboxWorkerRunner:
 
         return await chat_turn(messages, tools, call_category="sandbox_worker")
 
-    def _user_brief(self, request: SandboxTaskRequest) -> str:
+    def _user_brief(self, request: SandboxTaskRequest, credential_note: str = "") -> str:
         parts = [f"Task: {request.goal}"]
+        if credential_note:
+            # Handle names + site/username metadata only; never a secret.
+            parts.append(credential_note)
         if request.context_brief:
             parts.append(f"Context: {request.context_brief}")
         if request.expected_outputs:
@@ -204,6 +207,8 @@ class SandboxWorkerRunner:
         cancel_event: asyncio.Event | None = None,
         on_audit: Callable[[dict[str, Any]], None] | None = None,
         resume: dict[str, Any] | None = None,
+        session_env: dict[str, str] | None = None,
+        credential_note: str = "",
     ) -> SandboxRunOutcome:
         """Run the tool loop; with ``resume`` continue a parked session in place.
 
@@ -247,6 +252,22 @@ class SandboxWorkerRunner:
                 return _finish("failed", error_code=exc.code)
             except Exception:
                 return _finish("failed", error_code="sandbox_provider_error")
+        if session_env:
+            # Last-hop injection: plaintext env exists only inside this
+            # session's provider-side env construction for this leg.
+            try:
+                await self._provider.set_session_env(session_id, dict(session_env))
+            except SandboxProviderError as exc:
+                if resume is None:
+                    try:
+                        await self._provider.destroy_session(session_id)
+                    except Exception:
+                        pass
+                return _finish(
+                    "failed",
+                    summary="Credential injection into the sandbox session failed.",
+                    error_code=exc.code,
+                )
 
         submitted: dict[str, Any] | None = None
         asked: dict[str, Any] | None = None
@@ -257,21 +278,21 @@ class SandboxWorkerRunner:
                 if not messages:
                     messages = [
                         {"role": "system", "content": SANDBOX_SYSTEM_PROMPT},
-                        {"role": "user", "content": self._user_brief(request)},
+                        {"role": "user", "content": self._user_brief(request, credential_note)},
                     ]
                 reply_text = str(resume.get("reply_text") or "").strip()
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        "Supervisor reply to your question: " + reply_text
-                        if reply_text else
-                        "Your supervisor resumed this task without additional text. Continue with your best judgement."
-                    ),
-                })
+                reply_content = (
+                    "Supervisor reply to your question: " + reply_text
+                    if reply_text else
+                    "Your supervisor resumed this task without additional text. Continue with your best judgement."
+                )
+                if credential_note:
+                    reply_content += "\n" + credential_note
+                messages.append({"role": "user", "content": reply_content})
             else:
                 messages = [
                     {"role": "system", "content": SANDBOX_SYSTEM_PROMPT},
-                    {"role": "user", "content": self._user_brief(request)},
+                    {"role": "user", "content": self._user_brief(request, credential_note)},
                 ]
             deadline = started + request.quota.task_ttl_s
             reminded = False
@@ -399,15 +420,27 @@ class SandboxWorkerRunner:
                 )
                 exit_code = result.exit_code
                 ok = result.exit_code == 0 and not result.timed_out
+                # Dynamic redaction: any value injected for this task is
+                # force-redacted before output can reach the subagent LLM,
+                # the audit trail or the supervisor.
+                from core.sensitive_redaction import redact_registered_secrets
+
+                stdout = redact_registered_secrets(result.stdout, request.task_id)
+                stderr = redact_registered_secrets(result.stderr, request.task_id)
                 payload = json.dumps({
                     "exit_code": result.exit_code,
                     "timed_out": result.timed_out,
-                    "stdout": result.stdout,
-                    "stderr": result.stderr,
+                    "stdout": stdout,
+                    "stderr": stderr,
                 }, ensure_ascii=False)
-                snippet = result.stdout or result.stderr
+                snippet = stdout or stderr
             elif name == "sandbox_read_file":
-                content = await self._provider.read_file(session_id, str(args.get("path") or ""))
+                from core.sensitive_redaction import redact_registered_secrets
+
+                content = redact_registered_secrets(
+                    await self._provider.read_file(session_id, str(args.get("path") or "")),
+                    request.task_id,
+                )
                 payload = content
                 snippet = content
             elif name == "sandbox_write_file":

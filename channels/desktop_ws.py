@@ -282,6 +282,15 @@ async def push_action_and_wait(
         fut.cancel()
 
 
+async def push_credential_request(request: dict) -> bool:
+    """Push a credential fill-in request (prefill metadata only, no secret)."""
+    return await _send_json({
+        "type": "credential_request",
+        "credential_request": dict(request),
+        "ts": time.time(),
+    })
+
+
 async def push_video_call_invite(invite_id: str, char_id: str, expires_in_seconds: int) -> bool:
     """Invite notification only; the user's decision returns on the scoped HTTP endpoint."""
     return await _send_json({

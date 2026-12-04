@@ -336,6 +336,63 @@ def inspect_high_risk(*, name: str, data: bytes | None = None, parts: tuple[str,
     return HighRiskDecision(False)
 
 
+# ── Task-scoped dynamic secret registry (PR-3 Credential Vault) ─────────────
+# Plaintext values injected into one sandbox task are registered for that
+# task's lifetime so every出口 (provider stdout/stderr, read_file results,
+# sandbox_store audit, task summaries) can force-replace them with
+# [REDACTED].  Registration is fail-closed: malformed input raises instead
+# of silently leaving a value unregistered.  Values are process-memory only
+# and are cleared when the task leg ends.
+_ACTIVE_SECRETS: dict[str, tuple[str, ...]] = {}
+
+
+def register_active_secrets(task_id: str, values: Any) -> None:
+    """Register plaintext values that must never survive a task's outputs."""
+    if not isinstance(task_id, str) or not task_id:
+        raise RedactionError("active_secret_registration_failed")
+    if values is None:
+        values = []
+    if isinstance(values, (str, bytes)) or not isinstance(values, (list, tuple, set, frozenset)):
+        raise RedactionError("active_secret_registration_failed")
+    cleaned: list[str] = []
+    for value in values:
+        if not isinstance(value, str):
+            raise RedactionError("active_secret_registration_failed")
+        if len(value) >= 3 and value not in cleaned:
+            cleaned.append(value)
+    with _LOCK:
+        if cleaned:
+            _ACTIVE_SECRETS[task_id] = tuple(cleaned)
+        else:
+            _ACTIVE_SECRETS.pop(task_id, None)
+
+
+def clear_active_secrets(task_id: str) -> None:
+    with _LOCK:
+        _ACTIVE_SECRETS.pop(str(task_id or ""), None)
+
+
+def active_secret_values(task_id: str | None = None) -> tuple[str, ...]:
+    """Registered plaintext values, longest first (for safe replacement)."""
+    with _LOCK:
+        if task_id is not None:
+            values = list(_ACTIVE_SECRETS.get(str(task_id), ()))
+        else:
+            values = [v for group in _ACTIVE_SECRETS.values() for v in group]
+    return tuple(sorted(set(values), key=len, reverse=True))
+
+
+def redact_registered_secrets(text: str, task_id: str | None = None) -> str:
+    """Force-replace any registered active secret value with [REDACTED]."""
+    if not isinstance(text, str) or not text:
+        return text
+    for value in active_secret_values(task_id):
+        if value in text:
+            text = text.replace(value, REDACTED)
+            _count("values")
+    return text
+
+
 def observability_snapshot() -> dict[str, Any]:
     return {
         "version": REDACTION_VERSION,

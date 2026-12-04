@@ -95,6 +95,15 @@ class SandboxProvider:
     async def create_session(self, quota: SandboxQuota) -> str:
         raise NotImplementedError
 
+    async def set_session_env(self, session_id: str, env: dict[str, str]) -> None:
+        """Inject one-shot env vars into an existing session (PR-3 Vault).
+
+        Fail-closed by default: a provider that cannot inject must refuse
+        rather than silently dropping credentials the task depends on.
+        Values are session-scoped only — never persisted by the provider.
+        """
+        raise SandboxProviderError("sandbox_credential_injection_unsupported")
+
     async def exec_command(self, session_id: str, command: str, *, timeout_s: int | None = None) -> ExecResult:
         raise NotImplementedError
 
@@ -153,6 +162,12 @@ class LocalTempSandboxProvider(SandboxProvider):
         self._sessions[session_id] = {"root": root, "quota": quota, "last_used": time.time()}
         return session_id
 
+    async def set_session_env(self, session_id: str, env: dict[str, str]) -> None:
+        self._root(session_id)
+        self._sessions[session_id].setdefault("env", {}).update(
+            {str(k): str(v) for k, v in (env or {}).items()}
+        )
+
     async def exec_command(self, session_id: str, command: str, *, timeout_s: int | None = None) -> ExecResult:
         root = self._root(session_id)
         quota: SandboxQuota = self._sessions[session_id]["quota"]
@@ -162,7 +177,7 @@ class LocalTempSandboxProvider(SandboxProvider):
             proc = await asyncio.create_subprocess_shell(
                 command,
                 cwd=str(root),
-                env=_scrubbed_env(root),
+                env={**_scrubbed_env(root), **self._sessions[session_id].get("env", {})},
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -285,6 +300,12 @@ class HttpWorkerProvider(SandboxProvider):
             return data if isinstance(data, dict) else {}
         return {"content_b64": base64.b64encode(response.content).decode("ascii")}
 
+    async def set_session_env(self, session_id: str, env: dict[str, str]) -> None:
+        await self._request(
+            "POST", f"/v1/sessions/{session_id}/env",
+            json={"env": {str(k): str(v) for k, v in (env or {}).items()}},
+        )
+
     async def create_session(self, quota: SandboxQuota) -> str:
         data = await self._request("POST", "/v1/sessions", json={"quota": quota.to_dict()})
         session_id = str(data.get("session_id") or "")
@@ -385,6 +406,7 @@ class LocalDockerProvider(SandboxProvider):
         self._image = image
         self._work_root = work_root or Path(tempfile.mkdtemp(prefix="pk-sandbox-docker-"))
         self._sessions: dict[str, Path] = {}
+        self._session_env: dict[str, dict[str, str]] = {}
 
     async def create_session(self, quota: SandboxQuota) -> str:
         session_id = uuid.uuid4().hex
@@ -415,15 +437,26 @@ class LocalDockerProvider(SandboxProvider):
             raise SandboxProviderError("sandbox_session_not_found")
         return workdir
 
+    async def set_session_env(self, session_id: str, env: dict[str, str]) -> None:
+        self._workdir(session_id)
+        self._session_env.setdefault(session_id, {}).update(
+            {str(k): str(v) for k, v in (env or {}).items()}
+        )
+
     async def exec_command(self, session_id: str, command: str, *, timeout_s: int | None = None) -> ExecResult:
         self._workdir(session_id)
         name = f"pk-sandbox-{session_id[:16]}"
         started = time.monotonic()
         timeout = int(timeout_s or 120)
+        env_flags = [
+            flag
+            for key, value in self._session_env.get(session_id, {}).items()
+            for flag in ("-e", f"{key}={value}")
+        ]
 
         def _exec() -> subprocess.CompletedProcess:
             return _docker_run(
-                ["exec", name, "/bin/sh", "-c", command], timeout=timeout + 10,
+                ["exec", *env_flags, name, "/bin/sh", "-c", command], timeout=timeout + 10,
             )
 
         try:
@@ -482,6 +515,7 @@ class LocalDockerProvider(SandboxProvider):
 
     async def destroy_session(self, session_id: str) -> None:
         workdir = self._sessions.pop(session_id, None)
+        self._session_env.pop(session_id, None)
         name = f"pk-sandbox-{session_id[:16]}"
         await asyncio.to_thread(lambda: _docker_run(["rm", "-f", name], timeout=30))
         if workdir is not None:
