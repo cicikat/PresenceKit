@@ -148,11 +148,14 @@ def _authorized(info: "TokenInfo", need: tuple[str, ...]) -> bool:
     return _scopes_ok(info.scopes, need) or _unified_equivalent(info)
 
 
-def require_scopes(*scopes: str):
+def require_scopes(*scopes: str, strict: bool = False):
     """FastAPI dependency 工厂：无效/缺失 token → 401；scope 不足 → 403。
 
     401 失败按来源 IP 计入限速窗口（60s 内 ≥10 次 → 429，持续 300s）；
     401/403 均写审计（data/runtime/auth/audit.jsonl，fail-open，不记 token 值）。
+
+    strict=True 的机器控制面（如 computer_use）不适用统一登录态等价：
+    设备 token 的窄 scope 是设计好的安全分层，必须逐项对应。
     """
     async def _dep(
         request: Request,
@@ -170,7 +173,7 @@ def require_scopes(*scopes: str):
             _note_auth_failure(ip)
             audit.log_event("auth_failed", path=request.url.path, ip=ip)
             raise HTTPException(status_code=401, detail=_UNAUTHORIZED_DETAIL)
-        if not _authorized(info, scopes):
+        if not (_scopes_ok(info.scopes, scopes) if strict else _authorized(info, scopes)):
             audit.log_event("scope_denied", label=info.label, path=request.url.path, ip=ip)
             raise HTTPException(
                 status_code=403,
