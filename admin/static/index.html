@@ -96,6 +96,7 @@
 <a href="#page-logs" data-page="logs" data-action="goto" data-action-args='["logs"]'><span data-i18n="nav.page.logs">错误日志</span></a>
 <a href="#page-observe-runtime" data-page="observe-runtime" data-action="goto" data-action-args='["observe-runtime"]'><span data-i18n="nav.page.observe-runtime">内部运行状态</span></a>
 <a href="#page-auth-tokens" data-page="auth-tokens" data-action="goto" data-action-args='["auth-tokens"]'><span data-i18n="nav.page.auth-tokens">登录密钥与访问权限</span></a>
+<a href="#page-vault" data-page="vault" data-action="goto" data-action-args='["vault"]'><span data-i18n="nav.page.vault">密码保险箱</span></a>
 <a href="#page-owner-turn-api" data-page="owner-turn-api" data-action="goto" data-action-args='["owner-turn-api"]'><span data-i18n="nav.page.owner-turn-api">外部接入与部署</span></a>
 <a href="#page-other" data-page="other" data-action="goto" data-action-args='["other"]'><span data-i18n="nav.page.other">其他</span></a>
 </div>
@@ -181,6 +182,7 @@
     <div class="page" id="page-observe-dream" data-page-fragment="observe-dream"></div>
     <div class="page" id="page-other" data-page-fragment="other"></div>
     <div class="page" id="page-model-routing" data-page-fragment="model-routing"></div>
+    <div class="page" id="page-vault" data-page-fragment="vault"></div>
 
     <!-- Preset 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="mr-preset-modal">
@@ -526,10 +528,10 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=phase-b-single-ui-v4"></script>
+<script defer src="/static/i18n.js?v=phase-b-single-ui-v5"></script>
 <script defer src="/static/js/i18n-runtime.js?v=ar01-modules-325"></script>
-<script defer src="/static/js/admin-page-registry.js?v=phase-d-gate-v1"></script>
-<script defer src="/static/js/core.js?v=phase-b-single-ui-v4"></script>
+<script defer src="/static/js/admin-page-registry.js?v=credential-vault-pr4-v1"></script>
+<script defer src="/static/js/core.js?v=phase-b-single-ui-v5"></script>
 <script defer src="/static/js/shared/api-client.js?v=phase-c-split-v2"></script>
 <script defer src="/static/js/shared/observers.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/observe-utils.js?v=phase-c-split-v1"></script>
@@ -542,6 +544,7 @@
 <script defer src="/static/js/overview.js?v=brief-180-admin-static-1"></script>
 <script defer src="/static/js/setup.js?v=ar03-services-328"></script>
 <script defer src="/static/js/mcp.js?v=phase-c-split-v1"></script>
+<script defer src="/static/js/vault.js?v=credential-vault-pr4-v1"></script>
 <script defer src="/static/js/admin-page-data.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/shared/presentation.js?v=phase-d-gate-v1"></script>
 <script defer src="/static/js/tools.js?v=phase-b-single-ui-v2"></script>

@@ -1,0 +1,71 @@
+<h1 class="page-title" data-i18n="vault.title">密码保险箱</h1>
+
+<div class="card pk-border-warn" id="vault-pending-banner" hidden>
+  <div class="card-header"><h3 data-i18n="vault.pending.title">待填写弹窗请求</h3>
+  <button class="btn btn-ghost btn-sm" data-action="loadVaultPage" data-i18n="common.refresh">刷新</button></div>
+  <p class="pk-text-warn-copy" data-i18n="vault.pending.hint">角色正在等待你填写以下凭据。点「填写」会预填新增表单；不需要时可取消请求。</p>
+  <div id="vault-pending-list"></div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 data-i18n="vault.list.title">已保存凭据</h3>
+  <div>
+    <button class="btn btn-ghost btn-sm" data-action="loadVaultPage" data-i18n="common.refresh">刷新</button>
+    <button class="btn btn-primary btn-sm" data-action="vaultNewCredential" data-i18n="vault.add">+ 新增凭证</button>
+  </div></div>
+  <p class="admin-description" data-i18n="vault.list.hint">秘密默认只显示掩码；只有点「查看密码」才会向后端请求一次明文，且只在本页临时显示。</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr>
+      <th data-i18n="vault.col.kind">类型</th>
+      <th data-i18n="vault.col.label">名称</th>
+      <th data-i18n="vault.col.site">站点 / 网址</th>
+      <th data-i18n="vault.col.username">账号</th>
+      <th data-i18n="vault.col.notes">备注</th>
+      <th data-i18n="vault.col.secret">秘密</th>
+      <th data-i18n="vault.col.enabled">启用</th>
+      <th data-i18n="common.actions">操作</th>
+    </tr></thead>
+    <tbody id="vault-table-body"><tr><td colspan="8"><div class="loading" data-i18n="common.loading">加载中…</div></td></tr></tbody>
+  </table></div>
+  <div id="vault-reveal-box" class="pk-mt-12" hidden>
+    <span data-i18n="vault.reveal.current">当前查看的密码：</span>
+    <code id="vault-reveal-text" class="i18n-raw"></code>
+    <button class="btn btn-ghost btn-sm" data-action="vaultHideReveal" data-i18n="vault.reveal.hide">隐藏</button>
+  </div>
+  <p id="vault-status" role="status"></p>
+</div>
+
+<div class="card" id="vault-form-card" hidden>
+  <div class="card-header"><h3 id="vault-form-title" data-i18n="vault.form.new">新增凭证</h3></div>
+  <input type="hidden" id="vault-f-id">
+  <input type="hidden" id="vault-f-request-id">
+  <div class="form-row">
+    <label class="field"><span data-i18n="vault.field.label">名称</span><input id="vault-f-label" type="text" maxlength="200" autocomplete="off"></label>
+    <label class="field"><span data-i18n="vault.field.kind">类型</span>
+      <select id="vault-f-kind">
+        <option value="password" data-i18n="vault.kind.password">密码</option>
+        <option value="api_key" data-i18n="vault.kind.api_key">API Key</option>
+        <option value="token" data-i18n="vault.kind.token">Token</option>
+        <option value="cookie" data-i18n="vault.kind.cookie">Cookie</option>
+        <option value="ssh_key" data-i18n="vault.kind.ssh_key">SSH Key</option>
+        <option value="other" data-i18n="vault.kind.other">其他</option>
+      </select></label>
+  </div>
+  <div class="form-row">
+    <label class="field"><span data-i18n="vault.field.site_name">站点名</span><input id="vault-f-site-name" type="text" autocomplete="off"></label>
+    <label class="field"><span data-i18n="vault.field.url">网址</span><input id="vault-f-url" type="url" autocomplete="off"></label>
+  </div>
+  <div class="form-row">
+    <label class="field"><span data-i18n="vault.field.username">账号</span><input id="vault-f-username" type="text" autocomplete="off"></label>
+    <label class="field"><span data-i18n="vault.field.secret">秘密（密码 / Key）</span><input id="vault-f-secret" type="password" autocomplete="new-password"></label>
+  </div>
+  <div class="form-row col-1">
+    <label class="field"><span data-i18n="vault.field.notes">备注</span><textarea id="vault-f-notes" rows="3"></textarea></label>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="vault-f-enabled" checked><span data-i18n="vault.field.enabled">保存后立即启用</span></label>
+  <div class="admin-card-actions">
+    <button class="btn btn-ghost" data-action="vaultCancelEdit" data-i18n="common.cancel">取消</button>
+    <button class="btn btn-primary" data-action="vaultSaveCredential" data-i18n="common.save">保存</button>
+  </div>
+  <p id="vault-form-status" role="status"></p>
+</div>
