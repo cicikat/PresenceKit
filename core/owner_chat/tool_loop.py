@@ -257,6 +257,11 @@ class ToolTurnRunner:
         mcp_opaque_params_note = format_mcp_opaque_params_note(tools)
 
         loop_msgs = list(messages)
+        context_layers = {
+            message.get("_layer") for message in loop_context["messages"] if message.get("_layer")
+        }
+        if context_layers:
+            loop_msgs = [message for message in loop_msgs if message.get("_layer") not in context_layers]
         for context_message in loop_context["messages"]:
             placement = context_message.get("_loop_placement")
             message = {key: value for key, value in context_message.items() if key != "_loop_placement"}

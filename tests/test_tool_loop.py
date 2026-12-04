@@ -677,10 +677,6 @@ def test_tool_loop_active_character_override(monkeypatch):
     class _Char:
         presence_ext: dict
 
-    @dataclass
-    class _Pipeline:
-        character_state: object
-
     class _FakeMcFc:
         tool_call_mode = "function_calling"
 
@@ -712,11 +708,7 @@ def test_tool_loop_active_character_override(monkeypatch):
     live_character = _Char({"tool_loop": "invalid"})
     assert tool_loop_active("u1") is True
 
-    monkeypatch.setattr(
-        runtime_ports,
-        "_ports",
-        runtime_ports.ToolRuntimePorts(),
-    )
+    monkeypatch.setattr(runtime_ports, "_ports", runtime_ports.ToolRuntimePorts())
     monkeypatch.setattr(
         'core.config_loader.get_config',
         lambda: {"tool_loop": {"enabled": False}, "scheduler": {"owner_id": "u1"}},

@@ -116,15 +116,24 @@ def test_scheduler_reminder_checker_has_no_legacy_pipeline_send():
 
 @pytest.mark.asyncio
 async def test_talk_owner_delivery_is_idempotent_per_correlation(sandbox, monkeypatch):
-    from core.autonomy import talk_gate
+    from core.autonomy import talk_gate, runtime_ports
+    from core.autonomy_delivery import send as deliver
 
     monkeypatch.setattr(talk_gate, "check", lambda *_args, **_kwargs: ("allow", "ok"))
-    monkeypatch.setattr("core.pipeline_registry.get", lambda: SimpleNamespace(effects=object()))
     monkeypatch.setattr("channels.registry.get_active", lambda: [object()])
     monkeypatch.setattr("core.response_processor.strip_render_tags", lambda text: text)
     monkeypatch.setattr("core.reality_output_scrubber.scrub_reality_output_text", lambda text: text)
-    monkeypatch.setattr("core.scheduler.proactive_ledger.record_send", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("core.proactive.ledger.record_send", lambda *_args, **_kwargs: None)
     sent = []
+
+    async def bound_delivery(*args, **kwargs):
+        return await deliver(*args, pipeline=SimpleNamespace(effects=object()), **kwargs)
+
+    monkeypatch.setattr(
+        runtime_ports,
+        "_ports",
+        runtime_ports.AutonomyRuntimePorts(delivery_operation=bound_delivery),
+    )
 
     async def record(**kwargs):
         sent.append(kwargs)

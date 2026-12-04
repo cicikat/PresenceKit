@@ -309,23 +309,11 @@ async def route_pretool(
     )
     exposure = resolve_exposure(exposure_path, char_id=char_id)
     effective_categories = list(categories) if categories is not None else list(exposure.categories)
-    # Preserve the registry helper's long-standing call shape for local test
-    # and plugin compatibility, then re-evaluate domain-scoped entries with the
-    # frozen invocation identity instead of teaching this router skill names.
-    schemas = tool_dispatcher.get_tools_schema(categories=effective_categories)
-    scoped_names = frozenset(
-        name for name, spec in tool_dispatcher._TOOL_REGISTRY.items()
-        if (callable(spec.get("expose_filter")) or callable(spec.get("principal_allowed")))
-        and not (tool_loop_enabled and spec.get("loop_direct"))
-    )
-    scoped_schemas = tool_dispatcher.get_tools_schema(
+    # The registry applies domain principal and character exposure callbacks
+    # in one pass, avoiding duplicate provider work and ambiguous Path A scope.
+    schemas = tool_dispatcher.get_tools_schema(
         categories=effective_categories, char_id=char_id, uid=uid,
-        only_names=scoped_names,
     )
-    schemas = [
-        schema for schema in schemas
-        if str((schema.get("function") or schema).get("name") or "") not in scoped_names
-    ] + scoped_schemas
     from core.self_management.policy import tool_allowed
 
     schemas = [

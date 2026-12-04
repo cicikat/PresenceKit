@@ -710,6 +710,9 @@ class TestCallTool:
             "tool_timeout_s": 30,
             "tool_timeouts_s": {"hardware_sequence": 60},
         })
+        assert mc.McpOutcomeUnknown in td._TOOL_REGISTRY[
+            "mcp__srv1__hardware_sequence"
+        ]["outcome_unknown_exceptions"]
         calls = []
 
         async def _capture(*args, **kwargs):
@@ -733,6 +736,7 @@ class TestCallTool:
             "category": "mcp", "parameters": {}, "effect": "actuate",
             "outcome_unknown_exceptions": (mc.McpOutcomeUnknown,),
             "mcp_server": "hardware", "mcp_tool": "hardware_sequence",
+            "outcome_unknown_exceptions": (mc.McpOutcomeUnknown,),
         })
         monkeypatch.setattr("core.memory.action_trace.record", lambda *args, **kwargs: None)
 

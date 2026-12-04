@@ -529,3 +529,10 @@ def register_tools(registry: dict) -> None:
         "keywords": ["恢复笔记", "还原文件"],
         "trace_args": ["path"],
     }
+
+    for name in (
+        "self_db_tables", "self_db_create_table", "self_db_insert", "self_db_query",
+        "self_db_update", "self_db_delete", "self_db_drop_table",
+        "self_tool_define", "self_tool_list", "self_tool_run",
+    ):
+        registry[name]["allow_in_group"] = False

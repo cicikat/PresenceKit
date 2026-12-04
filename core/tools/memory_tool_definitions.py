@@ -68,6 +68,8 @@ def register_tools(registry):
         registry[_pin_name]={'func':getattr(_tool_result_pins,_pin_name),'category':'memory','dangerous':False,
             'description':_pin_description,'parameters':{'type':'object','additionalProperties':False,'properties':_pin_properties,'required':_pin_required},
             'examples':[_pin_description],'keywords':['临时驻留','复用','标记工具结果'],'trace_args':list(_pin_properties),'echo_event_log':False}
+        if _pin_name == "pin_tool_result":
+            registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
 
     for _quote_tool, _quote_description, _quote_properties, _quote_required in (
         ('save_quote', '收藏用户或角色已经入账的原话到小本本。先从引用、search_events或read_message_context获取精确message_id；当前尚未完成的回复不能收藏。保存日期、来源及最多3条相关召回快照，可写笔记。',
@@ -498,9 +500,23 @@ def register_tools(registry):
     }
 
     for _name in (
-        "read_long_user_message", "search_events", "expand_event_window",
-        "get_related_events", "search_memory_dossiers", "read_memory_dossier",
-        "search_dossier_events", "update_memory_dossier",
-        "get_memory_consolidation_status", "request_memory_consolidation",
+        "get_profile", "get_episodic", "read_long_user_message", "search_events",
+        "expand_event_window", "get_related_events", "search_documents", "read_document",
+        "search_character_notes", "search_memory_dossiers", "read_memory_dossier",
+        "search_dossier_events", "get_memory_consolidation_status",
     ):
-        registry[_name]["allow_in_group"] = False
+        if _name in registry:
+            registry[_name]["scoped_memory_read"] = True
+
+    for _name in ("search_events", "expand_event_window", "get_related_events"):
+        if _name in registry:
+            registry[_name]["scoped_event_trace"] = True
+
+    for _name in (
+        "read_long_user_message", "search_events", "expand_event_window", "get_related_events",
+        "search_memory_dossiers", "read_memory_dossier", "search_dossier_events",
+        "update_memory_dossier", "get_memory_consolidation_status", "request_memory_consolidation",
+        "search_documents", "read_document", "search_character_notes",
+    ):
+        if _name in registry:
+            registry[_name]["allow_in_group"] = False
