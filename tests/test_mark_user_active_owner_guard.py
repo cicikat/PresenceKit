@@ -33,10 +33,10 @@ def _msg(user_id: str) -> dict:
 
 # ── 核心：检查 handle_message 里 mark_user_active 的调用位置 ─────────────────
 
-def test_main_py_mark_user_active_not_at_top():
-    """main.py 函数体第一个可执行语句不得是 mark_user_active()。"""
+def test_qq_ingress_mark_user_active_not_at_top():
+    """QQ ingress 函数体第一个可执行语句不得是 mark_user_active()。"""
     import ast
-    src = (_ROOT / "main.py").read_text(encoding="utf-8")
+    src = (_ROOT / "core" / "ingress" / "qq_message_handler.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
 
     handle_func = next(
@@ -71,7 +71,7 @@ def test_main_py_mark_user_active_not_at_top():
 def test_mark_user_active_inside_owner_block():
     """mark_user_active 必须在 owner 判定块内部调用。"""
     import ast
-    src = (_ROOT / "main.py").read_text(encoding="utf-8")
+    src = (_ROOT / "core" / "ingress" / "qq_message_handler.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
 
     handle_func = next(

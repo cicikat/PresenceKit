@@ -324,8 +324,11 @@ def test_owner_chat_binds_tool_status_without_turn_start_snapshot():
     from pathlib import Path
 
     chat = (Path(__file__).resolve().parents[1] / "core" / "owner_chat" / "generation.py").read_text(encoding="utf-8")
-    main = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
+    ingress = (
+        Path(__file__).resolve().parents[1]
+        / "core" / "ingress" / "qq_message_handler.py"
+    ).read_text(encoding="utf-8")
     assert "push_tool_status if _dws.is_connected() else None" not in chat
     assert "tool_event_observer=_dws.push_tool_status" in chat or "_tool_status_observer = _dws.push_tool_status" in chat
-    assert "push_tool_status if _desktop_ws.is_connected() else None" not in main
-    assert "tool_event_observer=_desktop_ws.push_tool_status" in main
+    assert "push_tool_status if _desktop_ws.is_connected() else None" not in ingress
+    assert "tool_event_observer=_desktop_ws.push_tool_status" in ingress

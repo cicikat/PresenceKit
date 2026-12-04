@@ -28,6 +28,18 @@ class Pipeline:
         from core.owner_chat.tool_loop import ToolTurnRunner
         from core.post_process.turn_effects import TurnEffects
 
+        def _begin_turn_collection():
+            from core.tools.chat_artifacts import begin_turn_collection
+            return begin_turn_collection()
+
+        def _bind_tool_turn(*args, **kwargs):
+            from core.tools.drinking import bind_turn
+            return bind_turn(*args, **kwargs)
+
+        def _end_tool_turn():
+            from core.tools.drinking import end_turn
+            return end_turn()
+
         self.character_state = CharacterSession(character, lore_engine, active_character_id)
         self.generation = ReplyGeneration(
             resolve_active_character_id=self.character_state.current_character_id,
@@ -43,6 +55,11 @@ class Pipeline:
             guard_tool_meta_leak=self.generation._guard_tool_meta_leak,
             guard_unverified_claim=self.generation._guard_unverified_claim,
             anti_collapse_prefix_retry=self.generation._anti_collapse_prefix_retry,
+        )
+        self.tools.bind_lifecycle(
+            begin_turn_collection=_begin_turn_collection,
+            bind_tool_turn=_bind_tool_turn,
+            end_tool_turn=_end_tool_turn,
         )
         self.effects = TurnEffects(
             resolve_scope=self.character_state.reality_scope,
