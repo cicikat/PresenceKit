@@ -751,13 +751,35 @@ def test_unified_development_token_still_isolated(client, sandbox):
 
 def test_unified_scopes_ok_matrix():
     from admin.auth import _scopes_ok
-    assert _scopes_ok(frozenset({"chat"}), ("admin",)) is True
+    # _scopes_ok 本身保持严格分层；统一登录态等价在 _authorized/_unified_equivalent 层
+    assert _scopes_ok(frozenset({"chat"}), ("admin",)) is False
     assert _scopes_ok(frozenset({"sensor.write"}), ("admin",)) is False
     assert _scopes_ok(frozenset({"sensor.write"}), ("sensor.write",)) is True
     assert _scopes_ok(frozenset({"development.run"}), ("admin",)) is False
     assert _scopes_ok(frozenset({"development.run", "admin"}), ("admin",)) is False
     assert _scopes_ok(frozenset({"development.run"}), ("development.run",)) is True
-    # WS 通道身份 scope 不被统一登录态抹平；但 desktop token 仍是所有者 token
-    assert _scopes_ok(frozenset({"chat"}), ("ws.desktop",)) is False
-    assert _scopes_ok(frozenset({"ws.desktop"}), ("admin",)) is True
-    assert _scopes_ok(frozenset({"ws.desktop"}), ("ws.device",)) is False
+
+
+def test_unified_equivalent_is_profile_keyed():
+    """等价只认所有者端 profile：单 scope 的用途受限 token 不被抬成全权。"""
+    from admin.auth import TokenInfo, _authorized, _unified_equivalent
+    mobile = TokenInfo(label="m", scopes=frozenset({"chat"}), profile="mobile")
+    assert _unified_equivalent(mobile) is True
+    assert _authorized(mobile, ("admin",)) is True
+    for profile in ("panel", "desktop", "owner-input"):
+        info = TokenInfo(label="x", scopes=frozenset({"chat"}), profile=profile)
+        assert _unified_equivalent(info) is True
+    restricted = TokenInfo(label="r", scopes=frozenset({"memory.read"}), profile=None)
+    assert _unified_equivalent(restricted) is False
+    assert _authorized(restricted, ("admin",)) is False
+    assert _authorized(restricted, ("memory.read",)) is True
+    dev = TokenInfo(label="d", scopes=frozenset({"development.run"}), profile="mobile")
+    assert _unified_equivalent(dev) is False
+
+
+def test_unified_equivalent_off_in_strict_mode(monkeypatch):
+    monkeypatch.setattr(
+        "admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
+    from admin.auth import TokenInfo, _unified_equivalent
+    info = TokenInfo(label="m", scopes=frozenset({"chat"}), profile="mobile")
+    assert _unified_equivalent(info) is False

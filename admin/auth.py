@@ -102,15 +102,11 @@ def resolve_token(raw: str) -> "TokenInfo | None":
     return TokenInfo(label=record.label, scopes=record.scopes, profile=profile)
 
 
-# 单人统一登录态下视为「常规所有者」的 scope 集合：任一命中即说明这是
-# 桌面/手机/面板/owner-input 等所有者端 token，而非纯外设受限 token。
-# 纯外设 token（sensor/watch 只有 sensor.write、device 只有 ws.device、
-# integration/companion 只有各自 write）不命中，仍走旧严格分支。
-_OWNER_EQUIVALENT_SCOPES = frozenset({
-    "chat", "chat.recovery", "state.read", "memory.read", "activity",
-    "persona", "hardware", "diary.sync", "life_records", "finance_ingest",
-    "ws.desktop",
-})
+# 单人统一登录态下等价的所有者端 profile（工单点名）：面板/桌面/手机/
+# owner-input 是所有者本人各端的登录 token，等价放行普通业务与管理接口。
+# 等价只认 profile，不认 scope 集合：专门为受限用途签发的单 scope token
+# （如只有 memory.read 的只读 token）不因统一登录态被抬成全权——那是提权。
+_OWNER_PROFILES = frozenset({"panel", "desktop", "mobile", "owner-input"})
 
 
 def unified_owner_auth_enabled() -> bool:
@@ -136,14 +132,20 @@ def _scopes_ok(have: frozenset[str], need: tuple[str, ...]) -> bool:
         return bool(need) and set(need) <= {"development.run"}
     if "admin" in have:
         return True
-    if unified_owner_auth_enabled() and have & _OWNER_EQUIVALENT_SCOPES:
-        # 单人统一登录态：常规所有者 token 等价，不再按端别拆 scope。
-        # 例外：WebSocket 通道身份 scope 仍严格对应（desktop token 不能
-        # 冒充硬件 device 通道，反之亦然），通道身份不是管理权限。
-        if need and set(need) <= {"ws.desktop", "ws.device"}:
-            return set(need) <= have
-        return True
     return set(need) <= have
+
+
+def _unified_equivalent(info: "TokenInfo") -> bool:
+    """unified 开启时，所有者端 profile token 与 admin 等价（development 除外）。"""
+    if "development.run" in info.scopes:
+        return False
+    if not unified_owner_auth_enabled():
+        return False
+    return getattr(info, "profile", None) in _OWNER_PROFILES
+
+
+def _authorized(info: "TokenInfo", need: tuple[str, ...]) -> bool:
+    return _scopes_ok(info.scopes, need) or _unified_equivalent(info)
 
 
 def require_scopes(*scopes: str):
@@ -168,7 +170,7 @@ def require_scopes(*scopes: str):
             _note_auth_failure(ip)
             audit.log_event("auth_failed", path=request.url.path, ip=ip)
             raise HTTPException(status_code=401, detail=_UNAUTHORIZED_DETAIL)
-        if not _scopes_ok(info.scopes, scopes):
+        if not _authorized(info, scopes):
             audit.log_event("scope_denied", label=info.label, path=request.url.path, ip=ip)
             raise HTTPException(
                 status_code=403,
@@ -206,6 +208,8 @@ def authenticate_ws(websocket, required_scope: str) -> "TokenInfo | None":
     info = resolve_token(token)
     if info is None:
         return None
+    # WS 通道身份不走统一登录态等价：desktop 通道与 device 通道必须严格
+    # 对应各自 scope，通道身份不是管理权限（等价只覆盖 HTTP 接口）。
     if not _scopes_ok(info.scopes, (required_scope,)):
         return None
     return info
