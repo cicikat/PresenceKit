@@ -284,6 +284,23 @@ async def runtime_signals(_auth=Depends(require_scopes("state.read"))):
 
 
 @router.get(
+    "/observability/sandbox-tasks",
+    summary="读取云沙盒任务脱敏观测",
+    description=(
+        "仅返回任务状态分布、平均步数/耗时、配额命中计数与有界 step 元数据；"
+        "不返回目标正文、结论全文、私钥、宿主机绝对路径或用户私密内容。"
+    ),
+)
+async def sandbox_tasks_observability(
+    limit: int = Query(100, ge=1, le=500),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from core.agent_runtime.sandbox_tasks import observability_snapshot
+
+    return observability_snapshot(limit=limit)
+
+
+@router.get(
     "/observability/agent-runtime-tasks",
     summary="读取 Agent Runtime Task Manager 脱敏生命周期观测",
     description=(

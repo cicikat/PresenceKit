@@ -269,6 +269,60 @@ async def _cancel_agent_task_wrapper(
         return json.dumps({"status": "failed", "error_code": code}, ensure_ascii=False)
 
 
+async def _start_sandbox_task_wrapper(
+    goal: str,
+    request_id: str,
+    context_brief: str = "",
+    expected_outputs: list[str] | None = None,
+    *,
+    user_id: str,
+    char_id: str,
+    origin: str,
+) -> str:
+    from core.agent_runtime.sandbox_tasks import SandboxTaskError, start_sandbox_task
+    from core.agent_runtime.models import TaskPrincipal
+
+    try:
+        result = await start_sandbox_task(
+            TaskPrincipal.reality(user_id, char_id),
+            goal=goal,
+            context_brief=context_brief,
+            expected_outputs=expected_outputs,
+            request_id=request_id,
+            origin=origin,
+        )
+        return json.dumps(result, ensure_ascii=False)
+    except SandboxTaskError as exc:
+        status = "not_enabled" if exc.code == "sandbox_not_enabled" else "failed"
+        return json.dumps({"status": status, "error_code": exc.code}, ensure_ascii=False)
+
+
+async def _get_sandbox_task_wrapper(
+    task_id: str, *, user_id: str, char_id: str, origin: str
+) -> str:
+    from core.agent_runtime.sandbox_tasks import SandboxTaskError, get_sandbox_task
+    from core.agent_runtime.models import TaskPrincipal
+
+    try:
+        result = get_sandbox_task(TaskPrincipal.reality(user_id, char_id), task_id)
+        return json.dumps(result, ensure_ascii=False)
+    except SandboxTaskError as exc:
+        return json.dumps({"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+
+
+async def _cancel_sandbox_task_wrapper(
+    task_id: str, *, user_id: str, char_id: str, origin: str
+) -> str:
+    from core.agent_runtime.sandbox_tasks import SandboxTaskError, cancel_sandbox_task
+    from core.agent_runtime.models import TaskPrincipal
+
+    try:
+        result = cancel_sandbox_task(TaskPrincipal.reality(user_id, char_id), task_id)
+        return json.dumps(result, ensure_ascii=False)
+    except SandboxTaskError as exc:
+        return json.dumps({"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+
+
 async def _browser_automation_wrapper(
     url: str,
     operation: str,
@@ -445,7 +499,7 @@ async def _invoke_fs_list(call):
             result = "grant_principal_mismatch"
             break
     else:
-        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task"}:
+        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "cancel_sandbox_task"}:
             result = await func(user_id=user_id, char_id=char_id, origin=origin, **tool_args)
         else:
             result = await func(user_id=user_id, char_id=char_id, **tool_args)
@@ -644,6 +698,61 @@ def register_tools(registry):
         "trace_args": ["task_id"],
     }
 
+    def _sandbox_start_enabled():
+        from core.agent_runtime.sandbox_tasks import capability_snapshot
+        state = capability_snapshot()
+        return bool(state["enabled"] and state["configured"])
+
+    def _sandbox_enabled():
+        from core.agent_runtime.sandbox_contracts import sandbox_enabled
+        return sandbox_enabled()
+
+    registry["start_sandbox_task"] = {
+        "func": _start_sandbox_task_wrapper,
+        "is_enabled": _sandbox_start_enabled,
+        "description": (
+            "把一个耗时的技术任务（跑脚本、批量处理文件、抓取与调试等）派给独立云沙盒子代理后台执行，并立即返回 task_id，不阻塞当前对话。"
+            "子代理在隔离沙盒里多步执行，完成后会主动汇报。不要提供 shell 命令、绝对路径、凭据或身份字段；"
+            "同一次调用重试必须复用 request_id，新请求使用新的 request_id。沙盒未开启或未配置时本工具不可用。"
+        ),
+        "dangerous": False,
+        "category": "info",
+        "effect": "write",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "goal": {"type": "string", "minLength": 1, "maxLength": 4000, "description": "要派给沙盒子代理的具体技术目标。"},
+            "request_id": {"type": "string", "minLength": 8, "maxLength": 128, "description": "本次调用的幂等 ID；重试时保持不变。"},
+            "context_brief": {"type": "string", "maxLength": 8000, "description": "完成任务所需的背景说明；不要包含凭据或私密全文。"},
+            "expected_outputs": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 256}, "description": "期望产出的文件或结果说明。"},
+        }, "required": ["goal", "request_id"]},
+        "examples": ["在云沙盒里跑一下这个数据处理脚本", "派个后台任务去把这批文件整理成表格"],
+        "keywords": ["云沙盒", "沙盒任务", "后台执行", "子代理", "sandbox"],
+        "trace_args": ["goal"],
+    }
+
+    registry["get_sandbox_task"] = {
+        "func": _get_sandbox_task_wrapper,
+        "is_enabled": _sandbox_enabled,
+        "description": "查询云沙盒任务的进度、脱敏状态、结论摘要与产物引用。",
+        "dangerous": False, "category": "info", "effect": "read",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "task_id": {"type": "string", "minLength": 32, "maxLength": 32, "description": "任务的32位标识，取自 start_sandbox_task 返回值。"},
+        }, "required": ["task_id"]},
+        "examples": ["看看刚才沙盒任务做完了吗"], "keywords": ["沙盒进度", "沙盒结果", "后台任务进度"],
+        "trace_args": ["task_id"],
+    }
+
+    registry["cancel_sandbox_task"] = {
+        "func": _cancel_sandbox_task_wrapper,
+        "is_enabled": _sandbox_enabled,
+        "description": "取消正在执行的云沙盒任务；子代理会立即停止并销毁沙盒会话。",
+        "dangerous": False, "category": "info", "effect": "write",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "task_id": {"type": "string", "minLength": 32, "maxLength": 32, "description": "任务的32位标识，取自 start_sandbox_task 返回值。"},
+        }, "required": ["task_id"]},
+        "examples": ["把刚才的沙盒任务停掉"], "keywords": ["取消沙盒任务", "停止沙盒", "停止后台任务"],
+        "trace_args": ["task_id"],
+    }
+
     registry["browser_automation"] = {
         "func": _browser_automation_wrapper,
         "description": "在显式允许的网页域名中执行隔离浏览器操作；页面结果有界且不会暴露凭据、cookie、header 或 profile。操作按当前角色权限执行。",
@@ -745,7 +854,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('gmail_list_messages', 'gmail_search_messages', 'gmail_read_message', 'gmail_list_pending', 'gmail_mark_handled', 'gmail_reopen_pending', 'gmail_list_labels', 'gmail_send_message', 'gmail_reply_message'), _invoke_gmail_list_messages),
     **dict.fromkeys(('list_character_intents', 'propose_character_intent', 'revise_character_intent'), _invoke_list_character_intents),
     **dict.fromkeys(('self_tool_define', 'self_tool_list', 'self_tool_run'), _invoke_self_tool_define),
-    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
+    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'cancel_sandbox_task', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
 }
 
 
