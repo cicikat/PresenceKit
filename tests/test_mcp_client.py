@@ -924,7 +924,9 @@ class TestMcpServerErrorPassthrough:
         )
 
         assert result.confirmation_request is None
-        assert result.result == "工具调用未成功：【cedartoy】command 参数必填"
+        assert result.failure_code == 'tool_failed'
+        assert result.failure_reason == "工具调用未成功：【cedartoy】command 参数必填"
+        assert json.loads(result.result)['reason'] == result.failure_reason
 
     async def test_infra_error_falls_back_to_generic_fallback(self, monkeypatch, sandbox):
         self._register_fake_tool(
@@ -940,7 +942,10 @@ class TestMcpServerErrorPassthrough:
 
         assert result.confirmation_request is None
         # 基础设施故障没有可操作的具体原因，不应把内部异常文本暴露给模型。
-        assert result.result == "工具暂时不可用"
+        assert result.failure_code == 'tool_failed'
+        assert 'RuntimeError' in result.failure_reason
+        assert '连接超时' not in result.result
+        assert '重连未恢复' not in result.result
 
 
 class TestMcpServerReportedErrorHelper:

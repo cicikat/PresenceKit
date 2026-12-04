@@ -243,7 +243,9 @@ async def test_dispatcher_executes_legacy_dangerous_tools_and_rejects_invalid_ar
         "ephemeral_test", {}, "u1", "u1", False, _State(), origin="assistant_loop", char_id=TEST_CHAR_ID,
         tool_status_observer=lambda kind, **kwargs: statuses.append(kind),
     )
-    assert invalid.result.startswith("工具参数不完整")
+    assert invalid.failure_code == 'missing_parameters'
+    assert invalid.missing_parameters == ('value',)
+    assert 'value' in invalid.failure_reason
     assert invalid.confirmation_request is None
     assert statuses == []
 
