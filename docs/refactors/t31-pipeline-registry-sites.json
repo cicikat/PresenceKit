@@ -3,8 +3,8 @@
   "scan": "All Git-visible production Python AST; scoped imports, local aliases, simple assignment aliases and recognizable dynamic loads/members. No arbitrary runtime-string proof.",
   "baseline_python_files": 698,
   "baseline_calls": 49,
-  "current_calls": 28,
-  "removed_calls": 21,
+  "current_calls": 23,
+  "removed_calls": 26,
   "removed": [
     {
       "source": "admin/routers/chat.py",
@@ -119,20 +119,20 @@
       "replacement": "formal character loader/name owner"
     },
     {
-      "source": "core/autonomy/runner.py",
-      "owner": "_character_for",
-      "operation": "get",
-      "line": 1206,
-      "decision": "removed",
-      "replacement": "formal character loader/name owner"
-    },
-    {
       "source": "core/autonomy/effective_state.py",
       "owner": "build_effective_state",
       "operation": "get",
       "line": 243,
       "decision": "removed",
       "replacement": "explicit AutonomyRuntimePorts.loaded_role_reader"
+    },
+    {
+      "source": "core/autonomy/runner.py",
+      "owner": "_character_for",
+      "operation": "get",
+      "line": 1206,
+      "decision": "removed",
+      "replacement": "formal character loader/name owner"
     },
     {
       "source": "core/autonomy/talk_gate.py",
@@ -178,21 +178,74 @@
       "reason": "The existing active-card override is evaluated outside HTTP or a frozen turn; disk selection can be newer than the running card.",
       "exit_condition": "Pass an explicit card reader through festival trigger registration and preserve the no-runtime policy.",
       "replacement": "T8-F: explicit char_id resolves the same scoped character card, no active runtime lookup"
-    }
-  ],
-  "retained": [
+    },
     {
       "source": "core/agent_runtime/computer_use.py",
       "owner": "principal",
       "operation": "get",
       "line": 202,
-      "decision": "retain",
+      "decision": "removed",
       "classification": "device authority",
       "chain": "durable computer-use job -> principal",
       "capability": "loaded role used to validate device principal",
       "reason": "Configured selection alone does not prove the live owner of a resumed computer-use job; changing this could grant stale device authority.",
-      "exit_condition": "Bind an active-role predicate at supervisor startup and verify restart/revocation across the durable queue."
+      "exit_condition": "Bind an active-role predicate at supervisor startup and verify restart/revocation across the durable queue.",
+      "replacement": "explicit live-role reader injected by Computer Use runtime composition"
     },
+    {
+      "source": "core/control_center/effective_state.py",
+      "owner": "_tool_loop_row",
+      "operation": "get",
+      "line": 96,
+      "decision": "removed",
+      "classification": "loaded-card effective policy",
+      "chain": "global effective overview -> tool-loop row",
+      "capability": "loaded card tool_loop override",
+      "reason": "tool_loop_active uses the loaded card; reading a selected disk card here would mislabel the same effective value during a switch.",
+      "exit_condition": "Inject the same loaded-card reader used by policy into all overview callers, retaining absent-runtime behavior.",
+      "replacement": "shared loaded-card override reader injected from tool policy"
+    },
+    {
+      "source": "core/scheduler/triggers/coplay_watch.py",
+      "owner": "_check_coplay_watch",
+      "operation": "get",
+      "line": 37,
+      "decision": "removed",
+      "classification": "background loaded-card gate",
+      "chain": "coplay watch tick -> check",
+      "capability": "live character availability and id",
+      "reason": "A polling tick must not propose a watch action for a configured card before its runtime is loaded.",
+      "exit_condition": "Bind a loaded-role reader through trigger registration and keep pre-start/role-switch negative coverage.",
+      "replacement": "loaded-role reader injected through scheduler trigger composition"
+    },
+    {
+      "source": "core/tool_runtime/context.py",
+      "owner": "_active_char_id",
+      "operation": "get",
+      "line": 10,
+      "decision": "removed",
+      "classification": "legacy unscoped tool context",
+      "chain": "legacy tool exposure/probe -> active char id",
+      "capability": "live tool-context identity",
+      "reason": "This is a fallback for callers without explicit invocation scope; changing it to selected id can redirect tool scope.",
+      "exit_condition": "Migrate remaining unscoped tool callers to explicit Invocation/char_id, then delete the fallback.",
+      "replacement": "memory tool adapters require and pass explicit Invocation.char_id"
+    },
+    {
+      "source": "core/tool_runtime/policy.py",
+      "owner": "_effective_tool_loop_enabled",
+      "operation": "get",
+      "line": 152,
+      "decision": "removed",
+      "classification": "legacy unscoped tool policy",
+      "chain": "tool_loop_active -> effective loop enablement",
+      "capability": "loaded card tool_loop override",
+      "reason": "The formal tool policy evaluates the live card, including pre-start absence; disk-card substitution would alter admission.",
+      "exit_condition": "Pass explicit frozen card identity through loop admission and overview together, then retire the live lookup.",
+      "replacement": "explicit loaded-card override reader shared by policy and overview"
+    }
+  ],
+  "retained": [
     {
       "source": "core/character_cleanup.py",
       "owner": "_active_reasons",
@@ -288,18 +341,6 @@
       "capability": "runtime availability flag",
       "reason": "The endpoint reports live startup status independently of stored companion receipts; selected assets cannot prove readiness.",
       "exit_condition": "Supply live availability from the companion ingress lifecycle owner, including the standalone Admin case."
-    },
-    {
-      "source": "core/control_center/effective_state.py",
-      "owner": "_tool_loop_row",
-      "operation": "get",
-      "line": 96,
-      "decision": "retain",
-      "classification": "loaded-card effective policy",
-      "chain": "global effective overview -> tool-loop row",
-      "capability": "loaded card tool_loop override",
-      "reason": "tool_loop_active uses the loaded card; reading a selected disk card here would mislabel the same effective value during a switch.",
-      "exit_condition": "Inject the same loaded-card reader used by policy into all overview callers, retaining absent-runtime behavior."
     },
     {
       "source": "core/coplay/device_collection.py",
@@ -446,18 +487,6 @@
       "exit_condition": "Bind scheduler turn capabilities at scheduler startup after migrating all execution-only trigger callers."
     },
     {
-      "source": "core/scheduler/triggers/coplay_watch.py",
-      "owner": "_check_coplay_watch",
-      "operation": "get",
-      "line": 37,
-      "decision": "retain",
-      "classification": "background loaded-card gate",
-      "chain": "coplay watch tick -> check",
-      "capability": "live character availability and id",
-      "reason": "A polling tick must not propose a watch action for a configured card before its runtime is loaded.",
-      "exit_condition": "Bind a loaded-role reader through trigger registration and keep pre-start/role-switch negative coverage."
-    },
-    {
       "source": "core/session_scope.py",
       "owner": "owner_media_scope",
       "operation": "get",
@@ -480,30 +509,6 @@
       "capability": "loaded character for preview voice/preset",
       "reason": "Preview may run from standalone Admin and must reflect the loaded card when present, not just selected authored assets.",
       "exit_condition": "Pass an explicit preview card/availability capability from the settings composition path."
-    },
-    {
-      "source": "core/tool_runtime/context.py",
-      "owner": "_active_char_id",
-      "operation": "get",
-      "line": 10,
-      "decision": "retain",
-      "classification": "legacy unscoped tool context",
-      "chain": "legacy tool exposure/probe -> active char id",
-      "capability": "live tool-context identity",
-      "reason": "This is a fallback for callers without explicit invocation scope; changing it to selected id can redirect tool scope.",
-      "exit_condition": "Migrate remaining unscoped tool callers to explicit Invocation/char_id, then delete the fallback."
-    },
-    {
-      "source": "core/tool_runtime/policy.py",
-      "owner": "_effective_tool_loop_enabled",
-      "operation": "get",
-      "line": 157,
-      "decision": "retain",
-      "classification": "legacy unscoped tool policy",
-      "chain": "tool_loop_active -> effective loop enablement",
-      "capability": "loaded card tool_loop override",
-      "reason": "The formal tool policy evaluates the live card, including pre-start absence; disk-card substitution would alter admission.",
-      "exit_condition": "Pass explicit frozen card identity through loop admission and overview together, then retire the live lookup."
     },
     {
       "source": "main.py",

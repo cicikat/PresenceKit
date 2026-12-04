@@ -84,7 +84,7 @@ def _owner_scope() -> tuple[str, str]:
 
 def _tool_loop_row(cfg: dict[str, Any], uid: str) -> dict[str, Any]:
     from core.tool_dispatcher import tool_loop_active
-    from core import pipeline_registry
+    from core.tool_runtime.runtime_ports import loaded_tool_loop_override
 
     section = cfg.get("tool_loop") or {}
     configured, source = _configured(section, "enabled", False)
@@ -92,10 +92,7 @@ def _tool_loop_row(cfg: dict[str, Any], uid: str) -> dict[str, Any]:
     effective = bool(_safe_call(lambda: tool_loop_active(uid), False))
     reason = None
     effective_source = source
-    card_override = _safe_call(
-        lambda: (getattr(getattr(getattr(pipeline_registry.get(), "character_state", None), "character", None), "presence_ext", {}) or {}).get("tool_loop"),
-        None,
-    )
+    card_override = _safe_call(loaded_tool_loop_override, None)
     if card_override in {"on", "off"}:
         effective_source = "character_card"
     if card_override == "off":

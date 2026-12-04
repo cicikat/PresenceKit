@@ -189,9 +189,12 @@ def _init_modules():
 
     from core import pipeline_registry as _pipeline_registry
     from core.autonomy.runtime_ports import configure_runtime_ports as configure_autonomy_runtime_ports
+    from core.tool_runtime.runtime_ports import configure_runtime_ports as configure_tool_runtime_ports
+    from core.scheduler.runtime_ports import configure_runtime_ports as configure_scheduler_runtime_ports
     from core.autonomy_delivery import send as _autonomy_delivery
     from channels.registry import get_active as _get_active_channels
     from core.scheduler import loop as _scheduler_loop
+    from core.agent_runtime import computer_use as _computer_use
 
     async def _deliver_autonomy(*args, **kwargs):
         return await _autonomy_delivery(*args, pipeline=_pipeline, **kwargs)
@@ -208,11 +211,24 @@ def _init_modules():
             status = "running"
         return {"available": status == "running", "task_state": status}
 
+    def _loaded_tool_loop_override():
+        character = _pipeline.character_state.context_snapshot().character
+        return (getattr(character, "presence_ext", None) or {}).get("tool_loop")
+
     configure_autonomy_runtime_ports(
         loaded_role_reader=_pipeline_registry.get,
         scheduler_runtime_reader=_scheduler_runtime_status,
         delivery_channel_reader=lambda: len(_get_active_channels()),
         delivery_operation=_deliver_autonomy,
+    )
+    configure_tool_runtime_ports(
+        loaded_tool_loop_override_reader=_loaded_tool_loop_override,
+    )
+    configure_scheduler_runtime_ports(
+        loaded_role_reader=_pipeline.character_state.current_character_id,
+    )
+    _computer_use.configure_runtime(
+        loaded_role_reader=_pipeline.character_state.current_character_id,
     )
 
     register_slow_handlers(

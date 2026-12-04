@@ -22,9 +22,10 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
 
     config = {"device_file_agent": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
-    character = SimpleNamespace(character_state=CharacterSession(None, None, 'fixture_char'))
+    session = CharacterSession(None, None, 'fixture_char')
+    character = SimpleNamespace(character_state=session)
     monkeypatch.setattr(service.config_loader, "get_config", lambda: config)
-    monkeypatch.setattr(computer_use.pipeline_registry, "get", lambda: character)
+    monkeypatch.setattr(computer_use, "_loaded_role_reader", session.current_character_id)
     monkeypatch.setattr(service, "_devices", {})
     monkeypatch.setattr(service, "_runs", {})
     desktop = auth.TokenInfo("test-desktop", frozenset({"sensor.write", "ws.desktop", "state.read"}), "desktop")

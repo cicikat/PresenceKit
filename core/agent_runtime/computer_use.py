@@ -8,10 +8,9 @@ import time
 from typing import Any, Callable
 from uuid import uuid4
 
-from core import config_loader, image_presets, pipeline_registry
+from core import config_loader, image_presets
 from core.agent_runtime import task_manager
 from core.agent_runtime.models import CausationRef, TaskLease, TaskPrincipal
-from core.data_paths import DEFAULT_CHAR_ID
 
 CAPABILITY = "computer_use"
 MAX_STEPS = 32
@@ -26,6 +25,13 @@ TOOL_NAMES = frozenset({"computer_use_start", "computer_use_status", "computer_u
 SESSION_TOOL_NAMES = frozenset({"agent_session_start", "agent_session_status", "agent_session_control"})
 OWNER_TOOL_NAMES = TOOL_NAMES | SESSION_TOOL_NAMES
 INSTANCE = uuid4().hex
+_loaded_role_reader: Callable[[], str | None] | None = None
+
+
+def configure_runtime(*, loaded_role_reader: Callable[[], str | None] | None) -> None:
+    """Bind the live CharacterSession identity before computer-use admission."""
+    global _loaded_role_reader
+    _loaded_role_reader = loaded_role_reader
 
 
 def waiting_user_prompt(actor: TaskPrincipal, exposed_names: set[str]) -> str:
@@ -199,8 +205,14 @@ def principal() -> TaskPrincipal | None:
     owner = str(config_loader.get_config().get("scheduler", {}).get("owner_id") or "")
     if not owner:
         return None
-    runtime = pipeline_registry.get()
-    char = runtime.character_state.current_character_id() if runtime else DEFAULT_CHAR_ID
+    if not callable(_loaded_role_reader):
+        return None
+    try:
+        char = _loaded_role_reader()
+    except Exception:
+        return None
+    if not isinstance(char, str) or not char:
+        return None
     return TaskPrincipal.reality(owner, char)
 
 
