@@ -86,7 +86,11 @@ def get_sandbox_config(config: dict[str, Any] | None = None) -> dict[str, Any]:
     if config is None:
         from core.config_loader import get_config
 
-        config = get_config()
+        try:
+            config = get_config()
+        except Exception:
+            # 无配置可读时按未配置处理：沙盒保持 fail-closed，不拖垮观测面。
+            return {}
     block = config.get("sandbox") if isinstance(config, dict) else None
     return block if isinstance(block, dict) else {}
 
