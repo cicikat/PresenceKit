@@ -9,7 +9,10 @@
   "message": "用户消息",
   "reply_to": {
     "text": "可选的被引用文本",
-    "ts": 1770000000
+    "ts": 1770000000,
+    "message_id": "opaque-turn-id:assistant",
+    "focus_text": "可选的被重点引用气泡文本",
+    "segment_index": 1
   }
 }
 ```
@@ -33,6 +36,13 @@
 `verified`、`unverified` 或 `unavailable`；服务端核验成功时采用台账作者、时间与有界原文。
 历史 `.md`、user event、短期历史及 stopped turn 的旧引用前缀仅在读取投影时剥离并恢复 sidecar，
 不批量重写存量数据，不剥正文中间的同形文字。
+
+`focus_text` 最多 200 字，`segment_index` 为可选的非负整数气泡下标。长按单泡时双端携带
+整条消息锚点与该泡文本；预览优先展示 focus_text。后端只将能在服务端原文中匹配的切片
+作为 verified 重点句，可规范化空白；仅有下标时按 UI 分泡规则取段，重复同文用下标消歧。
+伪造或无效子锚点静默降级为原整条引用，未传新字段的旧客户端行为不变。
+引用仍在最终 9_history 时只额外突出重点句；否则保留最多 200 字短预览与 message_id 回读索引，
+不默认注入长篇原文。结构化 Markdown 视为单泡，普通文本按非空换行段分泡。
 
 ### 4.2 Mobile durable queue
 

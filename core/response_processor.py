@@ -228,6 +228,15 @@ def inline_display_text(text: str) -> str:
     return re.sub(r" {2,}", " ", stripped).strip()
 
 
+def split_reply_bubbles(text: str) -> list[str]:
+    """Canonical UI paragraph anchors; structured Markdown remains one bubble."""
+    block = re.search(r'^(?: {0,3}(?:#{1,6}\s|>\s?|[-+*]\s|\d+[.)]\s|`{3,}|~{3,})| {4}\S)', text, re.M)
+    table = re.search(r'^\s*\|?.+\|.*\r?\n\s*\|?\s*:?-{3,}', text, re.M)
+    if block or table:
+        return [text.strip()] if text.strip() else []
+    return [part.strip() for part in re.split(r'\n+', text) if part.strip()]
+
+
 class ResponseProcessor:
     """回复后处理类，封装模块级函数，供外部按类方式导入使用"""
 

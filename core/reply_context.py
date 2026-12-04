@@ -2,7 +2,7 @@
 reply_context — 引用回复(reply_to)的结构化核验、Prompt 渲染与落盘 sidecar。
 
 desktop / mobile / owner-turn 共用契约（请求不变）：
-    reply_to: {text: str, ts: float, message_id?: str}
+    reply_to: {text: str, ts: float, message_id?: str, focus_text?: str, segment_index?: int}
 
 边界（2026-12-03 引用回复彻底解法第一步）：
 - 请求与检索只消费纯净 user_text；引用内容不再拼进用户消息正文，
@@ -123,6 +123,12 @@ def resolve_reply_context(
             }
         if event is not None:
             item = message_item(event)
+            full_text = str(event.get('visible_text') or event.get('memory_text') or '')
+            if item['author'] == 'assistant':
+                from core.memory.short_term import _sanitize_assistant_message
+                from core.response_processor import strip_render_tags
+                full_text = strip_render_tags(_sanitize_assistant_message(full_text, uid=str(user_id)))
+            from core.reply_focus import verified_focus, text_fingerprint
             return {
                 "text": str(item["text"])[:_MAX_TEXT_LEN],
                 "ts": float(item["timestamp"]),
@@ -130,6 +136,9 @@ def resolve_reply_context(
                 "author": "user" if item["author"] == "user" else "assistant",
                 "verification_status": VERIFIED,
                 "datetime": str(item["datetime"]),
+                '_source_turn_id': item['turn_id'],
+                '_source_text_hash': text_fingerprint(full_text),
+                **verified_focus(full_text, reply_to),
             }
         # 区分「确定已撤回」与「只是查不到」：原始事件存在且 tombstone →
         # unavailable，客户端片段也不得复活它；其余（不存在/隔离来源/
@@ -198,6 +207,13 @@ def normalize_reply_sidecar(value) -> dict | None:
     if author in ("user", "assistant"):
         sidecar["author"] = author
     sidecar["verification_status"] = status
+    if status == VERIFIED:
+        focus = value.get('focus_text')
+        if isinstance(focus, str) and focus.strip():
+            sidecar['focus_text'] = focus.strip()[:_MAX_TEXT_LEN]
+            index = value.get('segment_index')
+            if isinstance(index, int) and not isinstance(index, bool) and index >= 0:
+                sidecar['segment_index'] = index
     return sidecar
 
 
@@ -215,7 +231,7 @@ def _iso_from_ts(ts) -> str:
         return ""
 
 
-def render_reply_context(context: dict | None) -> str:
+def render_reply_context(context: dict | None, *, in_recent_history: bool = False) -> str:
     """把结构化引用上下文渲染为 Prompt 独立层文本（只进 prompt，绝不落盘）。
 
     接受 resolve_reply_context() 的内部上下文或 reply_sidecar() 形状。
@@ -228,6 +244,14 @@ def render_reply_context(context: dict | None) -> str:
         return ""
     status = sidecar["verification_status"]
     if status == VERIFIED:
+        focus = sidecar.get('focus_text')
+        message_id = sidecar.get('message_id', '')
+        read_hint = f'如需完整上下文，可调用 read_message_context(message_id="{message_id}") 或 expand_event_window 回读原文。' if message_id else ''
+        if focus and in_recent_history:
+            return f'用户针对已在当前对话历史中的回复（message_id={message_id}）重点回应这一句：「{focus}」'
+        if focus:
+            return (f'用户引用了更早一条回复（时间={_iso_from_ts(sidecar.get("ts"))}，message_id={message_id}），'
+                    f'重点回应其中这句：「{focus}」（原条短预览「{sidecar["text"]}」）。{read_hint}')
         author = "用户" if sidecar.get("author") == "user" else "角色"
         when = ""
         if isinstance(context, dict) and isinstance(context.get("datetime"), str) and context["datetime"]:
@@ -239,7 +263,7 @@ def render_reply_context(context: dict | None) -> str:
             head += f"，时间={when}"
         if sidecar.get("message_id"):
             head += f"，message_id={sidecar['message_id']}"
-        return head + f"，原文「{sidecar['text']}」"
+        return head + f"，原文「{sidecar['text']}」" + (read_hint if not in_recent_history else '')
     if status == UNVERIFIED:
         return (
             "用户引用了一段消息，但此引用未在台账核验，仅为用户提供的片段；"
