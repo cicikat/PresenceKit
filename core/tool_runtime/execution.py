@@ -115,15 +115,22 @@ async def _execute_structured_impl(
                 exc_info=True,
             )
 
-    from core.error_handler import get_tool_fail_response
-
     if tool_name not in _TOOL_REGISTRY:
-        _fail = get_tool_fail_response()
-        _trace("failed", _fail)
-        return _execution_outcome("tool_unknown", _fail)
+        from difflib import get_close_matches
+        if allowed_tool_names is None:
+            from core.tool_runtime.exposure import get_tools_schema
+            pool = {(item.get('function') or item)['name'] for item in
+                    get_tools_schema(uid=user_id, char_id=char_id, autonomy=origin == 'autonomy_loop')
+                    if not is_group or _TOOL_REGISTRY.get((item.get('function') or item)['name'], {}).get('allow_in_group') is not False}
+        else:
+            pool = allowed_tool_names
+        failed = outcome.failure_outcome('unknown_tool', '不存在该名称的工具，请核对当前提供的工具定义。',
+                                         suggestions=get_close_matches(tool_name, sorted(pool), n=3), status='tool_unknown')
+        _trace('failed', failed.result)
+        return failed
 
     if allowed_tool_names is not None and tool_name not in allowed_tool_names:
-        return _execution_outcome("tool_failed", "这项能力不在本次调用范围内。")
+        return outcome.failure_outcome('tool_not_allowed', '这项能力不在本次调用范围内。', status='tool_failed')
 
     tool_info = _TOOL_REGISTRY[tool_name]
     pre_invoke = tool_info.get("pre_invoke")
@@ -166,15 +173,15 @@ async def _execute_structured_impl(
     if isinstance(_required, list):
         _missing = [key for key in _required if isinstance(key, str) and key not in tool_args]
         if _missing:
-            _msg = f"工具参数不完整：缺少{_missing[0]}"
+            _msg = f"工具参数不完整：缺少{', '.join(_missing[:3])}；请按提供的 schema 补齐。"
             _trace("failed", _msg)
-            return _execution_outcome("missing_parameters", _msg, missing_parameters=_missing)
+            return outcome.failure_outcome('missing_parameters', _msg, missing_parameters=_missing)
 
     _schema_validation_errors = _schema_errors(tool_args, _schema)
     if _schema_validation_errors:
-        _msg = f"工具参数格式不正确：{_schema_validation_errors[0]}"
+        _msg = f"工具参数格式不正确：{'；'.join(_schema_validation_errors[:3])}"
         _trace("failed", _msg)
-        return _execution_outcome("arguments_invalid", _msg)
+        return outcome.failure_outcome('arguments_invalid', _msg)
 
     denial = policy.permission_admission(tool_name, tool_args, tool_info, scope, _trace)
     if denial is not None:
@@ -280,10 +287,10 @@ async def _execute_structured_impl(
     except TypeError as e:
         outcome.log_execution_error(tool_name, origin, e)
         _log_execute_failure_context(tool_name, tool_args, origin)
-        fallback = str(tool_info.get("fallback_message") or "工具暂时不可用")
+        fallback = outcome.failure_hint(tool_name, e, char_id) or 'TypeError：工具内部处理参数失败；请核对 schema，仍失败时说明执行受阻。'
         _trace("failed", fallback)
         await _notify_status("failed")
-        return _execution_outcome("tool_failed", fallback)
+        return outcome.failure_outcome('tool_failed', fallback)
     except Exception as e:
         unknown_exceptions = tool_info.get("outcome_unknown_exceptions", ())
         if isinstance(unknown_exceptions, type):
@@ -304,8 +311,9 @@ async def _execute_structured_impl(
             result_text = f"工具调用未成功：{server_reason}"
             _trace("failed", result_text)
             await _notify_status("failed")
-            return _execution_outcome("tool_failed", result_text)
-        fallback = str(tool_info.get("fallback_message") or "工具暂时不可用")
+            return outcome.failure_outcome('tool_failed', result_text)
+        fallback = f'{type(e).__name__}：工具内部执行失败，本次没有可确认的结果。'
         _trace("failed", fallback)
         await _notify_status("failed")
-        return _execution_outcome("tool_failed", fallback)
+        return outcome.failure_outcome('timeout' if isinstance(e, TimeoutError) else 'tool_failed', fallback,
+                                       status='tool_failed')

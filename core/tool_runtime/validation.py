@@ -1,4 +1,9 @@
 """Tool validation."""
+import re
+
+
+def _field(value):
+    return str(value) if re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]{0,63}', str(value)) else '<field>'
 
 
 def _schema_value_matches(value, expected: object) -> bool:
@@ -21,7 +26,7 @@ def _schema_errors(value, schema: object, path: str = "arguments") -> list[str]:
         return []
     expected = schema.get("type")
     if expected is not None and not _schema_value_matches(value, expected):
-        return [f"{path} 类型不符合 schema"]
+        return [f"{path} 类型不符合 schema，要求 {expected}"]
     if "enum" in schema and value not in schema.get("enum", []):
         return [f"{path} 不在允许值中"]
     alternatives = schema.get("anyOf") or schema.get("oneOf")
@@ -37,7 +42,7 @@ def _schema_errors(value, schema: object, path: str = "arguments") -> list[str]:
         if schema.get("additionalProperties") is False:
             unknown = [key for key in value if key not in properties]
             if unknown:
-                return [f"{path}.{unknown[0]} 未在 schema 中声明"]
+                return [f"{path}.{_field(key)} 未在 schema 中声明" for key in unknown[:3]]
         for key, child_schema in properties.items():
             if key in value:
                 errors = _schema_errors(value[key], child_schema, f"{path}.{key}")

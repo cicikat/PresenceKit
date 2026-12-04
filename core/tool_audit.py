@@ -45,12 +45,16 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
         )
         receipt = {
             "time": now.isoformat(), "timestamp": now.timestamp(),
-            "tool": str(tool)[:128], "origin": str(origin)[:64],
+            "tool": str(tool) if re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', str(tool)) else '<invalid-tool-name>', "origin": str(origin)[:64],
             "key_params": safe_args, "arguments_fingerprint": fingerprint,
-            "status": status, "error_code": None if status == "success" else outcome.status,
+            "status": status, "error_code": None if status == "success" else (getattr(outcome, 'failure_code', None) or outcome.status),
             "before": None, "after": None,
             "request_id": str(activity.get("event_id") or uuid.uuid4().hex)[:128],
         }
+        if status == 'failed':
+            from core.tool_runtime.outcome import safe_failure_reason
+            receipt['failure_reason'] = safe_failure_reason(getattr(outcome, 'failure_reason', None) or '调用未完成。')
+            receipt['suggestions'] = list(getattr(outcome, 'suggestions', ()) or ())[:3]
         from core.input_provenance import current
         provenance = current()
         receipt["input_source"] = provenance.source if provenance else "unknown"

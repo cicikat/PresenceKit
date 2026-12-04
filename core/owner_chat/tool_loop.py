@@ -283,6 +283,8 @@ class ToolTurnRunner:
                 "Do not invent capability names, outcomes, or parameters. " + recap[:6000]
             )})
         loop_msgs.insert(0, {"role": "system", "_layer": "11.6_tool_discovery", "content": (
+            _pt('凡折叠在 load_tools_<分类> 下的工具，必须先调用该分类入口，等下一轮拿到完整 schema 后再传参调用具体工具；禁止跳过加载直接猜测调用。')
+            +
             _pt('工具按分类呈现。已经提供具体定义的工具可直接调用；只看到 load_tools_ 分类入口时，先加载分类，再在下一轮使用具体定义。每个入口列出了当前可用工具名与用途，不要把未加载误判为不可用。加载只提供定义，不是业务执行或成功证据。未提供定义的工具不得猜测参数。')
             + ((_pt('找工具的方向：') + discovery.routing_hint()) if discovery.routing_hint() else "")
             + ("\n" + image_hint if image_hint else "")
@@ -335,6 +337,7 @@ class ToolTurnRunner:
                 ),
                 "_layer": "11.5_tool_nudge",
             })
+            loop_msgs[-2]['content'] += _pt(' 工具失败时先按纠错提示核对名称、加载顺序和参数；向用户用自然口吻说明真实阻碍，不念内部错误码、字段名或调用语法。')
         for context_message in loop_context["messages"]:
             if context_message.get("_loop_placement") == "after_nudge":
                 message = {key: value for key, value in context_message.items() if key != "_loop_placement"}
@@ -373,6 +376,10 @@ class ToolTurnRunner:
         try:
             await asyncio.wait_for(_run_steps(), timeout=total_timeout_s)
         except (asyncio.TimeoutError, TimeoutError):
+            if state.pending_call:
+                from core.tool_runtime.outcome import rejected_call
+                rejected_call(state.pending_call['name'], state.pending_call['arguments'], uid, char_id,
+                              origin='assistant_loop', offered_names=(), code='timeout')
             elapsed = time.monotonic() - _loop_started
             remaining = total_timeout_s - elapsed
             if remaining > 0.05:

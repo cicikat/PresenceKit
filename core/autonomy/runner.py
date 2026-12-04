@@ -171,6 +171,7 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
     memory_candidates_evaluated = False
     from core.tool_runtime.read_cache import ReadCache
     read_cache = ReadCache(job.uid, job.char_id, origin="autonomy")
+    previously_allowed_names = {(item.get('function') or item).get('name') for item in tools}
     deadline = time.monotonic() + max(1.0, float(cfg.get("total_timeout_seconds") or 120))
     try:
         from core import llm_client
@@ -223,12 +224,22 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                 allowed_names = {((item.get("function") or item).get("name")) for item in active_tools}
                 if name not in allowed_names:
                     _record_event(run, "tool_call_denied", tool_name=name, reason="not_in_current_effective_allowlist")
-                    run.disposition = Disposition.TOOL_CALL_DENIED.value
-                    return _finish(run)
+                    from core.tool_runtime.outcome import rejected_call
+                    failed = rejected_call(name, args, job.uid, job.char_id, origin='autonomy_loop',
+                                           offered_names=allowed_names)
+                    messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': failed.result})
+                    if name in previously_allowed_names:
+                        run.disposition = Disposition.TOOL_CALL_DENIED.value
+                        return _finish(run)
+                    continue
+                previously_allowed_names.update(allowed_names)
                 if name not in {"talk_owner", "confirm_talk", "manage_self_capability"}:
                     fresh_tools, _ = _runtime_tools(job.uid, job.char_id, store.load(job.uid, job.char_id))
                     current_names = {((item.get("function") or item).get("name")) for item in fresh_tools}
                     if name not in current_names:
+                        from core.tool_runtime.outcome import rejected_call
+                        failed = rejected_call(name, args, job.uid, job.char_id, origin='autonomy_loop',
+                                               offered_names=current_names, code='tool_not_allowed')
                         current = policy.decision_for(job.uid, job.char_id, store.load(job.uid, job.char_id), name)
                         _record_event(
                             run,
