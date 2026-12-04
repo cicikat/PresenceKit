@@ -344,3 +344,66 @@ def test_observability_sandbox_task_detail(sandbox, monkeypatch):
     assert client.get(
         f"/observability/sandbox-tasks/{'9' * 32}", headers=_headers()
     ).status_code == 404
+
+
+# ── PR-B 管理面板「云沙盒任务看板」UI 资产 ───────────────────────────────
+# 能抓住的回归：页面未注册/导航缺失 → 看板打不开；i18n 键集漂移 → 英文界面
+# 漏词条；fragment 版本不一致 → 浏览器缓存旧页面；产物预览绕过鉴权 → 凭据
+# 外链泄露面。
+
+def _static_text(relative: str) -> str:
+    return (Path(__file__).resolve().parent.parent / "admin" / "static" / relative).read_text(encoding="utf-8")
+
+
+def test_sandbox_tasks_page_registered_in_shell_and_registry():
+    index = _static_text("index.html")
+    registry = _static_text("js/admin-page-registry.js")
+    assert 'data-page="sandbox-tasks"' in index
+    assert 'href="#page-sandbox-tasks"' in index
+    assert 'id="page-sandbox-tasks" data-page-fragment="sandbox-tasks"' in index
+    assert 'data-i18n="nav.page.sandbox-tasks"' in index
+    assert "'sandbox-tasks': () => loadSandboxTasksPage()" in registry
+    assert "'sandbox-tasks': {fragment: 'pages/sandbox-tasks.html'" in registry
+    assert "'js/sandbox-tasks.js'" in registry
+    assert "/static/js/sandbox-tasks.js?v=" in index
+
+
+def test_sandbox_tasks_fragment_and_script_cover_board_behaviour():
+    fragment = _static_text("pages/sandbox-tasks.html")
+    script = _static_text("js/sandbox-tasks.js")
+    for element_id in (
+        "sandbox-tasks-status-filter", "sandbox-tasks-auto-refresh",
+        "sandbox-tasks-table-body", "sandbox-tasks-detail-card",
+        "sandbox-tasks-preview-modal",
+    ):
+        assert f'id="{element_id}"' in fragment
+    assert 'data-change-action="sandboxTasksFilterChanged"' in fragment
+    assert 'data-change-action="sandboxTasksAutoRefreshChanged"' in fragment
+    assert "#page-model-routing" in fragment and "#page-vault" in fragment
+    assert "api('GET', '/observability/sandbox-tasks'" in script
+    assert "'/observability/sandbox-tasks/' + encodeURIComponent(taskId)" in script
+    assert "5000" in script and "_sandboxTasksHasLiveTasks" in script
+    # 产物字节必须走带鉴权 header 的 fetch → blob URL，禁止裸外链渲染
+    assert "authHeaders()" in script and "URL.createObjectURL" in script
+    assert "sandbox=" in fragment  # HTML 预览 iframe 带 CSP sandbox 属性
+
+
+def test_sandbox_tasks_i18n_keys_bilingual_and_fragment_version_consistent():
+    from tests.test_admin_i18n_assets import _dictionary_keys
+
+    runtime = _static_text("i18n.js")
+    zh = _dictionary_keys(runtime, "zh-CN")
+    en = _dictionary_keys(runtime, "en")
+    expected = {key for key in zh if key.startswith("sandbox_tasks.")}
+    assert len(expected) >= 40
+    assert expected <= en
+    assert "nav.page.sandbox-tasks" in zh and "nav.page.sandbox-tasks" in en
+
+    from admin_static_assets import assert_admin_fragment_version_consistent
+
+    assert_admin_fragment_version_consistent()
+    core = _static_text("js/core.js")
+    version = core.split("ADMIN_UI_FRAGMENT_VERSION = '", 1)[1].split("'", 1)[0]
+    index = _static_text("index.html")
+    for asset in ("i18n.js", "js/core.js", "js/admin-page-registry.js", "js/sandbox-tasks.js"):
+        assert f"/static/{asset}?v={version}" in index, asset

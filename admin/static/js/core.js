@@ -46,7 +46,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'phase-b-single-ui-v5';
+const ADMIN_UI_FRAGMENT_VERSION = 'agentpin-sandbox-tasks-prb-v1';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   overview: 'setup',
