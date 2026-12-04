@@ -159,6 +159,50 @@ class MobileChannel(BaseChannel):
                 except asyncio.TimeoutError:
                     return []
 
+    async def enqueue_event(
+        self,
+        event_type: str,
+        payload: dict,
+        *,
+        user_id: str = "",
+        char_id: str = "",
+    ) -> None:
+        """Persist a non-message event item into the same durable poll queue.
+
+        Reuses the message queue's seq/prune/persistence machinery (and its
+        relay socket publish), so /mobile/poll consumers see the event with
+        its ``type`` marker; the payload must be metadata only.
+        """
+        async with _queue_condition:
+            paths = get_paths()
+            q_file = paths.mobile_queue()
+            q_file.parent.mkdir(parents=True, exist_ok=True)
+            queue = self._load_queue()
+            seq = self._next_seq(queue)
+            if not safe_write_json(paths.mobile_queue_seq(), {"next_seq": seq + 1}):
+                raise OSError("mobile sequence persistence failed")
+            event_id = uuid4().hex
+            item = {
+                "id": event_id,
+                "turn_id": event_id,
+                "seq": seq,
+                "type": str(event_type),
+                "content": "",
+                "user_id": str(user_id),
+                "char_id": str(char_id),
+                "timestamp": time.time(),
+                str(event_type): dict(payload),
+            }
+            queue.append(item)
+            queue = self._prune_queue(queue)
+            if not safe_write_json(q_file, queue):
+                raise OSError("mobile queue persistence failed")
+            _queue_condition.notify_all()
+        try:
+            schedule_signal_publish(item)
+        except Exception:
+            logger.warning("[mobile_channel] event persisted but relay scheduling failed", exc_info=True)
+
     async def push_message(self, seq: int, message_id: str, owner: str, char_id: str) -> dict | None:
         async with _queue_condition:
             return next((

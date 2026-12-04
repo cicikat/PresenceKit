@@ -77,6 +77,30 @@ def capability_snapshot(config: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
+def _handles_note(injection: dict[str, Any] | None) -> str:
+    if not injection:
+        return ""
+    from core import credential_vault
+
+    return credential_vault.format_handles_note(list(injection.get("handles") or []))
+
+
+def _scrub_artifact_bytes(
+    artifact_bytes: dict[str, bytes], injection: dict[str, Any] | None
+) -> dict[str, bytes]:
+    """Byte-level scrub so a pulled artifact cannot carry an injected secret."""
+    secrets = [str(v).encode("utf-8") for v in (injection or {}).get("secrets") or []]
+    if not secrets:
+        return artifact_bytes
+    scrubbed: dict[str, bytes] = {}
+    for path, data in artifact_bytes.items():
+        for secret in secrets:
+            if secret and secret in data:
+                data = data.replace(secret, b"[REDACTED]")
+        scrubbed[path] = data
+    return scrubbed
+
+
 def _provider(config: dict[str, Any] | None) -> SandboxProvider | None:
     if _provider_override is not None:
         return _provider_override
@@ -110,6 +134,37 @@ def _public_record(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _build_credential_injection(credential_ids: list[str] | None) -> dict[str, Any] | None:
+    """Resolve vault credential ids to last-hop injection material.
+
+    Returns None when no credentials were requested.  Vault failures are
+    re-raised as SandboxTaskError carrying the vault's stable error code
+    (credential_disabled_or_missing / vault_key_unavailable / ...).
+    """
+    if not credential_ids:
+        return None
+    from core import credential_vault
+
+    try:
+        return credential_vault.build_injection([str(item) for item in credential_ids])
+    except credential_vault.VaultError as exc:
+        raise SandboxTaskError(exc.code) from exc
+
+
+def _register_task_secrets(task_id: str, injection: dict[str, Any] | None) -> None:
+    if not injection:
+        return
+    from core.sensitive_redaction import register_active_secrets
+
+    register_active_secrets(task_id, list(injection.get("secrets") or []))
+
+
+def _clear_task_secrets(task_id: str) -> None:
+    from core.sensitive_redaction import clear_active_secrets
+
+    clear_active_secrets(task_id)
+
+
 async def start_sandbox_task(
     principal: TaskPrincipal,
     *,
@@ -118,6 +173,7 @@ async def start_sandbox_task(
     expected_outputs: list[str] | None = None,
     request_id: str,
     origin: str = "tool",
+    credential_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Create a sandbox task and return an immediate acceptance receipt."""
     config = None
@@ -126,6 +182,7 @@ async def start_sandbox_task(
     provider = _provider(config)
     if provider is None:
         raise SandboxTaskError("sandbox_not_configured")
+    injection = _build_credential_injection(credential_ids)
     block = get_sandbox_config(config)
     quota = quota_from_config(block)
     if len(_running) >= quota.max_concurrent_sessions:
@@ -194,15 +251,20 @@ async def start_sandbox_task(
         "reported_at": None,
     }
     sandbox_store.save_record(record)
+    _register_task_secrets(task_id, injection)
     cancel_event = asyncio.Event()
     background = asyncio.create_task(
-        _run_and_finish(principal, lease, request, provider, cancel_event)
+        _run_and_finish(
+            principal, lease, request, provider, cancel_event,
+            injection=injection,
+        )
     )
     _running[task_id] = {"task": background, "cancel_event": cancel_event}
     return {"task_id": task_id, "status": "running", "accepted": True}
 
 
-async def _run_and_finish(principal, lease, request, provider, cancel_event, resume=None) -> None:
+async def _run_and_finish(principal, lease, request, provider, cancel_event, resume=None,
+                        injection: dict[str, Any] | None = None) -> None:
     from core.agent_runtime.sandbox_worker import SandboxWorkerRunner
 
     task_id = request.task_id
@@ -215,7 +277,10 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
     runner = SandboxWorkerRunner(provider, chat_turn=_chat_turn_override)
     try:
         outcome = await runner.run(
-            request, cancel_event=cancel_event, on_audit=_on_audit, resume=resume)
+            request, cancel_event=cancel_event, on_audit=_on_audit, resume=resume,
+            session_env=(injection or {}).get("env") or None,
+            credential_note=_handles_note(injection),
+        )
     except asyncio.CancelledError:
         outcome = None
     if outcome is not None and outcome.waiting_input is not None:
@@ -242,6 +307,8 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
         }
         _emit_waiting_signal(principal, record)
         _running.pop(task_id, None)
+        # This leg is over; a reply leg re-registers its own injected values.
+        _clear_task_secrets(task_id)
         return
     try:
         if outcome is None:
@@ -253,7 +320,7 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
             artifact_bytes: dict[str, bytes] = {}
         else:
             outcome_result = outcome.result
-            artifact_bytes = outcome.artifact_bytes
+            artifact_bytes = _scrub_artifact_bytes(outcome.artifact_bytes, injection)
         stored_artifacts = _store_artifacts(principal, outcome_result.artifacts, artifact_bytes)
         if outcome_result.status == "completed" and not any(
             item.get("artifact_id") for item in stored_artifacts
@@ -286,6 +353,7 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
         _emit_completion_signal(principal, record, outcome_result)
     finally:
         _running.pop(task_id, None)
+        _clear_task_secrets(task_id)
 
 
 def _store_artifacts(principal, artifacts, artifact_bytes) -> list[dict[str, Any]]:
@@ -495,12 +563,12 @@ async def reply_sandbox_task(
     The parked provider session is verified through the provider itself
     before resuming.  If it was already recycled (idle destroy / TTL), the
     task lands honestly in failed with outcome_unknown semantics instead of
-    pretending the reply was delivered.  ``credential_ids`` is a PR-2
-    signature placeholder only: Vault validation and injection land in
-    PR-3, so a non-empty value fails loudly rather than being swallowed.
+    pretending the reply was delivered.  ``credential_ids`` (PR-3) are
+    validated against the Credential Vault — every id must exist and be
+    enabled — and injected into the resumed session as one-shot env vars;
+    the subagent only ever sees the handle names.
     """
-    if credential_ids:
-        raise SandboxTaskError("credential_vault_unavailable")
+    injection = _build_credential_injection(credential_ids)
     record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
     if record is None:
         raise SandboxTaskError("sandbox_task_not_found")
@@ -523,6 +591,7 @@ async def reply_sandbox_task(
     record["updated_at"] = time.time()
     sandbox_store.save_record(record)
     _waiting.pop(task_id, None)
+    _register_task_secrets(task_id, injection)
     resume = {
         "session_id": session_id,
         "messages": waiting.get("messages") or [],
@@ -533,7 +602,7 @@ async def reply_sandbox_task(
     background = asyncio.create_task(
         _run_and_finish(
             principal, ctx["lease"], ctx["request"], provider, cancel_event,
-            resume=resume,
+            resume=resume, injection=injection,
         )
     )
     _running[task_id] = {"task": background, "cancel_event": cancel_event}
@@ -562,6 +631,7 @@ def _fail_waiting_task(principal, record, ctx) -> dict[str, Any]:
     record["updated_at"] = time.time()
     sandbox_store.save_record(record)
     _waiting.pop(record["task_id"], None)
+    _clear_task_secrets(record["task_id"])
     lease = (ctx or {}).get("lease")
     if lease is not None:
         _finish_task_manager(principal, lease, result)
@@ -628,6 +698,7 @@ def cancel_sandbox_task(principal: TaskPrincipal, task_id: str) -> dict[str, Any
         record["result"] = result_dict
         record["updated_at"] = time.time()
         sandbox_store.save_record(record)
+        _clear_task_secrets(task_id)
         if ctx is not None:
             _finish_task_manager(principal, ctx["lease"], result)
             try:

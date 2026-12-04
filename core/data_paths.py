@@ -507,6 +507,22 @@ class DataPaths:
             safe_character_id(char_id), safe_user_id(user_id),
         )
 
+    def credential_vault_file(self) -> Path:
+        """Encrypted credential vault store (ciphertext only, global scope).
+
+        Lives under runtime/credential_vault/, never under data/memory/ and
+        never in config.yaml; only core.credential_vault may read/write it.
+        """
+        return self._p("runtime", "credential_vault", "vault.json")
+
+    def credential_vault_requests_file(self) -> Path:
+        """Credential fill-in request ledger (metadata only, no secrets)."""
+        return self._p("runtime", "credential_vault", "requests.json")
+
+    def credential_vault_seed_file(self) -> Path:
+        """Local private random seed used to derive the vault master key."""
+        return self._p("runtime", "credential_vault", "seed.key")
+
     def agent_runtime_browser_profiles_root(self) -> Path:
         """Private per-task browser profiles; never exposed to receipts."""
         return self._p("runtime", "agent_runtime", "reality", "browser_profiles")

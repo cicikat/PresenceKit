@@ -274,6 +274,7 @@ async def _start_sandbox_task_wrapper(
     request_id: str,
     context_brief: str = "",
     expected_outputs: list[str] | None = None,
+    credential_ids: list[str] | None = None,
     *,
     user_id: str,
     char_id: str,
@@ -290,6 +291,7 @@ async def _start_sandbox_task_wrapper(
             expected_outputs=expected_outputs,
             request_id=request_id,
             origin=origin,
+            credential_ids=credential_ids,
         )
         return json.dumps(result, ensure_ascii=False)
     except SandboxTaskError as exc:
@@ -345,6 +347,58 @@ async def _reply_sandbox_task_wrapper(
         return json.dumps(result, ensure_ascii=False)
     except SandboxTaskError as exc:
         return json.dumps({"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+
+
+async def _list_vault_credentials_wrapper(
+    *, user_id: str, char_id: str, origin: str
+) -> str:
+    """Metadata only: the vault never returns plaintext or ciphertext here."""
+    from core import credential_vault
+
+    try:
+        credentials = credential_vault.list_credentials()
+        return json.dumps(
+            {"status": "ok", "credentials": credentials}, ensure_ascii=False)
+    except credential_vault.VaultError as exc:
+        return json.dumps(
+            {"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+
+
+async def _request_credential_input_wrapper(
+    label: str,
+    url: str = "",
+    username: str = "",
+    notes: str = "",
+    kind: str = "password",
+    sandbox_task_id: str = "",
+    *,
+    user_id: str,
+    char_id: str,
+    origin: str,
+) -> str:
+    from core import credential_vault
+
+    try:
+        request = credential_vault.create_request(
+            label=label, url=url, username=username, notes=notes,
+            kind=kind, sandbox_task_id=sandbox_task_id,
+        )
+    except credential_vault.VaultError as exc:
+        return json.dumps(
+            {"status": "failed", "error_code": exc.code}, ensure_ascii=False)
+    delivered = await credential_vault.broadcast_credential_request(
+        request, uid=user_id, char_id=char_id)
+    return json.dumps({
+        "status": "waiting_owner_input",
+        "credential_request_id": request["credential_request_id"],
+        "expires_at": request["expires_at"],
+        "delivered": delivered,
+        "message": (
+            "已弹出填写窗口等待主人提交，请求编号 "
+            f"{request['credential_request_id']}。"
+            "主人提交后会生成可用的 credential_id；不要在这里等待或索要明文。"
+        ),
+    }, ensure_ascii=False)
 
 
 async def _browser_automation_wrapper(
@@ -523,7 +577,7 @@ async def _invoke_fs_list(call):
             result = "grant_principal_mismatch"
             break
     else:
-        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "cancel_sandbox_task", "reply_sandbox_task"}:
+        if tool_name in {"start_agent_task", "get_agent_task", "cancel_agent_task", "start_sandbox_task", "get_sandbox_task", "cancel_sandbox_task", "reply_sandbox_task", "list_vault_credentials", "request_credential_input"}:
             result = await func(user_id=user_id, char_id=char_id, origin=origin, **tool_args)
         else:
             result = await func(user_id=user_id, char_id=char_id, **tool_args)
@@ -750,6 +804,7 @@ def register_tools(registry):
             "request_id": {"type": "string", "minLength": 8, "maxLength": 128, "description": "本次调用的幂等 ID；重试时保持不变。"},
             "context_brief": {"type": "string", "maxLength": 8000, "description": "完成任务所需的背景说明；不要包含凭据或私密全文。"},
             "expected_outputs": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 256}, "description": "期望产出的文件或结果说明。"},
+            "credential_ids": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}, "description": "要注入本次沙盒会话的凭据句柄 ID 列表（先用 list_vault_credentials 核对；仅 ID，绝不写明文）。任一 ID 不存在或已停用，整次派单会被拒绝（credential_disabled_or_missing）。"},
         }, "required": ["goal", "request_id"]},
         "examples": ["在云沙盒里跑一下这个数据处理脚本", "派个后台任务去把这批文件整理成表格"],
         "keywords": ["云沙盒", "沙盒任务", "后台执行", "子代理", "sandbox"],
@@ -795,10 +850,52 @@ def register_tools(registry):
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
             "task_id": {"type": "string", "minLength": 32, "maxLength": 32, "description": "任务的32位标识，取自 start_sandbox_task 返回值。"},
             "reply_text": {"type": "string", "maxLength": 4000, "description": "给子代理的答复正文；不要包含任何凭据明文。"},
-            "credential_ids": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}, "description": "要随答复注入的凭据句柄 ID 列表（仅 ID，绝不写明文）；凭证库未就绪时传非空会返回 credential_vault_unavailable。"},
+            "credential_ids": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 128}, "description": "要随答复注入的凭据句柄 ID 列表（仅 ID，绝不写明文）；任一 ID 不存在或已停用会返回 credential_disabled_or_missing。"},
         }, "required": ["task_id"]},
         "examples": ["回复沙盒子代理的问题，让它继续"], "keywords": ["回复沙盒任务", "沙盒追问", "子代理提问", "waiting_input"],
         "trace_args": ["task_id"],
+    }
+
+    def _vault_enabled():
+        from core.credential_vault import vault_enabled
+        return vault_enabled()
+
+    registry["list_vault_credentials"] = {
+        "func": _list_vault_credentials_wrapper,
+        "is_enabled": _vault_enabled,
+        "loop_direct": True,
+        "description": (
+            "列出密码保险箱里已保存凭据的元数据（名称、类型、站点、网址、账号、备注、是否启用），"
+            "供派沙盒任务前核对可用的 credential_id。只返回元数据，绝不包含任何密码或密钥明文。"
+        ),
+        "dangerous": False, "category": "info", "effect": "read",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {}, "required": []},
+        "examples": ["看看保险箱里有没有 GitHub 的账号", "派任务前先核对已保存的凭据"],
+        "keywords": ["密码保险箱", "凭据", "凭证库", "credential", "vault"],
+        "trace_args": [],
+    }
+
+    registry["request_credential_input"] = {
+        "func": _request_credential_input_wrapper,
+        "is_enabled": _vault_enabled,
+        "loop_direct": True,
+        "description": (
+            "向主人弹出凭据填写窗口：当缺少某个站点的登录凭据、凭据已停用，或沙盒子代理提示需要新登录/密码时调用。"
+            "调用后立即返回请求编号，不阻塞对话；主人提交后凭据会存入保险箱并生成 credential_id。"
+            "只传站点/账号等预填元数据，绝不要在参数里写任何明文秘密。"
+        ),
+        "dangerous": False, "category": "info", "effect": "write",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "label": {"type": "string", "minLength": 1, "maxLength": 200, "description": "凭据名称，如某站点主账号。"},
+            "url": {"type": "string", "maxLength": 2048, "description": "登录入口网址，预填给主人确认。"},
+            "username": {"type": "string", "maxLength": 256, "description": "已知账号名（元数据，可预填）。"},
+            "notes": {"type": "string", "maxLength": 1000, "description": "用途或填写说明备注。"},
+            "kind": {"type": "string", "enum": ["password", "api_key", "token", "cookie", "ssh_key", "other"], "description": "凭据类型，默认 password。"},
+            "sandbox_task_id": {"type": "string", "maxLength": 128, "description": "可选：关联的沙盒任务 ID；主人提交后会发信号提醒你用 reply_sandbox_task 续接。"},
+        }, "required": ["label"]},
+        "examples": ["让主人填一下这个站点的登录密码", "保险箱里没有这个凭据，弹个填写窗口"],
+        "keywords": ["填写凭据", "索要密码", "凭据弹窗", "credential_request"],
+        "trace_args": ["label"],
     }
 
     registry["browser_automation"] = {
@@ -902,7 +999,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('gmail_list_messages', 'gmail_search_messages', 'gmail_read_message', 'gmail_list_pending', 'gmail_mark_handled', 'gmail_reopen_pending', 'gmail_list_labels', 'gmail_send_message', 'gmail_reply_message'), _invoke_gmail_list_messages),
     **dict.fromkeys(('list_character_intents', 'propose_character_intent', 'revise_character_intent'), _invoke_list_character_intents),
     **dict.fromkeys(('self_tool_define', 'self_tool_list', 'self_tool_run'), _invoke_self_tool_define),
-    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'cancel_sandbox_task', 'reply_sandbox_task', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
+    **dict.fromkeys(('fs_list', 'fs_read', 'workspace_list', 'workspace_read', 'workspace_create', 'workspace_update', 'workspace_delete', 'workspace_undo', 'process_run', 'start_agent_task', 'get_agent_task', 'cancel_agent_task', 'start_sandbox_task', 'get_sandbox_task', 'cancel_sandbox_task', 'reply_sandbox_task', 'list_vault_credentials', 'request_credential_input', 'self_db_tables', 'self_db_create_table', 'self_db_insert', 'self_db_query', 'self_db_update', 'self_db_delete', 'self_db_drop_table', 'self_list', 'self_read', 'self_create', 'self_update', 'self_move', 'self_delete', 'self_restore', 'list_reminders', 'get_reminder', 'add_reminder', 'update_reminder', 'cancel_reminder', 'restore_reminder', 'qzone_get_feeds', 'qzone_get_posts', 'qzone_get_comments', 'qzone_publish', 'qzone_comment', 'qzone_set_like', 'qzone_delete_post'), _invoke_fs_list),
 }
 
 
