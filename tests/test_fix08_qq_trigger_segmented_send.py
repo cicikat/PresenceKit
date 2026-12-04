@@ -13,6 +13,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def legacy_broadcast_mode(monkeypatch):
+    monkeypatch.setattr('core.qq_service.get_config', lambda: {'qq': {'enabled': True}})
     monkeypatch.setattr('core.qq_service.outbound_mode', lambda: 'all')
 
 
