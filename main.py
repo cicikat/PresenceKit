@@ -196,8 +196,15 @@ def _init_modules():
     from core.scheduler import loop as _scheduler_loop
     from core.agent_runtime import computer_use as _computer_use
 
+    def _autonomy_receivers():
+        from channels import desktop_ws
+        return [channel for channel in _get_active_channels()
+                if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()]
+
     async def _deliver_autonomy(*args, **kwargs):
-        return await _autonomy_delivery(*args, pipeline=_pipeline, **kwargs)
+        return await _autonomy_delivery(
+            *args, pipeline=_pipeline, receivers_reader=_autonomy_receivers, **kwargs,
+        )
 
     def _scheduler_runtime_status() -> dict:
         task = _scheduler_loop._scheduler_task
@@ -214,6 +221,9 @@ def _init_modules():
     def _loaded_tool_loop_override():
         character = _pipeline.character_state.context_snapshot().character
         return (getattr(character, "presence_ext", None) or {}).get("tool_loop")
+
+    from core import mcp_client, mcp_contract
+    mcp_contract.configure_runtime_reader(lambda name: mcp_client.server_runtime(name))
 
     configure_autonomy_runtime_ports(
         loaded_role_reader=_pipeline_registry.get,

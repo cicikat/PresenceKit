@@ -9,6 +9,12 @@
 - 工具定义按域拆在 `core/tools/` 下的 `*_definitions.py`：`devices_definitions.py`、`files_agents_definitions.py`、`information_definitions.py`、`life_media_definitions.py`、`memory_definitions.py`；具体工具实现散在 `core/tools/` 各单文件模块（如 `reminder.py`、`weather.py`、`web_search.py`、`character_self.py`、`gmail_tools.py`、`garden_tools.py`、`hardware_tools.py` 等）与 `core/listening_tools.py`、`core/self_tool_recipes.py`。
 - 运行时周边：`core/tool_runtime/exposure.py`（暴露与探针提示）、`policy.py`（策略）、`execution.py` / `invoker.py`（执行）、`validation.py`（参数校验）、`outcome.py`（结果）、`read_cache.py`（读缓存）、`context.py`（上下文）。
 
+## 域声明与策略边界
+
+有副作用工具在所属域注册时显式声明 `effect`（`write` / `actuate` / `emergency`），只读工具可声明 `read`。中央 policy 不维护具体副作用工具名名单；兼容旧条目的 `dangerous` 仅作分类回退。部署准入与副作用分类分开，部署拒绝原因不能作为布尔分类结果返回。
+
+域功能开关与准入通过 `is_enabled` / `admission_check` 声明。Intiface 的 opt-in 冻结检查由 `core/tools/hardware_tools.py` 提供并在设备域注册；中央 policy 不解释硬件专用开关。应用投递器通过组合根注入可用通道 reader，不自行反查通道注册表。
+
 ## 探针（probe）：Path A 的工具发现面
 
 - 探针提示由 `core/tool_runtime/exposure.py` 的 `_build_probe_prompt()` 构造，`get_probe_prompt()` 是 Path A 入口：默认只暴露 info / desktop 两类工具，让主链先以轻量提示发现可用工具，再按需加载完整 schema。

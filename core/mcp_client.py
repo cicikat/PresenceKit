@@ -24,9 +24,14 @@ sync_mcp_servers 现在都只是把信号丢进对应 server 的队列（_send_c
 """
 from __future__ import annotations
 
+from core.mcp_contract import (
+    normalize_mcp_domains, normalize_domain_selector, _contains_control_chars,
+    audit_context, _MCP_AUDIT_ID,
+    _MCP_METADATA_MAX_DOMAINS, _MCP_METADATA_DOMAIN_MAX_CHARS,
+    _MCP_METADATA_DOMAINS_TOTAL_MAX_CHARS,
+)
+
 import asyncio
-from contextlib import contextmanager
-from contextvars import ContextVar
 import ipaddress
 import json
 import logging
@@ -45,9 +50,6 @@ _RESULT_CHAR_CAP = 2000
 _ENV_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _SUPPORTED_TRANSPORTS = ("stdio", "sse", "streamable-http")
 _TRANSPORT_ALIASES = {"http": "streamable-http"}
-_MCP_METADATA_MAX_DOMAINS = 8
-_MCP_METADATA_DOMAIN_MAX_CHARS = 48
-_MCP_METADATA_DOMAINS_TOTAL_MAX_CHARS = 256
 _MCP_METADATA_INTERACTIONS = frozenset({"read", "write", "mixed"})
 _MCP_METADATA_OVERRIDE_MODES = frozenset({"remote", "override", "ignore"})
 
@@ -88,19 +90,6 @@ _READ_TOOL_WORDS = frozenset({"get", "list", "read", "search", "status"})
 _WRITE_TOOL_WORDS = frozenset({
     "create", "update", "set", "send", "delete", "remove", "stop",
 })
-
-
-_MCP_AUDIT_ID: ContextVar[str] = ContextVar("mcp_audit_id", default="")
-
-
-@contextmanager
-def audit_context(audit_id: str):
-    """Attach an admin-console audit id to MCP API-call ledger entries."""
-    token = _MCP_AUDIT_ID.set(str(audit_id)[:128])
-    try:
-        yield
-    finally:
-        _MCP_AUDIT_ID.reset(token)
 
 
 class McpOutcomeUnknown(RuntimeError):
@@ -303,42 +292,6 @@ def suggest_tool_policy(
     }
 
 
-def _contains_control_chars(value: str) -> bool:
-    return any(ord(char) < 32 or 127 <= ord(char) < 160 for char in value)
-
-
-def normalize_mcp_domains(
-    raw: object, *, field: str = "domains", allow_empty: bool = True,
-) -> list[str]:
-    """Validate authored domain configuration and return a bounded stable list."""
-    if not isinstance(raw, list):
-        raise ValueError(f"{field} 必须是字符串数组")
-    if len(raw) > _MCP_METADATA_MAX_DOMAINS:
-        raise ValueError(f"{field} 最多 {_MCP_METADATA_MAX_DOMAINS} 项")
-    domains: list[str] = []
-    for item in raw:
-        if not isinstance(item, str):
-            raise ValueError(f"{field} 必须全部是字符串")
-        domain = item.strip()
-        if not domain:
-            raise ValueError(f"{field} 不能包含空字符串")
-        if len(domain) > _MCP_METADATA_DOMAIN_MAX_CHARS:
-            raise ValueError(
-                f"{field} 单项最多 {_MCP_METADATA_DOMAIN_MAX_CHARS} 字符"
-            )
-        if _contains_control_chars(domain):
-            raise ValueError(f"{field} 不能包含控制字符")
-        domains.append(domain)
-    domains = sorted(set(domains))
-    if not allow_empty and not domains:
-        raise ValueError(f"{field} 不能为空")
-    if sum(len(domain) for domain in domains) > _MCP_METADATA_DOMAINS_TOTAL_MAX_CHARS:
-        raise ValueError(
-            f"{field} 总长度最多 {_MCP_METADATA_DOMAINS_TOTAL_MAX_CHARS} 字符"
-        )
-    return domains
-
-
 def normalize_metadata_mapping(raw: object) -> dict | None:
     """Validate one server's generic metadata mapping without vendor knowledge."""
     if raw is None:
@@ -408,23 +361,6 @@ def normalize_metadata_overrides(raw: object) -> dict[str, dict]:
         else:
             normalized[tool_name] = {"mode": mode}
     return normalized
-
-
-def normalize_domain_selector(raw: object) -> dict | None:
-    """Validate a per-server selector that can only narrow MCP schema exposure."""
-    if raw is None:
-        return None
-    if not isinstance(raw, dict):
-        raise ValueError("domain_selector 必须是对象")
-    include_unclassified = raw.get("include_unclassified", True)
-    if not isinstance(include_unclassified, bool):
-        raise ValueError("domain_selector.include_unclassified 必须是 bool")
-    return {
-        "domains": normalize_mcp_domains(
-            raw.get("domains"), field="domain_selector.domains", allow_empty=False,
-        ),
-        "include_unclassified": include_unclassified,
-    }
 
 
 def _remote_tool_meta(tool) -> tuple[bool, object]:

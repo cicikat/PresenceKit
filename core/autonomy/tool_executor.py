@@ -149,7 +149,7 @@ def _append_intent_context(messages: list[dict], job: Job, state: dict, run: Run
 
 
 async def _execute_tool(name: str, args: dict, job: Job, session, cfg: dict, run: Run) -> tuple[str | None, str]:
-    from core.mcp_client import audit_context
+    from core.mcp_contract import audit_context
     from core.self_management.service import autonomy_audit_context
     from core.tool_dispatcher import execute_structured
     if name == "observe_user_screen" and policy.screen_observation_suppressed():

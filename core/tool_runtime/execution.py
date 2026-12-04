@@ -115,8 +115,6 @@ async def _execute_structured_impl(
                 exc_info=True,
             )
 
-    from core import user_relation
-
     from core.error_handler import get_tool_fail_response
 
     if tool_name not in _TOOL_REGISTRY:

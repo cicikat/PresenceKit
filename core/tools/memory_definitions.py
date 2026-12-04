@@ -772,6 +772,7 @@ def register_tools(registry):
     }
 
     registry["forget_episodic"] = {
+        "effect": "write",
         "func": _forget_episodic_wrapper,
         "description": "Forget an episodic memory only when the user explicitly asks to forget it. Provide either a known episode id or a specific topic. This downgrades the entry for audit/archive; it does not physically erase history.",
         "dangerous": False,
@@ -789,6 +790,7 @@ def register_tools(registry):
     }
 
     registry["clear_midterm"] = {
+        "effect": "write",
         "func": _clear_midterm_wrapper,
         "description": "Clear the current user's short-lived mid-term memory bucket only when the user explicitly asks to clear recent memory. This does not alter episodic memory or the stable user profile.",
         "dangerous": False,
@@ -812,6 +814,7 @@ def register_tools(registry):
     }
 
     registry["exit_yandere"] = {
+        "effect": "write",
         "func": _exit_yandere_wrapper,
         "description": "结束{char}当前的 yandere 状态并恢复平静。仅在该状态确实活跃且对话已自然缓和时调用。",
         "dangerous": False,

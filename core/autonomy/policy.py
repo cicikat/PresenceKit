@@ -244,7 +244,7 @@ def decide_autonomy_tools(uid: str, char_id: str, state: dict) -> list[AutonomyT
         mcp_policy_ok = True
         mcp_policy_reason = "not_mcp"
         if is_mcp:
-            from core.mcp_client import server_runtime
+            from core.mcp_contract import server_runtime
             server = str(info.get("mcp_server") or "")
             runtime = server_runtime(server)
             connected = bool(runtime.get("connected"))

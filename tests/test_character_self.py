@@ -317,13 +317,12 @@ def test_redaction_before_model_export(sandbox):
 def test_creating_python_is_not_a_process_grant(sandbox):
     created = _create("script.py", "print('hi')")
     assert created["ok"] is True
-    from core.tool_runtime.policy import _SIDE_EFFECT_TOOLS
     from core.tool_dispatcher import _TOOL_REGISTRY
     from core.tool_dispatcher import is_side_effect_tool
     assert _TOOL_REGISTRY["self_create"]["effect"] == "write"
     assert "process_run" not in created
     for name in ("self_create", "self_update", "self_move", "self_delete", "self_restore"):
-        assert name in _SIDE_EFFECT_TOOLS
+        assert _TOOL_REGISTRY[name]["effect"] == "write"
         assert is_side_effect_tool(name) is True
     assert is_side_effect_tool("self_list") is False
     assert is_side_effect_tool("self_read") is False

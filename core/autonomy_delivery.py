@@ -16,14 +16,12 @@ async def send(
     call_scoped: bool = False,
     source_guard=None,
     gate_check: Callable[..., tuple[str, str]],
+    receivers_reader: Callable[[], list],
 ) -> tuple[bool, str]:
     """Execute the delivery side effect; policy decisions remain in autonomy."""
     if pipeline is None:
         return False, "pipeline_unavailable"
-    from channels.registry import get_active
-    from channels import desktop_ws
-    receivers = [channel for channel in get_active()
-                 if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()]
+    receivers = receivers_reader()
     if not receivers:
         return False, "no_delivery_channel"
     from core.autonomy.store import (

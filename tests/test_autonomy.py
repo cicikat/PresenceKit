@@ -15,6 +15,8 @@ def _no_cross_test_user_activity(monkeypatch):
     monkeypatch.setattr(
         "core.autonomy.runner._user_became_active", lambda _uid: False
     )
+    from core import mcp_client, mcp_contract
+    monkeypatch.setattr(mcp_contract, "_runtime_reader", lambda name: mcp_client.server_runtime(name))
 
 
 def test_autonomy_state_is_durable_and_manual_enqueue_is_not_execution(sandbox):
@@ -655,7 +657,13 @@ def _bind_autonomy_delivery(monkeypatch):
     from core.autonomy_delivery import send as deliver
 
     async def bound_delivery(*args, **kwargs):
-        return await deliver(*args, pipeline=pipeline_registry.get(), **kwargs)
+        from channels import registry, desktop_ws
+        return await deliver(
+            *args, pipeline=pipeline_registry.get(),
+            receivers_reader=lambda: [channel for channel in registry.get_active()
+                if getattr(channel, "name", "") != "desktop" or desktop_ws.is_connected()],
+            **kwargs,
+        )
 
     monkeypatch.setattr(
         runtime_ports,
