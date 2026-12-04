@@ -654,5 +654,17 @@
   "choose_next_track": {
     "source": "在已启用的共同听歌会话里选择下一首受控歌曲。不能在没有会话时启动声音。必须携带看到的 revision。只改队列，不假装已经出声。",
     "en": "Choose the next controlled track in an enabled shared listening session using its observed revision. Changes only the queue; does not start sound without a session or claim playback."
+  },
+  "start_sandbox_task": {
+    "source": "把一个耗时的技术任务（跑脚本、批量处理文件、抓取与调试等）派给独立云沙盒子代理后台执行，并立即返回 task_id，不阻塞当前对话。子代理在隔离沙盒里多步执行，完成后会主动汇报。不要提供 shell 命令、绝对路径、凭据或身份字段；同一次调用重试必须复用 request_id，新请求使用新的 request_id。沙盒未开启或未配置时本工具不可用。",
+    "en": "Delegate a time-consuming technical task (running scripts, batch file processing, fetching and debugging) to an independent cloud sandbox subagent in the background and return task_id immediately without blocking the current conversation. The subagent works in multiple steps inside an isolated sandbox and reports back when done. Do not supply shell commands, absolute paths, credentials or identity fields. Reuse request_id for retries of the same call; use a new request_id for a new request. Unavailable while the sandbox is disabled or unconfigured."
+  },
+  "get_sandbox_task": {
+    "source": "查询云沙盒任务的进度、脱敏状态、结论摘要与产物引用。",
+    "en": "Read a cloud sandbox task's progress, redacted status, summary and artifact references."
+  },
+  "cancel_sandbox_task": {
+    "source": "取消正在执行的云沙盒任务；子代理会立即停止并销毁沙盒会话。",
+    "en": "Cancel a running cloud sandbox task; the subagent stops immediately and its sandbox session is destroyed."
   }
 }
