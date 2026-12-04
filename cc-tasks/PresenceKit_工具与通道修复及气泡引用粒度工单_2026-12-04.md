@@ -3,7 +3,7 @@
 日期：2026-12-04  
 仓库：`cicikat/PresenceKit`（`Emerald-presence`）  
 基线：`main`（`d1f6f8e`）  
-状态：待执行（**本单为第三层云沙盒工单的前置依赖**；第三层工单待深度审计后另行出具）
+状态：施工中（**本单为第三层云沙盒工单的前置依赖**；第三层工单待深度审计后另行出具）
 
 ---
 
@@ -184,3 +184,14 @@
 - **近场气泡引用**：模型回复一条三段话气泡，长按第 2 泡回复；抓真实 Prompt 确认 `9_history` 内已有完整三段、`12_turn_context` 只突出第 2 泡而未重复塞三段长文；模型准确回应第 2 泡。
 - **远场气泡引用**：构造已滑出 `9_history` 的旧三段回复并引用第 2 泡；Prompt 中无长段落堆积，但带出重点句与 `message_id` 索引，且模型能主动调 `read_message_context` 查到前后文。
 - **防伪与降级**：伪造一条原回复不存在的 `focus_text` 提交，后端拒绝将其标为 `verified` 重点句；旧版不带 `focus_text` 的请求与存量记录展示完全正常。
+
+## 施工记录
+
+- [x] 开工前 fetch 三仓：本地 main 与 GitHub main 一致；现有文档变更独立提交。后端 PR #119、桌面 PR #36 已合并。手机 PR #34 已推送，但服务器拒绝管理员合并和普通 push：必需检查 kotlin-quality、emulator-contract 未生成，未修改保护规则。
+- [x] B1 回归先红：新增四项用例分别捕获 query_activity_records 漏绑、真实入口 TypeError、pins 未直出、SQLite 异常未兜底。
+- [x] B1 实现：补 invocation 绑定、pins 直出与群聊限制、失败提示、候选异常保护、单工具权限查询、只读等待与异常堆栈；补六个安全工具 examples。既有 coerce_tool_args 已统一剥离 _noop，保留身份及其他额外字段的拒绝，不扩大参数接收面。
+- [x] B1 定向验证：Python 3.12，registration_contract / tool_result_pins / tool_schema_portable / ar02_dependency_directions 共 400 项通过；换行差异与 diff --check 通过。保留 >20 schema 的原容量观测，不截断曝光面。真实模型首轮与 VPS 工具审计验收仍 observe。
+- [ ] B2 统一失败通道与审计。
+- [ ] B3 QQ 禁用静默与重连退避。
+- [ ] B4 线上版本核对、旧引用投影修补与验收。
+- [ ] C1 后端与双端气泡引用。

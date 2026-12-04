@@ -392,8 +392,9 @@ def register_tools(registry):
         registry[_pin_name]={'func':getattr(_tool_result_pins,_pin_name),'category':'memory','dangerous':False,
             'description':_pin_description,'parameters':{'type':'object','additionalProperties':False,'properties':_pin_properties,'required':_pin_required},
             'examples':[_pin_description],'keywords':['临时驻留','复用','标记工具结果'],'trace_args':list(_pin_properties),'echo_event_log':False}
-        if _pin_name == "pin_tool_result":
-            registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
+        registry[_pin_name]["loop_direct"] = True
+        registry[_pin_name]["allow_in_group"] = False
+        registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
 
     for _quote_tool, _quote_description, _quote_properties, _quote_required in (
         ('save_quote', '收藏用户或角色已经入账的原话到小本本。先从引用、search_events或read_message_context获取精确message_id；当前尚未完成的回复不能收藏。保存日期、来源及最多3条相关召回快照，可写笔记。',
@@ -826,6 +827,16 @@ def register_tools(registry):
         },
     }
 
+    for _name, _examples in {
+        "read_watch": ["查一下我最近的睡眠记录"],
+        "search_diary": ["翻翻之前关于考试的日记"],
+        "get_profile": ["看看存下的用户资料"],
+        "get_episodic": ["核对上次聊过的那件事"],
+        "revise_memory": ["把那段记错的经历按我的纠正改过来"],
+        "revise_user_profile": ["按我刚才说的更正资料中的睡眠习惯"],
+    }.items():
+        registry[_name]["examples"] = _examples
+
     for _name in (
         "get_profile", "get_episodic", "read_long_user_message", "search_events",
         "expand_event_window", "get_related_events", "search_documents", "read_document",
@@ -850,6 +861,7 @@ def register_tools(registry):
 
 
 INVOCATION_ADAPTERS = {
+    'query_activity_records': _invoke_read_life_records,
     **dict.fromkeys(('read_document_notes', 'write_document_note'), _invoke_read_document_notes),
     **dict.fromkeys(('read_life_records', 'read_food_preferences', 'read_message_context', 'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note', 'reread_image'), _invoke_read_life_records),
     **dict.fromkeys(('get_profile', 'get_episodic', 'read_long_user_message', 'search_memory_dossiers', 'read_memory_dossier', 'search_dossier_events', 'get_memory_consolidation_status', 'search_documents', 'read_document', 'search_character_notes', 'search_events', 'expand_event_window', 'get_related_events'), _invoke_get_profile),
