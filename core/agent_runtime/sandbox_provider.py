@@ -424,6 +424,7 @@ class LocalDockerProvider(SandboxProvider):
                 "--cpus", str(quota.cpu_cores),
                 "--memory", f"{quota.memory_mb}m",
                 "--pids-limit", str(quota.pids_limit),
+                "--shm-size", "256m",
                 "-v", f"{workdir}:/work",
                 "-w", "/work",
                 self._image, "sleep", str(quota.task_ttl_s),
@@ -557,6 +558,6 @@ def build_provider(config: dict[str, Any] | None = None) -> SandboxProvider | No
     if kind == "local_docker":
         if not block.get("local_docker_enabled", False):
             return None
-        image = str(block.get("local_docker_image") or "python:3.12-slim")
+        image = str(block.get("image") or block.get("local_docker_image") or "python:3.12-slim")
         return LocalDockerProvider(image=image)
     return None

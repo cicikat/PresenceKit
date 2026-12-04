@@ -14,6 +14,7 @@ used; quota and lifecycle live entirely on this host.
 Protocol (consumed by core/agent_runtime/sandbox_provider.HttpWorkerProvider):
     GET    /healthz
     POST   /v1/sessions                 {quota} -> {session_id}
+    POST   /v1/sessions/{id}/env        {env} (in-memory only, injected on exec)
     POST   /v1/sessions/{id}/exec       {command, timeout_s}
     PUT    /v1/sessions/{id}/files      {path, content_b64}
     GET    /v1/sessions/{id}/files?path=
@@ -199,6 +200,7 @@ class Handler(BaseHTTPRequestHandler):
                 "--cpus", str(quota.get("cpu_cores") or 1.0),
                 "--memory", f"{int(quota.get('memory_mb') or 1024)}m",
                 "--pids-limit", str(int(quota.get("pids_limit") or 256)),
+                "--shm-size", "256m",
                 "--tmpfs", f"/scratch:size={disk_mb}m",
                 "-v", f"{workdir}:/work",
                 "-w", "/work",
@@ -216,6 +218,21 @@ class Handler(BaseHTTPRequestHandler):
                     "cmd_timeout_s": int(quota.get("cmd_timeout_s") or 120),
                 }
             return self._send(200, {"session_id": session_id})
+        if len(parts) == 4 and parts[:2] == ["v1", "sessions"] and parts[3] == "env":
+            session = self._session(parts[2])
+            if session is None:
+                return self._send(404, {"error_code": "sandbox_session_not_found"})
+            body = self._body()
+            env = body.get("env")
+            if not isinstance(env, dict):
+                return self._send(400, {"error_code": "sandbox_worker_error"})
+            # Credential env lives only in this process's memory: never
+            # written to disk, never logged; dropped with the session dict
+            # when _destroy() pops it.
+            with _lock:
+                stored = session.setdefault("env", {})
+                stored.update({str(k): str(v) for k, v in env.items()})
+            return self._send(200, {"ok": True})
         if len(parts) == 4 and parts[:2] == ["v1", "sessions"] and parts[3] == "exec":
             session = self._session(parts[2])
             if session is None:
@@ -223,9 +240,14 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             timeout = int(body.get("timeout_s") or session["cmd_timeout_s"])
             started = time.monotonic()
+            env_flags = [
+                flag
+                for key, value in (session.get("env") or {}).items()
+                for flag in ("-e", f"{key}={value}")
+            ]
             try:
                 result = _docker(
-                    ["exec", session["container"], "/bin/sh", "-c", str(body.get("command") or "")],
+                    ["exec", *env_flags, session["container"], "/bin/sh", "-c", str(body.get("command") or "")],
                     timeout=timeout + 10,
                 )
                 return self._send(200, {
