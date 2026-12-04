@@ -181,6 +181,20 @@ def test_large_backend_modules_do_not_grow():
         "core/scheduler/triggers/time_based_ambient_domain.py": 550,
         "core/scheduler/triggers/time_based_diary_domain.py": 550,
         "core/scheduler/triggers/time_based_memory_domain.py": 550,
+        "core/facade_compat.py": 100,
+        "core/llm_client.py": 850,
+        "core/llm_execution.py": 750,
+        "core/llm_probe.py": 220,
+        "core/llm_telemetry.py": 220,
+        "core/llm_transport.py": 320,
+        "core/llm_protocol.py": 1050,
+        "core/llm_protocol_anthropic.py": 420,
+        "core/llm_protocol_chat.py": 600,
+        "core/llm_protocol_errors.py": 250,
+        "core/llm_protocol_responses.py": 500,
+        "core/llm_breaker.py": 400,
+        "core/llm_failover.py": 700,
+        "core/llm_failover_runner.py": 800,
     }
     # New tool-loop split modules are discovered rather than named in advance.
     ceilings.update({
@@ -229,6 +243,75 @@ def test_large_backend_modules_do_not_grow():
         "core/tools/artifact_store.py": 550,
         "core/tools/devices_definitions.py": 550,
     })
+    # P2-3 memory and character-self cutover: stable facades stay thin and
+    # every focused implementation remains within a small-module ceiling.
+    ceilings.update({
+        "core/memory/history_reconciliation.py": 100,
+        "core/memory/reconciliation_inventory.py": 550,
+        "core/memory/reconciliation_manifest.py": 550,
+        "core/memory/reconciliation_calibration.py": 300,
+        "core/memory/reconciliation_runner.py": 550,
+        "core/memory/reconciliation_reporting.py": 250,
+        "core/memory/reconciliation_backup.py": 150,
+        "core/memory/event_store.py": 550,
+        "core/memory/event_store_schema.py": 550,
+        "core/memory/event_store_write.py": 550,
+        "core/memory/event_store_edges.py": 550,
+        "core/memory/event_store_queries.py": 550,
+        "core/memory/dossiers.py": 250,
+        "core/memory/dossier_store.py": 550,
+        "core/memory/dossier_recall.py": 550,
+        "core/memory/dossier_source_items.py": 550,
+        "core/memory/dossier_maintenance.py": 550,
+        "core/memory/user_hidden_state.py": 100,
+        "core/memory/user_hidden_state_schema.py": 550,
+        "core/memory/user_hidden_state_dynamics.py": 550,
+        "core/memory/user_hidden_state_projection.py": 550,
+        "core/memory/episodic_memory.py": 100,
+        "core/memory/episodic_store.py": 550,
+        "core/memory/episodic_write.py": 550,
+        "core/memory/episodic_retrieval.py": 550,
+        "core/memory/episodic_spontaneous.py": 150,
+        "core/memory/episodic_prompt.py": 250,
+        "core/character_self.py": 250,
+        "core/character_self_guard.py": 550,
+        "core/character_self_fs.py": 550,
+        "core/character_self_revisions.py": 550,
+        "core/character_self_agent_md.py": 350,
+        "core/character_self_tools.py": 400,
+        "core/self_tool_recipes.py": 100,
+    })
+    ceilings.update({
+        "core/dream/dream_pipeline.py": 550,
+        "core/dream/dream_lifecycle.py": 550,
+        "core/dream/dream_lifecycle_entry.py": 550,
+        "core/dream/dream_lifecycle_close.py": 550,
+        "core/dream/dream_scenario_control.py": 550,
+        "core/dream/dream_prompt.py": 550,
+        "core/dream/dream_prompt_context.py": 550,
+        "core/dream/dream_prompt_scene.py": 550,
+        "core/dream/dream_prompt_layers.py": 550,
+        "core/data_paths.py": 150,
+        "core/data_path_primitives.py": 200,
+        "core/_data_paths_shared.py": 500,
+        "core/data_paths_authored.py": 550,
+        "core/data_paths_dream.py": 550,
+        "core/data_paths_reality.py": 550,
+        "core/data_paths_reality_extra.py": 550,
+        "core/output/voice_adapter.py": 550,
+        "core/wake_bridge.py": 200,
+        "admin/routers/settings_mcp.py": 350,
+        "admin/routers/settings_mcp_models.py": 150,
+        "admin/routers/settings_mcp_shared.py": 550,
+        "admin/routers/settings_mcp_exposure.py": 300,
+        "admin/routers/settings_mcp_crud.py": 550,
+        "admin/routers/settings_mcp_self_check.py": 300,
+    })
+    for package in ("core/output/voice", "core/wake"):
+        ceilings.update({
+            str(path.relative_to(ROOT)): 550
+            for path in (ROOT / package).glob("*.py")
+        })
     exceeded = []
     for rel, max_lines in ceilings.items():
         actual = len((ROOT / rel).read_text(encoding="utf-8").splitlines())

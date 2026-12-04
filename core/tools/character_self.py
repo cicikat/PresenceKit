@@ -7,6 +7,8 @@ does not require per-op user confirmation.
 
 from __future__ import annotations
 
+import json
+
 from core import character_self_db as db
 from core.character_self import (
     create_self,
@@ -287,6 +289,16 @@ def _register_db_tools(registry: dict) -> None:
 def _register_recipe_tools(registry: dict) -> None:
     from core import self_tool_recipes as recipes
 
+    def _classify_self_tool_run_result(result, tool_result):
+        try:
+            payload = json.loads(tool_result.raw_data)
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(payload, dict) or payload.get("ok") is not False:
+            return None
+        from core.tool_runtime.outcome import ResultDisposition
+        return ResultDisposition("tool_failed", "failed", "failed")
+
     registry["self_tool_define"] = {
         "func": recipes.self_tool_define,
         "description": (
@@ -334,6 +346,7 @@ def _register_recipe_tools(registry: dict) -> None:
     }
     registry["self_tool_run"] = {
         "func": recipes.self_tool_run,
+        "classify_result": _classify_self_tool_run_result,
         "description": "运行自己做过的工具：按配方顺序调用其中的步骤，任一步失败就停下并告诉你做到哪了。",
         "dangerous": False,
         "category": "self",
