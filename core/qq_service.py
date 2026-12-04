@@ -1,6 +1,7 @@
 """Startup-owned QQ lifecycle and per-turn delivery revocation."""
 import asyncio
 import time
+import logging
 from contextvars import ContextVar
 from contextlib import contextmanager
 from functools import wraps
@@ -75,9 +76,14 @@ def connection_settings():
     cfg = get_config()
     qq = cfg.get('qq') or {}
     reason = ('disabled' if not qq.get('enabled', False) else
-              'standalone-blocked' if cfg.get('standalone_mode', False) else '')
+              'standalone-blocked' if cfg.get('standalone_mode', False) else
+              'muted' if qq.get('outbound_mode', 'reply_only') == 'muted' else '')
     return reason, (qq.get('host', '127.0.0.1'), qq.get('port', 3001),
                     str((cfg.get('scheduler') or {}).get('owner_id') or ''))
+
+
+def is_expected_disabled():
+    return bool(connection_settings()[0])
 
 
 def get_service():
@@ -96,6 +102,9 @@ def operational_state():
 
 
 def delivery_allowed():
+    if is_expected_disabled():
+        logging.getLogger(__name__).debug('QQ delivery skipped: expected disabled state')
+        return False
     # Direct adapter users retain compatibility; startup always installs service.
     return _service is None or _service.accepts(_turn_generation.get())
 
@@ -125,7 +134,9 @@ class QQService:
         return {'effective_state': reason or ('runtime_not_started' if not self.running else
                                              'connected' if connected else 'connecting'),
                 'connected': bool(connected), 'runtime_started': self.running,
-                'last_error': self.last_error}
+                'last_error': self.last_error or qq_adapter.connection_state()['last_error'],
+                'retry_delay': qq_adapter.connection_state()['retry_delay'],
+                'connection_attempts': qq_adapter.connection_state()['attempts']}
 
     async def handle(self, message):
         generation = message.pop('_qq_runtime_generation', None)

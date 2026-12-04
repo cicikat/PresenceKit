@@ -31,6 +31,10 @@ async def send(
         is_group:  True=群聊，False=私聊
     """
     from core import qq_adapter
+    from core.qq_service import is_expected_disabled
+    if is_expected_disabled():
+        logger.debug('[text_output] QQ disabled; skipped')
+        return
 
     from core.config_loader import get_config
     if get_config().get("chat", {}).get("multi_message", False):
@@ -46,6 +50,8 @@ async def send(
     )
 
     for i, segment in enumerate(segments):
+        if is_expected_disabled():
+            return
         if not segment.strip():
             logger.debug(f"[text_output] 第 {i+1} 段为空白，跳过")
             continue
@@ -54,6 +60,9 @@ async def send(
             await qq_adapter.send_message(target_id, segment, is_group)
             logger.debug("[text_output] 第 %d/%d 段发送调用返回 -> %s", i + 1, len(segments), target_id)
         except Exception as e:
+            if is_expected_disabled():
+                logger.debug('[text_output] QQ disabled during send')
+                return
             log_error("text_output.send", e)
             logger.error(f"[text_output] 第 {i+1} 段发送异常: {type(e).__name__}: {e}")
 

@@ -1065,6 +1065,10 @@ async def send_voice(target_id: str, audio_bytes: bytes, is_group: bool = False)
         is_group    — True=群聊，False=私聊
     """
     from core import qq_adapter
+    from core.qq_service import is_expected_disabled
+    if is_expected_disabled():
+        logger.debug('[voice_adapter] QQ disabled; skipped')
+        return
     import subprocess, tempfile, os
     wav_path = amr_path = None
     try:
@@ -1080,6 +1084,9 @@ async def send_voice(target_id: str, audio_bytes: bytes, is_group: bool = False)
             b64 = base64.b64encode(converted_audio.read()).decode("ascii")
         await qq_adapter.send_record(target_id, f"base64://{b64}", is_group)
     except Exception as error:
+        if is_expected_disabled():
+            logger.debug('[voice_adapter] QQ disabled during conversion')
+            return
         logger.warning("[voice_adapter] ffmpeg/AMR path failed, falling back to base64 wav: %s", error)
         b64 = base64.b64encode(audio_bytes).decode("ascii")
         await qq_adapter.send_record(target_id, f"base64://{b64}", is_group)

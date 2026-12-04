@@ -33,6 +33,11 @@ _self_id: str = ""
 _startup_notify_sent: bool = False
 # 等待 WS 响应的 pending futures（echo → Future）
 _pending_responses: dict[str, "asyncio.Future"] = {}
+_connection_state = {'last_error': '', 'retry_delay': 0, 'attempts': 0}
+
+
+def connection_state():
+    return dict(_connection_state)
 
 
 def is_connected() -> bool:
@@ -133,6 +138,10 @@ async def send_message(target_id: str, content: str, is_group: bool = False):
         await _ws.send_str(json.dumps(payload, ensure_ascii=False))
         logger.debug("[qq_adapter] WS 帧已发出 -> %s target=%s chars=%d", action, target_id, len(content))
     except Exception as e:
+        from core.qq_service import is_expected_disabled
+        if is_expected_disabled():
+            logger.debug('[qq_adapter] send interrupted by disable')
+            return
         log_error("qq_adapter.send_message", e)
         logger.error(f"[qq_adapter] WS 发送失败: {type(e).__name__}: {e}")
 
@@ -175,6 +184,10 @@ async def send_record(target_id: str, file: str, is_group: bool = False):
         await _ws.send_str(json.dumps(payload, ensure_ascii=False))
         logger.debug(f"[qq_adapter] 语音消息帧已发出 -> {action} target={target_id}")
     except Exception as e:
+        from core.qq_service import is_expected_disabled
+        if is_expected_disabled():
+            logger.debug('[qq_adapter] record interrupted by disable')
+            return
         log_error("qq_adapter.send_record", e)
         logger.error(f"[qq_adapter] 语音消息发送失败: {type(e).__name__}: {e}")
 
@@ -214,6 +227,10 @@ async def send_image(target_id: str, file_path: str, is_group: bool = False):
         await _ws.send_str(json.dumps(payload, ensure_ascii=False))
         logger.debug("[qq_adapter] 图片消息帧已发出 -> %s target=%s", action, target_id)
     except Exception as e:
+        from core.qq_service import is_expected_disabled
+        if is_expected_disabled():
+            logger.debug('[qq_adapter] image interrupted by disable')
+            return
         log_error("qq_adapter.send_image", e)
 
 
@@ -346,23 +363,32 @@ async def connect_and_listen():
     """
     连接 NapCat WebSocket 并持续监听事件
 
-    断线后自动重连（每5秒重试一次）
+    断线后退避重连；配置关闭、静音或切换地址后退出。
     """
     from core.no_outbound import assert_outbound_allowed
     assert_outbound_allowed("qq_connect")
     global _ws, _self_id
 
+    from core.qq_service import connection_settings
+    reason, signature = connection_settings()
+    if reason:
+        logger.debug('[qq_adapter] connection skipped: %s', reason)
+        return
     _load_blacklist()
-    cfg = get_config().get("qq") or {}
-    host = cfg.get("host", "127.0.0.1")
-    port = cfg.get("port", 3001)
+    host, port, _ = signature
     ws_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
     ws_url = f"ws://{ws_host}:{port}"
 
     logger.info(f"[qq_adapter] 正在连接 NapCat: {ws_url}")
 
+    backoff = (5, 15, 30, 60, 120, 300)
+    failures = 0
     while True:  # 自动重连循环
+        reason, current = connection_settings()
+        if reason or current != signature:
+            return
         try:
+            _connection_state['attempts'] += 1
             async with aiohttp.ClientSession(trust_env=False) as session:
                 async with session.ws_connect(
                     ws_url,
@@ -370,6 +396,8 @@ async def connect_and_listen():
                     timeout=aiohttp.ClientWSTimeout(ws_close=10),
                 ) as ws:
                     _ws = ws
+                    failures = 0
+                    _connection_state.update(last_error='', retry_delay=0)
                     logger.info(f"[qq_adapter] 已成功连接到 NapCat")
 
                     # 获取机器人自身 QQ 号
@@ -386,21 +414,41 @@ async def connect_and_listen():
                         if msg.type == aiohttp.WSMsgType.TEXT:
                             await _handle_raw_message(msg.data)
                         elif msg.type == aiohttp.WSMsgType.ERROR:
-                            logger.error(f"[qq_adapter] WebSocket 错误: {ws.exception()}")
                             break
                         elif msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED):
-                            logger.warning("[qq_adapter] WebSocket 连接已关闭")
                             break
 
-        except aiohttp.ClientConnectorError:
-            logger.warning(f"[qq_adapter] 无法连接到 {ws_url}，5秒后重试...")
         except Exception as e:
-            log_error("qq_adapter.connect_and_listen", e)
-            logger.warning("[qq_adapter] 连接异常，5秒后重试...")
+            # Expected disconnects have one bounded warning per attempt, not
+            # a second error.log stack trace on every reconnect.
+            reason, current = connection_settings()
+            if not reason and current == signature:
+                _connection_state['last_error'] = type(e).__name__
+                logger.debug('[qq_adapter] connection error type=%s', type(e).__name__)
         finally:
             await disconnect()
 
-        await asyncio.sleep(5)  # 重连等待
+        reason, current = connection_settings()
+        if reason or current != signature:
+            return
+        delay = backoff[min(failures, len(backoff) - 1)]
+        failures += 1
+        _connection_state['last_error'] = _connection_state['last_error'] or 'connection_closed'
+        _connection_state['retry_delay'] = delay
+        logger.warning('[qq_adapter] connection unavailable; retry in %ss', delay)
+        if not await _wait_for_reconnect(delay, signature):
+            return
+
+
+async def _wait_for_reconnect(delay, signature):
+    from core.qq_service import connection_settings
+    for _ in range(delay):
+        reason, current = connection_settings()
+        if reason or current != signature:
+            return False
+        await asyncio.sleep(1)
+    reason, current = connection_settings()
+    return not reason and current == signature
 
 
 async def _fetch_self_id(ws: aiohttp.ClientWebSocketResponse):
@@ -421,7 +469,12 @@ async def _fetch_self_id(ws: aiohttp.ClientWebSocketResponse):
     except asyncio.TimeoutError:
         pass
     except Exception as e:
-        log_error("qq_adapter._fetch_self_id", e)
+        from core.qq_service import is_expected_disabled
+        if not is_expected_disabled():
+            log_error("qq_adapter._fetch_self_id", e)
+    from core.qq_service import is_expected_disabled
+    if is_expected_disabled():
+        return
     logger.warning("[qq_adapter] 未能获取机器人自身 QQ 号，群聊 at 过滤可能失效")
 
 
@@ -458,10 +511,14 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
         await _ws.send_str(json.dumps(payload, ensure_ascii=False))
         return await asyncio.wait_for(future, timeout=timeout)
     except asyncio.TimeoutError:
-        logger.warning(f"[qq_adapter.ws_call] {action} 超时（{timeout}s）")
+        from core.qq_service import is_expected_disabled
+        if not is_expected_disabled():
+            logger.warning(f"[qq_adapter.ws_call] {action} 超时（{timeout}s）")
         return None
     except Exception as e:
-        log_error("qq_adapter.ws_call", e)
+        from core.qq_service import is_expected_disabled
+        if not is_expected_disabled():
+            log_error("qq_adapter.ws_call", e)
         return None
     finally:
         _pending_responses.pop(echo, None)

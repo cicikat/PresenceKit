@@ -9,7 +9,7 @@ from core import qq_adapter, qq_service
 
 @pytest.fixture
 def setup(monkeypatch):
-    cfg = {'qq': {}}
+    cfg = {'qq': {'enabled': True}}
     monkeypatch.setattr(qq_service, 'get_config', lambda: cfg)
     monkeypatch.setattr(qq_service, '_service', None)
     socket = AsyncMock()
