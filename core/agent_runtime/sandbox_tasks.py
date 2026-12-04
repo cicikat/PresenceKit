@@ -107,18 +107,70 @@ def _provider(config: dict[str, Any] | None) -> SandboxProvider | None:
     return build_provider(config)
 
 
-def _public_record(record: dict[str, Any]) -> dict[str, Any]:
+def _steps_used(record: dict[str, Any]) -> int:
+    result = record.get("result") or {}
+    if result.get("steps_used") is not None:
+        return int(result.get("steps_used") or 0)
+    if record.get("steps_used") is not None:
+        return int(record.get("steps_used") or 0)
+    waiting = record.get("waiting") or {}
+    if waiting.get("steps_used") is not None:
+        return int(waiting.get("steps_used") or 0)
+    return len(record.get("audit") or [])
+
+
+def _max_steps(record: dict[str, Any]) -> int:
+    if record.get("max_steps"):
+        return int(record["max_steps"])
+    try:
+        return int(quota_from_config(get_sandbox_config(None)).max_steps)
+    except Exception:
+        return 0
+
+
+def _goal_preview(record: dict[str, Any], *, limit: int = 200) -> str:
+    return sandbox_store.redact_text(record.get("goal_preview") or "", limit=limit)
+
+
+def _audit_steps(
+    record: dict[str, Any], *, offset: int = 0, limit: int | None = None
+) -> list[dict[str, Any]]:
+    """Paged, redacted audit timeline (snippets re-redacted on the way out)."""
+    audit = record.get("audit") or []
+    window = audit[offset:] if limit is None else audit[offset:offset + limit]
+    steps: list[dict[str, Any]] = []
+    for entry in window:
+        if not isinstance(entry, dict):
+            continue
+        steps.append({
+            "step": entry.get("step"),
+            "at": entry.get("at"),
+            "tool": entry.get("tool"),
+            "ok": entry.get("ok"),
+            "exit_code": entry.get("exit_code"),
+            "duration_s": entry.get("duration_s"),
+            "snippet": sandbox_store.redact_text(entry.get("snippet") or "", limit=400),
+        })
+    return steps
+
+
+def _public_record(
+    record: dict[str, Any], *, step_offset: int = 0, step_limit: int = 20
+) -> dict[str, Any]:
     result = record.get("result") or {}
     waiting = record.get("waiting") or {}
+    audit = record.get("audit") or []
     return {
         "task_id": record["task_id"],
         "status": record["status"],
         "created_at": record.get("created_at"),
         "updated_at": record.get("updated_at"),
         "reported_at": record.get("reported_at"),
+        "goal_preview": _goal_preview(record, limit=200),
         "waiting_question": waiting.get("question", ""),
         "need_credential": bool(waiting.get("need_credential")),
-        "steps_used": result.get("steps_used", record.get("steps_used", 0)),
+        "steps_used": _steps_used(record),
+        "max_steps": _max_steps(record),
         "duration_s": result.get("duration_s", 0.0),
         "summary": result.get("summary", ""),
         "error_code": result.get("error_code", ""),
@@ -127,9 +179,12 @@ def _public_record(record: dict[str, Any]) -> dict[str, Any]:
             for item in (result.get("artifacts") or [])
             if isinstance(item, dict)
         ],
+        "steps_total": len(audit),
+        "step_offset": step_offset,
+        "steps": _audit_steps(record, offset=step_offset, limit=step_limit),
         "audit_tail": [
             {key: entry.get(key) for key in ("step", "tool", "ok", "exit_code")}
-            for entry in (record.get("audit") or [])[-5:]
+            for entry in audit[-5:]
         ],
     }
 
@@ -245,6 +300,8 @@ async def start_sandbox_task(
         "created_at": time.time(),
         "updated_at": time.time(),
         "goal_digest": hashlib.sha256(goal.encode("utf-8")).hexdigest(),
+        "goal_preview": sandbox_store.redact_text(goal, limit=400),
+        "max_steps": quota.max_steps,
         "work_session_id": session["work_session_id"],
         "audit": [],
         "result": None,
@@ -513,7 +570,14 @@ def _emit_waiting_signal(principal, record) -> None:
         logger.warning("sandbox waiting signal failed", exc_info=True)
 
 
-def get_sandbox_task(principal: TaskPrincipal, task_id: str, *, collect_artifacts: bool = True) -> dict[str, Any]:
+def get_sandbox_task(
+    principal: TaskPrincipal,
+    task_id: str,
+    *,
+    step_offset: int = 0,
+    step_limit: int = 20,
+    collect_artifacts: bool = True,
+) -> dict[str, Any]:
     record = sandbox_store.load_record(principal.uid, principal.char_id, task_id)
     if record is None:
         raise SandboxTaskError("sandbox_task_not_found")
@@ -522,10 +586,41 @@ def get_sandbox_task(principal: TaskPrincipal, task_id: str, *, collect_artifact
         # live status hint does not resurface it every turn (idempotent).
         record["reported_at"] = time.time()
         sandbox_store.save_record(record)
-    public = _public_record(record)
+    offset = max(0, int(step_offset or 0))
+    limit = min(100, max(1, int(step_limit or 20)))
+    public = _public_record(record, step_offset=offset, step_limit=limit)
     if collect_artifacts and record["status"] in _TERMINAL:
         _collect_terminal_artifacts(principal, record)
     return public
+
+
+def list_sandbox_tasks(
+    principal: TaskPrincipal, *, status: str = "", limit: int = 10
+) -> dict[str, Any]:
+    """Recent sandbox task summaries for this (uid, char_id) scope only."""
+    records = sandbox_store.iter_scope_records(principal.uid, principal.char_id)
+    wanted = str(status or "").strip()
+    bounded = min(50, max(1, int(limit or 10)))
+    tasks: list[dict[str, Any]] = []
+    for record in sorted(
+        records, key=lambda r: float(r.get("updated_at") or 0), reverse=True
+    ):
+        if wanted and str(record.get("status") or "") != wanted:
+            continue
+        result = record.get("result") or {}
+        tasks.append({
+            "task_id": record.get("task_id"),
+            "status": record.get("status"),
+            "goal_preview": _goal_preview(record, limit=200),
+            "steps_used": _steps_used(record),
+            "max_steps": _max_steps(record),
+            "created_at": record.get("created_at"),
+            "updated_at": record.get("updated_at"),
+            "artifact_count": len(result.get("artifacts") or []),
+        })
+        if len(tasks) >= bounded:
+            break
+    return {"tasks": tasks, "count": len(tasks)}
 
 
 def _collect_terminal_artifacts(principal, record) -> None:
@@ -665,7 +760,12 @@ def format_live_status_hint(uid: str, char_id: str) -> str:
                 "——需要你用 reply_sandbox_task 回复它，或先问主人。"
             )
         elif status == "running":
-            lines.append(f"云沙盒任务 {task_ref} 正在后台运行中。")
+            audit = record.get("audit") or []
+            last_tool = str(audit[-1].get("tool") or "") if audit else ""
+            progress = f"已执行 {_steps_used(record)}/{_max_steps(record)} 步"
+            if last_tool:
+                progress += f"，最近：{last_tool}"
+            lines.append(f"云沙盒任务 {task_ref} 正在后台运行中（{progress}）。")
         elif status in _TERMINAL and record.get("reported_at") is None:
             summary = str((record.get("result") or {}).get("summary") or "")[:60]
             lines.append(f"云沙盒任务 {task_ref} 已结束（{status}），结果还没转述给主人：{summary}")
@@ -723,13 +823,50 @@ def cancel_sandbox_task(principal: TaskPrincipal, task_id: str) -> dict[str, Any
     return _public_record(record)
 
 
-def observability_snapshot(limit: int = 100) -> dict[str, Any]:
+def _observability_item(record: dict[str, Any]) -> dict[str, Any]:
+    result = record.get("result") or {}
+    audit = record.get("audit") or []
+    status = str(record.get("status") or "unknown")
+    waiting = record.get("waiting") or {}
+    return {
+        "task_id": record.get("task_id"),
+        "status": status,
+        "uid": record.get("uid"),
+        "char_id": record.get("char_id"),
+        "created_at": record.get("created_at"),
+        "updated_at": record.get("updated_at"),
+        "steps_used": _steps_used(record),
+        "max_steps": _max_steps(record),
+        "duration_s": result.get("duration_s", 0.0),
+        "goal_preview": _goal_preview(record, limit=120),
+        "waiting_question": (
+            sandbox_store.redact_text(waiting.get("question") or "", limit=160)
+            if status == "waiting_input" else ""
+        ),
+        "artifact_count": len(result.get("artifacts") or []),
+        "last_tool": str(audit[-1].get("tool") or "") if audit else "",
+        "audit_tail": [
+            {key: entry.get(key) for key in ("step", "tool", "ok", "exit_code")}
+            for entry in audit[-3:]
+        ],
+    }
+
+
+def observability_snapshot(
+    limit: int = 100, *, status: str = "", uid: str = "", char_id: str = ""
+) -> dict[str, Any]:
     """Redacted aggregate for the admin observability endpoint.
 
-    Contains counts and bounded step metadata only: no goal text, no raw
-    summaries, no host paths, no credentials.
+    Contains counts and bounded, redacted metadata only: no raw goal text
+    beyond a redacted preview, no summaries, no host paths, no credentials.
     """
-    records = sandbox_store.iter_all_records(limit=limit)
+    records = sandbox_store.iter_all_records(limit=500)
+    records = [
+        record for record in records
+        if (not status or str(record.get("status") or "") == status)
+        and (not uid or str(record.get("uid") or "") == uid)
+        and (not char_id or str(record.get("char_id") or "") == char_id)
+    ][: max(1, int(limit or 100))]
     by_status: dict[str, int] = {}
     steps: list[int] = []
     durations: list[float] = []
@@ -743,17 +880,7 @@ def observability_snapshot(limit: int = 100) -> dict[str, Any]:
             steps.append(int(result.get("steps_used") or 0))
             durations.append(float(result.get("duration_s") or 0.0))
             quota_hits += sum(int(v) for v in (result.get("quota_hits") or {}).values())
-        items.append({
-            "task_id": record.get("task_id"),
-            "status": status,
-            "created_at": record.get("created_at"),
-            "steps_used": result.get("steps_used", 0),
-            "duration_s": result.get("duration_s", 0.0),
-            "audit_tail": [
-                {key: entry.get(key) for key in ("step", "tool", "ok", "exit_code")}
-                for entry in (record.get("audit") or [])[-3:]
-            ],
-        })
+        items.append(_observability_item(record))
     snap = capability_snapshot()
     return {
         "enabled": snap["enabled"],
@@ -766,6 +893,96 @@ def observability_snapshot(limit: int = 100) -> dict[str, Any]:
         "avg_duration_s": round(sum(durations) / len(durations), 3) if durations else 0.0,
         "quota_hits": quota_hits,
         "items": items,
+    }
+
+
+def observability_task_detail(
+    task_id: str, *, uid: str = "", char_id: str = ""
+) -> dict[str, Any] | None:
+    """One task's full redacted board detail for the admin observability API.
+
+    The frozen ``waiting.messages`` are never returned — only the question
+    metadata.  Artifact entries resolve through chat_artifacts when they
+    carry an artifact_id, so download/preview URLs match the chat routes.
+    """
+    record: dict[str, Any] | None = None
+    if uid and char_id:
+        record = sandbox_store.load_record(uid, char_id, task_id)
+    if record is None:
+        for candidate in sandbox_store.iter_all_records(limit=500):
+            if str(candidate.get("task_id") or "") != str(task_id):
+                continue
+            if uid and str(candidate.get("uid") or "") != uid:
+                continue
+            if char_id and str(candidate.get("char_id") or "") != char_id:
+                continue
+            record = candidate
+            break
+    if record is None:
+        return None
+    result = record.get("result") or {}
+    waiting = record.get("waiting") or {}
+    status = str(record.get("status") or "unknown")
+    artifacts: list[dict[str, Any]] = []
+    for item in result.get("artifacts") or []:
+        if not isinstance(item, dict):
+            continue
+        entry: dict[str, Any] = {
+            "artifact_id": item.get("artifact_id") or "",
+            "filename": item.get("filename") or Path(str(item.get("path") or "")).name,
+            "mime": "application/octet-stream",
+            "size": int(item.get("size") or 0),
+            "previewable": False,
+            "download_url": "",
+            "preview_url": "",
+        }
+        if item.get("artifact_id"):
+            try:
+                from core.tools import chat_artifacts
+
+                stored = chat_artifacts.get_artifact_record(
+                    str(item["artifact_id"]),
+                    uid=str(record.get("uid") or ""),
+                    char_id=str(record.get("char_id") or ""),
+                )
+                if stored is not None:
+                    payload = chat_artifacts.public_payload(stored)
+                    entry.update({
+                        "filename": payload["filename"],
+                        "mime": payload["mime"],
+                        "size": payload["size"],
+                        "previewable": bool(payload["previewable"]),
+                        "download_url": payload["download_url"],
+                        "preview_url": payload.get("preview_url", ""),
+                    })
+            except Exception:
+                pass
+        artifacts.append(entry)
+    return {
+        "task_id": record.get("task_id"),
+        "status": status,
+        "uid": record.get("uid"),
+        "char_id": record.get("char_id"),
+        "created_at": record.get("created_at"),
+        "updated_at": record.get("updated_at"),
+        "steps_used": _steps_used(record),
+        "max_steps": _max_steps(record),
+        "duration_s": result.get("duration_s", 0.0),
+        "error_code": result.get("error_code", ""),
+        "goal_preview": _goal_preview(record, limit=400),
+        "summary": sandbox_store.redact_text(result.get("summary") or "", limit=1000),
+        "waiting": (
+            {
+                "question": sandbox_store.redact_text(waiting.get("question") or "", limit=400),
+                "need_credential": bool(waiting.get("need_credential")),
+                "credential_hint": sandbox_store.redact_text(
+                    waiting.get("credential_hint") or "", limit=200),
+                "asked_at": waiting.get("asked_at"),
+            }
+            if status == "waiting_input" else None
+        ),
+        "audit": _audit_steps(record),
+        "artifacts": artifacts,
     }
 
 

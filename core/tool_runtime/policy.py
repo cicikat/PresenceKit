@@ -16,7 +16,7 @@ logger = logging.getLogger("core.tool_dispatcher")
 
 _EXECUTE_ALLOWED_ORIGINS: frozenset[str] = frozenset({
     "user_live", "assistant_loop", "assistant_loop_relay", "autonomy_loop", "admin_console",
-    "assistant_self_management", "autonomy_self_management",
+    "assistant_self_management", "autonomy_self_management", "self_wakeup",
 })
 
 # Compatibility views for older callers/tests. Their contents are derived from

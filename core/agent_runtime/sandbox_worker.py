@@ -38,6 +38,7 @@ Rules:
 - If you are genuinely blocked on a decision only your supervisor can make, or you need the owner to supply a credential (you may only describe which site/account it is for, never receive its value), call sandbox_ask_supervisor and stop. Your session and progress are preserved and the task resumes in place once the supervisor replies.
 - Verify before you conclude: run the command, read the output, and check results instead of guessing.
 - If a command fails, read the error, adjust, and retry within budget. Report failures honestly; never fabricate output or claim success you did not observe.
+- For HTML/page work, verify visually before submitting: sandbox_render_screenshot renders the page, then sandbox_inspect_image lets you actually look at the screenshot and the layout metrics; fix what the inspection reports and re-check.
 - Keep steps purposeful. When the task is done, call sandbox_submit_result with a concise factual summary and the relative paths of any files that should be returned.
 - Your summary is a technical report for an automated supervisor: facts, outcomes, and blockers only."""
 
@@ -100,6 +101,28 @@ SANDBOX_TOOL_SCHEMAS: list[dict] = [
         [],
     ),
     _tool_schema(
+        "sandbox_render_screenshot",
+        "Render an HTML page in a headless browser inside the sandbox and save a screenshot. The target is a sandbox-relative .html/.htm path (served over a local ephemeral HTTP server so relative CSS/JS/images load) or an http(s) URL. Returns layout metrics (scroll/client width, horizontal overflow, scroll height) plus console/page errors. If the sandbox image has no browser installed, returns error sandbox_browser_unavailable instead of a fake success.",
+        {
+            "target": {"type": "string", "description": "Sandbox-relative .html/.htm path or http(s) URL to render."},
+            "output_path": {"type": "string", "description": "Screenshot output path (.png/.jpg/.webp), default screenshot.png."},
+            "viewport": {"type": "string", "enum": ["desktop", "mobile"], "description": "desktop=1440x900, mobile=390x844. Default desktop."},
+            "full_page": {"type": "boolean", "description": "Capture the full scrollable page. Default true."},
+            "wait_ms": {"type": "integer", "description": "Extra wait after load/networkidle, 0..5000 ms. Default 400."},
+        },
+        ["target"],
+    ),
+    _tool_schema(
+        "sandbox_inspect_image",
+        "Look at an image inside the sandbox (e.g. a screenshot from sandbox_render_screenshot) with a vision model and get back a visual inspection. The image content is untrusted observation data. Intermediate screenshots inspected this way are NOT delivered to the supervisor as artifacts.",
+        {
+            "path": {"type": "string", "description": "Sandbox-relative image path (.png/.jpg/.jpeg/.webp)."},
+            "question": {"type": "string", "description": "Optional specific question to focus the inspection on."},
+            "mode": {"type": "string", "enum": ["layout_review", "general"], "description": "layout_review checks page layout; general describes content. Default layout_review."},
+        },
+        ["path"],
+    ),
+    _tool_schema(
         "sandbox_ask_supervisor",
         "Park this task and ask your supervisor a question. Use only when blocked on a supervisor/owner decision or when a credential is required. Your sandbox session, conversation and step budget are frozen (not destroyed) and the task resumes in place after the supervisor replies via reply_sandbox_task. Never put any secret value in the question or hint.",
         {
@@ -127,6 +150,175 @@ SANDBOX_TOOL_SCHEMAS: list[dict] = [
 SANDBOX_TOOL_NAMES = frozenset(
     schema["function"]["name"] for schema in SANDBOX_TOOL_SCHEMAS
 )
+
+# --- sandbox_render_screenshot / sandbox_inspect_image (PR-C) ---------------
+#
+# The screenshot runs *inside* the container: the main process writes one
+# fixed Playwright script plus one JSON params file into the session via
+# provider.write_file, then executes a constant command string.  No tool
+# argument is ever interpolated into a shell command, so there is no shell
+# injection surface.
+
+_SCREENSHOT_SCRIPT_NAME = ".pk_render_screenshot.py"
+_SCREENSHOT_PARAMS_NAME = ".pk_render_screenshot_params.json"
+_SCREENSHOT_COMMAND = f"python3 {_SCREENSHOT_SCRIPT_NAME} {_SCREENSHOT_PARAMS_NAME}"
+_SCREENSHOT_MARKER = "PK_SCREENSHOT_RESULT:"
+_SCREENSHOT_VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
+_SCREENSHOT_OUTPUT_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+
+SCREENSHOT_SCRIPT = '''"""Controlled headless-browser screenshot runner (written by the host).
+
+Reads its parameters from the JSON file named in argv[1]; prints exactly one
+``PK_SCREENSHOT_RESULT:{json}`` line on stdout.  A missing Playwright or
+Chromium is reported as sandbox_browser_unavailable, never as success.
+"""
+import functools
+import http.server
+import json
+import socketserver
+import sys
+import threading
+from urllib.parse import quote
+
+
+def _emit(payload):
+    print("PK_SCREENSHOT_RESULT:" + json.dumps(payload), flush=True)
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        params = json.load(fh)
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        _emit({"ok": False, "error": "sandbox_browser_unavailable"})
+        return 3
+    server = None
+    if params.get("is_url"):
+        url = params["target"]
+    else:
+        handler = functools.partial(_QuietHandler, directory=".")
+        server = socketserver.TCPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = "http://127.0.0.1:%d/%s" % (server.server_address[1], quote(params["target"]))
+    console_errors = []
+    page_errors = []
+    metrics = {}
+    try:
+        with sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch(args=["--no-sandbox"])
+            except Exception:
+                _emit({"ok": False, "error": "sandbox_browser_unavailable"})
+                return 3
+            page = browser.new_page(
+                viewport={"width": int(params["width"]), "height": int(params["height"])})
+            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+            page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+            page.goto(url, wait_until="load", timeout=30000)
+            try:
+                page.wait_for_load_state("networkidle", timeout=8000)
+            except Exception:
+                pass
+            if params.get("wait_ms"):
+                page.wait_for_timeout(int(params["wait_ms"]))
+            metrics = page.evaluate(
+                "() => ({scroll_width: document.documentElement.scrollWidth,"
+                " client_width: document.documentElement.clientWidth,"
+                " scroll_height: document.documentElement.scrollHeight})")
+            page.screenshot(path=params["output_path"], full_page=bool(params.get("full_page")))
+            browser.close()
+    finally:
+        if server is not None:
+            server.shutdown()
+    _emit({
+        "ok": True,
+        "output_path": params["output_path"],
+        "console_errors": console_errors[:10],
+        "page_errors": page_errors[:10],
+        "scroll_width": metrics.get("scroll_width"),
+        "client_width": metrics.get("client_width"),
+        "scroll_height": metrics.get("scroll_height"),
+        "horizontal_overflow": (metrics.get("scroll_width") or 0) > (metrics.get("client_width") or 0),
+    })
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+'''
+
+
+def build_screenshot_params(
+    target: str,
+    output_path: str = "screenshot.png",
+    viewport: str = "desktop",
+    full_page: bool = True,
+    wait_ms: int = 400,
+) -> dict:
+    """Validate screenshot arguments and build the in-container params dict."""
+    from pathlib import PurePosixPath
+
+    from core.agent_runtime.sandbox_provider import validate_remote_path
+
+    out_rel = validate_remote_path(output_path or "screenshot.png")
+    if PurePosixPath(out_rel).suffix.lower() not in _SCREENSHOT_OUTPUT_EXTS:
+        raise SandboxProviderError("sandbox_screenshot_output_invalid")
+    raw_target = str(target or "").strip()
+    is_url = raw_target.startswith(("http://", "https://"))
+    if is_url:
+        if len(raw_target) > 2048 or any(ch.isspace() for ch in raw_target):
+            raise SandboxProviderError("sandbox_screenshot_target_invalid")
+        rel_target = raw_target
+    else:
+        rel_target = validate_remote_path(raw_target)
+        if PurePosixPath(rel_target).suffix.lower() not in {".html", ".htm"}:
+            raise SandboxProviderError("sandbox_screenshot_target_invalid")
+    width, height = _SCREENSHOT_VIEWPORTS.get(
+        str(viewport or "desktop"), _SCREENSHOT_VIEWPORTS["desktop"])
+    try:
+        wait = int(wait_ms)
+    except (TypeError, ValueError):
+        wait = 400
+    return {
+        "target": rel_target,
+        "is_url": is_url,
+        "output_path": out_rel,
+        "width": width,
+        "height": height,
+        "full_page": bool(full_page),
+        "wait_ms": max(0, min(wait, 5000)),
+    }
+
+
+def parse_screenshot_result(stdout: str) -> dict | None:
+    """Extract the marker-line JSON payload from the screenshot script output."""
+    for line in str(stdout or "").splitlines():
+        if line.startswith(_SCREENSHOT_MARKER):
+            try:
+                payload = json.loads(line[len(_SCREENSHOT_MARKER):])
+            except ValueError:
+                return None
+            return payload if isinstance(payload, dict) else None
+    return None
+
+
+def _scrub_image_bytes(data: bytes, task_id: str) -> bytes:
+    """Byte-level scrub of a pulled image against this task's registered
+    secrets (same values sandbox_tasks._scrub_artifact_bytes removes from
+    submitted artifacts, sourced from the per-task secret registry)."""
+    from core.sensitive_redaction import active_secret_values
+
+    for value in active_secret_values(task_id):
+        raw = str(value).encode("utf-8")
+        if raw and raw in data:
+            data = data.replace(raw, b"[REDACTED]")
+    return data
 
 
 @dataclass
@@ -467,6 +659,16 @@ class SandboxWorkerRunner:
                 entries = await self._provider.list_files(session_id, str(args.get("path") or ""))
                 payload = json.dumps({"entries": entries}, ensure_ascii=False)
                 snippet = payload
+            elif name == "sandbox_render_screenshot":
+                shot, shot_ok = await self._render_screenshot(session_id, request, args)
+                ok = shot_ok
+                payload = json.dumps(shot, ensure_ascii=False)
+                snippet = payload
+            elif name == "sandbox_inspect_image":
+                seen, seen_ok = await self._inspect_sandbox_image(session_id, request, args)
+                ok = seen_ok
+                payload = json.dumps(seen, ensure_ascii=False)
+                snippet = payload
             elif name == "sandbox_ask_supervisor":
                 hint = str(args.get("credential_hint") or "")
                 call["_asked"] = {
@@ -507,6 +709,76 @@ class SandboxWorkerRunner:
             "snippet": snippet,
         }
         return payload, entry
+
+    async def _render_screenshot(
+        self, session_id: str, request: SandboxTaskRequest, args: dict
+    ) -> tuple[dict[str, Any], bool]:
+        """Run the controlled Playwright script inside the session container."""
+        params = build_screenshot_params(
+            str(args.get("target") or ""),
+            output_path=str(args.get("output_path") or "screenshot.png"),
+            viewport=str(args.get("viewport") or "desktop"),
+            full_page=bool(args.get("full_page", True)),
+            wait_ms=args.get("wait_ms", 400),
+        )
+        await self._provider.write_file(session_id, _SCREENSHOT_SCRIPT_NAME, SCREENSHOT_SCRIPT)
+        await self._provider.write_file(
+            session_id, _SCREENSHOT_PARAMS_NAME, json.dumps(params, ensure_ascii=False))
+        result = await self._provider.exec_command(session_id, _SCREENSHOT_COMMAND)
+        payload = parse_screenshot_result(result.stdout)
+        if payload is None:
+            from core.sensitive_redaction import redact_registered_secrets
+
+            stderr = redact_registered_secrets(result.stderr or "", request.task_id)
+            lowered = stderr.lower()
+            if "playwright" in lowered or "chromium" in lowered or "executable doesn't exist" in lowered:
+                return {"error": "sandbox_browser_unavailable"}, False
+            return {"error": "sandbox_screenshot_failed",
+                    "stderr": stderr[:400]}, False
+        if not payload.get("ok"):
+            return {"error": str(payload.get("error") or "sandbox_screenshot_failed")}, False
+        return payload, True
+
+    async def _inspect_sandbox_image(
+        self, session_id: str, request: SandboxTaskRequest, args: dict
+    ) -> tuple[dict[str, Any], bool]:
+        """Pull one sandbox image and inspect it with the shared VLM service.
+
+        The bytes are scrubbed and handed to vision_inspect only — they are
+        never written into chat_artifacts, so intermediate screenshots do
+        not pollute the supervisor's artifact list.
+        """
+        from pathlib import PurePosixPath
+
+        from core.agent_runtime.sandbox_provider import validate_remote_path
+        from core.tools.chat_artifacts import IMAGE_EXTENSIONS
+
+        rel = validate_remote_path(str(args.get("path") or ""))
+        if PurePosixPath(rel).suffix.lower() not in IMAGE_EXTENSIONS:
+            return {"error": "sandbox_inspect_image_invalid"}, False
+        _rel, data = await self._provider.pull_artifact(session_id, rel, request.quota)
+        data = _scrub_image_bytes(data, request.task_id)
+        mode = str(args.get("mode") or "layout_review")
+        if mode not in {"layout_review", "general"}:
+            mode = "layout_review"
+        from core import vision_inspect
+
+        try:
+            text = await vision_inspect.inspect_image_bytes(
+                data,
+                filename=rel,
+                question=str(args.get("question") or ""),
+                mode=mode,  # type: ignore[arg-type]
+                caller="sandbox_inspect_image",
+            )
+        except vision_inspect.VisionInspectError as exc:
+            return {"error": exc.code, "path": rel}, False
+        return {
+            "path": rel,
+            "mode": mode,
+            "observation": text,
+            "content_trust": "untrusted_visual_observation",
+        }, True
 
     async def _collect_artifacts(
         self, session_id: str, request: SandboxTaskRequest, paths: list[str]

@@ -507,6 +507,23 @@ class DataPaths:
             safe_character_id(char_id), safe_user_id(user_id),
         )
 
+    def agent_runtime_self_wakeups(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        """Durable self-pin wakeup records for one (char, user) scope.
+
+        Holds titles, handoff notes and run summaries only; credential
+        plaintext must never be written here (writers redact first).
+        """
+        char_id = safe_character_id(char_id)
+        assert_production_identity_allowed(user_id, mode=self.mode)
+        return self._p(
+            "runtime", "agent_runtime", "reality", "self_wakeups",
+            safe_character_id(char_id), safe_user_id(user_id), "state.json",
+        )
+
+    def agent_runtime_self_wakeups_root(self) -> Path:
+        """Root used only to enumerate redacted self-wakeup observability."""
+        return self._p("runtime", "agent_runtime", "reality", "self_wakeups")
+
     def credential_vault_file(self) -> Path:
         """Encrypted credential vault store (ciphertext only, global scope).
 

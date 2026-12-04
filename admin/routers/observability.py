@@ -292,12 +292,53 @@ async def runtime_signals(_auth=Depends(require_scopes("state.read"))):
     ),
 )
 async def sandbox_tasks_observability(
+    status: str = Query("", max_length=32),
+    uid: str = Query("", max_length=128),
+    char_id: str = Query("", max_length=128),
     limit: int = Query(100, ge=1, le=500),
     _auth=Depends(require_scopes("state.read")),
 ):
     from core.agent_runtime.sandbox_tasks import observability_snapshot
 
-    return observability_snapshot(limit=limit)
+    return observability_snapshot(limit=limit, status=status, uid=uid, char_id=char_id)
+
+
+@router.get(
+    "/observability/self-wakeups",
+    summary="读取角色自唤醒 Pin 脱敏观测",
+    description=(
+        "仅返回各角色活跃/历史 Pin 计数、最近触发时间与静默完成/送达计数；"
+        "不返回交接便签全文、标题全文或宿主机绝对路径。"
+    ),
+)
+async def self_wakeups_observability(_auth=Depends(require_scopes("state.read"))):
+    from core.agent_runtime.self_wake import observability_snapshot
+
+    return observability_snapshot()
+
+
+@router.get(
+    "/observability/sandbox-tasks/{task_id}",
+    summary="读取单个云沙盒任务的脱敏看板详情",
+    description=(
+        "返回单任务状态、完整脱敏步数时间线与产物链接；等待输入时只返回问题元数据，"
+        "绝不返回冻结对话、凭据明文或宿主机绝对路径。"
+    ),
+)
+async def sandbox_task_detail_observability(
+    task_id: str,
+    uid: str = Query("", max_length=128),
+    char_id: str = Query("", max_length=128),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from fastapi import HTTPException
+
+    from core.agent_runtime.sandbox_tasks import observability_task_detail
+
+    detail = observability_task_detail(task_id, uid=uid, char_id=char_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="sandbox_task_not_found")
+    return detail
 
 
 @router.get(

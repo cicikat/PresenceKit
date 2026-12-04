@@ -1116,6 +1116,16 @@ async def _loop(*, loaded_role_reader=None):
                         exc_info=exc,
                     )
 
+                # Self-pin wakeups: the character's own alarms. Independent of
+                # autonomy (no cooldown / daily budget); the executor defers
+                # pins while the Dream Guard or conversation is busy.
+                try:
+                    from core.agent_runtime.self_wake import run_due_self_wakeups
+
+                    await run_due_self_wakeups()
+                except Exception as exc:
+                    logger.error("[scheduler] self wakeup tick failed: %s", exc, exc_info=True)
+
                 # Internal autonomy shares this scheduler tick only.  Its durable
                 # store/runner has independent semantics and never enters the
                 # trigger-only _pipeline_send outlet.

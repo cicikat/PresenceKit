@@ -1,0 +1,75 @@
+<h1 class="page-title" data-i18n="sandbox_tasks.title">云沙盒任务看板</h1>
+
+<div class="card">
+  <div class="card-header"><h3 data-i18n="sandbox_tasks.summary.title">运行概览</h3>
+  <button class="btn btn-ghost btn-sm" data-action="loadSandboxTasksPage" data-i18n="common.refresh">刷新</button></div>
+  <div class="pk-row-center-wrap-lg">
+    <span><span data-i18n="sandbox_tasks.summary.enabled">Sandbox 启用</span>：<strong id="sandbox-tasks-enabled" class="i18n-raw">—</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.provider_ready">Provider 就绪</span>：<strong id="sandbox-tasks-configured" class="i18n-raw">—</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.provider">服务提供方</span>：<strong id="sandbox-tasks-provider" class="i18n-raw">—</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.total">任务总数</span>：<strong id="sandbox-tasks-total" class="i18n-raw">0</strong></span>
+  </div>
+  <div class="pk-row-center-wrap-lg pk-mt-12">
+    <span class="badge badge-accent"><span data-i18n="sandbox_tasks.status.running">运行中</span>：<strong id="sandbox-tasks-count-running" class="i18n-raw">0</strong></span>
+    <span class="badge badge-warn"><span data-i18n="sandbox_tasks.status.waiting_input">等待输入</span>：<strong id="sandbox-tasks-count-waiting" class="i18n-raw">0</strong></span>
+    <span class="badge badge-success"><span data-i18n="sandbox_tasks.status.completed">已完成</span>：<strong id="sandbox-tasks-count-completed" class="i18n-raw">0</strong></span>
+    <span class="badge badge-danger"><span data-i18n="sandbox_tasks.status.failed">失败</span>：<strong id="sandbox-tasks-count-failed" class="i18n-raw">0</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.avg_steps">平均步数</span>：<strong id="sandbox-tasks-avg-steps" class="i18n-raw">0</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.avg_duration">平均耗时（秒）</span>：<strong id="sandbox-tasks-avg-duration" class="i18n-raw">0</strong></span>
+    <span><span data-i18n="sandbox_tasks.summary.quota_hits">配额命中</span>：<strong id="sandbox-tasks-quota-hits" class="i18n-raw">0</strong></span>
+  </div>
+  <div class="admin-card-actions">
+    <a class="btn btn-ghost btn-sm" href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]' data-i18n="sandbox_tasks.action.configure_routing">配置 sandbox_worker 模型路由</a>
+    <a class="btn btn-ghost btn-sm" href="#page-vault" data-page="vault" data-action="goto" data-action-args='["vault"]' data-i18n="sandbox_tasks.action.open_vault">打开密码保险箱</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h3 data-i18n="sandbox_tasks.list.title">任务列表</h3>
+  <div class="pk-row-center-wrap-lg">
+    <label class="field"><span data-i18n="sandbox_tasks.filter.status">状态</span>
+      <select id="sandbox-tasks-status-filter" data-change-action="sandboxTasksFilterChanged">
+        <option value="" data-i18n="sandbox_tasks.filter.all">全部</option>
+        <option value="running" data-i18n="sandbox_tasks.status.running">运行中</option>
+        <option value="waiting_input" data-i18n="sandbox_tasks.status.waiting_input">等待输入</option>
+        <option value="completed" data-i18n="sandbox_tasks.status.completed">已完成</option>
+        <option value="failed" data-i18n="sandbox_tasks.status.failed">失败</option>
+        <option value="cancelled" data-i18n="sandbox_tasks.status.cancelled">已取消</option>
+      </select></label>
+    <label class="checkbox-row"><input type="checkbox" id="sandbox-tasks-auto-refresh" data-change-action="sandboxTasksAutoRefreshChanged"><span data-i18n="sandbox_tasks.filter.auto_refresh">自动刷新（每 5 秒）</span></label>
+    <button class="btn btn-ghost btn-sm" data-action="loadSandboxTasksPage" data-i18n="common.refresh">刷新</button>
+  </div></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr>
+      <th data-i18n="sandbox_tasks.col.task">任务</th>
+      <th data-i18n="sandbox_tasks.col.status">状态</th>
+      <th data-i18n="sandbox_tasks.col.goal">目标预览</th>
+      <th data-i18n="sandbox_tasks.col.steps">步数</th>
+      <th data-i18n="sandbox_tasks.col.duration">耗时</th>
+      <th data-i18n="sandbox_tasks.col.artifacts">产物数</th>
+      <th data-i18n="sandbox_tasks.col.updated">更新时间</th>
+    </tr></thead>
+    <tbody id="sandbox-tasks-table-body"><tr><td colspan="7"><div class="loading" data-i18n="common.loading">加载中…</div></td></tr></tbody>
+  </table></div>
+  <p id="sandbox-tasks-status" role="status"></p>
+</div>
+
+<div class="card" id="sandbox-tasks-detail-card" hidden>
+  <div class="card-header"><h3 data-i18n="sandbox_tasks.detail.title">任务详情</h3>
+  <button class="btn btn-ghost btn-sm" data-action="sandboxTasksCloseDetail" data-i18n="sandbox_tasks.detail.close">关闭详情</button></div>
+  <div id="sandbox-tasks-detail-body"></div>
+</div>
+
+<div class="modal-backdrop" id="sandbox-tasks-preview-modal">
+  <div class="modal pk-w-640">
+    <div class="modal-header">
+      <h3 id="sandbox-tasks-preview-title" data-i18n="sandbox_tasks.preview.title">产物预览</h3>
+      <button class="btn btn-ghost btn-sm" data-action="sandboxTasksClosePreview" data-i18n="sandbox_tasks.preview.close">关闭预览</button>
+    </div>
+    <div class="pk-modal-body">
+      <img id="sandbox-tasks-preview-image" class="i18n-raw" alt="" hidden>
+      <iframe id="sandbox-tasks-preview-frame" sandbox="" title="artifact-preview" hidden></iframe>
+      <pre id="sandbox-tasks-preview-text" class="i18n-raw" hidden></pre>
+    </div>
+  </div>
+</div>

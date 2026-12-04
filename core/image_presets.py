@@ -39,6 +39,7 @@ PURPOSES = (
     "video_call_tool",
     "screen",
     "computer_use",
+    "artifact_vision",
 )
 CAMERA_PURPOSES = ("video_call", "video_call_tool")
 # Every screenshot chain — the on-demand tool (desktop and phone), the shadow
@@ -94,6 +95,12 @@ def _inherit_routes(routes: dict, stored_routes: dict) -> None:
     # the new row once, keep their phone-automation model answering screenshots.
     if "screen" not in stored_routes and not routes.get("screen"):
         routes["screen"] = routes.get("phone_automation", "")
+    # Artifact / sandbox-screenshot inspection follows the same derivation
+    # pattern: artifact_vision -> screen -> chat_upload -> the synthesized
+    # legacy ``vision:`` connection behind chat_upload. An explicit route
+    # (including an explicit empty handled by the caller) always wins.
+    if "artifact_vision" not in stored_routes and not routes.get("artifact_vision"):
+        routes["artifact_vision"] = routes.get("screen") or routes.get("chat_upload", "")
 
 
 def _read_fallbacks(block: dict, presets: dict, routes: dict) -> dict:
@@ -511,6 +518,7 @@ def _default_routes(config: dict, presets: dict) -> dict:
         "video_call_tool": "",
         "screen": "",
         "computer_use": "",
+        "artifact_vision": "",
     }
 
 

@@ -11,6 +11,7 @@ const IMAGE_PURPOSE_LABELS = {
   video_call_tool: () => '视频电话 · 按需查看摄像头（角色主动拉新帧）',
   computer_use: () => t('routing.computer_use', 'Computer Use · Windows 视觉定位'),
   screen: () => t('routing.screen_purpose', '屏幕截图 · 影子观察、按需看屏幕、手机自动化'),
+  artifact_vision: () => t('routing.artifact_vision_purpose', '产物与沙盒截图视觉检查 · 推荐配 Gemini Flash 等快速多模态 Preset；未单独指定时依次回退 screen、chat_upload 与全局 vision 配置'),
 };
 const CAMERA_PURPOSES = ['video_call', 'video_call_tool'];
 // phone_automation is not listed: phone automation now follows the screen route,
@@ -19,7 +20,7 @@ const IMAGE_ROUTE_GROUPS = [
   {id: 'camera', label: () => t('routing.group.camera', '摄像头'), purposes: ['video_call', 'video_call_tool']},
   {id: 'screen', label: () => t('routing.group.screen', '屏幕'), purposes: ['screen']},
   {id: 'computer-use', label: () => t('routing.computer_use', 'Computer Use · Windows 视觉定位'), purposes: ['computer_use']},
-  {id: 'other', label: () => t('routing.group.other', '其他'), purposes: ['chat_upload', 'life_diet', 'life_cart', 'life_bill']},
+  {id: 'other', label: () => t('routing.group.other', '其他'), purposes: ['chat_upload', 'life_diet', 'life_cart', 'life_bill', 'artifact_vision']},
 ];
 const IMAGE_ROUTE_PURPOSES = IMAGE_ROUTE_GROUPS.flatMap(group => group.purposes);
 const FALLBACK_PURPOSES = ['screen'];
