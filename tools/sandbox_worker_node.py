@@ -132,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
             if session is None:
                 return self._send(404, {"error_code": "sandbox_session_not_found"})
             rel = _safe_rel((query.get("path") or [""])[0])
+            if rel is None and parts[3] == "list" and not (query.get("path") or [""])[0].strip():
+                # 纵深防御：list 的缺省/空 path 视为根目录（与主端发 "." 等价）；
+                # files/artifact 的空 path 仍判 forbidden，不放宽文件读取面。
+                rel = ""
             if rel is None:
                 return self._send(400, {"error_code": "sandbox_path_forbidden"})
             target = session["workdir"] / rel if rel else session["workdir"]

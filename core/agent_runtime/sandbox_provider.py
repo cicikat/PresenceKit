@@ -361,7 +361,11 @@ class HttpWorkerProvider(SandboxProvider):
 
     async def list_files(self, session_id: str, path: str = "") -> list[dict[str, Any]]:
         rel = validate_remote_path(path) if path else ""
-        data = await self._request("GET", f"/v1/sessions/{session_id}/list", params={"path": rel})
+        # 节点只认 "." 表示根目录：归一后的空 rel（"" / "." / "./"）必须发 "."，
+        # 发 "" 会被节点判 sandbox_path_forbidden，列根目录与会话存活检查恒失败。
+        data = await self._request(
+            "GET", f"/v1/sessions/{session_id}/list", params={"path": rel or "."}
+        )
         entries = data.get("entries")
         return entries if isinstance(entries, list) else []
 
