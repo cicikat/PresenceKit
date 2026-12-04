@@ -469,12 +469,12 @@ def test_c9b_scrubber_module_docstring_names_dream_exclusion():
 # C10. Pre-scrub callers are labeled as defense-in-depth (not sole authority)
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def test_c10a_main_handle_message_comment_mentions_capture_turn():
+def test_c10a_ingress_handle_message_comment_mentions_capture_turn():
     """
-    C10a: The scrub comment in main.py handle_message must mention capture_turn,
+    C10a: The scrub comment in the ingress handle_message must mention capture_turn,
     making clear this is an upstream pre-scrub, not the authority.
     """
-    lines = _lines("main.py")
+    lines = _lines("core/ingress/qq_message_handler.py")
     # Find the scrub block in handle_message (before _reply_with_tool_result)
     in_handle = False
     scrub_comment_region: list[str] = []
@@ -490,17 +490,17 @@ def test_c10a_main_handle_message_comment_mentions_capture_turn():
             scrub_comment_region.append(ln)
 
     assert scrub_comment_region, (
-        "main.py handle_message: pre-scrub comment does not mention capture_turn — "
+        "QQ ingress handle_message: pre-scrub comment does not mention capture_turn — "
         "add a note that capture_turn is the authority"
     )
 
 
-def test_c10b_main_tool_reply_comment_mentions_capture_turn():
+def test_c10b_ingress_tool_reply_comment_mentions_capture_turn():
     """
-    C10b: The scrub comment in main.py _reply_with_tool_result must mention
+    C10b: The scrub comment in ingress _reply_with_tool_result must mention
     capture_turn.
     """
-    lines = _lines("main.py")
+    lines = _lines("core/ingress/qq_message_handler.py")
     in_func = False
     found = False
     for ln in lines:
@@ -512,7 +512,7 @@ def test_c10b_main_tool_reply_comment_mentions_capture_turn():
             found = True
 
     assert found, (
-        "main.py _reply_with_tool_result: pre-scrub comment does not mention "
+        "QQ ingress _reply_with_tool_result: pre-scrub comment does not mention "
         "capture_turn — add a note that capture_turn is the authority"
     )
 

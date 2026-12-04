@@ -55,10 +55,7 @@ _BUNDLED_ROOT = Path("bundled")
 _USERDATA_ROOT = Path("userdata")
 
 
-
-
-
-def _read_default_char_id() -> str:
+def _read_default_char_id(config_path: Path | None = None) -> str:
 
     """Read character.default from config.yaml once at import time.
 
@@ -78,7 +75,9 @@ def _read_default_char_id() -> str:
 
         import yaml as _yaml
 
-        cfg = _yaml.safe_load(_CONFIG_PATH.read_text(encoding="utf-8")) or {}
+        selected_path = _CONFIG_PATH if config_path is None else config_path
+
+        cfg = _yaml.safe_load(selected_path.read_text(encoding="utf-8")) or {}
 
         default = cfg.get("character", {}).get("default") or ""
 

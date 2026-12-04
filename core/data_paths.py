@@ -3,7 +3,12 @@ import logging, shutil
 from pathlib import Path
 from datetime import datetime
 from core.data_path_primitives import CharacterIdError, character_id_collision_key, safe_character_id, safe_user_id, checked_character_path, checked_character_path as _checked_character_path
-from core._data_paths_shared import DEFAULT_CHAR_ID, _DEFAULT_CHAR_ID, _safe_authored_component, _read_config_mode, _LAYOUT_CHARACTER_INNER, _LAYOUT_REALITY, _LAYOUT_DREAM, _CONFIG_PATH, _BUNDLED_ROOT, _USERDATA_ROOT
+from core._data_paths_shared import DEFAULT_CHAR_ID, _DEFAULT_CHAR_ID, _safe_authored_component, _read_config_mode, _read_default_char_id as _read_default_char_id_impl, _LAYOUT_CHARACTER_INNER, _LAYOUT_REALITY, _LAYOUT_DREAM, _CONFIG_PATH, _BUNDLED_ROOT, _USERDATA_ROOT
+
+def _read_default_char_id() -> str:
+    """Keep the legacy reader importable and honor facade config overrides."""
+    return _read_default_char_id_impl(_CONFIG_PATH)
+
 logger = logging.getLogger(__name__)
 from core.data_paths_authored import AuthoredPathsAccessor
 from core.data_paths_dream import DreamPathsAccessor

@@ -11,7 +11,7 @@ PRODUCTION_ROOTS = (ROOT / "core", ROOT / "admin", ROOT / "channels")
 PRODUCTION_CALLERS = (
     ROOT / "core" / "owner_chat" / "tool_loop_status.py",
     ROOT / "core" / "autonomy" / "tool_executor.py",
-    ROOT / "admin" / "routers" / "settings_mcp.py",
+    ROOT / "admin" / "routers" / "settings_mcp_self_check.py",
     ROOT / "core" / "character_permissions.py",
     ROOT / "core" / "pretool_router.py",
 )
