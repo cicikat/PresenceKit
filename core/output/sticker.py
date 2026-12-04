@@ -181,7 +181,9 @@ async def maybe_send_sticker(
         if target_id:
             try:
                 from core.qq_adapter import send_image
-                await send_image(target_id, path, is_group)
+                from core.qq_service import is_expected_disabled
+                if not is_expected_disabled():
+                    await send_image(target_id, path, is_group)
             except Exception as e:
                 logger.warning("[sticker] QQ 侧发送失败（不影响其他通道广播）: %s", e)
 

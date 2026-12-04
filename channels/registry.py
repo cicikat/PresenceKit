@@ -42,7 +42,7 @@ async def broadcast(
     excluded = exclude_channels or set()
     active = [channel for channel in get_active() if channel.name not in excluded]
     if not active:
-        logger.warning("[channel_registry] 无活跃通道，消息丢弃")
+        logger.debug("[channel_registry] 无活跃通道，跳过投递")
         return {}
     failures: dict[str, str] = {}
     for channel in active:

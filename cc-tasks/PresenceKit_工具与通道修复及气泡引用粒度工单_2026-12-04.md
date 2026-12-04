@@ -193,6 +193,7 @@
 - [x] B1 定向验证：Python 3.12，registration_contract / tool_result_pins / tool_schema_portable / ar02_dependency_directions 共 400 项通过；换行差异与 diff --check 通过。保留 >20 schema 的原容量观测，不截断曝光面。真实模型首轮与 VPS 工具审计验收仍 observe。
 - [x] B2 实现与隔离验收：未知名建议只来自允许池；未加载分类不代调；参数字段、异常类型、超时及拒绝进入失败回执和 tool_audit；Autonomy 允许误调用自纠，真实撤权仍终止。先红四项，再通过新增失败用例、discovery、loop 异常、撤权、audit、incident312 共 47 项；此前较大定向组 168 通过、2 失败，失败已修复并定向复测。未用真实模型或生产对话测试。
 - [x] VPS 只读调查：运行 manifest 为 afa0006b2c7205ea10e9397ab0ef117bb82de804；QQ enabled=true、reply_only、非 standalone，qzone 关闭。日志定位为每五秒重复 ServerDisconnectedError，三天约 5.1 万次连接异常。当前 chat preset 的空参占位开关为 false；当前角色 tool_audit 未找到目标工具样本，不能用它证明失败调用全量。旧引用样本 .md 带完整作者/时间/message_id 前缀，匹配事件 visible_text 已无该前缀但缺少 reply_to sidecar；后续投影需兼容两种存储。
-- [ ] B3 QQ 禁用静默与重连退避。
+- [x] B3 代码与隔离验证：禁用/standalone/muted 早退，媒体转换前检查，发送中热关闭不记错误；退避 5/15/30/60/120/300 秒并在等待中复查配置，成功连接重置；既有运行状态新增安全错误类型、重试间隔与次数。四项回归先红；QQ 与微信相关 36 项通过。旧发送测试补显式 QQ enabled 前置条件，未降低投递断言。
+- [ ] B3 线上十分钟禁用与 NapCat 拔断/恢复验收（未触发生产对话测试，待正常使用观察）。
 - [ ] B4 线上版本核对、旧引用投影修补与验收。
 - [ ] C1 后端与双端气泡引用。

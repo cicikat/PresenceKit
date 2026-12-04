@@ -88,6 +88,11 @@ QQ 收消息 → main.handle_message → Pipeline → text_output.send() 直发 
 
 ### QQ 与独立 NapCat 部署（269）
 
+QQ 关闭、standalone 或 outbound_mode=muted 时连接与发送均跳过，只记 DEBUG；转换语音、查询图片文件前也先检查禁用状态。
+启用后的异常断连按 5、15、30、60、120、300 秒退避，成功连接后重置；等待期间每秒检查开关和地址变更。
+重连异常保留一次 WARNING 与既有 QQ 运行状态中的 last_error、retry_delay、connection_attempts，不再每五秒写重复错误堆栈。
+其他通道仍由注册表及各自 enabled/is_active 过滤；没有投递目标只记 DEBUG，实际发送失败仍保留错误反馈。QQ 空间使用独立授权与 transport，不随 QQ 私聊开关改动。
+
 NapCat 可在 Linux Docker 中运行，后端继续通过宿主映射的 OneBot WebSocket
 连接。容器内 OneBot 监听 `0.0.0.0`，宿主端口建议只绑定 `127.0.0.1`；
 后端连接地址使用 `127.0.0.1`，QQ 开关与 standalone 模式仍沿用现有设置。

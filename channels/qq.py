@@ -47,8 +47,9 @@ class QQChannel(BaseChannel):
         原文；通过 response_processor.process 切段后用 text_output.send 逐条发
         送，与正常对话回复路径保持一致（分条 + 段间停顿）。
         """
-        from core.qq_service import outbound_mode
-        if outbound_mode() != 'all':
+        from core.qq_service import outbound_mode, is_expected_disabled
+        if is_expected_disabled() or not self._active or outbound_mode() != 'all':
+            logger.debug('[qq_channel] delivery skipped: disabled')
             return
         try:
             from core import response_processor
@@ -68,4 +69,7 @@ class QQChannel(BaseChannel):
             if segments:
                 await text_output.send(_target, segments, is_group)
         except Exception as e:
+            if is_expected_disabled():
+                logger.debug('[qq_channel] disabled during send')
+                return
             logger.warning(f"[qq_channel] 发送失败: {e}")

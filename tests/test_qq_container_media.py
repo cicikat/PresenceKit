@@ -6,6 +6,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def enabled_qq(monkeypatch):
+    monkeypatch.setattr('core.qq_service.get_config', lambda: {'qq': {'enabled': True}})
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("is_group", [False, True])
 async def test_image_payload_contains_bytes_without_host_path(tmp_path, monkeypatch, is_group):
