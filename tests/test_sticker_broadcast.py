@@ -14,6 +14,7 @@ def test_sticker_emotion_uses_local_fallback_when_classifier_is_neutral():
 
 @pytest.mark.asyncio
 async def test_sticker_keeps_qq_send_and_broadcasts_self_contained_payload(tmp_path, monkeypatch):
+    monkeypatch.setattr('core.qq_service.get_config', lambda: {'qq': {'enabled': True}})
     from core.output import sticker
 
     image = tmp_path / "sticker.png"

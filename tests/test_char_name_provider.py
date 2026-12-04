@@ -39,6 +39,7 @@ async def test_qq_uses_each_delivery_scope_and_unscoped_delivery_stays_neutral(s
     from tests.fixtures.public_assets import TEST_PEER_CHAR_ID, install_public_character_cards
     install_public_character_cards(sandbox)
     monkeypatch.setattr('core.qq_service.outbound_mode', lambda: 'all')
+    monkeypatch.setattr('core.qq_service.get_config', lambda: {'qq': {'enabled': True}})
     monkeypatch.setattr('core.pipeline_registry.get', lambda: (_ for _ in ()).throw(AssertionError('active-name lookup')))
     seen, sent = [], []
     def process(content, name):
