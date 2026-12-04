@@ -482,11 +482,7 @@ def build_history_layers(state) -> None:
                     _hm_content = _reply_rendered + "\n" + _hm_content
             except Exception:
                 pass
-        _hm_out = {
-            "role": _hm.get("role", "user"),
-            "content": _hm_content,
-            "_layer": "9_history",
-        }
+        _hm_out = {"role": _hm.get("role", "user"), "content": _hm_content, "_layer": "9_history"}
         if "_raw_content" in _hm:
             _hm_out["_raw_content"] = _hm["_raw_content"]
         if _hm.get('_turn_id'):
@@ -529,5 +525,3 @@ def build_history_layers(state) -> None:
                 "content": (_pt('（此刻你脑海里浮现的记忆片段：') + f"{_top_memory.lstrip('- ')}" + '）'),
                 "_layer": "9.5_episodic_top",
             })
-
-

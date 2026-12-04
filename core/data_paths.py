@@ -480,6 +480,33 @@ class DataPaths:
         """Root used for private Agent-task payload lifecycle maintenance."""
         return self._p("runtime", "agent_runtime", "reality", "agent_tasks")
 
+    def agent_runtime_sandbox_task_payload(
+        self, user_id: str | int, task_id: str, *, char_id: str = _DEFAULT_CHAR_ID
+    ) -> Path:
+        """Private bounded request/result/audit record for one sandbox task."""
+        char_id = safe_character_id(char_id)
+        assert_production_identity_allowed(user_id, mode=self.mode)
+        safe_task_id = safe_user_id(task_id)
+        return self._p(
+            "runtime", "agent_runtime", "reality", "sandbox_tasks",
+            safe_character_id(char_id), safe_user_id(user_id), f"{safe_task_id}.json",
+        )
+
+    def agent_runtime_sandbox_tasks_root(self) -> Path:
+        """Root used for sandbox-task record lifecycle maintenance."""
+        return self._p("runtime", "agent_runtime", "reality", "sandbox_tasks")
+
+    def agent_runtime_sandbox_artifacts_dir(
+        self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID
+    ) -> Path:
+        """Validated artifacts pulled back from the remote sandbox, pre chat_artifacts."""
+        char_id = safe_character_id(char_id)
+        assert_production_identity_allowed(user_id, mode=self.mode)
+        return self._p(
+            "runtime", "agent_runtime", "reality", "sandbox_artifacts",
+            safe_character_id(char_id), safe_user_id(user_id),
+        )
+
     def agent_runtime_browser_profiles_root(self) -> Path:
         """Private per-task browser profiles; never exposed to receipts."""
         return self._p("runtime", "agent_runtime", "reality", "browser_profiles")

@@ -21,6 +21,7 @@ FLAGS = {
     "screen_observation": ("screen_observation", "enabled", "角色按需截图（电脑与手机）"),
     "computer_use": ("computer_use", "enabled", "Windows Computer Use"),
     "device_file_agent": ("device_file_agent", "enabled", "本地文件 Agent"),
+    "sandbox": ("sandbox", "enabled", "云沙盒子代理（第三层）"),
     "ime_ingest": ("ime_ingest", "enabled", "IME 草稿与编辑事件接收"),
     "ime_awareness": ("ime_awareness", "enabled", "IME 活动理解与主动关心"),
     "qq":   ("qq",   "enabled", "QQ 通道"),
@@ -102,6 +103,13 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
             item["effective_state"] = ("disabled" if not enabled else "ready"
                                        if device_status["devices_online"] else "no-active-device")
             item["description"] = "默认关闭。开启后仍需在桌面授权文件或目录。关闭会停止发放命令，恢复普通聊天。"
+        elif name == "sandbox":
+            from core.agent_runtime.sandbox_contracts import sandbox_config_snapshot
+            snap = sandbox_config_snapshot()
+            item["effective_state"] = (
+                "disabled" if not enabled else "ready" if snap["configured"] else "enabled-not-configured"
+            )
+            item["description"] = "默认关闭；开启后还需配置 sandbox.provider/endpoint 才能派活，未配置时 fail-closed。关闭即隐藏沙盒工具并停止新任务，回到纯伴侣态。"
         elif name == "computer_use":
             from core.agent_runtime.computer_use import snapshot
             status = snapshot(cfg)

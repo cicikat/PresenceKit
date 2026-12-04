@@ -187,6 +187,10 @@ def _resolve_preset_name(call_category: str, char_id: str | None = None) -> str:
     active = mp.get("active_routing", "default")
 
     char_routing = _char_model_routing(char_id) if char_id else _active_char_model_routing()
+    if call_category == "sandbox_worker":
+        # 云沙盒子代理与角色卡解耦：不吃角色卡 model_routing 覆盖，只走全局
+        # profile 的 sandbox_worker 分类 → default_preset → chat 回退链。
+        char_routing = None
     if char_routing:
         if char_routing in profiles:
             active = char_routing
@@ -267,7 +271,7 @@ def resolve_category_info(
     active = profile_name or mp.get("active_routing", "default")
     if not profile_name:
         char_routing = _char_model_routing(char_id) if char_id else _active_char_model_routing()
-        if char_routing in profiles:
+        if call_category != "sandbox_worker" and char_routing in profiles:
             active = char_routing
     profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
     if call_category == "scenario_reconcile":

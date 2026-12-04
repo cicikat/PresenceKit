@@ -522,6 +522,26 @@ computer_use:
   local_vision_timeout_s: 18  # 1–18 秒。桌面到私网模型的总请求预算。
   cloud_vision_timeout_s: 25  # 1–25 秒。后端到云端模型的总请求预算。
 
+# 第三层云沙盒子代理（默认关闭；关闭即回到纯伴侣态，主聊不受影响）。
+# 沙盒跑在独立节点上，只锁资源配额；主端凭据/env/data 绝不注入沙盒。
+# 凭据只写环境变量名，真实值放进程环境，不写进本文件。
+sandbox:
+  enabled: false
+  provider: ""               # remote_http | local_docker；留空 = 未配置（fail-closed）
+  endpoint: ""               # 远端 Worker 基地址，如 https://sandbox-node.example.com:8710
+  api_key_env: "PRESENCEKIT_SANDBOX_API_KEY"  # Worker 鉴权 token 所在环境变量名
+  local_docker_enabled: false  # 本地 Docker adapter 仅作开发/自托管实验，默认关
+  cpu_cores: 1.0
+  memory_mb: 1024
+  disk_mb: 1024
+  pids_limit: 256
+  cmd_timeout_s: 120
+  task_ttl_s: 1800
+  max_steps: 40
+  idle_destroy_s: 300
+  max_concurrent_sessions: 2
+  max_artifact_bytes: 10485760
+
 visual_perception:
   enabled: false
   base_url: ""
