@@ -58,7 +58,7 @@ const RETIRED_SCRIPTS = new Set([
 ]);
 
 const MAX_HTML_ONCHANGE_INPUT = 43;
-const MAX_TOTAL_INNER_HTML = 279;
+const MAX_TOTAL_INNER_HTML = 274;
 const LEGACY_HTML_ATTR_FILES = {
   'js/dream-settings.js': 2,
   'js/image-generation.js': 3,
