@@ -8,6 +8,7 @@ no browser required.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +92,19 @@ def test_admin_page_structure_and_registration():
         assert f'id="{element_id}"' in page, element_id
     index = INDEX_HTML.read_text(encoding="utf-8")
     assert 'id="page-vault"' in index
-    assert 'data-page="vault"' in index
+    # V3.5 IA: vault is a security-group page. The shell only carries module
+    # landings as data-page targets; vault is registered in the IA table
+    # under security and entered from the security landing's goto card.
+    assert 'data-page="module-security"' in index
+    assert 'id="page-module-security"' in index
+    ia_source = (ROOT / "admin" / "static" / "js" / "admin-ia-data.js").read_text(encoding="utf-8")
+    ia = json.loads(ia_source[ia_source.index("{"):ia_source.rindex("}") + 1])
+    assert ia["pages"]["vault"] == ["security", "nav.page.vault"]
+    assert ia["groups"]["security"][2] == "module-security"
+    landing = (ROOT / "admin" / "static" / "pages" / "module-security.html").read_text(encoding="utf-8")
+    assert 'data-action="goto"' in landing
+    assert 'data-action-args=\'["vault"]\'' in landing
+    assert 'data-i18n="nav.page.vault"' in landing
     assert "js/vault.js?v=" in index
     registry = REGISTRY_JS.read_text(encoding="utf-8")
     assert "vault: () => loadVaultPage()" in registry

@@ -1,9 +1,15 @@
 from admin_static_assets import assert_admin_fragment_version_consistent
 from admin_static_assets import assert_versioned_admin_asset
 from pathlib import Path
+import json
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _ia_data():
+    source = (ROOT / "admin/static/js/admin-ia-data.js").read_text(encoding="utf-8")
+    return json.loads(source[source.index("{"):source.rindex("}") + 1])
 
 
 def test_memory_event_query_page_is_registered_and_cache_busted():
@@ -12,8 +18,27 @@ def test_memory_event_query_page_is_registered_and_cache_busted():
     script = (ROOT / "admin/static/js/observe-memory.js").read_text(encoding="utf-8")
     fragment = (ROOT / "admin/static/pages/observe-vector.html").read_text(encoding="utf-8")
 
-    assert 'data-page="observe-vector"' in index
+    # V3.5 IA: observe-vector is a memory-group page. The shell only carries
+    # module landings as data-page targets; the page container stays in the
+    # shell, the IA table owns the page -> group mapping, and the page is
+    # reachable from the memory landing (goto card) and through the
+    # memory-index drawer area, whose observe-memory-events entry lands on
+    # the declared section of the page fragment.
+    assert 'data-page="module-memory"' in index
+    assert 'id="page-module-memory"' in index
     assert 'id="page-observe-vector"' in index
+    ia = _ia_data()
+    assert ia["pages"]["observe-vector"] == ["memory", "nav.page.observe-vector"]
+    assert ia["groups"]["memory"][2] == "module-memory"
+    landing = (ROOT / "admin/static/pages/module-memory.html").read_text(encoding="utf-8")
+    assert 'data-action="goto"' in landing
+    assert 'data-action-args=\'["observe-vector"]\'' in landing
+    assert 'data-i18n="nav.page.observe-vector"' in landing
+    area_entries = ia["areas"]["memory-index"][2]
+    assert any(page == "observe-vector" and section == "observe-memory-events"
+               for _label, _zh, page, section, _focus in area_entries)
+    assert "observe-memory-events" in [row[0] for row in ia["sections"]["observe-vector"]]
+    assert 'data-layout-key="observe-memory-events"' in fragment
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/observe-memory.js', index)
