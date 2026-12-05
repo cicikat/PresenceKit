@@ -119,9 +119,10 @@ const origin = 'http://127.0.0.1:8769';
     await openPage('character-behavior', 'listening-player');
     const audio = await page.locator('#listening-audio').elementHandle();
     await page.evaluate(() => gotoSection('character-behavior', 'behavior-reading'));
-    await page.locator('#xhs-enabled').evaluate(n => n.closest('details').open = true);
+    // Cardfix: the xhs settings card renders flat (no generated disclosure
+    // fold); its fields are directly visible without expanding anything.
     await page.locator('#xhs-max-images').waitFor({state: 'visible'});
-    assert.equal(await page.locator('#xhs-enabled').evaluate(n => getComputedStyle(n.closest('details').querySelector('summary'), '::before').content), '""');
+    assert.equal(await page.locator('#xhs-enabled').evaluate(n => n.closest('details')), null);
     const spacing = await page.locator('#xhs-max-images').evaluate(n => {
       const button = document.querySelector('[data-action="saveXiaohongshuSettings"]');
       return button.getBoundingClientRect().top - n.getBoundingClientRect().bottom;
@@ -137,12 +138,10 @@ const origin = 'http://127.0.0.1:8769';
     assert.equal(await page.locator('#obs-prompt-summary-card').isVisible(), true);
     const signal = page.locator('#obs-prompt-summary strong');
     assert.equal(await signal.getAttribute('data-pk-tone'), 'error');
-    const fold = page.locator('#obs-recall-card .pk-collapse');
-    await fold.focus();
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('#obs-recall-card .pk-collapse').getAttribute('aria-expanded') === 'false');
-    assert.equal(await fold.getAttribute('aria-expanded'), 'false');
-    await fold.click();
+    // Cardfix: cards no longer carry a .pk-collapse fold; content stays
+    // expanded and visible (there is no keyboard collapse to toggle).
+    assert.equal(await page.locator('#obs-recall-card .pk-collapse').count(), 0);
+    assert.equal(await page.locator('#obs-recall-card').isVisible(), true);
     await page.setViewportSize({width: 480, height: 900});
     await page.waitForTimeout(200);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

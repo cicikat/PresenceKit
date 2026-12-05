@@ -77,8 +77,9 @@ const base = process.env.ADMIN_TEST_URL;
     // form lives in the mail-config section view of character-behavior.
     await page.evaluate(() => gotoSection('character-behavior', 'mail-config'));
     await active('character-behavior');
-    const oauthForm = page.locator('details').filter({has: page.locator('#setup-gmail-client-id')});
-    await oauthForm.locator('summary').click();
+    // Cardfix: settings cards render flat (no generated disclosure fold);
+    // the OAuth form is directly visible in the mail-config section view.
+    await page.locator('#setup-gmail-client-id').waitFor();
     await page.locator('#setup-gmail-oauth-status').filter({hasText:'未配置'}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-secret').getAttribute('type'), 'password');
     await page.locator('#setup-gmail-client-id').fill('123-fixture.apps.googleusercontent.com');
@@ -99,7 +100,6 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#setup-gmail-oauth-status').filter({hasText:/^Configured$/}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-id').inputValue(), oauth.client_id);
     assert.equal(await page.locator('#setup-gmail-client-secret').inputValue(), '');
-    await oauthForm.locator('summary').click();
     await page.getByRole('button', {name:'Save', exact:true}).and(page.locator('#setup-gmail-oauth-save')).waitFor();
     await page.locator('#setup-gmail-client-id').fill('draft.apps.googleusercontent.com');
     await page.locator('nav a[data-page="guide"]').click();
