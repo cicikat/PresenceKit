@@ -192,6 +192,52 @@ async def test_space_tools_do_not_touch_self_space(sandbox):
     assert entries_after["entries"] == entries_before["entries"]
 
 
+def test_space_tools_have_invocation_adapters(sandbox):
+    """回归：四个空间工具必须在 INVOCATION_ADAPTERS 里登记 invoke 适配器。
+
+    没登记时 invoker 落到默认分支 func(**tool_args)，冻结注入的
+    user_id/char_id 传不进来，线上表现为 scope_missing。
+    """
+    from core.tool_runtime.registry import _TOOL_REGISTRY
+    from core.tools import files_agents_definitions
+
+    for name in SPACE_TOOLS:
+        spec = _TOOL_REGISTRY[name]
+        assert spec.get("invoke") is files_agents_definitions._invoke_fs_list, name
+
+
+@pytest.mark.asyncio
+async def test_space_tools_via_invoker_dispatch(sandbox):
+    """回归：经 invoker 分发真跑 space_create + space_list 全链路。
+
+    之前的用例都直调工具函数、绕过 invoker，所以 scope_missing 没被测
+    出来；这里必须从 build_registry 拿 spec、用带真实风格 user_id /
+    char_id 的 Invocation 走 core.tool_runtime.invoker.invoke 分发。
+    """
+    from core.tool_runtime.invoker import Invocation, invoke
+    from core.tool_runtime.registry import _TOOL_REGISTRY
+
+    def _call(name, tool_args):
+        spec = _TOOL_REGISTRY[name]
+        return spec, Invocation(
+            func=spec["func"], tool_name=name, tool_args=tool_args,
+            user_id=UID, char_id=TEST_CHAR_ID, origin="tool_loop", target_id=UID,
+            is_group=False, session_state=None, allowed_tool_names=None,
+            pin_reference_hashes=frozenset(), notify_status=lambda _status: None,
+            has_status_observer=False,
+        )
+
+    spec, call = _call("space_create", {"name": "经分发新建"})
+    created = _parse(await invoke(spec, call))
+    assert created["ok"], created
+    assert created["space"]["name"] == "经分发新建"
+
+    spec, call = _call("space_list", {})
+    listed = _parse(await invoke(spec, call))
+    assert listed["ok"], listed
+    assert [s["id"] for s in listed["spaces"]] == [created["space"]["id"]]
+
+
 def test_space_tools_english_annotations(sandbox, monkeypatch):
     from core import prompt_language as locale
     from core.tool_runtime.registry import _TOOL_REGISTRY
