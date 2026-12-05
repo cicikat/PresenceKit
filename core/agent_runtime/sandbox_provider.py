@@ -332,6 +332,16 @@ class HttpWorkerProvider(SandboxProvider):
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
+        # E2-00: propagate the ambient trace across the worker HTTP
+        # boundary (ids only — never credentials or content).
+        try:
+            from core.errors.trace import current_trace
+
+            ambient = current_trace()
+            if ambient is not None:
+                headers.update(ambient.child().to_headers())
+        except Exception:
+            pass
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers

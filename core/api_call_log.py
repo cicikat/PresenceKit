@@ -96,11 +96,23 @@ def append(
     effective_preset: str = "",
     tool_history_present: bool = False,
     breaker_open: bool = False,
+    trace_id: str = "",
 ) -> bool:
     """Append one ledger row. Fail-open: returns False instead of raising."""
     try:
         now = time.time()
         path = _daily_path(get_paths().api_call_log(), now)
+        if not trace_id:
+            # E2-00: inherit the ambient trace so ledger rows join the
+            # execution chain; trace failure must never block the ledger.
+            try:
+                from core.errors.trace import current_trace
+
+                ambient = current_trace()
+                if ambient is not None:
+                    trace_id = ambient.trace_id
+            except Exception:
+                trace_id = ""
         row = {
             "ts": now,
             "caller": caller,
@@ -115,6 +127,8 @@ def append(
             "protocol": str(protocol)[:48],
             "error_category": str(error_category)[:64],
         }
+        if trace_id:
+            row["trace_id"] = str(trace_id)[:64]
         if turn_id:
             row.update(turn_id=str(turn_id)[:64], turn_step=max(0, int(turn_step)))
         if effective_preset:

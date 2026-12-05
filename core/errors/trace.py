@@ -46,6 +46,36 @@ class TraceContext:
                 headers[f"x-presence-{name.replace('_', '-')}"] = str(value)
         return headers
 
+    def snapshot(self) -> dict[str, str | None]:
+        """Serialize for queue/background hand-off (E2-00).
+
+        Metadata only: ids, never message content or credentials.  A
+        snapshot survives process/queue boundaries where contextvars
+        cannot follow.
+        """
+        return {
+            "trace_id": self.trace_id, "span_id": self.span_id,
+            "parent_span_id": self.parent_span_id,
+            "request_id": self.request_id, "turn_id": self.turn_id,
+            "logical_call_id": self.logical_call_id,
+            "attempt_id": self.attempt_id, "task_id": self.task_id,
+        }
+
+    @classmethod
+    def restore(cls, snapshot: dict | None, **links) -> "TraceContext":
+        """Rebuild from a snapshot; missing/garbled input yields a fresh
+        trace instead of raising (trace loss must never block business)."""
+        if not snapshot or not snapshot.get("trace_id"):
+            return cls.new(**{k: v for k, v in links.items() if v is not None})
+        merged = {k: snapshot.get(k) for k in (
+            "request_id", "turn_id", "logical_call_id", "attempt_id", "task_id")}
+        merged.update({k: v for k, v in links.items() if v is not None})
+        return cls(
+            trace_id=str(snapshot["trace_id"]), span_id=_hex(8),
+            parent_span_id=snapshot.get("span_id"),
+            **{k: v for k, v in merged.items() if v is not None},
+        )
+
     @classmethod
     def from_headers(cls, headers: dict | None, **links) -> "TraceContext":
         headers = {str(k).lower(): v for k, v in (headers or {}).items()}
