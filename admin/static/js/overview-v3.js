@@ -193,7 +193,7 @@ function _ovRenderActivity(events) {
   const host = document.getElementById('ov-activity');
   if (!host) return;
   host.replaceChildren();
-  const rows = (events || []).filter(e => e.when).sort((a, b) => b.when - a.when).slice(0, 5);
+  const rows = (events || []).filter(e => e.when).sort((a, b) => b.when - a.when).slice(0, 12);
   if (!rows.length) {
     const empty = document.createElement('p');
     empty.className = 'admin-source-hint';
