@@ -66,7 +66,8 @@ function resetPageHistory() {
 function goBackPage() {
   if (_pageHistory.length < 2) return;
   _pageHistory.pop();
-  return goto(_pageHistory[_pageHistory.length - 1].page, {fromHistory: true});
+  const entry = _pageHistory[_pageHistory.length - 1];
+  return goto(entry.page, {fromHistory: true, section: entry.section || null});
 }
 
 const _SECTION_FOCUS_MAP = Object.freeze({
@@ -77,54 +78,17 @@ const _SECTION_FOCUS_MAP = Object.freeze({
   'embedding-config': 'model-embedding',
 });
 
-// V3.5: module sibling tabs + topbar breadcrumb, derived from the nav groups.
-const ADMIN_PAGE_MODULES = Object.freeze([
-  Object.freeze(['character', 'lorebook', 'dream-settings', 'data-management']),
-  Object.freeze(['observe-vector', 'observe-prompt', 'observe-dream']),
-  Object.freeze(['sandbox-tasks', 'autonomy-settings', 'character-behavior', 'mcp', 'feature-center']),
-  Object.freeze(['model-routing']),
-  Object.freeze(['client-settings', 'owner-turn-api']),
-  Object.freeze(['vault', 'auth-tokens']),
-  Object.freeze(['status', 'observe-runtime', 'logs', 'setup']),
-  Object.freeze(['other', 'frozen-features', 'character-cleanup']),
-]);
-
 function _navLabel(page) {
   const link = document.querySelector(`nav a[data-page="${page}"]`);
   return link ? link.textContent.trim() : page;
 }
 
-function _navGroupLabel(page) {
-  const link = document.querySelector(`nav a[data-page="${page}"]`);
-  const group = link?.closest('.nav-group');
-  const header = group ? group.previousElementSibling : null;
-  return header ? header.textContent.replace(/[▾▸]/g, '').trim() : '';
-}
-
+// Fallback chrome when the IA module is unavailable: breadcrumb only.
+// (V3.5 IA removed the module sibling tabs; subview headers replace them.)
 function renderPageChrome(page, pageElement) {
   const crumb = document.getElementById('admin-crumb');
-  if (crumb) {
-    const groupLabel = _navGroupLabel(page);
-    crumb.textContent = groupLabel ? `${groupLabel} / ${_navLabel(page)}` : _navLabel(page);
-  }
+  if (crumb) crumb.textContent = _navLabel(page);
   pageElement.querySelector(':scope > .page-tabs')?.remove();
-  const siblings = ADMIN_PAGE_MODULES.find(module => module.includes(page));
-  if (!siblings || siblings.length < 2) return;
-  const tabs = document.createElement('div');
-  tabs.className = 'page-tabs';
-  tabs.dataset.moduleTabs = '';
-  siblings.forEach(sibling => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = _navLabel(sibling);
-    if (sibling === page) {
-      button.className = 'active';
-      button.setAttribute('aria-current', 'page');
-    }
-    button.addEventListener('click', () => goto(sibling));
-    tabs.append(button);
-  });
-  pageElement.prepend(tabs);
 }
 
 function _focusConsolidatedSection(pageElement, requestedPage) {
@@ -135,7 +99,7 @@ function _focusConsolidatedSection(pageElement, requestedPage) {
   section.scrollIntoView({block: 'start'});
 }
 
-async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
+async function goto(page, {reloadFragment = false, fromHistory = false, section = null, focusId = null} = {}) {
   const requestedPage = page;
   page = ADMIN_PAGE_ALIASES[page] || page;
   const pageElement = document.getElementById('page-' + page);
@@ -163,6 +127,15 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
   const navLink = document.querySelector(`nav a[data-page="${page}"]`);
   navLink?.classList.add('active');
   navLink?.setAttribute('aria-current', 'page');
+  if (!navLink && window.AdminIA) {
+    // Subpages have no sidebar row of their own: highlight the module row.
+    const groupKey = window.AdminIA.groupOf(page);
+    const landing = groupKey ? window.AdminIA.data.groups[groupKey][2] : null;
+    const landingLink = landing
+      ? document.querySelector(`nav a[data-page="${landing}"]`)
+      : null;
+    landingLink?.classList.add('active');
+  }
   const group = navLink?.closest('.nav-group');
   if (group) setNavGroupExpanded(group.id.slice('navgroup-'.length), true);
   closeSidebar();
@@ -208,14 +181,24 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
       status.append(retry); pageElement.prepend(status);
     });
   }
-  renderPageChrome(page, pageElement);
   mountChainOverview(page, pageElement);
   pageElement.dataset.pageVisited = 'true';
   const targetScroll = (fromHistory || samePage) ? (_pageHistory.at(-1)?.scroll || 0) : 0;
   // Avoid forcing synchronous layout of a newly mounted page just to set an
   // already-zero scroll position. Nonzero history restoration still runs.
   if (previousScroll || targetScroll) main.scrollTop = targetScroll;
-  if (requestedPage !== page) _focusConsolidatedSection(pageElement, requestedPage);
+  if (window.AdminIA) {
+    const hint = section || _SECTION_FOCUS_MAP[requestedPage] || requestedPage;
+    const activeSection = window.AdminIA.applyView(page, hint, focusId);
+    const top = _pageHistory.at(-1);
+    if (top && top.page === page) {
+      top.section = activeSection;
+      updatePageHistory();
+    }
+  } else {
+    renderPageChrome(page, pageElement);
+    if (requestedPage !== page) _focusConsolidatedSection(pageElement, requestedPage);
+  }
 }
 
 updatePageHistory();

@@ -1,12 +1,9 @@
-<div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.system">系统运维</div><h1 class="page-title" data-i18n="setup.title">配置</h1><p class="pagehead-sub" data-i18n="mod.sub_setup">首次配置与连接检查。</p></div></div>
 <p class="admin-source-hint">角色工具权限默认全开，无需风险说明或二次确认；可在功能开关与角色权限中手动调整。</p>
-      <p class="admin-source-hint">配置来源：本页保存基础连接；其余模型与路由的当前生效值请到模型路由页查看。</p>
-
-      <div class="card pk-hidden-danger" id="setup-missing-banner">
+<p class="admin-source-hint">配置来源：本页保存基础连接；其余模型与路由的当前生效值请到模型路由页查看。</p>
+<div class="card pk-hidden-danger" id="setup-missing-banner">
         <p id="setup-missing-banner-text" data-i18n="setup.missing" class="pk-text-danger-bold">⚠ 未配置将无法聊天/主动触发失效：请先填写下方「基础聊天模型」必填项</p>
       </div>
-
-      <div class="card">
+<div class="card" data-layout-key="setup-chat">
         <div class="card-header">
           <h3><span data-i18n="setup.base.title">基础聊天模型</span> <span class="badge badge-warn"><span data-i18n="common.required">必填</span>①</span></h3>
           <span id="setup-base-status" class="pk-muted-sm"></span>
@@ -34,8 +31,7 @@
           <span id="setup-base-test-result" class="mono pk-text-xs"></span>
         </div>
       </div>
-
-      <div class="card pk-hidden-accent" id="setup-character-tip">
+<div class="card pk-hidden-accent" id="setup-character-tip">
         <p data-i18n="setup.character_tip" class="pk-text-copy">
           💡 当前用的还是内置占位角色卡（"角色名"），去「角色卡」页创建/编辑属于你自己的角色，聊天才会有真实人设。
         </p>
@@ -43,8 +39,7 @@
           <button class="btn btn-primary btn-sm" data-action="goto" data-action-args='["character"]' data-i18n="setup.character_tip.go">前往角色卡</button>
         </div>
       </div>
-
-      <div class="card">
+<div class="card" data-layout-key="setup-owner">
         <div class="card-header">
           <h3>所有者 ID <span class="badge badge-warn"><span data-i18n="common.required">必填</span>②</span></h3>
           <span id="setup-owner-status" class="pk-muted-sm"></span>
@@ -64,15 +59,11 @@
           <button class="btn btn-primary" data-action="saveSetupOwner" data-i18n="common.save">保存</button>
         </div>
       </div>
-
-
-
-      <div class="card">
+<div class="card" data-layout-key="setup-effective">
         <div class="card-header"><h3><span data-i18n="setup.optional_models.title">其余模型路由</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div>
         <p data-i18n="setup.optional_models.description" class="pk-muted-sm-mb-12">以下只读展示当前实际生效的路由，不在本页编辑：</p>
         <div id="setup-optional-body"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       </div>
-
 <section class="card behavior-section" data-layout-key="setup-network">
   <div class="card-header"><h2 data-i18n="settings_center.proxy_and_relay">代理与手机连接</h2></div>
   <div class="behavior-section-body">

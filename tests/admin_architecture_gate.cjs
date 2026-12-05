@@ -132,11 +132,18 @@ function runGate(staticRoot) {
   const navSection = (indexRaw.split('<nav id="admin-navigation">')[1] || '').split('</nav>')[0];
   const navTargets = new Set([...navSection.matchAll(/data-action="goto"[^>]*data-action-args='\["([^"]+)"\]'/g)].map(m => m[1]));
   const expectedNav = new Set([...fragmentNames].filter(name => name !== 'integrations'));
-  for (const name of expectedNav) {
-    if (!navTargets.has(name)) errors.push(`Page ${name} missing navigation link in #admin-navigation`);
+  // V3.5 IA (prototype): the sidebar carries only the overview row, the
+  // guide row and one landing row per module group; settings pages are
+  // reached through module landings -> area drawers -> section views, so
+  // full-page reachability is asserted via the guide + registry contracts
+  // below and the IA data table (test_admin_navigation_ui.py).
+  const expectedNavTargets = new Set(['overview', 'guide',
+    ...[...fragmentNames].filter(name => name.startsWith('module-'))]);
+  for (const name of expectedNavTargets) {
+    if (!navTargets.has(name)) errors.push(`Module/overview page ${name} missing navigation link in #admin-navigation`);
   }
   for (const name of navTargets) {
-    if (!expectedNav.has(name)) errors.push(`Extra navigation target ${name} in #admin-navigation`);
+    if (!expectedNavTargets.has(name)) errors.push(`Extra navigation target ${name} in #admin-navigation (sidebar carries module rows only)`);
   }
 
   const guideHtml = fs.readFileSync(path.join(pagesDir, 'guide.html'), 'utf8');

@@ -1,0 +1,263 @@
+'use strict';
+/* Admin V3.5 IA data: module groups, page ownership, section views and
+   drawer areas. Kept as strict JSON-shaped data (double quotes, no trailing
+   commas) so tests can parse the object literal directly.
+   pages:    page -> [group, titleKey]
+   sections: page -> [[sectionKey, labelKey, labelZh], ...] in view order
+   areas:    areaKey -> [group, titleKey, [[labelKey, labelZh, page, section, focusId], ...]]
+*/
+const ADMIN_IA_DATA = {
+  "groups": {
+    "persona": ["nav.label.core", "nav.category.persona", "module-persona"],
+    "memory": ["nav.label.core", "nav.category.memory_center", "module-memory"],
+    "workbench": ["nav.label.core", "nav.category.workbench", "module-workbench"],
+    "services": ["nav.label.infra", "nav.category.services", "module-services"],
+    "devices": ["nav.label.infra", "nav.category.devices", "module-devices"],
+    "security": ["nav.label.infra", "nav.category.security", "module-security"],
+    "system": ["nav.label.system", "nav.category.system", "module-system"],
+    "other": ["nav.label.system", "nav.category.other_pending", "module-other"]
+  },
+  "pages": {
+    "character": ["persona", "nav.page.character"],
+    "lorebook": ["persona", "nav.page.lorebook"],
+    "dream-settings": ["persona", "nav.page.dream-settings"],
+    "data-management": ["persona", "nav.page.data-management"],
+    "observe-vector": ["memory", "nav.page.observe-vector"],
+    "observe-prompt": ["memory", "nav.page.observe-prompt"],
+    "observe-dream": ["memory", "nav.page.observe-dream"],
+    "sandbox-tasks": ["workbench", "nav.page.sandbox-tasks"],
+    "autonomy-settings": ["workbench", "nav.page.autonomy-settings"],
+    "character-behavior": ["workbench", "nav.page.character-behavior"],
+    "mcp": ["workbench", "nav.page.mcp"],
+    "feature-center": ["workbench", "nav.page.feature-center"],
+    "model-routing": ["services", "nav.page.model-routing"],
+    "client-settings": ["devices", "nav.page.client-settings"],
+    "owner-turn-api": ["devices", "nav.page.owner-turn-api"],
+    "vault": ["security", "nav.page.vault"],
+    "auth-tokens": ["security", "nav.page.auth-tokens"],
+    "status": ["system", "status.title"],
+    "observe-runtime": ["system", "nav.page.observe-runtime"],
+    "logs": ["system", "nav.page.logs"],
+    "setup": ["system", "setup.title"],
+    "other": ["other", "ia.card.other"],
+    "frozen-features": ["other", "nav.page.frozen-features"],
+    "character-cleanup": ["other", "nav.page.character-cleanup"]
+  },
+  "sections": {
+    "model-routing": [
+      ["model-role", "settings_center.character_bindings", "角色绑定与形象"],
+      ["model-text", "routing.text_heading", "文本模型"],
+      ["model-vision", "routing.images_heading", "图像识别模型"],
+      ["model-generation", "ig.title", "图像生成"],
+      ["model-stt", "stt.title", "语音识别（STT）"],
+      ["model-tts", "section.voice_tts", "角色声音与试听（TTS）"],
+      ["model-embedding", "settings_center.embedding_configuration", "记忆搜索模型（Embedding）"]
+    ],
+    "observe-vector": [
+      ["observe-vector-base", "section.search_index", "搜索索引"],
+      ["observe-provenance", "nav.page.observe-provenance", "印象从哪里来"],
+      ["observe-memory-summary", "nav.page.observe-memory-summary", "记忆摘要"],
+      ["observe-memory-events", "nav.page.observe-memory-events", "记忆的事件证据"],
+      ["observe-memory", "nav.page.observe-memory", "查找记忆"],
+      ["observe-tools", "nav.page.observe-tools", "工具执行记录"],
+      ["call-records", "nav.page.call-records", "服务调用与任务记录"],
+      ["observe-visual", "nav.page.observe-visual", "屏幕与图片感知记录"],
+      ["memory-notebooks", "section.character_records", "角色记录"]
+    ],
+    "observe-prompt": [
+      ["observe-prompt-base", "section.reality_prompt", "现实 Prompt"],
+      ["observe-dream-prompt", "nav.page.observe-dream-prompt", "梦境prompt检视"],
+      ["generation-debug", "nav.page.generation-debug", "回答生成排查"]
+    ],
+    "observe-dream": [
+      ["observe-dream-base", "ia.sec.dream_state", "梦境状态"],
+      ["observe-dream-operations", "dream_ops.title", "梦境运维观测"],
+      ["observe-listening", "nav.page.observe-listening", "共同听歌状态"],
+      ["observe-mood", "nav.page.observe-mood", "情绪与花园状态"],
+      ["observe-hidden", "nav.page.observe-hidden", "用户隐性状态"],
+      ["observe-drinking", "drinking.title", "酒意（虚构状态）"]
+    ],
+    "status": [
+      ["status-base", "status.runtime_state", "运行状态"],
+      ["observe-resource-completeness", "ia.sec.resource_completeness", "资源完整性"],
+      ["scheduler", "nav.page.scheduler", "主动消息与定时提醒"],
+      ["observe-char-permissions", "nav.page.observe-char-permissions", "角色当前可用的能力"],
+      ["observe-autonomy", "nav.page.observe-autonomy", "主动活动记录"],
+      ["observe-system-diagnosis", "nav.page.observe-system-diagnosis", "为什么没有正常工作"]
+    ],
+    "auth-tokens": [
+      ["auth-tokens-base", "nav.page.auth-tokens", "登录密钥与访问权限"],
+      ["observe-runtime-signals", "nav.page.observe-runtime-signals", "运行事件与信号"],
+      ["observe-api-contract", "nav.page.observe-api-contract", "接口兼容检查"]
+    ],
+    "data-management": [
+      ["data-character-profile", "ia.sec.character_profile", "角色档案与 trait"],
+      ["data-reality-assets", "settings_center.reality_assets_and_avatars", "现实资产启用与头像"],
+      ["relationship-facts", "nav.page.relationship-facts", "关系与重要事实"],
+      ["user-data", "nav.page.user-data", "素材与数据管理"],
+      ["memory-consolidation", "nav.page.memory-consolidation", "角色记忆档案"]
+    ],
+    "character-behavior": [
+      ["behavior-index", "mod.cb.directory_title", "行为设置分类"],
+      ["device-policy", "nav.page.device-policy", "看屏幕与操作电脑"],
+      ["output-settings", "nav.page.output-settings", "表情包与回复表现"],
+      ["coplay-config", "nav.page.coplay-config", "陪玩游戏识别"],
+      ["minecraft", "nav.page.minecraft", "Minecraft 共玩"],
+      ["listening-player", "nav.page.listening-player", "共同听歌播放器"],
+      ["mail-config", "nav.page.mail-config", "邮件连接"],
+      ["diary-config", "nav.page.diary-config", "日记数据来源"],
+      ["personal-settings", "settings_center.user_profile_and_anniversaries", "用户资料与纪念日"],
+      ["conversation-settings", "nav.page.conversation-settings", "聊天方式与思考"],
+      ["observation-center", "ime.observation.title", "IME 输入法接收"],
+      ["behavior-reading", "section.material_reading", "资料读取"],
+      ["behavior-health", "section.body_signals", "身体信号"],
+      ["behavior-call", "section.call_interaction", "通话互动"]
+    ],
+    "client-settings": [
+      ["client-quick", "ia.sec.client_quick", "客户端快捷开关"],
+      ["client-qq-bridge", "ia.sec.client_qq_bridge", "QQ · OneBot 桥连接"],
+      ["client-qq-scope", "ia.sec.client_qq_scope", "QQ · 回复范围"],
+      ["client-qq-zone", "ia.sec.client_qq_zone", "QQ · 空间说说与互动"],
+      ["client-wechat", "ia.sec.client_wechat", "微信 · 桥连接与绑定"],
+      ["client-desktop", "ia.sec.client_desktop", "电脑前端 · 连接与权限"],
+      ["client-mobile", "ia.sec.client_mobile", "手机前端 · 连接与后台唤醒"],
+      ["client-deploy", "ia.sec.client_deploy", "部署与兼容"],
+      ["service-center", "settings_center.service_configuration", "服务配置总览"]
+    ],
+    "setup": [
+      ["setup-chat", "setup.base.title", "基础聊天模型"],
+      ["setup-owner", "ia.sec.setup_owner", "所有者 ID"],
+      ["setup-effective", "setup.optional_models.title", "其余模型路由"],
+      ["setup-network", "settings_center.proxy_and_relay", "代理与手机连接"]
+    ],
+    "autonomy-settings": [
+      ["autonomy-main", "nav.page.autonomy-settings", "自主活动安排"]
+    ],
+    "feature-center": [
+      ["feature-flags", "ia.sec.feature_flags", "功能开关"],
+      ["tools", "nav.page.tools", "角色能使用哪些工具"]
+    ],
+    "other": [
+      ["runtime-config", "nav.page.runtime-config", "高级运行配置"],
+      ["observe-group-arbiter", "group.title", "群聊仲裁"],
+      ["observe-spend", "observe.spend.title", "支出观测"]
+    ]
+  },
+  "areas": {
+    "persona-data": ["persona", "nav.page.data-management", [
+      ["ia.sec.character_profile", "角色档案与 trait", "data-management", "data-character-profile", ""],
+      ["settings_center.reality_assets_and_avatars", "现实资产启用与头像", "data-management", "data-reality-assets", ""],
+      ["nav.page.relationship-facts", "关系与重要事实", "data-management", "relationship-facts", ""],
+      ["nav.page.user-data", "素材与数据管理", "data-management", "user-data", ""],
+      ["nav.page.memory-consolidation", "角色记忆档案", "data-management", "memory-consolidation", ""]
+    ]],
+    "memory-index": ["memory", "nav.page.observe-vector", [
+      ["section.search_index", "搜索索引", "observe-vector", "observe-vector-base", ""],
+      ["nav.page.observe-provenance", "印象从哪里来", "observe-vector", "observe-provenance", ""],
+      ["nav.page.observe-memory-summary", "记忆摘要", "observe-vector", "observe-memory-summary", ""],
+      ["nav.page.observe-memory-events", "记忆的事件证据", "observe-vector", "observe-memory-events", ""],
+      ["nav.page.observe-memory", "查找记忆", "observe-vector", "observe-memory", ""],
+      ["nav.page.observe-tools", "工具执行记录", "observe-vector", "observe-tools", ""],
+      ["nav.page.call-records", "服务调用与任务记录", "observe-vector", "call-records", ""],
+      ["nav.page.observe-visual", "屏幕与图片感知记录", "observe-vector", "observe-visual", ""],
+      ["section.character_records", "角色记录", "observe-vector", "memory-notebooks", ""]
+    ]],
+    "memory-prompt": ["memory", "nav.page.observe-prompt", [
+      ["section.reality_prompt", "现实 Prompt", "observe-prompt", "observe-prompt-base", ""],
+      ["nav.page.observe-dream-prompt", "梦境prompt检视", "observe-prompt", "observe-dream-prompt", ""],
+      ["nav.page.generation-debug", "回答生成排查", "observe-prompt", "generation-debug", ""]
+    ]],
+    "memory-dream": ["memory", "nav.page.observe-dream", [
+      ["ia.sec.dream_state", "梦境状态", "observe-dream", "observe-dream-base", ""],
+      ["dream_ops.title", "梦境运维观测", "observe-dream", "observe-dream-operations", ""],
+      ["nav.page.observe-listening", "共同听歌状态", "observe-dream", "observe-listening", ""],
+      ["nav.page.observe-mood", "情绪与花园状态", "observe-dream", "observe-mood", ""],
+      ["nav.page.observe-hidden", "用户隐性状态", "observe-dream", "observe-hidden", ""],
+      ["drinking.title", "酒意（虚构状态）", "observe-dream", "observe-drinking", ""]
+    ]],
+    "workbench-autonomy": ["workbench", "nav.page.autonomy-settings", [
+      ["scheduler.sources_title", "例行来源与发言预算", "autonomy-settings", "autonomy-main", "scheduler-config-card"],
+      ["autonomy.self_wakeup.title", "Pin 自唤醒", "autonomy-settings", "autonomy-main", "self-wakeup-card"],
+      ["phone_ambient.title", "手机环境触发主动行为", "autonomy-settings", "autonomy-main", "phone-ambient-card"],
+      ["ia.sec.autonomy_tools", "主动时段可用工具", "autonomy-settings", "autonomy-main", "autonomy-tools-card"],
+      ["autonomy.self.title", "自主管理能力", "autonomy-settings", "autonomy-main", "self-management-panel"]
+    ]],
+    "workbench-behavior": ["workbench", "nav.page.character-behavior", [
+      ["nav.page.device-policy", "看屏幕与操作电脑", "character-behavior", "device-policy", ""],
+      ["nav.page.output-settings", "表情包与回复表现", "character-behavior", "output-settings", ""],
+      ["nav.page.coplay-config", "陪玩游戏识别", "character-behavior", "coplay-config", ""],
+      ["nav.page.minecraft", "Minecraft 共玩", "character-behavior", "minecraft", ""],
+      ["nav.page.listening-player", "共同听歌播放器", "character-behavior", "listening-player", ""],
+      ["nav.page.mail-config", "邮件连接", "character-behavior", "mail-config", ""],
+      ["nav.page.diary-config", "日记数据来源", "character-behavior", "diary-config", ""],
+      ["settings_center.user_profile_and_anniversaries", "用户资料与纪念日", "character-behavior", "personal-settings", ""],
+      ["nav.page.conversation-settings", "聊天方式与思考", "character-behavior", "conversation-settings", ""],
+      ["ime.observation.title", "IME 输入法接收", "character-behavior", "observation-center", ""],
+      ["section.material_reading", "资料读取", "character-behavior", "behavior-reading", ""],
+      ["section.body_signals", "身体信号", "character-behavior", "behavior-health", ""],
+      ["section.call_interaction", "通话互动", "character-behavior", "behavior-call", ""]
+    ]],
+    "workbench-features": ["workbench", "nav.page.feature-center", [
+      ["ia.sec.feature_flags", "功能开关", "feature-center", "feature-flags", ""],
+      ["nav.page.tools", "角色能使用哪些工具", "feature-center", "tools", ""]
+    ]],
+    "devices-clients": ["devices", "nav.page.client-settings", [
+      ["ia.sec.client_quick", "客户端快捷开关", "client-settings", "client-quick", ""],
+      ["ia.sec.client_qq_bridge", "QQ · OneBot 桥连接", "client-settings", "client-qq-bridge", ""],
+      ["ia.sec.client_qq_scope", "QQ · 回复范围", "client-settings", "client-qq-scope", ""],
+      ["ia.sec.client_qq_zone", "QQ · 空间说说与互动", "client-settings", "client-qq-zone", ""],
+      ["ia.sec.client_wechat", "微信 · 桥连接与绑定", "client-settings", "client-wechat", ""],
+      ["ia.sec.client_desktop", "电脑前端 · 连接与权限", "client-settings", "client-desktop", ""],
+      ["ia.sec.client_mobile", "手机前端 · 连接与后台唤醒", "client-settings", "client-mobile", ""],
+      ["ia.sec.client_deploy", "部署与兼容", "client-settings", "client-deploy", ""],
+      ["settings_center.service_configuration", "服务配置总览", "client-settings", "service-center", ""]
+    ]],
+    "security-tokens": ["security", "nav.page.auth-tokens", [
+      ["nav.page.auth-tokens", "登录密钥与访问权限", "auth-tokens", "auth-tokens-base", ""],
+      ["nav.page.observe-runtime-signals", "运行事件与信号", "auth-tokens", "observe-runtime-signals", ""],
+      ["nav.page.observe-api-contract", "接口兼容检查", "auth-tokens", "observe-api-contract", ""]
+    ]],
+    "system-status": ["system", "status.title", [
+      ["status.runtime_state", "运行状态", "status", "status-base", ""],
+      ["ia.sec.resource_completeness", "资源完整性", "status", "observe-resource-completeness", ""],
+      ["nav.page.scheduler", "主动消息与定时提醒", "status", "scheduler", ""],
+      ["nav.page.observe-char-permissions", "角色当前可用的能力", "status", "observe-char-permissions", ""],
+      ["nav.page.observe-autonomy", "主动活动记录", "status", "observe-autonomy", ""],
+      ["nav.page.observe-system-diagnosis", "为什么没有正常工作", "status", "observe-system-diagnosis", ""]
+    ]],
+    "system-setup": ["system", "nav.page.setup", [
+      ["setup.base.title", "基础聊天模型", "setup", "setup-chat", ""],
+      ["ia.sec.setup_owner", "所有者 ID", "setup", "setup-owner", ""],
+      ["setup.optional_models.title", "其余模型路由", "setup", "setup-effective", ""],
+      ["settings_center.proxy_and_relay", "代理与手机连接", "setup", "setup-network", ""]
+    ]],
+    "other-misc": ["other", "ia.card.other", [
+      ["nav.page.runtime-config", "高级运行配置", "other", "runtime-config", ""],
+      ["group.title", "群聊仲裁", "other", "observe-group-arbiter", ""],
+      ["observe.spend.title", "支出观测", "other", "observe-spend", ""]
+    ]],
+    "services-text": ["services", "routing.text_heading", [
+      ["settings_center.reasoning", "思考", "model-routing", "model-text", "mr-thinking-card"],
+      ["ia.sec.sandbox_route", "云沙盒子代理模型路由", "model-routing", "model-text", "mr-sandbox-card"],
+      ["ia.sec.active_routing", "当前生效路由方案", "model-routing", "model-text", "mr-active-heading"],
+      ["ia.sec.presets", "Presets", "model-routing", "model-text", "mr-presets-heading"],
+      ["ia.sec.routing_profiles", "Routing Profiles", "model-routing", "model-text", "mr-profiles-heading"],
+      ["routing.failover.title", "失败兜底观测", "model-routing", "model-text", "mr-observability-heading"]
+    ]],
+    "services-vision": ["services", "routing.images_heading", [
+      ["ia.sec.gpu_limits", "推理 GPU 并发组", "model-routing", "model-vision", "inference-gpu-limits-card"],
+      ["routing.image_presets", "Presets · 图像连接", "model-routing", "model-vision", "vision-connections-heading"],
+      ["routing.image_profiles", "Routing · 图像用途", "model-routing", "model-vision", "vision-routing-heading"]
+    ]],
+    "services-generation": ["services", "ig.title", [
+      ["ig.routing", "当前生效的生图路由", "model-routing", "model-generation", "ig-routing-heading"],
+      ["ig.presets", "Presets · 生图连接", "model-routing", "model-generation", "image-generation-card"],
+      ["ia.sec.ig_character", "角色可用生图连接", "model-routing", "model-generation", "ig-character"],
+      ["ig.constraints", "生图提示词约束", "model-routing", "model-generation", "ig-prompt-heading"]
+    ]],
+    "services-stt": ["services", "stt.title", [
+      ["ia.sec.cloud_stt", "云端语音识别", "model-routing", "model-stt", "stt-config-card"],
+      ["local_runtime.stt.title", "本地语音识别", "model-routing", "model-stt", "stt-local-heading"]
+    ]]
+  }
+};

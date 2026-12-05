@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>His Presence 管理面板</title>
-<script src="/static/js/admin-theme-boot.js?v=admin-v35-visualfix-v5"></script>
-<link rel="stylesheet" href="/static/style.css?v=admin-v35-visualfix-v5">
-<link rel="stylesheet" href="/static/admin-design.css?v=admin-v35-visualfix-v5">
-<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-v35-visualfix-v5">
-<link rel="stylesheet" href="/static/admin-v2.css?v=admin-v35-visualfix-v5">
-<link rel="stylesheet" href="/static/admin-components-v2.css?v=admin-v35-visualfix-v5">
-<link rel="stylesheet" href="/static/admin-theme.css?v=admin-v35-visualfix-v5">
-<script defer src="/static/js/admin-theme.js?v=admin-v35-visualfix-v5"></script>
+<script src="/static/js/admin-theme-boot.js?v=admin-v35-ia-v1"></script>
+<link rel="stylesheet" href="/static/style.css?v=admin-v35-ia-v1">
+<link rel="stylesheet" href="/static/admin-design.css?v=admin-v35-ia-v1">
+<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-v35-ia-v1">
+<link rel="stylesheet" href="/static/admin-v2.css?v=admin-v35-ia-v1">
+<link rel="stylesheet" href="/static/admin-components-v2.css?v=admin-v35-ia-v1">
+<link rel="stylesheet" href="/static/admin-theme.css?v=admin-v35-ia-v1">
+<script defer src="/static/js/admin-theme.js?v=admin-v35-ia-v1"></script>
 </head>
 <body class="pk-admin">
 
@@ -63,58 +63,18 @@
     </div>
 <div class="nav-pages">
 <div class="nav-superlabel" data-i18n="nav.label.overview">概览</div>
-<a href="#page-overview" data-page="overview" data-action="goto" data-action-args='["overview"]'><span data-i18n="nav.page.overview">概览</span></a>
+<a class="nav-module-row" href="#page-overview" data-page="overview" data-action="goto" data-action-args='["overview"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span data-i18n="nav.page.overview">概览</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
 <div class="nav-superlabel" data-i18n="nav.label.core">核心能力</div>
-<button type="button" class="nav-group-header" id="nav-toggle-persona" aria-expanded="true" aria-controls="navgroup-persona" data-action="toggleNavGroup" data-action-args='["persona"]'><span class="nav-caret" id="caret-persona" aria-hidden="true">▾</span><span data-i18n="nav.category.persona">角色与人格</span></button>
-<div class="nav-group" id="navgroup-persona">
-<a href="#page-character" data-page="character" data-action="goto" data-action-args='["character"]'><span data-i18n="nav.page.character">角色卡与人设</span></a>
-<a href="#page-lorebook" data-page="lorebook" data-action="goto" data-action-args='["lorebook"]'><span data-i18n="nav.page.lorebook">现实世界设定</span></a>
-<a href="#page-dream-settings" data-page="dream-settings" data-action="goto" data-action-args='["dream-settings"]'><span data-i18n="nav.page.dream-settings">梦境世界与剧本</span></a>
-<a href="#page-data-management" data-page="data-management" data-action="goto" data-action-args='["data-management"]'><span data-i18n="nav.page.data-management">数据管理</span></a>
-</div>
-<button type="button" class="nav-group-header" id="nav-toggle-memory" aria-expanded="true" aria-controls="navgroup-memory" data-action="toggleNavGroup" data-action-args='["memory"]'><span class="nav-caret" id="caret-memory" aria-hidden="true">▾</span><span data-i18n="nav.category.memory_center">记忆中心</span></button>
-<div class="nav-group" id="navgroup-memory">
-<a href="#page-observe-vector" data-page="observe-vector" data-action="goto" data-action-args='["observe-vector"]'><span data-i18n="nav.page.observe-vector">记忆索引</span></a>
-<a href="#page-observe-prompt" data-page="observe-prompt" data-action="goto" data-action-args='["observe-prompt"]'><span data-i18n="nav.page.observe-prompt">prompt检视</span></a>
-<a href="#page-observe-dream" data-page="observe-dream" data-action="goto" data-action-args='["observe-dream"]'><span data-i18n="nav.page.observe-dream">观测总览</span></a>
-</div>
-<button type="button" class="nav-group-header" id="nav-toggle-workbench" aria-expanded="true" aria-controls="navgroup-workbench" data-action="toggleNavGroup" data-action-args='["workbench"]'><span class="nav-caret" id="caret-workbench" aria-hidden="true">▾</span><span data-i18n="nav.category.workbench">Agent 工作台</span></button>
-<div class="nav-group" id="navgroup-workbench">
-<a href="#page-sandbox-tasks" data-page="sandbox-tasks" data-action="goto" data-action-args='["sandbox-tasks"]'><span data-i18n="nav.page.sandbox-tasks">云沙盒任务看板</span></a>
-<a href="#page-autonomy-settings" data-page="autonomy-settings" data-action="goto" data-action-args='["autonomy-settings"]'><span data-i18n="nav.page.autonomy-settings">自主活动安排</span></a>
-<a href="#page-character-behavior" data-page="character-behavior" data-action="goto" data-action-args='["character-behavior"]'><span data-i18n="nav.page.character-behavior">角色行为</span></a>
-<a href="#page-mcp" data-page="mcp" data-action="goto" data-action-args='["mcp"]'><span data-i18n="nav.page.mcp">连接外部工具（MCP）</span></a>
-<a href="#page-feature-center" data-page="feature-center" data-action="goto" data-action-args='["feature-center"]'><span data-i18n="nav.page.feature-center">功能开关总览</span></a>
-</div>
+<a class="nav-module-row" href="#page-module-persona" data-page="module-persona" data-action="goto" data-action-args='["module-persona"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6C9 3 5 3 2 4v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-3-1-7-1-10 2v15"/></svg></span><span data-i18n="nav.category.persona">角色与人格</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+<a class="nav-module-row" href="#page-module-memory" data-page="module-memory" data-action="goto" data-action-args='["module-memory"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><span data-i18n="nav.category.memory_center">记忆中心</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+<a class="nav-module-row" href="#page-module-workbench" data-page="module-workbench" data-action="goto" data-action-args='["module-workbench"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4-1 2 4-2 3 3 2-1 4-4 1-2 3-4-1-1-3-4-1-1-4 3-2-1-4 4-2 2 2Z"/></svg></span><span data-i18n="nav.category.workbench">Agent 工作台</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
 <div class="nav-superlabel" data-i18n="nav.label.infra">基础设施</div>
-<button type="button" class="nav-group-header" id="nav-toggle-services" aria-expanded="true" aria-controls="navgroup-services" data-action="toggleNavGroup" data-action-args='["services"]'><span class="nav-caret" id="caret-services" aria-hidden="true">▾</span><span data-i18n="nav.category.services">模型与服务</span></button>
-<div class="nav-group" id="navgroup-services">
-<a href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]'><span data-i18n="nav.page.multimodal-routing">多模态模型路由</span></a>
-</div>
-<button type="button" class="nav-group-header" id="nav-toggle-devices" aria-expanded="true" aria-controls="navgroup-devices" data-action="toggleNavGroup" data-action-args='["devices"]'><span class="nav-caret" id="caret-devices" aria-hidden="true">▾</span><span data-i18n="nav.category.devices">设备与连接</span></button>
-<div class="nav-group" id="navgroup-devices">
-<a href="#page-client-settings" data-page="client-settings" data-action="goto" data-action-args='["client-settings"]'><span data-i18n="nav.page.client-settings">消息分发与客户端设置</span></a>
-<a href="#page-owner-turn-api" data-page="owner-turn-api" data-action="goto" data-action-args='["owner-turn-api"]'><span data-i18n="nav.page.owner-turn-api">外部接入与部署</span></a>
-</div>
-<button type="button" class="nav-group-header" id="nav-toggle-security" aria-expanded="true" aria-controls="navgroup-security" data-action="toggleNavGroup" data-action-args='["security"]'><span class="nav-caret" id="caret-security" aria-hidden="true">▾</span><span data-i18n="nav.category.security">安全与凭证</span></button>
-<div class="nav-group" id="navgroup-security">
-<a href="#page-vault" data-page="vault" data-action="goto" data-action-args='["vault"]'><span data-i18n="nav.page.vault">密码保险箱</span></a>
-<a href="#page-auth-tokens" data-page="auth-tokens" data-action="goto" data-action-args='["auth-tokens"]'><span data-i18n="nav.page.auth-tokens">登录密钥与访问权限</span></a>
-</div>
+<a class="nav-module-row" href="#page-module-services" data-page="module-services" data-action="goto" data-action-args='["module-services"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6m-7.6 6 7.6 3.6"/></svg></span><span data-i18n="nav.category.services">模型与服务</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+<a class="nav-module-row" href="#page-module-devices" data-page="module-devices" data-action="goto" data-action-args='["module-devices"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg></span><span data-i18n="nav.category.devices">设备与连接</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+<a class="nav-module-row" href="#page-module-security" data-page="module-security" data-action="goto" data-action-args='["module-security"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><span data-i18n="nav.category.security">安全与凭证</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
 <div class="nav-superlabel" data-i18n="nav.label.system">系统</div>
-<button type="button" class="nav-group-header" id="nav-toggle-system" aria-expanded="true" aria-controls="navgroup-system" data-action="toggleNavGroup" data-action-args='["system"]'><span class="nav-caret" id="caret-system" aria-hidden="true">▾</span><span data-i18n="nav.category.system">系统运维</span></button>
-<div class="nav-group" id="navgroup-system">
-<a href="#page-status" data-page="status" data-action="goto" data-action-args='["status"]'><span data-i18n="nav.page.status">系统状态</span></a>
-<a href="#page-observe-runtime" data-page="observe-runtime" data-action="goto" data-action-args='["observe-runtime"]'><span data-i18n="nav.page.observe-runtime">内部运行状态</span></a>
-<a href="#page-logs" data-page="logs" data-action="goto" data-action-args='["logs"]'><span data-i18n="nav.page.logs">错误日志</span></a>
-<a href="#page-setup" data-page="setup" data-action="goto" data-action-args='["setup"]'><span data-i18n="nav.page.setup">首次配置与连接检查</span></a>
-</div>
-<button type="button" class="nav-group-header" id="nav-toggle-other" aria-expanded="true" aria-controls="navgroup-other" data-action="toggleNavGroup" data-action-args='["other"]'><span class="nav-caret" id="caret-other" aria-hidden="true">▾</span><span data-i18n="nav.category.other_pending">其他（待整理）</span></button>
-<div class="nav-group" id="navgroup-other">
-<a href="#page-other" data-page="other" data-action="goto" data-action-args='["other"]'><span data-i18n="nav.page.other">其他</span></a>
-<a href="#page-frozen-features" data-page="frozen-features" data-action="goto" data-action-args='["frozen-features"]'><span data-i18n="nav.page.frozen-features">冻结或实验性功能</span></a>
-<a href="#page-character-cleanup" data-page="character-cleanup" data-action="goto" data-action-args='["character-cleanup"]'><span data-i18n="nav.page.character-cleanup">删除相关</span></a>
-</div>
+<a class="nav-module-row" href="#page-module-system" data-page="module-system" data-action="goto" data-action-args='["module-system"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12L16 12h5"/></svg></span><span data-i18n="nav.category.system">系统运维</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
+<a class="nav-module-row" href="#page-module-other" data-page="module-other" data-action="goto" data-action-args='["module-other"]'><span class="nav-module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg></span><span data-i18n="nav.category.other_pending">其他（待整理）</span><span class="nav-module-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></span></a>
 </div>
     <div class="nav-bottom">
       <div class="nav-node-card">
@@ -153,6 +113,14 @@
     </div>
 
     <div class="page active" id="page-overview" data-page-fragment="overview"></div>
+    <div class="page" id="page-module-persona" data-page-fragment="module-persona"></div>
+    <div class="page" id="page-module-memory" data-page-fragment="module-memory"></div>
+    <div class="page" id="page-module-workbench" data-page-fragment="module-workbench"></div>
+    <div class="page" id="page-module-services" data-page-fragment="module-services"></div>
+    <div class="page" id="page-module-devices" data-page-fragment="module-devices"></div>
+    <div class="page" id="page-module-security" data-page-fragment="module-security"></div>
+    <div class="page" id="page-module-system" data-page-fragment="module-system"></div>
+    <div class="page" id="page-module-other" data-page-fragment="module-other"></div>
     <div class="page" id="page-guide" data-page-fragment="guide"></div>
     <div class="page" id="page-setup" data-page-fragment="setup"></div>
     <div class="page" id="page-feature-center" data-page-fragment="feature-center"></div>
@@ -577,68 +545,70 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/i18n-runtime.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-page-registry.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/core.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/api-client.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/observers.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/observe-utils.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/events.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/shell.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/form-editors.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/modal.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/feedback.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/page-lifecycle.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-command-palette.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/overview.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/overview-v3.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/setup.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/mcp.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/vault.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/sandbox-tasks.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-page-data.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/shared/presentation.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/tools.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/status-users.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/runtime-config.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/lorebook.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-auth-network.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-vision-image.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-vision-ocr.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-llm-routing.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-llm-modals.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/image-generation.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/owner-turn-api.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/agent-runtime-browser.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/relationship.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/character.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/scheduler.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/integrations.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-listening-mood.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-memory.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-memory-consolidation.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-autonomy.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-prompt-debug.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-dream-probe.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-runtime.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/observe-traces.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/memory-event-control.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/dream-operations.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/user-data.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/character-cleanup.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/dream-settings.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/provenance-vector.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-feature-center.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-role-bindings.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/settings-conversation-thinking.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-design.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/listening-player.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/local-runtime.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/video-call-presence.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/client-settings.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/minecraft.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-copy.js?v=admin-v35-visualfix-v5"></script>
-<script defer src="/static/js/admin-editor.js?v=admin-v35-visualfix-v5"></script>
+<script defer src="/static/i18n.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/i18n-runtime.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-page-registry.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/core.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/api-client.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/observers.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/observe-utils.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/events.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/shell.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/form-editors.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/modal.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/feedback.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-ia-data.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/page-lifecycle.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/admin-ia.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-command-palette.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/overview.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/overview-v3.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/setup.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/mcp.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/vault.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/sandbox-tasks.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-page-data.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/shared/presentation.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/tools.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/status-users.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/runtime-config.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/lorebook.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-auth-network.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-vision-image.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-vision-ocr.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/image-generation.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/owner-turn-api.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/agent-runtime-browser.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/relationship.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/character.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/scheduler.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/integrations.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-listening-mood.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-memory.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-memory-consolidation.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-autonomy.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-prompt-debug.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-dream-probe.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-runtime.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/observe-traces.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/memory-event-control.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/dream-operations.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/user-data.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/character-cleanup.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/dream-settings.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/provenance-vector.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-feature-center.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-role-bindings.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/settings-conversation-thinking.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-design.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/listening-player.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/local-runtime.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/video-call-presence.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/client-settings.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/minecraft.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-copy.js?v=admin-v35-ia-v1"></script>
+<script defer src="/static/js/admin-editor.js?v=admin-v35-ia-v1"></script>
 </body>
 </html>

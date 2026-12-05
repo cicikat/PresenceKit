@@ -1,24 +1,4 @@
-<div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.devices">设备与连接</div><h1 class="page-title" data-i18n="nav.page.client-settings">消息分发与客户端设置</h1><p class="pagehead-sub" data-i18n="mod.devices.desc">桌面、移动端、QQ、微信与外部接入</p></div></div>
-<div class="modulehero">
- <section class="card heroidentity">
-  <div class="identitytop"><span class="identityicon"><svg viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="15" height="12" rx="2"/><path d="M5 20h9M9 15v5"/><rect x="17" y="9" width="5" height="12" rx="1"/></svg></span><div><div class="eyebrow" data-i18n="mod.devices.eyebrow">CONNECTED CHANNELS</div><h2 data-i18n="mod.devices.title">多端连接</h2><p class="sub" data-i18n="mod.devices.desc">桌面、移动端、QQ、微信与外部接入</p></div></div>
-  <div class="herofoot"><div class="herofacts"><div><span data-i18n="mod.devices.f1l">桌面端</span><b data-i18n="mod.devices.f1v">桌宠通道</b></div><div><span data-i18n="mod.devices.f2l">手机端</span><b data-i18n="mod.devices.f2v">轮询通道</b></div><div><span data-i18n="mod.devices.f3l">IM 通道</span><b data-i18n="mod.devices.f3v">QQ / 微信</b></div></div><button type="button" class="btn btn-primary btn-sm" data-action="goto" data-action-args='["client-settings"]' data-i18n="mod.devices.cta">管理客户端</button></div>
- </section>
- <section class="card directory">
-  <div class="cardhead"><h2 data-i18n="mod.devices.side">连接管理</h2><span class="tag" data-i18n="mod.nav_tag">导航</span></div>
-  <div class="cardbody">
-   <div class="settingrow"><b data-i18n="nav.page.client-settings">消息分发与客户端设置</b><button type="button" class="quietlink" data-action="goto" data-action-args='["client-settings"]'><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
-   <div class="settingrow"><b data-i18n="nav.page.owner-turn-api">外部接入与部署</b><button type="button" class="quietlink" data-action="goto" data-action-args='["owner-turn-api"]'><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
-   <div class="settingrow"><b data-i18n="nav.page.setup">首次配置与连接检查</b><button type="button" class="quietlink" data-action="goto" data-action-args='["setup"]'><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
-  </div>
- </section>
-</div>
-<div class="modulecards">
- <section class="card moduleentry"><span class="metricicon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg></span><h2 data-i18n="nav.page.owner-turn-api">外部接入与部署</h2><p data-i18n="mod.devices.card_owner-turn-api_desc">Owner Turn API、回执观测与部署预检。</p><div class="entry-actions"><button type="button" class="btn btn-sm" data-action="goto" data-action-args='["owner-turn-api"]'><span data-i18n="mod.open">打开</span> →</button></div></section>
- <section class="card moduleentry"><span class="metricicon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4-1 2 4-2 3 3 2-1 4-4 1-2 3-4-1-1-3-4-1-1-4 3-2-1-4 4-2 2 2Z"/></svg></span><h2 data-i18n="nav.page.setup">首次配置与连接检查</h2><p data-i18n="mod.devices.card_setup_desc">基础模型、所有者与网络代理的连接检查。</p><div class="entry-actions"><button type="button" class="btn btn-sm" data-action="goto" data-action-args='["setup"]'><span data-i18n="mod.open">打开</span> →</button></div></section>
-</div>
-
-<section class="card"><h3>客户端快捷开关</h3><p>只开启你使用的客户端。电脑、手机、QQ、微信开关保存后自动热生效；桌面/手机关闭后停止该入口收发，保留已有消息。QQ 关闭即断开连接，重新开启后自动连接。</p>
+<section class="card" data-layout-key="client-quick"><h3>客户端快捷开关</h3><p>只开启你使用的客户端。电脑、手机、QQ、微信开关保存后自动热生效；桌面/手机关闭后停止该入口收发，保留已有消息。QQ 关闭即断开连接，重新开启后自动连接。</p>
 <div class="form-row">
 <label class="checkbox-row"><input type="checkbox" id="client-qq" data-action="toggleClientChannel" data-action-args='["qq"]'><span>QQ</span></label>
 <label class="checkbox-row"><input type="checkbox" id="client-wechat" data-action="toggleClientChannel" data-action-args='["wechat"]'><span>微信</span></label>
@@ -29,8 +9,8 @@
 <p data-i18n="client.mobile_realtime_hint">默认开启，保存后热生效。关闭即回到 HTTP 发送、历史和轮询补收；后台继续沿用原通知服务。当前只推送过滤并持久化成功的最终消息，不展示模型草稿。</p>
 <p class="muted" id="client-mobile-realtime-state"></p>
 <p id="client-state" role="status"></p><button class="btn btn-ghost btn-sm" data-action="loadClientSettings">刷新</button></section>
-<section class="card"><h3>QQ · OneBot 桥连接</h3><p>当前支持无路径、无鉴权的 OneBot ws://host:port 桥（例如对应配置的 NapCat）；其他连接形式需要扩展适配器。填写桥实际监听地址；保存后自动重连，开关即时启停。standalone 模式会阻止 QQ 启动。connected 只表示 OneBot 连接，不代表账号登录或消息送达。</p><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button></section>
-<section class="card"><h3>QQ · 回复范围</h3>
+<section class="card" data-layout-key="client-qq-bridge"><h3>QQ · OneBot 桥连接</h3><p>当前支持无路径、无鉴权的 OneBot ws://host:port 桥（例如对应配置的 NapCat）；其他连接形式需要扩展适配器。填写桥实际监听地址；保存后自动重连，开关即时启停。standalone 模式会阻止 QQ 启动。connected 只表示 OneBot 连接，不代表账号登录或消息送达。</p><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button></section>
+<section class="card" data-layout-key="client-qq-scope"><h3>QQ · 回复范围</h3>
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all">接收所有通道广播（旧行为）</option></select></label>
   <p>默认不把手机、桌面和主动消息转发到 QQ。完全停止发送时仍保留 QQ 连接与独立授权的空间读取、互动。手机和桌面收发保持原状；选择旧行为恢复原广播。</p>
   <button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_delivery_mode">保存 QQ 发送模式</button>
@@ -38,7 +18,7 @@
   <label class="checkbox-row"><input type="checkbox" id="client-qq_group" data-action="toggleClientChannel" data-action-args='["qq_group"]'><span>开启群聊回复</span> <small id="client-qq_group-state"></small></label>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_other_users" data-action="toggleClientChannel" data-action-args='["qq_other_users"]'><span>允许回复其他用户私聊</span> <small id="client-qq_other_users-state"></small></label>
 </section>
-<section class="card"><h3>QQ · 空间说说与互动</h3>
+<section class="card" data-layout-key="client-qq-zone"><h3>QQ · 空间说说与互动</h3>
   <p>独立 onebot-qzone REST 桥，和 QQ 私聊连接分别配置。默认关闭；关闭即停止空间工具调用与事件采集，不影响私聊。保存后热生效，只允许已绑定 owner 与角色白名单。</p>
   <div class="form-row"><label class="checkbox-row"><input type="checkbox" id="qzone-enabled">启用 QQ 空间</label><label class="checkbox-row"><input type="checkbox" id="qzone-write-enabled">允许发布、评论、点赞和删除</label></div>
   <label class="field"><span>桥接 REST 根地址（独立桥或 NapCat 代理插件地址）</span><input id="qzone-base-url" type="url" autocomplete="off"></label>
@@ -61,7 +41,7 @@
   <button class="btn btn-ghost" data-action="syncQzoneNapcatCookie">从 NapCat 同步登录 Cookie</button>
   <details><summary>Cookie 续期</summary><p>可复用 NapCat 的 qzone.qq.com Cookie，或粘贴浏览器登录后的 Cookie。先保存预期账号；Cookie 只发送到桥并由桥本地缓存，不存入后端配置，不回显。</p><label class="field"><span>QZone Cookie</span><input id="qzone-cookie" type="password" autocomplete="new-password"></label><button class="btn btn-ghost" data-action="loginQzoneCookie">更新登录 Cookie</button></details>
 </section>
-<section class="card"><h3>微信 · 桥连接与绑定</h3>
+<section class="card" data-layout-key="client-wechat"><h3>微信 · 桥连接与绑定</h3>
   <div class="card-header"><h3 data-i18n="wechat.title">个人微信</h3><button class="btn btn-ghost btn-sm" data-action="loadClientWechatSettings" data-i18n="common.refresh">刷新</button></div>
   <p>腾讯 openclaw-weixin 独立桥接：默认关闭，关闭即停止后端微信收发。只接绑定 owner 的文本私聊；主动下行默认关闭。微信扫码与登录凭据由桥接管理，WECHAT_TRANSPORT_TOKEN 填本机桥接密钥，页面不显示密钥。</p>
   <details open><summary data-i18n="wechat.connection_settings">连接与绑定设置</summary>
@@ -79,8 +59,8 @@
   <pre id="wechat-counters" class="i18n-raw"></pre>
   <button class="btn btn-primary btn-sm" data-action="saveClientWechatSettings" data-i18n="common.save">保存</button>
 </section>
-<section class="card"><h3>电脑前端 · 连接与权限</h3><p>电脑前端直接连接本后端，无需额外 IM 桥。前端连接设置填写本后端地址和 desktop token，WebSocket 使用同一地址的 /ws/desktop。远程部署应填写实际 HTTPS 地址。</p><p id="client-address"></p><button class="btn btn-ghost" data-action="goto" data-action-args='["auth-tokens"]'>管理客户端 Token</button></section>
-<section class="card"><h3>手机前端 · 连接与后台唤醒</h3><p>手机填写本后端可达的地址和 mobile token；手机上的 127.0.0.1 指手机自己。前台聊天及轮询直接访问后端，后台唤醒可选配置以下中继，App 端填写相同连接。</p>
+<section class="card" data-layout-key="client-desktop"><h3>电脑前端 · 连接与权限</h3><p>电脑前端直接连接本后端，无需额外 IM 桥。前端连接设置填写本后端地址和 desktop token，WebSocket 使用同一地址的 /ws/desktop。远程部署应填写实际 HTTPS 地址。</p><p id="client-address"></p><button class="btn btn-ghost" data-action="goto" data-action-args='["auth-tokens"]'>管理客户端 Token</button></section>
+<section class="card" data-layout-key="client-mobile"><h3>手机前端 · 连接与后台唤醒</h3><p>手机填写本后端可达的地址和 mobile token；手机上的 127.0.0.1 指手机自己。前台聊天及轮询直接访问后端，后台唤醒可选配置以下中继，App 端填写相同连接。</p>
 <section>
   <div class="card-header"><h3 data-i18n="status.relay.title">中继唤醒</h3><button class="btn btn-ghost btn-sm" data-action="loadRelaySettings" data-i18n="common.refresh">刷新</button></div>
   <p class="pk-muted-sm-mb-12" data-i18n="static.status.relay_hint">只影响中继唤醒通道，不改变调度器本地触发。</p>
@@ -92,8 +72,7 @@
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局 relay 设置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveRelaySettings" data-i18n="common.save">保存</button>
 </section></section>
-<section class="card"><h3>部署与兼容</h3><p>桥程序可安装在任意目录，后端按网络地址连接。QQ 和微信各有独立协议适配；桌面和手机使用后端 HTTP/WS 协议。选择设备不会自动转换其他协议。</p><p>从仓库首次部署：复制 config.example.yaml 为本地 config.yaml，配置模型与 owner，生成客户端 Token；只启用所需通道。QQ 启动 OneBot 桥，微信按桥部署说明登录并配置本机桥密钥。</p></section>
-
+<section class="card" data-layout-key="client-deploy"><h3>部署与兼容</h3><p>桥程序可安装在任意目录，后端按网络地址连接。QQ 和微信各有独立协议适配；桌面和手机使用后端 HTTP/WS 协议。选择设备不会自动转换其他协议。</p><p>从仓库首次部署：复制 config.example.yaml 为本地 config.yaml，配置模型与 owner，生成客户端 Token；只启用所需通道。QQ 启动 OneBot 桥，微信按桥部署说明登录并配置本机桥密钥。</p></section>
 <section class="card behavior-section" data-layout-key="service-center">
   <div class="card-header"><h2 data-i18n="settings_center.service_configuration">服务配置总览</h2></div>
   <div class="behavior-section-body">

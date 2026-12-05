@@ -1,4 +1,3 @@
-<div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.other_pending">其他（待整理）</div><h1 class="page-title" data-i18n="nav.page.frozen-features">冻结或实验性功能</h1><p class="pagehead-sub" data-i18n="mod.sub_frozen-features">冻结或实验性功能的集中入口。</p></div></div>
 <p class="admin-source-hint">冻结功能保留配置与记录；实验功能可按需调整。</p>
 <div id="frozen-features-list" role="status"></div>
 <div id="frozen-integrations"><section class="card" aria-labelledby="frozen-garden-freeze-title">
@@ -13,7 +12,6 @@
   <p data-i18n="integrations.freeze.compatibility">PresenceKit 后端兼容性仍予保留；协议稳定后，后续工单会恢复对应管理入口。</p>
 </section>
 </div>
-
 <h2>记忆与状态实验</h2>
 <div class="card">
   <div class="card-header"><h3>状态权威与记忆解释开关</h3><button class="btn btn-ghost btn-sm" data-action="loadStateAuthoritySettings">刷新</button></div>
@@ -47,7 +45,6 @@
   </details>
   <button class="btn btn-primary btn-sm" data-action="saveStateAuthoritySettings" data-i18n="common.save">保存</button>
 </div>
-
 <div class="card">
   <div class="card-header"><h3>EventContext observer</h3><button class="btn btn-ghost btn-sm" data-action="loadEventContextObserverSettings" data-i18n="common.refresh">Refresh</button></div>
   <p class="pk-muted-sm-mb-12">Records redacted propagation metadata only. It never changes the production write path.</p>
@@ -57,7 +54,6 @@
   </div>
   <button class="btn btn-primary btn-sm" data-action="saveEventContextObserverSettings" data-i18n="common.save">Save</button>
 </div>
-
 <div class="card pk-mb-md" id="obs-segment-enforce-card">
         <div class="card-header">
           <h3>生成后段落兜底（实验）</h3>
@@ -75,15 +71,12 @@
           <button class="btn btn-primary btn-sm" data-action="saveOutputSegmentEnforce" data-i18n="settings_center.save">保存</button>
         </div>
       </div>
-
 <h2 data-i18n="agent_runtime_browser.title">浏览器能力与实验任务</h2>
 <p class="admin-source-hint" data-i18n="agent_runtime_browser.description">浏览器配置、allowlist、worker 状态和实验任务统一由后端管理面板控制。客户端不再提交浏览器任务。</p>
-
 <div class="card">
   <div class="card-header"><h3 data-i18n="agent_runtime_browser.status">能力状态</h3><button class="btn btn-ghost btn-sm" data-action="loadBrowserRuntimePage" data-i18n="common.refresh">刷新</button></div>
   <div id="browser-runtime-status" class="config-item-meta" data-i18n="common.loading">加载中…</div>
 </div>
-
 <div class="card">
   <div class="card-header"><h3 data-i18n="agent_runtime_browser.policy">浏览器策略</h3></div>
   <div class="form-row">
@@ -99,7 +92,6 @@
   </div>
   <button class="btn btn-primary btn-sm" data-action="saveBrowserRuntimeSettings" data-i18n="agent_runtime_browser.save">保存策略</button>
 </div>
-
 <div class="card">
   <div class="card-header"><h3 data-i18n="agent_runtime_browser.tasks">受控实验任务</h3><button class="btn btn-ghost btn-sm" data-action="loadBrowserRuntimeTasks" data-i18n="common.refresh">刷新</button></div>
   <div class="form-row">

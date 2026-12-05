@@ -383,10 +383,18 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin .page-tabs button.active {background:var(--pk-accent-bg);color:var(--pk-accent);font-weight:600;}
 .pk-admin .drawer-backdrop {position:fixed;inset:0;background:rgb(23 27 38 / .45);z-index:8888;}
 .pk-admin .drawer-backdrop[hidden] {display:none;}
-.pk-admin .drawer {position:fixed;top:0;right:0;height:100dvh;width:min(480px,100vw);background:var(--pk-surface);color:var(--pk-text);z-index:8889;box-shadow:-12px 0 32px rgb(0 0 0 / .18);display:flex;flex-direction:column;transform:translateX(0);}
+.pk-admin .drawer {position:fixed;top:0;right:0;height:100dvh;width:min(610px,100vw);background:var(--pk-surface);color:var(--pk-text);z-index:8889;box-shadow:-12px 0 32px rgb(0 0 0 / .18);display:flex;flex-direction:column;transform:translateX(0);}
 .pk-admin .drawer[hidden] {display:none;}
 .pk-admin .drawer-header {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid var(--pk-border);}
 .pk-admin .drawer-body {padding:20px;overflow-y:auto;min-height:0;}
+.pk-admin .ia-hidden {display:none !important;}
+.pk-admin .subview-header {display:flex;align-items:center;gap:14px;margin:0 0 18px;}
+.pk-admin .subview-title {font-size:20px;font-weight:650;margin:0;}
+.pk-admin .ia-drawer-list {display:flex;flex-direction:column;gap:2px;}
+.pk-admin .ia-drawer-row {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:transparent;font:inherit;font-size:14px;text-align:left;padding:12px 10px;border-radius:8px;cursor:pointer;color:var(--pk-text);}
+.pk-admin .ia-drawer-row:hover {background:var(--pk-accent-bg);}
+.pk-admin .nav-module-row .nav-module-chev {margin-left:auto;display:inline-flex;color:var(--muted);}
+.pk-admin .nav-module-row .nav-module-icon {display:inline-flex;flex-shrink:0;}
 .pk-admin .modalback {position:fixed;inset:0;background:rgb(23 27 38 / .45);z-index:9000;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;}
 .pk-admin .modalback[hidden] {display:none;}
 .pk-admin .command-panel {background:var(--pk-surface);color:var(--pk-text);border:1px solid var(--pk-border);border-radius:var(--pk-radius);width:min(560px,100%);max-height:70vh;display:flex;flex-direction:column;padding:16px;box-shadow:0 18px 48px rgb(0 0 0 / .22);}
