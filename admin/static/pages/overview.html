@@ -1,69 +1,74 @@
 <div class="pagehead">
   <div class="pagehead-main">
-    <div class="eyebrow" data-i18n="overview.v3.page_eyebrow">概览</div>
-    <h1 class="page-title" data-i18n="nav.page.overview">概览</h1>
-    <p class="pagehead-sub" data-i18n="overview.v3.page_sub">当前角色、系统健康与近期活动一览。</p>
+    <div class="eyebrow" data-i18n="overview.v3.page_eyebrow_proto">WORKSPACE / OVERVIEW</div>
+    <h1 class="page-title" data-i18n="overview.v3.page_title">运行总览</h1>
+    <p class="pagehead-sub" data-i18n="overview.v3.page_sub_proto">在这里查看角色状态、Agent 活动与基础设施健康度。</p>
   </div>
   <div class="pagehead-actions">
-    <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["status"]'><span data-i18n="nav.page.status">系统状态</span></button>
-    <button type="button" class="btn btn-primary btn-sm" data-action="goto" data-action-args='["sandbox-tasks"]'><span data-i18n="nav.page.sandbox-tasks">云沙盒任务看板</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" id="ov-refresh"><span data-i18n="common.refresh">刷新</span></button>
+    <button type="button" class="btn btn-primary btn-sm" data-action="goto" data-action-args='["module-workbench"]'><span data-i18n="overview.v3.goto_workbench">Agent 工作台</span></button>
   </div>
 </div>
 
 <div class="overviewhero">
-  <section class="card heroidentity">
-    <div class="identitytop">
-      <div class="hero-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)"/><circle cx="19.2" cy="7.4" r="1.4" fill="currentColor" stroke="none"/></svg></div>
+  <section class="card character">
+    <div class="charrow">
+      <div class="charavatar" id="ov-charavatar" aria-hidden="true"></div>
       <div>
-        <h2 id="ov-hero-name" data-i18n="overview.v3.hero_title">运行总览</h2>
-        <p id="ov-hero-status" data-i18n="common.loading">加载中…</p>
+        <div class="eyebrow" style="margin-bottom:2px">ACTIVE CHARACTER</div>
+        <h2 id="ov-hero-name" data-i18n="overview.v3.hero_name">当前角色</h2>
+        <p class="sub">Reality Session · <span data-i18n="overview.v3.hero_sub">持续人格会话</span></p>
       </div>
-      <span class="tag tag-success hero-online" id="ov-hero-tag" data-i18n="overview.v3.status.ok">就绪</span>
+      <div style="margin-left:auto;align-self:flex-start"><span class="tag green" id="ov-hero-tag">● <span data-i18n="overview.v3.online">在线</span></span></div>
     </div>
-    <div class="herofacts">
-      <div><span data-i18n="overview.v3.hero_state">运行状态</span><b id="ov-fact-state">—</b></div>
-      <div><span data-i18n="overview.v3.kpi.users">已知用户</span><b id="ov-fact-users">—</b></div>
-      <div><span data-i18n="overview.v3.health_title">系统健康度</span><b id="ov-fact-apis">—</b></div>
+    <div class="charstats">
+      <div><span class="sub" data-i18n="overview.v3.stat.autonomy">自主活动</span><b id="ov-stat-autonomy" style="color:var(--green)">—</b></div>
+      <div><span class="sub" data-i18n="overview.v3.stat.memory">记忆服务</span><b id="ov-stat-memory">—</b></div>
+      <div><span class="sub" data-i18n="overview.v3.stat.devices">设备连接</span><b id="ov-stat-devices">—</b></div>
+      <div style="margin-left:auto"><button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["module-persona"]'><span data-i18n="overview.v3.char_detail">角色详情</span> ›</button></div>
     </div>
   </section>
 
   <section class="card">
-    <div class="cardhead"><h2 data-i18n="overview.v3.health_title">系统健康度</h2></div>
+    <div class="cardhead"><h2 data-i18n="overview.v3.health_title">系统健康度</h2><span class="tag green" id="ov-health-tag">● <span data-i18n="overview.v3.health.ok">服务正常</span></span></div>
     <div class="servicegrid" id="ov-health"></div>
+    <div class="sectionfoot"><span id="ov-health-checked">—</span><button type="button" class="tablebtn" data-action="goto" data-action-args='["status"]'><span data-i18n="overview.v3.health.view_status">查看系统状态</span> →</button></div>
   </section>
 </div>
 
-<div class="metrics">
-  <div class="metric-card"><span class="metricicon" aria-hidden="true">▦</span><div class="metric-value" id="ov-kpi-tasks">—</div><div class="metric-label" data-i18n="overview.v3.kpi.tasks">沙盒任务</div></div>
-  <div class="metric-card"><span class="metricicon" aria-hidden="true">↗</span><div class="metric-value" id="ov-kpi-calls">—</div><div class="metric-label" data-i18n="overview.v3.kpi.calls">API 调用（近期）</div></div>
-  <div class="metric-card"><span class="metricicon" aria-hidden="true">◎</span><div class="metric-value" id="ov-kpi-pins">—</div><div class="metric-label" data-i18n="overview.v3.kpi.pins">活跃自唤醒 Pin</div></div>
-  <div class="metric-card"><span class="metricicon" aria-hidden="true">◉</span><div class="metric-value" id="ov-kpi-users">—</div><div class="metric-label" data-i18n="overview.v3.kpi.users">已知用户</div></div>
+<div class="metrics" id="ov-metrics">
+  <section class="card metric" tabindex="0" role="button" data-action="goto" data-action-args='["sandbox-tasks"]'>
+    <div class="metrichead"><span data-i18n="overview.v3.kpi.autonomy">自主任务</span><span class="metricicon" data-ov-icon="activity"></span></div>
+    <div class="metricval" id="ov-kpi-tasks">—</div>
+    <div class="metricfoot"><span class="dot" id="ov-kpi-tasks-dot"></span><span id="ov-kpi-tasks-foot">—</span></div>
+  </section>
+  <section class="card metric" tabindex="0" role="button" data-action="goto" data-action-args='["sandbox-tasks"]'>
+    <div class="metrichead"><span data-i18n="overview.v3.kpi.sandbox">云端沙箱</span><span class="metricicon" data-ov-icon="box"></span></div>
+    <div class="metricval" id="ov-kpi-sandbox">—</div>
+    <div class="metricfoot"><span class="dot" id="ov-kpi-sandbox-dot"></span><span id="ov-kpi-sandbox-foot">—</span></div>
+  </section>
+  <section class="card metric" tabindex="0" role="button" data-action="goto" data-action-args='["module-memory"]'>
+    <div class="metrichead"><span data-i18n="overview.v3.kpi.memory">记忆索引</span><span class="metricicon" data-ov-icon="database"></span></div>
+    <div class="metricval" id="ov-kpi-memory">—</div>
+    <div class="metricfoot"><span class="dot" id="ov-kpi-memory-dot"></span><span id="ov-kpi-memory-foot">—</span></div>
+  </section>
+  <section class="card metric" tabindex="0" role="button" data-action="goto" data-action-args='["module-services"]'>
+    <div class="metrichead"><span data-i18n="overview.v3.kpi.models">模型调用</span><span class="metricicon" data-ov-icon="chart"></span></div>
+    <div class="metricval" id="ov-kpi-calls">—</div>
+    <div class="metricfoot"><span class="dot" id="ov-kpi-calls-dot"></span><span id="ov-kpi-calls-foot">—</span></div>
+  </section>
 </div>
 
 <div class="twocol">
   <section class="card">
-    <div class="cardhead"><h2 data-i18n="overview.v3.trend_title">近期调用趋势</h2></div>
-    <div class="chartwrap" id="ov-trend"><p class="admin-source-hint" data-i18n="common.loading">加载中…</p></div>
+    <div class="cardhead"><div><h2 data-i18n="overview.v3.trend_title_proto">运行趋势</h2><p class="sub" data-i18n="overview.v3.trend_sub">模型调用与自主活动 · 真实数据</p></div><span class="tag neutral" data-i18n="overview.v3.trend_range">最近 24 小时</span></div>
+    <div class="cardbody">
+      <div class="chartwrap" id="ov-trend"></div>
+      <div class="chartlegend"><span><i class="legenddot" style="background:#7582dc"></i><span data-i18n="overview.v3.kpi.models">模型调用</span></span><span><i class="legenddot" style="background:#79b8a5"></i><span data-i18n="overview.v3.legend.autonomy">自主活动</span></span></div>
+    </div>
   </section>
   <section class="card">
-    <div class="cardhead"><h2 data-i18n="overview.v3.activity_title">最近活动</h2></div>
-    <div class="cardbody"><ul class="activitylist" id="ov-activity"></ul></div>
+    <div class="cardhead"><h2 data-i18n="overview.v3.activity_title">最近活动</h2><button type="button" class="tablebtn" data-action="goto" data-action-args='["module-workbench"]'><span data-i18n="overview.v3.activity_all">全部活动</span> →</button></div>
+    <div class="timeline" id="ov-activity"></div>
   </section>
 </div>
-
-<section class="card">
-  <div class="cardhead"><h2 data-i18n="overview.v3.recent_title">近期沙盒任务</h2></div>
-  <div class="tablewrap">
-    <table>
-      <thead><tr>
-        <th data-i18n="overview.v3.col.task">任务</th>
-        <th data-i18n="overview.v3.col.status">状态</th>
-        <th data-i18n="overview.v3.col.steps">步数</th>
-        <th data-i18n="overview.v3.col.time">时间</th>
-      </tr></thead>
-      <tbody id="ov-tasks-body"></tbody>
-    </table>
-  </div>
-</section>
-
-<div class="overviewquick"><button type="button" data-action="goto" data-action-args='["sandbox-tasks"]'><span><span data-i18n="nav.page.sandbox-tasks"></span><small data-i18n="ia.card.sandbox_desc"></small></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><button type="button" data-action="goto" data-action-args='["model-routing"]'><span><span data-i18n="nav.page.multimodal-routing"></span><small data-i18n="mod.services.desc"></small></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><button type="button" data-action="goto" data-action-args='["vault"]'><span><span data-i18n="nav.page.vault"></span><small data-i18n="ia.card.vault_desc"></small></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><button type="button" data-action="goto" data-action-args='["status"]'><span><span data-i18n="nav.page.status"></span><small data-i18n="ia.card.status_desc"></small></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></div>
