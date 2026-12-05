@@ -263,6 +263,21 @@ async def llm_failover_stats(
     return failover_stats(window_hours=window_hours)
 
 
+@router.get("/observability/error-trace", summary="按 trace/request/task 查错误执行时间线（仅安全字段）")
+async def error_trace(
+    trace_id: str = "", request_id: str = "", task_id: str = "",
+    logical_call_id: str = "",
+    limit: int = Query(200, ge=1, le=500),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from core.errors.diagnostics import trace_timeline
+
+    return trace_timeline(
+        trace_id=trace_id, request_id=request_id, task_id=task_id,
+        logical_call_id=logical_call_id, limit=limit,
+    )
+
+
 @router.get("/observability/mail-executions", summary="读取脱敏邮件执行台账")
 async def mail_executions(
     uid: str = "", char_id: str = "", execution_id: str = "",
