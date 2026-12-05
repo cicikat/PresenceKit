@@ -121,6 +121,27 @@ def classify_mcp_error(exc: BaseException, *, stage: str,
                           "stage": stage})
 
 
+def classify_recall_error(exc: BaseException, *, operation: str = "recall") -> ErrorInfo:
+    """Classify a memory/recall failure (E1-03).
+
+    A recall *failure* is never a no_match: no_match is a normal empty
+    result produced by the caller when the query succeeds with zero hits.
+    Diagnostics carry the operation only — never memory text or prompts.
+    """
+    name = exc.__class__.__name__.lower()
+    text = str(exc).lower()
+    if "embedding" in name or "embedding" in text:
+        code = "memory.embedding_unavailable"
+    elif isinstance(exc, TimeoutError) or "timeout" in name or "timed out" in text:
+        code = "memory.recall_timeout"
+    elif isinstance(exc, (ValueError, TypeError)):
+        code = "memory.query_invalid"
+    else:
+        code = "memory.recall_failed"
+    return _info(code, source="memory", operation=operation, state="failed",
+                 retryable=(code in ("memory.embedding_unavailable", "memory.recall_timeout")))
+
+
 def classify_cache_error(exc: BaseException, *, is_miss: bool = False) -> ErrorInfo | None:
     """A cache miss is a normal result (None), not an error."""
     if is_miss:

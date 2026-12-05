@@ -24,6 +24,19 @@ logger = logging.getLogger(__name__)
 # 向量库本就低频，单 worker 把所有 sqlite IO 串行化即可：既避免默认线程池多路并发
 # 写同一 db 文件撞 "database is locked"，又不必额外上 WAL / busy_timeout。
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vector_store")
+
+# E1-03: last recall outcome, so callers/Agent-visible status can tell a
+# normal no_match from a recall_failed instead of both looking like [].
+# Metadata only (status + code) — never query text or memory content.
+_last_recall_status: dict = {"status": "unknown", "code": ""}
+
+
+def last_recall_status() -> dict:
+    return dict(_last_recall_status)
+
+
+def _set_recall_status(status: str, code: str = "") -> None:
+    _last_recall_status.update({"status": status, "code": code})
 _EVIDENCE_METADATA = OrderedDict()
 _METADATA_LOCK = threading.RLock()
 
@@ -321,6 +334,7 @@ def query(
         ).fetchall()
 
         if not rows:
+            _set_recall_status("no_match")
             return []
 
         rowids = [r[0] for r in rows]
@@ -512,10 +526,12 @@ def query_with_preview(
         logger.warning(
             "[vector_store] query_with_preview dim mismatch: got %d expected %d", len(query_vec), dim
         )
+        _set_recall_status("recall_failed", "memory.query_invalid")
         return []
 
     db = _open_db(uid, char_id)
     if db is None:
+        _set_recall_status("recall_failed", "memory.recall_failed")
         return []
     try:
         _ensure_tables(db, dim)
@@ -528,6 +544,7 @@ def query_with_preview(
         ).fetchall()
 
         if not rows:
+            _set_recall_status("no_match")
             return []
 
         rowids = [r[0] for r in rows]
@@ -551,8 +568,14 @@ def query_with_preview(
             results.append((src_id, preview or "", dist_map[rowid]))
 
         results.sort(key=lambda x: x[2])
+        _set_recall_status("ok")
         return results[:k]
     except Exception as e:
+        from core.errors.faults import classify_recall_error
+        _set_recall_status(
+            "recall_failed",
+            classify_recall_error(e, operation="vector.query_with_preview").code,
+        )
         logger.warning("[vector_store] query_with_preview error uid=%s: %s", uid, e)
         return []
     finally:
