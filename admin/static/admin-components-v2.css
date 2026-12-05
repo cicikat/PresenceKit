@@ -520,4 +520,4 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin #nav-toggle-system::before {content:"⚙";}
 .pk-admin #nav-toggle-other::before {content:"⋯";}
 :is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity {background:linear-gradient(115deg,var(--pk-surface) 40%,#262d47 100%);}
-:is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity::after {box-shadow:0 0 0 18px rgb(176 183 234 / .04),0 0 0 36px rgb(176 183 234 / .03);}
+:is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity::after {opacity:.5;box-shadow:0 0 0 18px rgb(176 183 234 / .04),0 0 0 36px rgb(176 183 234 / .03);}
