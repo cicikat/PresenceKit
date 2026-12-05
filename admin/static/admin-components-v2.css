@@ -402,3 +402,4 @@ nav a[hidden], label[hidden] {display:none!important;}
 @media (max-width:480px) {.pk-admin .metrics {grid-template-columns:minmax(0,1fr);} .pk-admin .modulehero {padding:16px;} .pk-admin .drawer {width:100vw;}}
 
 .pk-admin .sandbox-worker-highlight {border-color:var(--pk-accent);box-shadow:0 0 0 3px var(--pk-accent-bg);}
+.pk-admin .command-target-flash {outline:2px solid var(--pk-accent);outline-offset:3px;border-radius:8px;transition:outline-color .3s;}
