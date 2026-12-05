@@ -96,6 +96,11 @@ class Pipeline:
 
         from core.tag_rules import get_tags
         _tags = tags if tags is not None else get_tags(content)
+        # 批次 01（§5.4）：调用方未显式给标签时，并入 reality_context
+        # 已合并的引用/主线标签，避免上一轮主题层因本轮未命中而消失；
+        # 当前消息标签始终保留（并集，当前消息优先级体现在来源记录）。
+        if tags is None and context.get("merged_tags"):
+            _tags = set(context["merged_tags"]) | set(_tags)
 
         _perception = ""
         _pending_paths: list[str] = []
@@ -140,6 +145,9 @@ class Pipeline:
             relationship_span_text=context.get("relationship_span_text", ""),
             memory_dossier_context=context.get("memory_dossier_context", ""),
             mid_term_context=context.get("mid_term", ""),
+            thread_anchor_text=context.get("thread_anchor_text", ""),
+            turn_interpretation=context.get("turn_interpretation"),
+            assembly_rejected=context.get("assembly_rejected"),
             tags=_tags,
             dream_impression_text=context.get("dream_impression_text", ""),
             coplay_context_text=context.get("coplay_context_text", ""),

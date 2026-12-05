@@ -45,13 +45,18 @@ FLAGS = {
     "performance_mapping": ("performance_mapping", "enabled", "表演标注映射"),
     "private_exchange": ("private_exchange", "enabled", "角色私下往来"),
     "event_edge_proposer": ("event_edge_proposer", "enabled", "Memory Event 候选关联边"),
+    "session_working_memory": ("session_working_memory", "enabled", "会话工作记忆（多通道召回协调）"),
+    "tool_preflight": ("tool_preflight", "enabled", "工具执行 Preflight（前置检查与写后验证）"),
+    "goal_loop": ("goal_loop", "enabled", "目标闭环（Goal 生命周期与 Pin 关联纪律）"),
+    "task_routing_async_hint": ("task_routing", "async_transition_hint", "话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复）"),
+    "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),
     "music_analysis": ("audio_music", "music_analysis", "音乐声音分析"),
     "music_control": ("audio_music", "music_control", "共同听歌控制"),
     "music_autonomy": ("audio_music", "music_autonomy", "听歌主动性"),
     "video_call_frame_diff": ("video_call_frame_diff", "enabled", "视频通话帧差分（首帧全量、后续只描述变化）"),
 }
-_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup"})
+_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup", "session_working_memory", "tool_preflight", "goal_loop", "prompt_speaker_boundary"})
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
 _FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
 
@@ -144,6 +149,34 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
             else:
                 item["effective_state"] = "enabled-not-run"
             item["description"] = "只生成未采纳的候选关系；不改变正式记忆或确定性关系边"
+        elif name == "session_working_memory":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = (
+                "默认开启；每轮先做话题状态迁移（延续/插话/切换/恢复/分支/关闭）"
+                "再多通道召回，Thread Anchor 只注入当前主线。关闭即回退原 "
+                "Reality Context 召回与 low-information 闸门，已写入的线程"
+                "状态保留不删除。通道权重在 config 的 "
+                "session_working_memory.channel_weights 调整。"
+            )
+        elif name == "tool_preflight":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = (
+                "默认开启；工具执行前做确定性前置检查（服务可用性、数据版本、"
+                "重复提交拦截），执行后对声明了读回验证的写工具核对落库，"
+                "失败形态以结构化 failure_code 回执。关闭即整段回到原执行"
+                "行为（不检查、不验证、不拦截重复提交）。单工具超时与幂等"
+                "窗口在 config 的 tool_preflight.timeout_s / "
+                "idempotency_ttl_s 调整。"
+            )
+        elif name == "goal_loop":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = (
+                "默认开启；Goal 生命周期（创建→计划→执行→观察→等待/阻塞/完成）"
+                "与自唤醒 Pin 的关联纪律生效：Pin 必须挂 Goal、带下一步动作与"
+                "到期时间，权限阻塞不重试，完成后自动关 Pin。关闭即停止新建 "
+                "Goal 与 Goal 关联 Pin，已有 Goal/Pin 记录保留不删除，"
+                "intentions 与 self_wake 各自回到原有独立行为。"
+            )
         elif name == "self_wakeup":
             from core.agent_runtime.self_wake import observability_snapshot
 

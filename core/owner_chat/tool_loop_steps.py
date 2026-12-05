@@ -1,11 +1,13 @@
 """Multi-step tool-loop state machine, independent of concrete tool domains."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import logging
 import time
 from typing import Any
+
+from core.tool_runtime.preflight import CORRECTABLE_FAILURE_CODES
 
 logger = logging.getLogger("core.pipeline")
 
@@ -19,6 +21,99 @@ class ToolLoopStepState:
     successful_tool_call: bool = False
     outcome: tuple[str, str] | None = None
     pending_call: dict | None = None
+    budget: "LoopBudget | None" = None
+    round_outcomes: list = field(default_factory=list)
+
+
+@dataclass
+class LoopBudget:
+    """Four-ledger tool-loop budget (Batch 04 · B2, WORKORDER §14).
+
+    Ledgers: discovery (category loads), retry (rounds whose calls all
+    failed with a model-correctable failure: unknown tool / bad arguments),
+    read and write (business rounds).  Discovery and retry live outside the
+    business envelope; read and write are ledgered separately but share the
+    envelope ``max_business_steps`` — splitting the ledgers never inflates
+    the total business rounds beyond the configured ``max_steps``.  A
+    correctable-failure round charges the retry ledger while it has room
+    and falls back to the business ledger once the retry budget is spent,
+    so invalid retries are bounded and can never loop forever.
+    """
+
+    max_business_steps: int
+    retry_max_steps: int = 2
+    read_max_steps: int | None = None
+    write_max_steps: int | None = None
+    discovery_steps: int = 0
+    retry_steps: int = 0
+    read_steps: int = 0
+    write_steps: int = 0
+    rounds_used: int = 0
+    last_kind: str = ""
+
+    def __post_init__(self) -> None:
+        if self.read_max_steps is None:
+            self.read_max_steps = self.max_business_steps
+        if self.write_max_steps is None:
+            self.write_max_steps = self.max_business_steps
+
+    @classmethod
+    def from_config(cls, cfg: dict, max_steps: int) -> "LoopBudget":
+        return cls(
+            max_business_steps=max_steps,
+            retry_max_steps=int(cfg.get("retry_max_steps", 2)),
+            read_max_steps=int(cfg.get("read_max_steps", max_steps)),
+            write_max_steps=int(cfg.get("write_max_steps", max_steps)),
+        )
+
+    @property
+    def business_steps(self) -> int:
+        return self.read_steps + self.write_steps
+
+    def hard_cap(self, discovery_cap: int) -> int:
+        """Absolute round ceiling across every ledger (fallback rounds incl.)."""
+        return discovery_cap + self.max_business_steps + 2 * self.retry_max_steps
+
+    def should_continue(self, discovery_cap: int) -> bool:
+        if self.rounds_used >= self.hard_cap(discovery_cap):
+            return False
+        if self.business_steps < self.max_business_steps:
+            return True
+        if (self.read_steps >= (self.read_max_steps or 0)
+                and self.write_steps >= (self.write_max_steps or 0)):
+            return False
+        if self.last_kind == "discovery" and self.discovery_steps < discovery_cap:
+            return True
+        if self.last_kind == "retry" and self.retry_steps < self.retry_max_steps:
+            return True
+        return False
+
+    def charge(self, kind: str, *, correctable: bool, discovery_cap: int) -> str:
+        """Charge one executed round to a ledger; returns the ledger used."""
+        self.rounds_used += 1
+        if kind == "discovery" and self.discovery_steps < discovery_cap:
+            self.discovery_steps += 1
+            self.last_kind = "discovery"
+            return "discovery"
+        if correctable and kind != "discovery" and self.retry_steps < self.retry_max_steps:
+            self.retry_steps += 1
+            self.last_kind = "retry"
+            return "retry"
+        if kind == "write":
+            self.write_steps += 1
+        else:
+            self.read_steps += 1
+        self.last_kind = "read" if kind != "write" else "write"
+        return self.last_kind
+
+
+def steps_deadline(total_timeout_s: float, cfg: dict) -> float:
+    """Monotonic deadline for tool steps; the closing generation keeps the
+    ``closing_reserve_s`` reserve (20% of the budget when the total is too
+    small for the configured reserve to fit twice)."""
+    reserve = float(cfg.get("closing_reserve_s", 30))
+    keep = reserve if total_timeout_s > reserve * 2 else total_timeout_s * 0.2
+    return time.monotonic() + max(0.0, total_timeout_s - keep)
 
 
 def tool_message_content(result, ask_confirm, *, generated_at=None,
@@ -74,6 +169,8 @@ async def run_tool_steps(
     pin_hashes: frozenset[str],
     tool_event_observer,
     waiting_after_s: float,
+    budget: LoopBudget | None = None,
+    deadline: float | None = None,
 ) -> None:
     """Run the bounded tool/receipt loop and store its terminal state in ``state``."""
     from core.prompt_language import text as pt
@@ -81,8 +178,10 @@ async def run_tool_steps(
     from core.tool_runtime.read_cache import ReadCache
     from core.llm_turn_route import current_route
 
-    business_steps = 0
-    discovery_steps = 0
+    if budget is None:
+        budget = LoopBudget(max_business_steps=max_steps)
+    state.budget = budget
+    discovery_cap = len(state.discovery.groups)
     life_record_reads = ReadCache(uid, char_id, origin="owner_chat")
     action_receipts: dict[str, ToolExecutionOutcome] = {}
 
@@ -156,14 +255,24 @@ async def run_tool_steps(
         return tool_outcome
 
     def charge(calls):
-        nonlocal business_steps, discovery_steps
-        if (discovery_steps < len(state.discovery.groups) and calls
-                and all(call["name"].startswith(discovery_prefix) for call in calls)):
-            discovery_steps += 1
+        outcomes = state.round_outcomes
+        state.round_outcomes = []
+        if calls and all(call["name"].startswith(discovery_prefix) for call in calls):
+            kind = "discovery"
+        elif any(is_side_effect_tool(call["name"]) for call in calls):
+            kind = "write"
         else:
-            business_steps += 1
+            kind = "read"
+        correctable = bool(outcomes) and all(
+            getattr(o, "failure_code", None) in CORRECTABLE_FAILURE_CODES
+            or o.status == "tool_unknown"
+            for o in outcomes
+        )
+        budget.charge(kind, correctable=correctable, discovery_cap=discovery_cap)
 
-    while business_steps < max_steps:
+    while budget.should_continue(discovery_cap):
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         state.tools = state.discovery.schemas()
         record_discovery(category="tool_loop_discovery", code="request_surface", status="ok",
                          context={"schema_count": len(state.tools), "loaded_count": len(state.discovery.loaded)})
@@ -211,6 +320,7 @@ async def run_tool_steps(
                             failed = rejected_call(call['name'], call['arguments'], uid, char_id,
                                 origin='assistant_loop_relay', offered_names=(), code='tool_not_allowed',
                                 reason_override='该操作必须使用原生工具调用，未执行。')
+                            state.round_outcomes.append(failed)
                             state.loop_msgs.append({
                                 "role": "tool", "tool_call_id": call["id"],
                                 "content": failed.result,
@@ -226,6 +336,7 @@ async def run_tool_steps(
                             tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,
                                 origin='assistant_loop_relay', offered_names=offered_names, code='tool_failed',
                                 reason_override=f'{type(error).__name__}：工具执行链内部失败，未取得可确认的结果。')
+                        state.round_outcomes.append(tool_outcome)
                         result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
                         if tool_outcome.status == "outcome_unknown":
                             state.outcome = ("unknown", "")
@@ -267,6 +378,7 @@ async def run_tool_steps(
                 tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,
                     origin='assistant_loop', offered_names=offered_names, code='tool_failed',
                     reason_override=f'{type(error).__name__}：工具执行链内部失败，未取得可确认的结果。')
+            state.round_outcomes.append(tool_outcome)
             result, ask_confirm = tool_outcome.result, tool_outcome.confirmation_request
             if tool_outcome.status == "outcome_unknown":
                 state.outcome = ("unknown", "")
@@ -289,5 +401,9 @@ async def run_tool_steps(
         charge(turn.tool_calls)
 
     record_discovery(category="tool_loop_discovery", code="budget_exhausted", status="attention",
-                     context={"business_steps": business_steps, "discovery_steps": discovery_steps})
+                     context={"business_steps": budget.business_steps,
+                              "discovery_steps": budget.discovery_steps,
+                              "retry_steps": budget.retry_steps,
+                              "read_steps": budget.read_steps,
+                              "write_steps": budget.write_steps})
     state.outcome = ("exhausted", "")

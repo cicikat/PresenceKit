@@ -11,7 +11,7 @@ SECTIONS = (
         "10.6_hardware_jobs",
     }),
     ("用户事实", "区分用户自述、已记录事项与行为归纳；归纳不是本轮事实。", {
-        "5_profile", "5_profile_pref", "5.1_user_facts", "5.2_food_tastes",
+        "5_profile", "5_profile_pref", "5.1_user_facts",
         "5.2_reminders", "6a_user_identity", "11.7_pinned_facts",
         "2.56_relationship_span",
     }),

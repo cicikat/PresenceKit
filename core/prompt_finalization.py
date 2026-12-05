@@ -76,6 +76,18 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
                 _keep.append(_m)
         messages = _keep
 
+    # ─────────────────────────────────────────────────────────────────────────
+    # 批次 06（D2）：事实层跨层去重——同一事实行不得被两个事实层重复
+    # 注入（§19 禁止项）。保守整行精确去重，保留先出现者，被去重行
+    # 记入组装记录。放在消融之后、token 估算之前，预算口径随之更新。
+    # ─────────────────────────────────────────────────────────────────────────
+    _deduped_fact_lines: list = []
+    try:
+        from core.prompt_assembly import dedupe_fact_lines
+        messages, _deduped_fact_lines = dedupe_fact_lines(messages)
+    except Exception:
+        _deduped_fact_lines = []
+
     # Re-render against the selected history after ablation. History is not a
     # droppable budget layer, so these are the messages the model will receive.
     from core.reply_focus import in_recent_history
@@ -160,4 +172,20 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
         "removed_layers": budget.removed_layers,
         "ablated_layers": _ablated_layers,
     }
+    # 批次 06（D2）：可解释组装记录——最终（裁剪后）每条消息的类别/
+    # 来源/理由/Token，未入选候选及原因，跨层去重记录。与 recall_trace
+    # 同源衔接（rejected 来自召回诊断），不另建第二套 trace。
+    try:
+        from core.prompt_assembly import explain_assembly
+        _debug_info["assembly"] = explain_assembly(
+            messages,
+            rejected=getattr(ctx, "assembly_rejected", None),
+            deduped=_deduped_fact_lines,
+        )
+    except Exception:
+        _debug_info["assembly"] = {"entries": [], "total_entries": 0,
+                                   "totals_by_category": {},
+                                   "total_estimated_tokens": 0.0,
+                                   "rejected": [],
+                                   "deduped_fact_lines": []}
     return PromptBuildResult(messages=messages, debug_info=_debug_info)

@@ -44,6 +44,25 @@ TAG_RULES: list[TagRule] = [
 ]
 
 
+def get_merged_tags(current_text: str, *, reply_text: str = "",
+                    thread_topic: str = "", thread_summary: str = ""):
+    """合并当前消息 + 有效引用 + active thread 的标签（批次 01 / 工单 §5.4）。
+
+    上一轮激活的主题层不再因本轮文本未命中而消失：引用与主线命中的
+    标签一并保留。返回 (标签集合, {标签: 来源})，来源优先级
+    current > reply > thread（后写覆盖）。
+    """
+    merged: set[str] = set()
+    sources: dict[str, str] = {}
+    for source, text in (("thread", f"{thread_topic} {thread_summary}"),
+                         ("reply", reply_text),
+                         ("current", current_text)):
+        for tag in get_tags(text or ""):
+            merged.add(tag)
+            sources[tag] = source
+    return merged, sources
+
+
 _tag_logger = logging.getLogger("tag_rules.debug")
 
 

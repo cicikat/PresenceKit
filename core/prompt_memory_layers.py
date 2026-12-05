@@ -123,12 +123,11 @@ def build_profile_layers(state) -> None:
     # 召回，同时有独立硬预算，避免 profile 层绕过全局裁剪器持续膨胀。
     from core.memory.user_profile import select_for_prompt
 
-    from core.food_memory import taste_summary, known_food_names
-    _profile_selection = select_for_prompt(profile, tags, food_names=known_food_names(user_id, char_id))
-    _food_tastes = taste_summary(user_id, char_id)
-    if _food_tastes:
-        messages.append({"role": "system", "content": _food_tastes,
-                         "_layer": "5.2_food_tastes", "_drop_priority": 40})
+    # ABCD batch 03: the dedicated 5.2_food_tastes prompt layer is
+    # retired.  Food preferences reach the prompt through the unified
+    # fact channel (batch 01 Q6 / batch 02 unified_facts) after
+    # migration, not through a domain-specific injection.
+    _profile_selection = select_for_prompt(profile, tags)
     if _profile_selection["core_text"]:
         messages.append({
             "role": "system",

@@ -1,13 +1,17 @@
 """Tool execution orchestration over policy, validation, invocation and outcome."""
 
+from core.tool_runtime import idempotency
 from core.tool_runtime import outcome
 from core.tool_runtime import policy
+from core.tool_runtime import preflight
 
+from core.tool_runtime.contracts import VersionConflictError
 from core.tool_runtime.policy import _EXECUTE_ALLOWED_ORIGINS
 from core.tool_runtime.registry import _TOOL_REGISTRY
 from core.tool_runtime.outcome import _execution_outcome
 from core.tool_runtime.outcome import _log_execute_failure_context
 from core.tool_runtime.validation import _schema_errors
+import asyncio
 import time as _time
 import inspect
 import logging
@@ -63,6 +67,11 @@ async def _execute_structured_impl(
         tool_args = coerce_tool_args(_spec.get("parameters"), tool_args)
 
     scope = policy.InvocationScope(user_id, char_id, origin, is_group)
+    # Batch 04 · B2：确定性 Preflight（可用性/版本/幂等/写后验证/单工具超时）。
+    # 开关关闭时整段回到本批次前的行为；开启时也只解释规格声明的钩子，
+    # 不替模型决定业务逻辑、不放宽任何既有闸门。
+    _preflight_on = preflight.preflight_enabled()
+    _idem_key: str | None = None
     _trace_started = _time.perf_counter()
     _trace_truncated = False
     _trace_failure_reason = ""
@@ -154,6 +163,12 @@ async def _execute_structured_impl(
                 pin_reference_hashes=pin_reference_hashes,
             )
 
+    if _preflight_on:
+        denial = await preflight.check_availability(tool_name, tool_info, scope)
+        if denial is not None:
+            _trace("failed", denial.result)
+            return denial
+
     denial = policy.execution_admission(tool_name, tool_args, tool_info, scope, _trace)
     if denial is not None:
         return denial
@@ -187,6 +202,21 @@ async def _execute_structured_impl(
     if denial is not None:
         return denial
 
+    # ── Preflight：版本前置检查 + 写操作重复提交拦截 ─────────────────────────
+    # 放在全部准入/参数/权限闸门之后：拿首次回执的人必须先通过同样的闸门，
+    # 幂等拦截不构成任何权限绕行。
+    if _preflight_on:
+        denial = await preflight.check_version(tool_name, tool_info, tool_args, scope)
+        if denial is not None:
+            _trace("failed", denial.result)
+            return denial
+        _idem_key = preflight.derive_idempotency_key(tool_name, tool_info, tool_args)
+        if _idem_key:
+            _prior = idempotency.lookup(user_id, char_id, tool_name, _idem_key)
+            if _prior is not None:
+                _trace("ok", _prior.result)
+                return idempotency.duplicate_receipt(_prior)
+
     # ── persist 工具：指纹去重检查 ────────────────────────────────────────────
     _is_persist = bool(tool_info.get("persist", False))
     _fingerprint: str | None = None
@@ -214,13 +244,29 @@ async def _execute_structured_impl(
         from core.conversation_stats import record
         record("tool_call", uid=user_id, char_id=char_id)
         from core.tool_runtime.invoker import Invocation, invoke
-        result = await invoke(tool_info, Invocation(
+        _invocation = Invocation(
             func=func, tool_name=tool_name, tool_args=tool_args,
             user_id=user_id, char_id=char_id, origin=origin,
             target_id=target_id, is_group=is_group, session_state=session_state,
             allowed_tool_names=allowed_tool_names, pin_reference_hashes=pin_reference_hashes,
             notify_status=_notify_status, has_status_observer=tool_status_observer is not None,
-        ))
+        )
+        _timeout_s = preflight.configured_timeout_s(tool_info) if _preflight_on else None
+        if _timeout_s is None:
+            result = await invoke(tool_info, _invocation)
+        else:
+            try:
+                result = await asyncio.wait_for(invoke(tool_info, _invocation), timeout=_timeout_s)
+            except TimeoutError:
+                if policy.is_side_effect_tool(tool_name):
+                    # 写操作被取消时真实状态不可知，不能按普通失败诱导重试提交。
+                    _trace("outcome_unknown", tool_name)
+                    await _notify_status("outcome_unknown")
+                    return _execution_outcome(
+                        "outcome_unknown",
+                        "工具执行超时，结果无法确认；请先核实实际状态，不要直接重试提交。",
+                    )
+                raise
         # Tool implementations may return a ToolResult.  Keep raw_data inside
         # that object: all outward-facing execution paths consume only its
         # safe_summary, never the dataclass repr or its raw payload.
@@ -252,6 +298,32 @@ async def _execute_structured_impl(
             await _notify_status(
                 "failed" if preserved_failure.status != "outcome_unknown" else "outcome_unknown")
             return preserved_failure
+        # ── 部分成功 + 写后验证（Batch 04 · B2）──────────────────────────────
+        # 部分成功不得按全量成功记账（不落 persist 指纹、不进成功回执）；
+        # 声称成功但读回验证未确认落库的，按未生效如实回执，禁止伪装成功。
+        if str((tool_result.meta or {}).get("execution_status") or "") == "partial_success":
+            _trace("failed", safe_summary)
+            await _notify_status("failed")
+            return ToolExecutionOutcome(
+                status="partial_success", result=safe_summary,
+                failure_code="partial_success",
+                failure_reason="操作只完成了一部分，未完成部分不得当作已完成。",
+            )
+        if _preflight_on:
+            _verdict = await preflight.verify_write(tool_name, tool_info, tool_args, result, scope)
+            if _verdict == "not_verified":
+                _trace("failed", safe_summary)
+                await _notify_status("failed")
+                return ToolExecutionOutcome(
+                    status="tool_failed",
+                    result=f"工具声称已完成，但执行后验证未确认结果已落库，本次按未生效处理。工具原返回：{safe_summary}",
+                    failure_code="write_not_verified",
+                    failure_reason="执行后读回验证未确认结果已落库。",
+                )
+            if _verdict == "unknown":
+                _trace("outcome_unknown", safe_summary)
+                await _notify_status("outcome_unknown")
+                return _execution_outcome("outcome_unknown", safe_summary)
         logger.info(
             "[tool_dispatcher] 工具执行完成: tool=%s result_len=%d safe_len=%d",
             tool_name,
@@ -299,7 +371,10 @@ async def _execute_structured_impl(
         if tool_result.meta.get('continuity_receipt'):
             from core.context_continuity import ReceiptText
             outward = ReceiptText(outward, tool_result.meta['continuity_receipt'])
-        return _execution_outcome("tool_executed", outward)
+        _final_outcome = _execution_outcome("tool_executed", outward)
+        if _preflight_on and _idem_key:
+            idempotency.record(user_id, char_id, tool_name, _idem_key, _final_outcome)
+        return _final_outcome
     except TypeError as e:
         outcome.log_execution_error(tool_name, origin, e)
         _log_execute_failure_context(tool_name, tool_args, origin)
@@ -307,6 +382,18 @@ async def _execute_structured_impl(
         _trace("failed", fallback)
         await _notify_status("failed")
         return outcome.failure_outcome('tool_failed', fallback)
+    except VersionConflictError as e:
+        # Batch 04 · B2：工具在写入时发现数据已被并发变更——结构化版本冲突，
+        # 不落入通用 tool_failed 兜底（否则模型分不清该重读还是该放弃）。
+        outcome.log_execution_error(tool_name, origin, e)
+        _log_execute_failure_context(tool_name, tool_args, origin)
+        _trace("failed", "version_conflict")
+        await _notify_status("failed")
+        return outcome.failure_outcome(
+            'version_conflict',
+            e.reason or '数据版本已变更，本次提交未生效；请重新读取最新状态后再试。',
+            status='tool_failed',
+        )
     except Exception as e:
         unknown_exceptions = tool_info.get("outcome_unknown_exceptions", ())
         if isinstance(unknown_exceptions, type):

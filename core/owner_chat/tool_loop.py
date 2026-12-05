@@ -32,7 +32,7 @@ from core.tool_activity import display_chain
 from core.llm_turn_route import scoped_tool_turn
 from core.owner_chat.tool_loop_relay import resolve_relay_intent
 from core.owner_chat.tool_loop_status import execute_with_ephemeral_status
-from core.owner_chat.tool_loop_steps import ToolLoopStepState, run_tool_steps
+from core.owner_chat.tool_loop_steps import LoopBudget, ToolLoopStepState, run_tool_steps, steps_deadline
 
 
 class ToolTurnRunner:
@@ -132,6 +132,9 @@ class ToolTurnRunner:
         cfg = get_config().get("tool_loop", {})
         max_steps = int(cfg.get("max_steps", 5))
         total_timeout_s = float(cfg.get("total_timeout_s", 300))
+        # Batch 04 · B2：预算分账与收尾预留（构造细节在 tool_loop_steps）。
+        _loop_budget = LoopBudget.from_config(cfg, max_steps)
+        _steps_deadline = steps_deadline(total_timeout_s, cfg)
         # All owner channels consume the same explicit Path C exposure.
         from core.tool_exposure import filter_schemas as _filter_exposure, resolve as _resolve_exposure
         _exposure = _resolve_exposure("path_c", char_id=char_id)
@@ -366,7 +369,7 @@ class ToolTurnRunner:
                 bypass_read_log=_bypass_read_log, pin_tool=pin_tool,
                 pin_hashes=pin_hashes,
                 tool_event_observer=tool_event_observer,
-                waiting_after_s=waiting_after_s,
+                waiting_after_s=waiting_after_s, budget=_loop_budget, deadline=_steps_deadline,
             )
 
         # wait_for() cannot distinguish its own deadline from an inner

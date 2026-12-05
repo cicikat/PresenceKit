@@ -23,6 +23,34 @@ MAX_EVENTS = 20
 PROMPT_MAX_EVENTS = 8
 PROMPT_CHAR_BUDGET = 1200
 
+# ── 批次 02（工单 §6）：时间窗口分层 ─────────────────────────────────
+# 原实现 12h 同时管「详细层可见性」和「文件保留」，12h 外事件直接从
+# 文件消失，与日记的数天读取范围之间形成断层。分层后：
+#   detailed_0_12h  0-12h：详细上下文（load() 既有语义，不变）
+#   summary_12_72h  12-72h：低预算摘要 + 事件索引（format_for_prompt 摘要带）
+#   index_3_7d      3-7d：只出索引（mid_id/ts/tags/source_event_ids），
+#                   供按任务相关性检索，不带正文进 prompt
+#   7d 以上：超出保留期，写前清理时移除（原始事件仍在 Event Store，
+#   这里只是 mid_term 投影的保留口径，不是删原始证据）
+RETENTION_SECONDS = 7 * 86400
+SUMMARY_BAND_MAX_EVENTS = 3
+SUMMARY_BAND_CHAR_BUDGET = 400
+BAND_DETAILED = "detailed_0_12h"
+BAND_SUMMARY = "summary_12_72h"
+BAND_INDEX = "index_3_7d"
+
+
+def _age_band(age_seconds: float) -> str | None:
+    if age_seconds < 0:
+        age_seconds = 0
+    if age_seconds < EXPIRE_SECONDS:
+        return BAND_DETAILED
+    if age_seconds < 72 * 3600:
+        return BAND_SUMMARY
+    if age_seconds < RETENTION_SECONDS:
+        return BAND_INDEX
+    return None
+
 
 def _read_file(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> Path:
     require_character_id(char_id)
@@ -51,6 +79,47 @@ def load(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> list[dict]:
         return mask_derivatives(MemoryScope.reality_scope(str(uid), char_id), sorted(events, key=lambda e: e["ts"]), "mid_term")
     except Exception as e:
         log_error("mid_term.load", e)
+        return []
+
+
+def load_layered(uid: str, *, char_id: str = DEFAULT_CHAR_ID,
+                 now: float | None = None) -> list[dict]:
+    """分层读取（批次 02 §6）：保留期（7d）内全部事件按 age_band 返回。
+
+    detailed/summary 带含完整事件字段 + age_band；index 带只含索引
+    字段（mid_id/ts/occurred_at/tags/source_event_ids/age_band），
+    不带 summary 正文。load() 的 12h 详细语义不受影响。
+    """
+    path = _read_file(uid, char_id=char_id)
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        now = time.time() if now is None else now
+        from core.conversation_recovery import mask_derivatives
+        events = mask_derivatives(
+            MemoryScope.reality_scope(str(uid), char_id),
+            sorted(data.get("events", []), key=lambda e: e.get("ts", 0)),
+            "mid_term")
+        out: list[dict] = []
+        for event in events:
+            band = _age_band(now - event.get("ts", 0))
+            if band is None:
+                continue
+            if band == BAND_INDEX:
+                out.append({
+                    "mid_id": event.get("mid_id"),
+                    "ts": event.get("ts"),
+                    "occurred_at": event.get("occurred_at"),
+                    "tags": event.get("tags") or [],
+                    "source_event_ids": event.get("source_event_ids") or [],
+                    "age_band": band,
+                })
+            else:
+                out.append({**event, "age_band": band})
+        return out
+    except Exception as e:
+        log_error("mid_term.load_layered", e)
         return []
 
 
@@ -91,7 +160,9 @@ def append(
         else:
             events = []
         now = time.time()
-        events = [e for e in events if now - e.get("ts", 0) < EXPIRE_SECONDS]
+        # 写前清理按保留期（7d，批次 02 分层）而非详细层 12h：
+        # 12-72h 摘要带与 3-7d 索引带的数据必须先活得到那个年纪。
+        events = [e for e in events if now - e.get("ts", 0) < RETENTION_SECONDS]
         if len(events) >= MAX_EVENTS:
             events = events[-(MAX_EVENTS - 1):]
         from core.memory.lineage import normalize_source_event_ids
@@ -254,4 +325,35 @@ def format_for_prompt(
         candidates.append((event_time(event), line))
         if len(candidates) >= PROMPT_MAX_EVENTS:
             break
-    return "\n".join(line for _, line in sorted(candidates, key=lambda item: item[0]))
+    detailed_text = "\n".join(line for _, line in sorted(candidates, key=lambda item: item[0]))
+
+    # 批次 02 §6：12-72h 摘要带——低预算、独立上限，只补详细层之外的
+    # 近期摘要；3-7d 索引带不进 prompt（只供 load_layered 按相关性检索）。
+    summary_lines: list[str] = []
+    try:
+        layered = load_layered(uid, char_id=char_id)
+    except Exception:
+        layered = []
+    used = 0
+    for event in sorted((e for e in layered if e.get("age_band") == BAND_SUMMARY),
+                        key=lambda e: e.get("ts", 0), reverse=True):
+        summary = re.sub(r"\s+", " ", str(event.get("summary", ""))).strip()
+        if not summary or event.get("source_turn_id") in turn_ids:
+            continue
+        normalized = re.sub(r"\s+", "", summary)
+        if normalized in seen or any(normalized in text for text in history_texts if text):
+            continue
+        seen.add(normalized)
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(event_time(event)))
+        from core.memory.prompt_sources import evidence_hint, activity_hint
+        refs = evidence_hint(event.get("source_event_ids"), uid=uid, char_id=char_id,
+                             turn_id=event.get("source_turn_id") or "")
+        line = f"- {stamp}｜{summary}" + refs + activity_hint(event.get("source_refs"))
+        if len(line) > SUMMARY_BAND_CHAR_BUDGET or used + len(line) > SUMMARY_BAND_CHAR_BUDGET:
+            continue
+        summary_lines.append(line)
+        used += len(line) + 1
+        if len(summary_lines) >= SUMMARY_BAND_MAX_EVENTS:
+            break
+    summary_text = "\n".join(reversed(summary_lines))
+    return "\n".join(part for part in (detailed_text, summary_text) if part)

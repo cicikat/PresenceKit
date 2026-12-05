@@ -115,13 +115,6 @@ def register_slow_handlers(*, read_character, write_author_note) -> None:
     slow_queue.register_handler("storyline_evicted_input",  handler_storyline_evicted_input)
     slow_queue.register_handler("consistency_check",       partial(_handler_consistency_check, read_character=read_character, write_author_note=write_author_note))
     slow_queue.register_handler("user_profile_update",     _handler_user_profile_update)
-    from core.food_memory import process_pending as process_food_pending
-
-    async def handle_food(payload):
-        scope = _get_scope_from_payload(payload, "food_memory_update")
-        await process_food_pending(scope.uid, scope.character_id)
-
-    slow_queue.register_handler("food_memory_update", handle_food)
     slow_queue.register_handler("trait_tracker_update",    _handler_trait_tracker_update)
     from core.post_process.toy_autogrow import handler_toy_autogrow
     slow_queue.register_handler("toy_autogrow",            handler_toy_autogrow)

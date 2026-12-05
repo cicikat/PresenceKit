@@ -40,6 +40,7 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('1_system_prompt', '角色存在性定义与角色卡规则 + 不确定时自己查的提醒（不可消融）'),
     PromptLayer('1.4_perception', '待确认动作结果与跨通道接续（原感知槽位）'),
     PromptLayer('1.5_fact_boundary', '现实信息事实边界句（含过时生活数据确认）'),
+    PromptLayer('1.6_speaker_boundary', '说话人边界提示（本轮含引用/转述时才注入，批次 06 收口）'),
     PromptLayer('2_char_desc', '角色描述 + 性格 + 情境'),
     PromptLayer('2.2_stage_presence', '群聊在场成员提醒'),
     PromptLayer('2_jailbreak', '破限预设 layer=2'),
@@ -59,7 +60,6 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('5_profile_pref', '用户偏好/习惯类事实'),
     PromptLayer('5.1_user_facts', '本角色用户信息'),
     PromptLayer('5.2_reminders', '待办备忘录'),
-    PromptLayer('5.2_food_tastes', '用户明确表达的一般口味'),
     PromptLayer('6i_self_agent_md', '角色自己写的 self/AGENT.md 工作习惯（self-authored，低于系统安全与用户指令）'),
     PromptLayer('5.5_lore', '世界书条目'),
     PromptLayer('6a_user_identity', '用户稳定行为模式'),
@@ -144,6 +144,9 @@ class PromptContext:
     relationship_span_text: str = ""
     memory_dossier_context: str = ""
     mid_term_context: str = ""
+    # 批次 01：Session Working Memory 的 Thread Anchor 文本（§2.4），
+    # 由 reality_context 产出、pipeline 透传，空串 = 不注入。
+    thread_anchor_text: str = ""
     tags: set[str] | None = None
     dream_impression_text: str = ""
     char_id: str = DEFAULT_CHAR_ID
@@ -167,6 +170,10 @@ class PromptContext:
     self_agent_md_snapshot: dict | None = None
     reply_context: dict | None = None
     turn_context_texts: list[str] | tuple[str, ...] | None = None
+    # 批次 06：Turn Interpretation（批次 02 产出），供说话人边界层消费。
+    turn_interpretation: dict | None = None
+    # 批次 06：未入选候选（{id, reason}），只进组装记录不进 prompt。
+    assembly_rejected: list | None = None
 
 
 @dataclass(frozen=True)

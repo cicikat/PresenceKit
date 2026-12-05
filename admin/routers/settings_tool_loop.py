@@ -51,6 +51,11 @@ class ToolLoopUpdate(BaseModel):
     exclude_tools: Optional[list[str]] = None
     total_timeout_s: Optional[int] = None
     nudge_hint: Optional[str] = None
+    # Batch 04 · B2 预算分账（热更新；read/write 共用 max_steps 业务信封）
+    retry_max_steps: Optional[int] = None
+    read_max_steps: Optional[int] = None
+    write_max_steps: Optional[int] = None
+    closing_reserve_s: Optional[int] = None
 
 
 @router.get("/settings/tool-loop", summary="获取 tool loop 配置")
@@ -62,6 +67,10 @@ async def get_tool_loop(auth=Depends(require_scopes("persona"))):
     return {
         "enabled": bool(cfg.get("enabled", _DEFAULTS["enabled"])),
         "max_steps": int(cfg.get("max_steps", _DEFAULTS["max_steps"])),
+        "retry_max_steps": int(cfg.get("retry_max_steps", 2)),
+        "read_max_steps": int(cfg.get("read_max_steps", cfg.get("max_steps", _DEFAULTS["max_steps"]))),
+        "write_max_steps": int(cfg.get("write_max_steps", cfg.get("max_steps", _DEFAULTS["max_steps"]))),
+        "closing_reserve_s": int(cfg.get("closing_reserve_s", 30)),
         "total_timeout_s": cfg.get("total_timeout_s", _DEFAULTS["total_timeout_s"]),
         "categories": list(path_c.categories),
         "exclude_tools": sorted(path_c.exclude_tools),
@@ -99,6 +108,14 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
         full_cfg.setdefault("tool_exposure", {}).setdefault("path_c", {})["exclude_tools"] = body.exclude_tools
     if body.total_timeout_s is not None:
         tl["total_timeout_s"] = max(5, min(720, body.total_timeout_s))
+    if body.retry_max_steps is not None:
+        tl["retry_max_steps"] = max(0, min(4, body.retry_max_steps))
+    if body.read_max_steps is not None:
+        tl["read_max_steps"] = max(1, min(_MAX_STEPS_MAX, body.read_max_steps))
+    if body.write_max_steps is not None:
+        tl["write_max_steps"] = max(1, min(_MAX_STEPS_MAX, body.write_max_steps))
+    if body.closing_reserve_s is not None:
+        tl["closing_reserve_s"] = max(0, min(120, body.closing_reserve_s))
     if body.nudge_hint is not None:
         tl["nudge_hint"] = body.nudge_hint[:1000]
 
