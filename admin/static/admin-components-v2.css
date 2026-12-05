@@ -521,3 +521,5 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin #nav-toggle-other::before {content:"⋯";}
 :is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity {background:linear-gradient(115deg,var(--pk-surface) 40%,#262d47 100%);}
 :is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity::after {opacity:.5;box-shadow:0 0 0 18px rgb(176 183 234 / .04),0 0 0 36px rgb(176 183 234 / .03);}
+
+@media (max-width:900px) {.pk-admin .admin-search-pill {min-width:0;} .pk-admin .admin-search-label {display:none;} .pk-admin .admin-profile {display:none;} .pk-admin .admin-compact-select {display:none;} .pk-admin .admin-topbar {padding:0 16px;margin-left:-16px;margin-right:-16px;}}
