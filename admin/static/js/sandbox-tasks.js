@@ -124,7 +124,7 @@ function _sandboxTasksRenderTable() {
       <td class="i18n-raw">${escapeHtml(String(item.artifact_count ?? 0))}</td>
       <td class="i18n-raw">${escapeHtml(_sandboxTasksFormatTime(item.updated_at))}</td>
     </tr>`).join('');
-  if (window.AdminActions) AdminActions.enhance(body);
+  if (typeof AdminActions !== "undefined") AdminActions.enhance(body);
 }
 
 async function loadSandboxTasksPage(options = {}) {
@@ -241,7 +241,7 @@ function _sandboxTasksRenderDetail(detail) {
     ${stepsHtml}
     <h4>${escapeHtml(t('sandbox_tasks.detail.artifacts', '产物'))}</h4>
     ${artifactsHtml}`;
-  if (window.AdminActions) AdminActions.enhance(body);
+  if (typeof AdminActions !== "undefined") AdminActions.enhance(body);
   artifacts.forEach((artifact, index) => {
     if (String(artifact.mime || '').startsWith('image/') && artifact.preview_url) {
       _sandboxTasksLoadThumb(artifact, index);

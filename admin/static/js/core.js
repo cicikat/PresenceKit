@@ -36,7 +36,12 @@ async function loadAdminPromptLanguage(options = {}) {
 
 window.addEventListener('admin-language-changed', () => {
   const activePage = document.querySelector('.page.active');
-  const appVisible = document.getElementById('app').style.display !== 'none';
+  // #app is hidden by the is-hidden class until tryLogin sets inline
+  // display:flex, so an inline-style check for 'none' passes pre-login and
+  // would reload the active page's API loaders unauthenticated (V3.5 §3.3:
+  // overview's five calls, fired twice at i18n boot, trip the auth rate
+  // limit and lock the real login out with 429). Require the signed-in state.
+  const appVisible = !!TOKEN && document.getElementById('app').style.display === 'flex';
   if (activePage && appVisible) {
     // Fragments contain their language-specific fallback markup. Reload the
     // active one so both static controls and API-backed views are rebuilt.
@@ -46,7 +51,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'admin-v35-pr4';
+const ADMIN_UI_FRAGMENT_VERSION = 'admin-v35-s33';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

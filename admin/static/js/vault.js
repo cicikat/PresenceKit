@@ -26,7 +26,7 @@ function _vaultRenderPending() {
       <button class="btn btn-primary btn-sm" data-action="vaultFillFromRequest" data-action-args='${escapeHtml(JSON.stringify([req.credential_request_id]))}'>${escapeHtml(t('vault.pending.fill', '填写'))}</button>
       <button class="btn btn-ghost btn-sm" data-action="vaultCancelRequest" data-action-args='${escapeHtml(JSON.stringify([req.credential_request_id]))}'>${escapeHtml(t('common.cancel', '取消'))}</button>
     </div>`).join('');
-  if (window.AdminActions) AdminActions.enhance(list);
+  if (typeof AdminActions !== "undefined") AdminActions.enhance(list);
 }
 
 function _vaultRenderTable() {
@@ -51,7 +51,7 @@ function _vaultRenderTable() {
         <button class="btn btn-ghost btn-sm" data-action="vaultDeleteCredential" data-action-args='${escapeHtml(JSON.stringify([item.credential_id]))}'>${escapeHtml(t('common.delete', '删除'))}</button>
       </td>
     </tr>`).join('');
-  if (window.AdminActions) AdminActions.enhance(body);
+  if (typeof AdminActions !== "undefined") AdminActions.enhance(body);
 }
 
 async function loadVaultPage() {
