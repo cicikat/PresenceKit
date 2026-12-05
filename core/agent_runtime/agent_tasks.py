@@ -451,6 +451,12 @@ async def _run_claimed(principal: TaskPrincipal, task_id: str) -> None:
                 pass
     except Exception as exc:
         code = str(getattr(exc, "code", "agent_task_worker_failed"))
+        if code == "agent_task_worker_failed":
+            # E1-05: record the canonical agent.* code on the task record,
+            # not just the legacy worker string; cancellation is handled
+            # below with its own semantics and never lands here.
+            from core.errors.faults import classify_agent_error
+            code = classify_agent_error(exc, parent_task_id=task_id).code
         if code == "cancel_requested":
             try:
                 receipt = task_manager.acknowledge_cancel(principal, lease)

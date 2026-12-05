@@ -10,6 +10,7 @@ failure while confirming an atomic replace/commit is ``outcome_unknown``
 """
 from __future__ import annotations
 
+import asyncio
 import errno
 import sqlite3
 
@@ -18,9 +19,13 @@ from .model import ErrorInfo, PresenceKitError
 
 def _info(code: str, *, source: str, operation: str, state: str,
           retryable: bool, details: dict | None = None) -> ErrorInfo:
+    from .registry import get_spec
+
+    spec = get_spec(code)
     return PresenceKitError(
         code, source=source, operation=operation, execution_state=state,
         retryable=retryable, details=details or {},
+        severity=(spec.severity if spec else "error"),
     ).info
 
 
@@ -181,6 +186,58 @@ def classify_media_error(exc: BaseException, *, operation: str = "media",
                  state=state, retryable=(code in ("media.provider_unavailable", "network.timeout", "llm.rate_limited")),
                  details={"provider": provider, "model": model,
                           "http_status": status, "attempt": 1})
+
+
+_AGENT_LEGACY_MAP = {
+    "task_step_budget_exceeded": "agent.budget_exhausted",
+    "task_time_budget_exceeded": "agent.budget_exhausted",
+    "input_reference_budget_exceeded": "agent.budget_exhausted",
+    "input_reference_limit_exceeded": "agent.budget_exhausted",
+    "invalid_task_budget": "agent.budget_exhausted",
+    "invalid_worker_plan": "agent.planning_failed",
+    "invalid_worker_content": "agent.planning_failed",
+    "worker_operation_denied": "agent.computer_use_permission_denied",
+    "workspace_manifest_denied": "agent.computer_use_permission_denied",
+    "agent_task_worker_failed": "agent.child_failed",
+}
+
+
+def classify_agent_error(exc: BaseException, *, parent_task_id: str = "",
+                         child_task_id: str = "") -> ErrorInfo:
+    """Classify an agent/sub-agent failure (E1-05).
+
+    Cancellation keeps its cancelled semantics — never an internal error.
+    approval_required is a waiting state, not a failure. A child failure
+    is recorded on the parent task record (never treated as an empty or
+    successful result), with parent/child ids preserved for tracing.
+    """
+    raw_code = str(getattr(exc, "code", "") or "")
+    if raw_code == "cancel_requested" or isinstance(exc, asyncio.CancelledError):
+        code, category_state = "internal.cancelled", "not_applicable"
+    elif raw_code in _AGENT_LEGACY_MAP:
+        code, category_state = _AGENT_LEGACY_MAP[raw_code], "failed"
+    elif "approval" in raw_code:
+        code, category_state = "agent.approval_required", "not_started"
+    else:
+        code, category_state = "agent.child_failed", "failed"
+    info = _info(code, source="agent_runtime", operation="agent_task",
+                 state=category_state,
+                 retryable=False,
+                 details={"stage": raw_code[:64]})
+    if parent_task_id:
+        info.task_id = parent_task_id
+    return info
+
+
+def partial_completion_status(child_outcomes: list[str]) -> str:
+    """Summarise child outcomes: all ok / all failed / partial (E1-05)."""
+    if child_outcomes and all(o == "succeeded" for o in child_outcomes):
+        return "succeeded"
+    if child_outcomes and all(o != "succeeded" for o in child_outcomes):
+        return "failed"
+    if child_outcomes:
+        return "partial"
+    return "failed"
 
 
 def classify_cache_error(exc: BaseException, *, is_miss: bool = False) -> ErrorInfo | None:
