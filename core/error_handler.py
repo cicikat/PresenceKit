@@ -94,6 +94,19 @@ def with_retry(module_name: str = "unknown", fallback: str | None = None):
 
 
 def log_error(module_name: str, error: Exception):
-    """供其他模块直接调用：只记录日志，不重试"""
+    """供其他模块直接调用：只记录日志，不重试。
+
+    E0-00 接入点：同时把异常经 core.errors 标准化，在日志行上附稳定
+    error code / category（有 trace 上下文时才附 trace_id，不伪造）。
+    标准化失败绝不影响原有日志行为。
+    """
+    try:
+        from core.errors import normalize_error
+        info = normalize_error(error, source=module_name, operation="log_error")
+        suffix = f" code={info.code} category={info.category}"
+        if info.trace_id:
+            suffix += f" trace_id={info.trace_id}"
+        logging.error(f"[{module_name}] {type(error).__name__}: {error}{suffix}")
+    except Exception:
+        logging.error(f"[{module_name}] {type(error).__name__}: {error}")
     _write_error_log(module_name, error)
-    logging.error(f"[{module_name}] {type(error).__name__}: {error}")
