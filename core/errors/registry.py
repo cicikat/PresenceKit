@@ -79,6 +79,8 @@ _SPECS = [
     _spec("protocol.invalid_response", "protocol", "对端返回了无效响应", "caller"),
     _spec("dependency.unavailable", "dependency", "依赖服务暂时不可用", "caller", retryable=True),
     _spec("dependency.rate_limited", "rate_limit", "依赖服务限流，请稍后重试", "caller", retryable=True),
+    _spec("request.conflict", "conflict", "请求与当前状态冲突", "caller"),
+    _spec("execution.outcome_unknown", "execution", "执行结果未知，请勿自动重试", "caller", severity="critical"),
     _spec("internal.cancelled", "cancelled", "操作已取消", "caller", severity="info"),
     _spec("internal.unexpected", "internal", "发生了未预期的内部错误", "error_infrastructure", severity="critical"),
 ]

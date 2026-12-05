@@ -13,6 +13,7 @@
 | 403 | scope 不足 | scope 不足；`/system/data-path` 对 mobile token 是预期的 admin-only 403 | 客户端不得把 403 当作“未登录”或静默成功 |
 | 429 | 鉴权失败限流 | 鉴权失败限流 | 展示可重试提示，避免自动刷请求 |
 | JSON 业务失败 | 以 HTTP 状态和 `detail` 为准 | `/mobile/*` 即使 HTTP 200 也必须检查 `ok` / `active` / `error` | `200` 不等于业务成功 |
+| 结构化错误契约（EIR-1.0） | 三端统一按 [error-contract.md](error-contract.md) 解析新 envelope 与旧 `detail` 两种形状；429 按稳定 code 区分，`Retry-After` 头为等待时间权威来源 | 同左 | 新接口优先发新 envelope；旧 `detail` 在迁移期继续受支持 |
 
 ### 2.2 关联键与持久化边界
 
