@@ -9,14 +9,11 @@
   </div>
 
   <section id="owner-turn-tab-api" class="owner-turn-tab" role="tabpanel">
-    <div class="card">
-      <div class="admin-card-header">
-        <div>
+    <div class="card"><div class="cardhead"><div>
           <h3 data-i18n="owner_turn.api.title">Owner Turn API</h3>
           <p class="admin-source-hint" data-i18n="owner_turn.api.security_hint">只显示协议元数据；token 明文不会出现在页面或接口返回中。</p>
-        </div>
-        <span class="badge badge-accent" data-i18n="owner_turn.api.profile_badge">owner-input · v1</span>
-      </div>
+        </div><span class="badge badge-accent" data-i18n="owner_turn.api.profile_badge">owner-input · v1</span></div><div class="cardbody">
+      
       <div class="admin-field-grid owner-turn-contract-grid">
         <div><span class="admin-source-hint" data-i18n="owner_turn.api.base_url">Base URL</span><code id="owner-turn-base-url">—</code></div>
         <div><span class="admin-source-hint" data-i18n="owner_turn.api.method">Method</span><code>POST</code></div>
@@ -25,39 +22,33 @@
         <div><span class="admin-source-hint" data-i18n="owner_turn.api.version">Version</span><code>v1</code></div>
       </div>
       <div class="admin-source-note" data-i18n="owner_turn.api.fields">字段：client_turn_id、message，以及可选 reply_to；upload_ids 当前明确不支持。</div>
-    </div>
+    </div></div>
 
-    <div class="card">
-      <div class="card-header">
-        <h3 data-i18n="owner_turn.api.token_title">Owner-input token 元数据</h3>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnTokenMetadata" data-i18n="owner_turn.api.refresh">刷新</button>
-      </div>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.token_title">Owner-input token 元数据</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnTokenMetadata" data-i18n="owner_turn.api.refresh">刷新</button></div><div class="cardbody">
+      
       <p class="admin-source-note" data-i18n="owner_turn.api.token_hint">来源于 Token 管理；这里只展示 label、停用状态、过期时间和 hash 前缀。</p>
       <div id="owner-turn-token-metadata" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["auth-tokens"]' data-i18n="owner_turn.api.token_link">打开 Token 管理</button>
-    </div>
+    </div></div>
 
-    <div class="card">
-      <div class="card-header"><h3 data-i18n="owner_turn.api.templates_title">调用模板</h3><span class="badge" data-i18n="owner_turn.api.copy_hint">复制后在受保护的本地环境执行</span></div>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.templates_title">调用模板</h3><span class="badge" data-i18n="owner_turn.api.copy_hint">复制后在受保护的本地环境执行</span></div><div class="cardbody">
+      
       <div class="owner-turn-template-grid">
         <div><h4 data-i18n="owner_turn.api.template_curl">curl</h4><pre id="owner-turn-template-curl" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["curl"]' data-i18n="owner_turn.api.copy">复制</button></div>
         <div><h4 data-i18n="owner_turn.api.template_python">Python</h4><pre id="owner-turn-template-python" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["python"]' data-i18n="owner_turn.api.copy">复制</button></div>
         <div><h4 data-i18n="owner_turn.api.template_typescript">TypeScript</h4><pre id="owner-turn-template-typescript" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["typescript"]' data-i18n="owner_turn.api.copy">复制</button></div>
       </div>
-    </div>
+    </div></div>
 
-    <div class="card">
-      <div class="card-header"><h3 data-i18n="owner_turn.api.status_title">调用方状态示例</h3><span class="badge badge-accent" data-i18n="owner_turn.api.status_codes">200 / 202 / 409 / 503</span></div>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.status_title">调用方状态示例</h3><span class="badge badge-accent" data-i18n="owner_turn.api.status_codes">200 / 202 / 409 / 503</span></div><div class="cardbody">
+      
       <pre id="owner-turn-status-example" class="code-block"></pre>
-    </div>
+    </div></div>
   </section>
 
   <section id="owner-turn-tab-observability" class="owner-turn-tab" role="tabpanel" hidden>
-    <div class="card">
-      <div class="admin-card-header">
-        <div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3><p class="admin-source-hint" data-i18n="owner_turn.obs.hint">只读、分页、脱敏；不展示正文、hash、prompt、工具参数或 token。</p></div>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnReceipts" data-i18n="owner_turn.obs.refresh">刷新</button>
-      </div>
+    <div class="card"><div class="cardhead"><div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3><p class="admin-source-hint" data-i18n="owner_turn.obs.hint">只读、分页、脱敏；不展示正文、hash、prompt、工具参数或 token。</p></div><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnReceipts" data-i18n="owner_turn.obs.refresh">刷新</button></div><div class="cardbody">
+      
       <div class="admin-toolbar owner-turn-filters">
         <label class="field"><span data-i18n="owner_turn.obs.status">状态</span><select id="owner-turn-filter-status"><option value="" data-i18n="owner_turn.obs.all">全部</option><option value="running">running</option><option value="completed">completed</option><option value="failed">failed</option><option value="interrupted_unknown">interrupted_unknown</option></select></label>
         <label class="field"><span data-i18n="owner_turn.obs.caller">调用方</span><input id="owner-turn-filter-caller" type="text" maxlength="64" placeholder="owner-api" data-i18n-placeholder="owner_turn.obs.caller_placeholder"></label>
@@ -68,15 +59,16 @@
       <div id="owner-turn-status-summary" class="status-summary-grid-wide"></div>
       <div id="owner-turn-receipts-state" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       <div class="tbl-wrap"><table><thead><tr><th data-i18n="owner_turn.obs.caller">调用方</th><th data-i18n="owner_turn.obs.client_id">client_turn_id</th><th data-i18n="owner_turn.obs.canonical_id">canonical_turn_id</th><th data-i18n="owner_turn.obs.status">状态</th><th data-i18n="owner_turn.obs.created">创建</th><th data-i18n="owner_turn.obs.updated">更新</th><th data-i18n="owner_turn.obs.error">错误码</th></tr></thead><tbody id="owner-turn-receipts-body"></tbody></table></div>
-    </div>
+    </div></div>
   </section>
 
   <section id="owner-turn-tab-deployment" class="owner-turn-tab" role="tabpanel" hidden>
-    <div class="card"><div class="card-header"><h3 data-i18n="owner_turn.deploy.title">部署与同步状态</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnDeployment" data-i18n="owner_turn.deploy.refresh">刷新</button></div><p class="admin-source-note" data-i18n="owner_turn.deploy.hint">configured、online、last success 与 E2E verified 是不同信号；本页不把预检或 ping 当作真实设备验收。</p></div>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.title">部署与同步状态</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnDeployment" data-i18n="owner_turn.deploy.refresh">刷新</button></div><div class="cardbody"><p class="admin-source-note" data-i18n="owner_turn.deploy.hint">configured、online、last success 与 E2E verified 是不同信号；本页不把预检或 ping 当作真实设备验收。</p></div></div>
     <div class="owner-turn-deployment-grid">
-      <div class="card"><h3 data-i18n="owner_turn.deploy.capabilities">部署能力</h3><div id="owner-turn-deployment-capabilities" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div>
-      <div class="card"><h3 data-i18n="owner_turn.deploy.preflight">部署预检</h3><div id="owner-turn-deployment-preflight" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div>
-      <div class="card"><h3 data-i18n="owner_turn.deploy.diary">Diary sync</h3><div id="owner-turn-diary-sync" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div>
+      <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.capabilities">部署能力</h3></div><div class="cardbody"><div id="owner-turn-deployment-capabilities" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
+      <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.preflight">部署预检</h3></div><div class="cardbody"><div id="owner-turn-deployment-preflight" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
+      <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.diary">Diary sync</h3></div><div class="cardbody"><div id="owner-turn-diary-sync" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
     </div>
   </section>
 </div>
+

@@ -47,6 +47,10 @@ const AdminPresentation = (() => {
       // The food pilot already owns its three native accordion cards.
       if (card.closest('.pk-ui') || card.matches('details')
           || card.querySelector('[data-action="toggleMcpServerCollapsed"]')) return;
+      // Landing/overview chrome cards are navigation, not foldable content.
+      if (card.matches('.moduleentry, .detailtile, .heroidentity, .directory, .metric-card')) return;
+      const hostPage = card.closest('.page');
+      if (hostPage && (hostPage.id === 'page-overview' || hostPage.id.startsWith('page-module-'))) return;
       const entry = folds.get(card);
       if (card.querySelector(':scope > details.settings-disclosure')) {
         if (entry) removeFold(card, entry);
@@ -55,7 +59,13 @@ const AdminPresentation = (() => {
       // Let the existing legacy decorator finish these settings cards first.
       const page = card.closest('.page')?.id.replace(/^page-/, '');
       if (isSettingsDisclosureCandidate(page, card)) return;
-      const heading = card.querySelector(':scope > .card-header,:scope > .admin-card-header,:scope > h2,:scope > h3,:scope > h4');
+      let heading = card.querySelector(':scope > .card-header,:scope > .admin-card-header,:scope > h2,:scope > h3,:scope > h4');
+      // Proto-base structure: detail sections carry their header as .cardhead.
+      // Chrome cards on landing/overview pages keep the IA behaviour (no fold),
+      // so .cardhead only counts as a fold heading inside a layout-key section.
+      if (!heading && (card.hasAttribute('data-layout-key') || card.closest('[data-layout-key]'))) {
+        heading = card.querySelector(':scope > .cardhead');
+      }
       if (!heading) return;
       if (entry?.heading === heading && entry.button.isConnected) {updateFold(card, entry); return;}
       if (entry) removeFold(card, entry);

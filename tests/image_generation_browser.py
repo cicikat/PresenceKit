@@ -95,7 +95,7 @@ def main():
         assert page.locator('[data-layout-key="model-generation"] > div > [data-image-generation-card]').count() == 4
         page.evaluate("""() => {
           const sec = document.querySelector('[data-layout-key="model-generation"]');
-          if (sec && sec.dataset.pkCollapsed === 'true') sec.querySelector(':scope > .card-header > .pk-collapse')?.click();
+          if (sec && sec.dataset.pkCollapsed === 'true') sec.querySelector(':scope > .cardhead > .pk-collapse')?.click();
           sec?.querySelectorAll('details').forEach(d => d.open = true);
         }""")
         page.get_by_text("尚未固定参考图", exact=True).wait_for()

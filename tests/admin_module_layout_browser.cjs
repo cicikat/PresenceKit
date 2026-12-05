@@ -47,8 +47,8 @@ const fs = require('fs'), path = require('path'), http = require('http'), assert
     assert.equal(await page.locator('[data-action="correctFoodRecord"],[data-action="retryFoodRecords"],[data-action="saveNotebookNote"],[data-action="deleteNotebookQuote"]').count(), 0);
     // V3.5 IA: sections live in their own subview; enter it before toggling.
     await page.evaluate(() => gotoSection('observe-vector', 'memory-notebooks'));
-    await page.locator('[data-layout-key="memory-notebooks"] > .card-header .pk-collapse').click();
-    await page.locator('[data-layout-key="memory-notebooks"] > .card-header .pk-collapse').click();
+    await page.locator('[data-layout-key="memory-notebooks"] > .cardhead .pk-collapse').click();
+    await page.locator('[data-layout-key="memory-notebooks"] > .cardhead .pk-collapse').click();
     await page.evaluate(() => goto('client-settings'));
     assert.equal(await page.locator('#page-client-settings [data-layout-key="service-center"]').count(), 1);
     assert.equal(await page.locator('#page-client-settings > details.card').count(), 0);

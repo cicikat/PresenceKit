@@ -3,11 +3,8 @@
 <div class="card pk-hidden-danger" id="setup-missing-banner">
         <p id="setup-missing-banner-text" data-i18n="setup.missing" class="pk-text-danger-bold">⚠ 未配置将无法聊天/主动触发失效：请先填写下方「基础聊天模型」必填项</p>
       </div>
-<div class="card" data-layout-key="setup-chat">
-        <div class="card-header">
-          <h3><span data-i18n="setup.base.title">基础聊天模型</span> <span class="badge badge-warn"><span data-i18n="common.required">必填</span>①</span></h3>
-          <span id="setup-base-status" class="pk-muted-sm"></span>
-        </div>
+<div class="card" data-layout-key="setup-chat"><div class="cardhead"><h3><span data-i18n="setup.base.title">基础聊天模型</span> <span class="badge badge-warn"><span data-i18n="common.required">必填</span>①</span></h3><span id="setup-base-status" class="pk-muted-sm"></span></div><div class="cardbody">
+        
         <p data-i18n="setup.base.description" class="pk-muted-sm-mb-12">日常对话实际调用的模型连接。已配置 model_presets 时写入当前生效路由的主聊天 preset；未配置时写入旧版 llm: 块——两种情况都会自动识别，不需要你判断。更细粒度的多模型 preset / 路由切换见「模型路由」页。</p>
         <div class="form-row col-1">
           <label class="field">
@@ -30,7 +27,7 @@
           <button class="btn" id="setup-base-test-btn" data-action="testSetupBaseModel" data-i18n="setup.base.test">测试连接</button>
           <span id="setup-base-test-result" class="mono pk-text-xs"></span>
         </div>
-      </div>
+      </div></div>
 <div class="card pk-hidden-accent" id="setup-character-tip">
         <p data-i18n="setup.character_tip" class="pk-text-copy">
           💡 当前用的还是内置占位角色卡（"角色名"），去「角色卡」页创建/编辑属于你自己的角色，聊天才会有真实人设。
@@ -39,11 +36,8 @@
           <button class="btn btn-primary btn-sm" data-action="goto" data-action-args='["character"]' data-i18n="setup.character_tip.go">前往角色卡</button>
         </div>
       </div>
-<div class="card" data-layout-key="setup-owner">
-        <div class="card-header">
-          <h3>所有者 ID <span class="badge badge-warn"><span data-i18n="common.required">必填</span>②</span></h3>
-          <span id="setup-owner-status" class="pk-muted-sm"></span>
-        </div>
+<div class="card" data-layout-key="setup-owner"><div class="cardhead"><h3>所有者 ID <span class="badge badge-warn"><span data-i18n="common.required">必填</span>②</span></h3><span id="setup-owner-status" class="pk-muted-sm"></span></div><div class="cardbody">
+        
         <p data-i18n="setup.owner.description" class="pk-err-hint-mb">建议直接填你的 QQ 号——若此处用了别的 id，之后接 QQ 时会按 QQ 号另起一套记忆，与桌宠期记忆不互通。留空 = 主动触发调度器会静默跳过主动消息，且记忆文件可能挂在错误/缺省 uid 下。</p>
         <div class="form-row">
           <label class="field">
@@ -58,17 +52,17 @@
         <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupOwner" data-i18n="common.save">保存</button>
         </div>
-      </div>
-<div class="card" data-layout-key="setup-effective">
-        <div class="card-header"><h3><span data-i18n="setup.optional_models.title">其余模型路由</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div>
+      </div></div>
+<div class="card" data-layout-key="setup-effective"><div class="cardhead"><h3><span data-i18n="setup.optional_models.title">其余模型路由</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
+        
         <p data-i18n="setup.optional_models.description" class="pk-muted-sm-mb-12">以下只读展示当前实际生效的路由，不在本页编辑：</p>
         <div id="setup-optional-body"><div class="loading" data-i18n="common.loading">加载中…</div></div>
-      </div>
+      </div></div>
 <section class="card behavior-section" data-layout-key="setup-network">
-  <div class="card-header"><h2 data-i18n="settings_center.proxy_and_relay">代理与手机连接</h2></div>
-  <div class="behavior-section-body">
-<div class="card">
-  <div class="card-header"><h3 data-i18n="status.proxy.title">代理配置</h3><button class="btn btn-ghost btn-sm" data-action="loadProxy" data-i18n="common.refresh">刷新</button></div>
+  
+  <div class="cardhead"><h2 data-i18n="settings_center.proxy_and_relay">代理与手机连接</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3 data-i18n="status.proxy.title">代理配置</h3><button class="btn btn-ghost btn-sm" data-action="loadProxy" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+  
   <p class="pk-muted-sm-mb-12" data-i18n="status.proxy.hint">仅后端出站请求使用代理，桌面客户端 HTTP 始终禁用代理。</p>
   <div class="form-row">
     <label class="checkbox-row pk-gap-text-md"><input type="checkbox" id="proxy-enabled" class="pk-chk-md"><span data-i18n="status.proxy.enable">启用代理</span></label>
@@ -89,6 +83,7 @@
   <p id="proxy-model-hint" class="pk-muted-sm-mb-12" data-i18n="status.proxy.model_hint">自动模式每次请求检查模型域名：Fake-IP 或 DNS 失败时用 HTTP 代理地址，其他地址直连。自动和始终代理都要先填 HTTP 代理地址；若直连仍不可达，请选“始终使用代理”。此设置只影响模型与视觉请求，手机聊天沿用后端模型连接。</p>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveProxy" data-i18n="common.save">保存</button>
-</div><p><a href="#page-client-settings" data-action="goto" data-action-args="[&quot;client-settings&quot;]">手机后台唤醒已移至消息分发与客户端设置</a></p>
+</div></div><p><a href="#page-client-settings" data-action="goto" data-action-args='["client-settings"]'>手机后台唤醒已移至消息分发与客户端设置</a></p>
   </div>
 </section>
+

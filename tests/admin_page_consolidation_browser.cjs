@@ -103,7 +103,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     assert.equal(await page.locator('#page-model-routing>.behavior-section').count(),7);
     assert.equal(await page.locator('#page-model-routing>.page-title').textContent(),'多模态模型路由');
     for (const [id, title] of [['mr-presets-body','文本模型'],['vision-connections-body','图像识别'],['stt-name','语音识别（STT）'],['local-runtime-engine','语音识别（STT）'],['tts-api-url','角色声音与试听（TTS）'],['setup-embed-model','向量检索配置']]) {
-      assert.equal(await page.locator('#'+id).evaluate(n=>n.closest('.behavior-section').querySelector(':scope>.card-header h2').textContent),title);
+      assert.equal(await page.locator('#'+id).evaluate(n=>n.closest('.behavior-section').querySelector(':scope>.cardhead h2').textContent),title);
     }
     await openAll();
     await page.locator('#stt-name').fill('fixture-stt');
@@ -123,7 +123,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.setViewportSize({width:1440,height:1000});
     await page.evaluate(() => {
       document.querySelectorAll('#page-model-routing>.behavior-section').forEach(card => {
-        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .card-header > .pk-collapse').click();
+        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .cardhead > .pk-collapse').click();
       });
       document.querySelector('main').scrollTop=0;
     });
@@ -150,7 +150,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.screenshot({path:path.join(output,'data-management.png'),fullPage:true});
     await page.evaluate(() => {
       document.querySelectorAll('#page-data-management>.behavior-section').forEach(card => {
-        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .card-header > .pk-collapse').click();
+        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .cardhead > .pk-collapse').click();
       });
       document.querySelector('main').scrollTop=0;
     });
@@ -165,7 +165,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     assert.equal(await page.locator('#ime-device-filter').count(),1);
     await page.waitForSelector('#creation-character',{state:'attached'});
     assert.equal(await page.locator('#creation-assets').evaluate(n=>n.closest('.page').id),'page-data-management');
-    await page.evaluate(()=>{const card=document.getElementById('data-reality-assets');if(card.dataset.pkCollapsed==='true')card.querySelector(':scope>.card-header>.pk-collapse').click();});
+    await page.evaluate(()=>{const card=document.getElementById('data-reality-assets');if(card.dataset.pkCollapsed==='true')card.querySelector(':scope>.cardhead>.pk-collapse').click();});
     await openAll();
     await page.locator('#creation-character').selectOption('beta');
     await page.locator('[data-action="saveCreationAssets"]').click();
@@ -180,7 +180,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     for (const [target,count,selectors] of groups) {
       await go(target);
       assert.equal(await page.locator(`#page-${target}>.behavior-section`).count(),count);
-      assert.equal(await page.locator(`#page-${target}>.behavior-section>.card-header>.pk-collapse`).count(),count);
+      assert.equal(await page.locator(`#page-${target}>.behavior-section>.cardhead>.pk-collapse`).count(),count);
       for (const selector of selectors) {
         assert.equal(await page.locator(selector).count(),1,selector);
         assert.equal(await page.locator(selector).evaluate(n=>n.closest('.page').id),'page-'+target);
@@ -196,7 +196,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.waitForFunction(()=>document.getElementById('obs-listening-player').textContent.includes('fixture-playing'));
     await go('observe-vector');
     await page.waitForFunction(()=>document.getElementById('obs-visual-content').textContent.includes('<recognized image text>'));
-    await page.evaluate(()=>document.querySelectorAll('#page-observe-vector>.behavior-section').forEach(c=>{if(c.dataset.pkCollapsed==='true')c.querySelector(':scope>.card-header>.pk-collapse').click();}));
+    await page.evaluate(()=>document.querySelectorAll('#page-observe-vector>.behavior-section').forEach(c=>{if(c.dataset.pkCollapsed==='true')c.querySelector(':scope>.cardhead>.pk-collapse').click();}));
     await page.locator('#obs-visual-source').selectOption('ocr');
     await page.waitForFunction(()=>document.getElementById('obs-visual-content').textContent.includes('<recognized image text>'));
     await page.locator('#obs-visual-more').click();
@@ -216,11 +216,11 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await go('mail-config');
     await page.waitForSelector('#page-character-behavior.active');
     assert.equal(await page.locator('#page-character-behavior>.behavior-section').count(),13);
-    assert.equal(await page.locator('#page-character-behavior>.behavior-section>.card-header>.pk-collapse').count(),13);
+    assert.equal(await page.locator('#page-character-behavior>.behavior-section>.cardhead>.pk-collapse').count(),13);
     const section = page.locator('#page-character-behavior>.behavior-section').first();
-    await section.locator(':scope > .card-header > .pk-collapse').click();
+    await section.locator(':scope > .cardhead > .pk-collapse').click();
     assert.equal(await section.locator(':scope > .behavior-section-body').isVisible(),false);
-    await section.locator(':scope > .card-header > .pk-collapse').click();
+    await section.locator(':scope > .cardhead > .pk-collapse').click();
     assert.equal(await section.locator(':scope > .behavior-section-body').isVisible(),true);
     assert.equal(await page.locator('#tts-char-select').count(),1);
     assert.equal(await page.locator('nav a[data-page="mail-config"]').count(),0);
@@ -229,7 +229,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.screenshot({path:path.join(output,'behavior-desktop.png'),fullPage:true});
     await page.evaluate(() => {
       document.querySelectorAll('#page-character-behavior>.behavior-section').forEach(card => {
-        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .card-header > .pk-collapse').click();
+        if (card.dataset.pkCollapsed !== 'true') card.querySelector(':scope > .cardhead > .pk-collapse').click();
       });
       document.querySelector('main').scrollTop=0;
     });
@@ -255,7 +255,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     assert.equal(await page.locator('#page-observe-vector.active').count(),1);
     await go('feature-center');
     await openAll();
-    await page.evaluate(() => document.querySelectorAll('#page-feature-center>.behavior-section').forEach(c => { if (c.dataset.pkCollapsed === 'true') c.querySelector(':scope>.card-header>.pk-collapse')?.click(); }));
+    await page.evaluate(() => document.querySelectorAll('#page-feature-center>.behavior-section').forEach(c => { if (c.dataset.pkCollapsed === 'true') c.querySelector(':scope>.cardhead>.pk-collapse')?.click(); }));
     assert.equal(await page.locator('[data-tool][onchange]').count(),0);
     await page.locator('[data-tool-path-category="path_a"][data-tool-category="info"]').check();
     await page.locator('[data-center-source="tool"][data-center-name="fixture_tool"]').uncheck();
@@ -271,11 +271,11 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.locator('#admin-copy-editor button').first().click();
     await go('character-behavior');
     await page.waitForFunction(()=>document.querySelectorAll('#page-character-behavior [data-editor-drag-handle]').length>1);
-    await page.evaluate(()=>document.querySelectorAll('#page-character-behavior>.behavior-section').forEach(c=>{if(c.dataset.pkCollapsed!=='true') c.querySelector(':scope>.card-header>.pk-collapse')?.click();}));
+    await page.evaluate(()=>document.querySelectorAll('#page-character-behavior>.behavior-section').forEach(c=>{if(c.dataset.pkCollapsed!=='true') c.querySelector(':scope>.cardhead>.pk-collapse')?.click();}));
     const first=page.locator('#page-character-behavior>.behavior-section').first();
     const last=page.locator('#page-character-behavior>.behavior-section').nth(1);
     const movedKey=await last.getAttribute('data-editor-card-key');
-    await last.locator(':scope > .card-header').dragTo(first.locator(':scope > .card-header'),{sourcePosition:{x:150,y:15},targetPosition:{x:150,y:5}});
+    await last.locator(':scope > .cardhead').dragTo(first.locator(':scope > .cardhead'),{sourcePosition:{x:150,y:15},targetPosition:{x:150,y:5}});
     await page.waitForFunction(k=>document.querySelector('#page-character-behavior>.behavior-section').dataset.editorCardKey===k,movedKey);
     await go('character');
     page.once('dialog',dialog=>dialog.accept('测试文案修改'));

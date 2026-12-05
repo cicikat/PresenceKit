@@ -1,105 +1,81 @@
-<div class="card">
-        <div class="card-header">
-          <h3>创作模式</h3>
-        </div>
+<div class="card"><div class="cardhead"><h3>创作模式</h3></div><div class="cardbody">
+        
         <div class="pk-row-center-lg">
-          <select id="dream-authoring-mode-select"
-                  onchange="onDreamAuthoringModeChange()" class="pk-input-min-160">
+          <select id="dream-authoring-mode-select" onchange="onDreamAuthoringModeChange()" class="pk-input-min-160">
             <option value="sandbox">sandbox · 沙盒</option>
             <option value="scenario">scenario · 剧本</option>
             <option value="mirror">mirror · 镜像</option>
           </select>
           <span class="pk-muted-sm">与入梦时选择的 dream_mode 相互独立，这里只决定本页显示的创作栏</span>
         </div>
-      </div>
-<div class="card">
-        <div class="card-header">
-          <h3 data-i18n="dream.scenario_injection.title">剧本注入模式</h3>
-        </div>
+      </div></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="dream.scenario_injection.title">剧本注入模式</h3></div><div class="cardbody">
+        
         <label class="pk-row-center-lg">
-          <input id="dream-full-script-toggle" type="checkbox"
-                 onchange="saveDreamScenarioInjectionMode(this.checked)">
+          <input id="dream-full-script-toggle" type="checkbox" onchange="saveDreamScenarioInjectionMode(this.checked)">
           <span data-i18n="dream.scenario_injection.full_script">入梦时注入完整剧本</span>
         </label>
-        <div id="dream-scenario-injection-status" class="pk-muted-sm"
-             data-i18n="dream.scenario_injection.hint">默认只注入当前阶段；完整剧本仅影响下一场 scenario 梦。</div>
-      </div>
+        <div id="dream-scenario-injection-status" class="pk-muted-sm" data-i18n="dream.scenario_injection.hint">默认只注入当前阶段；完整剧本仅影响下一场 scenario 梦。</div>
+      </div></div>
 <div id="dream-authoring-sandbox">
         <!-- 世界选择 + 管理 -->
-        <div class="card">
-          <div class="card-header">
-            <h3>选择世界</h3>
-            <div class="pk-row-wrap-sm">
+        <div class="card"><div class="cardhead"><h3>选择世界</h3><div class="pk-row-wrap-sm">
               <button class="btn btn-ghost btn-sm" data-action="loadDreamWorlds">刷新</button>
               <button class="btn btn-primary btn-sm" data-action="newDreamWorld">＋ 新建</button>
               <button class="btn btn-ghost btn-sm" data-action="renameDreamWorld">✏️ 重命名</button>
               <button class="btn btn-danger btn-sm" data-action="deleteDreamWorld">🗑 删除</button>
-            </div>
-          </div>
+            </div></div><div class="cardbody">
+          
           <div class="pk-row-center-lg">
-            <select id="dream-world-select"
-                    onchange="onDreamWorldChange()" class="pk-input-min-180">
+            <select id="dream-world-select" onchange="onDreamWorldChange()" class="pk-input-min-180">
               <option value="">-- 选择世界 --</option>
             </select>
             <span data-i18n="dream.world.hint" class="pk-muted-sm">Switching worlds loads its lorebook. _default / reality_derived are reserved and cannot be renamed or deleted.</span>
           </div>
-        </div>
+        </div></div>
 
         <!-- 世界书条目 -->
-        <div class="card is-hidden" id="dream-lore-card">
-          <div class="card-header">
-            <h3>世界书条目</h3>
-            <div class="pk-row-gap-sm">
+        <div class="card is-hidden" id="dream-lore-card"><div class="cardhead"><h3>世界书条目</h3><div class="pk-row-gap-sm">
               <button class="btn btn-ghost btn-sm" data-action="loadDreamLore">刷新</button>
               <button class="btn btn-primary btn-sm" data-action="openDreamLoreModal">＋ 新增</button>
-            </div>
-          </div>
+            </div></div><div class="cardbody">
+          
           <div id="dream-lore-list"><div class="loading">加载中…</div></div>
-        </div>
+        </div></div>
 
         <!-- 独立破限预设：可与世界书同时选用，也可单独生效。 -->
-        <div class="card" id="dream-preset-card">
-          <div class="card-header">
-            <h3 data-i18n="dream.preset.independent_title">Independent Jailbreak Presets</h3>
-            <div class="pk-row-wrap-sm">
+        <div class="card" id="dream-preset-card"><div class="cardhead"><h3 data-i18n="dream.preset.independent_title">Independent Jailbreak Presets</h3><div class="pk-row-wrap-sm">
               <button class="btn btn-ghost btn-sm" data-i18n="common.refresh" data-action="loadStandaloneDreamPresets">Refresh</button>
               <button class="btn btn-primary btn-sm" data-i18n="common.create" data-action="createStandaloneDreamPreset">Create</button>
               <button class="btn btn-danger btn-sm" data-i18n="common.delete" data-action="deleteStandaloneDreamPreset">Delete</button>
-            </div>
-          </div>
+            </div></div><div class="cardbody">
+          
           <p data-i18n="dream.preset.independent_hint" class="pk-muted-sm-mb-10">Presets are independent assets. Select one or more for the next dream; a world and its lorebook are optional.</p>
           <div class="pk-row-start-wrap">
-            <select id="dream-preset-select" multiple size="5" onchange="onStandaloneDreamPresetChange()"
-                    aria-label="Dream jailbreak presets" class="pk-input-min-260"></select>
+            <select id="dream-preset-select" multiple size="5" onchange="onStandaloneDreamPresetChange()" aria-label="Dream jailbreak presets" class="pk-input-min-260"></select>
             <button class="btn btn-ghost btn-sm" data-i18n="dream.preset.save_selection" data-action="saveStandaloneDreamPresetSelection">Save selected presets</button>
           </div>
           <textarea id="dream-preset-text" data-i18n-placeholder="dream.preset.placeholder" placeholder="Jailbreak preset Markdown…" class="pk-code-editor"></textarea>
           <div class="pk-actions-end-top-sm">
             <button class="btn btn-primary btn-sm" data-i18n="dream.preset.save_content" data-action="saveStandaloneDreamPreset">Save content</button>
           </div>
-        </div>
+        </div></div>
       </div>
 <div id="dream-authoring-scenario" class="is-hidden">
-        <div class="card">
-          <div class="card-header">
-            <h3 data-i18n="dream.scenario.list_title">剧本列表</h3>
-            <div class="pk-row-gap-sm">
+        <div class="card"><div class="cardhead"><h3 data-i18n="dream.scenario.list_title">剧本列表</h3><div class="pk-row-gap-sm">
               <button class="btn btn-ghost btn-sm" data-action="loadDreamScenarios" data-i18n="common.refresh">刷新</button>
               <button class="btn btn-primary btn-sm" data-action="openDreamScenarioEditor" data-action-args='[null]' data-i18n="dream.scenario.create">＋ 新建剧本</button>
-            </div>
-          </div>
+            </div></div><div class="cardbody">
+          
           <p class="admin-source-hint" data-i18n="dream.scenario.storage_hint">新建和编辑写入 userdata/characters/dream/scenarios；旧 data/dream/scenarios 仅作只读兼容来源。</p>
           <div id="dream-scenario-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
-        </div>
+        </div></div>
 
-        <div class="card is-hidden" id="dream-scenario-editor-card">
-          <div class="card-header">
-            <h3 id="dream-scenario-editor-title" data-i18n="dream.scenario.new_title">新建剧本</h3>
-            <div class="pk-row-gap-sm">
+        <div class="card is-hidden" id="dream-scenario-editor-card"><div class="cardhead"><h3 id="dream-scenario-editor-title" data-i18n="dream.scenario.new_title">新建剧本</h3><div class="pk-row-gap-sm">
               <button class="btn btn-ghost btn-sm" data-action="closeDreamScenarioEditor" data-i18n="common.cancel">取消</button>
               <button class="btn btn-primary btn-sm" data-action="saveDreamScenario" data-i18n="common.save">保存</button>
-            </div>
-          </div>
+            </div></div><div class="cardbody">
+          
           <div class="pk-muted-sm-mb-10" data-i18n="dream.scenario.editor_hint">
             使用结构化表单创作阶段；YAML 是剧本权威格式，导入与导出由后端解析并规范化。载入表单后重新导出不会保留 YAML 注释。
           </div>
@@ -120,7 +96,7 @@
               <input type="text" id="ds-title" placeholder="剧本标题" data-i18n-placeholder="dream.scenario.title_placeholder">
             </label>
           </div>
-          <div class="card-header dream-scenario-stages-header">
+          <div class="cardhead dream-scenario-stages-header">
             <div>
               <h3 data-i18n="dream.scenario.private_truths">角色私密真相</h3>
               <p class="admin-source-hint" data-i18n="dream.scenario.private_truths_hint">角色始终知道真相，但每个阶段分别控制隐藏、暗示或揭露；不会注入后续阶段正文。</p>
@@ -128,18 +104,19 @@
             <button class="btn btn-ghost btn-sm" data-action="addDreamScenarioPrivateTruth" data-i18n="dream.scenario.add_private_truth">＋ 添加私密真相</button>
           </div>
           <div id="ds-private-truths"></div>
-          <div class="card-header dream-scenario-stages-header"><h3 data-i18n="dream.scenario.stages">阶段</h3><button class="btn btn-ghost btn-sm" data-action="addDreamScenarioStage" data-i18n="dream.scenario.add_stage">＋ 添加阶段</button></div>
+          <div class="cardhead dream-scenario-stages-header"><h3 data-i18n="dream.scenario.stages">阶段</h3><button class="btn btn-ghost btn-sm" data-action="addDreamScenarioStage" data-i18n="dream.scenario.add_stage">＋ 添加阶段</button></div>
           <div id="ds-stages"></div>
-        </div>
+        </div></div>
       </div>
 <div id="dream-authoring-mirror" class="is-hidden">
-        <div class="card">
-          <div class="card-header"><h3>镜像模式（mirror）</h3></div>
+        <div class="card"><div class="cardhead"><h3>镜像模式（mirror）</h3></div><div class="cardbody">
+          
           <div class="pk-prose-md">
             Mirror 没有可创作的物件，这不是功能缺失，而是设计如此：它读取用户隐性状态
             （User Hidden State）的粗粒度快照，自动生成隐喻倾向材料注入梦境，全程只读、
             不诊断、不暴露具体数值。梦醒后按门控写回，强度低于 sandbox 且带独立标记。
             如需调整梦境内容，请切到 sandbox（编辑世界书/预设）或 scenario（编辑剧本）。
           </div>
-        </div>
+        </div></div>
       </div>
+

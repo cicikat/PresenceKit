@@ -1,6 +1,6 @@
 <section class="card behavior-section" data-layout-key="observe-prompt-base">
-  <div class="card-header"><h2 data-i18n="section.reality_prompt">现实 Prompt</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="section.reality_prompt">现实 Prompt</h2></div><div class="behavior-section-body cardbody">
 <p class="admin-source-hint">只读观测：数据来自最近对话快照，不会把观测结果写回配置或记忆。</p>
       <div class="admin-toolbar pk-toolbar-wrap-md">
         <input type="text" id="obs-prompt-uid" placeholder="uid (QQ号)" class="pk-ctl-w150">
@@ -18,12 +18,12 @@
         </select>
         <button class="btn btn-ghost btn-sm" data-action="loadObservePrompt">查看</button>
         <button class="btn btn-ghost btn-sm" data-action="loadObservePromptUidList">列出有快照的 uid</button>
-        <button class="btn btn-ghost btn-sm" data-action="exportSnapshotMd" data-action-args="[&quot;prompt&quot;]">导出 MD</button>
+        <button class="btn btn-ghost btn-sm" data-action="exportSnapshotMd" data-action-args='["prompt"]'>导出 MD</button>
       </div>
       <div id="obs-prompt-uid-list" class="pk-muted-sm-mb-8"></div>
       <!-- 顶部总览卡 -->
-      <div class="card pk-hidden-mb" id="obs-prompt-summary-card">
-        <div class="card-header"><h3>总览</h3><span id="obs-prompt-ts" class="pk-muted-sm"></span></div>
+      <div class="card pk-hidden-mb" id="obs-prompt-summary-card"><div class="cardhead"><h3>总览</h3><span id="obs-prompt-ts" class="pk-muted-sm"></span></div><div class="cardbody">
+        
         <div id="obs-prompt-summary" class="pk-prose-pad"></div>
         <!-- token 进度条 -->
         <div class="pk-mt-12">
@@ -37,36 +37,33 @@
             <span>🟡 软警戒 15k</span><span>🔴 触发裁剪 20k</span><span>目标 ≤18k</span>
           </div>
         </div>
-      </div>
+      </div></div>
       <!-- 层级列表 -->
       <div id="obs-prompt-layers-list"></div>
 
       <!-- 召回溯源 -->
-      <div class="card pk-mt-24" id="obs-recall-card">
-        <div class="card-header"><h3>召回溯源</h3><span class="pk-muted-sm">recall_trace · episodic/event_log/lore/semantic(X2)/web_recall(X3)</span></div>
+      <div class="card pk-mt-24" id="obs-recall-card"><div class="cardhead"><h3>召回溯源</h3><span class="pk-muted-sm">recall_trace · episodic/event_log/lore/semantic(X2)/web_recall(X3)</span></div><div class="cardbody">
+        
         <div class="admin-toolbar pk-toolbar-compact">
           <input type="date" id="obs-recall-date" class="pk-ctl-sm">
           <input type="number" id="obs-recall-n" value="5" min="1" class="pk-ctl-w70">
           <button class="btn btn-ghost btn-sm" data-action="loadObserveRecallTrace">查看（复用上方 uid）</button>
         </div>
         <div id="obs-recall-list" class="pk-muted-sm">在上方输入 uid 后点击查看</div>
-      </div>
+      </div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-dream-prompt">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-dream-prompt">梦境prompt检视</h2></div>
-  <div class="behavior-section-body">
-<div class="card pk-mb-md" id="obs-dream-ablation-card">
-        <div class="card-header">
-          <h3 data-i18n="observe.dream_prompt.ablation">Dream 层级开关（消融测试）</h3>
-          <span class="pk-muted-sm" data-i18n="observe.dream_prompt.ablation_hint">只过滤最终注入，不跳过读取或状态计算；下一轮梦境对话生效</span>
-        </div>
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-dream-prompt">梦境prompt检视</h2></div><div class="behavior-section-body cardbody">
+<div class="card pk-mb-md" id="obs-dream-ablation-card"><div class="cardhead"><h3 data-i18n="observe.dream_prompt.ablation">Dream 层级开关（消融测试）</h3><span class="pk-muted-sm" data-i18n="observe.dream_prompt.ablation_hint">只过滤最终注入，不跳过读取或状态计算；下一轮梦境对话生效</span></div><div class="cardbody">
+        
         <div class="admin-card-actions pk-actions-end-mb">
           <button class="btn btn-ghost btn-sm" data-action="loadDreamPromptAblation" data-i18n="common.refresh">刷新</button>
           <button class="btn btn-primary btn-sm" data-action="saveDreamPromptAblation" data-i18n="common.save">保存</button>
         </div>
         <div id="obs-dream-ablation-list" class="pk-text-xs" data-i18n="common.loading">加载中…</div>
-      </div>
+      </div></div>
       <div class="pk-toolbar-wrap-md">
         <input type="text" id="obs-dream-prompt-uid" placeholder="uid" class="pk-ctl-w150">
         <select id="obs-dream-prompt-n" class="pk-ctl-sm">
@@ -78,30 +75,27 @@
         </select>
         <button class="btn btn-ghost btn-sm" data-action="loadObserveDreamPrompt">查看</button>
         <button class="btn btn-ghost btn-sm" data-action="loadObserveDreamPromptUidList">列出 uid</button>
-        <button class="btn btn-ghost btn-sm" data-action="exportSnapshotMd" data-action-args="[&quot;dream&quot;]">导出 MD</button>
+        <button class="btn btn-ghost btn-sm" data-action="exportSnapshotMd" data-action-args='["dream"]'>导出 MD</button>
       </div>
       <div id="obs-dream-prompt-uid-list" class="pk-muted-sm-mb-8"></div>
       <div id="obs-dream-prompt-content"></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="generation-debug">
-  <div class="card-header"><h2 data-i18n="nav.page.generation-debug">回答生成排查</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.generation-debug">回答生成排查</h2></div><div class="behavior-section-body cardbody">
 <!-- 层级开关（消融测试） -->
-      <div class="card pk-mb-md" id="obs-ablation-card">
-        <div class="card-header">
-          <h3>层级开关（消融测试）</h3>
-          <span class="pk-muted-sm">只过滤注入，不短路检索；保存后下一轮对话起作用</span>
-        </div>
+      <div class="card pk-mb-md" id="obs-ablation-card"><div class="cardhead"><h3>层级开关（消融测试）</h3><span class="pk-muted-sm">只过滤注入，不短路检索；保存后下一轮对话起作用</span></div><div class="cardbody">
+        
         <div class="admin-card-actions pk-actions-end-mb">
           <button class="btn btn-ghost btn-sm" data-action="loadPromptAblation">刷新</button>
           <button class="btn btn-primary btn-sm" data-action="savePromptAblation" data-i18n="settings_center.save">保存</button>
         </div>
         <div id="obs-ablation-list" class="pk-text-xs">加载中…</div>
-      </div>
+      </div></div>
 
-      <div class="card">
-        <div class="card-header"><h3 data-i18n="mcp.llm_debug.title">LLM 请求调试快照</h3><button class="btn btn-ghost btn-sm" data-action="loadMcpDebugRequests" data-i18n="common.refresh">刷新</button></div>
+      <div class="card"><div class="cardhead"><h3 data-i18n="mcp.llm_debug.title">LLM 请求调试快照</h3><button class="btn btn-ghost btn-sm" data-action="loadMcpDebugRequests" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+        
         <p class="pk-text-warn-copy" data-i18n="mcp.llm_debug.notice">仅用于短时排查：会记录发送给模型的 Prompt、工具 schema 与生成参数；密钥字段和图片数据会遮蔽。默认关闭，只有管理员可读。</p>
         <div class="form-row"><label class="checkbox-row"><input type="checkbox" id="mcp-llm-debug-enabled"><span data-i18n="mcp.llm_debug.enabled">记录请求快照</span></label><label class="field"><span data-i18n="mcp.llm_debug.keep_days">保留天数</span><input id="mcp-llm-debug-keep-days" type="number" min="1" max="7" value="1"></label></div>
         <div class="pk-row-wrap-sm">
@@ -109,13 +103,14 @@
           <button class="btn btn-danger btn-sm" data-action="clearMcpDebugRequests" data-i18n="mcp.llm_debug.clear">清理日志</button>
         </div>
         <pre id="mcp-llm-debug-entries" class="log-view pk-mt-12 i18n-raw"></pre>
-      </div>
+      </div></div>
 
-<section class="card"><h3 data-i18n="settings_center.autonomy_test">自主活动测试</h3><label class="field"><span data-i18n="autonomy.test_source">测试触发源</span><select id="autonomy-test-source"><option value="manual" data-i18n="autonomy.source.manual">手动</option><option value="overflow">Overflow</option><option value="schedule" data-i18n="autonomy.source.schedule">定时</option><option value="interval" data-i18n="autonomy.source.interval">间隔</option></select></label><button class="btn btn-primary" data-action="enqueueAutonomyTest" data-i18n="autonomy.enqueue_test">排队一次测试</button></section>
+<section class="card"><div class="cardhead"><h3 data-i18n="settings_center.autonomy_test">自主活动测试</h3></div><div class="cardbody"><label class="field"><span data-i18n="autonomy.test_source">测试触发源</span><select id="autonomy-test-source"><option value="manual" data-i18n="autonomy.source.manual">手动</option><option value="overflow">Overflow</option><option value="schedule" data-i18n="autonomy.source.schedule">定时</option><option value="interval" data-i18n="autonomy.source.interval">间隔</option></select></label><button class="btn btn-primary" data-action="enqueueAutonomyTest" data-i18n="autonomy.enqueue_test">排队一次测试</button></div></section>
 
-  <div class="card">
-    <div class="card-header"><div><h3 data-i18n="settings_center.autonomy_snapshot">最新自主行动提示词</h3><p class="autonomy-hint">显示最近一次完成运行的完整快照，仅管理员可查看。</p></div></div>
+  <div class="card"><div class="cardhead"><div><h3 data-i18n="settings_center.autonomy_snapshot">最新自主行动提示词</h3><p class="autonomy-hint">显示最近一次完成运行的完整快照，仅管理员可查看。</p></div></div><div class="cardbody">
+    
     <div id="autonomy-prompt" class="tbl-wrap"><div class="empty">尚无运行记录。</div></div>
-  </div>
+  </div></div>
   </div>
 </section>
+

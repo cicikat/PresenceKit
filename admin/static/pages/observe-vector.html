@@ -1,6 +1,6 @@
 <section class="card behavior-section" data-layout-key="observe-vector-base">
-  <div class="card-header"><h2 data-i18n="section.search_index">搜索索引</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="section.search_index">搜索索引</h2></div><div class="behavior-section-body cardbody">
 <div class="pk-toolbar-sm">
         <select id="vec-uid" class="pk-max-180"></select>
         <select id="vec-source" class="pk-max-160"><option value="">全部 source</option></select>
@@ -15,8 +15,8 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-provenance">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-provenance">印象从哪里来</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-provenance">印象从哪里来</h2></div><div class="behavior-section-body cardbody">
 <div class="pk-toolbar-md">
         <select id="prov-uid" class="pk-max-180"></select>
         <input type="text" id="prov-artifact" class="pk-max-200" placeholder="artifact（如 identity，可空）">
@@ -28,14 +28,14 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory-summary">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-memory-summary">记忆摘要</h2></div>
-  <div class="behavior-section-body">
-<div class="card"><div class="card-header"><h3>用户记忆</h3><div class="pk-row-gap-sm"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div>
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-memory-summary">记忆摘要</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3>用户记忆</h3><div class="pk-row-gap-sm"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div class="cardbody"><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory-events">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-memory-events">记忆的事件证据</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-memory-events">记忆的事件证据</h2></div><div class="behavior-section-body cardbody">
 <section class="card">
   <div class="form-grid">
     <label><span data-i18n="memory_events.uid">用户 ID</span><input id="event-query-uid" type="text" autocomplete="off"></label>
@@ -56,11 +56,11 @@
   </div>
 </section>
 
-<section class="card">
-  <div class="card-header"><h3>Edge proposer evidence</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div>
+<section class="card"><div class="cardhead"><h3>Edge proposer evidence</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div><div class="cardbody">
+  
   <p class="pk-muted-sm-mb-12">Proposals are unreviewed candidates. They do not change deterministic edges, recall, or memory facts.</p>
   <div id="event-proposer-observability" class="empty">Not run</div>
-</section>
+</div></section>
 
 <section class="card">
   <pre id="event-query-result" class="raw-output" data-i18n="memory_events.waiting">等待查询</pre>
@@ -68,23 +68,20 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-memory">查找记忆</h2></div>
-  <div class="behavior-section-body">
-<div class="card">
-        <div class="card-header">
-          <h3>短期记忆</h3>
-          <div class="pk-row-center-sm">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-memory">查找记忆</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3>短期记忆</h3><div class="pk-row-center-sm">
             <input type="text" id="obs-mem-uid" placeholder="uid (QQ号)" class="pk-ctl-w140">
             <button class="btn btn-ghost btn-sm" data-action="loadObserveMemory">读取</button>
-          </div>
-        </div>
+          </div></div><div class="cardbody">
+        
         <pre id="obs-memory-raw" class="pk-pre-box-500">输入 uid 后点击「读取」</pre>
-      </div>
+      </div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-tools">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-tools">工具执行记录</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-tools">工具执行记录</h2></div><div class="behavior-section-body cardbody">
 <div data-i18n="observe.tools.subtitle" class="pk-muted-lead">只读 · action_trace · 探针、意图解析与 Tool Loop</div>
       <div class="pk-toolbar-compact">
         <input type="text" id="obs-tools-uid" placeholder="uid" class="pk-ctl-w150">
@@ -112,8 +109,8 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="call-records">
-  <div class="card-header"><h2 data-i18n="nav.page.call-records">服务调用与任务记录</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.call-records">服务调用与任务记录</h2></div><div class="behavior-section-body cardbody">
 <p data-i18n="settings_center.read_only_records_ledgers_remain_separate_similar_timestamps_do_not_imply_the_same_call">只读查询。不同台账分开展示，不把相近时间的记录误认为同一次调用。</p>
 <label class="field"><span data-i18n="settings_center.record_type">记录类型</span><select id="record-source" onchange="loadUnifiedRecords()">
 <option value="/observability/api-calls" data-i18n="settings_center.external_service_calls">外部服务调用</option>
@@ -135,25 +132,25 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-visual">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-visual">屏幕与图片感知记录</h2></div>
-  <div class="behavior-section-body">
-<div class="card"><div class="card-header"><h3>图像识别结果</h3><div class="pk-row-gap-sm"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden="">更早的记录</button></div>
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-visual">屏幕与图片感知记录</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3>图像识别结果</h3><div class="pk-row-gap-sm"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div class="cardbody"><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden>更早的记录</button></div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="memory-notebooks">
-  <div class="card-header"><h2 data-i18n="section.character_records">角色记录</h2></div>
-  <div class="behavior-section-body">
-<section class="card" id="food-module">
-  <h3 data-i18n="food.title">吃食清单与口味记录</h3>
+  
+  <div class="cardhead"><h2 data-i18n="section.character_records">角色记录</h2></div><div class="behavior-section-body cardbody">
+<section class="card" id="food-module"><div class="cardhead"><h3 data-i18n="food.title">吃食清单与口味记录</h3></div><div class="cardbody">
+  
   <p data-i18n="food.readonly_hint">只读查看角色记录的明确饮食事实与口味，管理面板不提供更正或重试入口。</p>
   <p id="food-status" role="status"></p>
   <label><span data-i18n="food.character">角色 ID</span><input id="food-char" type="text" maxlength="100"></label>
   <label><span data-i18n="food.query">食品或店名</span><input id="food-query" type="text" maxlength="100"></label>
   <button class="btn btn-ghost" data-action="loadFoodRecords" data-i18n="food.read">查看清单</button>
   <div id="food-records"></div>
-</section>
-<section class="card" id="quote-notebook-module">
-  <h3 data-i18n="quotes.title">收藏小本本</h3>
+</div></section>
+<section class="card" id="quote-notebook-module"><div class="cardhead"><h3 data-i18n="quotes.title">收藏小本本</h3></div><div class="cardbody">
+  
   <p data-i18n="quotes.readonly_hint">只读查看角色收藏的双方原话、时间、相关召回和角色笔记；收藏与笔记仅由角色维护。</p>
   <label><span data-i18n="food.character">角色 ID</span><input type="text" id="quotes-char" maxlength="100"></label>
   <label><span data-i18n="quotes.query">搜索原话或笔记</span><input type="text" id="quotes-query" maxlength="200"></label>
@@ -161,7 +158,8 @@
   <select id="quotes-choice" aria-label="收藏条目" data-i18n-aria-label="quotes.entry"></select>
   <button class="btn btn-ghost" data-action="openNotebookQuote" data-i18n="quotes.open">打开收藏</button>
   <div id="quotes-detail" role="status"></div>
-  <label><span data-i18n="quotes.note">角色笔记</span><textarea id="quotes-note" readonly="" maxlength="2000"></textarea></label>
-</section>
+  <label><span data-i18n="quotes.note">角色笔记</span><textarea id="quotes-note" readonly maxlength="2000"></textarea></label>
+</div></section>
   </div>
 </section>
+

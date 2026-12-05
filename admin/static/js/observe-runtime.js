@@ -247,7 +247,7 @@ async function loadCharPermissions() {
     for (const cat of (d.categories || [])) {
       const modeBadge = '<span style="font-size:11px;color:var(--muted)">按角色权限执行</span>';
       html += `<div class="card" style="margin-bottom:10px">
-        <div class="card-header" style="padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="cardhead" style="padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <h3 style="font-size:14px;margin:0">${escapeHtml(cat.category)}</h3>
           ${cat.exposed_to_probe ? '<span style="font-size:11px;color:var(--muted)">探针可见</span>' : ''}
           ${cat.exposed_to_tool_loop ? '<span style="font-size:11px;color:var(--muted)">tool loop 可见</span>' : ''}
@@ -263,7 +263,7 @@ async function loadCharPermissions() {
     if (d.identity_consolidation) {
       const ic = d.identity_consolidation;
       html += `<div class="card" style="margin-bottom:10px">
-        <div class="card-header" style="padding:10px 14px;display:flex;align-items:center;gap:8px">
+        <div class="cardhead" style="padding:10px 14px;display:flex;align-items:center;gap:8px">
           <h3 style="font-size:14px;margin:0">身份固化管线（角色改自己的记忆文件）</h3>
           <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-action="testCharPermissionLink" data-action-args='["identity_consolidation"]'>测试这条链路</button>
         </div>

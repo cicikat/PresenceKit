@@ -95,7 +95,7 @@ function _focusConsolidatedSection(pageElement, requestedPage) {
   const key = _SECTION_FOCUS_MAP[requestedPage] || requestedPage;
   const section = pageElement.querySelector(`[data-layout-key="${CSS.escape(key)}"]`);
   if (!section) return;
-  if (section.dataset.pkCollapsed === 'true') section.querySelector(':scope > .card-header > .pk-collapse')?.click();
+  if (section.dataset.pkCollapsed === 'true') section.querySelector(':scope > .card-header > .pk-collapse, :scope > .cardhead > .pk-collapse')?.click();
   section.scrollIntoView({block: 'start'});
 }
 

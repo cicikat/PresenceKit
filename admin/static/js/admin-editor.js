@@ -58,7 +58,7 @@
     }
     document.querySelectorAll('nav a[data-page]').forEach(link=>{link.draggable=enabled;});
     document.querySelectorAll('main .card').forEach(card=>{
-      const heading=card.querySelector(':scope > .card-header,:scope > .admin-card-header,:scope > h2,:scope > h3,:scope > summary,:scope > details > summary');
+      const heading=card.querySelector(':scope > .card-header,:scope > .cardhead,:scope > .admin-card-header,:scope > h2,:scope > h3,:scope > summary,:scope > details > summary');
       if(!heading) return;
       if(!card.dataset.editorCardKey) {
         const title=heading.querySelector('[data-i18n]');

@@ -1,6 +1,6 @@
 <section class="card behavior-section" id="character-data-module" data-layout-key="data-character-profile">
-  <div class="card-header"><h2>角色档案与 trait</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2>角色档案与 trait</h2></div><div class="behavior-section-body cardbody">
     <label class="field"><span>角色</span><select id="character-data-char" onchange="loadCharacterData()"></select></label>
     <div id="character-data-inventory" role="status"></div>
     <label class="field"><span>Trait 定义</span><textarea id="character-data-traits" rows="12" spellcheck="false"></textarea></label>
@@ -9,14 +9,14 @@
     <p id="character-data-result" role="status"></p>
   </div>
 </section>
-<section class="card behavior-section" id="data-reality-assets" data-layout-key="data-reality-assets"><div class="card-header"><h2 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h2></div><div class="behavior-section-body"><section class="card">
-  <h3 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h3>
+<section class="card behavior-section" id="data-reality-assets" data-layout-key="data-reality-assets"><div class="cardhead"><h2 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h2></div><div class="behavior-section-body cardbody"><section class="card"><div class="cardhead"><h3 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h3></div><div class="cardbody">
+  
   <p class="admin-description" data-i18n="settings_center.reality_assets_hint">启用组合与头像分开保存。世界书优先显示标题或条目关键词，不直接展示文件 stem。</p>
   <div id="creation-assets" role="status"></div>
-</section></div></section>
+</div></section></div></section>
 <section class="card behavior-section" data-layout-key="relationship-facts">
-  <div class="card-header"><h2 data-i18n="nav.page.relationship-facts">关系与重要事实</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.relationship-facts">关系与重要事实</h2></div><div class="behavior-section-body cardbody">
 <div class="card">
         <div class="pk-row-center-wrap-md">
           <label class="field pk-flex-min-160">
@@ -44,33 +44,33 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="user-data">
-  <div class="card-header"><h2 data-i18n="nav.page.user-data">素材与数据管理</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.user-data">素材与数据管理</h2></div><div class="behavior-section-body cardbody">
 <div id="user-data-content"></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="memory-consolidation">
-  <div class="card-header"><h2 data-i18n="nav.page.memory-consolidation">角色记忆档案</h2></div>
-  <div class="behavior-section-body">
-<div class="card">
-  <div class="card-header"><h3 data-i18n="memory_dossiers.status">运行状态</h3><button class="btn btn-ghost btn-sm" data-action="loadMemoryConsolidationStatus" data-i18n="common.refresh">刷新</button></div>
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.memory-consolidation">角色记忆档案</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.status">运行状态</h3><button class="btn btn-ghost btn-sm" data-action="loadMemoryConsolidationStatus" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+  
   <div class="form-row">
     <label class="field"><span data-i18n="memory_dossiers.uid">用户 ID</span><input id="memory-consolidation-uid" type="text" autocomplete="off"></label>
     <label class="field"><span data-i18n="memory_dossiers.character">角色</span><select id="memory-consolidation-char"></select></label>
   </div>
   <div id="memory-consolidation-status" class="empty" data-i18n="memory_dossiers.not_loaded">尚未读取</div>
   <div class="admin-action-group">
-    <button class="btn btn-primary" data-action="controlMemoryConsolidation" data-action-args="[&quot;start&quot;]" data-i18n="memory_dossiers.start">启动</button>
-    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args="[&quot;stop&quot;]" data-i18n="memory_dossiers.stop">停止</button>
-    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args="[&quot;pause&quot;]" data-i18n="memory_dossiers.pause">暂停</button>
-    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args="[&quot;resume&quot;]" data-i18n="memory_dossiers.resume">继续</button>
-    <button class="btn btn-danger" data-action="controlMemoryConsolidation" data-action-args="[&quot;revoke&quot;]" data-i18n="memory_dossiers.revoke">撤销授权</button>
-    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args="[&quot;recover_unknown&quot;]" data-i18n="memory_dossiers.recover">核对并恢复</button>
+    <button class="btn btn-primary" data-action="controlMemoryConsolidation" data-action-args='["start"]' data-i18n="memory_dossiers.start">启动</button>
+    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["stop"]' data-i18n="memory_dossiers.stop">停止</button>
+    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["pause"]' data-i18n="memory_dossiers.pause">暂停</button>
+    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["resume"]' data-i18n="memory_dossiers.resume">继续</button>
+    <button class="btn btn-danger" data-action="controlMemoryConsolidation" data-action-args='["revoke"]' data-i18n="memory_dossiers.revoke">撤销授权</button>
+    <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["recover_unknown"]' data-i18n="memory_dossiers.recover">核对并恢复</button>
   </div>
-</div>
+</div></div>
 
-<div class="card">
-  <div class="card-header"><h3 data-i18n="memory_dossiers.settings">整理配置</h3><button class="btn btn-primary btn-sm" data-action="saveMemoryConsolidationSettings" data-i18n="common.save">保存</button></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.settings">整理配置</h3><button class="btn btn-primary btn-sm" data-action="saveMemoryConsolidationSettings" data-i18n="common.save">保存</button></div><div class="cardbody">
+  
   <div class="form-row">
     <label class="checkbox-row"><input id="memory-consolidation-enabled" type="checkbox"><span data-i18n="memory_dossiers.enable">启用</span></label>
     <label class="field"><span data-i18n="memory_dossiers.night_start">夜窗开始</span><input id="memory-consolidation-start" type="number" min="0" max="23"></label>
@@ -85,18 +85,18 @@
     <label class="field"><span data-i18n="memory_dossiers.daily_wall">每日墙钟秒数</span><input id="memory-consolidation-wall" type="number" min="1" max="86400"></label>
     <label class="field"><span data-i18n="memory_dossiers.background_preset">后台 preset</span><input id="memory-consolidation-preset" type="text" maxlength="128"></label>
   </div>
-</div>
+</div></div>
 
-<div class="card">
-  <div class="card-header"><h3 data-i18n="memory_dossiers.history">历史整理进度</h3><button class="btn btn-ghost btn-sm" data-action="loadMemoryHistoryReconciliation" data-i18n="common.refresh">刷新</button></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.history">历史整理进度</h3><button class="btn btn-ghost btn-sm" data-action="loadMemoryHistoryReconciliation" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+  
   <div id="memory-history-status" class="empty" data-i18n="memory_dossiers.history_not_loaded">尚未读取历史清单</div>
   <div class="admin-action-group">
     <button class="btn btn-ghost" data-action="createMemoryHistoryManifest" data-i18n="memory_dossiers.history_manifest">生成清单</button>
-    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args="[&quot;pause&quot;]" data-i18n="memory_dossiers.history_pause">暂停回填</button>
-    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args="[&quot;resume&quot;]" data-i18n="memory_dossiers.history_resume">恢复回填</button>
-    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args="[&quot;freeze&quot;]" data-i18n="memory_dossiers.history_freeze">冻结清单</button>
-    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args="[&quot;calibrate&quot;]" data-i18n="memory_dossiers.history_calibrate">隔离校准</button>
-    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args="[&quot;admit&quot;]" data-i18n="memory_dossiers.history_admit">冻结准入</button>
+    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args='["pause"]' data-i18n="memory_dossiers.history_pause">暂停回填</button>
+    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args='["resume"]' data-i18n="memory_dossiers.history_resume">恢复回填</button>
+    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args='["freeze"]' data-i18n="memory_dossiers.history_freeze">冻结清单</button>
+    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args='["calibrate"]' data-i18n="memory_dossiers.history_calibrate">隔离校准</button>
+    <button class="btn btn-ghost" data-action="controlMemoryHistoryReconciliation" data-action-args='["admit"]' data-i18n="memory_dossiers.history_admit">冻结准入</button>
   </div>
   <div class="form-row">
     <label class="field"><span data-i18n="memory_dossiers.history_go_live">上线日期</span><input id="memory-history-go-live" type="date"></label>
@@ -113,17 +113,18 @@
     <button class="btn btn-ghost btn-sm" data-action="searchMemoryHistorySourceItems" data-i18n="memory_dossiers.history_search">查询判定</button>
   </div>
   <div id="memory-history-items" class="empty" data-i18n="memory_dossiers.history_no_items">暂无源项</div>
-</div>
+</div></div>
 
-<div class="card">
-  <div class="card-header"><h3 data-i18n="memory_dossiers.query">档案查询</h3><button class="btn btn-ghost btn-sm" data-action="searchMemoryConsolidationDossiers" data-i18n="memory_dossiers.search">搜索</button></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.query">档案查询</h3><button class="btn btn-ghost btn-sm" data-action="searchMemoryConsolidationDossiers" data-i18n="memory_dossiers.search">搜索</button></div><div class="cardbody">
+  
   <div class="form-row"><label class="field"><span data-i18n="memory_dossiers.keyword">关键词</span><input id="memory-consolidation-query" type="search" maxlength="256"></label></div>
   <div id="memory-consolidation-dossiers" class="empty" data-i18n="memory_dossiers.no_results">暂无结果</div>
-</div>
+</div></div>
 
-<div class="card">
-  <div class="card-header"><h3 data-i18n="memory_dossiers.detail">档案详情</h3></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.detail">档案详情</h3></div><div class="cardbody">
+  
   <pre id="memory-consolidation-detail" class="raw-output" data-i18n="memory_dossiers.select_one">选择一条档案</pre>
-</div>
+</div></div>
   </div>
 </section>
+

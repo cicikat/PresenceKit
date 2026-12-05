@@ -286,7 +286,7 @@ async function _loadObserveToolMcpLedger(entries) {
   }));
   const flat = rows.flat();
   if (!flat.length) return `<div class="empty">${escapeHtml(t('observe.tools.mcp_ledger_empty', 'MCP 调用总账暂无对应记录。'))}</div>`;
-  return `<div class="card" style="margin-top:12px"><div class="card-header"><h3>${escapeHtml(t('observe.tools.mcp_ledger', 'MCP 调用总账'))}</h3><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('observe.tools.mcp_ledger_hint', '与 MCP 管理页复用同一只读总账'))}</span></div>${flat.map(({caller, entry}) => `<div style="padding:8px 14px;border-top:1px solid var(--border);font-size:12px"><code>${escapeHtml(caller)}</code> · ${escapeHtml(entry.ok ? t('observe.tools.ok', '成功') : t('observe.tools.failed', '失败'))} · ${escapeHtml(String(entry.duration_ms ?? '?'))}ms</div>`).join('')}</div>`;
+  return `<div class="card" style="margin-top:12px"><div class="cardhead"><h3>${escapeHtml(t('observe.tools.mcp_ledger', 'MCP 调用总账'))}</h3><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('observe.tools.mcp_ledger_hint', '与 MCP 管理页复用同一只读总账'))}</span></div>${flat.map(({caller, entry}) => `<div style="padding:8px 14px;border-top:1px solid var(--border);font-size:12px"><code>${escapeHtml(caller)}</code> · ${escapeHtml(entry.ok ? t('observe.tools.ok', '成功') : t('observe.tools.failed', '失败'))} · ${escapeHtml(String(entry.duration_ms ?? '?'))}ms</div>`).join('')}</div>`;
 }
 
 async function loadObserveTools() {
@@ -311,7 +311,7 @@ async function loadObserveTools() {
       const ts = entry.ts ? new Date(entry.ts * 1000).toLocaleString() : '—';
       return `<div style="padding:10px 14px;border-top:1px solid var(--border);font-size:12px"><div><code>${escapeHtml(entry.tool || '?')}</code> <span class="badge">${escapeHtml(entry.category || 'unknown')}</span> <span class="badge">${escapeHtml(entry.provider || 'builtin')}</span> <span class="badge">${escapeHtml(entry.execution_path || 'other')}</span> <span class="badge ${statusClass}">${escapeHtml(entry.status || '?')}</span> <span style="color:var(--muted)">${escapeHtml(entry.origin || '?')} · ${escapeHtml(ts)}</span></div>${entry.args_digest ? `<div style="margin-top:4px;color:var(--muted)">${escapeHtml(t('observe.tools.args', '参数：'))}${escapeHtml(entry.args_digest)}</div>` : ''}${entry.result_digest ? `<div style="margin-top:3px">${escapeHtml(t('observe.tools.result', '结果摘要：'))}${escapeHtml(entry.result_digest)}</div>` : ''}</div>`;
     }).join('') : `<div class="empty">${escapeHtml(t('observe.tools.empty', '该筛选条件下暂无执行痕迹。'))}</div>`;
-    el.innerHTML = `<div class="card"><div class="card-header"><h3>${escapeHtml(t('observe.tools.recent', '最近工具执行'))}</h3><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('observe.tools.summary', '全部类目：'))}${summary}</span></div>${rows}</div>`;
+    el.innerHTML = `<div class="card"><div class="cardhead"><h3>${escapeHtml(t('observe.tools.recent', '最近工具执行'))}</h3><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('observe.tools.summary', '全部类目：'))}${summary}</span></div>${rows}</div>`;
     if (!category || category === 'mcp') el.innerHTML += await _loadObserveToolMcpLedger(entries);
   } catch (e) {
     el.innerHTML = `<div class="empty">${escapeHtml(t('observe.tools.load_failed', '加载失败：{error}', {error: e.message}))}</div>`;

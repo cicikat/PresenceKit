@@ -1,36 +1,30 @@
 <section class="card behavior-section" data-layout-key="auth-tokens-base">
-  <div class="card-header"><h2 data-i18n="nav.page.auth-tokens">登录密钥与访问权限</h2></div>
-  <div class="behavior-section-body">
-<div class="card admin-capability-card" id="at-capability-card">
-        <div class="admin-card-header">
-          <div>
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.auth-tokens">登录密钥与访问权限</h2></div><div class="behavior-section-body cardbody">
+<div class="card admin-capability-card" id="at-capability-card"><div class="cardhead"><div>
             <h3>当前身份与权限</h3>
             <p class="admin-source-hint">只读信息，来源于当前登录 token；不会显示 token 明文。</p>
-          </div>
-          <span class="badge badge-accent">只读</span>
-        </div>
+          </div><span class="badge badge-accent">只读</span></div><div class="cardbody">
+        
         <div id="at-capability-summary" class="admin-result-panel"><div class="loading">加载中…</div></div>
-      </div>
+      </div></div>
 
-      <div class="card"><h3>客户端开关</h3><p>QQ、微信、电脑和手机的总开关与连接配置统一在消息分发页管理；设备完整访问权限仍由下方 Token 控制。</p><button class="btn btn-ghost" data-action="goto" data-action-args="[&quot;client-settings&quot;]">消息分发与客户端设置</button></div>
-      <div class="card">
-        <div class="card-header">
-          <h3>Token 列表</h3>
-          <div class="admin-action-group">
+      <div class="card"><div class="cardhead"><h3>客户端开关</h3></div><div class="cardbody"><p>QQ、微信、电脑和手机的总开关与连接配置统一在消息分发页管理；设备完整访问权限仍由下方 Token 控制。</p><button class="btn btn-ghost" data-action="goto" data-action-args='["client-settings"]'>消息分发与客户端设置</button></div></div>
+      <div class="card"><div class="cardhead"><h3>Token 列表</h3><div class="admin-action-group">
             <button class="btn btn-ghost btn-sm" data-action="loadAuthTokens">刷新</button>
             <button class="btn btn-primary btn-sm" data-action="openCreateTokenModal">Create</button>
-          </div>
-        </div>
+          </div></div><div class="cardbody">
+        
         <p class="admin-source-note">
           出于安全设计，已有 token 的明文无法再次查看（服务端只存哈希）；丢失请 Rotate。
         </p>
         <div id="at-table-body"><div class="loading">加载中…</div></div>
-      </div>
+      </div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-runtime-signals">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-runtime-signals">运行事件与信号</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-runtime-signals">运行事件与信号</h2></div><div class="behavior-section-body cardbody">
 <div class="observe-toolbar">
   <button class="btn btn-ghost btn-sm" data-action="loadRuntimeSignals" data-i18n="common.refresh">刷新</button>
 </div>
@@ -38,8 +32,8 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-api-contract">
-  <div class="card-header"><h2 data-i18n="nav.page.observe-api-contract">接口兼容检查</h2></div>
-  <div class="behavior-section-body">
+  
+  <div class="cardhead"><h2 data-i18n="nav.page.observe-api-contract">接口兼容检查</h2></div><div class="behavior-section-body cardbody">
 <div class="pk-row-center-sm-mb-md">
         <button class="btn btn-ghost btn-sm" data-action="loadApiContractCheck" data-i18n="common.refresh">刷新</button>
         <span class="pk-muted-sm" data-i18n="observe.api_contract.client_hint">需要 Emerald-client 与本仓同级目录，否则只显示后端侧产出</span>
@@ -47,3 +41,4 @@
       <div id="api-contract-check-content"></div>
   </div>
 </section>
+

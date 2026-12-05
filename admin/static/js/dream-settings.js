@@ -419,7 +419,7 @@ function _renderDreamScenarioPrivateTruths(privateTruths, stages) {
       </div>`;
     }).join('');
     return `<section class="dream-scenario-private-truth" data-scenario-private-truth>
-      <div class="card-header"><h4>${escapeHtml(t('dream.scenario.private_truth_number', '私密真相 {index}', {index: index + 1}))}</h4><button type="button" class="btn btn-danger btn-sm" data-action="removeDreamScenarioPrivateTruth" data-action-args='[${index}]'>${escapeHtml(t('dream.scenario.remove_private_truth', '移除私密真相'))}</button></div>
+      <div class="cardhead"><h4>${escapeHtml(t('dream.scenario.private_truth_number', '私密真相 {index}', {index: index + 1}))}</h4><button type="button" class="btn btn-danger btn-sm" data-action="removeDreamScenarioPrivateTruth" data-action-args='[${index}]'>${escapeHtml(t('dream.scenario.remove_private_truth', '移除私密真相'))}</button></div>
       <div class="form-row"><label class="field"><span>${escapeHtml(t('dream.scenario.private_truth_id', '真相 ID'))}</span><input type="text" data-truth-id value="${escapeHtml(item.id || '')}"></label><label class="field"><span>${escapeHtml(t('dream.scenario.private_truth_knower', '知情者'))}</span><input type="text" value="${escapeHtml(t('dream.scenario.private_truth_actor', '当前梦境角色'))}" disabled></label></div>
       <label class="field"><span>${escapeHtml(t('dream.scenario.private_truth_text', '角色始终知道的幕后真相'))}</span><textarea data-truth-text>${escapeHtml(item.truth || '')}</textarea></label>
       <div class="dream-scenario-disclosure-grid">${rows}</div>
@@ -434,7 +434,7 @@ function _renderDreamScenarioStages(stages) {
   root.innerHTML = values.map((stage, index) => {
     const drift = stage.drift_pressure || {};
     return `<section class="dream-scenario-stage" data-scenario-stage>
-      <div class="card-header"><h4>${escapeHtml(t('dream.scenario.stage_number', '阶段 {index}', {index: index + 1}))}</h4><button type="button" class="btn btn-danger btn-sm" data-action="removeDreamScenarioStage" data-action-args='[${index}]'>${escapeHtml(t('dream.scenario.remove_stage', '移除阶段'))}</button></div>
+      <div class="cardhead"><h4>${escapeHtml(t('dream.scenario.stage_number', '阶段 {index}', {index: index + 1}))}</h4><button type="button" class="btn btn-danger btn-sm" data-action="removeDreamScenarioStage" data-action-args='[${index}]'>${escapeHtml(t('dream.scenario.remove_stage', '移除阶段'))}</button></div>
       <div class="form-row"><label class="field"><span>${escapeHtml(t('dream.scenario.stage_id', '阶段 ID'))}</span><input type="text" data-stage-id value="${escapeHtml(stage.id || '')}"></label><label class="field"><span>${escapeHtml(t('dream.scenario.stage_name', '阶段名称'))}</span><input type="text" data-stage-name value="${escapeHtml(stage.name || '')}"></label></div>
       <label class="field"><span>${escapeHtml(t('dream.scenario.dramatic_task', '戏剧任务'))}</span><textarea data-stage-dramatic-task>${escapeHtml(stage.dramatic_task || '')}</textarea></label>
       <label class="field"><span>${escapeHtml(t('dream.scenario.entry_pressure', '入场压力 / 开场驱动'))}</span><textarea data-stage-entry-pressure>${escapeHtml(stage.entry_pressure || '')}</textarea></label>
