@@ -1,6 +1,7 @@
 // V3.5 运行总览 (overview page): prototype legacyOverview() layout, real data only.
 // Structure/classes mirror cc-tasks/PresenceKit_Admin_V3.5.html legacyOverview().
-// All rendering uses DOM APIs (no innerHTML assignments except SVG icon paths).
+// All rendering uses DOM APIs (no innerHTML assignments; SVG icons are
+// parsed via DOMParser and adopted as real nodes).
 const _OV_ICON_PATHS = {
   spark: '<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z"/>',
   workflow: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v6a3 3 0 0 0 3 3h6M15 3h6v6"/>',
@@ -20,7 +21,11 @@ function _ovIcon(name) {
   svg.setAttribute('class', 'ico');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = _OV_ICON_PATHS[name] || _OV_ICON_PATHS.activity;
+  const iconDoc = new DOMParser().parseFromString(
+    '<svg xmlns="http://www.w3.org/2000/svg">'
+    + (_OV_ICON_PATHS[name] || _OV_ICON_PATHS.activity) + '</svg>',
+    'image/svg+xml');
+  svg.append(...Array.from(iconDoc.documentElement.childNodes));
   return svg;
 }
 
@@ -119,7 +124,19 @@ function _ovRenderTrend(callEntries, sandboxItems) {
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('role', 'img');
   const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-  defs.innerHTML = '<linearGradient id="ovfillchart" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#7582dc" stop-opacity=".23"/><stop offset="1" stop-color="#7582dc" stop-opacity="0"/></linearGradient>';
+  const grad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+  grad.setAttribute('id', 'ovfillchart');
+  grad.setAttribute('x1', '0'); grad.setAttribute('x2', '0');
+  grad.setAttribute('y1', '0'); grad.setAttribute('y2', '1');
+  const stopTop = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+  stopTop.setAttribute('stop-color', '#7582dc');
+  stopTop.setAttribute('stop-opacity', '.23');
+  const stopBottom = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+  stopBottom.setAttribute('offset', '1');
+  stopBottom.setAttribute('stop-color', '#7582dc');
+  stopBottom.setAttribute('stop-opacity', '0');
+  grad.append(stopTop, stopBottom);
+  defs.append(grad);
   svg.append(defs);
   for (let g = 0; g <= 4; g++) {
     const value = (yMax / 4) * g;
