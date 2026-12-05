@@ -21,6 +21,14 @@
     return `<div class="stat dream-ops-count ${className}"><div class="val">${display}</div><div class="lbl">${escapeHtml(t(labelKey, labelKey))}</div></div>`;
   }
 
+  function _opsState(host, text, className) {
+    if (!host) return;
+    const node = document.createElement('div');
+    node.className = className;
+    node.textContent = text;
+    host.replaceChildren(node);
+  }
+
   function _renderDreamOpsOverview(data) {
     const current = data.current || {};
     const archives = data.archives || [];
@@ -45,7 +53,7 @@
   function _renderDreamOpsArchives(items) {
     const host = document.getElementById('dream-ops-archives');
     if (!items.length) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     host.innerHTML = `<table><thead><tr><th>${escapeHtml(t('dream_ops.col.dream', 'Dream'))}</th><th>${escapeHtml(t('dream_ops.col.time', 'Time'))}</th><th>${escapeHtml(t('dream_ops.col.mode', 'Mode'))}</th><th>${escapeHtml(t('dream_ops.col.world', 'World'))}</th><th>${escapeHtml(t('dream_ops.col.completion', 'Completion'))}</th><th>${escapeHtml(t('dream_ops.col.summary', 'Summary'))}</th></tr></thead><tbody>${items.map(item => {
@@ -67,7 +75,7 @@
     const progress = data.scenario_progress || {};
     const last = progress.last;
     if (!last) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     const transition = last.from_stage_id && last.to_stage_id
@@ -96,7 +104,7 @@
     const summary = data.scenario_reconciliation || {};
     const latest = summary.latest;
     if (!latest) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     const transition = latest.reconciler_from_stage_id && latest.reconciler_to_stage_id
@@ -119,7 +127,7 @@
   function _renderDreamOpsLifecycle(items) {
     const host = document.getElementById('dream-ops-lifecycle');
     if (!items.length) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     host.innerHTML = `<table><thead><tr><th>${escapeHtml(t('dream_ops.col.dream', 'Dream'))}</th><th>${escapeHtml(t('dream_ops.col.lifecycle', 'Status'))}</th><th>${escapeHtml(t('dream_ops.col.reason', 'Reason'))}</th><th>${escapeHtml(t('dream_ops.col.attempts', 'Attempts'))}</th><th>${escapeHtml(t('dream_ops.col.time', 'Time'))}</th></tr></thead><tbody>${items.map(item => {
@@ -133,7 +141,7 @@
     if (!host) return;
     const items = data.continuation?.recent || [];
     if (!items.length) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     host.innerHTML = `<table><thead><tr><th>${escapeHtml(t('dream_ops.col.dream', 'Dream'))}</th><th>${escapeHtml(t('dream_ops.col.lifecycle', 'Status'))}</th><th>${escapeHtml(t('dream_ops.col.reason', 'Reason'))}</th><th>${escapeHtml(t('dream_ops.col.attempts', 'Attempts'))}</th><th>${escapeHtml(t('dream_ops.col.time', 'Time'))}</th></tr></thead><tbody>${items.map(item => {
@@ -146,7 +154,7 @@
   function _renderDreamOpsPostcards(items) {
     const host = document.getElementById('dream-ops-postcards');
     if (!items.length) {
-      host.innerHTML = `<div class="empty">${escapeHtml(t('dream_ops.empty', 'No records'))}</div>`;
+      _opsState(host, t('dream_ops.empty', 'No records'), 'empty');
       return;
     }
     host.innerHTML = `<table><thead><tr><th>${escapeHtml(t('dream_ops.col.dream', 'Dream'))}</th><th>${escapeHtml(t('dream_ops.col.generation', 'Generation'))}</th><th>${escapeHtml(t('dream_ops.col.delivery', 'Delivery'))}</th><th>${escapeHtml(t('dream_ops.col.schedule', 'Scheduled date'))}</th><th>${escapeHtml(t('dream_ops.col.attempts', 'Attempts'))}</th><th>${escapeHtml(t('dream_ops.col.reason', 'Reason'))}</th></tr></thead><tbody>${items.map(item => {
@@ -160,7 +168,7 @@
   async function loadObserveDreamOperations() {
     const overview = document.getElementById('dream-ops-overview');
     if (!overview) return;
-    overview.innerHTML = `<div class="loading">${escapeHtml(t('dream_ops.loading', 'Loading…'))}</div>`;
+    _opsState(overview, t('dream_ops.loading', 'Loading…'), 'loading');
     try {
       const data = await api('GET', '/dream/operations');
       _renderDreamOpsOverview(data);
@@ -171,11 +179,11 @@
       _renderDreamOpsContinuation(data);
       _renderDreamOpsPostcards(data.postcards || []);
     } catch (error) {
-      const message = escapeHtml(t('dream_ops.load_failed', 'Failed to load: {error}', {error: error.message}));
-      overview.innerHTML = `<div class="empty">${message}</div>`;
+      const message = t('dream_ops.load_failed', 'Failed to load: {error}', {error: error.message});
+      _opsState(overview, message, 'empty');
       ['dream-ops-archives', 'dream-ops-scenario-progress', 'dream-ops-scenario-reconciliation', 'dream-ops-lifecycle', 'dream-ops-continuation', 'dream-ops-postcards'].forEach(id => {
         const host = document.getElementById(id);
-        if (host) host.innerHTML = `<div class="empty">${message}</div>`;
+        if (host) _opsState(host, message, 'empty');
       });
     }
   }

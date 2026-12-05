@@ -57,6 +57,19 @@
     </div>
   </div>
 
+  <div class="card" id="self-wakeup-card">
+    <div class="card-header"><h3 data-i18n="autonomy.self_wakeup.title">Pin 自唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.self_wakeup.badge">热生效</span></div>
+    <p class="autonomy-hint" data-i18n="autonomy.self_wakeup.hint">角色可给自己设定唤醒 Pin，到点静默醒来处理自己的事；关闭后停止新建与触发，已有 Pin 保留。</p>
+    <div class="form-row">
+      <label class="checkbox-row"><input id="sw-enabled" type="checkbox"><span data-i18n="autonomy.self_wakeup.enabled">启用自唤醒</span></label>
+      <label class="field"><span data-i18n="autonomy.self_wakeup.max_steps">每次最多步数（4–24）</span><input id="sw-max-steps" type="number" min="4" max="24" step="1"></label>
+      <label class="field"><span data-i18n="autonomy.self_wakeup.max_active_pins">最多活跃 Pin（1–64）</span><input id="sw-max-active-pins" type="number" min="1" max="64" step="1"></label>
+      <label class="field"><span data-i18n="autonomy.self_wakeup.total_timeout">单次总超时（秒，30–900）</span><input id="sw-total-timeout" type="number" min="30" max="900" step="1"></label>
+    </div>
+    <p class="autonomy-hint" id="sw-status" role="status"></p>
+    <div class="autonomy-card-footer"><button class="btn btn-primary btn-sm" data-action="saveSelfWakeupSettings" data-i18n="common.save">保存</button></div>
+  </div>
+
   <div class="card" id="phone-ambient-card" data-autonomy-card="phone">
     <div class="card-header"><h3 data-i18n="phone_ambient.title">手机环境触发主动行为</h3></div>
     <p class="autonomy-hint" data-i18n="phone_ambient.hint">默认关闭，与手机上传授权、使用情况访问权限独立。开启后只生成设备事实候选，仍受自主活动、免打扰、预算和冷却约束；关闭即恢复原行为。</p>

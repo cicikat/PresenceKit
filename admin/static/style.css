@@ -59,7 +59,7 @@ body {
 #app { display: flex; height: 100vh; overflow: hidden; }
 
 nav {
-  width: 250px; min-width: 250px;
+  width: 244px; min-width: 244px;
   height: 100vh; min-height: 0;
   overflow-y: hidden;
   background: var(--surface);

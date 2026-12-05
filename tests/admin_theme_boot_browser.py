@@ -33,13 +33,13 @@ async def main():
         await page.locator("#key-input").wait_for(state="visible")
         assert await page.evaluate("document.body.dataset.adminTheme") == "night"
         assert await page.evaluate("document.documentElement.dataset.adminTheme") == "night"
-        assert await page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(20, 23, 27)"
+        assert await page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(21, 25, 35)"
         await page.screenshot(path=str(output / "before-deferred-theme.png"))
         await page.wait_for_load_state("load")
         assert await page.evaluate("document.body.dataset.adminTheme") == "night"
         await page.reload(wait_until="commit")
         await page.locator("#key-input").wait_for(state="visible")
-        assert await page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(20, 23, 27)"
+        assert await page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(21, 25, 35)"
         await page.wait_for_load_state("load")
         # Exercise the actual control even while the sign-in overlay is visible.
         await page.evaluate("document.getElementById('admin-theme-toggle').click()")

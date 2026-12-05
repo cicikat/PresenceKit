@@ -391,3 +391,35 @@ async function loadLatestAutonomyPrompt() {
   try {const data=await api('GET','/admin/autonomy/runs?limit=1');if(data.runs?.length)await loadAutonomyPrompt(data.runs[0].id);}
   catch(error){centerError(host,error);}
 }
+
+async function loadSelfWakeupSettings() {
+  const status = document.getElementById('sw-status');
+  try {
+    const data = await api('GET', '/settings/self-wakeup');
+    document.getElementById('sw-enabled').checked = Boolean(data.enabled);
+    document.getElementById('sw-max-steps').value = data.max_steps ?? '';
+    document.getElementById('sw-max-active-pins').value = data.max_active_pins ?? '';
+    document.getElementById('sw-total-timeout').value = data.total_timeout_s ?? '';
+    if (status) status.textContent = t('autonomy.self_wakeup.loaded', 'Settings loaded; changes apply without restart.');
+  } catch (error) {
+    if (status) status.textContent = t('common.load_failed', '加载失败：{error}', {error: error.message});
+  }
+}
+
+async function saveSelfWakeupSettings() {
+  const status = document.getElementById('sw-status');
+  const body = {
+    enabled: document.getElementById('sw-enabled').checked,
+    max_steps: Number(document.getElementById('sw-max-steps').value),
+    max_active_pins: Number(document.getElementById('sw-max-active-pins').value),
+    total_timeout_s: Number(document.getElementById('sw-total-timeout').value),
+  };
+  try {
+    await api('PUT', '/settings/self-wakeup', body);
+    if (status) status.textContent = t('common.saved', '已保存');
+    toast(t('common.saved', '已保存'));
+  } catch (error) {
+    if (status) status.textContent = t('common.save_failed', '保存失败：{error}', {error: error.message});
+    toast(t('common.save_failed', '保存失败：{error}', {error: error.message}), 'err');
+  }
+}
