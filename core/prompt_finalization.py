@@ -88,6 +88,9 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     except Exception:
         _deduped_fact_lines = []
 
+    from core.prompt_assembly import isolate_context_data
+    messages = isolate_context_data(messages)
+
     # Re-render against the selected history after ablation. History is not a
     # droppable budget layer, so these are the messages the model will receive.
     from core.reply_focus import in_recent_history

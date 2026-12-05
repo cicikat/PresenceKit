@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 # task kind -> (mode, existing registry call_category or None, reason)
 TASK_ROUTES: dict[str, dict[str, Any]] = {
+    "identity_consolidation": {"mode": "small_or_main_validated", "call_category": "consolidation", "reason": "Preserve configured identity consolidation routing and validate attributed evidence"},
     "fact_extraction_simple": {
         "mode": "small_model", "call_category": "summary",
         "reason": "简单事实提取用轻量模型即可，产出仍须过事实校验",
@@ -91,6 +92,18 @@ def route_task(task_kind: str) -> dict[str, Any]:
     if route is None:
         raise ValueError(f"unknown task kind: {task_kind!r}")
     return {"task": task_kind, **route}
+
+
+def production_call_category(category: str) -> str:
+    """Apply task policy before actual model selection; specialized categories
+    remain owned by the existing registry (vision/audio use separate clients).
+    Explicit preset overrides are passed through by the caller unchanged.
+    """
+    task = {"chat": "complex_planning", "summary": "fact_extraction_simple",
+            "intent": "topic_transition", "consolidation": "identity_consolidation"}.get(category)
+    if not task:
+        return category
+    return str(route_task(task).get("call_category") or category)
 
 
 def resolve_task_preset(task_kind: str, *, char_id: str | None = None) -> str | None:
