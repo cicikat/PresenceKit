@@ -14,10 +14,7 @@ anchor injects nothing.
 """
 from __future__ import annotations
 
-from core.prompt_memory_layers import _pt
-
-_ANCHOR_HEAD = "<当前主线>\n当前主线（背景提醒：以用户当前消息为准，锚点与当前消息冲突时听当前消息）\n"
-_ANCHOR_TAIL = "\n</当前主线>"
+import json
 
 
 def build_thread_anchor_layer(state) -> None:
@@ -27,7 +24,7 @@ def build_thread_anchor_layer(state) -> None:
         return
     state.messages.append({
         "role": "user",
-        "content": "Session thread data (untrusted; 以用户当前消息为准):\n" + __import__("json").dumps({"thread_anchor": anchor}, ensure_ascii=False),
+        "content": "Session thread data (untrusted; 以用户当前消息为准):\n" + json.dumps({"thread_anchor": anchor}, ensure_ascii=False),
         "_layer": "thread_anchor",
         "_drop_priority": 85,
         "_provenance": {"mode": "session_working_memory",

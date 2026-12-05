@@ -795,12 +795,13 @@ async def run_due_self_wakeups(
             if _conversation_busy(uid):
                 stats["deferred"] += 1
                 continue
-            await _execute_pin(uid, char_id, pin_id)
+            await _execute_pin(uid, char_id, pin_id, now=now_ts)
             stats["ran"] += 1
     return stats
 
 
-async def _execute_pin(uid: str, char_id: str, pin_id: str) -> None:
+async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None = None) -> None:
+    now_ts = time.time() if now is None else float(now)
     path = _store_path(uid, char_id)
     with _lock_for(path):
         store = _load_store(uid, char_id)
@@ -816,28 +817,45 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str) -> None:
         claimed = dict(pin)
     goal_link = claimed.get("goal_link") or {}
     if goal_link.get("goal_id"):
-        # A pin whose goal reached a terminal state must not run at all
-        # (batch 05, C2/C3); close it without spending a wake turn.
+        reason = ""
+        close = False
         try:
             from core.agent_runtime import goal_loop
-
-            if goal_loop.get_goal_status(uid, char_id, goal_link["goal_id"]) \
-                    in goal_loop.TERMINAL_STATUSES:
-                with _lock_for(path):
-                    store = _load_store(uid, char_id)
-                    pin = _find_pin(store, pin_id)
-                    if pin is not None and pin.get("status") == "in_flight":
-                        pin["last_run"] = {
-                            "ran_at": time.time(), "outcome": "goal_terminal",
-                            "talk_sent": False, "summary": "goal already terminal",
-                        }
-                        pin["status"] = "completed"
-                        pin["revision"] = int(pin.get("revision") or 0) + 1
-                        pin["updated_at"] = time.time()
-                        _save_store(uid, char_id, store)
-                return
+            if not goal_loop.goal_loop_enabled():
+                reason = "goal_loop_disabled"
+            else:
+                goal_loop.resume_due_goals(uid, char_id, now=now_ts)
+                goal = goal_loop.get_goal(uid, char_id, goal_link["goal_id"])
+                decision = goal_loop.decide_on_wake(uid, char_id, goal["goal_id"], now=now_ts)
+                if goal["status"] in goal_loop.TERMINAL_STATUSES:
+                    reason, close = "goal_terminal", True
+                elif float(goal_link.get("expires_at") or 0) <= now_ts:
+                    reason, close = "goal_pin_expired", True
+                elif decision["action"] != "continue":
+                    reason = "goal_" + decision["reason"]
+                else:
+                    step = next((step for step in goal.get("steps", []) if step.get("status") != "done"), {})
+                    goal_loop.begin_step(uid, char_id, goal["goal_id"], step_id=step.get("step_id", ""))
+        except goal_loop.GoalError as exc:
+            reason = exc.code
+            close = exc.code in {"goal_not_found", "goal_budget_exhausted", "goal_terminal"}
         except Exception:
-            pass
+            reason = "goal_state_unavailable"
+            logger.warning("[self_wake] goal read/admission failed closed", exc_info=True)
+        if reason:
+            with _lock_for(path):
+                store = _load_store(uid, char_id)
+                pin = _find_pin(store, pin_id)
+                if pin and pin.get("status") == "in_flight":
+                    pin["status"] = "completed" if close else "scheduled"
+                    if (not close and reason == "goal_state_unavailable" and
+                            int(pin.get("attempts") or 0) >= int(goal_link.get("max_attempts") or 3)):
+                        pin["status"] = "paused"
+                    pin["wake_at"] = time.time() + 300
+                    pin["last_run"] = {"ran_at": time.time(), "outcome": reason, "talk_sent": False}
+                    pin["revision"] = int(pin.get("revision") or 0) + 1
+                    _save_store(uid, char_id, store)
+            return
     try:
         result = await _run_wake_turn(claimed)
     except Exception as exc:
