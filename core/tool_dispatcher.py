@@ -57,7 +57,13 @@ async def execute_structured(
                                            f'{type(error).__name__}：工具执行未取得可确认的结果。', status='tool_failed')
     if origin in _policy._EXECUTE_ALLOWED_ORIGINS:
         from core.tool_audit import record as record_tool_audit
+        from core.tool_activity import _RESERVED_ARG_KEYS
+        # Reserved display keys (purpose/summary) are not tool arguments:
+        # keep them out of the audit receipt and its arguments fingerprint.
+        audit_args = ({key: value for key, value in tool_args.items()
+                       if key not in _RESERVED_ARG_KEYS}
+                      if isinstance(tool_args, dict) else tool_args)
         record_tool_audit(user_id, char_id, tool=tool_name,
-                          args={} if _outcome.private_receipt(tool_name) else tool_args,
+                          args={} if _outcome.private_receipt(tool_name) else audit_args,
                           origin=origin, outcome=outcome)
     return outcome

@@ -339,7 +339,7 @@ async def get_day(
             if existing is None:
                 activities.append(item)
             else:
-                for key in ('turn_id', 'request_id', 'chain_id', 'origin', 'tool_name', 'status', 'ts'):
+                for key in ('turn_id', 'request_id', 'chain_id', 'origin', 'tool_name', 'status', 'summary', 'ts'):
                     if item.get(key):
                         existing[key] = item[key]
         activities.sort(key=lambda item: item.get('ts') or 0)

@@ -11,6 +11,36 @@ _MCP_DOC_DESCRIPTION_HINTS: tuple[str, ...] = (
 )
 
 
+_PURPOSE_PARAMETER = {
+    "type": "string",
+    "description": (
+        "用一句话写明这次调用具体要做什么（展示给用户的活动说明，"
+        "例如「生成交互小清单」）；不要只复述工具名。"
+    ),
+}
+
+
+def _with_purpose_parameter(parameters):
+    """Add the reserved optional ``purpose`` argument to a tool schema.
+
+    Central injection point: every schema built here gains the key, so the
+    executing model can attach a one-line summary to its tool call. The
+    dispatcher strips the key before execution (see
+    core.tool_activity.extract_summary); it never reaches the tool itself.
+    A tool that already declares its own ``purpose`` parameter keeps it.
+    """
+    if not isinstance(parameters, dict):
+        return parameters
+    properties = parameters.get("properties")
+    if properties is None and parameters.get("type", "object") == "object":
+        properties = {}
+    if not isinstance(properties, dict) or "purpose" in properties:
+        return parameters
+    merged = dict(parameters)
+    merged["properties"] = {**properties, "purpose": dict(_PURPOSE_PARAMETER)}
+    return merged
+
+
 def get_tools_schema(
     categories: list[str] | None = None,
     *,
@@ -55,6 +85,7 @@ def get_tools_schema(
             parameters = schema_mutator(parameters, char_id)
             if parameters is None:
                 continue
+        parameters = _with_purpose_parameter(parameters)
         schemas.append({
             "type": "function",
             "function": {
@@ -164,6 +195,7 @@ def _build_probe_prompt(
         "只有当用户明确提出需要读取、查询、搜索、打开、提醒、发送、生成、修改、读日记相关等与工具有关的操作时，才考虑调用工具。"
         "不要为了显得主动而调用工具。"
         "不要用工具结果替代陪伴回应；工具结果只能补充事实。"
+        "调用工具时在参数里带上 purpose，用一句话写明这次具体要做什么。"
         "\n可用工具："
     )
     char_name = character_name_provider.get_char_name(char_id) if char_id else "角色"

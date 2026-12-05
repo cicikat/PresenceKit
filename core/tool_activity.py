@@ -47,10 +47,38 @@ def current_call():
     return _call.get()
 
 
+# Reserved tool-call keys: the executing model may attach a one-line,
+# human-facing summary of what this specific call is for. The keys are
+# display metadata, never tool arguments: they are stripped here, before
+# any execution path, and surfaced on the activity event as ``summary``.
+_RESERVED_ARG_KEYS = ('purpose', 'summary')
+_SUMMARY_MAX_CHARS = 200
+
+
+def extract_summary(tool_args):
+    """Split reserved display keys off tool_args.
+
+    Returns (clean_args, summary). clean_args is a copy without the
+    reserved keys (the caller's dict is never mutated); summary is ''
+    when neither key carries usable text.
+    """
+    if not isinstance(tool_args, dict) or not any(key in tool_args for key in _RESERVED_ARG_KEYS):
+        return tool_args, ''
+    clean = {key: value for key, value in tool_args.items() if key not in _RESERVED_ARG_KEYS}
+    summary = ''
+    for key in _RESERVED_ARG_KEYS:
+        raw = tool_args.get(key)
+        if isinstance(raw, str) and raw.strip():
+            summary = raw.strip()[:_SUMMARY_MAX_CHARS]
+            break
+    return clean, summary
+
+
 async def execute_visible(function, tool_name, tool_args, user_id, target_id,
                           is_group, session_state, **kwargs):
     from core.session_scope import mark_request_side_effects_started
     mark_request_side_effects_started()
+    tool_args, summary = extract_summary(tool_args)
     # Keep group, admin and Dream execution out of the single-owner transcript.
     from core.config_loader import get_config
     owner = str(get_config().get('scheduler', {}).get('owner_id') or '')
@@ -67,6 +95,8 @@ async def execute_visible(function, tool_name, tool_args, user_id, target_id,
         'tool_name': tool_name[:128], 'status': 'running', 'ts': time.time(),
         'origin': 'autonomy' if origin.startswith('autonomy') else 'chat',
     }
+    if summary:
+        event['summary'] = summary
     token = _call.set(event)
     owner_turn = _owner_turn.get()
     if owner_turn and owner_turn['active']:
