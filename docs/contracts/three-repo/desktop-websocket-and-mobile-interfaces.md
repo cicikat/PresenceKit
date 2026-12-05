@@ -30,6 +30,11 @@ header。当前消息全集：
 `avatar_directive`。缺少动作名、参数非法、未知动作或执行失败都必须回 `ok:false`；不得
 把 LLM 文本反向解析成动作。
 
+桌面玩耍模式已废弃：`toy_invite` 仅作为 legacy 已知动作返回成功 ack，不再开窗、
+发布玩耍事件或访问硬件；保留此兼容确认以免旧服务端反复重投。桌面 Toy 组件、本地
+`playMode.enabled` 读取、专用硬件 IPC 已移除。`dream_invite` 等相邻动作、手机与 relay
+契约不变；后端 `/hardware/*` 管理面和受控工具仍按原权限工作。
+
 以下目标仍未实现，属于 `roadmap`：`assistant_message`、`state_update`、`user_message`、
 `client_event`、统一 `v/ts/payload` envelope 和 capabilities 协商。当前不能让任一端单边
 发送这些类型。
