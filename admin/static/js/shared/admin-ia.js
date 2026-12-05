@@ -9,6 +9,7 @@
   if (!DATA) return;
   const LANDINGS = new Set(Object.values(DATA.groups).map((group) => group[2]));
   let pending = null; // {page, section, focus} requested before goto()
+  let lastView = { page: null, section: null }; // survives same-page reloads
 
   const label = (key, zh) => (typeof t === 'function' ? t(key, zh) : zh);
   const pageInfo = (page) => DATA.pages[page] || null;
@@ -33,8 +34,10 @@
   }
 
   /* Resolve which section a navigation should show: an explicit pending
-     request wins, then an alias that names a section, then the default. */
-  function resolveSection(page, requestedPage) {
+     request wins, then an alias that names a section, then (for same-page
+     reloads such as a language switch) the section already on screen,
+     then the page default. */
+  function resolveSection(page, requestedPage, keepSection) {
     if (pending && pending.page === page) {
       const section = pending.section;
       pending = null;
@@ -42,6 +45,10 @@
     }
     if (requestedPage && requestedPage !== page && sectionMeta(page, requestedPage)) {
       return requestedPage;
+    }
+    if (keepSection && lastView.page === page && lastView.section
+      && sectionMeta(page, lastView.section)) {
+      return lastView.section;
     }
     return defaultSection(page);
   }
@@ -94,7 +101,7 @@
 
   /* Apply the IA view for a freshly shown page. Returns the active section
      key (or null for whole-page / landing views). */
-  function applyView(page, requestedPage, focusId) {
+  function applyView(page, requestedPage, focusId, keepSection) {
     const container = document.getElementById(`page-${page}`);
     if (!container) return null;
     container.querySelectorAll(':scope > .subview-header').forEach((node) => node.remove());
@@ -107,7 +114,7 @@
     let active = null;
     if (sections.length && sectionList(page)) {
       const pendingFocus = pending && pending.page === page ? pending.focus : null;
-      active = resolveSection(page, requestedPage);
+      active = resolveSection(page, requestedPage, keepSection);
       sections.forEach((el) => {
         el.classList.toggle('ia-hidden', el.dataset.layoutKey !== active);
       });
@@ -121,6 +128,7 @@
       if (focusId) focusTarget(container, focusId);
     }
     renderCrumb(page, active);
+    lastView = { page, section: active };
     return active;
   }
 

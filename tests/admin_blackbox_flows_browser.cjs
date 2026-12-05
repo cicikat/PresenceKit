@@ -304,6 +304,8 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(baseSave.body.base_url, 'https://api.blackbox.test/v1');
     assert.equal(baseSave.body.model, 'blackbox-chat-v1');
 
+    // V3.5 IA: the owner form lives in its own section view.
+    await page.evaluate(() => gotoSection('setup', 'setup-owner'));
     await page.locator('#setup-owner-id').fill('owner_blackbox');
     await page.locator('#setup-owner-birthday').fill('05-20');
     await page.locator('#page-setup [data-action="saveSetupOwner"]').click();
@@ -314,7 +316,8 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(ownerSave.body.owner_birthday, '05-20');
 
     // 3. Model Routing page: switch active routing, save default preset, test preset
-    await page.locator('nav a[data-page="model-routing"]').click();
+    // V3.5 IA: routing controls live in the model-text section view.
+    await page.evaluate(() => gotoSection('model-routing', 'model-text'));
     await page.locator('#page-model-routing.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#mr-active-routing-select'));
     await page.locator('#mr-active-routing-select').selectOption('alt_profile');
@@ -334,7 +337,7 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#mr-presets-body [data-preset-test-result]').first().filter({hasText: '连接成功'}).waitFor();
 
     // 4. Character page: switch active character & save edited fields
-    await page.locator('nav a[data-page="character"]').click();
+    await page.evaluate(() => goto('character'));
     await page.locator('#page-character.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#char-select'));
     await page.locator('#char-select').selectOption('alt_char');
@@ -354,7 +357,7 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(charSave.body.personality, 'Updated blackbox personality');
 
     // 5. MCP page: toggle enabled + test & import server via visible controls
-    await page.locator('nav a[data-page="mcp"]').click();
+    await page.evaluate(() => goto('mcp'));
     await page.locator('#page-mcp.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#mcp-enabled'));
     await page.locator('#mcp-enabled').check();
@@ -375,7 +378,8 @@ const base = process.env.ADMIN_TEST_URL;
     assert.deepEqual(mcpImport.body.allow_tools, ['fixture_ping']);
 
     // 6. Character Behavior & Feature Center (tools): toggle weather proxy & save XHS settings
-    await page.locator('nav a[data-page="character-behavior"]').click();
+    // V3.5 IA: weather and XHS cards live in the behavior-reading section view.
+    await page.evaluate(() => gotoSection('character-behavior', 'behavior-reading'));
     await page.locator('#page-character-behavior.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#tools-weather-use-proxy'));
     await page.locator('#tools-weather-use-proxy').check();
@@ -391,7 +395,7 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(xhsPut.body.enabled, true);
 
     // 7. Observability flows via visible navigation: observe-prompt, observe-vector (memory), status (autonomy)
-    await page.locator('nav a[data-page="observe-prompt"]').click();
+    await page.evaluate(() => goto('observe-prompt'));
     await page.locator('#page-observe-prompt.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#obs-prompt-uid'));
     await page.locator('#obs-prompt-uid').fill('fixture-owner');
@@ -401,14 +405,14 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#page-observe-prompt [data-action="loadObserveRecallTrace"]').click();
     await page.locator('#obs-recall-list').filter({hasText: 'coffee'}).waitFor();
 
-    await page.locator('nav a[data-page="observe-vector"]').click();
+    await page.evaluate(() => gotoSection('observe-vector', 'observe-memory'));
     await page.locator('#page-observe-vector.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#obs-mem-uid'));
     await page.locator('#obs-mem-uid').fill('fixture-owner');
     await page.locator('[data-action="loadObserveMemory"]').click();
     await page.locator('#obs-memory-raw').filter({hasText: 'Hello blackbox'}).waitFor();
 
-    await page.locator('nav a[data-page="status"]').click();
+    await page.evaluate(() => gotoSection('status', 'observe-autonomy'));
     await page.locator('#page-status.active[data-page-loaded="true"]').waitFor();
     await revealControl(page.locator('#autonomy-funnel'));
     await page.locator('#autonomy-funnel').filter({hasText: '机会创建'}).waitFor();

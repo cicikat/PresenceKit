@@ -71,10 +71,11 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     }
 
     // Character behavior independent source error & retry without clobbering sibling sections.
+    // V3.5 IA: the diary form lives in the diary-config section view.
     diarySettingsUnavailable = true;
-    await page.locator('nav a[data-page="character-behavior"]').click();
+    await page.evaluate(() => gotoSection('character-behavior', 'diary-config'));
+    await active('character-behavior');
     const behavior = page.locator('#page-character-behavior');
-    await behavior.getByRole('heading', {name: '角色行为', exact: true}).waitFor();
     const retryDiary = behavior.locator('[data-source-error="diary-config"] button');
     await retryDiary.waitFor();
     diarySettingsUnavailable = 'stall';
@@ -90,27 +91,26 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     await page.evaluate(() => goto('character-behavior'));
     assert.equal(await behavior.locator('#setup-diary-path').inputValue(), 'draft-kept');
 
-    // Nav group collapse persistence & keyboard toggle.
+    // V3.5 IA sidebar: only module rows (overview + 8 landings + guide),
+    // no collapsible sub-item groups; a module row opens its landing page.
     await page.evaluate(() => resetPageHistory());
     await page.evaluate(() => goto('guide'));
     await active('guide');
-    await page.locator('#nav-toggle-services').click();
-    assert.equal(await page.locator('#navgroup-services').isVisible(), false);
-    assert.equal(await page.locator('#nav-toggle-services').getAttribute('aria-expanded'), 'false');
-    await page.reload({waitUntil: 'networkidle'});
-    await page.evaluate(() => {
-      document.getElementById('auth-overlay').style.display = 'none';
-      document.getElementById('app').style.display = 'flex';
-      restoreNavGroups();
-    });
-    assert.equal(await page.locator('#navgroup-services').isVisible(), false);
-    await page.evaluate(() => goto('guide'));
-    await page.locator('#nav-toggle-services').focus();
-    await page.keyboard.press('Enter');
-    assert.equal(await page.locator('#navgroup-services').isVisible(), true);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('nav a[data-page]')]
+      .map(a => a.dataset.page).sort()),
+      ['guide', 'module-devices', 'module-memory', 'module-other', 'module-persona',
+       'module-security', 'module-services', 'module-system', 'module-workbench', 'overview']);
+    assert.equal(await page.locator('nav .nav-group').count(), 0);
+    await page.locator('nav a[data-page="module-services"]').click();
+    await active('module-services');
+    await openShell();
+    await active('module-services');
 
-    // Back history, draft retention, and guide link reopening collapsed nav group.
-    await page.locator('nav a[data-page="observe-vector"]').click();
+    // Back history and draft retention across section views.
+    await page.evaluate(() => resetPageHistory());
+    await page.evaluate(() => goto('guide'));
+    await active('guide');
+    await page.evaluate(() => gotoSection('observe-vector', 'observe-memory'));
     await active('observe-vector');
     await page.locator('#obs-mem-uid').fill('example-user');
     await page.locator('nav a[data-page="guide"]').click();
@@ -122,10 +122,10 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     await active('guide');
     assert.equal(await page.locator('#nav-back').isDisabled(), true);
 
-    await page.locator('#nav-toggle-memory').click();
     await page.locator('#page-guide .guide-directory [data-action-args=\'["observe-vector"]\']').click();
     await active('observe-vector');
-    assert.equal(await page.locator('#navgroup-memory').isVisible(), true);
+    // Subpages highlight their module row in the sidebar.
+    assert.equal(await page.locator('nav a[data-page="module-memory"]').evaluate(el => el.classList.contains('active')), true);
 
     await page.evaluate(() => goto('guide'));
     await page.evaluate(() => { document.querySelector('main').scrollTop = 700; });
@@ -176,8 +176,8 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     await page.setViewportSize({width: 390, height: 844});
     await page.locator('#nav-menu-toggle').click();
     assert.equal(await page.locator('#nav-menu-toggle').getAttribute('aria-expanded'), 'true');
-    await page.locator('nav a[data-page="observe-vector"]').click();
-    await active('observe-vector');
+    await page.locator('nav a[data-page="module-memory"]').click();
+    await active('module-memory');
     assert.equal(await page.locator('#nav-menu-toggle').getAttribute('aria-expanded'), 'false');
     await page.locator('#nav-back').click();
     await active('guide');
@@ -189,7 +189,7 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     unavailableModelRoutingScript = true;
     await openShell();
     await page.locator('#nav-menu-toggle').click();
-    await page.locator('nav a[data-page="model-routing"]').click();
+    await page.evaluate(() => goto('model-routing'));
     await page.locator('#page-model-routing > [data-page-load-error]').waitFor();
     unavailableModelRoutingScript = false;
     await page.locator('#nav-menu-toggle').click();

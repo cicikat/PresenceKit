@@ -45,6 +45,8 @@ const fs = require('fs'), path = require('path'), http = require('http'), assert
     }
     assert.equal(await page.locator('#quotes-note').getAttribute('readonly'), '');
     assert.equal(await page.locator('[data-action="correctFoodRecord"],[data-action="retryFoodRecords"],[data-action="saveNotebookNote"],[data-action="deleteNotebookQuote"]').count(), 0);
+    // V3.5 IA: sections live in their own subview; enter it before toggling.
+    await page.evaluate(() => gotoSection('observe-vector', 'memory-notebooks'));
     await page.locator('[data-layout-key="memory-notebooks"] > .card-header .pk-collapse').click();
     await page.locator('[data-layout-key="memory-notebooks"] > .card-header .pk-collapse').click();
     await page.evaluate(() => goto('client-settings'));

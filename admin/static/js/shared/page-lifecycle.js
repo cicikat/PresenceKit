@@ -189,7 +189,8 @@ async function goto(page, {reloadFragment = false, fromHistory = false, section 
   if (previousScroll || targetScroll) main.scrollTop = targetScroll;
   if (window.AdminIA) {
     const hint = section || _SECTION_FOCUS_MAP[requestedPage] || requestedPage;
-    const activeSection = window.AdminIA.applyView(page, hint, focusId);
+    const activeSection = window.AdminIA.applyView(
+      page, hint, focusId, reloadFragment || samePage);
     const top = _pageHistory.at(-1);
     if (top && top.page === page) {
       top.section = activeSection;

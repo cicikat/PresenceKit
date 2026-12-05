@@ -58,17 +58,18 @@ const origin = 'http://127.0.0.1:8769';
       document.getElementById('app').style.display = 'flex';
     });
 
-    async function openPage(name) {
-      await page.evaluate(async name => {
-        await goto(name);
+    async function openPage(name, section) {
+      await page.evaluate(async ([name, section]) => {
+        // V3.5 IA: settings live in section subviews; open the owning view.
+        if (section) await gotoSection(name, section); else await goto(name);
         const el = document.querySelector('.page.active');
         el.querySelectorAll('[data-pk-collapsed="true"] > .card-header > .pk-collapse').forEach(button => button.click());
         el.querySelectorAll('details').forEach(n => n.open = true);
-      }, name);
+      }, [name, section || null]);
     }
 
     // 1. setup (+ setup-network proxy)
-    await openPage('setup');
+    await openPage('setup', 'setup-network');
     await page.locator('#proxy-http').fill('http://proxy.example.test:8080');
     await page.locator('#proxy-model-mode').selectOption('auto');
     await page.locator('[data-action="saveProxy"]').click();
@@ -81,7 +82,7 @@ const origin = 'http://127.0.0.1:8769';
     denyProxy = false;
 
     // 2. model-routing (image preset + role-bindings alignment)
-    await openPage('model-routing');
+    await openPage('model-routing', 'model-vision');
     await page.locator('[data-action="openCreateImagePreset"]').click();
     await page.locator('#image-preset-name').fill('fixture_connection');
     await page.locator('#vision-model-select').fill('fixture/model:version');
@@ -90,6 +91,7 @@ const origin = 'http://127.0.0.1:8769';
     await page.locator('[data-action="saveImagePreset"]').click();
     await page.waitForFunction(() => document.getElementById('vision-connections-body').textContent.includes('fixture_connection'));
     assert.equal(writes.filter(w => w.path === '/image-presets/presets/fixture_connection').length, 1);
+    await page.evaluate(() => gotoSection('model-routing', 'model-role'));
     const fields = page.locator('[data-binding-asset]');
     const boxes = await fields.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().left));
     assert.equal(boxes.length, 4);
@@ -108,14 +110,15 @@ const origin = 'http://127.0.0.1:8769';
     assert.deepEqual(writes.at(-1).body.allow_tools, ['fixture_read']);
 
     // 4. data-management (user-data upload field style)
-    await openPage('data-management');
+    await openPage('data-management', 'user-data');
     await page.locator('#user-data-upload-logical_id').fill('fixture-asset');
     const fieldBg = await page.locator('#user-data-upload-logical_id').evaluate(n => getComputedStyle(n).backgroundColor);
     assert.equal(fieldBg, 'rgb(241, 242, 247)');
 
     // 5. character-behavior (listening audio element identity + xhs spacing)
-    await openPage('character-behavior');
+    await openPage('character-behavior', 'listening-player');
     const audio = await page.locator('#listening-audio').elementHandle();
+    await page.evaluate(() => gotoSection('character-behavior', 'behavior-reading'));
     await page.locator('#xhs-enabled').evaluate(n => n.closest('details').open = true);
     await page.locator('#xhs-max-images').waitFor({state: 'visible'});
     assert.equal(await page.locator('#xhs-enabled').evaluate(n => getComputedStyle(n.closest('details').querySelector('summary'), '::before').content), '""');
