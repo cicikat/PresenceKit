@@ -158,6 +158,11 @@ async def _synthesize_identity(
         ep for ep in new_episodes
         if not ep.get("voice_low_confidence") and not _facade._is_low_conf_voice(ep)
     ]
+    from core.memory.turn_interpretation import interpret_turn, extractable_assertions
+    eligible = [{**ep, "user_said": "\n".join(extractable_assertions(
+        interpret_turn(str(ep.get("user_said") or ep.get("raw_facts") or ""))))}
+        for ep in eligible]
+    eligible = [ep for ep in eligible if ep["user_said"]]
     if not eligible:
         return {}, []
     day_by_idx: dict[int, str] = {}

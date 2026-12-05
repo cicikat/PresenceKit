@@ -163,6 +163,16 @@ def _append_event_ledger(
             result = append_event(scope, record)
             append_results.append(result)
             if result.ok:
+                if record["actor"] == "user":
+                    try:
+                        from core.memory.session_working_memory import SessionWorkingMemory, MessageRecord, store_for_scope
+                        SessionWorkingMemory(store_for_scope(scope)).apply_turn(
+                            owner_id=uid, character_id=char_id,
+                            session_id=f"reality:{uid}:{char_id}",
+                            message=MessageRecord(result.event_id, user_msg),
+                            reply_context=reply_sidecar)
+                    except Exception:
+                        logger.warning("working memory evidence update failed", exc_info=True)
                 append_topics(scope, result.event_id, topics or set())
                 continue
             try:
@@ -461,8 +471,12 @@ def capture_turn(
             if (str(uid) == str(get_config().get("scheduler", {}).get("owner_id", ""))
                     and envelope.source in {SourceType.USER_CHAT, SourceType.QQ, SourceType.WECHAT}):
                 from core.memory.temporal_facts import extract, record
-                record(MemoryScope.reality_scope(uid, char_id), extract(
+                from core.memory.turn_interpretation import interpret_turn, extractable_assertions
+                own_text = "\n".join(extractable_assertions(interpret_turn(
                     raw_user_text if raw_user_text is not None else user_msg,
+                    source_message_id=f"{turn_id}:user")))
+                record(MemoryScope.reality_scope(uid, char_id), extract(
+                    own_text,
                     source_id=f"{turn_id}:user",
                     occurred_at=event_context.occurred_at if event_context is not None else ts,
                 ))

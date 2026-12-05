@@ -116,6 +116,8 @@ def gate_write(turn: dict, *, subject: str, predicate: str, value: Any,
     if not extractable_assertions(turn):
         return {"allowed": False, "status": "rejected",
                 "reason": "not_asserted"}
+    if source_type not in {"user_statement", "user_confirmation", "structured_trusted", "inferred"}:
+        return {"allowed": False, "status": "rejected", "reason": "untrusted_source"}
     if source_type == "inferred":
         return {"allowed": True, "status": "inferred", "reason": "inferred_source"}
     return {"allowed": True, "status": "confirmed", "reason": "user_asserted"}
