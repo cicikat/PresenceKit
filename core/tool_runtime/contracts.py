@@ -6,9 +6,22 @@ field and continue to use the runtime defaults.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, TypedDict
+
+
+class VersionConflictError(Exception):
+    """A tool raises this when the data it tried to change moved underneath it.
+
+    The execution runtime maps it to the structured ``version_conflict``
+    failure code (Batch 04 · B2).  The message is an untrusted reason: the
+    runtime sanitizes it before it reaches any receipt.
+    """
+
+    def __init__(self, reason: str = ""):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class InvocationScope(Protocol):
@@ -46,6 +59,17 @@ PreInvokeHook = Callable[
 ]
 ResultClassifier = Callable[[Any, Any], Any | None]
 FailureHint = Callable[[Exception, str], str | None]
+# Batch 04 · B2 preflight hooks.  Domain tools declare these on their spec;
+# the central runtime only interprets them (no domain branches in the
+# executor).  Every hook may return its value directly or as an awaitable.
+AvailabilityCheck = Callable[[InvocationScope], "str | None | Awaitable[str | None]"]
+VersionCheck = Callable[
+    [dict[str, Any], InvocationScope], "str | None | Awaitable[str | None]"
+]
+IdempotencyKey = Callable[[dict[str, Any]], "str | None"]
+VerifyResult = Callable[
+    [dict[str, Any], Any, InvocationScope], "bool | None | Awaitable[bool | None]"
+]
 
 
 class ToolSpec(TypedDict, total=False):
@@ -80,6 +104,12 @@ class ToolSpec(TypedDict, total=False):
     failure_hint_fn: FailureHint
     fallback_exceptions: tuple[type[Exception], ...]
     outcome_unknown_exceptions: tuple[type[Exception], ...]
+    # Batch 04 · B2 preflight contract (all optional; absent = legacy path).
+    availability_check: AvailabilityCheck
+    version_check: VersionCheck
+    idempotency_key: IdempotencyKey
+    verify_result: VerifyResult
+    timeout_s: float
 
 
 class ToolRedirect(TypedDict):

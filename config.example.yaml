@@ -126,7 +126,6 @@ model_presets:
                                           # 缺省按 default_preset → chat → 第一个 preset 解析，
                                           # 不是“未配置直接回落 chat”
       rpg_kp:         deepseek-default   # RPG Dream 中立裁决；缺省回落 chat
-      food_extract:   deepseek-default   # 饮食明确事实抽取，建议轻量模型；管理面可热更新
 
     claude-main:                   # 主对话走 Claude，杂活留 DS
       chat:           claude-sonnet
@@ -140,7 +139,6 @@ model_presets:
       perform:        deepseek-default
       monologue:      deepseek-default
       rpg_kp:         deepseek-default
-      food_extract:   deepseek-default
 
   # 失败兜底：按 profile/category 独立映射，不嵌进上面的 category 字符串。
   # 空/缺省 = 关闭。主路由用尽现有重试后最多换一次；不自动替你选模型。
@@ -266,7 +264,7 @@ proxy:
   https: http://127.0.0.1:7897
   model_connection_mode: follow_global  # follow_global / auto / direct / proxy；auto 按每次请求的 DNS 结果选路
 food_memory:
-  enabled: true  # 发送后抽取明确饮食事实；关闭恢复旧饮食概要，保留记录
+  enabled: true  # ABCD batch03：专用抽取流水线已退役；此开关只控制旧饮食库的只读兼容投影，记录保留供迁移/回滚
 
 tools:
   read_xiaohongshu:
@@ -559,6 +557,28 @@ self_wakeup:
   total_timeout_s: 240   # 单次唤醒总超时（秒）
   max_active_pins: 16    # 单角色活跃 Pin 上限（1..64）
 
+# 目标闭环（批次05，工单 C1-C3）：Goal 生命周期状态机 + 与自唤醒 Pin 的
+# 关联纪律，复用 self_wake 同一存储与调度，不新建第二套 Agent/调度。
+# 关闭后停止新建 Goal 与 Goal 关联 Pin，已有 Goal/Pin 记录保留不删除，
+# intentions 与 self_wake 回到各自原有行为。管理面：/settings/feature-flags。
+goal_loop:
+  enabled: true
+
+# 任务路由策略（批次06，工单 D1）：任务类别 → 处理方式的薄策略层，
+# preset 解析仍走 model_registry 既有 routing_profiles，不新建 Router。
+# async_transition_hint 默认关：开启后，话题状态机判为模糊（SIDE_TURN）
+# 的轮次才在后台异步请 intent 类别小模型给提示（不阻塞回复、结果下轮
+# 才可见）；关闭时普通轮额外 LLM 调用恒为 0。管理面：/settings/feature-flags。
+task_routing:
+  async_transition_hint: false
+
+# Prompt 组装（批次06，工单 D2）：组装记录（类别/来源/理由/Token/未
+# 入选原因）恒随 build 的 debug_info 产出，无开关。speaker_boundary_layer
+# 控制说话人边界提示层（本轮含引用/转述时才注入）；关 = 不注入该层，
+# 其余组装行为不变。管理面：/settings/feature-flags。
+prompt_assembly:
+  speaker_boundary_layer: true
+
 visual_perception:
   enabled: false
   base_url: ""
@@ -630,6 +650,20 @@ tool_loop:
   max_steps: 5               # 单轮最多调用工具的步数，前端可调 1-8
   total_timeout_s: 720       # 整个 loop 墙钟超时，超时按步数耗尽处理
   nudge_hint: true           # 首步注入"别凭记忆编造，需要就调工具"的软提示（Brief 29 · 5）
+  # 预算分账（批次 04 · B2）：纠错重试独立账，不吃业务步数；read/write 分账
+  # 但共用 max_steps 业务信封，总业务轮次不放大。可在管理面 /settings/tool-loop 热更新。
+  retry_max_steps: 2         # 全轮皆为可纠错失败（工具名/参数错误）时的独立重试上限 0-4
+  read_max_steps: 5          # 只读轮次分账上限（默认同 max_steps）
+  write_max_steps: 5         # 写轮次分账上限（默认同 max_steps）
+  closing_reserve_s: 30      # steps 截止时间预留给收尾生成的秒数 0-120
+
+# 工具执行 Preflight（批次 04 · B2）：确定性前置检查（服务可用性/数据版本/
+# 重复提交）与写后落库验证；失败形态走结构化 failure_code 回执。
+# 管理面 feature flag tool_preflight 可热关，关闭即整段回到原执行行为。
+tool_preflight:
+  enabled: true
+  timeout_s: null            # 全局单工具超时（秒）；工具规格 timeout_s 优先，未设则不强制
+  idempotency_ttl_s: 300     # 重复提交拦截窗口（秒，进程内登记）
 
 # 分路工具暴露；info 不再隐式包含其他分类。
 tool_exposure:
@@ -979,9 +1013,27 @@ memory_dossiers:
   # Work order S3. prompt_injection=false: 6b_memory_dossiers is neither injected
   # nor does it suppress legacy recall (dossier tools/workers unaffected).
   prompt_injection: true
-  # global: any dossier text clears event_search/episodic prose (current behavior).
   # overlap: only drop items whose evidence event ids intersect the injected dossiers.
-  suppression: global
+  # (批次 02 起 global 全局抑制已退役：存量配置写 global 也按 overlap 执行，
+  #  trace 里以 requested_mode 留痕；未被 Dossier 覆盖的事件不得被清空。)
+  suppression: overlap
+
+# ── 会话工作记忆（批次 01，工单 §2）────────────────────────────────────
+# Session Working Memory + 多通道召回协调。enabled=false 即关闭新协调，
+# 回退原 Reality Context 召回与 low-information 闸门；已写入的线程状态
+# 保留不删除。管理面热更新：设置页功能开关 session_working_memory。
+session_working_memory:
+  enabled: true
+  anchor_enabled: true        # false = 只关 Thread Anchor 注入，状态机/召回仍运行
+  max_suspended_threads: 8    # 挂起线程上限，超出丢弃最久未活跃者
+  channel_weights:            # 多通道 RRF 融合权重（§2.3，可热调整口径以代码读配置为准）
+    Q1_current: 1.0
+    Q2_reply: 0.9
+    Q3_thread: 0.7
+    Q4_recent: 0.4
+    Q5_open_items: 0.6
+    Q6_user_facts: 0.5
+    Q7_long_term: 0.5
 
 toy_autogrow:
   enabled: false           # true=每轮判断后自主 append 到 self 映射文件；false=角色停用该习惯

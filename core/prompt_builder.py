@@ -50,6 +50,7 @@ from core.prompt_memory_layers import (
     build_recall_layers,
     build_storyline_layer,
 )
+from core.prompt_thread_anchor import build_thread_anchor_layer
 from core.prompt_signal_layers import (
     _AG_TONE_DESC,
     _WATCH_FRESH_DAYS,
@@ -114,6 +115,9 @@ def build(
     self_agent_md_snapshot: dict | None = None,
     reply_context: dict | None = None,
     turn_context_texts: list[str] | tuple[str, ...] | None = None,
+    thread_anchor_text: str = "",
+    turn_interpretation: dict | None = None,
+    assembly_rejected: list | None = None,
 ) -> tuple[list[dict], dict]:
     """
     组装完整的 prompt 消息列表
@@ -159,6 +163,7 @@ def build(
         relationship_span_text=relationship_span_text,
         memory_dossier_context=memory_dossier_context,
         mid_term_context=mid_term_context,
+        thread_anchor_text=thread_anchor_text,
         tags=tags,
         dream_impression_text=dream_impression_text,
         char_id=char_id,
@@ -182,6 +187,8 @@ def build(
         self_agent_md_snapshot=self_agent_md_snapshot,
         reply_context=reply_context,
         turn_context_texts=turn_context_texts,
+        turn_interpretation=turn_interpretation,
+        assembly_rejected=assembly_rejected,
     ))
     return result.messages, result.debug_info
 
@@ -247,6 +254,10 @@ def build_from_context(ctx: PromptContext) -> PromptBuildResult:
         format_afterglow_soft_hint=_format_afterglow_soft_hint,
     )
     build_persona_head(state)
+    # 批次 06：说话人边界层（批次 02 遗留收口）——本轮含引用/转述
+    # 段落时才注入，普通轮零增量。
+    from core.prompt_assembly import build_speaker_boundary_layer
+    build_speaker_boundary_layer(state)
     build_health_layers(state)
     build_context_layers(state)
     build_profile_layers(state)
@@ -256,6 +267,9 @@ def build_from_context(ctx: PromptContext) -> PromptBuildResult:
     build_coplay_layers(state)
     build_mes_example_layer(state)
     build_history_layers(state)
+    # 批次 01：Thread Anchor 靠近当前消息注入（§2.4 顺序第 3 项的落点：
+    # 在历史之后、工具层之前，位置仅次于本轮消息本身）。
+    build_thread_anchor_layer(state)
     build_tool_layers(state)
     build_author_note(state)
     from core.prompt_finalization import finalize_prompt

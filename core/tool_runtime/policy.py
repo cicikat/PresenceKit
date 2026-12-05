@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from core import config_loader
+from core.tool_runtime.contracts import ToolExecutionOutcome
 from core.tool_runtime.state import _TOOL_REGISTRY
 
 logger = logging.getLogger("core.tool_dispatcher")
@@ -162,6 +163,21 @@ def _execution_outcome(status: str, message: str | None = None):
     return build_outcome(status, message)
 
 
+def _permission_denied(message: str | None) -> ToolExecutionOutcome:
+    """Structured permission denial (Batch 04 · B2).
+
+    The original denial message stays as the result text (callers and the
+    model read it verbatim); only the structured failure code is added, so
+    permission stops are distinguishable from generic tool failures.
+    """
+    return ToolExecutionOutcome(
+        status="tool_failed",
+        result=message,
+        failure_code="permission_denied",
+        failure_reason="权限不足，本次未执行。",
+    )
+
+
 def _run_domain_check(field: str, tool_name: str, tool_args: dict, tool_info: dict,
                       scope: InvocationScope, trace):
     hook = tool_info.get(field)
@@ -204,10 +220,10 @@ def execution_admission(tool_name, tool_args, tool_info, scope: InvocationScope,
             if not principal_check(scope.user_id, scope.char_id, scope.origin == "autonomy_loop"):
                 message = tool_info.get("admission_denial_message") or "当前会话无权调用此能力。"
                 trace("failed", message)
-                return _execution_outcome("tool_failed", message)
+                return _permission_denied(message)
         except Exception:
             logger.warning("[tool_dispatcher] principal hook failed closed: tool=%s", tool_name, exc_info=True)
-            return _execution_outcome("tool_failed", tool_info.get("admission_denial_message"))
+            return _permission_denied(tool_info.get("admission_denial_message"))
 
     if tool_info.get("scoped_memory_read"):
         try:
@@ -257,8 +273,21 @@ def permission_admission(tool_name, tool_args, tool_info, scope: InvocationScope
         if scope.is_group or not owner_id or str(scope.user_id) != owner_id:
             message = "硬件控制只允许 owner 私聊触发"
             trace("failed", message)
-            return _execution_outcome("tool_failed", message)
-    return _run_domain_check("permission_check", tool_name, tool_args, tool_info, scope, trace)
+            return _permission_denied(message)
+    denial = _run_domain_check("permission_check", tool_name, tool_args, tool_info, scope, trace)
+    if denial is None or denial.status != "tool_failed" or denial.confirmation_request is not None:
+        return denial
+    # A domain permission denial keeps its original message; only the
+    # structured code is upgraded so callers can tell a permission stop
+    # apart from a generic execution failure (Batch 04 · B2).
+    return ToolExecutionOutcome(
+        status=denial.status,
+        result=denial.result,
+        missing_parameters=denial.missing_parameters,
+        failure_code="permission_denied",
+        failure_reason=denial.failure_reason or "权限不足，本次未执行。",
+        suggestions=denial.suggestions,
+    )
 
 
 def principal_allowed(tool_name, info, uid, char_id, *, autonomy=False):

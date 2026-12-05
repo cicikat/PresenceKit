@@ -319,14 +319,6 @@ class TurnEffects:
             except Exception:
                 logger.warning('[tool_result_pins] round commit unavailable')
 
-        if _critical_written and envelope.can_write_memory and not trigger_name and not is_group and not web_echo and not coplay_echo and not _dream_echo_for_source and not _pin_echo:
-            if not (audit_extras or {}).get("asr_low_confidence"):
-                try:
-                    from core.food_memory import enqueue as enqueue_food
-                    enqueue_food(user_id, char_id, _turn_id, raw_user_text if raw_user_text is not None else content)
-                except Exception as exc:
-                    logger.warning("[food_memory] enqueue failed: %s", type(exc).__name__)
-
         from core.expression_signal import explicit_expression
 
         return {
@@ -387,9 +379,6 @@ class TurnEffects:
         _should_update_profile = critical_result["should_update_profile"]
         _profile_recent = critical_result["profile_recent"]
         web_echo = web_echo or bool(critical_result.get('tool_pin_echo'))
-
-        if envelope.can_write_memory and not trigger_name and not is_group:
-            slow_queue.enqueue("food_memory_update", {"uid": user_id, "char_id": char_id, "scope": scope_payload})
 
         if not trigger_name and envelope.can_write_memory:
             from core.memory.short_term import schedule_long_user_summaries

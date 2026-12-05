@@ -897,3 +897,11 @@ Windows 原子扫描仍与本机授权设置串行，逐扫描项合作式取消
 ## 工单331 附件识别边界（observe）
 
 多格式附件已完成本地HTTP/资料库、桌面浏览器和手机回归验证；真实安装版、手机文件提供器和真实模型尚未验收。PDF扫描页、文档内图片/图表/版面与视频不自动识别，需另发图片；旧DOC/XLS/PPT需转换。详见 [331工单历史](https://github.com/cicikat/PresenceKit/blob/a0596b25fd56c10386d1719145e53f0ed00a853a/cc-tasks/331-multiformat-chat-attachments.md)。
+
+## fetch 时当前消息真实 message_id 不存在（2026-12-05，open / 待立项）
+
+现象：消息的 event_id（即 message_id）在 capture_turn 落盘时才生成，而记忆召回的 fetch（prepare_turn）发生在此之前，因此 fetch 时拿不到当前消息的真实 message_id。ingress 侧的 ingress_event_id 是事件行上的独立溯源列，与 evidence 使用的 message_id 不是同一命名空间，不能冒充。
+
+影响：Session Working Memory 的线程 evidence_refs 收不到本轮消息 ID，message_thread_index 只能靠引用解析与 open_thread 的既有证据建立；引用与旧线程恢复场景不受影响（它们使用的是已落盘消息的 ID）。
+
+现状与后续：记忆 ABCD 工单批次 02 已给 fetch / apply_turn 增加可选的 current_message_id 透传参数，调用方真有已落盘 ID 时可直接补入。真解法（capture_turn 落盘后按 ingress_event_id 索引回填线程 evidence，或 ingress 侧预分配 event_id）会动 capture / ingress 契约，建议单独立项；不着急，状态为待立项。

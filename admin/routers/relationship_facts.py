@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
-from core.relationship_facts import load, save, run_address_suggester
+from core.relationship_facts import load, save
 from core.sandbox import safe_user_id
 
 router = APIRouter()
@@ -194,31 +194,3 @@ async def delete_fact(
     removed = facts.pop(index)
     save(uid, facts, char_id=cid)
     return {"message": f"条目 {index} 已删除", "removed_keywords": removed.get("keywords", [])}
-
-
-@router.post("/relationship-facts/{uid}/run-suggester", summary="运行称呼建议器")
-async def run_suggester(
-    uid: str,
-    char_id: Optional[str] = None,
-    days: int = 30,
-    freq_threshold: int = 15,
-    min_start_count: int = 3,
-    auth=Depends(require_scopes("admin")),
-):
-    """
-    手动触发称呼频次建议器：扫描近 days 天 event_log，
-    为高频固定称呼产出 pending 建议条目（带证据）。
-    产出的条目需在面板中手动 confirm 后才会注入 prompt。
-    """
-    uid = safe_user_id(uid)
-    cid = _resolve_char_id(char_id)
-    new_facts = run_address_suggester(
-        uid, cid,
-        days=days,
-        freq_threshold=freq_threshold,
-        min_start_count=min_start_count,
-    )
-    return {
-        "message": f"建议器完成，新增 {len(new_facts)} 条 pending 条目",
-        "new_pending": new_facts,
-    }

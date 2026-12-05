@@ -53,10 +53,15 @@ def _run(pipeline):
 
 
 def test_global_mode_clears_all(monkeypatch, sandbox, registry, chars_tree):
+    # 批次 02（工单 §6）契约更新：global 全局抑制已退役，legacy 配置值
+    # 按 overlap 执行——只抑制被 Dossier 证据覆盖的条目，未覆盖的保留。
+    # 原 S3 断言（global 清空全部）随功能退役一并更新。
     ctx = _run(_setup(monkeypatch, sandbox, registry, {"memory_dossiers": {"suppression": "global"}}))
     assert ctx["memory_dossier_context"]
-    assert ctx["episodic_result"] == ""
-    assert ctx["event_search_result"] == ""
+    assert "kept-episode" in ctx["episodic_result"]
+    assert "overlap-episode" not in ctx["episodic_result"]
+    assert "coffee kept evidence" in ctx["event_search_result"]
+    assert "coffee overlap evidence" not in ctx["event_search_result"]
 
 
 def test_overlap_mode_keeps_non_overlapping(monkeypatch, sandbox, registry, chars_tree):

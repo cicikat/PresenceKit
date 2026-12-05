@@ -203,13 +203,26 @@ def _strip_third_person_narrative(text: str) -> str:
     return result
 
 
+# 批次 02（工单 §7 / A5）：括号内容带状态/事实标记时是有效状态信息，
+# 不是动作描写——无条件剥离会把「（已改到周五三点）」这类已办事项从
+# 历史投影里抹掉。命中标记的长括号保留；纯描写括号维持既有剥离口径。
+_STATE_PAREN_RE = re.compile(
+    r"\d|已|改到|设好|设置|提醒|记下|记录|完成|办好|订好|买好|预约|截止|"
+    r"明天|后天|周[一二三四五六日天]|点|分|元|号")
+
+
+def _paren_carries_state(paren_content: str) -> bool:
+    return bool(_STATE_PAREN_RE.search(paren_content))
+
+
 def _sanitize_assistant_message(content: str, uid: str = "") -> str:
     """
     对过长的 assistant 回复做风格脱敏，保留台词，删除括号内动作描写。
 
     规则：
     - 总长度 ≤ 80 字：原样保留
-    - 超过 80 字：括号内容 ≤8 字保留，>8 字删除
+    - 超过 80 字：括号内容 ≤8 字保留，>8 字删除；但带状态/事实标记
+      的括号（时间、数字、已办事项等）保留（批次 02 §7）
     - 删除后如果为空（说明全是动作描写），返回截断到80字的原文
     - 继续检测并过滤第三人称叙事腔
     """
@@ -222,7 +235,7 @@ def _sanitize_assistant_message(content: str, uid: str = "") -> str:
     def _strip_long_parens(match: re.Match) -> str:
         inner = match.group(0)
         paren_content = inner[1:-1]
-        if len(paren_content) <= 8:
+        if len(paren_content) <= 8 or _paren_carries_state(paren_content):
             kept_parens.append(inner)
             return inner
         stripped_parens.append(inner)

@@ -72,67 +72,21 @@ def test_evaluation_must_belong_to_same_clause():
     assert food.validate(event('水饺', text, value='like'), text)['value'] == 'like'
 
 
-def test_migration_is_dry_run_first_and_idempotent(sandbox, monkeypatch):
-    from scripts import migrate_food_memory as migration
-    monkeypatch.setattr('core.memory.short_term.load', lambda *a, **k: [
-        {'role': 'assistant', 'content': '吃了水饺', 'timestamp': 1000},
-        {'role': 'user', 'content': '吃了水饺', 'timestamp': 1000},
-        {'role': 'user', 'content': '吃了米饭', 'timestamp': 1001, 'asr_low_confidence': True}])
-    preview = migration.migrate('u', 'c')
-    assert preview['candidate_count'] == 1 and not preview['backup_created']
-    assert food.snapshot('u', 'c')['pending'] == 0
-    assert migration.migrate('u', 'c', apply=True)['backup_created']
-    migration.migrate('u', 'c', apply=True)
-    assert food.snapshot('u', 'c')['pending'] == 1
+def test_extraction_pipeline_retired_batch03(sandbox):
+    """ABCD batch 03: the dedicated food extraction pipeline is gone.
 
-
-def test_migration_reads_old_original_ledger_and_skips_isolated_or_deleted(sandbox, monkeypatch):
-    from scripts import migrate_food_memory as migration
-    from core.memory import event_store
-    from core.memory.scope import MemoryScope
-    scope = MemoryScope.reality_scope('u', 'c')
-    for key, source in (('old', 'user_chat'), ('web', 'web'), ('deleted', 'user_chat')):
-        event_store.append_event(scope, {'event_id': key + ':user', 'turn_id': key,
-            'kind': 'user_message', 'actor': 'user', 'source': source,
-            'raw_text': '我吃了水饺', 'occurred_at': 1000, 'redaction_state': 'memory_cleaned'})
-    event_store.tombstone_event(scope, 'deleted:user')
-    event_store.append_event(scope, {'event_id': 'orphan:assistant', 'actor': 'assistant',
-        'kind': 'assistant_message', 'occurred_at': 1000, 'redaction_state': 'tombstoned'})
-    monkeypatch.setattr('core.memory.short_term.load', lambda *a, **k: [
-        {'role': 'user', 'content': '我吃了水饺', 'timestamp': 1000, '_turn_id': 'deleted'},
-        {'role': 'user', 'content': '我吃了水饺', 'timestamp': 1000, '_turn_id': 'old'}])
-    rows = migration.candidates('u', 'c', 5000)
-    assert [row['message_id'] for row in rows] == ['old']
-
-
-@pytest.mark.asyncio
-async def test_migration_finish_reports_actual_extraction(sandbox, monkeypatch):
-    from scripts import migrate_food_memory as migration
-    monkeypatch.setattr('core.memory.short_term.load', lambda *a, **k: [
-        {'role': 'user', 'content': '我吃了水饺', 'timestamp': 1000}])
-    monkeypatch.setattr('core.llm_client.chat', AsyncMock(return_value=json.dumps([
-        event('水饺', '我吃了水饺', kind='ate', value='confirmed')], ensure_ascii=False)))
-    report = migration.migrate('u', 'c', apply=True)
-    result = await migration.finish('u', 'c', report)
-    assert result['completed'] == 1 and result['pending'] == 0
-    assert result['events'] == 1 and result['not_enqueued'] == 0
-    assert food.snapshot('u', 'c')['items'][0]['recorded_eaten_count'] == 1
-    with pytest.raises(ValueError):
-        await migration.finish('u', 'c', migration.migrate('u', 'c'))
-
-
-@pytest.mark.asyncio
-async def test_durable_inbox_retry_and_route(sandbox, monkeypatch):
-    food.enqueue('u', 'c', 'turn1', '我不喜欢水饺')
-    call = AsyncMock(side_effect=[RuntimeError('offline'), json.dumps([event('水饺', '我不喜欢水饺', value='dislike')], ensure_ascii=False)])
-    monkeypatch.setattr('core.llm_client.chat', call)
-    await food.process_pending('u', 'c')
-    assert food.snapshot('u', 'c')['pending'] == 1
-    await food.process_pending('u', 'c')
-    assert food.snapshot('u', 'c')['pending'] == 0
-    assert food.snapshot('u', 'c')['items'][0]['evaluation'] == 'dislike'
-    assert call.call_args.kwargs['call_category'] == 'food_extract'
-    assert call.call_args.kwargs['char_id'] == 'c'
+    Replaces the former enqueue/process_pending/migrate-script tests:
+    those covered the retired LLM extraction queue and its historical
+    import script.  Migration now goes through
+    core.memory.domain_migration (see test_memory_abcd_b03).
+    """
+    import importlib.util
+    assert not hasattr(food, 'enqueue')
+    assert not hasattr(food, 'process_pending')
+    assert importlib.util.find_spec('scripts.migrate_food_memory') is None
+    # read-only compatibility remains available for the legacy store
+    assert food.snapshot('u', 'c')['items'] == []
+    assert food.settings()['route'] is None
 
 
 def test_food_facts_are_not_ambient_profile(sandbox):
@@ -154,27 +108,6 @@ def test_ambient_food_projection_disabled_restores_original(monkeypatch):
     monkeypatch.setattr(food, 'get_config', lambda: {'food_memory': {'enabled': False}})
     assert food.ambient_text('喜欢水饺。', ('水饺',), dietary_topics=True) == '喜欢水饺。'
 
-
-def test_controls_scope_and_hot_reload(sandbox, tmp_path, monkeypatch):
-    import yaml
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-    from admin import auth
-    from admin.routers import food_memory as routes
-    path = tmp_path / 'config.yaml'
-    path.write_text('{}', encoding='utf-8')
-    monkeypatch.setattr(routes, 'CONFIG_FILE', path)
-    monkeypatch.setattr('core.config_loader.reload_config', lambda: None)
-    monkeypatch.setattr(food, 'get_config', lambda: yaml.safe_load(path.read_text(encoding='utf-8')))
-    monkeypatch.setattr('core.model_registry.resolve_category_info', lambda *a, **k: {'effective_preset': 'tiny'})
-    monkeypatch.setattr(auth, 'resolve_token', lambda token: auth.TokenInfo('fixture', frozenset({token})))
-    app = FastAPI()
-    app.include_router(routes.router)
-    client = TestClient(app)
-    assert client.put('/settings/food-memory', headers={'Authorization': 'Bearer state.read'}, json={'enabled': False}).status_code == 403
-    result = client.put('/settings/food-memory', headers={'Authorization': 'Bearer admin'}, json={'enabled': False})
-    assert result.status_code == 200 and result.json()['effective'] is False
-    assert food.enqueue('u', 'c', 'new', '吃了水饺') is False
 
 def test_admin_food_records_are_read_only(sandbox, monkeypatch):
     from fastapi import FastAPI

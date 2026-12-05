@@ -341,26 +341,26 @@ def build_candidate_context(scope: MemoryScope, query: str, *, settings=None,
                     dossier_refs=refs
                     dossier_ids=list(dossier.get('dossier_ids') or [])
             if dossier_text:
-                dos_mode=str(dossier_cfg.get('suppression') or 'global').strip().lower()
-                if dos_mode not in ('global','overlap'):
-                    dos_mode='global'
-                if dos_mode=='global':
-                    result['events']=[];result['derived_memories']=[]
-                    dossier_suppression={'mode':'global','removed_episode_ids':[],'removed_event_ids':[],
-                                         'kept_count':0,'suppression_fallback':False}
-                else:
-                    kept_events=[event for event in result.get('events',[]) if event['event_id'] not in refs]
-                    removed_events=[event['event_id'] for event in result.get('events',[]) if event['event_id'] in refs]
-                    kept_derived=[memory for memory in result.get('derived_memories',[])
-                                  if not refs.intersection(memory['source_event_ids'])]
-                    removed_derived=[memory.get('id') for memory in result.get('derived_memories',[])
-                                     if refs.intersection(memory['source_event_ids'])]
-                    result['events']=kept_events
-                    result['derived_memories']=kept_derived
-                    dossier_suppression={'mode':'overlap','removed_episode_ids':removed_derived,
-                                         'removed_event_ids':removed_events,
-                                         'kept_count':len(kept_events)+len(kept_derived),
-                                         'suppression_fallback':False}
+                # 批次 02（工单 §6）：global 全局抑制已退役。配置里的
+                # legacy 'global' 与缺省值都收敛为 overlap 语义——只抑制
+                # 被 Dossier 证据明确覆盖的事件/派生记忆（refs 来自
+                # dossiers.build_recall_context 的 referenced_event_ids，
+                # 可追溯），未覆盖的新事件与原话必须保留。requested_mode
+                # 留痕供观测区分存量配置。
+                dos_requested=str(dossier_cfg.get('suppression') or 'overlap').strip().lower()
+                kept_events=[event for event in result.get('events',[]) if event['event_id'] not in refs]
+                removed_events=[event['event_id'] for event in result.get('events',[]) if event['event_id'] in refs]
+                kept_derived=[memory for memory in result.get('derived_memories',[])
+                              if not refs.intersection(memory['source_event_ids'])]
+                removed_derived=[memory.get('id') for memory in result.get('derived_memories',[])
+                                 if refs.intersection(memory['source_event_ids'])]
+                result['events']=kept_events
+                result['derived_memories']=kept_derived
+                dossier_suppression={'mode':'overlap','requested_mode':dos_requested,
+                                     'removed_episode_ids':removed_derived,
+                                     'removed_event_ids':removed_events,
+                                     'kept_count':len(kept_events)+len(kept_derived),
+                                     'suppression_fallback':False}
         from core.text_match import ngram_tokens
         excerpt_terms=[query[:256],*sorted(ngram_tokens(query[:256]),key=lambda term:(-len(term),term))[:64]]
         excerpt_terms=[term.casefold() for term in excerpt_terms if term]

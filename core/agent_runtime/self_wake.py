@@ -167,6 +167,40 @@ def _clean_handoff(handoff: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _clean_goal_link(link: Any) -> dict[str, Any]:
+    """Normalize the optional goal binding of a pin (batch 05, C2).
+
+    A goal-linked pin is a task-scheduling pin, not a presence button: it
+    must name its goal, why it wakes, the concrete next action, when the
+    binding expires, how many failed attempts are tolerated and when it is
+    cancelled.  Unlinked pins keep the legacy shape (``{}``).
+    """
+    if not isinstance(link, dict) or not link:
+        return {}
+    goal_id = str(link.get("goal_id") or "").strip()[:64]
+    if not goal_id:
+        return {}
+    try:
+        expires_at = float(link.get("expires_at") or 0) or None
+    except (TypeError, ValueError):
+        expires_at = None
+    try:
+        max_attempts = int(link.get("max_attempts") or 0) or None
+    except (TypeError, ValueError):
+        max_attempts = None
+    if max_attempts is not None:
+        max_attempts = max(1, min(100, max_attempts))
+    return {
+        "goal_id": goal_id,
+        "task_id": str(link.get("task_id") or "")[:128],
+        "reason": _redact(link.get("reason"), limit=500),
+        "next_action": _redact(link.get("next_action"), limit=200),
+        "expires_at": expires_at,
+        "max_attempts": max_attempts,
+        "cancel_condition": str(link.get("cancel_condition") or "")[:128],
+    }
+
+
 def _public_pin(pin: dict[str, Any]) -> dict[str, Any]:
     return {
         "pin_id": pin.get("pin_id"),
@@ -180,6 +214,7 @@ def _public_pin(pin: dict[str, Any]) -> dict[str, Any]:
         "status": pin.get("status"),
         "prefer_silent": pin.get("prefer_silent", True),
         "handoff": pin.get("handoff") or {},
+        "goal_link": pin.get("goal_link") or {},
         "created_at": pin.get("created_at"),
         "updated_at": pin.get("updated_at"),
         "last_run": pin.get("last_run"),
@@ -267,6 +302,7 @@ def create_pin(
     prefer_silent: bool = True,
     handoff: dict[str, Any] | None = None,
     idempotency_key: str = "",
+    goal_link: dict[str, Any] | None = None,
     now: float | None = None,
 ) -> dict[str, Any]:
     if not self_wakeup_enabled():
@@ -311,6 +347,7 @@ def create_pin(
             "status": "scheduled",
             "prefer_silent": bool(prefer_silent),
             "handoff": _clean_handoff(handoff),
+            "goal_link": _clean_goal_link(goal_link),
             "created_at": now_ts,
             "updated_at": now_ts,
             "last_run": None,
@@ -771,10 +808,36 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str) -> None:
         if pin is None or pin.get("status") != "scheduled":
             return
         pin["status"] = "in_flight"
+        if pin.get("goal_link"):
+            pin["attempts"] = int(pin.get("attempts") or 0) + 1
         pin["revision"] = int(pin.get("revision") or 0) + 1
         pin["updated_at"] = time.time()
         _save_store(uid, char_id, store)
         claimed = dict(pin)
+    goal_link = claimed.get("goal_link") or {}
+    if goal_link.get("goal_id"):
+        # A pin whose goal reached a terminal state must not run at all
+        # (batch 05, C2/C3); close it without spending a wake turn.
+        try:
+            from core.agent_runtime import goal_loop
+
+            if goal_loop.get_goal_status(uid, char_id, goal_link["goal_id"]) \
+                    in goal_loop.TERMINAL_STATUSES:
+                with _lock_for(path):
+                    store = _load_store(uid, char_id)
+                    pin = _find_pin(store, pin_id)
+                    if pin is not None and pin.get("status") == "in_flight":
+                        pin["last_run"] = {
+                            "ran_at": time.time(), "outcome": "goal_terminal",
+                            "talk_sent": False, "summary": "goal already terminal",
+                        }
+                        pin["status"] = "completed"
+                        pin["revision"] = int(pin.get("revision") or 0) + 1
+                        pin["updated_at"] = time.time()
+                        _save_store(uid, char_id, store)
+                return
+        except Exception:
+            pass
     try:
         result = await _run_wake_turn(claimed)
     except Exception as exc:
@@ -793,19 +856,57 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str) -> None:
             "talk_sent": bool(result["talk_sent"]),
             "summary": result["summary"],
         }
-        repeat = pin.get("repeat_seconds")
-        if repeat:
-            next_wake = float(pin.get("wake_at") or finished_at) + int(repeat)
-            while next_wake <= finished_at:
-                next_wake += int(repeat)
-            pin["wake_at"] = next_wake
-            pin["wake_at_local"] = _format_local(next_wake)
-            pin["status"] = "scheduled"
+        if pin.get("status") == "cancelled":
+            # Cancelled while in flight (e.g. the goal was cancelled by the
+            # user): record the run but never resurrect the pin (C3).
+            pin["revision"] = int(pin.get("revision") or 0) + 1
+            pin["updated_at"] = finished_at
+            _save_store(uid, char_id, store)
         else:
-            pin["status"] = "completed"
-        pin["revision"] = int(pin.get("revision") or 0) + 1
-        pin["updated_at"] = finished_at
-        _save_store(uid, char_id, store)
+            repeat = pin.get("repeat_seconds")
+            link = pin.get("goal_link") or {}
+            if repeat:
+                interval = int(repeat)
+                if link and result["outcome"] == "failed":
+                    # Goal-linked pins back off on failure instead of
+                    # repeating at the raw cadence forever (C2).
+                    interval *= 2 ** min(int(pin.get("attempts") or 1) - 1, 3)
+                expired = bool(
+                    link.get("expires_at")
+                    and finished_at >= float(link["expires_at"])
+                )
+                attempts_exhausted = bool(
+                    link.get("max_attempts")
+                    and int(pin.get("attempts") or 0) >= int(link["max_attempts"])
+                    and result["outcome"] == "failed"
+                )
+                if expired or attempts_exhausted:
+                    pin["status"] = "completed"
+                else:
+                    next_wake = float(pin.get("wake_at") or finished_at) + interval
+                    while next_wake <= finished_at:
+                        next_wake += interval
+                    pin["wake_at"] = next_wake
+                    pin["wake_at_local"] = _format_local(next_wake)
+                    pin["status"] = "scheduled"
+            else:
+                pin["status"] = "completed"
+            pin["revision"] = int(pin.get("revision") or 0) + 1
+            pin["updated_at"] = finished_at
+            _save_store(uid, char_id, store)
+    if goal_link.get("goal_id"):
+        # Write the wake outcome back into the goal as a receipt carrying
+        # task_id + source; fail-open so goal bookkeeping can never break
+        # the wake path itself (C3).
+        try:
+            from core.agent_runtime import goal_loop
+
+            goal_loop.record_wake_outcome(
+                uid, char_id, goal_link["goal_id"], pin_id=pin_id,
+                outcome=result["outcome"], summary=result["summary"],
+            )
+        except Exception:
+            pass
     try:
         from core.memory.action_trace import record as trace_record
 

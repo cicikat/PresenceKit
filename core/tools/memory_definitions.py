@@ -9,7 +9,6 @@ import core.tools.message_context as _domain_core_tools_message_context
 
 from core.tools.memory_dossiers import get_memory_consolidation_status as _get_memory_consolidation_status_wrapper
 from core import quote_notebook as _quote_notebook
-from core.food_memory import read_food_preferences as _read_food_preferences
 from core.tools.memory_dossiers import read_memory_dossier as _read_memory_dossier_wrapper
 from core.tools.memory_dossiers import request_memory_consolidation as _request_memory_consolidation_wrapper
 from core.tool_runtime.policy import _require_memory_read_scope
@@ -341,18 +340,6 @@ async def _invoke_revise_memory(call):
 
 
 def register_tools(registry):
-    registry["read_food_preferences"] = {
-        "func": _read_food_preferences, "category": "memory", "dangerous": False,
-        "description": "推荐吃什么、讨论外卖或核对旧口味时，先查用户实际饮食评价与已记录吃过次数。最新用户表达优先；未知不猜测，吃过多不代表喜欢，暂时不想吃不代表永久讨厌。",
-        "parameters": {"type": "object", "additionalProperties": False, "properties": {
-            "query": {"type": "string", "description": "食品或店家名称片段；留空查看最近清单"},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "最多返回多少项目，默认20"},
-        }, "required": []},
-        "examples": ["推荐外卖前查一下用户最近实际评价", "核对用户是否还喜欢某道菜"],
-        "keywords": ["吃什么", "外卖", "饮食", "口味", "吃过次数"], "trace_args": ["query", "limit"],
-        "echo_event_log": False,
-    }
-
     registry['query_activity_records'] = {
         'func': _domain_core_tools_activity_records.query_activity_records,
         'category': 'memory', 'dangerous': False,
@@ -863,7 +850,7 @@ def register_tools(registry):
 INVOCATION_ADAPTERS = {
     'query_activity_records': _invoke_read_life_records,
     **dict.fromkeys(('read_document_notes', 'write_document_note'), _invoke_read_document_notes),
-    **dict.fromkeys(('read_life_records', 'read_food_preferences', 'read_message_context', 'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note', 'reread_image'), _invoke_read_life_records),
+    **dict.fromkeys(('read_life_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note', 'reread_image'), _invoke_read_life_records),
     **dict.fromkeys(('get_profile', 'get_episodic', 'read_long_user_message', 'search_memory_dossiers', 'read_memory_dossier', 'search_dossier_events', 'get_memory_consolidation_status', 'search_documents', 'read_document', 'search_character_notes', 'search_events', 'expand_event_window', 'get_related_events'), _invoke_get_profile),
     **dict.fromkeys(('update_memory_dossier', 'request_memory_consolidation'), _invoke_update_memory_dossier),
     **dict.fromkeys(('backfill_diary',), _invoke_backfill_diary),

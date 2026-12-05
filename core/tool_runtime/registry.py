@@ -37,7 +37,7 @@ def build_registry(registry):
     order = (
         'get_time', 'weather', 'device_shutdown', 'device_sleep', 'web_search',
         'read_life_records', 'read_xiaohongshu', 'continue_xiaohongshu_comments', 'read_xiaohongshu_images', 'read_xiaohongshu_author_posts',
-        'read_food_preferences', 'query_activity_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result',
+        'query_activity_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result',
         'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note',
         'backfill_diary', 'read_diary', 'read_watch', 'read_hds_heart_rate', 'search_diary',
         'desktop_minimize', 'desktop_open_url', 'desktop_play_pause', 'desktop_notify', 'toy_invite',

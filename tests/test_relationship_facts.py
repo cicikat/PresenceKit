@@ -227,96 +227,12 @@ def test_reject_archives_and_stops_injection(sandbox):
     assert remaining[0]["status"] == "archived"
 
 
-# ── 6. address suggester ─────────────────────────────────────────────────────
+# ── 6. address suggester — RETIRED (ABCD batch 03) ────────────────────
+# The dedicated scanner/statistics suggester was removed with its
+# tests; pending relationship suggestions now only ever arrive via
+# explicit admin/manual entry and migrate to the migration archive,
+# never into prompts (see test_memory_abcd_b03).
 
-def test_suggester_produces_pending_with_source(sandbox):
-    from core.relationship_facts import load, run_address_suggester
-
-    # "师傅" (master/teacher) used as sentence-initial address across 20 days
-    today = datetime.date.today()
-    for i in range(20):
-        d_str = (today - datetime.timedelta(days=i)).isoformat()
-        _write_event_log(sandbox, "u2", "testchar", d_str,
-                         [f"师傅，第{i}天了"])
-
-    new_facts = run_address_suggester(
-        "u2", "testchar",
-        days=20,
-        freq_threshold=5,
-        min_start_count=3,
-    )
-
-    assert len(new_facts) >= 1
-    terms = [f["keywords"][0] for f in new_facts]
-    assert "师傅" in terms
-
-    fact = next(f for f in new_facts if f["keywords"][0] == "师傅")
-    assert fact["status"] == "pending"
-    assert "event_log" in fact["source"]
-    assert "师傅" in fact["source"]
-
-
-def test_suggester_all_pending(sandbox):
-    from core.relationship_facts import load, run_address_suggester
-
-    today = datetime.date.today()
-    for i in range(15):
-        d_str = (today - datetime.timedelta(days=i)).isoformat()
-        _write_event_log(sandbox, "u5", "testchar", d_str,
-                         [f"老师，第{i}天"])
-
-    run_address_suggester("u5", "testchar", days=15, freq_threshold=5, min_start_count=3)
-
-    facts = load("u5", char_id="testchar")
-    # all generated entries must be pending
-    assert all(f["status"] == "pending" for f in facts), \
-        "suggester must only produce pending entries"
-    assert all(f.get("enabled") == False for f in facts), \
-        "suggester must write enabled:false so pending entries never inject"
-
-
-def test_suggester_does_not_duplicate_existing(sandbox):
-    from core.relationship_facts import load, save, run_address_suggester
-
-    # pre-populate with a confirmed entry for "小鬼"
-    save("u4", [
-        {"keywords": ["小鬼"], "content": "existing", "enabled": True, "status": "confirmed", "insertion_order": 60}
-    ], char_id="testchar")
-
-    today = datetime.date.today()
-    for i in range(10):
-        d_str = (today - datetime.timedelta(days=i)).isoformat()
-        _write_event_log(sandbox, "u4", "testchar", d_str,
-                         [f"小鬼，第{i}天"])
-
-    run_address_suggester("u4", "testchar", days=10, freq_threshold=3, min_start_count=3)
-
-    facts = load("u4", char_id="testchar")
-    kw1_entries = [f for f in facts if "小鬼" in (f.get("keywords") or [])]
-    assert len(kw1_entries) == 1, "should not create duplicate pending for already-known keyword"
-
-
-def test_suggester_returns_empty_when_no_log_dir(sandbox):
-    from core.relationship_facts import run_address_suggester
-
-    result = run_address_suggester("u_nodata", "testchar", days=30)
-    assert result == []
-
-
-# ── 7. multi-user isolation ──────────────────────────────────────────────────
-
-def test_user_isolation(sandbox):
-    from core.relationship_facts import save, match
-
-    save("alice", [
-        {"keywords": ["alicekw"], "content": "alice content", "enabled": True, "status": "confirmed", "insertion_order": 60}
-    ], char_id="testchar")
-    save("bob", [
-        {"keywords": ["bobkw"], "content": "bob content", "enabled": True, "status": "confirmed", "insertion_order": 60}
-    ], char_id="testchar")
-
-    alice_result = match("alice", "alicekw appears", char_id="testchar")
-    bob_sees_alice = match("bob", "alicekw appears", char_id="testchar")
-
-    assert alice_result == ["alice content"]
-    assert bob_sees_alice == [], "bob must not see alice's relationship facts"
+def test_suggester_retired_batch03(sandbox):
+    import core.relationship_facts as rf
+    assert not hasattr(rf, "run_address_suggester")
