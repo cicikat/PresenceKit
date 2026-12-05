@@ -32,6 +32,17 @@
 scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.json`
 （经 `core/data_paths.studio_spaces_file`，不得硬编码路径）。
 
+产品入口归属：空间由角色创建/发布，桌面用户整理和修改已有空间；桌面不提供新建按钮、
+创建弹窗或 `create_studio_space` IPC。下表 `POST /spaces` 是现有后端 REST，接口存在
+不代表用户端应暴露创建入口，也不代表角色工具已经接入。
+
+- `current`：REST、作品与 self 引用读取及已有空间条目修改已落地。
+- `open`：当前 main 的工具注册尚无调用 `core.studio_spaces` 创建/发布的专用角色工具。
+  `self_create` 操作角色 self 文件，`workspace_create` 操作授权工作区文本文件，均不创建
+  Muse 空间或将引用发布到其编排文件；不能据此宣称角色创建/发布已联调完成。
+- 后续角色工具需复用相同 owner/char/realm、引用存在性校验与 revision 冲突语义；
+  手机当前无这份空间的创建入口，无移动端或 relay 变更。
+
 | 操作 | 路径 | 说明 |
 |---|---|---|
 | GET | `/spaces` | 列表（元数据 + `item_count`，不含元素正文） |
