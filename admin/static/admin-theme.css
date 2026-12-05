@@ -5,6 +5,7 @@
   --pk-accent:#a4adff; --pk-success:#a3d9ba; --pk-error:#ffb5af;
   --pk-warn:#e3c58d; --pk-success-bg:#23392f; --pk-error-bg:#402b2a;
   --pk-warn-bg:#3b3224; --pk-accent-bg:#2b3350; --pk-sidebar:#131721;
+  --pk-sidebar-text:#c6ccdd; --pk-sidebar-muted:#8b93a7;
   --bg:var(--pk-bg); --surface:var(--pk-surface); --bg-secondary:var(--pk-field);
   --text:var(--pk-text); --muted:var(--pk-muted); --border:var(--pk-border);
   --border-strong:var(--pk-muted); --accent:var(--pk-accent); --accent2:var(--pk-accent);
@@ -12,22 +13,58 @@
   color-scheme:dark;
 }
 :is(html,body)[data-admin-theme="night"] :is(input,textarea,select) {color-scheme:dark;}
-:is(html,body)[data-admin-theme="night"][data-admin-palette="purple"],
-:is(html,body)[data-admin-theme="night"][data-admin-palette="purple"] .pk-ui {
-  --pk-bg:#1a1726; --pk-surface:#232030; --pk-field:#2a2739;
-  --pk-text:#eceaf4; --pk-muted:#b0a9c4; --pk-border:#3d3852;
-  --pk-accent:#b3a6e8; --pk-error:#ffb5bf;
-  --pk-error-bg:#402a34; --pk-accent-bg:#342b43;
-}
 :is(html,body)[data-admin-theme="night"] :is(.btn-primary,.pk-button.btn-primary) {background:var(--pk-accent);border-color:var(--pk-accent);color:#171b26;}
+/* Global font choice: --pk-font defaults to the sans stack (see
+   admin-tokens.css); picking 衬线体 in the topbar flips this one variable and
+   every panel surface follows. Functional mono stacks stay exempt. */
+html[data-admin-font="serif"] body.pk-admin, body.pk-admin[data-admin-font="serif"],
+html[data-admin-font="serif"] .pk-ui, body[data-admin-font="serif"] .pk-ui {--pk-font:var(--pk-serif);}
+/* Day mode: light sidebar matching the day surface (night keeps its dark
+   sidebar). Sidebar-scoped tokens are redefined on the nav itself so every
+   var(--pk-sidebar-*) consumer inside follows. */
+html[data-admin-theme="day"] #admin-navigation, body[data-admin-theme="day"] #admin-navigation {
+  --sidebar:#edf0f5; --side-text:#3c4356;
+  --pk-sidebar:#edf0f5; --pk-sidebar-text:#2e3444; --pk-sidebar-muted:#788194;
+  --scroll:#b7bfce;
+  background:var(--sidebar); color:var(--side-text);
+  border-right:1px solid var(--pk-border);
+}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-logo {color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-logo h2 {color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-brandtext strong {color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-brandtext small {color:var(--pk-sidebar-muted);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-superlabel {color:var(--pk-sidebar-muted);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-pages .nav-group-header:hover {background:#e0e5ef;color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-group a.active,
+:is(html,body)[data-admin-theme="day"] .pk-admin nav a.active {background:var(--pk-accent-bg);color:var(--pk-text);box-shadow:inset 3px 0 var(--pk-accent);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-module-row:hover {background:#e0e5ef;color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-module-row.active {background:var(--pk-accent-bg);color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-module-row.active .ico {color:var(--pk-accent);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-node-card {background:var(--pk-surface);border-color:var(--pk-border);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-node-text b {color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-version {color:var(--pk-sidebar-muted);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-sub {border-left-color:var(--pk-border);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-sub button {color:var(--pk-sidebar-muted);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-sub button:hover {background:#e0e5ef;color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-sub button.active {background:var(--pk-accent-bg);color:var(--pk-text);}
+:is(html,body)[data-admin-theme="day"] .pk-admin .nav-sub button.active:before {color:var(--pk-accent);}
+/* Sidebar scrollbar: thin, transparent track, low-contrast thumb on hover
+   only. The scrolling element is .nav-pages (.nav-scroll kept for parity). */
+.pk-admin .nav-pages, #admin-navigation .nav-scroll {scrollbar-width:thin;scrollbar-color:transparent transparent;}
+.pk-admin .nav-pages:hover, #admin-navigation .nav-scroll:hover {scrollbar-color:var(--scroll) transparent;}
+.pk-admin .nav-pages::-webkit-scrollbar, #admin-navigation .nav-scroll::-webkit-scrollbar {width:4px;height:4px;}
+.pk-admin .nav-pages::-webkit-scrollbar-track, #admin-navigation .nav-scroll::-webkit-scrollbar-track {background:transparent;}
+.pk-admin .nav-pages::-webkit-scrollbar-thumb, #admin-navigation .nav-scroll::-webkit-scrollbar-thumb {background:transparent;border-radius:2px;}
+.pk-admin .nav-pages:hover::-webkit-scrollbar-thumb, #admin-navigation .nav-scroll:hover::-webkit-scrollbar-thumb {background:var(--scroll);}
 .admin-topbar, .pk-admin .admin-topbar {justify-content:space-between;flex-wrap:nowrap;}
 .admin-topbar-controls {display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;}
 .admin-topbar .admin-icon-button {display:inline-flex;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;padding:0;font-size:23px;line-height:1;flex-shrink:0;}
+.admin-topbar #admin-font-select {width:74px;}
 @media(max-width:600px) {
   .admin-topbar, .pk-admin .admin-topbar {padding-left:40px;gap:6px;}
   .admin-topbar-controls {flex-wrap:wrap;}
-  .admin-topbar #admin-night-palette {min-width:0;width:70px;padding-inline:4px;}
   .admin-topbar-controls {gap:6px;}
   .admin-topbar-controls label {display:none;}
   .admin-topbar #admin-language-select {min-width:0;width:64px;flex:0 1 64px;padding-inline:4px;}
+  .admin-topbar #admin-font-select {min-width:0;width:64px;flex:0 1 64px;padding-inline:4px;}
 }

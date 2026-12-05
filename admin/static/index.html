@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>His Presence 管理面板</title>
-<script src="/static/js/admin-theme-boot.js?v=admin-overview-proto-v3"></script>
-<link rel="stylesheet" href="/static/style.css?v=admin-overview-proto-v3">
-<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-overview-proto-v3">
-<link rel="stylesheet" href="/static/admin-proto.css?v=admin-overview-proto-v3">
-<link rel="stylesheet" href="/static/admin-theme.css?v=admin-overview-proto-v3">
-<script defer src="/static/js/admin-theme.js?v=admin-overview-proto-v3"></script>
+<script src="/static/js/admin-theme-boot.js?v=admin-topbar-font-v1"></script>
+<link rel="stylesheet" href="/static/style.css?v=admin-topbar-font-v1">
+<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-topbar-font-v1">
+<link rel="stylesheet" href="/static/admin-proto.css?v=admin-topbar-font-v1">
+<link rel="stylesheet" href="/static/admin-theme.css?v=admin-topbar-font-v1">
+<script defer src="/static/js/admin-theme.js?v=admin-topbar-font-v1"></script>
 </head>
 <body class="pk-admin">
 
@@ -95,17 +95,15 @@
       <div class="admin-topbar-controls">
       <button type="button" id="admin-search-btn" class="admin-search-pill" data-action="openCommandPalette"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span class="admin-search-label" data-i18n="search.trigger_full">搜索功能与设置</span><span class="admin-search-kbd" aria-hidden="true">Ctrl K</span></button>
       <button type="button" id="admin-theme-toggle" class="btn btn-ghost btn-sm admin-icon-button" aria-label="切换夜间模式" title="切换夜间模式"><span aria-hidden="true">☾</span></button>
-      <button type="button" id="admin-health-btn" class="btn btn-ghost btn-sm admin-icon-button" data-action="goto" data-action-args='["status"]' data-i18n-aria-label="search.health" aria-label="系统健康"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></button>
-      <div class="admin-profile">
-        <span class="admin-avatar" aria-hidden="true">O</span>
-        <span class="admin-owner-badge" id="admin-owner-badge" data-i18n="nav.owner_badge">当前 Owner</span>
-      </div>
-      <label for="admin-night-palette" id="admin-night-palette-label" class="pk-visually-hidden">夜间配色</label>
-      <select id="admin-night-palette" class="admin-compact-select" aria-label="夜间配色"><option value="charcoal">参考深灰</option><option value="purple">深紫</option></select>
       <label for="admin-language-select" class="pk-visually-hidden" data-i18n="common.language">语言</label>
       <select id="admin-language-select" class="admin-compact-select" data-language-select onchange="AdminI18n.setLanguage(this.value)">
         <option value="zh-CN" data-i18n="settings_center.chinese">中文</option>
         <option value="en">English</option>
+      </select>
+      <label for="admin-font-select" class="pk-visually-hidden" data-i18n="common.font">字体</label>
+      <select id="admin-font-select" class="admin-compact-select">
+        <option value="sans" data-i18n="common.font_sans">黑体</option>
+        <option value="serif" data-i18n="common.font_serif">衬线体</option>
       </select>
       </div>
     </div>
@@ -530,71 +528,71 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/i18n-runtime.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-page-registry.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/core.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/api-client.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/observers.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/observe-utils.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/events.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/shell.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/form-editors.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/modal.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/feedback.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-ia-data.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/page-lifecycle.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/admin-ia.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/admin-drawer.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-command-palette.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/overview.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/overview-v3.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/setup.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/mcp.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/vault.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/sandbox-tasks.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-page-data.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/shared/presentation.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/tools.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/status-users.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/runtime-config.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/lorebook.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-auth-network.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-vision-image.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-vision-ocr.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-llm-routing.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-llm-modals.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/image-generation.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/owner-turn-api.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/agent-runtime-browser.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/relationship.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/character.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/scheduler.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/integrations.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-listening-mood.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-memory.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-memory-consolidation.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-autonomy.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-prompt-debug.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-dream-probe.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-runtime.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/observe-traces.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/memory-event-control.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/dream-operations.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/user-data.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/character-cleanup.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/dream-settings.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/provenance-vector.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-feature-center.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-role-bindings.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/settings-conversation-thinking.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-design.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/listening-player.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/local-runtime.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/video-call-presence.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/client-settings.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/minecraft.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-copy.js?v=admin-overview-proto-v3"></script>
-<script defer src="/static/js/admin-editor.js?v=admin-overview-proto-v3"></script>
+<script defer src="/static/i18n.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/i18n-runtime.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-page-registry.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/core.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/api-client.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/observers.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/observe-utils.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/events.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/shell.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/form-editors.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/modal.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/feedback.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-ia-data.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/page-lifecycle.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/admin-ia.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/admin-drawer.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-command-palette.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/overview.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/overview-v3.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/setup.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/mcp.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/vault.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/sandbox-tasks.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-page-data.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/shared/presentation.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/tools.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/status-users.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/runtime-config.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/lorebook.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-auth-network.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-vision-image.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-vision-ocr.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/image-generation.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/owner-turn-api.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/agent-runtime-browser.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/relationship.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/character.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/scheduler.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/integrations.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-listening-mood.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-memory.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-memory-consolidation.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-autonomy.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-prompt-debug.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-dream-probe.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-runtime.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/observe-traces.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/memory-event-control.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/dream-operations.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/user-data.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/character-cleanup.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/dream-settings.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/provenance-vector.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-feature-center.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-role-bindings.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/settings-conversation-thinking.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-design.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/listening-player.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/local-runtime.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/video-call-presence.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/client-settings.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/minecraft.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-copy.js?v=admin-topbar-font-v1"></script>
+<script defer src="/static/js/admin-editor.js?v=admin-topbar-font-v1"></script>
 </body>
 </html>

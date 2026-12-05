@@ -19,7 +19,7 @@
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--pk-font, "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif);
   font-size: 14px;
   min-height: 100vh;
   overflow-x: hidden;

@@ -1,14 +1,19 @@
-// Parser-blocking head script: restore the canvas before CSS/content can paint.
+// Parser-blocking head script: restore appearance before CSS/content can paint.
 (() => {
   let night = false;
-  let purple = false;
+  let serif = false;
   try {
     night = localStorage.getItem('presencekit_admin_theme') === 'night';
-    purple = localStorage.getItem('presencekit_admin_night_palette') === 'purple';
+    serif = localStorage.getItem('presencekit_admin_font') === 'serif';
+    // Migration: the deep-purple night palette was removed. Drop a stored
+    // 'purple' value so night mode falls back to the default charcoal palette.
+    if (localStorage.getItem('presencekit_admin_night_palette') === 'purple') {
+      localStorage.removeItem('presencekit_admin_night_palette');
+    }
   } catch (_) {}
   const root = document.documentElement;
   root.dataset.adminTheme = night ? 'night' : 'day';
-  root.dataset.adminPalette = purple ? 'purple' : 'charcoal';
+  root.dataset.adminFont = serif ? 'serif' : 'sans';
   root.style.colorScheme = night ? 'dark' : 'light';
-  if (night) root.style.backgroundColor = purple ? '#17151e' : '#151923';
+  if (night) root.style.backgroundColor = '#151923';
 })();
