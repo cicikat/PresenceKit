@@ -1,0 +1,49 @@
+<h1 class="page-title" data-i18n="nav.page.overview">概览</h1>
+
+<section class="modulehero heroidentity">
+  <div class="hero-avatar" aria-hidden="true">◎</div>
+  <div>
+    <h2 id="ov-hero-name" data-i18n="overview.v3.hero_title">运行总览</h2>
+    <p id="ov-hero-status" data-i18n="common.loading">加载中…</p>
+  </div>
+</section>
+
+<h2 data-i18n="overview.v3.health_title">系统健康度</h2>
+<div class="detailgrid" id="ov-health"></div>
+
+<div class="metrics">
+  <div class="metric-card"><div class="metric-value" id="ov-kpi-tasks">—</div><div class="metric-label" data-i18n="overview.v3.kpi.tasks">沙盒任务</div></div>
+  <div class="metric-card"><div class="metric-value" id="ov-kpi-calls">—</div><div class="metric-label" data-i18n="overview.v3.kpi.calls">API 调用（近期）</div></div>
+  <div class="metric-card"><div class="metric-value" id="ov-kpi-pins">—</div><div class="metric-label" data-i18n="overview.v3.kpi.pins">活跃自唤醒 Pin</div></div>
+  <div class="metric-card"><div class="metric-value" id="ov-kpi-users">—</div><div class="metric-label" data-i18n="overview.v3.kpi.users">已知用户</div></div>
+</div>
+
+<section class="card">
+  <div class="card-header"><h3 data-i18n="overview.v3.trend_title">近期调用趋势</h3></div>
+  <div id="ov-trend"><p class="admin-source-hint" data-i18n="common.loading">加载中…</p></div>
+</section>
+
+<section class="card">
+  <div class="card-header"><h3 data-i18n="overview.v3.recent_title">近期沙盒任务</h3></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr>
+        <th data-i18n="overview.v3.col.task">任务</th>
+        <th data-i18n="overview.v3.col.status">状态</th>
+        <th data-i18n="overview.v3.col.steps">步数</th>
+        <th data-i18n="overview.v3.col.time">时间</th>
+      </tr></thead>
+      <tbody id="ov-tasks-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header"><h3 data-i18n="overview.v3.quick_title">快捷入口</h3></div>
+  <div class="admin-action-group">
+    <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["sandbox-tasks"]'><span data-i18n="nav.page.sandbox-tasks">云沙盒任务看板</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["model-routing"]'><span data-i18n="nav.page.multimodal-routing">多模态模型路由</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["vault"]'><span data-i18n="nav.page.vault">密码保险箱</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["status"]'><span data-i18n="nav.page.status">系统状态</span></button>
+  </div>
+</section>

@@ -76,10 +76,16 @@ function _renderOverviewState(payload) {
 async function loadOverview() {
   const host = document.getElementById('overview-effective-state');
   if (!host) return;
-  host.innerHTML = `<div class="loading">${escapeHtml(t('common.loading', 'Loading...'))}</div>`;
+  const loading = document.createElement('div');
+  loading.className = 'loading';
+  loading.textContent = t('common.loading', 'Loading...');
+  host.replaceChildren(loading);
   try {
     _renderOverviewState(await api('GET', '/admin/control-center/effective-state'));
   } catch (error) {
-    host.innerHTML = `<div class="empty">${escapeHtml(t('overview.effective.error', 'Unable to read effective state: {error}', {error: error.message}))}</div>`;
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = t('overview.effective.error', 'Unable to read effective state: {error}', {error: error.message});
+    host.replaceChildren(empty);
   }
 }

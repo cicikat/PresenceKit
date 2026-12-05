@@ -1,10 +1,10 @@
 /* Shared appearance preference; tokens also reach asynchronously mounted modules. */
 :is(html,body)[data-admin-theme="night"], :is(html,body)[data-admin-theme="night"] .pk-ui {
-  --pk-bg:#14171b; --pk-surface:#1d2126; --pk-field:#161a1f;
-  --pk-text:#e9edf1; --pk-muted:#aab3bd; --pk-border:#353c44;
-  --pk-accent:#bbd5cb; --pk-success:#a3d9ba; --pk-error:#ffb5af;
+  --pk-bg:#151923; --pk-surface:#202635; --pk-field:#1b2130;
+  --pk-text:#e3e7f0; --pk-muted:#9ba6bb; --pk-border:#32394b;
+  --pk-accent:#a4adff; --pk-success:#a3d9ba; --pk-error:#ffb5af;
   --pk-warn:#e3c58d; --pk-success-bg:#23392f; --pk-error-bg:#402b2a;
-  --pk-warn-bg:#3b3224; --pk-accent-bg:#293a34;
+  --pk-warn-bg:#3b3224; --pk-accent-bg:#2b3350; --pk-sidebar:#131721;
   --bg:var(--pk-bg); --surface:var(--pk-surface); --bg-secondary:var(--pk-field);
   --text:var(--pk-text); --muted:var(--pk-muted); --border:var(--pk-border);
   --border-strong:var(--pk-muted); --accent:var(--pk-accent); --accent2:var(--pk-accent);
@@ -19,7 +19,7 @@
   --pk-accent:#baa6d6; --pk-error:#ffb5bf;
   --pk-error-bg:#402a34; --pk-accent-bg:#342b43;
 }
-:is(html,body)[data-admin-theme="night"] :is(.btn-primary,.pk-button.btn-primary) {background:var(--pk-accent);border-color:var(--pk-accent);color:#182620;}
+:is(html,body)[data-admin-theme="night"] :is(.btn-primary,.pk-button.btn-primary) {background:var(--pk-accent);border-color:var(--pk-accent);color:#171b26;}
 .admin-topbar, .pk-admin .admin-topbar {justify-content:space-between;flex-wrap:nowrap;}
 .admin-topbar-controls {display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;}
 .admin-topbar .admin-icon-button {display:inline-flex;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;padding:0;font-size:23px;line-height:1;flex-shrink:0;}

@@ -10,5 +10,5 @@
   root.dataset.adminTheme = night ? 'night' : 'day';
   root.dataset.adminPalette = purple ? 'purple' : 'charcoal';
   root.style.colorScheme = night ? 'dark' : 'light';
-  if (night) root.style.backgroundColor = purple ? '#17151e' : '#14171b';
+  if (night) root.style.backgroundColor = purple ? '#17151e' : '#151923';
 })();

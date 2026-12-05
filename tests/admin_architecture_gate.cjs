@@ -32,6 +32,7 @@ const INFRA_SCRIPTS = new Set([
   'js/admin-theme.js',
   'js/admin-theme-boot.js',
   'js/i18n-runtime.js',
+  'js/admin-command-palette.js',
 ]);
 
 const ALLOWED_NON_FUNCTION_WINDOW_STATE = {

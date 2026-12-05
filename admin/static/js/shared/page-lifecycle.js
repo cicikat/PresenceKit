@@ -77,6 +77,56 @@ const _SECTION_FOCUS_MAP = Object.freeze({
   'embedding-config': 'model-embedding',
 });
 
+// V3.5: module sibling tabs + topbar breadcrumb, derived from the nav groups.
+const ADMIN_PAGE_MODULES = Object.freeze([
+  Object.freeze(['character', 'lorebook', 'dream-settings', 'data-management']),
+  Object.freeze(['observe-vector', 'observe-prompt', 'observe-dream']),
+  Object.freeze(['sandbox-tasks', 'autonomy-settings', 'character-behavior', 'mcp', 'feature-center']),
+  Object.freeze(['model-routing']),
+  Object.freeze(['client-settings', 'owner-turn-api']),
+  Object.freeze(['vault', 'auth-tokens']),
+  Object.freeze(['status', 'observe-runtime', 'logs', 'setup']),
+  Object.freeze(['other', 'frozen-features', 'character-cleanup']),
+]);
+
+function _navLabel(page) {
+  const link = document.querySelector(`nav a[data-page="${page}"]`);
+  return link ? link.textContent.trim() : page;
+}
+
+function _navGroupLabel(page) {
+  const link = document.querySelector(`nav a[data-page="${page}"]`);
+  const group = link?.closest('.nav-group');
+  const header = group ? group.previousElementSibling : null;
+  return header ? header.textContent.replace(/[▾▸]/g, '').trim() : '';
+}
+
+function renderPageChrome(page, pageElement) {
+  const crumb = document.getElementById('admin-crumb');
+  if (crumb) {
+    const groupLabel = _navGroupLabel(page);
+    crumb.textContent = groupLabel ? `${groupLabel} / ${_navLabel(page)}` : _navLabel(page);
+  }
+  pageElement.querySelector(':scope > .page-tabs')?.remove();
+  const siblings = ADMIN_PAGE_MODULES.find(module => module.includes(page));
+  if (!siblings || siblings.length < 2) return;
+  const tabs = document.createElement('div');
+  tabs.className = 'page-tabs';
+  tabs.dataset.moduleTabs = '';
+  siblings.forEach(sibling => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = _navLabel(sibling);
+    if (sibling === page) {
+      button.className = 'active';
+      button.setAttribute('aria-current', 'page');
+    }
+    button.addEventListener('click', () => goto(sibling));
+    tabs.append(button);
+  });
+  pageElement.prepend(tabs);
+}
+
 function _focusConsolidatedSection(pageElement, requestedPage) {
   const key = _SECTION_FOCUS_MAP[requestedPage] || requestedPage;
   const section = pageElement.querySelector(`[data-layout-key="${CSS.escape(key)}"]`);
@@ -158,6 +208,7 @@ async function goto(page, {reloadFragment = false, fromHistory = false} = {}) {
       status.append(retry); pageElement.prepend(status);
     });
   }
+  renderPageChrome(page, pageElement);
   mountChainOverview(page, pageElement);
   pageElement.dataset.pageVisited = 'true';
   const targetScroll = (fromHistory || samePage) ? (_pageHistory.at(-1)?.scroll || 0) : 0;

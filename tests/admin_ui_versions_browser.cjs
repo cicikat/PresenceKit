@@ -49,7 +49,7 @@ const assertReadOnly = calls => assert.ok(calls.every(call => call.method === 'G
     });
     assert.equal(await page.locator('#admin-ui-version').count(), 0, 'legacy version toggle must be removed');
     assert.equal(await page.locator('body.pk-admin').count(), 1, 'unified pk-admin shell active');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(238, 237, 243)');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(245, 246, 249)');
 
     const names = fs.readdirSync(path.join(staticRoot, 'pages')).filter(n => n.endsWith('.html')).map(n => n.slice(0, -5)).sort();
     assert.ok(names.includes('other'), 'consolidated other fallback page must exist');

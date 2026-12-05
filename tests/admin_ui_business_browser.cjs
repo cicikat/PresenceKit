@@ -111,7 +111,7 @@ const origin = 'http://127.0.0.1:8769';
     await openPage('data-management');
     await page.locator('#user-data-upload-logical_id').fill('fixture-asset');
     const fieldBg = await page.locator('#user-data-upload-logical_id').evaluate(n => getComputedStyle(n).backgroundColor);
-    assert.equal(fieldBg, 'rgb(243, 241, 247)');
+    assert.equal(fieldBg, 'rgb(241, 242, 247)');
 
     // 5. character-behavior (listening audio element identity + xhs spacing)
     await openPage('character-behavior');

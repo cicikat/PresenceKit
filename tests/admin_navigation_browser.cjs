@@ -122,10 +122,10 @@ const base = process.env.ADMIN_TEST_URL || 'http://127.0.0.1:8080';
     await active('guide');
     assert.equal(await page.locator('#nav-back').isDisabled(), true);
 
-    await page.locator('#nav-toggle-observation').click();
+    await page.locator('#nav-toggle-memory').click();
     await page.locator('#page-guide .guide-directory [data-action-args=\'["observe-vector"]\']').click();
     await active('observe-vector');
-    assert.equal(await page.locator('#navgroup-observation').isVisible(), true);
+    assert.equal(await page.locator('#navgroup-memory').isVisible(), true);
 
     await page.evaluate(() => goto('guide'));
     await page.evaluate(() => { document.querySelector('main').scrollTop = 700; });
