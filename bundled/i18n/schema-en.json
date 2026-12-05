@@ -254,5 +254,13 @@
   "要派给沙盒子代理的具体技术目标。": "The concrete technical goal to delegate to the sandbox subagent.",
   "完成任务所需的背景说明；不要包含凭据或私密全文。": "Background needed to complete the task; never include credentials or private full text.",
   "期望产出的文件或结果说明。": "Files or results the task is expected to produce.",
-  "任务的32位标识，取自 start_sandbox_task 返回值。": "The 32-character task ID returned by start_sandbox_task."
+  "任务的32位标识，取自 start_sandbox_task 返回值。": "The 32-character task ID returned by start_sandbox_task.",
+  "空间 ID，取自 space_list 或 space_create 的结果。": "The space ID, from the result of space_list or space_create.",
+  "空间名称，最多 80 个字符。": "The space name, at most 80 characters.",
+  "空间布局：canvas 画布、grid 网格、list 列表；省略时用 canvas。": "Space layout: canvas, grid or list; defaults to canvas when omitted.",
+  "元素类型：self_ref 引用笔记文件、artifact_ref 引用产物、diary_ref 引用日记、note 便签、widget 小组件。": "Item type: self_ref references a note file, artifact_ref an artifact, diary_ref a diary entry, note a sticky note, widget a widget.",
+  "引用目标：self_ref 时是笔记的相对路径，artifact_ref 时是产物 ID，diary_ref 时是日期 YYYY-MM-DD；note 与 widget 不用填。": "Reference target: for self_ref the note's relative path, for artifact_ref the artifact ID, for diary_ref a date in YYYY-MM-DD form; leave empty for note and widget.",
+  "元素标题；省略时留空。": "Item title; left empty when omitted.",
+  "便签正文；type 为 note 时必填，也可以改用 data.text。": "Note text; required when type is note, or supply data.text instead.",
+  "元素数据对象：note 可用 {text: 正文}；widget 必须带 kind，html_artifact 时带 artifact_id，structured 时带 value。": "Item data object: for note use a text field; for widget a kind field is required, with artifact_id for html_artifact or value for structured."
 }
