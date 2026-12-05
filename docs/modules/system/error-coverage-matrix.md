@@ -49,3 +49,18 @@
 - P0（执行链归因/未知结果）：已在 E0-02~E0-05 关闭。
 - P1（域接入）：E1-01~E1-05 按矩阵 follow_up 列逐项推进。
 - P2（格式清理与长尾 catch）：E1-06 收口并做三端覆盖验证。
+
+## E1-06 复扫与收口（2026-12-05）
+
+- 复扫计数与 E1-00 基线基本一致（后端 except 2949、except→pass 284 不变；
+  新增计数来自本轮 E1 接入代码本身）。长尾 catch 点不逐个迁移：旧格式只在
+  兼容适配层（contract 解析器 + registry ALIASES）保留，新代码一律发 canonical 码。
+- 别名/弃用表已落地于 `core/errors/registry.py` 的 `ALIASES`（旧 wire 码 +
+  agent legacy 码 → canonical），与 `contract.LEGACY_CODE_MAP` 同步。
+- 逐域四路径（成功/永久失败/暂时失败/结果未知）由
+  `tests/test_error_domain_paths.py` 守卫：10 个 domain 的永久/暂时码存在性、
+  6 个 outcome_unknown 码永不可重试、别名全量可解析、无 legacy fallback 符号残留。
+- 仍未逐点接入的模块（诚实清单，不标完成）：admin 其余路由的 HTTPException
+  逐点映射、各 memory store 的逐点 write-failure 接线、桌面/手机长尾 catch 点
+  （391/331 处，多为 UI 局部降级）。这些路径的故障仍走各自既有行为，
+  后续按域在维护工单中逐项迁移。

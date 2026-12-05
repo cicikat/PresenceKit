@@ -118,7 +118,7 @@ _SPECS = [
     _spec("media.task_outcome_unknown", "execution", "多媒体任务结果未知，请勿重复提交", "media_provider", severity="critical"),
     # agent / orchestration (E1-05)
     _spec("agent.planning_failed", "execution", "任务规划失败", "agent_runtime"),
-    _spec("agent.discovery_failed", "dependency", "工具发现失败", "agent_runtime"),
+    _spec("agent.discovery_failed", "dependency", "工具发现失败", "agent_runtime", retryable=True),
     _spec("agent.budget_exhausted", "resource_exhausted", "任务步数或预算已用完", "agent_runtime"),
     _spec("agent.child_failed", "execution", "子任务执行失败", "agent_runtime"),
     _spec("agent.partial_completion", "execution", "任务部分完成", "agent_runtime", severity="warning"),
@@ -133,9 +133,29 @@ for _s in _SPECS:
         raise RuntimeError(f"duplicate error code in registry: {_s.code}")
     REGISTRY[_s.code] = _s
 
-# Legacy / alias codes -> canonical code.  Empty at E0-00; E0-01/E1-06 extend
-# this table as old formats are mapped, never by renaming a canonical code.
-ALIASES: dict[str, str] = {}
+# Legacy / alias codes -> canonical code (E1-06 deprecation table).
+# Old wire codes keep parsing forever through this table; new code must
+# emit canonical codes only.  Never rename a canonical code — extend
+# this table instead.  Mirrors contract.LEGACY_CODE_MAP plus the agent
+# runtime legacy codes mapped in E1-05.
+ALIASES: dict[str, str] = {
+    "invalid_token": "auth.authentication_failed",
+    "insufficient_scope": "auth.insufficient_scope",
+    "node_busy": "resource.node_busy",
+    "session_model_budget": "resource.session_model_budget",
+    "auth_rate_limited": "auth.rate_limited",
+    "dependency_unavailable": "dependency.unavailable",
+    "upstream_unavailable": "dependency.unavailable",
+    "request_conflict": "request.conflict",
+    "execution_outcome_unknown": "execution.outcome_unknown",
+    "too many failed auth attempts": "auth.rate_limited",
+    "task_step_budget_exceeded": "agent.budget_exhausted",
+    "task_time_budget_exceeded": "agent.budget_exhausted",
+    "invalid_worker_plan": "agent.planning_failed",
+    "agent_task_worker_failed": "agent.child_failed",
+    "sandbox_worker_unavailable": "sandbox.worker_unavailable",
+    "execution_outcome_unknown_legacy": "execution.outcome_unknown",
+}
 
 
 def get_spec(code: str) -> ErrorSpec | None:
