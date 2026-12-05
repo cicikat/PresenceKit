@@ -145,7 +145,9 @@ def test_all_navigation_links_use_semantic_i18n_keys():
     assert len(re.findall(r'<select\b[^>]*\bdata-language-select', index)) == 2
     assert 'data-action-args=\'["other"]\'' in index
     assert 'data-action-args=\'["status"]\'' in index
-    assert 'data-page="other"' in index
+    # V3.5 IA: the sidebar links module landings, not individual pages.
+    assert 'data-page="module-other"' in index
+    assert 'data-page="module-system"' in index
     assert 'data-page="observe-probe"' not in index
     assert 'id="admin-ui-version"' not in index
 
@@ -153,13 +155,17 @@ def test_all_navigation_links_use_semantic_i18n_keys():
 def test_status_page_and_feature_flags_use_semantic_i18n_keys():
     index = read_admin_client_source()
     runtime = I18N.read_text(encoding="utf-8")
+    # V3.5 IA: page titles are rendered by the subview header from the IA
+    # data table, so status.title is asserted against admin-ia-data.js
+    # instead of a fragment pagehead; the section keys stay in status.html.
     status = read_admin_page("status")
+    ia_data = (PAGES.parent / "js/admin-ia-data.js").read_text(encoding="utf-8")
+    assert '"status.title"' in ia_data
     runtime_config = "".join(read_admin_page(page) for page in ("other", "setup", "character-behavior", "client-settings"))
     tts_config = read_admin_page("model-routing")
     routing = tts_config
 
     for key in (
-        "status.title",
         "status.data_environment.title",
         "status.model.title",
         "status.tts.summary_title",
@@ -247,8 +253,14 @@ def test_setup_page_and_common_empty_state_are_localized():
     runtime = I18N.read_text(encoding="utf-8")
     page = "".join(read_admin_page(name) for name in ("setup", "model-routing", "character-behavior"))
 
+    # V3.5 IA: page titles are rendered by the subview header from the IA
+    # data table, so setup.title is asserted against admin-ia-data.js
+    # instead of a fragment pagehead.
+    ia_data = (PAGES.parent / "js/admin-ia-data.js").read_text(encoding="utf-8")
+    assert '"setup.title"' in ia_data
+    assert runtime.count("'setup.title'") == 2
+
     for key in (
-        "setup.title",
         "setup.base.title",
         "setup.owner.description",
         "setup.embedding.title",

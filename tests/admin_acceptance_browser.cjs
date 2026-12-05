@@ -73,7 +73,9 @@ const base = process.env.ADMIN_TEST_URL;
     await page.reload({waitUntil:'networkidle'});
     await active('setup');
     needsSetup = false;
-    await page.locator('nav a[data-page="character-behavior"]').click();
+    // V3.5 IA: subpages are reached via landings/drawers; the Gmail OAuth
+    // form lives in the mail-config section view of character-behavior.
+    await page.evaluate(() => gotoSection('character-behavior', 'mail-config'));
     await active('character-behavior');
     const oauthForm = page.locator('details').filter({has: page.locator('#setup-gmail-client-id')});
     await oauthForm.locator('summary').click();

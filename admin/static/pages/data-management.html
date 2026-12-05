@@ -1,5 +1,4 @@
-<div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.persona">角色与人格</div><h1 class="page-title" data-i18n="nav.page.data-management">数据管理</h1><p class="pagehead-sub" data-i18n="mod.sub_data-management">单个角色的档案、素材与关系数据。</p></div></div>
-<section class="card behavior-section" id="character-data-module">
+<section class="card behavior-section" id="character-data-module" data-layout-key="data-character-profile">
   <div class="card-header"><h2>角色档案与 trait</h2></div>
   <div class="behavior-section-body">
     <label class="field"><span>角色</span><select id="character-data-char" onchange="loadCharacterData()"></select></label>
@@ -10,13 +9,11 @@
     <p id="character-data-result" role="status"></p>
   </div>
 </section>
-
-<section class="card behavior-section" id="data-reality-assets"><div class="card-header"><h2 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h2></div><div class="behavior-section-body"><section class="card">
+<section class="card behavior-section" id="data-reality-assets" data-layout-key="data-reality-assets"><div class="card-header"><h2 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h2></div><div class="behavior-section-body"><section class="card">
   <h3 data-i18n="settings_center.reality_assets_and_avatars">现实资产启用与头像</h3>
   <p class="admin-description" data-i18n="settings_center.reality_assets_hint">启用组合与头像分开保存。世界书优先显示标题或条目关键词，不直接展示文件 stem。</p>
   <div id="creation-assets" role="status"></div>
 </section></div></section>
-
 <section class="card behavior-section" data-layout-key="relationship-facts">
   <div class="card-header"><h2 data-i18n="nav.page.relationship-facts">关系与重要事实</h2></div>
   <div class="behavior-section-body">
@@ -46,14 +43,12 @@
       </div>
   </div>
 </section>
-
 <section class="card behavior-section" data-layout-key="user-data">
   <div class="card-header"><h2 data-i18n="nav.page.user-data">素材与数据管理</h2></div>
   <div class="behavior-section-body">
 <div id="user-data-content"></div>
   </div>
 </section>
-
 <section class="card behavior-section" data-layout-key="memory-consolidation">
   <div class="card-header"><h2 data-i18n="nav.page.memory-consolidation">角色记忆档案</h2></div>
   <div class="behavior-section-body">

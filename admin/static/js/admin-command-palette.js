@@ -4,6 +4,30 @@
   'use strict';
 
   function _commandEntries() {
+    // V3.5 IA: the sidebar only carries module rows now, so page entries
+    // come from the IA data table (module landings + every settings page).
+    const ia = window.AdminIA;
+    if (ia && ia.data) {
+      const label = (key, fallback) => (typeof t === 'function' ? t(key, fallback) : fallback);
+      const navLabel = page => {
+        const link = document.querySelector(`#admin-navigation a[data-page="${page}"]`);
+        return link ? link.textContent.trim() : page;
+      };
+      const entries = [{page: 'overview', label: navLabel('overview'), group: label('nav.label.overview', '概览')}];
+      Object.entries(ia.data.groups).forEach(([key, group]) => {
+        entries.push({page: group[2], label: label(group[1], key), group: label(group[0], '')});
+      });
+      Object.entries(ia.data.pages).forEach(([page, info]) => {
+        const group = ia.data.groups[info[0]];
+        entries.push({
+          page,
+          label: label(info[1], page),
+          group: group ? label(group[1], info[0]) : '',
+        });
+      });
+      entries.push({page: 'guide', label: navLabel('guide'), group: ''});
+      return entries.filter(entry => entry.page && entry.label);
+    }
     return [...document.querySelectorAll('nav a[data-page]')].map(link => {
       const group = link.closest('.nav-group');
       const header = group ? group.previousElementSibling : null;
@@ -148,6 +172,12 @@
         target = (pageEl || document).querySelector(entry.targetSelector);
       }
       if (target) {
+        // V3.5 IA: the target may live in a hidden section view; reveal the
+        // owning section first, then continue with the focus treatment.
+        if (window.AdminIA && !entry._iaRevealed) {
+          entry._iaRevealed = true;
+          window.AdminIA.revealForElement(target);
+        }
         let collapsed = target.parentElement;
         while (collapsed && collapsed.dataset.pkCollapsed !== 'true') {
           collapsed = collapsed.parentElement;
