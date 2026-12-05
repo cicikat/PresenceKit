@@ -15,17 +15,17 @@
     <div class="charrow">
       <div class="charavatar" id="ov-charavatar" aria-hidden="true"></div>
       <div>
-        <div class="eyebrow" style="margin-bottom:2px">ACTIVE CHARACTER</div>
+        <div class="eyebrow ov-eyebrow-tight">ACTIVE CHARACTER</div>
         <h2 id="ov-hero-name" data-i18n="overview.v3.hero_name">当前角色</h2>
         <p class="sub">Reality Session · <span data-i18n="overview.v3.hero_sub">持续人格会话</span></p>
       </div>
-      <div style="margin-left:auto;align-self:flex-start"><span class="tag green" id="ov-hero-tag">● <span data-i18n="overview.v3.online">在线</span></span></div>
+      <div class="ov-herotag"><span class="tag green" id="ov-hero-tag">● <span data-i18n="overview.v3.online">在线</span></span></div>
     </div>
     <div class="charstats">
-      <div><span class="sub" data-i18n="overview.v3.stat.autonomy">自主活动</span><b id="ov-stat-autonomy" style="color:var(--green)">—</b></div>
+      <div><span class="sub" data-i18n="overview.v3.stat.autonomy">自主活动</span><b id="ov-stat-autonomy" class="ov-green">—</b></div>
       <div><span class="sub" data-i18n="overview.v3.stat.memory">记忆服务</span><b id="ov-stat-memory">—</b></div>
       <div><span class="sub" data-i18n="overview.v3.stat.devices">设备连接</span><b id="ov-stat-devices">—</b></div>
-      <div style="margin-left:auto"><button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["module-persona"]'><span data-i18n="overview.v3.char_detail">角色详情</span> ›</button></div>
+      <div class="ov-push"><button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["module-persona"]'><span data-i18n="overview.v3.char_detail">角色详情</span> ›</button></div>
     </div>
   </section>
 
@@ -64,7 +64,7 @@
     <div class="cardhead"><div><h2 data-i18n="overview.v3.trend_title_proto">运行趋势</h2><p class="sub" data-i18n="overview.v3.trend_sub">模型调用与自主活动 · 真实数据</p></div><span class="tag neutral" data-i18n="overview.v3.trend_range">最近 24 小时</span></div>
     <div class="cardbody">
       <div class="chartwrap" id="ov-trend"></div>
-      <div class="chartlegend"><span><i class="legenddot" style="background:#7582dc"></i><span data-i18n="overview.v3.kpi.models">模型调用</span></span><span><i class="legenddot" style="background:#79b8a5"></i><span data-i18n="overview.v3.legend.autonomy">自主活动</span></span></div>
+      <div class="chartlegend"><span><i class="legenddot ld-models"></i><span data-i18n="overview.v3.kpi.models">模型调用</span></span><span><i class="legenddot ld-autonomy"></i><span data-i18n="overview.v3.legend.autonomy">自主活动</span></span></div>
     </div>
   </section>
   <section class="card activitycard">

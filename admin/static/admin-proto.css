@@ -577,6 +577,12 @@ main {flex:1;min-width:0}
 .pk-admin .charstats {display:flex;gap:25px;border-top:1px solid #cdd1e650;margin-top:20px;padding-top:13px;position:relative;z-index:1}
 .pk-admin .charstats div {display:flex;flex-direction:column;gap:2px}
 .pk-admin .charstats b {font-size:12px;font-weight:600}
+.pk-admin .charrow .ov-eyebrow-tight {margin-bottom:2px}
+.pk-admin .ov-herotag {margin-left:auto;align-self:flex-start}
+.pk-admin .ov-push {margin-left:auto}
+.pk-admin .ov-green {color:var(--green)}
+.pk-admin .legenddot.ld-models {background:#7582dc}
+.pk-admin .legenddot.ld-autonomy {background:#79b8a5}
 .pk-admin .servicegrid {display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;padding:0 19px 18px}
 .pk-admin .serviceitem {display:flex;align-items:center;gap:8px;font-size:12px;min-width:0}
 .pk-admin .serviceitem .ico {color:var(--muted)}
