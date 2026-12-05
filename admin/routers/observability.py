@@ -278,6 +278,16 @@ async def error_trace(
     )
 
 
+@router.get("/observability/error-health", summary="依赖健康（liveness/readiness 分开）与错误指标")
+async def error_health(
+    window_hours: float = Query(24.0, ge=1.0, le=168.0),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from core.errors.health import error_metrics, health_snapshot
+
+    return {"health": health_snapshot(), "metrics": error_metrics(window_hours=window_hours)}
+
+
 @router.get("/observability/mail-executions", summary="读取脱敏邮件执行台账")
 async def mail_executions(
     uid: str = "", char_id: str = "", execution_id: str = "",
