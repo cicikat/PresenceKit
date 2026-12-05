@@ -527,3 +527,64 @@ nav a[hidden], label[hidden] {display:none!important;}
 /* Topbar flush-to-top fix: sticky topbar is clamped to main's content box, so
    main must have zero top padding at every breakpoint or the bar floats. */
 @media (max-width:900px) {.pk-admin main {padding-top:0;} .pk-admin .admin-topbar {margin-top:0;}}
+
+/* ── V3.5 component layer (2026-12-05 component rebuild: prototype hierarchy values) ── */
+.pk-admin .modulehero {display:grid;grid-template-columns:1.4fr 1fr;gap:15px;margin-bottom:16px;background:none;color:var(--pk-text);padding:0;border-radius:0;min-width:0;}
+.pk-admin .modulehero .card {margin:0;}
+.pk-admin .modulehero .heroidentity {padding:24px;min-height:195px;background:linear-gradient(115deg,var(--pk-surface) 28%,var(--pk-accent-bg));}
+.pk-admin .modulehero .heroidentity::after {width:210px;height:210px;right:-62px;top:-50px;border:25px solid rgb(89 102 201 / .065);box-shadow:none;}
+.pk-admin .identityicon {height:57px;width:57px;display:grid;place-items:center;border-radius:15px;color:var(--pk-accent);background:var(--pk-accent-bg);flex:none;}
+.pk-admin .identityicon svg {width:29px;height:29px;}
+.pk-admin .modulehero .identitytop h2 {font-size:22px;margin:4px 0;}
+.pk-admin .herofoot {position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--pk-border);padding-top:15px;margin-top:20px;flex-wrap:wrap;}
+.pk-admin .modulehero .herofacts {display:flex;flex-wrap:wrap;gap:20px;border-top:0;padding-top:0;}
+.pk-admin .modulehero .herofacts > div {display:block;}
+.pk-admin .modulehero .herofacts span {font-size:12px;color:var(--muted);}
+.pk-admin .modulehero .herofacts b {display:block;margin-top:4px;font-size:13px;font-weight:600;}
+.pk-admin .modulecards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:17px;}
+.pk-admin .modulecards .card {margin:0;}
+.pk-admin .moduleentry {padding:20px;min-height:175px;display:flex;flex-direction:column;gap:12px;}
+.pk-admin .moduleentry h2 {font-size:16px;margin:0;font-weight:650;}
+.pk-admin .moduleentry p {color:var(--muted);font-size:12px;line-height:1.65;margin:0;}
+.pk-admin .moduleentry .meta {font-size:11px;color:var(--muted);}
+.pk-admin .moduleentry .entry-actions {margin-top:auto;display:flex;gap:8px;align-items:center;}
+.pk-admin .moduleentry:hover {border-color:var(--pk-accent);}
+.pk-admin .detailgrid {grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:16px;}
+.pk-admin .detailgrid .card {margin:0;}
+.pk-admin .detailtile {padding:20px;display:flex;flex-direction:column;gap:12px;min-height:156px;}
+.pk-admin .detailtile h2 {font-size:15px;margin:0;font-weight:650;}
+.pk-admin .detailtile p {font-size:12px;color:var(--muted);line-height:1.6;margin:0;}
+.pk-admin .detailtile .meta {font-size:11px;color:var(--muted);}
+.pk-admin .detailtile .actions {margin-top:auto;display:flex;gap:8px;flex-wrap:wrap;}
+.pk-admin .sectionlabel {display:flex;align-items:center;justify-content:space-between;margin:24px 0 12px;gap:10px;}
+.pk-admin .sectionlabel h2 {font-size:16px;margin:0;font-weight:650;}
+.pk-admin .sectionlabel span {font-size:12px;color:var(--muted);}
+.pk-admin .directory {margin-bottom:16px;}
+.pk-admin .directory .cardbody {padding-top:0;padding-bottom:0;}
+.pk-admin .directory .settingrow {display:flex;justify-content:space-between;align-items:center;gap:20px;padding:15px 0;border-bottom:1px solid var(--pk-border);}
+.pk-admin .directory .settingrow:last-child {border-bottom:0;}
+.pk-admin .directory .rowlead {display:flex;align-items:center;gap:12px;min-width:0;}
+.pk-admin .directory .rowlead .metricicon {flex:none;}
+.pk-admin .directory .rowlead b {font-size:13px;font-weight:600;display:block;}
+.pk-admin .directory .rowlead .sub {font-size:12px;color:var(--muted);}
+.pk-admin .quietlink {border:0;padding:0;background:none;color:var(--pk-accent);font-size:12px;white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:2px;}
+.pk-admin .quietlink svg {width:15px;height:15px;}
+.pk-admin .compact-directory .cardbody {padding:0 20px;}
+.pk-admin .directory-button {width:100%;display:flex;gap:14px;align-items:center;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--pk-border);border-radius:0;padding:13px 4px;color:var(--pk-text);cursor:pointer;font:inherit;}
+.pk-admin .directory-button:last-child {border-bottom:0;}
+.pk-admin .directory-button:hover {background:var(--pk-accent-bg);}
+.pk-admin .directory-button .metricicon {flex:none;}
+.pk-admin .directory-text {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.pk-admin .directory-text b {font-size:13px;font-weight:600;}
+.pk-admin .directory-text small {color:var(--muted);font-size:12px;}
+.pk-admin .directory-count {font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap;}
+.pk-admin .directory-button > svg {width:15px;height:15px;color:var(--muted);flex:none;}
+.pk-admin .metricicon {width:33px;height:33px;min-width:33px;border-radius:9px;}
+:is(html,body)[data-admin-theme="night"] .pk-admin .modulehero .heroidentity {background:linear-gradient(115deg,var(--pk-surface) 35%,#343b59);}
+:is(html,body)[data-admin-theme="night"] .pk-admin .modulehero .heroidentity::after {border-color:rgb(164 173 255 / .065);box-shadow:none;opacity:1;}
+@media (max-width:1100px) {.pk-admin .modulecards, .pk-admin .detailgrid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:850px) {.pk-admin .modulehero {grid-template-columns:1fr;} .pk-admin .herofoot {align-items:flex-start;flex-wrap:wrap;}}
+@media (max-width:520px) {.pk-admin .modulecards, .pk-admin .detailgrid {grid-template-columns:1fr;} .pk-admin .moduleentry {min-height:150px;} .pk-admin .directory .settingrow {align-items:flex-start;}}
+.pk-admin .modulehero .directory {margin-bottom:0;}
+.pk-admin .modulehero .directory .cardbody {padding-left:20px;padding-right:20px;}
+.pk-admin .modulehero .card h2, .pk-admin .modulehero .card h3 {color:var(--pk-text);}
