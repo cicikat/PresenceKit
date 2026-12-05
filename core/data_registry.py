@@ -50,6 +50,8 @@ REGISTRY: dict[str, PathMeta] = {
     # mirror the owner-turn receipt classification.
     "chat_artifacts_dir":      PathMeta("runtime", "reality", "per_char_user", "ignore"),
     "chat_artifacts_index":    PathMeta("runtime", "reality", "per_char_user", "ignore"),
+    "studio_spaces_dir":       PathMeta("runtime", "reality", "per_char_user", "ignore"),
+    "studio_spaces_file":      PathMeta("runtime", "reality", "per_char_user", "ignore"),
     "chat_artifact_lookup_root": PathMeta("runtime", "reality", "global", "ignore"),
     "chat_artifact_lookup":    PathMeta("runtime", "reality", "global", "ignore"),
     "companion_root":          PathMeta("runtime", "reality", "global",   "ignore"),

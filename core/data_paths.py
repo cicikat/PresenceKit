@@ -1284,6 +1284,15 @@ class DataPaths:
         char_id = safe_character_id(char_id)
         return self.chat_artifacts_dir(user_id, char_id=char_id) / "index.json"
 
+    def studio_spaces_dir(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        """Muse 创作空间存储目录: data/runtime/studio_spaces/{char_id}/{uid}/"""
+        char_id = safe_character_id(char_id)
+        return self._p("runtime", "studio_spaces", char_id, safe_user_id(user_id))
+
+    def studio_spaces_file(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        char_id = safe_character_id(char_id)
+        return self.studio_spaces_dir(user_id, char_id=char_id) / "spaces.json"
+
     def chat_artifact_lookup_root(self) -> Path:
         return self._p("runtime", "chat_artifacts", "_lookup")
 
