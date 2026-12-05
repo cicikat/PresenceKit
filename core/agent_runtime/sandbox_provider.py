@@ -35,9 +35,70 @@ _SESSION_ID_LEN = 32
 
 
 class SandboxProviderError(RuntimeError):
-    def __init__(self, code: str):
+    """Provider failure with structured diagnosis (E0-04).
+
+    ``code`` keeps the legacy stable sandbox_* token consumers rely on.
+    Extra fields carry the unified diagnosis without leaking internals:
+    ``http_status``, ``transport_code`` (normalized transport fault),
+    ``execution_state`` and a redacted, truncated ``error_detail`` that
+    never contains the endpoint, credentials or headers.
+    """
+
+    def __init__(self, code: str, *, http_status: int | None = None,
+                 transport_code: str = "", execution_state: str | None = None,
+                 retryable: bool | None = None, detail: str = ""):
         super().__init__(code)
         self.code = code
+        self.http_status = http_status
+        self.transport_code = transport_code
+        self.execution_state = execution_state
+        self.retryable = retryable
+        self._detail = detail
+
+    @property
+    def error_detail(self) -> str:
+        from core.errors.redaction import redact_text
+        parts = [self.code]
+        if self.http_status is not None:
+            parts.append(f"http_status={self.http_status}")
+        if self.transport_code:
+            parts.append(f"transport={self.transport_code}")
+        if self.execution_state:
+            parts.append(f"state={self.execution_state}")
+        if self._detail:
+            parts.append(redact_text(self._detail))
+        return " ".join(parts)[:400]
+
+    def to_error_info(self, *, operation: str = ""):
+        """Project onto the unified error model (core.errors)."""
+        from core.errors import normalize_error
+        from core.errors.normalize import HttpStatusError
+        if self.http_status is not None:
+            info = normalize_error(
+                HttpStatusError(self.http_status, code_hint=self.code),
+                source="sandbox_provider", operation=operation or "request")
+        else:
+            info = normalize_error(
+                ConnectionError(self.transport_code or self.code),
+                source="sandbox_provider", operation=operation or "request")
+            # Transport projection: the worker-level semantics win over the
+            # generic network mapping.
+            from core.errors.model import ErrorInfo
+            state = self.execution_state or "not_started"
+            info = ErrorInfo(
+                code="sandbox.worker_unavailable", category="dependency",
+                severity="error", source="sandbox_provider",
+                operation=operation or "request",
+                safe_message="沙盒暂时无法连接",
+                retryable=(state == "not_started") if self.retryable is None else self.retryable,
+                execution_state=state,
+                details={"transport_code": self.transport_code} if self.transport_code else {},
+            )
+        if self.execution_state:
+            object.__setattr__(info, "execution_state", self.execution_state)
+            if self.execution_state == "outcome_unknown":
+                object.__setattr__(info, "retryable", False)
+        return info
 
 
 @dataclass
@@ -276,7 +337,18 @@ class HttpWorkerProvider(SandboxProvider):
         return headers
 
     async def _request(self, method: str, path: str, *, timeout: Any = None,
+                       dispatched: bool = False,
                        **kwargs: Any) -> dict[str, Any]:
+        """One Worker HTTP call with structured failure diagnosis (E0-04).
+
+        Transport faults keep the legacy ``sandbox_worker_unavailable``
+        code (callers branch on it) but now carry the normalized transport
+        code and execution state: a call that was already dispatched
+        (exec / write) and then lost is ``outcome_unknown`` and must not
+        be replayed; a call that never connected is ``not_started``.
+        HTTP failures retain status; malformed JSON is a protocol error,
+        never an empty success.
+        """
         import httpx
 
         try:
@@ -287,30 +359,47 @@ class HttpWorkerProvider(SandboxProvider):
                     method, f"{self._endpoint}{path}", headers=self._headers(), **kwargs
                 )
         except Exception as exc:
-            raise SandboxProviderError("sandbox_worker_unavailable") from exc
+            from core.errors import normalize_error
+            info = normalize_error(exc, source="sandbox_provider", operation="worker_request")
+            raise SandboxProviderError(
+                "sandbox_worker_unavailable",
+                transport_code=info.code,
+                execution_state="outcome_unknown" if dispatched else "not_started",
+            ) from exc
         if response.status_code >= 400:
             code = "sandbox_worker_error"
             try:
-                code = str(response.json().get("error_code") or code)
+                body = response.json()
+                raw_code = body.get("error_code") if isinstance(body, dict) else None
+                if isinstance(raw_code, str) and raw_code.replace("_", "").isalnum():
+                    code = raw_code
             except Exception:
                 pass
-            raise SandboxProviderError(code)
+            raise SandboxProviderError(code, http_status=response.status_code)
         if response.headers.get("content-type", "").startswith("application/json"):
-            data = response.json()
-            return data if isinstance(data, dict) else {}
+            try:
+                data = response.json()
+            except Exception as exc:
+                raise SandboxProviderError("sandbox_protocol_invalid",
+                                           http_status=response.status_code) from exc
+            if not isinstance(data, dict):
+                raise SandboxProviderError("sandbox_protocol_invalid",
+                                           http_status=response.status_code)
+            return data
         return {"content_b64": base64.b64encode(response.content).decode("ascii")}
 
     async def set_session_env(self, session_id: str, env: dict[str, str]) -> None:
         await self._request(
             "POST", f"/v1/sessions/{session_id}/env",
             json={"env": {str(k): str(v) for k, v in (env or {}).items()}},
+            dispatched=True,
         )
 
     async def create_session(self, quota: SandboxQuota) -> str:
         data = await self._request("POST", "/v1/sessions", json={"quota": quota.to_dict()})
         session_id = str(data.get("session_id") or "")
         if len(session_id) < 8:
-            raise SandboxProviderError("sandbox_worker_error")
+            raise SandboxProviderError("sandbox_protocol_invalid")
         return session_id
 
     async def exec_command(self, session_id: str, command: str, *, timeout_s: int | None = None) -> ExecResult:
@@ -329,12 +418,18 @@ class HttpWorkerProvider(SandboxProvider):
         data = await self._request(
             "POST", f"/v1/sessions/{session_id}/exec",
             json={"command": command, "timeout_s": timeout_s},
-            timeout=timeout,
+            timeout=timeout, dispatched=True,
         )
+        # exit_code must be present and a real int: a missing/invalid code
+        # means the response cannot prove the command ran — fail closed
+        # instead of the old default of 0 (success).
+        raw_exit = data.get("exit_code")
+        if isinstance(raw_exit, bool) or not isinstance(raw_exit, int):
+            raise SandboxProviderError("sandbox_protocol_invalid")
         stdout, t1 = truncate_head_tail(str(data.get("stdout") or ""))
         stderr, t2 = truncate_head_tail(str(data.get("stderr") or ""))
         return ExecResult(
-            exit_code=int(data.get("exit_code") or 0),
+            exit_code=raw_exit,
             stdout=stdout,
             stderr=stderr,
             timed_out=bool(data.get("timed_out")),
@@ -346,9 +441,9 @@ class HttpWorkerProvider(SandboxProvider):
         rel = validate_remote_path(path)
         data = await self._request("GET", f"/v1/sessions/{session_id}/files", params={"path": rel})
         try:
-            return base64.b64decode(str(data.get("content_b64") or "")).decode("utf-8", errors="replace")[:MAX_FILE_CHARS]
+            return base64.b64decode(str(data.get("content_b64") or ""), validate=True).decode("utf-8", errors="replace")[:MAX_FILE_CHARS]
         except Exception as exc:
-            raise SandboxProviderError("sandbox_worker_error") from exc
+            raise SandboxProviderError("sandbox_protocol_invalid") from exc
 
     async def write_file(self, session_id: str, path: str, content: str) -> None:
         rel = validate_remote_path(path)
@@ -357,6 +452,7 @@ class HttpWorkerProvider(SandboxProvider):
         await self._request(
             "PUT", f"/v1/sessions/{session_id}/files",
             json={"path": rel, "content_b64": base64.b64encode(content.encode("utf-8")).decode("ascii")},
+            dispatched=True,
         )
 
     async def list_files(self, session_id: str, path: str = "") -> list[dict[str, Any]]:
@@ -367,15 +463,17 @@ class HttpWorkerProvider(SandboxProvider):
             "GET", f"/v1/sessions/{session_id}/list", params={"path": rel or "."}
         )
         entries = data.get("entries")
-        return entries if isinstance(entries, list) else []
+        if not isinstance(entries, list):
+            raise SandboxProviderError("sandbox_protocol_invalid")
+        return entries
 
     async def pull_artifact(self, session_id: str, remote_path: str, quota: SandboxQuota) -> tuple[str, bytes]:
         rel = validate_remote_path(remote_path)
         data = await self._request("GET", f"/v1/sessions/{session_id}/artifact", params={"path": rel})
         try:
-            payload = base64.b64decode(str(data.get("content_b64") or ""))
+            payload = base64.b64decode(str(data.get("content_b64") or ""), validate=True)
         except Exception as exc:
-            raise SandboxProviderError("sandbox_worker_error") from exc
+            raise SandboxProviderError("sandbox_protocol_invalid") from exc
         validate_artifact_pull(rel, len(payload), quota)
         return rel, payload
 

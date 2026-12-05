@@ -13,7 +13,7 @@ from typing import Any
 # Details keys that may cross into logs / API responses (workorder §2.1:
 # details are a strict allowlist).  Anything else is dropped, not renamed.
 ALLOWED_DETAIL_KEYS = frozenset({
-    "http_status", "provider", "model", "timeout_kind", "errno",
+    "http_status", "provider", "model", "timeout_kind", "transport_code", "errno",
     "exit_code", "attempt", "attempts", "duration_ms", "server_code",
     "tool_name", "stage", "reason_code", "content_type", "size_bytes",
 })

@@ -447,7 +447,7 @@ class SandboxWorkerRunner:
             try:
                 session_id = await self._provider.create_session(request.quota)
             except SandboxProviderError as exc:
-                return _finish("failed", error_code=exc.code)
+                return _finish("failed", error_code=exc.code, error_detail=exc.error_detail)
             except Exception:
                 return _finish("failed", error_code="sandbox_provider_error")
         if session_env:
@@ -465,6 +465,7 @@ class SandboxWorkerRunner:
                     "failed",
                     summary="Credential injection into the sandbox session failed.",
                     error_code=exc.code,
+                    error_detail=exc.error_detail,
                 )
 
         submitted: dict[str, Any] | None = None
@@ -568,8 +569,8 @@ class SandboxWorkerRunner:
         except SandboxProviderError as exc:
             if exc.code in {"sandbox_worker_unavailable", "sandbox_session_not_found"}:
                 return _finish("outcome_unknown", summary="Sandbox worker became unreachable mid-task.",
-                               error_code=exc.code, steps=steps_used)
-            return _finish("failed", error_code=exc.code, steps=steps_used)
+                               error_code=exc.code, error_detail=exc.error_detail, steps=steps_used)
+            return _finish("failed", error_code=exc.code, error_detail=exc.error_detail, steps=steps_used)
         finally:
             if not keep_session:
                 try:
