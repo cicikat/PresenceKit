@@ -710,7 +710,7 @@ async function tryLogin(key, silent) {
     document.getElementById('nav-host').textContent = window.location.host;
     document.getElementById('nav-key-hint').textContent = t('dynamic.auth.key_prefix', '密钥: {value}', {value: key.slice(0,4) + '…'});
     restoreNavGroups();
-    const initialPage = getRememberedPage() || 'setup';
+    const initialPage = getRememberedPage() || 'overview';
     Promise.resolve(goto(initialPage)).catch(() => toast(t('auth.page_retry', '页面加载失败，请点击菜单重试。'), 'err'));
     // Setup/language lookups cannot keep an authenticated user trapped behind the login form.
     const bootstrap = new AbortController();

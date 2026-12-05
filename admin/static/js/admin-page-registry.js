@@ -2,6 +2,7 @@
 const AdminPageRegistry = (() => {
   const loaders = {
     guide: () => {},
+    overview: () => loadOverviewV3(),
     setup: async () => { await loadSetupPage(); await AdminPageData.loadNetwork(); },
     'feature-center': () => AdminPageData.loadObservations('feature-center'),
     'character-behavior': () => AdminPageData.loadBehavior(),
@@ -31,6 +32,7 @@ const AdminPageRegistry = (() => {
   };
   const ownership = {
     guide: {fragment: 'pages/guide.html', owners: [], retention: 'keep-draft'},
+    overview: {fragment: 'pages/overview.html', owners: ['js/overview-v3.js'], retention: 'keep-draft'},
     setup: {fragment: 'pages/setup.html', owners: ['js/setup.js', 'js/settings-auth-network.js'], retention: 'keep-draft'},
     'feature-center': {fragment: 'pages/feature-center.html', owners: ['js/settings-feature-center.js', 'js/tools.js'], retention: 'keep-draft'},
     'character-behavior': {fragment: 'pages/character-behavior.html', owners: ['js/admin-page-data.js', 'js/settings-conversation-thinking.js', 'js/settings-feature-center.js', 'js/settings-auth-network.js', 'js/character.js', 'js/listening-player.js', 'js/lorebook.js', 'js/minecraft.js', 'js/relationship.js', 'js/scheduler.js', 'js/setup.js', 'js/tools.js', 'js/video-call-presence.js'], retention: 'keep-draft'},

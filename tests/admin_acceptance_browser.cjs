@@ -64,7 +64,7 @@ const base = process.env.ADMIN_TEST_URL;
     assert.deepEqual(writes, []);
     await page.locator('#key-input').fill('fixture-admin');
     await page.locator('[data-action="doLogin"]').click();
-    await active('setup');
+    await active('overview');
     await page.evaluate(() => goto('guide'));
     await active('guide');
     await page.reload({waitUntil:'networkidle'});

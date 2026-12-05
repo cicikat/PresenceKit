@@ -63,6 +63,7 @@
       <p id="nav-host">127.0.0.1:8080</p>
     </div>
 <div class="nav-pages">
+<a href="#page-overview" data-page="overview" data-action="goto" data-action-args='["overview"]'><span data-i18n="nav.page.overview">概览</span></a>
 <button type="button" class="nav-group-header" id="nav-toggle-persona" aria-expanded="true" aria-controls="navgroup-persona" data-action="toggleNavGroup" data-action-args='["persona"]'><span class="nav-caret" id="caret-persona" aria-hidden="true">▾</span><span data-i18n="nav.category.persona">角色与人格</span></button>
 <div class="nav-group" id="navgroup-persona">
 <a href="#page-character" data-page="character" data-action="goto" data-action-args='["character"]'><span data-i18n="nav.page.character">角色卡与人设</span></a>
@@ -138,8 +139,9 @@
       </div>
     </div>
 
+    <div class="page active" id="page-overview" data-page-fragment="overview"></div>
     <div class="page" id="page-guide" data-page-fragment="guide"></div>
-    <div class="page active" id="page-setup" data-page-fragment="setup"></div>
+    <div class="page" id="page-setup" data-page-fragment="setup"></div>
     <div class="page" id="page-feature-center" data-page-fragment="feature-center"></div>
     <div class="page" id="page-character-behavior" data-page-fragment="character-behavior"></div>
     <div class="page" id="page-autonomy-settings" data-page-fragment="autonomy-settings"></div>
@@ -565,7 +567,7 @@
 <script defer src="/static/i18n.js?v=agentpin-vision-prc-v1"></script>
 <script defer src="/static/js/i18n-runtime.js?v=ar01-modules-325"></script>
 <script defer src="/static/js/admin-page-registry.js?v=admin-v35-pr1"></script>
-<script defer src="/static/js/core.js?v=admin-v35-pr1"></script>
+<script defer src="/static/js/core.js?v=admin-v35-pr2"></script>
 <script defer src="/static/js/shared/api-client.js?v=phase-c-split-v2"></script>
 <script defer src="/static/js/shared/observers.js?v=ar03-services-328"></script>
 <script defer src="/static/js/shared/observe-utils.js?v=phase-c-split-v1"></script>
@@ -577,7 +579,8 @@
 <script defer src="/static/js/shared/page-lifecycle.js?v=admin-v35-pr1"></script>
 <script defer src="/static/js/admin-command-palette.js?v=admin-v35-pr1"></script>
 <script defer src="/static/js/overview.js?v=admin-v35-pr1"></script>
-<script defer src="/static/js/setup.js?v=ar03-services-328"></script>
+<script defer src="/static/js/overview-v3.js?v=admin-v35-pr2"></script>
+<script defer src="/static/js/setup.js?v=admin-v35-pr2"></script>
 <script defer src="/static/js/mcp.js?v=phase-c-split-v1"></script>
 <script defer src="/static/js/vault.js?v=credential-vault-pr4-v1"></script>
 <script defer src="/static/js/sandbox-tasks.js?v=agentpin-vision-prc-v1"></script>
