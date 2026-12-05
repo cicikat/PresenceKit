@@ -783,6 +783,15 @@ body::-webkit-scrollbar {display:none}
 .pk-admin .detailtile p {font-size:12px;color:var(--muted);line-height:1.6}
 .pk-admin .detailtile .actions {margin-top:auto}
 .pk-admin .detailtile .meta {font-size:11px;color:var(--muted)}
+/* Card-ghostfix: landing cards follow the prototype tile standard (fig.1):
+   the prototype UI is sans throughout with h2 weight 650, while the live
+   shell base font is serif/500 — pin family, weight and button spec at the
+   component layer for both landing card types (after the base rules above
+   so the unified values win at equal specificity). */
+.pk-admin .moduleentry, .pk-admin .detailtile {font-family:var(--pk-sans)}
+.pk-admin .moduleentry h2, .pk-admin .detailtile h2 {font-family:var(--pk-sans);font-weight:650;line-height:1.6}
+.pk-admin .moduleentry p, .pk-admin .detailtile p {font-family:var(--pk-sans);font-size:12px;line-height:1.65}
+.pk-admin .moduleentry .btn-sm, .pk-admin .detailtile .btn-sm {font-family:var(--pk-sans);font-size:12px;line-height:1.6;padding:5px 9px;min-height:0;display:inline-flex;align-items:center;gap:7px}
 .pk-admin .editorwrap {max-width:1100px;margin:auto}
 .pk-admin .editorwrap .card {margin-top:0!important}
 .pk-admin .editorwrap .fieldgrid textarea {min-height:150px}
@@ -890,3 +899,42 @@ main .overviewquick {margin-top:20px}
 /* prototype tokens the live token files do not define (V3.5 prototype :root/.dark) */
 .pk-admin {--soft:#eef0fd;--green:#258467;--greenbg:#eaf7f1;--amber:#ad762a;--amberbg:#fff5e5;--red:#b94c58;--sidebar:#171b26;--side-text:#a7afc1;--shadow:0 2px 6px #1d284c05;--scroll:#c5cad7}
 :is(html,body)[data-admin-theme="night"] .pk-admin {--soft:#303754;--green:#70d3b1;--greenbg:#234239;--amber:#e8bf7d;--amberbg:#463821;--red:#f398a2;--sidebar:#121620;--side-text:#9ca6b9;--shadow:none;--scroll:#343b4e}
+
+/* -- legacy class consolidation (底层收编轮): the pre-V3.5 layer classes used by
+   not-yet-rebuilt pages (admin-*, owner-turn-*, status-summary-*) get their
+   spacing specs HERE, in the component layer, at prototype values. Before this
+   block several of them had no rule at all (owner-turn grids/tabs) or rules
+   that silently collapsed (toolbar with no bottom margin, field-grid cells
+   with inline label+value). Do not patch these per page; extend this block. */
+/* toolbars / tab bars: same rhythm as .tabs (gap + 16-18px below) */
+.pk-admin .admin-toolbar {display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;margin-bottom:16px}
+.pk-admin .admin-toolbar.owner-turn-tabs {margin-bottom:18px}
+.pk-admin .cardbody > .admin-toolbar:last-child {margin-bottom:0}
+/* field grids: a cell is label-over-value, never inline label+value */
+.pk-admin .admin-field-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pk-admin .admin-field-grid-single {grid-template-columns:minmax(0,560px)}
+.pk-admin .admin-field-grid > div {display:flex;flex-direction:column;gap:6px;min-width:0}
+.pk-admin .admin-field-grid code {overflow-wrap:anywhere}
+/* result panels / hints / notes / error panels: block rhythm inside cards */
+.pk-admin .admin-result-panel {line-height:1.7;min-width:0;overflow-wrap:anywhere}
+.pk-admin .cardbody > .admin-result-panel:not(:first-child) {margin-top:12px}
+.pk-admin .admin-source-note {margin:10px 0 14px}
+.pk-admin .admin-error-panel {margin-top:10px;line-height:1.7}
+/* owner-turn private layout classes (previously had no CSS at all) */
+.pk-admin .owner-turn-template-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pk-admin .owner-turn-template-grid > div {min-width:0}
+.pk-admin .owner-turn-template-grid h4 {margin-bottom:8px}
+.pk-admin .owner-turn-template-grid .code-block {margin-bottom:10px}
+.pk-admin .owner-turn-deployment-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pk-admin .owner-turn-deployment-grid > .card {margin-bottom:0}
+.pk-admin .owner-turn-filters {align-items:flex-end;gap:12px}
+.pk-admin .owner-turn-filters > label.field {flex:1 1 180px}
+/* status summary wide grid used standalone (owner-turn observability):
+   style.css only set its columns, never display:grid */
+.pk-admin .status-summary-grid-wide {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.pk-admin .status-summary-grid-wide:not(:empty) {margin:12px 0}
+/* shell leftover: owner badge in the topbar had no rule in any layer */
+.pk-admin .admin-owner-badge {display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--pk-border);border-radius:var(--pk-control-radius);font:400 12px/1.6 var(--pk-sans);color:var(--muted);white-space:nowrap}
+@media (max-width:850px) {
+  .pk-admin .owner-turn-template-grid, .pk-admin .owner-turn-deployment-grid {grid-template-columns:minmax(0,1fr)}
+}

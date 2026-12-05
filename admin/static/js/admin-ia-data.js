@@ -212,6 +212,10 @@ const ADMIN_IA_DATA = {
       ["ia.sec.client_deploy", "部署与兼容", "client-settings", "client-deploy", ""],
       ["settings_center.service_configuration", "服务配置总览", "client-settings", "service-center", ""]
     ]],
+    "devices-mail": ["devices", "nav.page.mail-config", [
+      ["gmail.oauth.title", "Google OAuth 应用配置", "character-behavior", "mail-config", "mail-oauth-card"],
+      ["gmail.title", "角色 Gmail 邮箱", "character-behavior", "mail-config", "mail-gmail-card"]
+    ]],
     "security-tokens": ["security", "nav.page.auth-tokens", [
       ["nav.page.auth-tokens", "登录密钥与访问权限", "auth-tokens", "auth-tokens-base", ""],
       ["nav.page.observe-runtime-signals", "运行事件与信号", "auth-tokens", "observe-runtime-signals", ""],
