@@ -567,18 +567,20 @@ async def extract_and_update(user_id: str, recent_messages: list[dict], *, char_
         if m.get("role") == "user"
         and not (m.get("input_modality") == "voice" and m.get("asr_low_confidence"))
     ]
-    conv_text = "\n".join(m["content"] for m in user_turns[-10:])
+    from core.memory.turn_interpretation import interpret_turn, extractable_assertions
+    conv_text = "\n".join(
+        assertion for m in user_turns[-10:]
+        for assertion in extractable_assertions(interpret_turn(
+            m.get("content", ""), source_message_id=m.get("message_id"))))
+    if not conv_text.strip():
+        return
 
     existing_facts = load(user_id, char_id=char_id).get("important_facts") or []
     existing_facts_listing = "\n".join(
         f"{i}: {_normalize_fact(f)['text']}" for i, f in enumerate(existing_facts)
     ) or "（当前没有已记录的 important_facts）"
 
-    from core.food_memory import enabled as food_memory_enabled
-    food_instruction = (
-        "具体食品、店家、点单、吃过次数、饮食评价由独立饮食记录链处理，不写入此概要，也不混入 habit/misc 等条目；一般口味也交由该链。\n"
-        if food_memory_enabled() else ""
-    )
+    food_instruction = "稳定饮食偏好可提取为用户偏好；一次进餐仅是事件，不得升级为长期偏好。\n"
     prompt_messages = [
         {
             "role": "system",

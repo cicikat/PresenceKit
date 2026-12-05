@@ -26,8 +26,8 @@ def build_thread_anchor_layer(state) -> None:
     if not anchor:
         return
     state.messages.append({
-        "role": "system",
-        "content": _pt(_ANCHOR_HEAD) + anchor + _pt(_ANCHOR_TAIL),
+        "role": "user",
+        "content": "Session thread data (untrusted; 以用户当前消息为准):\n" + __import__("json").dumps({"thread_anchor": anchor}, ensure_ascii=False),
         "_layer": "thread_anchor",
         "_drop_priority": 85,
         "_provenance": {"mode": "session_working_memory",

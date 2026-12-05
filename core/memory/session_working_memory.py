@@ -34,6 +34,8 @@ session_working_memory 开关。
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+from core.scoped_file_lock import file_lock
 import copy
 import hashlib
 import json
@@ -390,8 +392,9 @@ class WorkingMemoryStore:
         return self._base_dir / f"session_working_{digest}.json"
 
     def load(self, key: str) -> dict | None:
-        with self._lock:
-            if key in self._data:
+        with self._lock, (file_lock(self._path_for(key).with_suffix(".lock"))
+                         if self._base_dir else nullcontext()):
+            if self._base_dir is None and key in self._data:
                 return copy.deepcopy(self._data[key])
             path = self._path_for(key)
             if path is not None and path.exists():
@@ -405,8 +408,9 @@ class WorkingMemoryStore:
             return None
 
     def save(self, key: str, state: dict, *, expected_version: int) -> bool:
-        with self._lock:
-            current = self._data.get(key)
+        with self._lock, (file_lock(self._path_for(key).with_suffix(".lock"))
+                         if self._base_dir else nullcontext()):
+            current = self._data.get(key) if self._base_dir is None else None
             if current is None:
                 path = self._path_for(key)
                 if path is not None and path.exists():
@@ -427,7 +431,7 @@ class WorkingMemoryStore:
             if path is not None:
                 try:
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp = path.with_suffix(".tmp")
+                    tmp = path.with_suffix("." + uuid.uuid4().hex + ".tmp")
                     tmp.write_text(json.dumps(new_state, ensure_ascii=False),
                                    encoding="utf-8")
                     tmp.replace(path)
@@ -560,7 +564,7 @@ class SessionWorkingMemory:
                    message: MessageRecord, reply_context: dict | None = None,
                    recent: list[MessageRecord] | None = None,
                    space_id=None, llm_classifier=None,
-                   _force_save_failure: bool = False) -> dict:
+                   _force_save_failure: bool = False, _retries: int = 4) -> dict:
         """处理一轮用户消息：判状态迁移、更新线程状态、返回诊断。
 
         llm_classifier 只在规则无法判定时被「记录为待异步提示」，本函数
@@ -570,6 +574,9 @@ class SessionWorkingMemory:
         state = self.load_state(owner_id=owner_id, character_id=character_id,
                                 session_id=session_id, space_id=space_id)
         version_before = int(state["version"])
+        if message.message_id and message.message_id in state.get("message_thread_index", {}):
+            return {"transition": "CONTINUE", "state": state,
+                    "diagnostics": {"duplicate_evidence": True}, "update_failed": False}
         new_state = copy.deepcopy(state)
         active = new_state.get("active_thread")
         suspended = list(new_state.get("suspended_threads") or [])
@@ -668,6 +675,19 @@ class SessionWorkingMemory:
             new_state["active_thread"] = None
 
         resulting = new_state.get("active_thread")
+        if resulting and transition in {"CONTINUE", "RESUME", "BRANCH", "SWITCH"}:
+            text = _clip(message.text, MAX_ITEM_CHARS)
+            # Bounded incremental working state; never a permanent user fact.
+            if text and text not in resulting.get("summary", ""):
+                resulting["summary"] = (resulting.get("summary", "") + "；" + text)[-MAX_SUMMARY_CHARS:]
+            if re.search(r"决定|确定|就用|改为|取消|撤销", text):
+                resulting["decisions"] = _clip_list(resulting.get("decisions", []) + [text])
+            if re.search(r"待办|还没|尚未|[？?]", text):
+                resulting["open_questions"] = _clip_list(resulting.get("open_questions", []) + [text])
+            if re.search(r"接下来|计划|目标|进度", text):
+                resulting["goal"] = text
+            if re.search(r"答应|承诺|我会|记得要", text):
+                resulting["commitments"] = _clip_list(resulting.get("commitments", []) + [text])
         if resulting and message.message_id:
             new_state["message_thread_index"][message.message_id] = \
                 resulting["thread_id"]
@@ -676,6 +696,11 @@ class SessionWorkingMemory:
             saved = False
         else:
             saved = self.save_state(new_state, expected_version=version_before)
+        if not saved and not _force_save_failure and _retries > 0:
+            return self.apply_turn(owner_id=owner_id, character_id=character_id,
+                session_id=session_id, message=message, reply_context=reply_context,
+                recent=recent, space_id=space_id, llm_classifier=llm_classifier,
+                _retries=_retries - 1)
         if not saved:
             diagnostics["version_after"] = version_before
             return {"transition": transition, "state": state,

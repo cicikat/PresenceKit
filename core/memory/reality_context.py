@@ -135,7 +135,13 @@ class RealityContextReader:
                         or _wm_active_before.get("commitments")),
                     recall_policy=recall_policy,
                 )
-                _wm_turn = _wm.apply_turn(
+                from core.memory.session_working_memory import WorkingMemoryStore
+                _preview_store = WorkingMemoryStore()
+                if _wm_state_before.get("version"):
+                    from core.memory.session_working_memory import _scope_key
+                    _preview_store._data[_scope_key(uid, char_id, _wm_session_id, space_id)] = _wm_state_before
+                _preview = _WorkingMemory(store=_preview_store)
+                _wm_turn = _preview.apply_turn(
                     owner_id=uid, character_id=char_id,
                     session_id=_wm_session_id, space_id=space_id,
                     message=_WMRecord(message_id=current_message_id or "",
@@ -180,6 +186,7 @@ class RealityContextReader:
                             _wm_diag["async_hint_scheduled"] = True
                 except Exception as _hint_exc:
                     logger.debug("[task_routing] hint skip: %s", _hint_exc)
+                _wm = _preview
                 _wm_state_now = _wm_turn.get("state") or {}
                 _wm_active_now = _wm_state_now.get("active_thread") or {}
                 from core.memory.session_working_memory import (
@@ -196,6 +203,12 @@ class RealityContextReader:
             logger.debug("[working_memory] coordination skip: %s", _wm_exc)
             _wm = None
             _wm_diag = {"error_type": type(_wm_exc).__name__}
+        _recall_query = content
+        if _low_info and not _skip_recall:
+            _recall_query = " ".join(filter(None, [
+                str((reply_context or {}).get("text") or ""),
+                str((_wm_active_before if _wm else {}).get("topic") or ""),
+                str((_wm_active_before if _wm else {}).get("summary") or ""), content]))[:600]
         _long_term_query = _long_term_query and not _skip_recall
         _er_policy = (
             "none" if recall_policy == "none"
@@ -210,7 +223,7 @@ class RealityContextReader:
         if not _skip_recall:
             try:
                 from core.memory.embedding import embed
-                _q_vecs = await embed([content])
+                _q_vecs = await embed([_recall_query])
                 _query_vec = _q_vecs[0]
                 from core.memory import vector_store as _vs
                 _semantic_hits = await _vs.query_async(uid, char_id, _query_vec, k=8)
@@ -231,7 +244,7 @@ class RealityContextReader:
         event_recall_task = asyncio.create_task(
             event_recall.fetch(
                 scope,
-                content,
+                _recall_query,
                 char_name=scoped_character.name,
                 history=history,
                 long_term=_long_term_query,
@@ -304,10 +317,19 @@ class RealityContextReader:
             _q6_fact_ids = []
         if _wm is not None:
             try:
+                from core.memory import event_query
                 def _wm_searcher(channel, query_text, *, scope_key, limit):
-                    if channel in ("Q1_current", "Q7_long_term"):
-                        return (list(_er_event_ids) + list(_er_episode_ids))[:limit]
-                    return []
+                    if _skip_recall:
+                        return []
+                    if channel == "Q1_current":
+                        return list(_er_event_ids)[:limit]
+                    if channel == "Q7_long_term":
+                        return list(_er_episode_ids)[:limit]
+                    if channel == "Q3_thread" and not _wm_active_before:
+                        return []
+                    return [row["event_id"] for row in event_query.recall_seeds(
+                        scope, text=query_text, limit=limit,
+                        occurred_after=_since_ts, occurred_before=_until_ts).get("items", [])]
 
                 _wm_recall = _wm.recall(
                     owner_id=uid, character_id=char_id,
@@ -323,6 +345,13 @@ class RealityContextReader:
                     dossier_covered_ids=list(
                         (_dossier_suppression or {}).get("removed_event_ids") or []),
                 )
+                if not _skip_recall:
+                    from core.memory.working_recall import render_fused_events
+                    _fused = render_fused_events(scope, _wm_recall["candidates"],
+                        occurred_after=_since_ts, occurred_before=_until_ts)
+                    event_search_result = _fused["text"]
+                    _er_event_ids = _fused["event_ids"]
+                    _wm_recall["diagnostics"]["injected_event_ids"] = _er_event_ids
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
                 _wm_anchor = _wm.build_thread_anchor(
