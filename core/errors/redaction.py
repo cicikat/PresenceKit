@@ -44,6 +44,30 @@ def redact_text(value: object) -> str:
     return text[:_MAX_STR]
 
 
+def redact_diagnostic(value: object, *, limit: int = 4000) -> str:
+    """Redact a longer internal diagnostic text (e.g. a traceback).
+
+    Same rules as redact_text but without the short-string cap; the whole
+    text is bounded to *limit* characters instead.  For internal logs only —
+    never for client/Agent output.
+    """
+    text = str(value)
+    try:
+        from admin.log_filter import redact_log_text
+        text = redact_log_text(text)
+    except Exception:
+        pass
+    text = _COOKIE_RE.sub(r"\1***", text)
+    text = _BEARER_RE.sub(r"\1***", text)
+    text = _ABS_PATH_RE.sub("<path>", text)
+    # Traceback source lines can embed string literals holding secrets that
+    # key=value patterns miss (e.g. f"token={secret}"); the shared redactor
+    # already handles key=value forms, so also scrub long hex-ish tokens.
+    text = re.sub(r"(?<![A-Za-z0-9])[A-Za-z0-9_\-]{24,}(?![A-Za-z0-9])",
+                  lambda m: "***" if any(c.isdigit() for c in m.group(0)) else m.group(0), text)
+    return text[:limit]
+
+
 def safe_details(details: dict[str, Any] | None) -> dict[str, Any]:
     """Keep only allowlisted, redacted detail fields."""
     if not details:

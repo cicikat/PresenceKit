@@ -235,7 +235,23 @@ async def _execute_structured_impl(
                 _trace(disposition.trace_status, safe_summary)
             if disposition.observer_status:
                 await _notify_status(disposition.observer_status)
+            if disposition.status in {"tool_failed", "outcome_unknown"}:
+                # E0-03: keep the producer's stable failure code/reason from
+                # ToolResult.meta instead of a generic _execution_outcome.
+                preserved = outcome.tool_result_failure(
+                    tool_result, default_status=disposition.status)
+                if preserved is not None:
+                    return preserved
             return _execution_outcome(disposition.status, safe_summary)
+        # E0-03: a ToolResult reporting failure must not be mistaken for
+        # success just because it carries a safe_summary.
+        preserved_failure = outcome.tool_result_failure(tool_result)
+        if preserved_failure is not None:
+            _trace("failed" if preserved_failure.status != "outcome_unknown" else "outcome_unknown",
+                   safe_summary)
+            await _notify_status(
+                "failed" if preserved_failure.status != "outcome_unknown" else "outcome_unknown")
+            return preserved_failure
         logger.info(
             "[tool_dispatcher] 工具执行完成: tool=%s result_len=%d safe_len=%d",
             tool_name,
@@ -260,7 +276,7 @@ async def _execute_structured_impl(
         if execution_status == "outcome_unknown":
             _trace("outcome_unknown", tool_name if outcome.scoped_event_tool(tool_name) else safe_summary)
             await _notify_status("outcome_unknown")
-            return _execution_outcome("outcome_unknown", safe_summary)
+            return outcome.tool_result_failure(tool_result) or _execution_outcome("outcome_unknown", safe_summary)
         if origin == 'autonomy_loop':
             from core.context_continuity import retain_result
             retain_result(user_id, char_id, tool_name, tool_result)

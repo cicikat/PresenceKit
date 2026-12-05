@@ -466,7 +466,7 @@
       "source": "core/scheduler/loop.py",
       "owner": "_compose_trigger_reply",
       "operation": "get",
-      "line": 774,
+      "line": 780,
       "decision": "retain",
       "classification": "background generation",
       "chain": "scheduler stimulus executor -> compose trigger reply",

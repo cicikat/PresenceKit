@@ -25,9 +25,25 @@ def _log_execute_failure_context(tool_name: str, tool_args: dict, origin: str) -
 
 
 def log_execution_error(tool_name, origin, error):
+    """Internal diagnostic log: tool/origin, exception type, redacted message
+    and stack (exc_info) so the call site can be located.  The exception
+    message is redacted first — secrets and absolute paths never reach the
+    log through this entry, and nothing here is shown to the Agent."""
+    try:
+        import traceback as _tb
+        from core.errors.redaction import redact_diagnostic, redact_text
+        safe_message = redact_text(error)
+        # Format the stack ourselves and redact it: passing exc_info would
+        # let the raw exception text (secrets, paths) bypass redaction when
+        # a handler without the global redacting formatter renders it.
+        safe_trace = redact_diagnostic(
+            "".join(_tb.format_exception(type(error), error, error.__traceback__))
+        ) if isinstance(error, BaseException) else ""
+    except Exception:
+        safe_message, safe_trace = "<unavailable>", ""
     logger.error(
-        "[tool_dispatcher.execute] tool=%s origin=%s error_type=%s",
-        tool_name, origin, type(error).__name__,
+        "[tool_dispatcher.execute] tool=%s origin=%s error_type=%s error=%s\n%s",
+        tool_name, origin, type(error).__name__, safe_message, safe_trace,
     )
 
 
@@ -74,6 +90,48 @@ def failure_outcome(code: str, reason: str, *, suggestions=(), status=None, miss
         missing_parameters=tuple(missing_parameters), failure_code=code,
         failure_reason=reason, suggestions=suggestions,
     )
+
+
+_CODE_TOKEN_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+
+
+def tool_result_failure(tool_result, *, default_status: str = "tool_failed"):
+    """Build the outcome for a ToolResult that reports failure (E0-03).
+
+    Producers store either a stable code token in meta.failure_reason
+    (e.g. ``permission_denied`` / ``record_not_found``) or an explicit
+    meta.failure_code plus a human reason.  Both must survive into the
+    ToolExecutionOutcome (and from there into tool_audit / action_trace);
+    earlier conversion branches dropped them and substituted a generic
+    ``tool_failed``.  Returns None when the ToolResult does not report
+    failure.  ``outcome_unknown`` is preserved as its own status and is
+    never downgraded to a plain failure.
+    """
+    meta = getattr(tool_result, "meta", None) or {}
+    execution_status = str(meta.get("execution_status") or "")
+    validity = str(meta.get("validity") or "")
+    if execution_status not in {"failed", "outcome_unknown"} and validity != "outcome_unknown":
+        return None
+    status = "outcome_unknown" if (
+        execution_status == "outcome_unknown" or validity == "outcome_unknown"
+    ) else default_status
+    raw_code = str(meta.get("failure_code") or meta.get("error_code") or "")
+    raw_reason = str(meta.get("failure_reason") or "")
+    code = raw_code if _CODE_TOKEN_RE.match(raw_code) else ""
+    reason = raw_reason
+    if not code and _CODE_TOKEN_RE.match(raw_reason):
+        code, reason = raw_reason, ""
+    if not reason:
+        summary = str(getattr(tool_result, "safe_summary", "") or "")
+        reason = summary or "调用未完成，请核对当前权限、参数与可用状态。"
+    if status == "outcome_unknown":
+        return ToolExecutionOutcome(
+            status="outcome_unknown",
+            result=str(getattr(tool_result, "safe_summary", "") or ""),
+            failure_code=code or "outcome_unknown",
+            failure_reason=safe_failure_reason(reason),
+        )
+    return failure_outcome(code or "tool_failed", reason, status=status)
 
 
 def rejected_call(tool_name, tool_args, uid, char_id, *, origin, offered_names,
