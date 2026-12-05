@@ -525,12 +525,14 @@ def _record_init(name: str, *, ok: bool, error: str = "", tools: list[dict] | No
         state["tools"] = tools
 
 
-def _record_call(name: str, tool_name: str, *, ok: bool, error: str = "") -> None:
+def _record_call(name: str, tool_name: str, *, ok: bool, error: str = "",
+                 error_code: str = "") -> None:
     _server_status.setdefault(name, {}).update({
         "last_call_ts": time.time(),
         "last_call_ok": bool(ok),
         "last_call_tool": tool_name,
         "last_call_error": str(error)[:300],
+        "last_call_error_code": str(error_code)[:64],
     })
 
 
@@ -1046,7 +1048,13 @@ async def _call_tool(
     assert_outbound_allowed("mcp_tool")
     handle = _servers.get(server_name)
     if handle is None:
-        raise RuntimeError(f"MCP server '{server_name}' 未连接")
+        err = RuntimeError(f"MCP server '{server_name}' 未连接")
+        from core.errors.faults import classify_mcp_error
+        err.error_info = classify_mcp_error(  # type: ignore[attr-defined]
+            err, stage="connect", server_name=server_name, tool_name=tool_name)
+        _record_call(server_name, tool_name, ok=False, error=str(err),
+                     error_code="mcp.server_unavailable")
+        raise err
     started = time.perf_counter()
     request_id = str(uuid.uuid4()) if effect in {"actuate", "emergency", "unrestricted"} else ""
     meta = {"request_id": request_id} if request_id else None
@@ -1094,7 +1102,14 @@ async def _call_tool(
         text = _format_result(result)
     except BaseException as exc:
         outcome_unknown = isinstance(exc, McpOutcomeUnknown)
-        _record_call(server_name, tool_name, ok=False, error=str(exc))
+        from core.errors.faults import classify_mcp_error
+        mcp_info = classify_mcp_error(
+            exc, stage="invoke", server_name=server_name, tool_name=tool_name,
+            outcome_unknown=outcome_unknown)
+        if isinstance(exc, Exception) and not hasattr(exc, "error_info"):
+            exc.error_info = mcp_info  # type: ignore[attr-defined]
+        _record_call(server_name, tool_name, ok=False, error=str(exc),
+                     error_code=mcp_info.code)
         from core.api_call_log import append as append_api_call
         append_api_call(
             caller=f"mcp__{server_name}__{tool_name}", purpose="mcp_tool", provider=server_name,

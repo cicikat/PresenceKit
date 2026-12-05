@@ -10,6 +10,18 @@ from pathlib import Path
 import yaml
 
 from core.config_yaml import ConfigMappingError, load_config_mapping
+from core.errors.faults import config_error
+
+
+def _config_runtime_error(code: str, message: str) -> RuntimeError:
+    """RuntimeError (legacy surface) carrying structured ErrorInfo (E1-01).
+
+    Config problems are validation faults, never network errors; the
+    structured info names no file contents and no secret values.
+    """
+    err = RuntimeError(message)
+    err.error_info = config_error(code).info  # type: ignore[attr-defined]
+    return err
 
 _config: dict | None = None
 _base_config: dict | None = None
@@ -31,11 +43,11 @@ def _read_snapshot() -> tuple[dict, float]:
             revision = os.fstat(stream.fileno()).st_mtime
             return load_config_mapping(stream), revision
     except FileNotFoundError:
-        raise RuntimeError(f"配置文件不存在：{_CONFIG_PATH.absolute()}")
+        raise _config_runtime_error("config.missing", f"配置文件不存在：{_CONFIG_PATH.absolute()}")
     except yaml.YAMLError as exc:
-        raise RuntimeError(f"配置文件格式错误：{exc}")
+        raise _config_runtime_error("config.invalid", f"配置文件格式错误：{exc}")
     except ConfigMappingError:
-        raise RuntimeError(f"配置文件顶层必须是 mapping：{_CONFIG_PATH.absolute()}")
+        raise _config_runtime_error("config.invalid", f"配置文件顶层必须是 mapping：{_CONFIG_PATH.absolute()}")
 
 
 def get_config() -> dict:
@@ -66,7 +78,7 @@ def get_base_config() -> dict:
         mtime = _CONFIG_PATH.stat().st_mtime
     except OSError:
         if _base_config is None:
-            raise RuntimeError(f"配置文件不存在：{_CONFIG_PATH.absolute()}")
+            raise _config_runtime_error("config.missing", f"配置文件不存在：{_CONFIG_PATH.absolute()}")
         return _base_config
     if _base_config is None or mtime != _base_config_mtime:
         _base_config, _base_config_mtime = _read_snapshot()

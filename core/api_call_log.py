@@ -10,6 +10,49 @@ from core.sandbox import get_paths
 
 _KEEP_N = 7
 
+# E0-06: read-fault observability. A corrupt JSONL line or an unreadable
+# ledger file must never take down a query, but the damage has to be
+# countable instead of silently swallowed.  Counters are process-local
+# and deliberately NOT written back into the ledger (no recursive
+# self-logging).
+_read_fault_lines = 0
+_unread_files = 0
+
+
+def read_fault_count() -> dict[str, int]:
+    """Snapshot of JSONL read faults observed by this process."""
+    return {"fault_lines": _read_fault_lines, "unread_files": _unread_files}
+
+
+def _note_fault_line() -> None:
+    global _read_fault_lines
+    _read_fault_lines += 1
+
+
+def _note_unread_file() -> None:
+    global _unread_files
+    _unread_files += 1
+
+
+def _parse_jsonl_lines(lines) -> list[dict]:
+    """Parse JSONL lines one by one; bad lines are counted and skipped."""
+    import json
+
+    rows: list[dict] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except Exception:
+            _note_fault_line()
+            continue
+        if not isinstance(row, dict):
+            _note_fault_line()
+            continue
+        rows.append(row)
+    return rows
+
 
 def _daily_path(base_path, ts: float) -> object:
     day = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
@@ -53,10 +96,23 @@ def append(
     effective_preset: str = "",
     tool_history_present: bool = False,
     breaker_open: bool = False,
-) -> None:
+    trace_id: str = "",
+) -> bool:
+    """Append one ledger row. Fail-open: returns False instead of raising."""
     try:
         now = time.time()
         path = _daily_path(get_paths().api_call_log(), now)
+        if not trace_id:
+            # E2-00: inherit the ambient trace so ledger rows join the
+            # execution chain; trace failure must never block the ledger.
+            try:
+                from core.errors.trace import current_trace
+
+                ambient = current_trace()
+                if ambient is not None:
+                    trace_id = ambient.trace_id
+            except Exception:
+                trace_id = ""
         row = {
             "ts": now,
             "caller": caller,
@@ -71,6 +127,8 @@ def append(
             "protocol": str(protocol)[:48],
             "error_category": str(error_category)[:64],
         }
+        if trace_id:
+            row["trace_id"] = str(trace_id)[:64]
         if turn_id:
             row.update(turn_id=str(turn_id)[:64], turn_step=max(0, int(turn_step)))
         if effective_preset:
@@ -91,30 +149,31 @@ def append(
             row["logical_final"] = bool(logical_final)
         if sdk_retry_policy:
             row["sdk_retry_policy"] = str(sdk_retry_policy)[:16]
-        safe_append_jsonl(path, row)
+        written = safe_append_jsonl(path, row)
         _prune_daily_logs(get_paths().api_call_log(), now)
+        return bool(written)
     except Exception:
-        pass
+        return False
 
 
 def query(*, caller: str = "", provider: str = "", limit: int = 100) -> tuple[list[dict], dict[str, int]]:
-    import json
     try:
         base_path = get_paths().api_call_log()
         paths = [base_path] + sorted(base_path.parent.glob(f"{base_path.stem}-*{base_path.suffix}"))
         paths = [path for path in paths if path.exists()]
         if not paths:
             return [], {}
-        rows = [
-            json.loads(line)
-            for path in paths
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+        rows: list[dict] = []
+        for path in paths:
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                _note_unread_file()
+                continue
+            rows.extend(_parse_jsonl_lines(lines))
         rows = [
             r for r in rows
-            if isinstance(r, dict)
-            and (not caller or r.get("caller") == caller)
+            if (not caller or r.get("caller") == caller)
             and (not provider or r.get("provider") == provider)
         ]
         rows = sorted(rows, key=lambda row: float(row.get("ts") or 0), reverse=True)[:limit]
@@ -124,8 +183,6 @@ def query(*, caller: str = "", provider: str = "", limit: int = 100) -> tuple[li
 
 
 def _iter_rows(*, since_ts: float | None = None, until_ts: float | None = None) -> list[dict]:
-    import json
-
     base_path = get_paths().api_call_log()
     paths = [base_path] + sorted(base_path.parent.glob(f"{base_path.stem}-*{base_path.suffix}"))
     rows: list[dict] = []
@@ -135,16 +192,9 @@ def _iter_rows(*, since_ts: float | None = None, until_ts: float | None = None) 
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
         except OSError:
+            _note_unread_file()
             continue
-        for line in lines:
-            if not line.strip():
-                continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(row, dict):
-                continue
+        for row in _parse_jsonl_lines(lines):
             ts = float(row.get("ts") or 0)
             if since_ts is not None and ts < since_ts:
                 continue
@@ -166,10 +216,14 @@ def failover_stats(*, window_hours: float = 24.0, now: float | None = None) -> d
     now = time.time() if now is None else now
     hours = max(1.0, min(float(window_hours or 24.0), 24.0 * 7))
     since = now - hours * 3600
+    faults_before = read_fault_count()
     try:
         rows = [row for row in _iter_rows(since_ts=since, until_ts=now) if row.get("caller") != "stt"]
     except Exception:
         rows = []
+    faults_after = read_fault_count()
+    unread_files = faults_after["unread_files"] - faults_before["unread_files"]
+    read_fault_lines = faults_after["fault_lines"] - faults_before["fault_lines"]
 
     attempts = rows
     attempt_total = len(attempts)
@@ -189,7 +243,6 @@ def failover_stats(*, window_hours: float = 24.0, now: float | None = None) -> d
     by_purpose: dict[str, dict[str, int]] = {}
     last_switch: dict | None = None
     last_refusal: dict | None = None
-    unread_files = 0
 
     for members in groups.values():
         purpose = str(members[0].get("purpose") or "unknown")
@@ -274,6 +327,7 @@ def failover_stats(*, window_hours: float = 24.0, now: float | None = None) -> d
         "by_purpose": by_purpose,
         "truncated": False,
         "unread_files": unread_files,
+        "read_fault_lines": read_fault_lines,
         "notes": {
             "attempt_denominator": "each ledger row is one application-layer attempt; SDK retries are not extra rows",
             "logical_denominator": "unique logical_call_id; rows without one count as their own call",

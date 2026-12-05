@@ -613,7 +613,13 @@ async def handle_message(message: dict, *, ingress=None):
                 **({"allowed_tool_names": ingress.allowed_tool_names} if ingress else {}),
             )
         else:
-            raw_reply = await _pipeline.generation.run_llm(messages, char_id=_char_id)
+            try:
+                raw_reply = await _pipeline.generation.run_llm(messages, char_id=_char_id)
+            except Exception as _llm_err:
+                # E0-02: LLM failure ends this turn with a logged system
+                # failure — no assistant message is fabricated or sent.
+                _log_error("main.handle_message.run_llm", _llm_err)
+                return
         try:
             from core.observe.prompt_capture import update_llm_output as _upd_prompt_out
             _upd_prompt_out(user_id, raw_reply)

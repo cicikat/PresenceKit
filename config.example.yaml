@@ -983,10 +983,6 @@ memory_dossiers:
   # overlap: only drop items whose evidence event ids intersect the injected dossiers.
   suppression: global
 
-error:
-  max_retries: 3
-  retry_delay_seconds: 2
-  fallback_message: 我现在有点累，等会儿再聊～
 toy_autogrow:
   enabled: false           # true=每轮判断后自主 append 到 self 映射文件；false=角色停用该习惯
   min_interval_hours: 6   # 同一角色/用户最短写入间隔（小时）

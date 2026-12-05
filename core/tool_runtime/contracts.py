@@ -72,7 +72,6 @@ class ToolSpec(TypedDict, total=False):
     requires_image_refs: bool
     loop_context_provider: LoopContextProvider
     pre_invoke: PreInvokeHook
-    fallback_message: str
     private_context_flag: str
     private_receipt: bool
     scoped_event_trace: bool
