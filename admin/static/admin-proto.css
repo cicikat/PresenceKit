@@ -537,6 +537,10 @@ input:focus-visible, select:focus-visible {outline:2px solid var(--accent);outli
 .pk-admin .nav-node-card b {color:#e5e8f1;font-size:12px}
 .pk-admin .nav-node-card small {display:block;font-size:11px}
 .pk-admin .dot {width:7px;height:7px;border-radius:50%;background:#50b591;display:inline-block;flex:none}
+.pk-admin .dot.amber {background:var(--amber)}
+.pk-admin .dot.red {background:var(--red)}
+.pk-admin .dot.off {background:#8a93a6}
+.pk-admin .ico {width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .pk-admin .nav-version {font-size:10px;margin:13px 8px 0;display:flex;justify-content:space-between;color:#7d869c}
 .pk-admin .admin-topbar {height:68px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 30px;position:sticky;top:0;z-index:5;gap:16px}
 .pk-admin .admin-crumb {display:flex;align-items:center;gap:11px;color:var(--muted);font-size:13px}
@@ -590,6 +594,13 @@ main {flex:1;min-width:0}
 .pk-admin .chartlegend {display:flex;gap:18px;padding-top:5px;font-size:11px;color:var(--muted)}
 .pk-admin .legenddot {width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:5px}
 .pk-admin .timeline {padding:0 20px 9px}
+.pk-admin .twocol > .card {margin-bottom:0}
+.pk-admin .twocol .activitycard {display:flex;flex-direction:column;height:0;min-height:100%}
+.pk-admin .twocol .activitycard .cardhead {flex:none}
+.pk-admin .twocol .activitycard .timeline {flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}
+.pk-admin .twocol .activitycard .timeline::-webkit-scrollbar {width:4px}
+.pk-admin .twocol .activitycard .timeline::-webkit-scrollbar-thumb {background:var(--scroll);border-radius:2px}
+.pk-admin .twocol .activitycard .timeline::-webkit-scrollbar-track {background:transparent}
 .pk-admin .event {display:grid;grid-template-columns:32px 1fr auto;gap:10px;align-items:start;padding:13px 0;border-bottom:1px solid var(--border)}
 .pk-admin .event:last-child {border:0}
 .pk-admin .eventicon {width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--bg);color:var(--accent)}
@@ -792,6 +803,7 @@ body::-webkit-scrollbar {display:none}
 main .overviewquick {margin-top:20px}
 :is(html,body)[data-admin-theme="night"] .drawer-backdrop, :is(html,body)[data-admin-theme="night"] .modalback {background:#080a12a0}
 :is(html,body)[data-admin-theme="night"] .heroidentity {background:linear-gradient(115deg,#202635 35%,#343b59)}
+:is(html,body)[data-admin-theme="night"] .pk-admin .character {background:linear-gradient(115deg,#202635 35%,#363d61 100%)}
 :is(html,body)[data-admin-theme="night"] .moduleentry {background:var(--surface)}
 @media(max-width:1100px) {
 .pk-admin .modulecards, .pk-admin .detailgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -857,7 +869,7 @@ main .overviewquick {margin-top:20px}
 .pk-admin .drawerhead, .pk-admin .drawercontent, .pk-admin .drawerfooter {padding-left:15px;padding-right:15px}
 .pk-admin .directory-count {display:none}
 }
-.pk-admin .card:not(.heroidentity):not(.moduleentry):not(.detailtile) {padding:0}
+.pk-admin .card:not(.heroidentity):not(.moduleentry):not(.detailtile):not(.character):not(.metric) {padding:0}
 
 /* -- detail-view compat: legacy action/description hooks in prototype form -- */
 .pk-admin .admin-card-actions {display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px;margin-top:16px}
