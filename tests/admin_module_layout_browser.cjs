@@ -45,10 +45,12 @@ const fs = require('fs'), path = require('path'), http = require('http'), assert
     }
     assert.equal(await page.locator('#quotes-note').getAttribute('readonly'), '');
     assert.equal(await page.locator('[data-action="correctFoodRecord"],[data-action="retryFoodRecords"],[data-action="saveNotebookNote"],[data-action="deleteNotebookQuote"]').count(), 0);
-    // V3.5 IA: sections live in their own subview; enter it before toggling.
+    // V3.5 IA: sections live in their own subview; enter it to check content.
+    // Cardfix: same-level folds are retired — section content renders flat
+    // and directly visible, with no .pk-collapse toggle anywhere.
     await page.evaluate(() => gotoSection('observe-vector', 'memory-notebooks'));
-    await page.locator('[data-layout-key="memory-notebooks"] > .cardhead .pk-collapse').click();
-    await page.locator('[data-layout-key="memory-notebooks"] > .cardhead .pk-collapse').click();
+    assert.equal(await page.locator('[data-layout-key="memory-notebooks"] .pk-collapse').count(), 0);
+    assert.equal(await page.locator('[data-layout-key="memory-notebooks"]').isVisible(), true);
     await page.evaluate(() => goto('client-settings'));
     assert.equal(await page.locator('#page-client-settings [data-layout-key="service-center"]').count(), 1);
     assert.equal(await page.locator('#page-client-settings > details.card').count(), 0);

@@ -4,8 +4,9 @@ function designText(zh, en) { return window.AdminI18n?.getLanguage() === 'en' ? 
 const ADMIN_DISCLOSURE_PAGES = new Set(['model-routing', 'autonomy-settings', 'character-behavior', 'feature-center', 'mcp', 'other']);
 
 function isSettingsDisclosureCandidate(page, card) {
+  if (card.id === 'stt-config-card') return false;
   return ADMIN_DISCLOSURE_PAGES.has(page)
-    && !card.hasAttribute('data-autonomy-card') && card.id !== 'stt-config-card'
+    && !card.hasAttribute('data-autonomy-card')
     && !card.querySelector('.vision-editor, .card, details')
     && card.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select, textarea').length >= 2
     && Boolean(card.querySelector(':scope > .card-header h3, :scope > .cardhead h2, :scope > .cardhead h3, :scope > h3'));
@@ -39,48 +40,10 @@ function decorateSettingsPanels(page, root) {
     editor.querySelectorAll(':scope > .card-header button, :scope > .cardhead button').forEach(button=>footer.append(button));
     if (footer.children.length) editor.append(footer);
   }
-  for (const card of root.querySelectorAll('.card')) {
-    if (card.querySelector(':scope > details.settings-disclosure')) continue;
-    // Autonomy cards save themselves and stay flat so the grid aligns.
-    if (card.hasAttribute('data-autonomy-card')) continue;
-    // Do not hide plain switches, lists, or already expandable connection editors.
-    const fields = card.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select, textarea');
-    if (card.id === 'stt-config-card') continue;
-    if (fields.length < 2 || card.querySelector('.vision-editor, .card, details')) continue;
-    const header = card.querySelector(':scope > .card-header, :scope > .cardhead');
-    const title = header?.querySelector('h2, h3') || card.querySelector(':scope > h3');
-    if (!title) continue;
-    const details = document.createElement('details'); details.className = 'settings-disclosure';
-    const summary = document.createElement('summary');
-    const heading = document.createElement('div'); heading.className = 'settings-disclosure-heading';
-    heading.append(title);
-    const subtitle = document.createElement('p'); subtitle.className = 'settings-current';
-    const updateSummary = () => {
-      const visibleValues = [...fields].filter(el => el.id && el.tagName !== 'TEXTAREA' && el.type !== 'password' && !/key|token|secret|password|url|host|email|owner/i.test(el.id) && el.value && !el.hidden).slice(0, 2);
-      subtitle.textContent = visibleValues.map(el => {
-        const label = el.closest('label')?.querySelector('span')?.textContent.trim() || el.id;
-        const value = el.tagName === 'SELECT' ? el.selectedOptions[0]?.textContent : el.value;
-        return `${label}: ${String(value || '').slice(0, 70)}`;
-      }).join(' · ') || designText('展开填写具体参数', 'Expand to edit parameters');
-    };
-    updateSummary(); heading.append(subtitle); summary.append(heading);
-    const functions = [...new Set([...card.querySelectorAll('[data-action]')].map(el=>el.dataset.action).filter(name=>name.startsWith('save')))];
-    if (functions.length && !card.hasAttribute('data-hide-settings-functions')) {
-      const names = document.createElement('small'); names.className = 'settings-functions'; names.textContent = functions.join(' · '); heading.append(names);
-    }
-    // Existing server-backed status nodes remain live, with their original IDs.
-    for (const state of header?.querySelectorAll(':scope > span') || []) summary.append(state);
-    const body = document.createElement('div'); body.className = 'settings-disclosure-body';
-    const actions = document.createElement('div'); actions.className = 'settings-footer';
-    for (const button of header?.querySelectorAll('button') || []) actions.append(button);
-    if (header && !header.textContent.trim() && !header.querySelector('input,select')) header.remove();
-    while (card.firstChild) body.append(card.firstChild);
-    if (actions.children.length) body.append(actions);
-    details.append(summary, body); card.append(details);
-    details.addEventListener('toggle', updateSummary);
-    body.addEventListener('change', updateSummary);
-    // Browser find and keyboard search can expose collapsed parameter forms.
-  }
+  // Cardfix (2026-12-05): settings cards are no longer wrapped into
+  // <details class="settings-disclosure"> folds. Detail/category views render
+  // flat (prototype parity); the search box above now matches against the
+  // always-visible cards instead of disclosures.
 }
 
 function chainReason(reason) {

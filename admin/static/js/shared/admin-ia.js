@@ -11,6 +11,83 @@
   let pending = null; // {page, section, focus} requested before goto()
   let lastView = { page: null, section: null }; // survives same-page reloads
 
+  /* Cardfix: real navigation stack. applyView records every applied view;
+     the subview back button and each breadcrumb segment walk this stack
+     instead of jumping straight to the module landing. Persisted in
+     sessionStorage so refresh / language-switch reloads keep the levels. */
+  const STACK_KEY = 'admin_ia_stack';
+  let navStack = [];
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STACK_KEY) || '[]');
+    if (Array.isArray(saved)) {
+      navStack = saved.filter((e) => e && typeof e.page === 'string'
+        && (isLanding(e.page) || pageInfo(e.page))).slice(-50);
+    }
+  } catch (_error) { /* stack is best-effort */ }
+  let stackNavPending = false; // next applyView is a back/crumb walk: no push
+
+  function persistStack() {
+    try { sessionStorage.setItem(STACK_KEY, JSON.stringify(navStack.slice(-50))); }
+    catch (_error) { /* in-memory stack still works */ }
+  }
+  const entryKey = (e) => `${e.page}::${e.section || ''}`;
+
+  function recordView(page, section) {
+    if (stackNavPending) { stackNavPending = false; persistStack(); return; }
+    if (isLanding(page)) {
+      const entry = { page, section: null };
+      const top = navStack[navStack.length - 1];
+      if (!top || entryKey(top) !== entryKey(entry)) navStack = [entry];
+      persistStack();
+      return;
+    }
+    const entry = { page, section: section || null };
+    const existing = navStack.findIndex((e) => entryKey(e) === entryKey(entry));
+    if (existing >= 0) { navStack = navStack.slice(0, existing + 1); persistStack(); return; }
+    const group = groupOf(page);
+    const landing = group ? DATA.groups[group][2] : null;
+    if (!navStack.length || navStack[0].page !== landing) {
+      navStack = landing ? [{ page: landing, section: null }] : [];
+    }
+    // Drop stale branches from other pages, keep the landing root.
+    navStack = navStack.filter((e, i) => i === 0 || e.page === page);
+    const def = defaultSection(page);
+    if (section && def && section !== def) {
+      const defKey = `${page}::${def}`;
+      if (!navStack.some((e) => entryKey(e) === defKey)) {
+        navStack.push({ page, section: def });
+      }
+    }
+    navStack.push(entry);
+    persistStack();
+  }
+
+  function applyStackTarget(target) {
+    stackNavPending = true;
+    if (!target) return;
+    if (target.section) gotoSectionView(target.page, target.section);
+    else if (typeof goto === 'function') goto(target.page);
+  }
+
+  function goBack() {
+    if (navStack.length > 1) {
+      navStack.pop();
+      persistStack();
+      applyStackTarget(navStack[navStack.length - 1]);
+      return;
+    }
+    const group = groupOf(lastView.page);
+    if (group && typeof goto === 'function') goto(DATA.groups[group][2]);
+  }
+
+  function goToLevel(index) {
+    if (index < 0 || index >= navStack.length) return;
+    if (index === navStack.length - 1) return;
+    navStack = navStack.slice(0, index + 1);
+    persistStack();
+    applyStackTarget(navStack[navStack.length - 1]);
+  }
+
   const label = (key, zh) => (typeof t === 'function' ? t(key, zh) : zh);
   const pageInfo = (page) => DATA.pages[page] || null;
   const groupOf = (page) => {
@@ -81,10 +158,8 @@
     const back = document.createElement('button');
     back.type = 'button';
     back.className = 'btn btn-ghost btn-sm subview-back';
-    back.textContent = `← ${label('ia.back_module', '返回模块页')}`;
-    back.addEventListener('click', () => {
-      if (group && typeof goto === 'function') goto(DATA.groups[group][2]);
-    });
+    back.textContent = `← ${label('nav.back', '返回上一级')}`;
+    back.addEventListener('click', () => goBack());
     header.appendChild(back);
     const heading = document.createElement('h2');
     heading.className = 'subview-title';
@@ -108,6 +183,7 @@
     const sections = Array.from(container.querySelectorAll(':scope > [data-layout-key]'));
     if (isLanding(page) || !pageInfo(page)) {
       sections.forEach((el) => el.classList.remove('ia-hidden'));
+      if (isLanding(page)) recordView(page, null);
       renderCrumb(page, null);
       return null;
     }
@@ -127,35 +203,71 @@
       container.insertBefore(buildSubviewHeader(page, null), container.firstChild);
       if (focusId) focusTarget(container, focusId);
     }
+    recordView(page, active);
     renderCrumb(page, active);
     lastView = { page, section: active };
     return active;
   }
 
+  /* Breadcrumb: every segment except the current one is a button that walks
+     the nav stack back to that level. */
   function renderCrumb(page, sectionKey) {
     const crumb = document.getElementById('admin-crumb');
     if (!crumb) return;
+    crumb.replaceChildren();
+    const addSep = () => {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.textContent = '/';
+      sep.setAttribute('aria-hidden', 'true');
+      crumb.appendChild(sep);
+    };
+    const addSeg = (text, stackIndex) => {
+      if (crumb.children.length) addSep();
+      if (stackIndex === null || stackIndex === undefined) {
+        const span = document.createElement('span');
+        span.className = 'crumb-seg crumb-seg-current';
+        span.textContent = text;
+        span.setAttribute('aria-current', 'page');
+        crumb.appendChild(span);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'crumb-seg';
+      btn.textContent = text;
+      btn.addEventListener('click', () => goToLevel(stackIndex));
+      crumb.appendChild(btn);
+    };
     const info = pageInfo(page);
     if (isLanding(page)) {
       const entry = Object.entries(DATA.groups).find(([, group]) => group[2] === page);
       if (entry) {
-        crumb.textContent = `${label(entry[1][0], '')} / ${label(entry[1][1], page)}`;
+        addSeg(label(entry[1][0], ''), null);
+        addSeg(label(entry[1][1], page), null);
       }
       return;
     }
     if (!info) {
       const link = document.querySelector(`#admin-navigation a[data-page="${page}"]`);
-      crumb.textContent = link ? link.textContent.trim() : page;
+      addSeg(link ? link.textContent.trim() : page, null);
       return;
     }
     const group = DATA.groups[info[0]];
     if (!group) return;
-    let text = `${label(group[0], '')} / ${label(group[1], info[0])} / ${label(info[1], page)}`;
+    // Stack indices: 0 = group landing, then this page's entries in order.
+    const landingIndex = navStack.length && navStack[0].page === group[2] ? 0 : -1;
+    addSeg(label(group[0], ''), null);
+    addSeg(label(group[1], info[0]), landingIndex >= 0 ? landingIndex : null);
     if (sectionKey) {
+      const pageEntryIndex = navStack.findIndex(
+        (e) => e.page === page && (e.section || null) === (defaultSection(page) || null));
+      addSeg(label(info[1], page), pageEntryIndex >= 0 ? pageEntryIndex : null);
       const meta = sectionMeta(page, sectionKey);
-      if (meta) text += ` / ${label(meta[1], meta[2])}`;
+      addSeg(meta ? label(meta[1], meta[2]) : sectionKey, null);
+    } else {
+      addSeg(label(info[1], page), null);
     }
-    crumb.textContent = text;
   }
 
   /* Reveal the section view that owns an element (command palette switches). */
@@ -173,46 +285,6 @@
     if (typeof goto === 'function') goto(page);
   }
 
-  function openAreaDrawer(areaKey) {
-    const area = DATA.areas[areaKey];
-    if (!area || typeof openAdminDrawer !== 'function') return;
-    const [groupKey, titleKey, entries] = area;
-    const group = DATA.groups[groupKey];
-    const title = group
-      ? `${label(group[1], groupKey)} · ${label(titleKey, areaKey)}`
-      : label(titleKey, areaKey);
-    const list = document.createElement('div');
-    list.className = 'ia-drawer-list';
-    entries.forEach(([labelKey, labelZh, page, section, focus]) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'ia-drawer-row';
-      const text = document.createElement('span');
-      text.textContent = label(labelKey, labelZh);
-      row.appendChild(text);
-      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      chevron.setAttribute('viewBox', '0 0 24 24');
-      chevron.setAttribute('width', '15');
-      chevron.setAttribute('height', '15');
-      chevron.setAttribute('fill', 'none');
-      chevron.setAttribute('stroke', 'currentColor');
-      chevron.setAttribute('stroke-width', '1.65');
-      chevron.setAttribute('stroke-linecap', 'round');
-      chevron.setAttribute('stroke-linejoin', 'round');
-      chevron.setAttribute('aria-hidden', 'true');
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', 'm9 5 7 7-7 7');
-      chevron.appendChild(path);
-      row.appendChild(chevron);
-      row.addEventListener('click', () => {
-        if (typeof closeAdminDrawer === 'function') closeAdminDrawer();
-        gotoSectionView(page, section, focus || null);
-      });
-      list.appendChild(row);
-    });
-    openAdminDrawer(title, list);
-  }
-
   function gotoSection(page, section) {
     gotoSectionView(page, section, null);
   }
@@ -222,13 +294,18 @@
     renderCrumb,
     revealForElement,
     gotoSectionView,
-    openAreaDrawer,
+    // Drawer implementation lives in js/shared/admin-drawer.js (line cap);
+    // these wrappers resolve it lazily at call time.
+    openAreaDrawer: (...args) => window.AdminDrawer?.openAreaDrawer(...args),
+    openPageDrawer: (...args) => window.AdminDrawer?.openPageDrawer(...args),
+    goBack,
     isLanding,
     groupOf,
+    pageInfo,
+    sectionList,
     sectionMeta,
     defaultSection,
     data: DATA,
   };
-  window.openAreaDrawer = openAreaDrawer;
   window.gotoSection = gotoSection;
 })();

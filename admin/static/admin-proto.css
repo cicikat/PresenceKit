@@ -366,10 +366,28 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin .ia-hidden {display:none !important;}
 .pk-admin .subview-header {display:flex;align-items:center;gap:14px;margin:0 0 18px;}
 .pk-admin .subview-title {font-size:20px;font-weight:650;margin:0;}
+/* cardfix: section hosts render flat — micro-label header + content directly
+   expanded, no card chrome and no triangle fold at the same level */
+.pk-admin .page > [data-layout-key].card {background:transparent;border:0;box-shadow:none;padding:0;}
+.pk-admin .page > [data-layout-key].card > .cardhead {padding:2px 2px 12px;margin:0;}
+.pk-admin .page > [data-layout-key].card > .cardhead h2, .pk-admin .page > [data-layout-key].card > .cardhead h3 {font-size:11px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);}
+.pk-admin .page > [data-layout-key].card > .cardbody {padding:0;}
+.pk-admin .admin-crumb {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pk-admin .crumb-seg {border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;padding:2px 4px;border-radius:6px;}
+.pk-admin button.crumb-seg:hover {background:var(--pk-accent-bg);color:var(--pk-accent);}
+.pk-admin .crumb-seg-current {cursor:default;font-weight:600;}
+.pk-admin .crumb-sep {color:var(--muted);}
 .pk-admin .ia-drawer-list {display:flex;flex-direction:column;gap:2px;}
 .pk-admin .ia-drawer-row {display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:transparent;font:inherit;font-size:14px;text-align:left;padding:12px 10px;border-radius:8px;cursor:pointer;color:var(--pk-text);}
 .pk-admin .ia-drawer-row:hover {background:var(--pk-accent-bg);}
-.pk-admin .nav-module-row .nav-module-chev {margin-left:auto;display:inline-flex;color:var(--muted);}
+.pk-admin .ia-drawer-chip {display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;border-radius:9px;background:var(--pk-accent-bg);color:var(--pk-accent);}
+.pk-admin .ia-drawer-texts {flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;}
+.pk-admin .ia-drawer-title {font-size:14px;font-weight:550;color:var(--pk-text);}
+.pk-admin .ia-drawer-sub {font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pk-admin .ia-drawer-sub:empty {display:none;}
+.pk-admin .ia-drawer-grouplabel {font-size:10.5px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin:14px 10px 6px;}
+.pk-admin .ia-drawer-row-focus {background:var(--pk-accent-bg);}
+.pk-admin .nav-module-row .nav-module-chev {display:none;}
 .pk-admin .nav-module-row .nav-module-icon {display:inline-flex;flex-shrink:0;}
 .pk-admin .modalback {position:fixed;inset:0;background:rgb(23 27 38 / .45);z-index:9000;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;}
 .pk-admin .modalback[hidden] {display:none;}
@@ -508,10 +526,10 @@ input:focus-visible, select:focus-visible {outline:2px solid var(--accent);outli
 .pk-admin .nav-brandmark .ico {width:27px;height:27px}
 .pk-admin .nav-logo strong {font-size:18px;letter-spacing:-.5px;display:block;line-height:1.2}
 .pk-admin .nav-logo small {font-size:10px;letter-spacing:1.5px;color:#a2abc0}
-.pk-admin .nav-superlabel {font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:#747e93;margin:19px 10px 7px}
+.pk-admin .nav-superlabel {font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:1.8px;color:#747e93;margin:19px 10px 7px}
 .pk-admin .nav-module-row {width:100%;text-align:left;border:0;background:transparent;color:var(--side-text);padding:10px 12px;gap:12px;border-radius:8px;font-size:13px;margin:2px 0}
 .pk-admin .nav-module-row:hover {background:#252b3a;color:#fff}
-.pk-admin .nav-module-row.active {background:#30374c;color:#e3e7ff;box-shadow:inset 3px 0 #a4abff}
+.pk-admin .nav-module-row.active {background:#30374c;color:#e3e7ff;border-radius:10px;box-shadow:none}
 .pk-admin .nav-module-row.active .ico {color:#a6b0ff}
 .pk-admin .nav-module-row .chev {margin-left:auto;opacity:.5}
 .pk-admin .nav-bottom {margin-top:auto;padding-top:25px}
@@ -801,7 +819,7 @@ main .overviewquick {margin-top:20px}
 .pk-admin .directory-button .metricicon {flex:none}
 .pk-admin .directory-count {font-size:12px;margin-left:auto}
 .pk-admin .directory-button>svg {width:15px;color:var(--muted)}
-.pk-admin .drawer {width:min(700px,100%);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.pk-admin .drawer {width:min(610px,100%);padding:0;display:flex;flex-direction:column;overflow:hidden}
 .pk-admin .drawerhead {flex:none;padding:22px 24px 18px;margin:0;border-bottom:1px solid var(--border)}
 .pk-admin .drawercontent {flex:1;min-height:0;overflow:auto;padding:20px 24px;scrollbar-width:thin;scrollbar-color:transparent transparent}
 .pk-admin .drawercontent:hover {scrollbar-color:var(--scroll) transparent}
@@ -839,7 +857,7 @@ main .overviewquick {margin-top:20px}
 .pk-admin .drawerhead, .pk-admin .drawercontent, .pk-admin .drawerfooter {padding-left:15px;padding-right:15px}
 .pk-admin .directory-count {display:none}
 }
-.pk-admin .card:not(.heroidentity) {padding:0}
+.pk-admin .card:not(.heroidentity):not(.moduleentry):not(.detailtile) {padding:0}
 
 /* -- detail-view compat: legacy action/description hooks in prototype form -- */
 .pk-admin .admin-card-actions {display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:14px;margin-top:16px}

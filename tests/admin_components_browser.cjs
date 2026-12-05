@@ -65,10 +65,10 @@ const root=path.resolve(__dirname,'../admin/static');
     });
     const save=page.locator('#ar03-fixture [data-action="ar03Save"]');
     await save.click(); assert.equal(await page.evaluate(()=>window.ar03Saves),1);
-    assert.equal(await page.locator('#ar03-fixture .pk-collapse').count(),1);
-    await page.locator('#ar03-fixture .pk-collapse').click();
-    assert.equal(await page.locator('#ar03-fixture .card').getAttribute('data-pk-collapsed'),'true');
-    await page.locator('#ar03-fixture .pk-collapse').click();
+    // Cardfix: the presentation fold component is retired — enhance never
+    // creates a .pk-collapse toggle and cards are never collapsed.
+    assert.equal(await page.locator('#ar03-fixture .pk-collapse').count(),0);
+    assert.equal(await page.locator('#ar03-fixture .card').getAttribute('data-pk-collapsed'),null);
     await page.evaluate(()=>AdminActions.dispose(document.getElementById('ar03-fixture')));
     await save.click();assert.equal(await page.evaluate(()=>window.ar03Saves),1);
     await page.evaluate(()=>AdminActions.enhance(document.getElementById('ar03-fixture')));

@@ -67,23 +67,12 @@ const AdminPresentation = (() => {
         heading = card.querySelector(':scope > .cardhead');
       }
       if (!heading) return;
-      if (entry?.heading === heading && entry.button.isConnected) {updateFold(card, entry); return;}
+      // Cardfix (2026-12-05): same-level triangle folds are retired in detail
+      // and category views — sections render flat under micro-label headers
+      // (prototype has no collapsible page cards). Remove any fold a previous
+      // pass created and never add new ones. Native <details> authored in
+      // fragments and the MCP server toggle keep their own behaviour.
       if (entry) removeFold(card, entry);
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'pk-collapse';
-      heading.classList.add('pk-card-heading');
-      // No wrapping or replacement: selectors, handlers, draft fields and canvases retain identity.
-      if (/^H[234]$/.test(heading.tagName)) card.insertBefore(button, heading);
-      else heading.insertBefore(button, heading.firstChild);
-      const toggle = () => {
-        foldState.set(card, !foldState.get(card)); updateFold(card, next);
-      };
-      const headingClick = event => {
-        if (!event.target.closest('button,a,input,select,textarea,label,[contenteditable]')) toggle();
-      };
-      const next = {heading, button, headingClick}; folds.set(card, next); updateFold(card, next);
-      button.addEventListener('click', toggle);
-      heading.addEventListener('click', headingClick);
     });
   }
   function normalizeSignals(root) {
