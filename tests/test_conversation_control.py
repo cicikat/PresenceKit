@@ -425,3 +425,19 @@ def test_control_stop_rejects_invalid_session_without_changing_execution(scope, 
         assert control.lookup(scope, label='desktop_fixture', request_id='protected_fixture')['state'] == 'queued'
     finally:
         session_scope.reset_for_tests()
+
+
+def test_tool_display_summary_roundtrip_and_legacy_default(scope):
+    """Durable replay keeps the optional summary; rows without one read ''."""
+    base = {'event_id': 'evt_summary', 'chain_id': 'chain', 'char_id': 'character_fixture',
+            'origin': 'chat', 'tool_name': 'get_schedule', 'status': 'running',
+            'summary': '生成交互小清单', 'ts': 100.0}
+    control.record_tool_display(scope, base)
+    # A later status upsert for the same event without a summary must not
+    # erase the stored one.
+    control.record_tool_display(scope, {**base, 'status': 'success', 'summary': ''})
+    control.record_tool_display(scope, {**base, 'event_id': 'evt_plain', 'summary': '', 'ts': 101.0})
+    rows = {row['event_id']: row for row in control.tool_displays(scope)}
+    assert rows['evt_summary']['summary'] == '生成交互小清单'
+    assert rows['evt_summary']['status'] == 'success'
+    assert rows['evt_plain']['summary'] == ''

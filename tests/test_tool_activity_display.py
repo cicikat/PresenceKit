@@ -131,3 +131,103 @@ def test_receipt_history_recovers_without_a_chat_file(sandbox, monkeypatch, tmp_
     assert result['entries'][0]['tool_activity'] == event
     action_trace.finalize_display('owner', 'char', {**event, 'status': 'success'})
     assert len(asyncio.run(chat_log.get_day(day, x_presence_session=grant.session_id))['entries']) == 1
+
+
+def _summary_harness(monkeypatch):
+    """Shared harness: capture published events and the args the tool sees."""
+    published = []
+    seen_args = []
+    monkeypatch.setattr('core.config_loader.get_config', lambda: {'scheduler': {'owner_id': 'owner'}})
+    monkeypatch.setattr('core.memory.action_trace.finalize_display', lambda *args: None)
+
+    async def send(event):
+        published.append(event)
+
+    monkeypatch.setattr('channels.desktop_ws._send_json', send)
+
+    async def execute(tool_name, tool_args, *args, **kwargs):
+        seen_args.append(dict(tool_args))
+        return SimpleNamespace(status='tool_executed', confirmation_request=None)
+
+    return published, seen_args, execute
+
+
+def test_purpose_becomes_event_summary_and_is_stripped_from_tool_args(monkeypatch):
+    published, seen_args, execute = _summary_harness(monkeypatch)
+    original = {'purpose': '生成交互小清单', 'date': 'today'}
+    asyncio.run(tool_activity.execute_visible(
+        execute, 'get_schedule', original, 'owner', 'owner', False, None,
+        origin='assistant_loop', char_id='char'))
+    # The tool itself never sees the reserved key, and the caller's dict
+    # is not mutated.
+    assert seen_args == [{'date': 'today'}]
+    assert original == {'purpose': '生成交互小清单', 'date': 'today'}
+    # Both publishes (running, then final) carry the summary.
+    assert [item.get('summary') for item in published] == ['生成交互小清单', '生成交互小清单']
+    assert [item['status'] for item in published] == ['running', 'success']
+
+
+def test_summary_alias_is_stripped_and_used_when_purpose_absent(monkeypatch):
+    published, seen_args, execute = _summary_harness(monkeypatch)
+    asyncio.run(tool_activity.execute_visible(
+        execute, 'get_time', {'summary': '看一眼现在几点'}, 'owner', 'owner', False, None,
+        origin='assistant_loop', char_id='char'))
+    assert seen_args == [{}]
+    assert published[0]['summary'] == '看一眼现在几点'
+
+
+def test_no_purpose_event_shape_is_unchanged(monkeypatch):
+    published, seen_args, execute = _summary_harness(monkeypatch)
+    asyncio.run(tool_activity.execute_visible(
+        execute, 'get_time', {'tz': 'local'}, 'owner', 'owner', False, None,
+        origin='assistant_loop', char_id='char'))
+    assert seen_args == [{'tz': 'local'}]
+    assert published and all('summary' not in item for item in published)
+
+
+def test_group_path_also_strips_purpose(monkeypatch):
+    # Non-owner/group executions skip the display event entirely, but the
+    # reserved key must still never reach the tool itself.
+    monkeypatch.setattr('core.config_loader.get_config', lambda: {'scheduler': {'owner_id': 'owner'}})
+    seen_args = []
+
+    async def execute(tool_name, tool_args, *args, **kwargs):
+        seen_args.append(dict(tool_args))
+        return 'ok'
+
+    result = asyncio.run(tool_activity.execute_visible(
+        execute, 'get_time', {'purpose': '群里查时间'}, 'owner', 'group', True, None,
+        origin='assistant_loop', char_id='char'))
+    assert result == 'ok'
+    assert seen_args == [{}]
+
+
+def test_with_purpose_parameter_injects_without_mutating_or_overriding():
+    from core.tool_runtime.exposure import _with_purpose_parameter
+    base = {'type': 'object', 'properties': {'date': {'type': 'string'}}, 'required': ['date']}
+    merged = _with_purpose_parameter(base)
+    assert merged['properties']['purpose']['type'] == 'string'
+    assert 'purpose' not in merged['required']
+    assert 'purpose' not in base['properties']
+    own = {'type': 'object', 'properties': {'purpose': {'type': 'string', 'description': 'tool-owned'}}}
+    assert _with_purpose_parameter(own) is own
+    bare = _with_purpose_parameter({'type': 'object'})
+    assert bare['properties']['purpose']['type'] == 'string'
+
+
+def test_receipt_history_replay_keeps_summary(sandbox, monkeypatch):
+    from datetime import datetime
+    from core.memory import action_trace
+    from admin.routers import chat_log
+    import time
+    monkeypatch.setattr(action_trace, '_enabled', lambda: True)
+    from tests.fixtures.session_grants import issue
+    grant = issue(monkeypatch, owner='owner', char='char')
+    event = {'type': 'tool_activity', 'event_id': 'with-summary', 'chain_id': 'c', 'char_id': 'char',
+             'source': 'reality', 'origin': 'chat', 'tool_name': 'get_schedule', 'status': 'success',
+             'summary': '生成交互小清单', 'ts': time.time()}
+    action_trace.finalize_display('owner', 'char', event)
+    day = datetime.fromtimestamp(event['ts']).strftime('%Y-%m-%d')
+    result = asyncio.run(chat_log.get_day(day, x_presence_session=grant.session_id))
+    activities = [entry['tool_activity'] for entry in result['entries'] if 'tool_activity' in entry]
+    assert activities and activities[0]['summary'] == '生成交互小清单'

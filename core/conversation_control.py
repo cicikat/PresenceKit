@@ -101,7 +101,12 @@ def connection(scope: MemoryScope):
             turn_id TEXT NOT NULL DEFAULT '', request_id TEXT NOT NULL DEFAULT '',
             char_id TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT '',
             tool_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
             ts REAL NOT NULL DEFAULT 0)''')
+        # summary migration: optional one-line, model-supplied description
+        # of what a tool call was for; rows written before it existed keep ''.
+        if 'summary' not in {row[1] for row in db.execute('PRAGMA table_info(tool_display)')}:
+            db.execute("ALTER TABLE tool_display ADD COLUMN summary TEXT NOT NULL DEFAULT ''")
         db.execute('PRAGMA user_version=1')
         initial_revision=db.execute('SELECT COALESCE(MAX(revision),0) FROM mutations').fetchone()[0]
         # A runtime owns one private-state directory. Foreign boots are never
@@ -250,17 +255,19 @@ def record_tool_display(scope, event: dict) -> None:
     if not event.get('event_id'):
         return
     with connection(scope) as db:
-        db.execute('''INSERT INTO tool_display(event_id,chain_id,turn_id,request_id,char_id,origin,tool_name,status,ts)
-            VALUES(?,?,?,?,?,?,?,?,?)
+        db.execute('''INSERT INTO tool_display(event_id,chain_id,turn_id,request_id,char_id,origin,tool_name,status,summary,ts)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(event_id) DO UPDATE SET
               chain_id=excluded.chain_id,
               turn_id=CASE WHEN excluded.turn_id!='' THEN excluded.turn_id ELSE tool_display.turn_id END,
               request_id=CASE WHEN excluded.request_id!='' THEN excluded.request_id ELSE tool_display.request_id END,
+              summary=CASE WHEN excluded.summary!='' THEN excluded.summary ELSE tool_display.summary END,
               status=excluded.status, ts=excluded.ts''',
             (str(event['event_id']), str(event.get('chain_id') or ''), str(event.get('turn_id') or ''),
              str(event.get('request_id') or ''), str(event.get('char_id') or ''),
              str(event.get('origin') or ''), str(event.get('tool_name') or ''),
-             str(event.get('status') or ''), float(event.get('ts') or 0)))
+             str(event.get('status') or ''), str(event.get('summary') or ''),
+             float(event.get('ts') or 0)))
 
 
 def link_tool_displays(scope, event_ids, turn_id: str, request_id: str = '') -> None:
@@ -280,7 +287,8 @@ def tool_displays(scope) -> list[dict]:
         return [{'type': 'tool_activity', 'event_id': row['event_id'], 'chain_id': row['chain_id'],
                  'turn_id': row['turn_id'], 'request_id': row['request_id'], 'char_id': row['char_id'],
                  'origin': row['origin'], 'tool_name': row['tool_name'], 'status': row['status'],
-                 'ts': row['ts'], 'seq': row['seq'], 'source': 'reality'} for row in rows]
+                 'summary': row['summary'], 'ts': row['ts'], 'seq': row['seq'],
+                 'source': 'reality'} for row in rows]
 
 
 def snapshot(scope):
