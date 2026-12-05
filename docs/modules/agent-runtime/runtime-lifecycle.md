@@ -94,7 +94,7 @@ WARNING+ 运行日志：`core.runtime_warning_log` 在 `sandbox.init_paths()` �
 
 | 台账 | 谁写 | 内容 | 怎么查 |
 |---|---|---|---|
-| `data/logs/error.log`（及 `error-YYYY-MM-DD.log[.gz]`） | `core.error_handler`：`log_error()` 与 `with_retry` 的每次失败（`core/error_log.py`） | 带 traceback 的异常，纯文本，可直接 `tail` | `GET /logs?lines=N`（admin）；每个文件首行写明「只含 error_handler 路径」 |
+| `data/logs/error.log`（及 `error-YYYY-MM-DD.log[.gz]`） | `core.error_handler`：`log_error()` 记录的异常（`core/error_log.py`） | 带 traceback 的异常，纯文本，可直接 `tail` | `GET /logs?lines=N`（admin）；每个文件首行写明「只含 error_handler 路径」 |
 | `data/logs/runtime_warnings-YYYY-MM-DD.jsonl` | root logger 上所有 WARNING+ 记录（`core.runtime_warning_log`） | 包括**只走 `logging.error()`/`logging.warning()`、从不进 `error.log`** 的记录，例如 `[scheduler] autonomy tick failed` | `GET /logs/runtime-warnings`（admin，按时间窗/级别/logger 过滤） |
 
 经 `log_error()` 的异常两边都有（`log_error` 同时调 `logging.error`）；只走 `logging.error()` 的只在后者。所以查「系统最近出了什么错」要以 `runtime-warnings` 为准，`error.log` 用来看完整 traceback。

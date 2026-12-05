@@ -169,12 +169,13 @@ def test_autonomy_context_includes_pending_and_previous_result(configured):
 @pytest.mark.asyncio
 async def test_failed_generation_does_not_consume_pending(configured, monkeypatch):
     from core.pipeline import Pipeline
-    from core import llm_client, error_handler
-    monkeypatch.setattr(error_handler, 'with_retry', lambda **kw: lambda fn: fn)
+    from core import llm_client
+    # E0-02: run_llm no longer wraps chat in with_retry; failure propagates.
     monkeypatch.setattr(llm_client, 'chat', AsyncMock(side_effect=RuntimeError('fixture failure')))
     life_records.sync('owner-test', 'device', record(), char_id='char-test')
     pipeline = Pipeline(character=None, lore_engine=None)
-    with pytest.raises(RuntimeError):
+    from core.errors import PresenceKitError
+    with pytest.raises(PresenceKitError):
         await pipeline.generation.run_llm(continuity.messages('owner-test', 'char-test'), char_id='char-test')
     assert pending(continuity.messages('owner-test', 'char-test'))
 

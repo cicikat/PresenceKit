@@ -344,6 +344,12 @@ async def desktop_chat(
 
         if isinstance(exc, UpstreamQuotaExhausted):
             raise HTTPException(503, UpstreamQuotaExhausted.code) from None
+        from core.errors import PresenceKitError, to_public_dict
+
+        if isinstance(exc, PresenceKitError):
+            # E0-02: Chat API failure returns a structured system error;
+            # no assistant turn is appended for a failed generation.
+            raise HTTPException(502, to_public_dict(exc.info)) from None
         if not isinstance(exc, UpstreamResponseFormatError):
             raise
         upstream_status = exc.http_status

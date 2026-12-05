@@ -318,7 +318,6 @@ def register_tools(registry: dict) -> None:
         "image_gen": True,
         "is_enabled": _image_enabled,
         "schema_mutator": _mutate_image_schema,
-        "fallback_message": "图片暂时生成不了，请稍后再试。",
         "private_receipt": True,
         "receipt_validity_mode": "tool_result",
         "loop_context_provider": _image_loop_context,

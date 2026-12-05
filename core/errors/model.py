@@ -141,3 +141,11 @@ class PresenceKitError(Exception):
     @property
     def code(self) -> str:
         return self.info.code
+
+    @classmethod
+    def from_info(cls, info: ErrorInfo) -> "PresenceKitError":
+        err = cls.__new__(cls)
+        Exception.__init__(
+            err, f"{info.code}: {info.safe_message}" if info.safe_message else info.code)
+        err.info = info
+        return err

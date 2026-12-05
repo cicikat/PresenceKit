@@ -3,7 +3,7 @@
 This is the human-``tail``-able half of the two error ledgers (工单 E):
 
 * ``error.log``                    — exceptions that went through ``core.error_handler``
-                                     (``log_error()`` / ``with_retry``), with tracebacks.
+                                     (``log_error()``), with tracebacks.
 * ``runtime_warnings-*.jsonl``     — every ``logging`` record at WARNING and above,
                                      including plain ``logging.error()`` calls that never
                                      reach this file (``GET /logs/runtime-warnings``).

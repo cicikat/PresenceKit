@@ -15,14 +15,18 @@ class ReplyGeneration:
         self, messages: list[dict], *, char_id: str | None = None, is_proactive: bool = False,
         require_complete: bool = False,
     ) -> str:
-        """调用 LLM 生成回复，失败自动重试。
+        """调用 LLM 生成回复。
+
+        重试/主备切换的唯一所有者是 llm_failover（经 llm_client.chat 进入）；
+        本层不重试、不降级（EIR-1.0/E0-02）：chat() 失败时异常原样向调用
+        边界传播，由边界决定如何结束本轮；acknowledge 只在真实成功后执行。
 
         char_id: 显式指定"替谁说话"时传（Brief 30，如 Stage 群聊非活跃角色）；
           None 时由已注入的 CharacterSession 能力在请求前冻结角色。
         is_proactive: 本次是否 scheduler 主动消息（Brief 32 · thinking.apply_to_proactive 用）。
+        require_complete: 保留参数以兼容既有调用方签名；失败语义与普通路径一致。
         """
         from core import llm_client
-        from core.error_handler import with_retry
 
         if char_id is None:
             char_id = self._resolve_active_character_id()
@@ -30,11 +34,21 @@ class ReplyGeneration:
             raise ValueError("reply generation requires a loaded character ID")
         char_id = safe_character_id(char_id)
 
-        async def _call():
-            return await llm_client.chat(messages, char_id=char_id, is_proactive=is_proactive)
-
-        call = _call if require_complete else with_retry(module_name="pipeline.llm_call")(_call)
-        reply = await call()
+        try:
+            reply = await llm_client.chat(messages, char_id=char_id, is_proactive=is_proactive)
+        except Exception as exc:
+            # Structured propagation (E0-02): already-structured errors pass
+            # through untouched; raw provider errors are normalized (never
+            # guessed, never replaced by a role-voiced fallback).  Cancellation
+            # keeps its semantics and is never converted.
+            import asyncio
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            from core.errors import PresenceKitError, normalize_error
+            if isinstance(exc, PresenceKitError):
+                raise
+            raise PresenceKitError.from_info(normalize_error(
+                exc, source="llm_provider", operation="chat_completion")) from exc
         from core.context_continuity import acknowledge
         acknowledge(messages)
         reply = await self._anti_collapse_prefix_retry(
