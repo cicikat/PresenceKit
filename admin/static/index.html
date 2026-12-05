@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>His Presence 管理面板</title>
-<script src="/static/js/admin-theme-boot.js?v=admin-v35-llmerr-v1"></script>
-<link rel="stylesheet" href="/static/style.css?v=admin-v35-llmerr-v1">
-<link rel="stylesheet" href="/static/admin-design.css?v=admin-v35-llmerr-v1">
-<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-v35-llmerr-v1">
-<link rel="stylesheet" href="/static/admin-v2.css?v=admin-v35-llmerr-v1">
-<link rel="stylesheet" href="/static/admin-components-v2.css?v=admin-v35-llmerr-v1">
-<link rel="stylesheet" href="/static/admin-theme.css?v=admin-v35-llmerr-v1">
-<script defer src="/static/js/admin-theme.js?v=admin-v35-llmerr-v1"></script>
+<script src="/static/js/admin-theme-boot.js?v=admin-v35-visualfix-v1"></script>
+<link rel="stylesheet" href="/static/style.css?v=admin-v35-visualfix-v1">
+<link rel="stylesheet" href="/static/admin-design.css?v=admin-v35-visualfix-v1">
+<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-v35-visualfix-v1">
+<link rel="stylesheet" href="/static/admin-v2.css?v=admin-v35-visualfix-v1">
+<link rel="stylesheet" href="/static/admin-components-v2.css?v=admin-v35-visualfix-v1">
+<link rel="stylesheet" href="/static/admin-theme.css?v=admin-v35-visualfix-v1">
+<script defer src="/static/js/admin-theme.js?v=admin-v35-visualfix-v1"></script>
 </head>
 <body class="pk-admin">
 
@@ -58,12 +58,13 @@
   ></button>
   <nav id="admin-navigation">
     <div class="nav-logo">
-      <span class="nav-brandmark" aria-hidden="true">◎</span>
-      <h2 data-i18n="nav.console">运维控制台</h2>
-      <p id="nav-host">127.0.0.1:8080</p>
+      <span class="nav-brandmark" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)"/><circle cx="19.2" cy="7.4" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+      <div class="nav-brandtext"><strong>PresenceKit</strong><small data-i18n="nav.control_center">CONTROL CENTER</small></div>
     </div>
 <div class="nav-pages">
+<div class="nav-superlabel" data-i18n="nav.label.overview">概览</div>
 <a href="#page-overview" data-page="overview" data-action="goto" data-action-args='["overview"]'><span data-i18n="nav.page.overview">概览</span></a>
+<div class="nav-superlabel" data-i18n="nav.label.core">核心能力</div>
 <button type="button" class="nav-group-header" id="nav-toggle-persona" aria-expanded="true" aria-controls="navgroup-persona" data-action="toggleNavGroup" data-action-args='["persona"]'><span class="nav-caret" id="caret-persona" aria-hidden="true">▾</span><span data-i18n="nav.category.persona">角色与人格</span></button>
 <div class="nav-group" id="navgroup-persona">
 <a href="#page-character" data-page="character" data-action="goto" data-action-args='["character"]'><span data-i18n="nav.page.character">角色卡与人设</span></a>
@@ -85,6 +86,7 @@
 <a href="#page-mcp" data-page="mcp" data-action="goto" data-action-args='["mcp"]'><span data-i18n="nav.page.mcp">连接外部工具（MCP）</span></a>
 <a href="#page-feature-center" data-page="feature-center" data-action="goto" data-action-args='["feature-center"]'><span data-i18n="nav.page.feature-center">功能开关总览</span></a>
 </div>
+<div class="nav-superlabel" data-i18n="nav.label.infra">基础设施</div>
 <button type="button" class="nav-group-header" id="nav-toggle-services" aria-expanded="true" aria-controls="navgroup-services" data-action="toggleNavGroup" data-action-args='["services"]'><span class="nav-caret" id="caret-services" aria-hidden="true">▾</span><span data-i18n="nav.category.services">模型与服务</span></button>
 <div class="nav-group" id="navgroup-services">
 <a href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]'><span data-i18n="nav.page.multimodal-routing">多模态模型路由</span></a>
@@ -99,6 +101,7 @@
 <a href="#page-vault" data-page="vault" data-action="goto" data-action-args='["vault"]'><span data-i18n="nav.page.vault">密码保险箱</span></a>
 <a href="#page-auth-tokens" data-page="auth-tokens" data-action="goto" data-action-args='["auth-tokens"]'><span data-i18n="nav.page.auth-tokens">登录密钥与访问权限</span></a>
 </div>
+<div class="nav-superlabel" data-i18n="nav.label.system">系统</div>
 <button type="button" class="nav-group-header" id="nav-toggle-system" aria-expanded="true" aria-controls="navgroup-system" data-action="toggleNavGroup" data-action-args='["system"]'><span class="nav-caret" id="caret-system" aria-hidden="true">▾</span><span data-i18n="nav.category.system">系统运维</span></button>
 <div class="nav-group" id="navgroup-system">
 <a href="#page-status" data-page="status" data-action="goto" data-action-args='["status"]'><span data-i18n="nav.page.status">系统状态</span></a>
@@ -114,6 +117,11 @@
 </div>
 </div>
     <div class="nav-bottom">
+      <div class="nav-node-card">
+        <span class="nav-node-dot" aria-hidden="true"></span>
+        <div class="nav-node-text"><b data-i18n="nav.instance_owner">个人实例 · Owner</b><small id="nav-host">127.0.0.1:8080</small></div>
+      </div>
+      <div class="nav-version"><span>ADMIN V3.5</span><span>PresenceKit</span></div>
 <a href="#page-guide" data-page="guide" data-action="goto" data-action-args='["guide"]'><span data-i18n="nav.page.guide">使用文档与页面指南</span></a>
       <div class="key-hint" id="nav-key-hint"></div>
       <button class="btn btn-ghost btn-sm pk-w-full-top" data-action="logout" data-i18n="nav.logout">退出登录</button>
@@ -122,20 +130,25 @@
 
   <main>
     <div class="admin-topbar">
-      <button type="button" id="nav-back" class="btn btn-ghost btn-sm admin-icon-button" data-action="goBackPage" data-i18n-aria-label="nav.back" aria-label="返回上一页" disabled><span aria-hidden="true">←</span></button>
-      <div class="admin-crumb" id="admin-crumb"></div>
+      <div class="admin-topbar-left">
+        <button type="button" id="nav-back" class="btn btn-ghost btn-sm admin-icon-button" data-action="goBackPage" data-i18n-aria-label="nav.back" aria-label="返回上一页" disabled><span aria-hidden="true">←</span></button>
+        <div class="admin-crumb" id="admin-crumb"></div>
+      </div>
       <div class="admin-topbar-controls">
-      <button type="button" id="admin-search-btn" class="btn btn-ghost btn-sm" data-action="openCommandPalette"><span data-i18n="search.trigger">搜索</span> <span aria-hidden="true">Ctrl+K</span></button>
-      <button type="button" id="admin-health-btn" class="btn btn-ghost btn-sm admin-icon-button" data-action="goto" data-action-args='["status"]' data-i18n-aria-label="search.health" aria-label="系统健康"><span aria-hidden="true">♡</span></button>
-      <span class="admin-owner-badge" id="admin-owner-badge" data-i18n="nav.owner_badge">当前 Owner</span>
-      <label for="admin-night-palette" id="admin-night-palette-label">夜间配色</label>
-      <select id="admin-night-palette" aria-label="夜间配色"><option value="charcoal">参考深灰</option><option value="purple">深紫</option></select>
-      <label for="admin-language-select" data-i18n="common.language">语言</label>
-      <select id="admin-language-select" data-language-select onchange="AdminI18n.setLanguage(this.value)">
+      <button type="button" id="admin-search-btn" class="admin-search-pill" data-action="openCommandPalette"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span class="admin-search-label" data-i18n="search.trigger_full">搜索功能与设置</span><span class="admin-search-kbd" aria-hidden="true">Ctrl K</span></button>
+      <button type="button" id="admin-theme-toggle" class="btn btn-ghost btn-sm admin-icon-button" aria-label="切换夜间模式" title="切换夜间模式"><span aria-hidden="true">☾</span></button>
+      <button type="button" id="admin-health-btn" class="btn btn-ghost btn-sm admin-icon-button" data-action="goto" data-action-args='["status"]' data-i18n-aria-label="search.health" aria-label="系统健康"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg></button>
+      <div class="admin-profile">
+        <span class="admin-avatar" aria-hidden="true">O</span>
+        <span class="admin-owner-badge" id="admin-owner-badge" data-i18n="nav.owner_badge">当前 Owner</span>
+      </div>
+      <label for="admin-night-palette" id="admin-night-palette-label" class="pk-visually-hidden">夜间配色</label>
+      <select id="admin-night-palette" class="admin-compact-select" aria-label="夜间配色"><option value="charcoal">参考深灰</option><option value="purple">深紫</option></select>
+      <label for="admin-language-select" class="pk-visually-hidden" data-i18n="common.language">语言</label>
+      <select id="admin-language-select" class="admin-compact-select" data-language-select onchange="AdminI18n.setLanguage(this.value)">
         <option value="zh-CN" data-i18n="settings_center.chinese">中文</option>
         <option value="en">English</option>
       </select>
-      <button type="button" id="admin-theme-toggle" class="btn btn-ghost btn-sm admin-icon-button" aria-label="切换夜间模式" title="切换夜间模式"><span aria-hidden="true">☾</span></button>
       </div>
     </div>
 
@@ -564,68 +577,68 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/i18n-runtime.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-page-registry.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/core.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/api-client.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/observers.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/observe-utils.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/events.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/shell.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/form-editors.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/modal.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/feedback.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/page-lifecycle.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-command-palette.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/overview.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/overview-v3.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/setup.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/mcp.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/vault.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/sandbox-tasks.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-page-data.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/shared/presentation.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/tools.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/status-users.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/runtime-config.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/lorebook.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-auth-network.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-vision-image.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-vision-ocr.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-llm-routing.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-llm-modals.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/image-generation.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/owner-turn-api.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/agent-runtime-browser.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/relationship.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/character.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/scheduler.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/integrations.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-listening-mood.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-memory.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-memory-consolidation.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-autonomy.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-prompt-debug.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-dream-probe.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-runtime.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/observe-traces.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/memory-event-control.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/dream-operations.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/user-data.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/character-cleanup.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/dream-settings.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/provenance-vector.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-feature-center.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-role-bindings.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/settings-conversation-thinking.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-design.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/listening-player.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/local-runtime.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/video-call-presence.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/client-settings.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/minecraft.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-copy.js?v=admin-v35-llmerr-v1"></script>
-<script defer src="/static/js/admin-editor.js?v=admin-v35-llmerr-v1"></script>
+<script defer src="/static/i18n.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/i18n-runtime.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-page-registry.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/core.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/api-client.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/observers.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/observe-utils.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/events.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/shell.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/form-editors.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/modal.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/feedback.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/page-lifecycle.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-command-palette.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/overview.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/overview-v3.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/setup.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/mcp.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/vault.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/sandbox-tasks.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-page-data.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/shared/presentation.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/tools.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/status-users.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/runtime-config.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/lorebook.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-auth-network.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-vision-image.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-vision-ocr.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/image-generation.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/owner-turn-api.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/agent-runtime-browser.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/relationship.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/character.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/scheduler.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/integrations.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-listening-mood.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-memory.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-memory-consolidation.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-autonomy.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-prompt-debug.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-dream-probe.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-runtime.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/observe-traces.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/memory-event-control.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/dream-operations.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/user-data.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/character-cleanup.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/dream-settings.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/provenance-vector.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-feature-center.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-role-bindings.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/settings-conversation-thinking.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-design.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/listening-player.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/local-runtime.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/video-call-presence.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/client-settings.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/minecraft.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-copy.js?v=admin-v35-visualfix-v1"></script>
+<script defer src="/static/js/admin-editor.js?v=admin-v35-visualfix-v1"></script>
 </body>
 </html>
