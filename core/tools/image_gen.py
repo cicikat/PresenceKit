@@ -101,7 +101,7 @@ async def request_image(prompt: str, resolved: dict, *, image_bytes=None, width=
             response.raise_for_status()
         except Exception as exc:
             _log_failure(resolved, started, exc)
-            raise ValueError(f"生成图失败（预设 {resolved['name']}，{image_gen_httpx_error_category(exc)}）。") from exc
+            raise _media_error(exc, resolved) from exc
         finally:
             try:
                 await client.aclose()
@@ -130,7 +130,7 @@ async def request_image(prompt: str, resolved: dict, *, image_bytes=None, width=
             response.raise_for_status()
         except Exception as exc:
             _log_failure(resolved, started, exc)
-            raise ValueError(f"生成图失败（预设 {resolved['name']}，{image_gen_httpx_error_category(exc)}）。") from exc
+            raise _media_error(exc, resolved) from exc
         finally:
             try:
                 await client.aclose()
@@ -210,6 +210,26 @@ def _log_failure(resolved: dict, started: float, exc: BaseException) -> None:
         protocol="images_generations",
         error_category=error_category,
     )
+
+
+def _media_error(exc: BaseException, resolved: dict) -> ValueError:
+    """Wrap a provider failure, carrying the unified media code (E1-04).
+
+    The user-facing text keeps the existing shape; the structured info
+    rides along so callers/audit can distinguish auth / quota / timeout /
+    parse failures without reading the provider's raw body.
+    """
+    from core.errors.faults import classify_media_error
+
+    err = ValueError(
+        f"生成图失败（预设 {resolved['name']}，{image_gen_httpx_error_category(exc)}）。"
+    )
+    err.error_info = classify_media_error(  # type: ignore[attr-defined]
+        exc, operation="image.generate",
+        provider=str(resolved.get("provider_kind") or ""),
+        model=str(resolved.get("model") or ""),
+    )
+    return err
 
 
 def image_gen_httpx_error_category(exc: BaseException) -> str:

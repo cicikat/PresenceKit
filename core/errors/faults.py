@@ -142,6 +142,47 @@ def classify_recall_error(exc: BaseException, *, operation: str = "recall") -> E
                  retryable=(code in ("memory.embedding_unavailable", "memory.recall_timeout")))
 
 
+def classify_media_error(exc: BaseException, *, operation: str = "media",
+                         provider: str = "", model: str = "",
+                         task_submitted: bool = False) -> ErrorInfo:
+    """Classify a multimodal provider failure (E1-04).
+
+    User-input problems, provider faults and local file/parse failures
+    are distinct. A timeout *after* a generation task was submitted is
+    media.task_outcome_unknown — the task may be billed/created, so it
+    must never be blindly resubmitted. Provider raw bodies never enter
+    the info; only type/status metadata does.
+    """
+    status = getattr(exc, "status_code", None) or getattr(
+        getattr(exc, "response", None), "status_code", None)
+    text = str(exc).lower()
+    name = exc.__class__.__name__.lower()
+    if isinstance(exc, TimeoutError) or "timeout" in name or "timed out" in text:
+        if task_submitted:
+            code, state = "media.task_outcome_unknown", "outcome_unknown"
+        else:
+            code, state = "network.timeout", "not_started"
+    elif status == 401:
+        code, state = "media.authentication_failed", "not_started"
+    elif status == 403:
+        code, state = "media.content_rejected" if "content" in text or "policy" in text else "media.authentication_failed", "not_started"
+    elif status == 429:
+        code, state = ("media.quota_exceeded" if "quota" in text or "credit" in text
+                       else "llm.rate_limited"), "not_started"
+    elif status is not None and 500 <= int(status) <= 599:
+        code, state = "media.provider_unavailable", "not_started"
+    elif isinstance(exc, (ValueError, TypeError)) and ("base64" in text or "json" in text or "parse" in text or "decode" in text):
+        code, state = "media.parse_failed", "failed"
+    elif isinstance(exc, (ValueError, TypeError)):
+        code, state = "media.invalid_input", "not_started"
+    else:
+        code, state = "media.provider_unavailable", "failed"
+    return _info(code, source="media_provider", operation=operation,
+                 state=state, retryable=(code in ("media.provider_unavailable", "network.timeout", "llm.rate_limited")),
+                 details={"provider": provider, "model": model,
+                          "http_status": status, "attempt": 1})
+
+
 def classify_cache_error(exc: BaseException, *, is_miss: bool = False) -> ErrorInfo | None:
     """A cache miss is a normal result (None), not an error."""
     if is_miss:
