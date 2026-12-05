@@ -627,3 +627,4 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin .overviewhero .herofacts b {line-height:1.6;}
 .pk-admin .service-row {padding-top:0;padding-bottom:0;min-height:19px;}
 .pk-admin .service-row .service-name {font-size:12px;line-height:1.6;}
+.pk-admin .modulehero .directory .cardbody {padding-bottom:17px;}
