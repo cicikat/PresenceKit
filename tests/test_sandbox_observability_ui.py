@@ -358,10 +358,22 @@ def _static_text(relative: str) -> str:
 def test_sandbox_tasks_page_registered_in_shell_and_registry():
     index = _static_text("index.html")
     registry = _static_text("js/admin-page-registry.js")
-    assert 'data-page="sandbox-tasks"' in index
-    assert 'href="#page-sandbox-tasks"' in index
+    # V3.5 IA: sandbox-tasks is a workbench-group page. The shell only
+    # carries module landings as data-page targets (the sidebar no longer
+    # links per page with href="#page-..."); the page container stays in
+    # the shell, the IA table owns the page -> group mapping, and the
+    # entry card with the nav label sits on the workbench landing.
+    assert 'data-page="module-workbench"' in index
+    assert 'id="page-module-workbench"' in index
     assert 'id="page-sandbox-tasks" data-page-fragment="sandbox-tasks"' in index
-    assert 'data-i18n="nav.page.sandbox-tasks"' in index
+    landing = _static_text("pages/module-workbench.html")
+    assert 'data-i18n="nav.page.sandbox-tasks"' in landing
+    assert 'data-action="goto"' in landing
+    assert 'data-action-args=\'["sandbox-tasks"]\'' in landing
+    ia_source = _static_text("js/admin-ia-data.js")
+    ia = json.loads(ia_source[ia_source.index("{"):ia_source.rindex("}") + 1])
+    assert ia["pages"]["sandbox-tasks"] == ["workbench", "nav.page.sandbox-tasks"]
+    assert ia["groups"]["workbench"][2] == "module-workbench"
     assert "'sandbox-tasks': () => loadSandboxTasksPage()" in registry
     assert "'sandbox-tasks': {fragment: 'pages/sandbox-tasks.html'" in registry
     assert "'js/sandbox-tasks.js'" in registry

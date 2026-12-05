@@ -335,6 +335,7 @@ def test_observability_listening_exposes_switch_effective_state(sandbox, monkeyp
 
 def test_observe_listening_page_is_registered_and_cache_busted():
     from pathlib import Path
+    import json
 
     root = Path(__file__).resolve().parents[1]
     index = (root / "admin/static/index.html").read_text(encoding="utf-8")
@@ -343,8 +344,27 @@ def test_observe_listening_page_is_registered_and_cache_busted():
     fragment = (root / "admin/static/pages/observe-dream.html").read_text(encoding="utf-8")
     i18n = (root / "admin/static/i18n.js").read_text(encoding="utf-8")
 
-    assert 'data-page="observe-dream"' in index
+    # V3.5 IA: observe-dream is a memory-group page. The shell only carries
+    # module landings as data-page targets; the page container stays in the
+    # shell, the IA table owns the page -> group mapping, and listening is
+    # the page's declared observe-listening section, also reachable through
+    # the memory-dream drawer area and the memory landing's goto card.
+    assert 'data-page="module-memory"' in index
+    assert 'id="page-module-memory"' in index
     assert 'id="page-observe-dream"' in index
+    ia_source = (root / "admin/static/js/admin-ia-data.js").read_text(encoding="utf-8")
+    ia = json.loads(ia_source[ia_source.index("{"):ia_source.rindex("}") + 1])
+    assert ia["pages"]["observe-dream"] == ["memory", "nav.page.observe-dream"]
+    assert ia["groups"]["memory"][2] == "module-memory"
+    landing = (root / "admin/static/pages/module-memory.html").read_text(encoding="utf-8")
+    assert 'data-action="goto"' in landing
+    assert 'data-action-args=\'["observe-dream"]\'' in landing
+    assert 'data-i18n="nav.page.observe-dream"' in landing
+    assert "observe-listening" in [row[0] for row in ia["sections"]["observe-dream"]]
+    area_entries = ia["areas"]["memory-dream"][2]
+    assert any(page == "observe-dream" and section == "observe-listening"
+               for _label, _zh, page, section, _focus in area_entries)
+    assert 'data-layout-key="observe-listening"' in fragment
     assert_admin_fragment_version_consistent()
     assert_versioned_admin_asset('js/core.js', index)
     assert_versioned_admin_asset('js/observe-listening-mood.js', index)

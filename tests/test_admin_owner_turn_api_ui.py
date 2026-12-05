@@ -4,8 +4,14 @@ from admin_static_assets import STATIC, read_admin_client_source, read_admin_pag
 def test_owner_turn_page_is_registered_and_cache_busted():
     source = read_admin_client_source()
     page = read_admin_page("owner-turn-api")
+    # V3.5 IA: owner-turn-api is a devices-group page. The shell only carries
+    # module landings as data-page targets, so registration is asserted as
+    # the devices landing in the shell plus the landing's goto entry for the
+    # page (both ship inside the client source), alongside the page's own
+    # shell container markers.
     for marker in (
-        'data-page="owner-turn-api"',
+        'data-page="module-devices"',
+        "data-action-args='[\"owner-turn-api\"]'",
         'id="page-owner-turn-api"',
         'data-page-fragment="owner-turn-api"',
         'data-action="ownerTurnSelectTab"',
