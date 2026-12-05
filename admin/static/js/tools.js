@@ -151,7 +151,7 @@ function renderFoodRecords() {
 async function loadFoodSettings() {
   await foodOperation('settings', async () => {
     const value = await api('GET', '/settings/food-memory');
-    foodStatus(`${value.effective ? '已生效' : '已关闭或路由未就绪'} · food_extract → ${value.route.effective_preset || '未配置'} (${value.route.source})`);
+    foodStatus(value.retired ? '独立饮食记忆已退役；偏好由统一事实接管，历史记录保留供迁移核对。' : `${value.effective ? '已生效' : '已关闭或路由未就绪'} · food_extract → ${value.route?.effective_preset || '未配置'} (${value.route?.source || '无路由'})`);
   });
 }
 function foodScope() {

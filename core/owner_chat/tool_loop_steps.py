@@ -56,14 +56,20 @@ class LoopBudget:
             self.read_max_steps = self.max_business_steps
         if self.write_max_steps is None:
             self.write_max_steps = self.max_business_steps
+        for name in ("max_business_steps", "retry_max_steps", "read_max_steps", "write_max_steps"):
+            try:
+                value = max(0, int(getattr(self, name)))
+            except (TypeError, ValueError):
+                value = 0
+            setattr(self, name, value)
 
     @classmethod
     def from_config(cls, cfg: dict, max_steps: int) -> "LoopBudget":
         return cls(
             max_business_steps=max_steps,
-            retry_max_steps=int(cfg.get("retry_max_steps", 2)),
-            read_max_steps=int(cfg.get("read_max_steps", max_steps)),
-            write_max_steps=int(cfg.get("write_max_steps", max_steps)),
+            retry_max_steps=cfg.get("retry_max_steps", 2),
+            read_max_steps=cfg.get("read_max_steps", max_steps),
+            write_max_steps=cfg.get("write_max_steps", max_steps),
         )
 
     @property
@@ -77,7 +83,8 @@ class LoopBudget:
     def should_continue(self, discovery_cap: int) -> bool:
         if self.rounds_used >= self.hard_cap(discovery_cap):
             return False
-        if self.business_steps < self.max_business_steps:
+        if (self.business_steps < self.max_business_steps and
+                (self.read_steps < self.read_max_steps or self.write_steps < self.write_max_steps)):
             return True
         if (self.read_steps >= (self.read_max_steps or 0)
                 and self.write_steps >= (self.write_max_steps or 0)):
@@ -197,6 +204,15 @@ async def run_tool_steps(
                              if any((item.get('function') or item)['name'] == name for item in schemas)), None)
             return rejected_call(name, call['arguments'], uid, char_id, origin=origin,
                                  offered_names=offered_names, available_names=pool, category=category)
+        kind = "discovery" if name.startswith(discovery_prefix) else "write" if is_side_effect_tool(name) else "read"
+        exhausted = (budget.rounds_used >= budget.hard_cap(discovery_cap) or
+            (kind == "discovery" and budget.discovery_steps >= discovery_cap) or
+            (kind != "discovery" and (budget.business_steps >= budget.max_business_steps or
+             (kind == "write" and budget.write_steps >= budget.write_max_steps) or
+             (kind == "read" and budget.read_steps >= budget.read_max_steps))))
+        if exhausted:
+            return ToolExecutionOutcome(status="tool_failed", failure_code="budget_exhausted",
+                result="该类工具的执行预算已耗尽，本次未执行。")
         if name.startswith(discovery_prefix):
             result, loaded = state.discovery.load(name, call["arguments"])
             record_discovery(

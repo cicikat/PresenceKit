@@ -33,7 +33,7 @@ _TEMPORARY = re.compile(r"不想吃|不想喝|今天不吃|今天不喝|暂时�
 def settings(cfg=None):
     cfg = get_config() if cfg is None else cfg
     enabled = bool(cfg.get("food_memory", {}).get("enabled", True))
-    return {"enabled": enabled, "effective": enabled,
+    return {"enabled": False, "effective": False, "retired": True,
             "route": None, "default_enabled": True,
             "note": "read-only compatibility; extraction pipeline retired"}
 

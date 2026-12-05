@@ -320,6 +320,17 @@ def retrieve_facts(uid: str, *, char_id: str,
                 facts += adapt_identity_dict(_raw, uid=uid, char_id=char_id)
     except Exception:
         pass
+    try:
+        from core.memory.domain_migration import read_migrated_facts
+        facts += read_migrated_facts(uid, char_id)
+    except Exception:
+        pass
+    # Exact projections coalesce while retaining the authoritative later row.
+    unique = {}
+    for fact in facts:
+        key = (fact.get("subject"), fact.get("predicate"), json.dumps(fact.get("value"), sort_keys=True, ensure_ascii=False))
+        unique[key] = fact
+    facts = list(unique.values())
     if task_category is None:
         return current_facts(facts, now=now)
     return select_for_task(facts, task_category, now=now)

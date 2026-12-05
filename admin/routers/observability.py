@@ -684,6 +684,12 @@ async def clear_llm_debug_requests(_auth=Depends(require_scopes("admin"))):
     return {"message": "LLM 请求调试快照已清空", "removed_files": clear()}
 
 
+@router.get("/observability/tool-idempotency")
+async def tool_idempotency(_auth=Depends(require_scopes("state.read"))):
+    from core.tool_runtime.idempotency import observability_snapshot
+    return observability_snapshot()
+
+
 @router.get(
     "/observability/tool-traces",
     summary="列出有工具执行痕迹的 uid（只读）",

@@ -380,7 +380,7 @@ def _parse_order(order_by, types) -> str:
     return f" ORDER BY {_q(column)} {'DESC' if desc else 'ASC'}, {_q(ID_COLUMN)}"
 
 
-def db_query(table, where=None, order_by=None, limit=20, offset=0, *, user_id=None, char_id=None, origin: str = "tool") -> str:
+def db_query(table, where=None, order_by=None, limit=20, offset=0, *, user_id=None, char_id=None, origin: str = "tool", _lossless: bool = False) -> str:
     state: dict[str, int] = {}
 
     def validate():
@@ -408,7 +408,7 @@ def db_query(table, where=None, order_by=None, limit=20, offset=0, *, user_id=No
         total = conn.execute(sql.replace("SELECT *", "SELECT COUNT(*)", 1), params).fetchone()[0]
         sql += _parse_order(order_by, types) + " LIMIT ? OFFSET ?"
         rows = conn.execute(sql, params + [state["limit"], state["offset"]]).fetchall()
-        out = [{k: _out_value(row[k], types.get(k, "number")) for k in row.keys()} for row in rows]
+        out = [{k: (row[k] if _lossless else _out_value(row[k], types.get(k, "number"))) for k in row.keys()} for row in rows]
         return {"result": "queried", "table": table, "rows": out, "row_count": len(out),
                 "total_matching": int(total), "truncated": int(total) > state["offset"] + len(out)}
     return _execute(user_id, char_id, "db_query", table, origin, body, write=False)

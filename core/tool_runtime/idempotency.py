@@ -1,18 +1,9 @@
-"""Process-local idempotency registry for tool writes (Batch 04 · B2).
+"""Durable atomic reservations for tool writes.
 
-A write tool may declare ``idempotency_key`` on its spec to derive a
-caller-supplied submission key from its arguments.  The execution runtime
-records the first successful outcome under
-``(user_id, char_id, tool_name, key)``; a duplicate submission inside the
-TTL returns that receipt — annotated with
-``failure_code="duplicate_submission"`` — instead of executing twice and
-creating duplicate data.
-
-Scope notes: this registry is deliberately process-local and short-lived.
-It covers the realistic duplicate paths (model retry inside a turn, Path A
-double-submit, loop re-entry) without inventing a new durable store.
-Durable, cross-restart idempotency remains the owning domain's contract
-(for example self-management action ids), unchanged by this registry.
+Claim before invocation; duplicates never invoke again. Successful receipts
+expire after configured TTL. In-flight/unknown reservations survive restart
+and require explicit reconciliation rather than expiring into a second write.
+Keys are hashed; observation exposes counts only.
 """
 from __future__ import annotations
 
@@ -42,31 +33,70 @@ def _ttl_s() -> float:
     return DEFAULT_TTL_S
 
 
-def lookup(user_id: str, char_id: str, tool_name: str, key: str) -> ToolExecutionOutcome | None:
-    """Return the live first-execution receipt for a duplicate, else None."""
-    now = time.monotonic()
-    with _LOCK:
-        entry = _ENTRIES.get((user_id, char_id, tool_name, key))
-        if entry is None:
-            return None
-        recorded_at, outcome = entry
-        if now - recorded_at > _ttl_s():
-            _ENTRIES.pop((user_id, char_id, tool_name, key), None)
-            return None
-        return outcome
+def _connection():
+    import sqlite3
+    from core.sandbox import get_paths
+    path = get_paths().root_dir() / "runtime" / "tool_idempotency.sqlite3"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=10)
+    db.execute("CREATE TABLE IF NOT EXISTS submissions (key TEXT PRIMARY KEY, recorded REAL, outcome TEXT)")
+    return db
 
 
-def record(user_id: str, char_id: str, tool_name: str, key: str,
-           outcome: ToolExecutionOutcome) -> None:
-    """Record a successful first execution for duplicate detection."""
-    if outcome.status != "tool_executed":
-        return
-    with _LOCK:
-        _ENTRIES[(user_id, char_id, tool_name, key)] = (time.monotonic(), outcome)
+def _key(user_id, char_id, tool_name, key):
+    import hashlib, json
+    return hashlib.sha256(json.dumps([user_id, char_id, tool_name, key]).encode()).hexdigest()
+
+
+def _decode(raw):
+    import json
+    data = json.loads(raw)
+    for name in ("missing_parameters", "suggestions"):
+        data[name] = tuple(data.get(name) or ())
+    return ToolExecutionOutcome(**data)
+
+
+def lookup(user_id, char_id, tool_name, key):
+    with _connection() as db:
+        row = db.execute("SELECT recorded,outcome FROM submissions WHERE key=?", (_key(user_id,char_id,tool_name,key),)).fetchone()
+    if not row:
+        return None
+    result = _decode(row[1])
+    # Unknown/in-flight submissions never expire into an unsafe automatic retry.
+    if result.status != "outcome_unknown" and time.time() - row[0] > _ttl_s():
+        return None
+    return result
+
+
+def claim(user_id, char_id, tool_name, key):
+    import json
+    digest = _key(user_id,char_id,tool_name,key)
+    with _connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT recorded,outcome FROM submissions WHERE key=?", (digest,)).fetchone()
+        if row:
+            prior = _decode(row[1])
+            if prior.status == "outcome_unknown" or time.time() - row[0] <= _ttl_s():
+                return prior
+        reserved = ToolExecutionOutcome(status="outcome_unknown",
+            result="写操作已被受理或执行结果待核实，请先检查真实状态，不要重复提交。",
+            failure_code="outcome_unknown", failure_reason="in_flight_or_interrupted")
+        db.execute("INSERT OR REPLACE INTO submissions VALUES (?,?,?)",
+            (digest,time.time(),json.dumps(dataclasses.asdict(reserved),ensure_ascii=False)))
+    return None
+
+
+def record(user_id, char_id, tool_name, key, outcome):
+    import json
+    with _connection() as db:
+        db.execute("INSERT OR REPLACE INTO submissions VALUES (?,?,?)",
+            (_key(user_id,char_id,tool_name,key),time.time(),json.dumps(dataclasses.asdict(outcome),ensure_ascii=False)))
 
 
 def duplicate_receipt(outcome: ToolExecutionOutcome) -> ToolExecutionOutcome:
     """Annotate a stored first receipt as a duplicate-submission replay."""
+    if outcome.status == "outcome_unknown":
+        return outcome
     return dataclasses.replace(
         outcome,
         failure_code="duplicate_submission",
@@ -75,6 +105,16 @@ def duplicate_receipt(outcome: ToolExecutionOutcome) -> ToolExecutionOutcome:
 
 
 def clear() -> None:
-    """Drop all receipts (tests and operator resets)."""
-    with _LOCK:
-        _ENTRIES.clear()
+    """Explicit test/operator reset; not called during startup recovery."""
+    with _connection() as db:
+        db.execute("DELETE FROM submissions")
+
+
+def observability_snapshot():
+    with _connection() as db:
+        rows = db.execute("SELECT outcome FROM submissions").fetchall()
+    counts = {}
+    for (raw,) in rows:
+        status = _decode(raw).status
+        counts[status] = counts.get(status, 0) + 1
+    return {"counts": counts, "total": len(rows)}
