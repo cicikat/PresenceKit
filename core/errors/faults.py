@@ -88,6 +88,39 @@ def config_error(code: str, *, key: str = "", message: str = "") -> PresenceKitE
     return err
 
 
+def classify_mcp_error(exc: BaseException, *, stage: str,
+                       server_name: str = "", tool_name: str = "",
+                       outcome_unknown: bool = False) -> ErrorInfo:
+    """Classify an MCP failure by stage (E1-02).
+
+    Stages: connect / handshake / tool_list / invoke. Connection failure,
+    a missing tool and an execution failure are distinct codes; a lost
+    result for a side-effecting call is outcome_unknown and never
+    replayable. Server-returned text is never trusted as a system
+    instruction — only the exception *type* and stage drive the code.
+    """
+    if outcome_unknown:
+        code, state = "mcp.outcome_unknown", "outcome_unknown"
+    elif isinstance(exc, TimeoutError) or exc.__class__.__name__ in ("TimeoutError", "TimeoutException"):
+        code, state = "mcp.invoke_timeout", "not_started" if stage != "invoke" else "outcome_unknown"
+    elif stage == "connect":
+        code, state = "mcp.server_unavailable", "not_started"
+    elif stage == "handshake":
+        code, state = "mcp.handshake_failed", "not_started"
+    elif stage == "tool_list":
+        code, state = "mcp.server_unavailable", "not_started"
+    elif "not found" in str(exc).lower() or "unknown tool" in str(exc).lower():
+        code, state = "mcp.tool_not_found", "not_started"
+    elif "permission" in str(exc).lower() or "denied" in str(exc).lower() or "forbidden" in str(exc).lower():
+        code, state = "mcp.permission_denied", "not_started"
+    else:
+        code, state = "mcp.invalid_result" if stage == "invoke" else "mcp.server_unavailable", "failed"
+    return _info(code, source="mcp_client", operation=f"mcp.{stage}",
+                 state=state, retryable=(code == "mcp.server_unavailable"),
+                 details={"server_name": server_name, "tool_name": tool_name,
+                          "stage": stage})
+
+
 def classify_cache_error(exc: BaseException, *, is_miss: bool = False) -> ErrorInfo | None:
     """A cache miss is a normal result (None), not an error."""
     if is_miss:
