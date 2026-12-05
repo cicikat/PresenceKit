@@ -16,6 +16,7 @@ ALLOWED_DETAIL_KEYS = frozenset({
     "http_status", "provider", "model", "timeout_kind", "transport_code", "errno",
     "exit_code", "attempt", "attempts", "duration_ms", "server_code",
     "tool_name", "stage", "reason_code", "content_type", "size_bytes",
+    "phase", "config_key", "committed", "server_name", "operation",
 })
 
 _FORBIDDEN_KEY_PARTS = (
