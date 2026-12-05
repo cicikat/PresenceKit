@@ -183,7 +183,7 @@
           collapsed = collapsed.parentElement;
         }
         if (collapsed) {
-          collapsed.querySelector(':scope > .card-header > .pk-collapse')?.click();
+          collapsed.querySelector(':scope > .card-header > .pk-collapse, :scope > .cardhead > .pk-collapse')?.click();
         }
         const flashHost = target.closest('label, .card, .admin-toolbar') || target;
         _scrollTargetIntoView(flashHost);

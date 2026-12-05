@@ -1,25 +1,18 @@
-<div class="card">
-        <div class="card-header">
-          <h3>条目列表</h3>
-          <div class="pk-row-wrap-sm">
+<div class="card"><div class="cardhead"><h3>条目列表</h3><div class="pk-row-wrap-sm">
           <button class="btn btn-ghost btn-sm" data-action="loadLorebook">刷新</button>
           <label class="pk-rel">
-            <input type="file" id="lore-import-file" accept=".txt"
-                  onchange="importLorebookTxt(event)" class="is-hidden">
+            <input type="file" id="lore-import-file" accept=".txt" onchange="importLorebookTxt(event)" class="is-hidden">
             <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["lore-import-file"]'>📥 导入txt</button>
           </label>
           <button class="btn btn-ghost btn-sm" data-action="exportLorebook">📤 导出JSON</button>
           <input type="file" id="lore-json-input" accept=".json" onchange="importLorebookJson(this.files[0])" class="is-hidden">
           <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["lore-json-input"]'>📥 导入JSON</button>
           <button class="btn btn-primary btn-sm" data-action="openLoreModal" data-action-args='[null]'>＋ 新增</button>
-        </div>
-        </div>
+        </div></div><div class="cardbody">
+        
         <div id="lore-table-body"><div class="loading">加载中…</div></div>
-      </div>
-<div class="card pk-mt-16">
-        <div class="card-header">
-          <h3>破限预设条目</h3>
-          <div class="pk-row-wrap-sm">
+      </div></div>
+<div class="card pk-mt-16"><div class="cardhead"><h3>破限预设条目</h3><div class="pk-row-wrap-sm">
             <button class="btn btn-ghost btn-sm" data-action="loadJbEntries">刷新</button>
             <button class="btn btn-ghost btn-sm" data-action="exportJbEntries">📤 导出JSON</button>
             <input type="file" id="jb-json-input" accept=".json" onchange="importJbEntriesJson(this.files[0])" class="is-hidden">
@@ -27,10 +20,10 @@
             <input type="file" id="jb-txt-input" accept=".txt" onchange="importJbEntriesTxt(this.files[0])" class="is-hidden">
             <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["jb-txt-input"]'>📥 导入txt</button>
             <button class="btn btn-primary btn-sm" data-action="openJbModal" data-action-args='[null]'>＋ 新增</button>
-          </div>
-        </div>
+          </div></div><div class="cardbody">
+        
         <div id="jb-table-body"><div class="loading">加载中…</div></div>
-      </div>
+      </div></div>
 <div id="jb-modal" class="modal is-hidden">
         <div class="modal-box">
           <h3 id="jb-modal-title">新增破限条目</h3>
@@ -53,3 +46,4 @@
           </div>
         </div>
       </div>
+

@@ -63,7 +63,7 @@ const origin = 'http://127.0.0.1:8769';
         // V3.5 IA: settings live in section subviews; open the owning view.
         if (section) await gotoSection(name, section); else await goto(name);
         const el = document.querySelector('.page.active');
-        el.querySelectorAll('[data-pk-collapsed="true"] > .card-header > .pk-collapse').forEach(button => button.click());
+        el.querySelectorAll('[data-pk-collapsed="true"] > .cardhead > .pk-collapse').forEach(button => button.click());
         el.querySelectorAll('details').forEach(n => n.open = true);
       }, [name, section || null]);
     }

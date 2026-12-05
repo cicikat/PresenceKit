@@ -1,6 +1,5 @@
-<div class="card">
-  <div class="card-header"><h3 data-i18n="sandbox_tasks.summary.title">运行概览</h3>
-  <button class="btn btn-ghost btn-sm" data-action="loadSandboxTasksPage" data-i18n="common.refresh">刷新</button></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="sandbox_tasks.summary.title">运行概览</h3><button class="btn btn-ghost btn-sm" data-action="loadSandboxTasksPage" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+  
   <div class="pk-row-center-wrap-lg">
     <span><span data-i18n="sandbox_tasks.summary.enabled">Sandbox 启用</span>：<strong id="sandbox-tasks-enabled" class="i18n-raw">—</strong></span>
     <span><span data-i18n="sandbox_tasks.summary.provider_ready">Provider 就绪</span>：<strong id="sandbox-tasks-configured" class="i18n-raw">—</strong></span>
@@ -20,16 +19,14 @@
     <a class="btn btn-ghost btn-sm" href="#page-model-routing" data-page="model-routing" data-action="goto" data-action-args='["model-routing"]' data-i18n="sandbox_tasks.action.configure_routing">配置 sandbox_worker 模型路由</a>
     <a class="btn btn-ghost btn-sm" href="#page-vault" data-page="vault" data-action="goto" data-action-args='["vault"]' data-i18n="sandbox_tasks.action.open_vault">打开密码保险箱</a>
   </div>
-</div>
+</div></div>
 <div class="metrics">
   <div class="metric-card"><div class="metric-value" id="st-metric-total">0</div><div class="metric-label" data-i18n="sandbox_tasks.summary.total">任务总数</div></div>
   <div class="metric-card"><div class="metric-value" id="st-metric-running">0</div><div class="metric-label" data-i18n="sandbox_tasks.status.running">运行中</div></div>
   <div class="metric-card"><div class="metric-value" id="st-metric-avg-steps">0</div><div class="metric-label" data-i18n="sandbox_tasks.summary.avg_steps">平均步数</div></div>
   <div class="metric-card"><div class="metric-value" id="st-metric-quota">0</div><div class="metric-label" data-i18n="sandbox_tasks.summary.quota_hits">配额命中</div></div>
 </div>
-<div class="card">
-  <div class="card-header"><h3 data-i18n="sandbox_tasks.list.title">任务列表</h3>
-  <div class="pk-row-center-wrap-lg">
+<div class="card"><div class="cardhead"><h3 data-i18n="sandbox_tasks.list.title">任务列表</h3><div class="pk-row-center-wrap-lg">
     <label class="field"><span data-i18n="sandbox_tasks.filter.status">状态</span>
       <select id="sandbox-tasks-status-filter" data-change-action="sandboxTasksFilterChanged">
         <option value="" data-i18n="sandbox_tasks.filter.all">全部</option>
@@ -41,7 +38,8 @@
       </select></label>
     <label class="checkbox-row"><input type="checkbox" id="sandbox-tasks-auto-refresh" data-change-action="sandboxTasksAutoRefreshChanged"><span data-i18n="sandbox_tasks.filter.auto_refresh">自动刷新（每 5 秒）</span></label>
     <button class="btn btn-ghost btn-sm" data-action="loadSandboxTasksPage" data-i18n="common.refresh">刷新</button>
-  </div></div>
+  </div></div><div class="cardbody">
+  
   <div class="tbl-wrap tablewrap"><table>
     <thead><tr>
       <th data-i18n="sandbox_tasks.col.task">任务</th>
@@ -55,12 +53,11 @@
     <tbody id="sandbox-tasks-table-body"><tr><td colspan="7"><div class="loading" data-i18n="common.loading">加载中…</div></td></tr></tbody>
   </table></div>
   <p id="sandbox-tasks-status" role="status"></p>
-</div>
-<div class="card" id="sandbox-tasks-detail-card" hidden>
-  <div class="card-header"><h3 data-i18n="sandbox_tasks.detail.title">任务详情</h3>
-  <button class="btn btn-ghost btn-sm" data-action="sandboxTasksCloseDetail" data-i18n="sandbox_tasks.detail.close">关闭详情</button></div>
+</div></div>
+<div class="card" id="sandbox-tasks-detail-card" hidden><div class="cardhead"><h3 data-i18n="sandbox_tasks.detail.title">任务详情</h3><button class="btn btn-ghost btn-sm" data-action="sandboxTasksCloseDetail" data-i18n="sandbox_tasks.detail.close">关闭详情</button></div><div class="cardbody">
+  
   <div id="sandbox-tasks-detail-body"></div>
-</div>
+</div></div>
 <div class="modal-backdrop" id="sandbox-tasks-preview-modal">
   <div class="modal pk-w-640">
     <div class="modal-header">
@@ -74,3 +71,4 @@
     </div>
   </div>
 </div>
+

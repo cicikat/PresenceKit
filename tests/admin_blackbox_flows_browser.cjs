@@ -275,7 +275,7 @@ const base = process.env.ADMIN_TEST_URL;
           let cur = node.parentElement;
           while (cur) {
             if (cur.dataset && cur.dataset.pkCollapsed === 'true') {
-              cur.querySelector(':scope > .card-header > .pk-collapse')?.click();
+              cur.querySelector(':scope > .cardhead > .pk-collapse')?.click();
             }
             if (cur.tagName === 'DETAILS' && !cur.open) {
               cur.querySelector(':scope > summary')?.click();

@@ -8,7 +8,7 @@ function isSettingsDisclosureCandidate(page, card) {
     && !card.hasAttribute('data-autonomy-card') && card.id !== 'stt-config-card'
     && !card.querySelector('.vision-editor, .card, details')
     && card.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select, textarea').length >= 2
-    && Boolean(card.querySelector(':scope > .card-header h3, :scope > h3'));
+    && Boolean(card.querySelector(':scope > .card-header h3, :scope > .cardhead h2, :scope > .cardhead h3, :scope > h3'));
 }
 
 function decorateSettingsPanels(page, root) {
@@ -36,7 +36,7 @@ function decorateSettingsPanels(page, root) {
   for (const editor of root.querySelectorAll('.vision-editor')) {
     if (editor.querySelector(':scope > .settings-footer')) continue;
     const footer = document.createElement('div'); footer.className = 'settings-footer';
-    editor.querySelectorAll(':scope > .card-header button').forEach(button=>footer.append(button));
+    editor.querySelectorAll(':scope > .card-header button, :scope > .cardhead button').forEach(button=>footer.append(button));
     if (footer.children.length) editor.append(footer);
   }
   for (const card of root.querySelectorAll('.card')) {
@@ -47,8 +47,8 @@ function decorateSettingsPanels(page, root) {
     const fields = card.querySelectorAll('input:not([type=checkbox]):not([type=hidden]), select, textarea');
     if (card.id === 'stt-config-card') continue;
     if (fields.length < 2 || card.querySelector('.vision-editor, .card, details')) continue;
-    const header = card.querySelector(':scope > .card-header');
-    const title = header?.querySelector('h3') || card.querySelector(':scope > h3');
+    const header = card.querySelector(':scope > .card-header, :scope > .cardhead');
+    const title = header?.querySelector('h2, h3') || card.querySelector(':scope > h3');
     if (!title) continue;
     const details = document.createElement('details'); details.className = 'settings-disclosure';
     const summary = document.createElement('summary');
