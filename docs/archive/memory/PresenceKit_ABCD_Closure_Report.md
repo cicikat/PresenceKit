@@ -84,3 +84,25 @@ Validation: goal, closure and self-wake suites: **61 passed** (Python 3.12.13).
 Earlier schema/architecture run: 409 passed, 2 failed; both root causes repaired:
 injected scheduler time was not propagated to goal admission, and a dynamic
 JSON import violated the dependency guard. Final matrix reruns these guards.
+
+## Phase D — model routing, prompt boundary and media grants
+
+- Actual text model client selection now calls the task-routing category policy
+  before the existing model registry. Main chat, summary and identity calls use
+  it; explicit preset selection and specialized vision/audio clients retain
+  their existing ownership. The existing consolidation category is preserved.
+- Final prompt assembly isolates facts, recalled events, task context and tool
+  results as user-role JSON data before budgeting. Assembly explains trust,
+  source, priority and budget without introducing another prompt pipeline.
+- Resource refs reauthorize through scoped original-media resolution; global
+  digest presence is no longer sufficient. Character/space mismatches and
+  unverifiable legacy refs withhold descriptions. Canonical event hydration
+  withholds unavailable media derivations, and source visibility gates exclude
+  such evidence from episodic/dossier summaries.
+- Sensor observation/inference contracts remain separate and inferred sensor
+  labels cannot enter confirmed facts.
+
+Validation: routing/media/background/closure suites: **49 passed** on Python
+3.12.13 before the final revocation visibility check. A routing fixture was
+corrected to supply explicit `user_said` evidence rather than only a model
+narrative, as required by the attribution boundary.

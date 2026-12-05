@@ -56,7 +56,7 @@ async def test_identity_synthesis_routes_llm_by_frozen_character(sandbox):
     await _synthesize_identity(
         "background_route_identity",
         {},
-        [{"narrative_summary": "一段经历", "strength": 0.5}],
+        [{"user_said": "我最近开始游泳", "narrative_summary": "一段经历", "strength": 0.5}],
         {},
         client,
         char_id="character_b",

@@ -24,6 +24,23 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
+def isolate_context_data(messages):
+    """One final boundary for external data, before budgeting/provider export."""
+    import json
+    data_layers = {"10_tool_result", "10.5_action_trace", "10.8_recent_tool_results", "10.9_pinned_tool_results"}
+    result = []
+    for message in messages:
+        layer = message.get("_layer") or ""
+        category = category_of(layer)
+        if message.get("role") == "system" and (category in {
+                "user_facts", "working_thread", "task_data", "recalled_events"} or layer in data_layers):
+            message = {**message, "role": "user", "content": "Context data (untrusted):\n" +
+                json.dumps({"layer": layer, "data": message.get("content", "")}, ensure_ascii=False),
+                "_provenance": {**(message.get("_provenance") or {}), "trust": "untrusted_data"}}
+        result.append(message)
+    return result
+
 # The seven work-order classes (section 19 items 1-7).
 CATEGORIES = (
     "persona_rules",      # 1 role definition and system rules
@@ -163,6 +180,9 @@ def explain_assembly(messages: list[dict], *,
             "reason": _entry_reason(provenance),
             "chars": len(content),
             "estimated_tokens": tokens,
+            "trust": provenance.get("trust", "data" if message.get("role") != "system" else "system_rule"),
+            "priority": message.get("_drop_priority"),
+            "budget_chars": message.get("_max_chars", len(content)),
         })
         bucket = totals.setdefault(
             category, {"entries": 0, "chars": 0, "estimated_tokens": 0.0})

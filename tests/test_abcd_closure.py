@@ -134,3 +134,37 @@ async def test_goal_store_failure_cannot_run_pin(sandbox, monkeypatch):
     latest = sw.list_pins("owner", "character")[0]
     assert latest["status"] == "scheduled"
     assert latest["last_run"]["outcome"] == "goal_state_unavailable"
+
+
+def test_media_digest_authority_is_per_owner_and_character(sandbox):
+    from tests.test_chat_media import PNG, _digest, _append_ref
+    from tests.fixtures.public_assets import TEST_CHAR_ID
+    from core.memory.media_resource_refs import ref_from_event_media_ref, resolve_resource_ref
+    digest = _digest(PNG)
+    sandbox.inbox_dir().mkdir(parents=True, exist_ok=True)
+    (sandbox.inbox_dir() / "photo.png").write_bytes(PNG)
+    _append_ref("owner", digest)
+    ref = ref_from_event_media_ref({"kind": "image", "sha256": digest, "availability": "available"},
+        character_id=TEST_CHAR_ID, description="private description")
+    assert resolve_resource_ref(ref, uid="owner", char_id=TEST_CHAR_ID)["accessible"]
+    assert not resolve_resource_ref(ref, uid="other", char_id=TEST_CHAR_ID)["accessible"]
+    assert resolve_resource_ref(ref, uid="owner", char_id="other")["derived"] is None
+    (sandbox.inbox_dir() / "photo.png").unlink()
+    assert resolve_resource_ref(ref, uid="owner", char_id=TEST_CHAR_ID)["derived"] is None
+
+
+def test_legacy_media_availability_is_not_permission():
+    from core.memory.media_resource_refs import ref_from_event_media_ref, resolve_resource_ref
+    ref = ref_from_event_media_ref({"kind": "image", "availability": "available"}, description="private")
+    assert resolve_resource_ref(ref, uid="owner", char_id="character")["derived"] is None
+
+
+def test_task_policy_controls_real_model_selection(monkeypatch):
+    from core import llm_client, task_routing
+    observed = []
+    monkeypatch.setattr(task_routing, "route_task", lambda task: {"call_category": "intent"})
+    monkeypatch.setattr(llm_client, "get_model_client", lambda category, **kw: observed.append((category, kw)))
+    for category in ("chat", "summary", "consolidation"):
+        llm_client._routed_model_client(category, char_id="character")
+    assert [row[0] for row in observed] == ["intent"] * 3
+    assert all(row[1]["char_id"] == "character" for row in observed)

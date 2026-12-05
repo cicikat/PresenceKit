@@ -202,7 +202,7 @@ def _get_client() -> AsyncOpenAI:
     """薄封装：返回 chat preset 的 AsyncOpenAI 实例。
     保留此函数使外部少数直接调用者（和旧测试）不需要改动。
     """
-    return get_model_client("chat").client
+    return _routed_model_client("chat").client
 
 
 class VisionRouteError(RuntimeError):
@@ -279,6 +279,11 @@ def _get_vision_client(cfg: dict | None = None) -> AsyncOpenAI | None:
         _vision_client = client
         logger.info(f"[llm_client] Vision客户端已初始化: {cfg.get('model')}")
     return client
+
+
+def _routed_model_client(call_category="chat", **kwargs):
+    from core.task_routing import production_call_category
+    return get_model_client(production_call_category(call_category), **kwargs)
 
 
 async def reload_client() -> None:
@@ -519,9 +524,9 @@ async def chat(
                     record("image_view", count=image_count)
 
     if preset_name is None:
-        mc: ModelClient = get_model_client(call_category, char_id=char_id)
+        mc: ModelClient = _routed_model_client(call_category, char_id=char_id)
     else:
-        mc = get_model_client(call_category, char_id=char_id, preset_name=preset_name)
+        mc = _routed_model_client(call_category, char_id=char_id, preset_name=preset_name)
 
     # Brief 32：monologue 路线在 prompt_style 转换前注入（作为普通 system 消息一并转换）；
     # native 路线可追加角色心声文风提示；思考开关参数仍由下面的 extra_body 控制。
@@ -645,7 +650,7 @@ def _prepare_call(
     在这里注入会导致"每步都独白一次"。monologue 由调用方（pipeline.tools.run）
     在进入循环前对 messages 做一次性注入，之后原样带过每一步。
     """
-    mc: ModelClient = get_model_client(call_category, char_id=char_id)
+    mc: ModelClient = _routed_model_client(call_category, char_id=char_id)
     prepared = apply_prompt_style(messages, mc.prompt_style)
     prepared = sanitize_messages(prepared)
 
@@ -882,7 +887,7 @@ async def chat_stream(
     """
     _timeout = category_timeout(call_category)
 
-    mc: ModelClient = get_model_client(call_category, char_id=char_id)
+    mc: ModelClient = _routed_model_client(call_category, char_id=char_id)
 
     messages = await thinking.maybe_apply(
         messages, call_category=call_category, char_id=char_id, is_proactive=is_proactive, mc=mc,
@@ -1126,7 +1131,7 @@ async def summarize_document_text(content: str, *, combine: bool = False, char_i
     token = _purpose_token("document_summary")
     try:
         outcome = await execute_create(call_category="summary", prepare=prepare, caller="llm_client",
-                                       primary_mc=get_model_client("summary", char_id=char_id), char_id=char_id)
+                                       primary_mc=_routed_model_client("summary", char_id=char_id), char_id=char_id)
         if outcome.ok:
             value = outcome.value.assistant_text.strip()
             return value[:1200 if combine else 600] or None
@@ -1153,7 +1158,7 @@ async def summarize_long_user_message(content: str) -> str | None:
 
     token = _purpose_token("summary")
     try:
-        mc = get_model_client("summary")
+        mc = _routed_model_client("summary")
         outcome = await execute_create(
             call_category="summary", prepare=prepare, caller="llm_client", primary_mc=mc,
         )
@@ -1201,7 +1206,7 @@ async def summarize_turn(
                 "\n这是群聊投影：必须用第三人称并保留名字归属，例如“甲说了…，乙回应…”。"
                 "不得把不同说话人的内容合并成无主语陈述。"
             )
-        mc = get_model_client("summary")
+        mc = _routed_model_client("summary")
         user_content = (
             f"场景旁白（非用户发言，不代表已发生的事）:{user_msg}\n角色回复:{reply}"
             if is_trigger_turn
@@ -1282,7 +1287,7 @@ async def detect_affection_checked(text: str) -> bool | None:
     )
     preset = "unresolved"
     try:
-        mc = get_model_client("detect_emotion")   # 复用轻量档，无需新模型
+        mc = _routed_model_client("detect_emotion")   # 复用轻量档，无需新模型
         preset = getattr(mc, "name", "unresolved")
         semantic = [{"role": "user", "content": prompt}]
 

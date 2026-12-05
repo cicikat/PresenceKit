@@ -121,12 +121,17 @@ def ref_from_event_media_ref(media_ref: dict, *,
     )
 
 
-def _default_live_check(digest: str) -> bool:
-    from core.chat_media import is_live_media_digest
-    return bool(is_live_media_digest(digest))
+def _default_live_check(digest: str, *, uid: str, char_id: str) -> bool:
+    from core.chat_media import resolve_chat_media
+    try:
+        resolve_chat_media(digest, uid=uid, char_id=char_id)
+        return True
+    except Exception:
+        return False
 
 
 def resolve_resource_ref(ref: dict, *, uid: str, char_id: str,
+                         space_id: str | None = None,
                          live_check: Callable[[str], bool] | None = None
                          ) -> dict[str, Any]:
     """Re-check the original resource's visibility for this scope.
@@ -138,22 +143,34 @@ def resolve_resource_ref(ref: dict, *, uid: str, char_id: str,
     Refs without a digest fall back to their recorded availability.
     """
     ref = ref or {}
+    if ((ref.get("character_id") and ref["character_id"] != char_id) or
+            (ref.get("space_id") and ref["space_id"] != space_id)):
+        return {**ref, "derived": None, "accessible": False, "reason": "scope_mismatch"}
     raw = ref.get("raw") or {}
+    if raw.get("availability") in {"revoked", "deleted", "unavailable", "expired"}:
+        return {**ref, "derived": None, "accessible": False, "reason": "resource_revoked"}
     digest = raw.get("sha256")
     if digest:
         check = live_check or _default_live_check
         try:
-            live = bool(check(str(digest)))
+            live = bool(check(str(digest))) if live_check else bool(check(str(digest), uid=uid, char_id=char_id))
         except Exception:
             live = False
         if not live:
             return {**ref, "derived": None, "accessible": False,
                     "reason": "not_live_for_scope"}
         return {**ref, "accessible": True, "reason": "live_for_scope"}
+    # Historical availability alone is not an ownership proof.
     if raw.get("availability") == "available":
-        return {**ref, "accessible": True, "reason": "recorded_available"}
+        return {**ref, "derived": None, "accessible": False, "reason": "unverifiable_legacy_ref"}
     return {**ref, "derived": None, "accessible": False,
             "reason": "recorded_unavailable"}
+
+
+def evidence_accessible(refs, *, uid, char_id):
+    return all(resolve_resource_ref(ref_from_event_media_ref(ref, character_id=char_id),
+        uid=uid, char_id=char_id)["accessible"] for ref in refs
+        if ref.get("kind") in {"image", "audio", "video", "file"})
 
 
 # ── sensor observations vs inferences ───────────────────────────────

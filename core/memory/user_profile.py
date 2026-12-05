@@ -622,7 +622,7 @@ async def extract_and_update(user_id: str, recent_messages: list[dict], *, char_
         from core import llm_client
         import json as _json
 
-        raw = await llm_client.chat(prompt_messages, char_id=char_id)
+        raw = await llm_client.chat(prompt_messages, char_id=char_id, call_category="summary")
         # 清理可能的 markdown 代码块
         raw = raw.strip().strip("```json").strip("```").strip()
         raw = (raw

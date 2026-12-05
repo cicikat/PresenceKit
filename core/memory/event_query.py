@@ -204,6 +204,14 @@ def _event_projection(row: sqlite3.Row, withdrawn=None) -> dict[str, Any]:
     except (ValueError, TypeError):
         input_meta = {}
     tombstoned = row["redaction_state"] == "tombstoned"
+    media_refs = [ref for ref in _safe_media_refs(row["media_refs_json"])
+                  if ref.get("kind") in {"image", "audio", "video", "file"}]
+    if media_refs and not tombstoned:
+        from core.memory.media_resource_refs import ref_from_event_media_ref, resolve_resource_ref
+        if any(not resolve_resource_ref(ref_from_event_media_ref(ref, character_id=row["char_id"]),
+                uid=row["uid"], char_id=row["char_id"])["accessible"] for ref in media_refs):
+            row = dict(row)
+            row["memory_text"] = "[media evidence unavailable for current scope]"
     raw_text, raw_truncated = _safe_text("" if tombstoned else row["raw_text"])
     visible_text, visible_truncated = _safe_text("" if tombstoned else row["visible_text"])
     memory_text, memory_truncated = _safe_text("" if tombstoned else row["memory_text"])
@@ -730,11 +738,12 @@ def visible_evidence_ids(scope: MemoryScope, ids) -> set[str]:
     path,connection=opened
     with _query_guard(scope,path,connection):
         source_sql,params=source_policy.sql_predicate()
+        from core.memory.media_resource_refs import evidence_accessible
         return {str(row[0]) for row in connection.execute(
-            'SELECT event_id FROM events WHERE event_id IN (SELECT value FROM json_each(?)) '
+            'SELECT event_id,media_refs_json FROM events WHERE event_id IN (SELECT value FROM json_each(?)) '
             'AND +uid=? AND +char_id=? AND +realm=? AND '+_visible_sql()+source_sql,
             (json.dumps(list(ids)),scope.uid,scope.character_id,scope.domain,*params),
-        )}
+        ) if evidence_accessible(_safe_media_refs(row[1]), uid=scope.uid, char_id=scope.character_id)}
 
 
 def has_recallable_evidence(scope: MemoryScope) -> bool:

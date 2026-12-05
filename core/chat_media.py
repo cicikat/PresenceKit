@@ -245,6 +245,8 @@ def _scan_ledger_digests(path: Path, *, scope: MemoryScope | None = None) -> set
         for item in value:
             if not isinstance(item, dict):
                 continue
+            if item.get("availability") in {"revoked", "deleted", "unavailable", "expired"}:
+                continue
             try:
                 digests.add(validate_sha256(str(item.get("sha256") or "")))
             except ChatMediaError:
