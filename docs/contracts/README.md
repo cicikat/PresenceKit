@@ -56,3 +56,4 @@
 | `docs/contracts/three-repo/settings-observability-and-self-audit.md` | 7. 设置面、观测面和功能闭环 |
 | `docs/contracts/three-repo/maintenance-rules.md` | 9. 维护规则 |
 | `docs/contracts/three-repo/credential-vault.md` | 10. 凭证保险箱（Credential Vault）跨端契约 |
+| `docs/contracts/three-repo/desktop-v5-studio-and-capabilities.md` | 11. 桌面 v5：MCP 能力投影 / Muse 创作空间 / 今日动向契约 |
