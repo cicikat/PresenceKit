@@ -15,7 +15,7 @@
   62 个页面快捷入口。面板内返回记录本标签页访问顺序，保留已挂载页面的输入与滚动。
   详见 `docs/admin-navigation-guide.md`。
 - `current`：沿用既有页面、API 与 scope；只有浏览器本地导航状态，无新增服务端
-  落盘、配置或观测接口。桌面 `open_admin_panel` 桥接、手机设置和 relay 契约不变。
+  落盘、配置或观测接口。桌面已移除打开管理面板的入口和本地 `open_admin_panel` 桥接；手机设置、relay 和后端管理服务契约不变。
 - `observe`：本地真实静态资源的 Chromium 桌面/窄屏验证通过，业务 API 被测试拦截；
   未以真实 token 验证登录、桌面原生窗口或手机 WebView，本次不声明这些链路完成联调。
 
