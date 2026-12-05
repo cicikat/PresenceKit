@@ -46,7 +46,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'admin-v35-pr2';
+const ADMIN_UI_FRAGMENT_VERSION = 'admin-v35-pr3';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

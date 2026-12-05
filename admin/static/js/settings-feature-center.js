@@ -162,13 +162,13 @@ function filterCenterFeatures(value) {
 }
 function centerSwitch(label, checked, source, name, disabled=false, note='') {
   const [edit,observe]=centerDestination(source,name);
-  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
+  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" class="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
 }
 function centerAutonomyControls(config) {
   const daily = Number(config.daily_evaluation_budget ?? 96);
   const interval = Number(config.min_interval_seconds ?? 900);
   return `<div class="admin-toolbar" data-feature-row data-autonomy-controls>
-    <label class="checkbox-row"><input type="checkbox" ${config.enabled?'checked':''} data-center-source="autonomy" data-center-name="enabled" data-change-action="saveCenterSwitch"><span>${escapeHtml(t('settings_center.autonomous_activity','自主活动'))}</span></label>
+    <label class="checkbox-row"><input type="checkbox" class="switch" ${config.enabled?'checked':''} data-center-source="autonomy" data-center-name="enabled" data-change-action="saveCenterSwitch"><span>${escapeHtml(t('settings_center.autonomous_activity','自主活动'))}</span></label>
     <label class="field"><span>${escapeHtml(t('autonomy.daily_limit','每日评估上限'))}</span><input type="number" min="1" max="100" value="${daily}" data-autonomy-field="daily_evaluation_budget"></label>
     <label class="field"><span>${escapeHtml(t('autonomy.min_interval','最小评估间隔（秒）'))}</span><input type="number" min="0" max="86400" value="${interval}" data-autonomy-field="min_interval_seconds"></label>
     <button type="button" class="btn btn-primary btn-sm" data-action="saveCenterAutonomy">${escapeHtml(t('settings_center.save','保存'))}</button>

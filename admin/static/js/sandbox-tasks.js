@@ -101,6 +101,10 @@ function _sandboxTasksRenderSummary() {
   setText('sandbox-tasks-avg-steps', snap.avg_steps ?? 0);
   setText('sandbox-tasks-avg-duration', snap.avg_duration_s ?? 0);
   setText('sandbox-tasks-quota-hits', snap.quota_hits ?? 0);
+  setText('st-metric-total', snap.total ?? _sandboxTasksItems.length);
+  setText('st-metric-running', byStatus.running || 0);
+  setText('st-metric-avg-steps', snap.avg_steps ?? 0);
+  setText('st-metric-quota', snap.quota_hits ?? 0);
 }
 
 function _sandboxTasksRenderTable() {
@@ -158,6 +162,7 @@ function sandboxTasksCloseDetail() {
   _sandboxTasksRevokeBlobUrls();
   const card = document.getElementById('sandbox-tasks-detail-card');
   if (card) card.hidden = true;
+  if (typeof closeAdminDrawer === 'function') closeAdminDrawer();
 }
 
 function _sandboxTasksRevokeBlobUrls() {
@@ -175,13 +180,17 @@ async function _sandboxTasksLoadDetail(taskId) {
   const card = document.getElementById('sandbox-tasks-detail-card');
   const body = document.getElementById('sandbox-tasks-detail-body');
   if (!card || !body) return;
-  card.hidden = false;
   try {
     const detail = await api('GET', '/observability/sandbox-tasks/' + encodeURIComponent(taskId));
     _sandboxTasksDetail = detail;
     _sandboxTasksRenderDetail(detail);
   } catch (error) {
     body.innerHTML = `<p class="i18n-raw">${escapeHtml(String(error && error.message || error))}</p>`;
+  }
+  if (typeof openAdminDrawer === 'function') {
+    openAdminDrawer(t('sandbox_tasks.detail.title', '任务详情'), body);
+  } else if (card) {
+    card.hidden = false;
   }
 }
 

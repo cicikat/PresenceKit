@@ -400,3 +400,5 @@ nav a[hidden], label[hidden] {display:none!important;}
 @media (max-width:1150px) {.pk-admin .metrics {grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media (max-width:850px) {.pk-admin .admin-owner-badge {display:none;}}
 @media (max-width:480px) {.pk-admin .metrics {grid-template-columns:minmax(0,1fr);} .pk-admin .modulehero {padding:16px;} .pk-admin .drawer {width:100vw;}}
+
+.pk-admin .sandbox-worker-highlight {border-color:var(--pk-accent);box-shadow:0 0 0 3px var(--pk-accent-bg);}
