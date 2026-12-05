@@ -472,7 +472,7 @@ function closeMemModal() {
 }
 
 function memTab(tab) {
-  ['profile','history','rag'].forEach(t => {
+  ['profile','history'].forEach(t => {
     document.getElementById(`mem-${t}-panel`).style.display = t === tab ? '' : 'none';
     document.getElementById(`mt-${t}`).classList.toggle('btn-primary', t === tab);
     document.getElementById(`mt-${t}`).classList.toggle('btn-ghost',   t !== tab);
@@ -519,29 +519,13 @@ async function loadHistory() {
   } catch(e) { toast('加载历史失败: ' + e.message, 'err'); }
 }
 
-async function searchRAG() {
-  const uid = _currentUser;
-  const q = document.getElementById('rag-query').value.trim();
-  if (!q) return;
-  const el = document.getElementById('rag-results');
-  el.innerHTML = '<div class="loading">搜索中…</div>';
-  try {
-    const d = await api('GET', `/memory/${uid}/rag/search?query=${encodeURIComponent(q)}`);
-    const results = d.results || [];
-    el.innerHTML = results.length
-      ? results.map((r, i) => `<div class="i18n-raw" style="margin-bottom:8px;padding:8px;background:var(--border);border-radius:6px;font-size:12px;line-height:1.6">${i+1}. ${escapeHtml(r)}</div>`).join('')
-      : '<div class="empty">未找到相关记忆</div>';
-  } catch(e) { toast('搜索失败: ' + e.message, 'err'); el.innerHTML = ''; }
-}
-
 async function clearMemoryPart(part) {
   const uid = _currentUser;
-  const labels = {'short-term':'短期历史','profile':'画像','rag':'RAG 记忆'};
+  const labels = {'short-term':'短期历史','profile':'画像'};
   if (!confirm(`确定清空用户 ${uid} 的${labels[part]}吗？`)) return;
   try {
     let d;
     if (part === 'short-term') d = await api('DELETE', `/memory/${uid}/short-term`);
-    else if (part === 'rag')   d = await api('DELETE', `/memory/${uid}/rag`);
     else if (part === 'profile') {
       d = await api('PUT', `/users/${uid}/profile`, {
         name:null, location:null, pets:null, interests:null, occupation:null, important_facts:[]
@@ -556,7 +540,7 @@ async function clearMemoryPart(part) {
 
 async function clearAllMemory() {
   const uid = _currentUser;
-  if (!confirm(`确定清除用户 ${uid} 的所有记忆（历史 + 画像 + RAG）吗？`)) return;
+  if (!confirm(`确定清除用户 ${uid} 的所有记忆（历史 + 画像）吗？`)) return;
   try {
     const d = await api('DELETE', `/users/${uid}/memory`);
     toast(d.message, 'ok');

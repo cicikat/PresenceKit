@@ -384,7 +384,6 @@
     <div id="mem-tabs" class="pk-row-wrap-mb-md">
       <button class="btn btn-ghost btn-sm" id="mt-profile" data-action="memTab" data-action-args='["profile"]'>画像</button>
       <button class="btn btn-ghost btn-sm" id="mt-history" data-action="memTab" data-action-args='["history"]'>对话历史</button>
-      <button class="btn btn-ghost btn-sm" id="mt-rag"     data-action="memTab" data-action-args='["rag"]'>RAG 搜索</button>
     </div>
 
     <!-- Profile tab -->
@@ -401,18 +400,6 @@
       <div class="msg-list" id="msg-list"></div>
       <div class="pk-mt-14">
         <button class="btn btn-danger btn-sm" data-action="clearMemoryPart" data-action-args='["short-term"]'>清空短期历史</button>
-      </div>
-    </div>
-
-    <!-- RAG tab -->
-    <div id="mem-rag-panel" class="is-hidden">
-      <div class="pk-row-gap-sm-mb-sm">
-        <input type="text" id="rag-query" placeholder="输入关键词语义搜索…" class="pk-flex-1">
-        <button class="btn btn-primary btn-sm" data-action="searchRAG">搜索</button>
-      </div>
-      <div id="rag-results" class="pk-muted-md">输入关键词后点击搜索</div>
-      <div class="pk-mt-14">
-        <button class="btn btn-danger btn-sm" data-action="clearMemoryPart" data-action-args='["rag"]'>清空 RAG 记忆</button>
       </div>
     </div>
 

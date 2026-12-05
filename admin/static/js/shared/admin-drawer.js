@@ -253,9 +253,13 @@
       loadPageFragment(page).then((container) => {
         const fallback = list.querySelector('[data-ia-fallback-row]');
         if (fallback && container) {
-          fallback.remove();
-          addHarvestRows(container);
-          fillSubtitles(page, pendingSubs);
+          // Only drop the fallback row once real rows exist: removing it
+          // before a harvest that finds nothing left an empty drawer
+          // (owner-turn-api, whose cards are nested below harvest depth).
+          if (addHarvestRows(container)) {
+            fallback.remove();
+            fillSubtitles(page, pendingSubs);
+          }
         }
       }).catch(() => { /* fallback row still works */ });
     }
@@ -271,6 +275,7 @@
       ? event.target.closest('[data-action="goto"], [data-action="gotoSection"]')
       : null;
     if (!el) return;
+    if (el.dataset.iaDirect === 'true') return;
     if (el.closest('#admin-drawer, #admin-command-modal, #admin-navigation, .admin-topbar')) return;
     const host = el.closest('.page');
     if (!host) return;
