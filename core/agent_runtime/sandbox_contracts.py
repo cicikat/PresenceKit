@@ -39,6 +39,7 @@ SANDBOX_TASK_STATUSES = SANDBOX_RESULT_STATUSES | frozenset({
 MAX_GOAL_CHARS = 4000
 MAX_CONTEXT_BRIEF_CHARS = 8000
 MAX_SUMMARY_CHARS = 2000
+MAX_ERROR_DETAIL_CHARS = 1000
 MAX_EXPECTED_OUTPUTS = 16
 
 
@@ -187,6 +188,10 @@ class SandboxTaskResult:
     duration_s: float = 0.0
     artifacts: list[dict[str, Any]] = field(default_factory=list)
     error_code: str = ""
+    # Redacted raw failure detail (exception type + message) so a failed
+    # task record shows the real cause next to the stable error_code.
+    # Always stored redacted + truncated; never a secret carrier.
+    error_detail: str = ""
     quota_hits: dict[str, int] = field(default_factory=dict)
     schema_version: str = SANDBOX_SCHEMA_VERSION
 
@@ -194,6 +199,7 @@ class SandboxTaskResult:
         if self.status not in SANDBOX_RESULT_STATUSES:
             raise ValueError(f"unknown sandbox result status: {self.status!r}")
         self.summary = str(self.summary or "")[:MAX_SUMMARY_CHARS]
+        self.error_detail = str(self.error_detail or "")[:MAX_ERROR_DETAIL_CHARS]
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -210,5 +216,6 @@ class SandboxTaskResult:
             duration_s=float(raw.get("duration_s") or 0.0),
             artifacts=[dict(item) for item in (raw.get("artifacts") or []) if isinstance(item, dict)],
             error_code=str(raw.get("error_code") or ""),
+            error_detail=str(raw.get("error_detail") or ""),
             quota_hits={str(k): int(v) for k, v in (raw.get("quota_hits") or {}).items()},
         )

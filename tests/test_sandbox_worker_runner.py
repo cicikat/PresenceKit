@@ -159,6 +159,42 @@ async def test_worker_loss_is_outcome_unknown():
     assert outcome.result.error_code == "sandbox_worker_unavailable"
 
 
+async def test_llm_exception_lands_in_error_detail_redacted():
+    """LLM 调用抛错：error_code 不变，原始异常（类型+消息）经脱敏进 error_detail。
+
+    防的回归：上游报错只落笼统 sandbox_llm_error、任务记录查不到真因；
+    同时保证异常文本里的密钥样式字符串不会原样落盘。
+    """
+    secret = "sk-proj-abcdefgh12345678abcd"
+
+    class _FailingLLM(_ScriptedLLM):
+        async def __call__(self, messages, tools, *, call_category="chat"):
+            raise RuntimeError(f"upstream 429: group saturated (key {secret})")
+
+    runner = SandboxWorkerRunner(LocalTempSandboxProvider(), chat_turn=_FailingLLM([]))
+    outcome = await runner.run(_request())
+    result = outcome.result
+    assert result.status == "failed"
+    assert result.error_code == "sandbox_llm_error"
+    assert result.summary == "Model call failed."
+    assert "RuntimeError" in result.error_detail
+    assert "upstream 429: group saturated" in result.error_detail
+    assert secret not in result.error_detail
+    # to_dict 带出新字段，落盘/观测链不需要再做特殊处理
+    assert result.to_dict()["error_detail"] == result.error_detail
+
+
+def test_result_error_detail_defaults_and_legacy_from_dict():
+    """error_detail 默认空；旧记录缺字段时 from_dict 容错为 ""，往返不丢。"""
+    from core.agent_runtime.sandbox_contracts import SandboxTaskResult
+
+    legacy = SandboxTaskResult.from_dict({"task_id": "t", "status": "failed"})
+    assert legacy.error_detail == ""
+    fresh = SandboxTaskResult(
+        task_id="t", status="failed", error_detail="RuntimeError: boom")
+    assert SandboxTaskResult.from_dict(fresh.to_dict()).error_detail == "RuntimeError: boom"
+
+
 async def test_internal_tools_not_in_main_registry():
     from core.tool_runtime.state import _TOOL_REGISTRY
 

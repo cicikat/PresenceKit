@@ -46,7 +46,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'agentpin-vision-prc-v1';
+const ADMIN_UI_FRAGMENT_VERSION = 'sandbox-llm-error-detail-v1';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   overview: 'setup',

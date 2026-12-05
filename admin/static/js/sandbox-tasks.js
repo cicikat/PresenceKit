@@ -227,6 +227,7 @@ function _sandboxTasksRenderDetail(detail) {
     </div>
     ${detail.goal_preview ? `<p class="i18n-raw">${escapeHtml(detail.goal_preview)}</p>` : ''}
     ${detail.summary ? `<p class="i18n-raw"><strong>${escapeHtml(t('sandbox_tasks.detail.summary', '结论摘要'))}：</strong>${escapeHtml(detail.summary)}</p>` : ''}
+    ${detail.error_detail ? `<p class="i18n-raw"><strong>${escapeHtml(t('sandbox_tasks.detail.error_detail', '错误详情'))}：</strong>${escapeHtml(detail.error_detail)}</p>` : ''}
     ${waitingHtml}
     <h4>${escapeHtml(t('sandbox_tasks.detail.timeline', '步骤时间线'))}</h4>
     ${stepsHtml}

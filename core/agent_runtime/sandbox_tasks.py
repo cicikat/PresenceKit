@@ -174,6 +174,8 @@ def _public_record(
         "duration_s": result.get("duration_s", 0.0),
         "summary": result.get("summary", ""),
         "error_code": result.get("error_code", ""),
+        "error_detail": sandbox_store.redact_text(
+            result.get("error_detail") or "", limit=1000),
         "artifacts": [
             {key: item.get(key) for key in ("path", "status", "size", "artifact_id", "filename")}
             for item in (result.get("artifacts") or [])
@@ -969,6 +971,8 @@ def observability_task_detail(
         "max_steps": _max_steps(record),
         "duration_s": result.get("duration_s", 0.0),
         "error_code": result.get("error_code", ""),
+        "error_detail": sandbox_store.redact_text(
+            result.get("error_detail") or "", limit=1000),
         "goal_preview": _goal_preview(record, limit=400),
         "summary": sandbox_store.redact_text(result.get("summary") or "", limit=1000),
         "waiting": (

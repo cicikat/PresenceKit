@@ -22,6 +22,7 @@ from typing import Any, Awaitable, Callable
 
 from core.agent_runtime import sandbox_store
 from core.agent_runtime.sandbox_contracts import (
+    MAX_ERROR_DETAIL_CHARS,
     SandboxTaskRequest,
     SandboxTaskResult,
 )
@@ -418,6 +419,7 @@ class SandboxWorkerRunner:
                 on_audit(entry)
 
         def _finish(status: str, summary: str = "", error_code: str = "",
+                    error_detail: str = "",
                     artifacts: list[dict[str, Any]] | None = None,
                     artifact_bytes: dict[str, bytes] | None = None,
                     steps: int = 0) -> SandboxRunOutcome:
@@ -429,6 +431,10 @@ class SandboxWorkerRunner:
                 duration_s=round(time.monotonic() - started, 3),
                 artifacts=artifacts or [],
                 error_code=error_code,
+                # Upstream errors can carry URLs / keys / headers: the raw
+                # exception text only ever lands redacted + truncated.
+                error_detail=sandbox_store.redact_text(
+                    error_detail, limit=MAX_ERROR_DETAIL_CHARS),
             )
             return SandboxRunOutcome(result=result, artifact_bytes=artifact_bytes or {}, audit=audit)
 
@@ -501,9 +507,11 @@ class SandboxWorkerRunner:
                 steps_used += 1
                 try:
                     turn = await self._llm(messages, SANDBOX_TOOL_SCHEMAS)
-                except Exception:
+                except Exception as exc:
                     return _finish("failed", summary="Model call failed.",
-                                   error_code="sandbox_llm_error", steps=steps_used)
+                                   error_code="sandbox_llm_error",
+                                   error_detail=f"{type(exc).__name__}: {exc}",
+                                   steps=steps_used)
                 tool_calls = list(getattr(turn, "tool_calls", None) or [])
                 if not tool_calls:
                     content = str(getattr(turn, "content", "") or "").strip()

@@ -117,6 +117,31 @@ async def test_full_flow_signal_and_artifact(sandbox, monkeypatch):
     assert evidence["status"] == "completed"
 
 
+async def test_llm_failure_error_detail_visible_in_read_chain(sandbox, monkeypatch):
+    """LLM 失败任务：真因经落盘后在主端读取与观测详情两条链都看得到。
+
+    防的回归：error_detail 只写进 result 对象、被 _public_record /
+    observability_task_detail 的显式字段挑选过滤掉，面板和主脑仍看不到。
+    """
+    _enable(monkeypatch)
+
+    class _FailingLLM:
+        async def __call__(self, messages, tools, *, call_category="chat"):
+            raise RuntimeError("upstream 429: group saturated")
+
+    sandbox_tasks.set_chat_turn_override(_FailingLLM())
+    receipt = await sandbox_tasks.start_sandbox_task(
+        PRINCIPAL, goal="will fail at the model call", request_id="req-llm-fail-01")
+    view = await _wait_terminal(receipt["task_id"])
+    assert view["status"] == "failed"
+    assert view["error_code"] == "sandbox_llm_error"
+    assert "RuntimeError" in view["error_detail"]
+    assert "upstream 429: group saturated" in view["error_detail"]
+    detail = sandbox_tasks.observability_task_detail(receipt["task_id"])
+    assert detail is not None
+    assert detail["error_detail"] == view["error_detail"]
+
+
 async def test_cancel_stops_task(sandbox, monkeypatch):
     _enable(monkeypatch)
 
