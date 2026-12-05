@@ -51,7 +51,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'admin-topbar-font-v1';
+const ADMIN_UI_FRAGMENT_VERSION = 'admin-topbar-font-v2';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

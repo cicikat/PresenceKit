@@ -1,3 +1,17 @@
 /* Semantic default tokens. Theme overrides live only in admin-theme.css.
    Legacy aliases live only in admin-proto.css; no legacy base overrides. */
+/* Bundled serif faces for --pk-serif (font switch: 衬线体). Sans stays on the
+   system stack in --pk-sans, so only the serif faces ship as webfonts. */
+@font-face {
+  font-family: "PK Lora";
+  src: url("fonts/Lora-VF.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "PK Noto Serif";
+  src: url("fonts/NotoSerifSC-VF.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
 .pk-ui, .pk-admin { --pk-bg:#f5f6f9; --pk-surface:#ffffff; --pk-field:#f1f2f7; --pk-text:#202637; --pk-muted:#7b8496; --pk-border:#e7e9f0; --pk-accent:#5966c9; --pk-success:#316b50; --pk-error:#a23d47; --pk-radius:13px; --pk-space:20px; --pk-warn:#886324; --pk-success-bg:#e6f0e9; --pk-error-bg:#f7e8eb; --pk-warn-bg:#f4eddf; --pk-accent-bg:#eef0fd; --pk-sidebar:#edf0f5; --pk-sidebar-text:#2e3444; --pk-sidebar-muted:#788194; --pk-serif:"PK Lora","PK Noto Serif",SimSun,serif; --pk-sans:"Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif; --pk-font:var(--pk-sans); --pk-control-radius:6px; --pk-field-action-gap:16px; --pk-focus-width:2px; --pk-focus-offset:3px; }
