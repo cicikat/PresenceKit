@@ -14,9 +14,9 @@
 :is(html,body)[data-admin-theme="night"] :is(input,textarea,select) {color-scheme:dark;}
 :is(html,body)[data-admin-theme="night"][data-admin-palette="purple"],
 :is(html,body)[data-admin-theme="night"][data-admin-palette="purple"] .pk-ui {
-  --pk-bg:#17151e; --pk-surface:#211e2b; --pk-field:#292534;
-  --pk-text:#eee9f6; --pk-muted:#b6adc8; --pk-border:#41394f;
-  --pk-accent:#baa6d6; --pk-error:#ffb5bf;
+  --pk-bg:#1a1726; --pk-surface:#232030; --pk-field:#2a2739;
+  --pk-text:#eceaf4; --pk-muted:#b0a9c4; --pk-border:#3d3852;
+  --pk-accent:#b3a6e8; --pk-error:#ffb5bf;
   --pk-error-bg:#402a34; --pk-accent-bg:#342b43;
 }
 :is(html,body)[data-admin-theme="night"] :is(.btn-primary,.pk-button.btn-primary) {background:var(--pk-accent);border-color:var(--pk-accent);color:#171b26;}
