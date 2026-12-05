@@ -251,10 +251,7 @@ async function _ensurePronounUidOptions() {
   const sel = document.getElementById('pn-uid-select');
   if (sel.options.length) return;
   try {
-    if (!_allUsers || !_allUsers.length) {
-      const d = await api('GET', '/users/');
-      _allUsers = d.users || [];
-    }
+    await ensureAdminUsersLoaded();
     sel.innerHTML = _allUsers.map(u => `<option value="${u}">${u}</option>`).join('');
   } catch (e) { /* best-effort */ }
 }

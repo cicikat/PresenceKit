@@ -19,7 +19,6 @@ const LEGACY_LINE_CAPS = {
   'js/character.js': 776,
   'js/mcp.js': 706,
   'js/dream-settings.js': 684,
-  'js/status-users.js': 608,
 };
 
 const INFRA_SCRIPTS = new Set([
@@ -58,14 +57,13 @@ const RETIRED_SCRIPTS = new Set([
 ]);
 
 const MAX_HTML_ONCHANGE_INPUT = 43;
-const MAX_TOTAL_INNER_HTML = 274;
+const MAX_TOTAL_INNER_HTML = 270; // fe-hygiene-r2: tightened from 274 to the measured total after the S2 legacy deletions
 const LEGACY_HTML_ATTR_FILES = {
   'js/dream-settings.js': 2,
   'js/image-generation.js': 3,
   'js/lorebook.js': 8,
   'js/provenance-vector.js': 2,
   'js/relationship.js': 4,
-  'js/status-users.js': 4,
 };
 
 function walk(node, visit) {
@@ -297,6 +295,31 @@ function runGate(staticRoot) {
         }
       }
     });
+  }
+
+  // fe-hygiene-r2 S7: retired legacy Users/Blacklist functions (removed in
+  // S2) must not be revived, and the /users/ list fetch keeps a single
+  // owner (ensureAdminUsersLoaded in core.js, S5).
+  const RETIRED_ADMIN_FUNCTIONS = [
+    'loadUsers', 'filterUsers', 'renderUsers', 'toggleUserRelPanel',
+    'saveUserRelInline', 'loadBlacklist', 'renderBlacklist',
+    'addBlacklist', 'removeBlacklist',
+  ];
+  const usersListCall = /api\(\s*['"]GET['"]\s*,\s*['"]\/users\/['"]\s*\)/g;
+  let usersListCallSites = [];
+  for (const file of jsFiles) {
+    const rel = path.relative(staticRoot, file).replaceAll(path.sep, '/');
+    const src = fs.readFileSync(file, 'utf8');
+    for (const name of RETIRED_ADMIN_FUNCTIONS) {
+      if (new RegExp(`\\b${name}\\s*\\(`).test(src)) {
+        errors.push(`Retired admin function ${name} reappeared in ${rel} (removed in fe-hygiene-r2 S2)`);
+      }
+    }
+    const hits = src.match(usersListCall) || [];
+    if (hits.length) usersListCallSites.push({rel, count: hits.length});
+  }
+  if (usersListCallSites.length !== 1 || usersListCallSites[0].rel !== 'js/core.js' || usersListCallSites[0].count !== 1) {
+    errors.push(`The /users/ list fetch must live exactly once, in js/core.js (ensureAdminUsersLoaded); found: ${JSON.stringify(usersListCallSites)}`);
   }
 
   if (totalInnerHtml > MAX_TOTAL_INNER_HTML) {

@@ -260,9 +260,6 @@ tr:hover td { background: rgba(255,255,255,.02); }
 .btn-ghost:hover    { background: var(--border); }
 .btn-sm { padding: 4px 10px; font-size: 12px; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
-.user-rel-toggle { margin-left: 8px; }
-.user-rel-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 560px; }
-.user-rel-extra { margin-top: 10px; max-width: 560px; }
 
 /* ── Forms ── */
 .form-row {
@@ -727,8 +724,6 @@ textarea { resize: vertical; min-height: 72px; }
   .admin-toolbar .btn,
   .admin-card-actions .btn,
   .search-row .btn { flex: 1 1 auto; }
-  .user-rel-toggle { display: block; margin: 6px 0 0; }
-  .user-rel-fields { grid-template-columns: 1fr; }
 }
 
 

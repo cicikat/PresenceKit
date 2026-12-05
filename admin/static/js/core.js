@@ -6,6 +6,33 @@ try { TOKEN = localStorage.getItem('qq_admin_key') || ''; } catch (_) {}
 let BASE  = window.location.origin;
 let _currentUser = null;
 let _allUsers = [];
+let _allUsersLoaded = false;
+let _allUsersRequest = null;
+let _allUsersRequestSeq = 0;
+
+// Single owner of the /users/ list: unified cache, in-flight dedup and
+// force-refresh semantics for every admin page (fe-hygiene-r2 S5).
+// A failed request is never recorded as loaded, so the next call retries.
+// _allUsers stays as the shared cache for compatibility.
+async function ensureAdminUsersLoaded(options = {}) {
+  if (_allUsersLoaded && !options.force) return _allUsers;
+  if (_allUsersRequest && !options.force) return _allUsersRequest;
+  const seq = ++_allUsersRequestSeq;
+  const request = (async () => {
+    const d = await api('GET', '/users/');
+    if (seq === _allUsersRequestSeq) {
+      _allUsers = d.users || [];
+      _allUsersLoaded = true;
+    }
+    return _allUsers;
+  })();
+  _allUsersRequest = request;
+  try {
+    return await request;
+  } finally {
+    if (_allUsersRequest === request) _allUsersRequest = null;
+  }
+}
 const ACTIVE_PAGE_SESSION_KEY = 'admin_active_page';
 window._charName = '叶瑄';  // fallback; overwritten after login by _initCharName()
 
@@ -51,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'admin-topbar-font-v2';
+const ADMIN_UI_FRAGMENT_VERSION = 'fe-hygiene-r2-s5';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',
