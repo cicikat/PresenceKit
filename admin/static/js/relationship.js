@@ -4,10 +4,7 @@ let _rfEditIndex = null;
 async function loadRelationshipFactsPage() {
   const sel = document.getElementById('rf-uid-select');
   try {
-    if (!_allUsers || !_allUsers.length) {
-      const d = await api('GET', '/users/');
-      _allUsers = d.users || [];
-    }
+    await ensureAdminUsersLoaded();
     const current = sel.value;
     sel.innerHTML = _allUsers.map(u => `<option value="${u}">${u}</option>`).join('');
     if (current && _allUsers.includes(current)) sel.value = current;
