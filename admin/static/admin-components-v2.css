@@ -407,7 +407,7 @@ nav a[hidden], label[hidden] {display:none!important;}
 
 /* ── V3.5 visual-fix layer (2026-12-05 rework: align shell + pages to prototype) ── */
 .pk-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
-.pk-admin main {padding:29px 30px 44px;}
+.pk-admin main {padding:0 30px 44px;}
 .pk-admin .page.active {max-width:1600px;margin:0 auto;}
 .pk-admin h1.page-title {font-size:28px;font-weight:650;letter-spacing:-.7px;line-height:1.25;margin:0 0 7px;}
 .pk-admin .pagehead {display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:23px;}
@@ -426,7 +426,7 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin .page-tabs button.active {background:transparent;color:var(--pk-accent);box-shadow:inset 0 -2px var(--pk-accent);}
 
 /* Topbar: prototype 68px surface bar; search pill never shrinks */
-.pk-admin .admin-topbar {position:sticky;top:0;z-index:45;height:68px;min-height:68px;background:var(--pk-surface);border-bottom:1px solid var(--pk-border);margin:-29px -30px 23px;padding:0 30px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:nowrap;}
+.pk-admin .admin-topbar {position:sticky;top:0;z-index:45;height:68px;min-height:68px;background:var(--pk-surface);border-bottom:1px solid var(--pk-border);margin:0 -30px 23px;padding:0 30px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:nowrap;}
 .pk-admin .admin-topbar-left {display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 auto;}
 .pk-admin .admin-topbar-left #nav-back {width:32px;min-width:32px;height:32px;font-size:17px;margin:0;}
 .pk-admin .admin-crumb {font-size:13px;}
@@ -523,3 +523,7 @@ nav a[hidden], label[hidden] {display:none!important;}
 :is(html,body)[data-admin-theme="night"] .pk-admin .heroidentity::after {opacity:.5;box-shadow:0 0 0 18px rgb(176 183 234 / .04),0 0 0 36px rgb(176 183 234 / .03);}
 
 @media (max-width:900px) {.pk-admin .admin-search-pill {min-width:0;} .pk-admin .admin-search-label {display:none;} .pk-admin .admin-profile {display:none;} .pk-admin .admin-compact-select {display:none;} .pk-admin .admin-topbar {padding:0 16px;margin-left:-16px;margin-right:-16px;}}
+
+/* Topbar flush-to-top fix: sticky topbar is clamped to main's content box, so
+   main must have zero top padding at every breakpoint or the bar floats. */
+@media (max-width:900px) {.pk-admin main {padding-top:0;} .pk-admin .admin-topbar {margin-top:0;}}
