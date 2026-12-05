@@ -303,15 +303,16 @@ class RealityContextReader:
         # 时取全部当前事实 ID（仅 ID 进通道，文本层仍走既有
         # user_facts_text / profile，不重复注入）。
         _q6_fact_ids: list = []
+        _q6_facts: list = []
         try:
-            from core.memory.unified_facts import retrieve_fact_ids as _retrieve_fact_ids
+            from core.memory.unified_facts import retrieve_facts as _retrieve_facts
             _task_category = None
             if any(k in content for k in ("晚餐", "吃饭", "食谱", "做饭", "食材", "菜")):
                 _task_category = "food"
             elif any(k in content for k in ("代码", "报错", "函数", "仓库", "脚本")):
                 _task_category = "code"
-            _q6_fact_ids = _retrieve_fact_ids(
-                uid, char_id=char_id, task_category=_task_category)
+            _q6_facts = _retrieve_facts(uid, char_id=char_id, task_category=_task_category) if _task_category else []
+            _q6_fact_ids = [fact["fact_id"] for fact in _q6_facts]
         except Exception as _q6_exc:
             logger.debug("[unified_facts] Q6 skip: %s", _q6_exc)
             _q6_fact_ids = []
@@ -369,6 +370,12 @@ class RealityContextReader:
         user_identity_text   = await user_identity.format_for_prompt(uid, char_id=char_id)
         # Character-owned user facts; no cross-character fallback
         user_facts_text      = user_facts.format_for_prompt(uid, char_id=char_id)
+
+        if _q6_facts:
+            import json
+            user_facts_text += "\n" + "\n".join(
+                f"[fact_id={fact['fact_id']} source={fact.get('source_type', '')}] {fact['predicate']}: {json.dumps(fact['value'], ensure_ascii=False)}"
+                for fact in _q6_facts)[:1800]
 
         # M5：相识日期事实——只在长期问题时取，平时不常驻
         _relationship_span_text = ""

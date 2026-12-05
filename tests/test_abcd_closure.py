@@ -63,3 +63,42 @@ def test_fused_evidence_hydrated_and_revocation_respected(sandbox):
     assert set(rendered["event_ids"]) == {"project", "question"}
     assert "SQLite" in rendered["text"] and "测试并发" in rendered["text"]
     assert not render_fused_events(MemoryScope.reality_scope("other", "character"), candidates)["text"]
+
+
+def test_migrated_preferences_are_in_unified_reader(sandbox):
+    from tests.test_memory_abcd_b03 import _seed_food, UID, CHAR
+    from core.memory.domain_migration import run_migration
+    from core.memory.unified_facts import retrieve_facts
+    _seed_food()
+    assert run_migration(UID, CHAR)["verification"]["ok"]
+    facts = retrieve_facts(UID, char_id=CHAR, task_category="food")
+    assert {f["value"] for f in facts} >= {"like", "dislike"}
+    assert not retrieve_facts("another", char_id=CHAR, task_category="food")
+
+
+def test_migration_retry_repairs_missing_chunks(sandbox):
+    from tests.test_memory_abcd_b03 import _seed_quote, UID, CHAR
+    from core.memory import domain_migration as dm
+    from core import character_self_db as db
+    _seed_quote(sandbox, long_text=True)
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+    db.db_delete(dm.CHUNK_TABLE, {"chunk_key": {"eq": "quote_notebook:invalid"}}, user_id=UID, char_id=CHAR)
+    def corrupt(conn, principal):
+        conn.execute('DELETE FROM migration_chunks')
+        return {"result": "injected_missing_chunks"}
+    db._execute(UID, CHAR, "db_delete", dm.CHUNK_TABLE, "tool", corrupt, write=True)
+    assert not dm.verify(UID, CHAR)["ok"]
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+
+
+def test_idempotency_atomic_claim_survives_restart_boundary(sandbox):
+    from core.tool_runtime import idempotency as idem
+    args = ("owner", "character", "write", "submission")
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: idem.claim(*args), range(2)))
+    assert sum(result is None for result in results) == 1
+    assert idem.lookup(*args).status == "outcome_unknown"
+    # The receipt is persisted, without relying on the module's entry cache.
+    import importlib
+    idem = importlib.reload(idem)
+    assert idem.claim(*args).status == "outcome_unknown"

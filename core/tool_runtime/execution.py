@@ -212,7 +212,7 @@ async def _execute_structured_impl(
             return denial
         _idem_key = preflight.derive_idempotency_key(tool_name, tool_info, tool_args)
         if _idem_key:
-            _prior = idempotency.lookup(user_id, char_id, tool_name, _idem_key)
+            _prior = idempotency.claim(user_id, char_id, tool_name, _idem_key)
             if _prior is not None:
                 _trace("ok", _prior.result)
                 return idempotency.duplicate_receipt(_prior)
@@ -257,7 +257,7 @@ async def _execute_structured_impl(
         else:
             try:
                 result = await asyncio.wait_for(invoke(tool_info, _invocation), timeout=_timeout_s)
-            except TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):
                 if policy.is_side_effect_tool(tool_name):
                     # 写操作被取消时真实状态不可知，不能按普通失败诱导重试提交。
                     _trace("outcome_unknown", tool_name)

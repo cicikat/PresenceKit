@@ -249,7 +249,7 @@ def classify(record: dict) -> tuple[str, dict]:
                                "payload": payload, "migration_key": key}
     if module == SOURCE_RELATIONSHIP:
         status = str(payload.get("status") or "")
-        if status == "confirmed" and payload.get("enabled") is True:
+        if status == "confirmed" and payload.get("enabled", True) is not False:
             fact = unified_facts.normalize_fact(
                 subject="user", predicate="relationship_fact",
                 value=str(payload.get("content") or ""), category="relationship",
@@ -294,7 +294,7 @@ def _all_rows(table: str, uid: str, char_id: str) -> list[dict]:
     offset = 0
     while True:
         result = json.loads(self_db.db_query(table, None, None, 50, offset,
-                                             **_kw(uid, char_id)))
+                                             _lossless=True, **_kw(uid, char_id)))
         if not result.get("ok"):
             if result.get("code") == "table_not_found":
                 return []
@@ -314,7 +314,7 @@ def _existing_keys(table: str, uid: str, char_id: str) -> set[str]:
 def _insert(table: str, rows: list[dict], uid: str, char_id: str) -> None:
     for start in range(0, len(rows), 50):
         result = json.loads(self_db.db_insert(table, rows[start:start + 50],
-                                              **_kw(uid, char_id)))
+                                              _lossless=True, **_kw(uid, char_id)))
         if not result.get("ok"):
             raise RuntimeError(f"insert {table}: {result.get('code')}")
 
@@ -374,7 +374,7 @@ def _physical_row(table: str, data: dict, now: float) -> dict:
         fact = data["fact"]
         return {"migration_key": key, "fact_id": fact["fact_id"],
                 "subject": fact["subject"], "predicate": fact["predicate"],
-                "value_text": json.dumps(fact["value"], ensure_ascii=False),
+                "value_text": json.dumps({"_fact_record": fact}, ensure_ascii=False),
                 "status": fact["status"], "category": fact["category"],
                 "sensitivity": fact["sensitivity"],
                 "source_module": "", "source_record_id": "",
@@ -459,32 +459,31 @@ def run_migration(uid: str, char_id: str) -> dict:
     now = time.time()
     for table in _TABLE_COLUMNS:
         _ensure_table(table, uid, char_id)
-    existing = {table: _existing_keys(table, uid, char_id)
-                for table in _TABLE_COLUMNS if table != CHUNK_TABLE}
-    pending: dict[str, list[dict]] = {}
-    chunk_rows: list[dict] = []
     duplicates: dict[str, int] = {}
-    module_of_key = {migration_key(r["source_module"], r["source_record_id"]):
-                     r["source_module"] for r, _t, _d in plan}
-    for record, table, data in plan:
-        key = data["migration_key"]
-        if key in existing[table]:
-            module = record["source_module"]
-            duplicates[module] = duplicates.get(module, 0) + 1
-            continue
-        row = _physical_row(table, data, now)
-        columns = {c["name"] for c in _TABLE_COLUMNS[table]}
-        if "source_module" in columns:
-            row["source_module"] = record["source_module"]
-        if "source_record_id" in columns:
-            row["source_record_id"] = record["source_record_id"]
-        chunk_rows.extend(_split_chunks(table, key, row))
-        pending.setdefault(table, []).append(row)
-        existing[table].add(key)
-    for table, rows in pending.items():
-        _insert(table, rows, uid, char_id)
-    if chunk_rows:
-        _insert(CHUNK_TABLE, chunk_rows, uid, char_id)
+    def commit(conn, principal):
+        for record, table, data in plan:
+            key = data["migration_key"]
+            row = _physical_row(table, data, now)
+            columns = {c["name"] for c in _TABLE_COLUMNS[table]}
+            for column in ("source_module", "source_record_id"):
+                if column in columns:
+                    row[column] = record[column]
+            chunks = _split_chunks(table, key, row)
+            prior = conn.execute(f'SELECT _id FROM "{table}" WHERE migration_key=?', (key,)).fetchone()
+            if prior:
+                module = record["source_module"]
+                duplicates[module] = duplicates.get(module, 0) + 1
+                conn.execute(f'DELETE FROM "{table}" WHERE migration_key=?', (key,))
+            conn.execute(f'DELETE FROM "{CHUNK_TABLE}" WHERE chunk_key=?', (key,))
+            for target, values in [(table, row)] + [(CHUNK_TABLE, chunk) for chunk in chunks]:
+                names = list(values)
+                cols = ','.join('"' + name + '"' for name in names)
+                marks = ','.join('?' for _ in names)
+                conn.execute(f'INSERT INTO "{target}" ({cols}) VALUES ({marks})', [values[n] for n in names])
+        return {"result": "migrated", "row_count": len(plan)}
+    result = json.loads(self_db._execute(uid, char_id, "db_insert", FACTS_TABLE, "tool", commit, write=True))
+    if not result.get("ok"):
+        raise RuntimeError("migration_transaction_failed:" + str(result.get("code")))
     result = _stats(plan, written={"duplicates": duplicates})
     result["verification"] = verify(uid, char_id, plan=plan)
     return result
@@ -519,7 +518,10 @@ def verify(uid: str, char_id: str, *, plan=None) -> dict:
                 if _hash(logical_now) != row.get("content_hash"):
                     hash_mismatch.append(key)
                 continue
-        if _hash(logical) != row.get("content_hash"):
+        expected = _physical_row(table, data, 0)
+        if (_hash(logical) != row.get("content_hash") or any(
+                row.get(name) != value for name, value in expected.items()
+                if name not in {"migrated_at", "source_module", "source_record_id", "chunked"})):
             hash_mismatch.append(key)
     for table in rows_by_table:
         keys = [r.get("migration_key") for r in _all_rows(table, uid, char_id)]
@@ -541,6 +543,10 @@ def read_migrated_facts(uid: str, char_id: str) -> list[dict]:
             value = json.loads(row.get("value_text") or "null")
         except ValueError:
             value = row.get("value_text")
+        if isinstance(value, dict) and isinstance(value.get("_fact_record"), dict):
+            facts.append({**value["_fact_record"], "source_module": row.get("source_module"),
+                          "source_record_id": row.get("source_record_id"), "source_ref": row.get("source_ref")})
+            continue
         facts.append({
             "fact_id": row.get("fact_id"), "subject": row.get("subject"),
             "predicate": row.get("predicate"), "value": value,
@@ -548,7 +554,10 @@ def read_migrated_facts(uid: str, char_id: str) -> list[dict]:
             "sensitivity": row.get("sensitivity"),
             "source_module": row.get("source_module"),
             "source_record_id": row.get("source_record_id"),
-            "source_ref": row.get("source_ref")})
+            "source_ref": row.get("source_ref"), "char_id": char_id,
+            "source_type": "legacy_migration", "confidence": 1.0,
+            "source_message_ids": [row["source_ref"]] if row.get("source_ref") else [],
+            "effective_from": row.get("migrated_at"), "effective_to": None})
     return facts
 
 

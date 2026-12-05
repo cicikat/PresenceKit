@@ -40,3 +40,28 @@ Validation on Windows / Python 3.12.13:
 
 The above is automated evidence, not live conversational acceptance.
 Final acceptance matrix, commits, CI and deployment evidence follow below.
+
+## Phase B — migration integrity and tool execution
+
+- Migrated facts participate in unified task-filtered reads with readable Q6
+  projection. Full fact metadata is retained in the existing value carrier.
+- Relationship rows with absent `enabled` follow legacy default-on semantics;
+  explicit false stays excluded. Internal migration reads bypass export
+  redaction; external self-DB query output keeps redaction.
+- Main records and chunks commit in one transaction. Reruns rebuild missing
+  chunks from retained sources. Verification compares reconstructed stored
+  values as well as hashes. No production migration was executed.
+- Tool writes reserve hashed submission keys atomically in durable SQLite.
+  Unknown/in-flight reservations survive restart and never expire into an
+  automatic second side effect. Successful receipts obey configured TTL.
+  Counts are available at `/observability/tool-idempotency` (`state.read`).
+- Python 3.10 timeout exception is caught explicitly. Per-kind tool budgets
+  are checked before native and relay execution, including zero/invalid caps.
+- Profile extraction accepts stable dietary preferences; individual meal
+  evidence remains in the normal event ledger. Food settings show retirement
+  without dereferencing a null route; static JS version was incremented.
+
+Phase B validation: Python 3.12.13, migration/preflight/closure suites:
+**39 passed**. Combined with B02: prior run **61 passed**. New regressions
+exercise migrated fact reads, missing-chunk repair and concurrent durable
+idempotency reservation. Browser verification is tracked in final regression.
