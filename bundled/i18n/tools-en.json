@@ -666,5 +666,21 @@
   "cancel_sandbox_task": {
     "source": "取消正在执行的云沙盒任务；子代理会立即停止并销毁沙盒会话。",
     "en": "Cancel a running cloud sandbox task; the subagent stops immediately and its sandbox session is destroyed."
+  },
+  "space_list": {
+    "source": "列出你名下的创作空间：名称、布局、元素数量与版本。创作空间是你和用户在桌面端共创的画布；把已有的东西放进空间、或新建空间之前，先用它确认现状。它不是你的笔记空间，也不是工作区。",
+    "en": "List your creation spaces: name, layout, item count and revision. A creation space is a canvas you and the user co-create on the desktop; check here before adding existing things to a space or creating a new one. It is neither your notes space nor a workspace."
+  },
+  "space_create": {
+    "source": "新建一个创作空间，作为你和用户共创的画布。建好后用 space_add_item 把已有的笔记、产物、日记放进去，或直接写便签。空间归你当前角色所有，其他角色看不到。",
+    "en": "Create a new creation space as a canvas you and the user co-create. Afterwards use space_add_item to add existing notes, artifacts and diary entries, or write notes directly. The space belongs to your current character; other characters cannot see it."
+  },
+  "space_get": {
+    "source": "读取一个创作空间的详情与全部元素：每个元素的类型、引用与数据。",
+    "en": "Read one creation space in detail, including all its items: each item's type, reference and data."
+  },
+  "space_add_item": {
+    "source": "把已有的东西放进创作空间：引用你的笔记文件、你交付过的产物或某天的日记，也可以直接写一张便签，或放一个共写小组件。空间里只保存引用，不复制原文；被引用的东西不存在时会被拒绝。",
+    "en": "Put existing things into a creation space: reference your note files, artifacts you delivered, or a day's diary; or write a note directly, or add a co-writing widget. Spaces store references only and never copy the original content; a reference to something that does not exist is rejected."
   }
 }

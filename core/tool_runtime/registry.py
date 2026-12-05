@@ -13,6 +13,8 @@ def build_registry(registry):
     _register_drinking_tools(registry)
     from core.tools.character_self import register_tools as _register_self_tools
     _register_self_tools(registry)
+    from core.tools.studio_space_tools import register_tools as _register_space_tools
+    _register_space_tools(registry)
     from core.tools.reminder_tools import register_tools as _register_reminder_tools
     _register_reminder_tools(registry)
     from core.tools.qzone_tools import register_tools as _register_qzone_tools
@@ -66,6 +68,7 @@ def build_registry(registry):
         'browser_screenshot', 'browser_console', 'browser_visual_review', 'browser_session_status', 'browser_session_cancel',
         'device_file_list_dir', 'device_file_stat', 'device_file_find_name', 'device_file_search_text', 'device_file_read',
         'list_character_intents', 'propose_character_intent', 'revise_character_intent',
+        'space_list', 'space_create', 'space_get', 'space_add_item',
     )
     ordered = {name: registry[name] for name in order}
     ordered.update(registry)
