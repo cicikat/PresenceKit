@@ -588,3 +588,43 @@ nav a[hidden], label[hidden] {display:none!important;}
 .pk-admin .modulehero .directory {margin-bottom:0;}
 .pk-admin .modulehero .directory .cardbody {padding-left:20px;padding-right:20px;}
 .pk-admin .modulehero .card h2, .pk-admin .modulehero .card h3 {color:var(--pk-text);}
+
+/* ── V3.5 metrics layer (2026-12-05 metrics alignment: values measured from the
+   prototype's rendered geometry at 1440px, not eyeballed) ── */
+/* Prototype .card carries no padding; padding lives in cardhead/cardbody only.
+   The legacy base rule pads every .card by 20px, double-padding head/body cards. */
+.pk-admin .card:has(> .cardhead) {padding:0;}
+/* Module hero identity: prototype stacks eyebrow/h2/sub at 14px/1.6 metrics and
+   separates herofoot by margin-top:20 alone (no extra flex gap). */
+.pk-admin .modulehero .heroidentity {gap:0;}
+.pk-admin .modulehero .identitytop .eyebrow {line-height:1.6;}
+.pk-admin .modulehero .identitytop h2 {line-height:1.27;}
+.pk-admin .modulehero .identitytop .sub {font-size:12px;line-height:1.6;}
+.pk-admin .modulehero .herofacts span {line-height:1.6;}
+.pk-admin .modulehero .herofacts b {line-height:1.6;}
+/* Hero directory card: rows are 13px/1.3 titles; cardbody keeps its bottom pad. */
+.pk-admin .directory .settingrow b {font-size:13px;}
+.pk-admin .modulehero .directory .settingrow {line-height:1.3;}
+.pk-admin .modulehero .directory .cardbody {padding-bottom:20px;}
+/* Collapsible-heading legacy metrics (min-height/margin/indent) do not apply to
+   component cards: prototype entry/tile headings are plain 16/15px at lh 1.6. */
+.pk-admin .moduleentry h2.pk-card-heading, .pk-admin .detailtile h2.pk-card-heading {padding-left:0;margin-bottom:0;min-height:0;line-height:1.6;}
+.pk-admin .moduleentry h2, .pk-admin .detailtile h2 {line-height:1.6;}
+.pk-admin .detailtile .meta {line-height:1.6;}
+/* Component buttons follow prototype button.small: 12px, padding 5px 9px (~31px tall). */
+.pk-admin .moduleentry .btn, .pk-admin .detailtile .btn, .pk-admin .modulehero .btn, .pk-admin .overviewhero .btn {font-family:var(--pk-sans);font-size:12px;line-height:1.6;min-height:0;padding:5px 9px;}
+/* KPI cards: prototype .metric is head row (33) + value 29px + foot 11px = ~135px.
+   Our data model has icon+value+label only, so the icon takes the head row and
+   the label takes the foot row. */
+.pk-admin .metrics .metric-card {display:flex;flex-direction:column;padding:17px 18px 15px;}
+.pk-admin .metrics .metric-card .metricicon {position:static;align-self:flex-end;}
+.pk-admin .metrics .metric-card .metric-value {font-size:29px;line-height:1.3;letter-spacing:-1px;font-weight:640;margin:9px 0 4px;}
+.pk-admin .metrics .metric-card .metric-label {font-size:11px;line-height:1.6;color:var(--muted);}
+/* Overview identity + health rows at prototype metrics. */
+.pk-admin .overviewhero .heroidentity {padding:24px;}
+.pk-admin .overviewhero .heroidentity h2 {font-size:22px;line-height:1.3;}
+.pk-admin .overviewhero .heroidentity .identitytop p {font-size:12px;line-height:1.6;}
+.pk-admin .overviewhero .herofacts b {line-height:1.6;}
+.pk-admin .service-row {padding-top:0;padding-bottom:0;min-height:19px;}
+.pk-admin .service-row .service-name {font-size:12px;line-height:1.6;}
+.pk-admin .modulehero .directory .cardbody {padding-bottom:17px;}
