@@ -737,6 +737,7 @@ def schedule_goal_pin(
         title=_text(goal.get("description"), limit=self_wake.MAX_TITLE_CHARS),
         wake_at=float(wake_at),
         repeat_seconds=repeat_seconds,
+        idempotency_key=f"goal:{goal_id}:{goal['revision']}:{goal.get('next_step', '')}",
         handoff={"note": "\n".join(note_lines)},
         goal_link={
             "goal_id": goal["goal_id"],
@@ -758,6 +759,44 @@ def schedule_goal_pin(
 
     _mutate(uid, char_id, change)
     return pin
+
+
+def drive_due_goals(uid: str, char_id: str, *, now: float | None = None, limit: int = 8) -> dict:
+    """Bounded scheduler adapter over the existing goal and self-wake store."""
+    from core.scoped_file_lock import file_lock
+    stats = {"scheduled": 0, "resumed": 0, "failed": 0}
+    if not goal_loop_enabled() or not self_wake.self_wakeup_enabled():
+        return stats
+    now = time.time() if now is None else float(now)
+    with file_lock(self_wake._store_path(uid, char_id).with_suffix(".driver.lock")):
+        stats["resumed"] = len(resume_due_goals(uid, char_id, now=now))
+        pins = self_wake.list_pins(uid, char_id)
+        linked = {(pin.get("goal_link") or {}).get("goal_id") for pin in pins}
+        for goal in list_goals(uid, char_id)[:max(0, limit)]:
+            if goal["goal_id"] in linked:
+                continue
+            try:
+                status = goal["status"]
+                if status == PLANNED:
+                    goal = mark_ready(uid, char_id, goal["goal_id"], now=now)
+                elif status == OBSERVING:
+                    decision = decide_on_wake(uid, char_id, goal["goal_id"], now=now)
+                    if decision["action"] == "close":
+                        complete_goal(uid, char_id, goal["goal_id"], summary="All recorded steps complete", now=now)
+                        continue
+                    goal = mark_ready(uid, char_id, goal["goal_id"], now=now)
+                if goal["status"] != READY or not goal.get("next_step"):
+                    continue
+                if int(goal.get("no_progress_wakes") or 0) >= int(goal["max_attempts"]):
+                    block_goal(uid, char_id, goal["goal_id"], kind="user", reason="no_progress_budget", now=now)
+                    continue
+                wake = now + self_wake.MIN_WAKE_LEAD_SECONDS + 1
+                schedule_goal_pin(uid, char_id, goal["goal_id"], wake_at=wake,
+                    expires_at=wake + 86400, reason="goal_driver", next_action=goal["next_step"], now=now)
+                stats["scheduled"] += 1
+            except (GoalError, self_wake.SelfWakeError):
+                stats["failed"] += 1
+    return stats
 
 
 # ── Wake observation & recovery (section 17) ──────────────────────────────

@@ -65,3 +65,22 @@ Phase B validation: Python 3.12.13, migration/preflight/closure suites:
 **39 passed**. Combined with B02: prior run **61 passed**. New regressions
 exercise migrated fact reads, missing-chunk repair and concurrent durable
 idempotency reservation. Browser verification is tracked in final regression.
+
+## Phase C — production goal driver
+
+Scheduler ticks now invoke a bounded driver for each existing owner/character
+self-wake scope. The driver recovers due waits/retries and schedules the first
+ready step, using linked IDs, cross-process driver locking and stable pin keys.
+The wake executor checks configuration, current goal state, expiry and execution
+budget before calling the model. Unreadable goals fail closed with finite retries;
+missing/terminal goals close their pins. Disabled goals defer without executing.
+
+`manage_goal` uses a domain Invocation adapter, never model-provided identity,
+source or authorization. It supports create/list/read/plan/ready/wait/block/cancel/
+result/complete. Existing tool permissions remain authoritative for every action.
+The receipt distinguishes a saved plan from actual execution.
+
+Validation: goal, closure and self-wake suites: **61 passed** (Python 3.12.13).
+Earlier schema/architecture run: 409 passed, 2 failed; both root causes repaired:
+injected scheduler time was not propagated to goal admission, and a dynamic
+JSON import violated the dependency guard. Final matrix reruns these guards.

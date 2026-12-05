@@ -27,6 +27,8 @@ def build_registry(registry):
     _gmail_tools.register(registry)
     from core.tools import device_file_tools as _device_file_tools
     _device_file_tools.register(registry)
+    from core.tools.goal_tools import register as register_goal_tools
+    register_goal_tools(registry)
     from core.tools import character_intent_tools as _intent_tools
     _intent_tools.register(registry)
     from core.tools.finance_tools import register_tools as _register_finance

@@ -1128,6 +1128,14 @@ async def _loop(*, loaded_role_reader=None):
                 try:
                     from core.agent_runtime.self_wake import run_due_self_wakeups
 
+                    from core.agent_runtime import goal_loop, self_wake
+                    for goal_uid, goal_char in self_wake._due_scopes():
+                        try:
+                            goal_stats = goal_loop.drive_due_goals(goal_uid, goal_char)
+                            if any(goal_stats.values()):
+                                logger.info("[scheduler] goal driver %s", goal_stats)
+                        except Exception:
+                            logger.exception("[scheduler] goal driver failed")
                     await run_due_self_wakeups()
                 except Exception as exc:
                     logger.error("[scheduler] self wakeup tick failed: %s", exc, exc_info=True)
