@@ -180,7 +180,7 @@ def export_relationship(uid: str, char_id: str) -> list[dict]:
     return out
 
 
-def export_quotes(uid: str, char_id: str) -> list[dict]:
+def _export_legacy_quotes(uid: str, char_id: str) -> list[dict]:
     from core.sandbox import get_paths
     rows = _read_sqlite_rows(get_paths().quote_notebook_db(), "quotes")
     out = []
@@ -193,6 +193,19 @@ def export_quotes(uid: str, char_id: str) -> list[dict]:
     return out
 
 
+def export_quotes(uid: str, char_id: str) -> list[dict]:
+    from core.memory.domain_cutover import quotes
+    records = {r["source_record_id"]: r for r in _export_legacy_quotes(uid, char_id)}
+    for row in quotes(uid, char_id):
+        # Retain the original source export as the verification baseline for
+        # migrated rows; live writes are authoritative through the public reader.
+        if row["quote_id"] not in records or row.get("_native"):
+            payload = {key: row.get(key) for key in ("quote_id", "message_id", "author", "message_ts", "saved_at", "text", "related_json", "note", "note_updated_at")}
+            payload.update(uid=str(uid), char_id=char_id)
+            records[row["quote_id"]] = {"source_module": SOURCE_QUOTE, "source_record_id": row["quote_id"], "payload": payload}
+    return list(records.values())
+
+
 def export_document_notes(uid: str, char_id: str) -> list[dict]:
     from core import character_document_library as library
     from core import document_notes
@@ -202,7 +215,8 @@ def export_document_notes(uid: str, char_id: str) -> list[dict]:
                 or row.get("char_id") != char_id:
             continue
         doc_hash = _hash(str(row.get("searchable_text") or ""))
-        for note in document_notes.entries(row):
+        for current in document_notes.current_entries(row, uid, char_id):
+            note = {key: current[key] for key in ("note_id", "source", "revision", "text_revision", "start_offset", "end_offset", "content", "updated_at") if key in current}
             payload = {**note, "document_id": row.get("document_id"),
                        "filename": str(row.get("filename", "")),
                        "doc_content_hash": doc_hash}
@@ -251,7 +265,7 @@ def classify(record: dict) -> tuple[str, dict]:
         status = str(payload.get("status") or "")
         if status == "confirmed" and payload.get("enabled", True) is not False:
             fact = unified_facts.normalize_fact(
-                subject="user", predicate="relationship_fact",
+                subject="user", predicate="relationship_fact:" + record["source_record_id"],
                 value=str(payload.get("content") or ""), category="relationship",
                 status="confirmed", scope="user",
                 source_message_ids=[], source_type="legacy_migration",
@@ -410,7 +424,7 @@ def _physical_row(table: str, data: dict, now: float) -> dict:
                 "start_offset": float(row.get("start_offset") or 0),
                 "end_offset": float(row.get("end_offset") or 0),
                 "text_revision": str(row.get("text_revision") or ""),
-                "doc_content_hash": str(row.get("doc_content_hash") or ""),
+                "doc_content_hash": json.dumps({"hash": row.get("doc_content_hash") or "", "revision": row.get("revision", 0), "updated_at": row.get("updated_at")}, ensure_ascii=False),
                 "content": str(row.get("content") or ""),
                 "content_hash": content_hash, "migrated_at": now}
     # archive
@@ -480,6 +494,12 @@ def run_migration(uid: str, char_id: str) -> dict:
                 cols = ','.join('"' + name + '"' for name in names)
                 marks = ','.join('?' for _ in names)
                 conn.execute(f'INSERT INTO "{target}" ({cols}) VALUES ({marks})', [values[n] for n in names])
+        marker = {"migration_key": "domain_cutover:complete", "source_module": "domain_cutover",
+                  "source_record_id": "complete", "reason": "verified_transaction_boundary",
+                  "payload_json": '{"complete": true}', "chunked": "", "content_hash": _hash({"complete": True}), "migrated_at": now}
+        conn.execute(f'DELETE FROM "{ARCHIVE_TABLE}" WHERE migration_key=?', (marker["migration_key"],))
+        columns = ','.join('"' + name + '"' for name in marker)
+        conn.execute(f'INSERT INTO "{ARCHIVE_TABLE}" ({columns}) VALUES ({",".join("?" for _ in marker)})', list(marker.values()))
         return {"result": "migrated", "row_count": len(plan)}
     result = json.loads(self_db._execute(uid, char_id, "db_insert", FACTS_TABLE, "tool", commit, write=True))
     if not result.get("ok"):
@@ -519,6 +539,22 @@ def verify(uid: str, char_id: str, *, plan=None) -> dict:
                     hash_mismatch.append(key)
                 continue
         expected = _physical_row(table, data, 0)
+        # Pre-closure rows used plain values/hashes. Verify their actual values
+        # against the retained source without requiring a production rewrite.
+        if table == FACTS_TABLE:
+            try:
+                stored_value = json.loads(row.get("value_text") or "null")
+            except ValueError:
+                stored_value = None
+            if not (isinstance(stored_value, dict) and "_fact_record" in stored_value):
+                expected["value_text"] = json.dumps(data["fact"]["value"], ensure_ascii=False)
+        if table == DOC_TABLE:
+            try:
+                stored_meta = json.loads(row.get("doc_content_hash") or "null")
+            except ValueError:
+                stored_meta = None
+            if not isinstance(stored_meta, dict):
+                expected["doc_content_hash"] = str(data["row"].get("doc_content_hash") or "")
         if (_hash(logical) != row.get("content_hash") or any(
                 row.get(name) != value for name, value in expected.items()
                 if name not in {"migrated_at", "source_module", "source_record_id", "chunked"})):
@@ -567,7 +603,8 @@ def read_migrated_quote(uid: str, char_id: str, message_id: str) -> dict | None:
         if row.get("message_id") == message_id:
             row = _reassemble(QUOTE_TABLE, row, uid, char_id)
             try:
-                row["related_memories"] = json.loads(row.get("related_json") or "[]")
+                related = json.loads(row.get("related_json") or "[]")
+                row["related_memories"] = related.get("related_memories", []) if isinstance(related, dict) else related
             except ValueError:
                 row["related_memories"] = []
             return row
@@ -579,6 +616,15 @@ def read_migrated_document_notes(uid: str, char_id: str,
     rows = _all_rows(DOC_TABLE, uid, char_id)
     if document_id:
         rows = [r for r in rows if r.get("document_id") == document_id]
+    for row in rows:
+        try:
+            meta = json.loads(row.get("doc_content_hash") or "null")
+        except ValueError:
+            meta = None
+        if isinstance(meta, dict):
+            row["doc_content_hash"] = meta.get("hash", "")
+            row["revision"] = int(meta.get("revision") or 0)
+            row["updated_at"] = meta.get("updated_at")
     return rows
 
 

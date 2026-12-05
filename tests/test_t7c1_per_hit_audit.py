@@ -33,7 +33,11 @@ async def test_per_hit_metadata_survives_real_trace_route(proactive_history, mon
     assert isinstance(hit['score'], (int, float)) and hit['score'] > 0
     assert record['episodic_fallback_used'] == fallback
     if fallback:
-        assert record['episodic_hits'] == [] and record['event_log_hits'] == []
+        assert record['episodic_hits'] == []
+        # Working-thread evidence remains independently available alongside
+        # query-free episodic fallback; it is now actually injected and audited.
+        raw_ids = {row['id'] for row in record['event_log_hits']}
+        assert all(event_id in context['event_search_result'] for event_id in raw_ids)
         assert 'sim' not in hit
     else:
         raw = record['event_log_hits']
@@ -50,10 +54,13 @@ async def test_suppressed_hits_do_not_appear_in_formal_audit(layered_history, mo
     scope, pipeline, config, _ = layered_history
     config['memory_dossiers']['suppression'] = 'global'
     context = await pipeline.context.fetch(scope.uid, 'coffee')
-    assert context['memory_dossier_context'] and not context['event_search_result']
-    assert context['episodic_result'] == ''
+    assert context['memory_dossier_context'] and context['event_search_result']
+    assert 'dossier:user' not in context['event_search_result']
+    assert 'EPISODE NARRATIVE' in context['episodic_result']
     record = observed_trace(scope, monkeypatch)
-    assert record['episodic_hits'] == record['event_log_hits'] == record['episodic_fallback_hits'] == []
+    assert record['episodic_hits'] and record['event_log_hits']
+    assert record['episodic_fallback_hits'] == []
+    assert 'dossier:user' not in {hit['id'] for hit in record['event_log_hits']}
 
 
 @pytest.mark.asyncio

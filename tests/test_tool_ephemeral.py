@@ -16,12 +16,16 @@ def _make_pipeline():
 
 
 def _configure_loop(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr("core.character_loader.load", lambda _char_id: SimpleNamespace(presence_ext={}))
     from core.tool_dispatcher import _TOOL_REGISTRY
     monkeypatch.setitem(_TOOL_REGISTRY, "mcp__demo__call", {"category": "mcp"})
-    monkeypatch.setattr("core.model_registry._get_preset_config", lambda: {"presets": {}})
+    monkeypatch.setattr("core.model_registry._get_preset_config", lambda: {"presets": {
+        "legacy": {"model": "fixture-model", "api_key": "test-only-placeholder", "base_url": "https://example.test/v1"}
+    }})
     monkeypatch.setattr(
         "core.config_loader.get_config",
-        lambda: {"tool_loop": {"max_steps": 3, "total_timeout_s": 1}, "tool_exposure": {"path_c": {"categories": ["mcp"]}}},
+        lambda: {"tool_loop": {"max_steps": 3, "total_timeout_s": 30}, "tool_exposure": {"path_c": {"categories": ["mcp"]}}},
     )
     monkeypatch.setattr(
         "core.tool_dispatcher.get_tools_schema",

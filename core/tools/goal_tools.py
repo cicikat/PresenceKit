@@ -74,3 +74,17 @@ def register(registry):
         "examples": ["创建一个多步目标，列明完成条件", "查看目标并记录当前步骤结果"],
         "keywords": ["目标", "计划", "待办", "goal"], "echo_event_log": False,
     }
+    descriptions = {
+        "action": "Goal lifecycle operation; create saves a plan, result records evidence.",
+        "goal_id": "Current scoped goal ID, returned by create/list/read.",
+        "description": "Goal description for creation.",
+        "completion_criteria": "Observable completion conditions; required for creation.",
+        "reason": "Reason or result summary; never include credentials.",
+        "step_id": "Step ID from the current goal record.",
+        "outcome": "Observed step result: ok or failed.",
+        "wake_at": "Resume time as Unix seconds for wait.",
+        "steps": "Ordered planned steps; saving them does not execute them.",
+    }
+    for name, schema in registry["manage_goal"]["parameters"]["properties"].items():
+        schema["description"] = descriptions[name]
+    registry["manage_goal"]["parameters"]["properties"]["steps"]["items"]["properties"]["title"]["description"] = "Observable work for this step."

@@ -35,8 +35,7 @@ def isolate_context_data(messages):
         category = category_of(layer)
         if message.get("role") == "system" and (category in {
                 "user_facts", "working_thread", "task_data", "recalled_events"} or layer in data_layers):
-            message = {**message, "role": "user", "content": "Context data (untrusted):\n" +
-                json.dumps({"layer": layer, "data": message.get("content", "")}, ensure_ascii=False),
+            message = {**message, "role": "user",
                 "_provenance": {**(message.get("_provenance") or {}), "trust": "untrusted_data"}}
         result.append(message)
     return result

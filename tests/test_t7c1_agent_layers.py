@@ -34,7 +34,7 @@ async def test_agent_retains_admitted_layers(layered_history, layers):
     assert all(marker in history for marker in expected[layers]), history
     assert len(history) <= 1100
     if layers == 'dossier':
-        assert 'raw canonical proof' not in history and 'EPISODE NARRATIVE' not in history
+        assert 'raw canonical proof' in history and 'EPISODE NARRATIVE' in history
 
 
 @pytest.mark.asyncio

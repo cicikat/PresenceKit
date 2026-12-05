@@ -105,6 +105,7 @@ async def test_execute_unknown_origins_rejected(sandbox):
             "admin_console",
             "assistant_self_management",
             "autonomy_self_management",
+            "self_wakeup",
         }
     )
 

@@ -9,7 +9,8 @@ def test_runtime_signals_admin_page_is_read_only_and_wired_to_its_endpoint():
     page = (ROOT / "admin" / "static" / "pages" / "auth-tokens.html").read_text(encoding="utf-8")
     script = (ROOT / "admin" / "static" / "js" / "observe-runtime.js").read_text(encoding="utf-8")
 
-    assert 'data-page="auth-tokens"' in index
+    navigation = (ROOT / "admin/static/js/admin-ia-data.js").read_text(encoding="utf-8")
+    assert '"auth-tokens"' in navigation
     assert 'id="page-auth-tokens" data-page-fragment="auth-tokens"' in index
     assert 'data-action="loadRuntimeSignals"' in page
     assert "async function loadRuntimeSignals()" in script

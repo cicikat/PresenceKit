@@ -26,7 +26,12 @@ async def get_settings(_auth=Depends(require_scopes('admin'))):
 async def observe(char_id: str = Query(min_length=1, max_length=100), query: str = Query('', max_length=100),
                   limit: int = Query(20, ge=1, le=50), _auth=Depends(require_scopes('state.read'))):
     uid, char_id = food_requests.food_owner_scope(char_id)
-    return store.snapshot(uid, char_id, query, limit)
+    result = store.snapshot(uid, char_id, query, limit)
+    from core.memory.domain_cutover import active
+    verification = domain_migration.verify(uid, char_id)
+    return {**result, "retired": True, "cutover_active": active(uid, char_id),
+            "migration": {"plan": domain_migration.dry_run(uid, char_id)["totals"],
+                          "verified": verification["ok"], "checked": verification["checked"]}}
 
 
 @router.get('/migration/domain-migration')

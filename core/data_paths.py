@@ -179,6 +179,18 @@ class DataPaths:
                 raise ValueError("data path contains a link")
         base_resolved = self._base.resolve()
         target_resolved = target.resolve()
+        if os.name == "nt":
+            # Windows can return an extended-length spelling for an existing
+            # child while its parent keeps the ordinary drive spelling.
+            # Normalize only that spelling, after symlink/junction rejection.
+            def identity(path):
+                value = str(path)
+                if value.startswith("\\\\?\\UNC\\"):
+                    value = "\\\\" + value[8:]
+                elif value.startswith("\\\\?\\"):
+                    value = value[4:]
+                return Path(value)
+            base_resolved, target_resolved = identity(base_resolved), identity(target_resolved)
         try:
             target_resolved.relative_to(base_resolved)
         except ValueError as e:
@@ -438,6 +450,10 @@ class DataPaths:
     def agent_runtime_reality_root(self) -> Path:
         """Reality Task Manager root; Dream uses a separate future root."""
         return self._p("runtime", "agent_runtime", "reality")
+
+    def tool_idempotency_state(self) -> Path:
+        """Durable side-effect submission reservations and safe receipts."""
+        return self._p("runtime", "tool_idempotency.sqlite3")
 
     def agent_runtime_task_state(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)

@@ -55,8 +55,8 @@ def node_server(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(args, 0, stdout="ok-out", stderr="")
 
     monkeypatch.setattr(node, "_docker", fake_docker)
-    workdir = tmp_path / "sess"
-    workdir.mkdir()
+    workdir = node.WORK_ROOT / "sess"
+    workdir.mkdir(parents=True)
     node._sessions["envsession01"] = {
         "container": "pk-sandbox-envsession0", "workdir": workdir,
         "created_at": time.time(), "last_used": time.time(),
@@ -417,5 +417,7 @@ def test_sandbox_tasks_i18n_keys_bilingual_and_fragment_version_consistent():
     core = _static_text("js/core.js")
     version = core.split("ADMIN_UI_FRAGMENT_VERSION = '", 1)[1].split("'", 1)[0]
     index = _static_text("index.html")
-    for asset in ("i18n.js", "js/core.js", "js/admin-page-registry.js", "js/sandbox-tasks.js"):
-        assert f"/static/{asset}?v={version}" in index, asset
+    from admin_static_assets import assert_versioned_admin_asset
+    assert_versioned_admin_asset("i18n.js", index)
+    for asset in ("js/core.js", "js/admin-page-registry.js", "js/sandbox-tasks.js"):
+        assert_versioned_admin_asset(asset, index)

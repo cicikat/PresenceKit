@@ -27,4 +27,5 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         lines.append(line)
         selected.append(row["event_id"])
         used += len(line) + 1
-    return {"text": "\n".join(lines), "event_ids": selected}
+    return {"text": "\n".join(lines), "event_ids": selected,
+            "turn_ids": list(dict.fromkeys(rows[event_id]["turn_id"] for event_id in selected))}

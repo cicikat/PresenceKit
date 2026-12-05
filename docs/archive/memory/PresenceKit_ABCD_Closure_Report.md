@@ -106,3 +106,52 @@ Validation: routing/media/background/closure suites: **49 passed** on Python
 3.12.13 before the final revocation visibility check. A routing fixture was
 corrected to supply explicit `user_said` evidence rather than only a model
 narrative, as required by the attribution boundary.
+
+## Phase E — end-to-end regression and read/write cutover
+
+`domain_cutover` is an adapter over the existing character self DB tables, not
+a new store. Migrated scopes now write quote snapshots/notes and document notes
+there. Relationship admin edits become a current scoped snapshot projected by
+unified facts. Legacy files remain read-only compatibility evidence; unmigrated
+scopes retain their original authority until explicitly migrated. New writes
+and rerun migration use the same current source, avoiding overwrite by old notes.
+Empty migrations get a transaction-complete marker. Legacy physical fact values
+and document hashes remain verifiable without rewriting production data.
+
+New regressions prove current quote/document/relationship writes leave the old
+store unchanged, and rerunning migration preserves a new quote note. Real
+`capture_turn` receipts, context fetching and final prompt construction use the
+same resolvable event IDs; `none` makes no embedding request. Independent OS
+processes update the same working scope without lost references, and a new
+process observes an unknown durable tool reservation instead of claiming again.
+
+Further repairs:
+
+- RRF trace/state audit follows the evidence actually injected.
+- Context role isolation occurs after section arrangement/budgeting, preserving
+  exact user text, section wrappers, ordering and existing character budgets.
+- Fact attribution handles list-valued original speech and self-reported
+  relationship changes without misclassifying them as third-party subjects.
+- Goal/self-wake and document-note mutations use shared process locks.
+- Windows extended-length path aliases are normalized after link rejection;
+  concurrent durable reservations still remain inside the validated data root.
+- Worker directory cleanup uses a checked, scoped native filesystem operation.
+- Tool error logs retain content-free frame locations; event traces omit input
+  IDs from result summaries. Tool translations and contract maps are current.
+- Old global dossier-suppression assertions now verify overlap-only suppression
+  and preservation of uncovered evidence. UI guards follow the current navigation
+  and independent versioned assets. Ephemeral UI fixtures explicitly supply a
+  valid model preset, readable character policy and a realistic execution budget.
+- Food admin exposes retirement, scoped migration verification and history counts.
+  Updated fragments and JS/CSS load versions are checked through the browser.
+
+Validation during this phase (Windows / Python 3.12.13):
+
+- First full run: **10027 passed, 45 failed, 4 skipped**; failures were retained
+  and repaired rather than hidden. CI at the previous SHA independently exposed
+  the same functional/fixture gaps (and its platform-specific skip matrix).
+- Focused cross-domain regression: **173 passed**.
+- Latest new end-to-end/concurrency/cutover suite: **23 passed**.
+- Quote/document/relationship cutover group: **51 passed**.
+- Ephemeral-status group after fixture correction: **10 passed**.
+- Final full matrix and CI are recorded below after completion.

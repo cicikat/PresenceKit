@@ -52,6 +52,17 @@ def save(uid, char_id, message_id, note='', related_event_ids=None):
                         'text':str(other.get('memory_text') or other.get('visible_text') or '')[:800]})
     quote_id=hashlib.sha256(message_id.encode()).hexdigest()[:24]
     now=time.time()
+    from core.memory import domain_cutover as cutover
+    if cutover.active(uid, char_id):
+        prior = next((row for row in _current_quotes(uid, char_id) if row["quote_id"] == quote_id), None)
+        if prior and not prior.get("_deleted"):
+            return {"quote_id": quote_id, "created": False}
+        payload = dict(uid=str(uid), char_id=char_id, quote_id=quote_id, message_id=message_id,
+            author=event["actor"], message_ts=event["occurred_at"], saved_at=now, text=text,
+            related_json=json.dumps({"related_memories": related, "note_updated_at": now}, ensure_ascii=False), note=note)
+        cutover.put(uid, char_id, "quote_notebook", quote_id, payload)
+        provenance(uid, char_id, quote_id, "save", note)
+        return {"quote_id": quote_id, "created": True}
     with connection() as db:
         cursor=db.execute('INSERT OR IGNORE INTO quotes VALUES(?,?,?,?,?,?,?,?,?,?,?)',
             (str(uid),char_id,quote_id,message_id,event['actor'],event['occurred_at'],now,text,
@@ -68,9 +79,23 @@ def provenance(uid,char_id,quote_id,action,note):
            after_gist=action+':'+note[:100],trigger_signal='explicit_quote_tool',origin={'source':'assistant_loop'})
 
 
+def _current_quotes(uid, char_id):
+    from core.memory import domain_migration as dm, domain_cutover as dc
+    legacy = {row["payload"]["quote_id"]: row["payload"] for row in dm._export_legacy_quotes(uid, char_id)}
+    for row in dc.quotes(uid, char_id):
+        legacy[row["quote_id"]] = row
+    return list(legacy.values())
+
+
 def list_quotes(uid,char_id,query='',limit=20):
     if not isinstance(query,str) or len(query)>200 or isinstance(limit,bool) or not isinstance(limit,int) or not 1<=limit<=50:
         raise ValueError('invalid_query_or_limit')
+    from core.memory import domain_cutover as dc
+    if dc.active(uid, char_id):
+        rows = [row for row in _current_quotes(uid, char_id) if not row.get("_deleted")
+                and query in (row.get("text", "") + row.get("note", ""))]
+        rows.sort(key=lambda row: (-row.get("saved_at", 0), row["quote_id"]))
+        return {"items": [{**row, "preview": row["text"][:160]} for row in rows[:limit]], "total": len(rows)}
     with connection() as db:
         rows=db.execute('SELECT quote_id,message_id,author,message_ts,saved_at,substr(text,1,160) preview,note,note_updated_at FROM quotes WHERE uid=? AND char_id=? AND (instr(text,?)>0 OR instr(note,?)>0) ORDER BY saved_at DESC,quote_id LIMIT ?',
             (str(uid),char_id,query,query,limit)).fetchall()
@@ -79,6 +104,19 @@ def list_quotes(uid,char_id,query='',limit=20):
 
 
 def read(uid,char_id,quote_id):
+    from core.memory import domain_cutover as dc
+    if dc.active(uid, char_id):
+        row = next((row for row in _current_quotes(uid, char_id) if row["quote_id"] == quote_id and not row.get("_deleted")), None)
+        if row is None:
+            raise ValueError("quote_unavailable")
+        result = {**row, "related_memories": row.get("related_memories", json.loads(row.get("related_json") or "[]")),
+                  "note_changes": row.get("note_changes", [])}
+        result.pop("uid", None); result.pop("char_id", None)
+        for key in ("message_ts", "saved_at", "note_updated_at"):
+            result[key + "_iso"] = datetime.fromtimestamp(float(row.get(key) or row.get("saved_at") or 0)).astimezone().isoformat(timespec="seconds")
+        source = get_message_event(MemoryScope.reality_scope(str(uid), char_id), row["message_id"])
+        result["source_available"] = bool(source and not source.get("tombstoned"))
+        return result
     with connection() as db:
         row=db.execute('SELECT * FROM quotes WHERE uid=? AND char_id=? AND quote_id=?',(str(uid),char_id,quote_id)).fetchone()
         changes=db.execute('SELECT ts,note FROM note_changes WHERE uid=? AND char_id=? AND quote_id=? ORDER BY ts DESC LIMIT 10',(str(uid),char_id,quote_id)).fetchall()
@@ -102,6 +140,15 @@ def update_note(uid,char_id,quote_id,note):
     if not isinstance(note,str) or len(note)>2000:
         raise ValueError('note_limit_2000')
     now=time.time()
+    from core.memory import domain_cutover as dc
+    if dc.active(uid, char_id):
+        old = read(uid, char_id, quote_id)
+        payload = {**old, "note": note, "related_json": json.dumps({
+            "related_memories": old.get("related_memories", []), "note_updated_at": now,
+            "note_changes": (old.get("note_changes", []) + [{"ts": now, "note": old["note"]}])[-10:]}, ensure_ascii=False)}
+        dc.put(uid, char_id, "quote_notebook", quote_id, payload)
+        provenance(uid, char_id, quote_id, "note", note)
+        return {"quote_id": quote_id, "note": note, "note_updated_at": now}
     with connection() as db:
         old=db.execute('SELECT note FROM quotes WHERE uid=? AND char_id=? AND quote_id=?',(str(uid),char_id,quote_id)).fetchone()
         if old is None:
@@ -113,6 +160,15 @@ def update_note(uid,char_id,quote_id,note):
 
 
 def delete(uid,char_id,quote_id):
+    from core.memory import domain_cutover as dc
+    if dc.active(uid, char_id):
+        try:
+            row = read(uid, char_id, quote_id)
+        except ValueError:
+            return {"deleted": False}
+        row["related_json"] = json.dumps({"_deleted": True, "related_memories": row.get("related_memories", [])})
+        dc.put(uid, char_id, "quote_notebook", quote_id, row)
+        return {"deleted": True}
     with connection() as db:
         count=db.execute('DELETE FROM quotes WHERE uid=? AND char_id=? AND quote_id=?',(str(uid),char_id,quote_id)).rowcount
         db.execute('DELETE FROM note_changes WHERE uid=? AND char_id=? AND quote_id=?',(str(uid),char_id,quote_id))

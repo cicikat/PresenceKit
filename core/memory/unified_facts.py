@@ -322,7 +322,17 @@ def retrieve_facts(uid: str, *, char_id: str,
         pass
     try:
         from core.memory.domain_migration import read_migrated_facts
-        facts += read_migrated_facts(uid, char_id)
+        migrated = read_migrated_facts(uid, char_id)
+        from core.memory.domain_cutover import snapshot
+        current_relationships = snapshot(uid, char_id, "relationship_facts")
+        if current_relationships is not None:
+            migrated = [fact for fact in migrated if fact.get("source_module") != "relationship_facts"]
+            from core.memory.domain_migration import classify, _hash, SOURCE_RELATIONSHIP, FACTS_TABLE
+            for row in current_relationships:
+                table, data = classify({"source_module": SOURCE_RELATIONSHIP, "source_record_id": _hash(row)[:20], "payload": {**row, "char_id": char_id}})
+                if table == FACTS_TABLE:
+                    migrated.append(data["fact"])
+        facts += migrated
     except Exception:
         pass
     # Exact projections coalesce while retaining the authoritative later row.

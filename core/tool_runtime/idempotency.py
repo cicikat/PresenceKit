@@ -8,16 +8,11 @@ Keys are hashed; observation exposes counts only.
 from __future__ import annotations
 
 import dataclasses
-import threading
 import time
 
 from core.tool_runtime.contracts import ToolExecutionOutcome
 
 DEFAULT_TTL_S = 300.0
-
-_LOCK = threading.Lock()
-_ENTRIES: dict[tuple[str, str, str, str], tuple[float, ToolExecutionOutcome]] = {}
-
 
 def _ttl_s() -> float:
     try:
@@ -36,7 +31,7 @@ def _ttl_s() -> float:
 def _connection():
     import sqlite3
     from core.sandbox import get_paths
-    path = get_paths().root_dir() / "runtime" / "tool_idempotency.sqlite3"
+    path = get_paths().tool_idempotency_state()
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=10)
     db.execute("CREATE TABLE IF NOT EXISTS submissions (key TEXT PRIMARY KEY, recorded REAL, outcome TEXT)")

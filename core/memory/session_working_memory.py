@@ -420,7 +420,8 @@ class WorkingMemoryStore:
                             current = loaded
                             self._data[key] = loaded
                     except Exception:
-                        current = None
+                        logger.warning("[working_memory] invalid persisted version; write refused")
+                        return False
             current_version = int((current or {}).get("version", 0))
             if current_version != int(expected_version):
                 return False
@@ -493,7 +494,7 @@ class SessionWorkingMemory:
 
     def open_thread(self, *, owner_id, character_id, session_id, topic,
                     goal="", summary="", decisions=None, open_questions=None,
-                    commitments=None, evidence_refs=None, space_id=None) -> dict:
+                    commitments=None, evidence_refs=None, space_id=None, _retries=4) -> dict:
         state = self.load_state(owner_id=owner_id, character_id=character_id,
                                 session_id=session_id, space_id=space_id)
         version = int(state["version"])
@@ -507,7 +508,13 @@ class SessionWorkingMemory:
         state["active_thread"] = thread
         for ref in thread["evidence_refs"]:
             state["message_thread_index"][ref] = thread["thread_id"]
-        self.save_state(state, expected_version=version)
+        if not self.save_state(state, expected_version=version):
+            if _retries <= 0:
+                raise RuntimeError("working_memory_version_conflict")
+            return self.open_thread(owner_id=owner_id, character_id=character_id,
+                session_id=session_id, topic=topic, goal=goal, summary=summary,
+                decisions=decisions, open_questions=open_questions, commitments=commitments,
+                evidence_refs=evidence_refs, space_id=space_id, _retries=_retries - 1)
         return self.load_state(owner_id=owner_id, character_id=character_id,
                                session_id=session_id, space_id=space_id)
 
@@ -688,7 +695,7 @@ class SessionWorkingMemory:
                 resulting["goal"] = text
             if re.search(r"答应|承诺|我会|记得要", text):
                 resulting["commitments"] = _clip_list(resulting.get("commitments", []) + [text])
-        if resulting and message.message_id:
+        if resulting and message.message_id and transition != "SIDE_TURN":
             new_state["message_thread_index"][message.message_id] = \
                 resulting["thread_id"]
 

@@ -67,7 +67,12 @@ def _destroy(session_id: str) -> None:
         return
     _docker(["rm", "-f", session["container"]], timeout=30)
     workdir = session["workdir"]
-    subprocess.run(["rm", "-rf", str(workdir)], capture_output=True, timeout=30)
+    import shutil
+    target = Path(workdir).resolve()
+    root = WORK_ROOT.resolve()
+    if target == root or root not in target.parents:
+        raise ValueError("sandbox_workdir_outside_root")
+    shutil.rmtree(target, ignore_errors=False)
 
 
 def _reaper() -> None:

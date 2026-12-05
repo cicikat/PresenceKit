@@ -595,6 +595,13 @@ def test_event_recall_trace_stays_out_of_fetch_context_result(
     _write_active(sandbox, "character_b")
     _apply_base_stubs(monkeypatch)
     traces: list[dict] = []
+    from core.memory.event_store import append_event
+    from core.memory.scope import MemoryScope
+    for event_id in ("event-a", "event-b"):
+        assert append_event(MemoryScope.reality_scope("u1", "character_b"), {
+            "event_id": event_id, "turn_id": "turn-a", "kind": "user_message",
+            "actor": "user", "memory_text": "具体话题证据",
+        }).ok
 
     async def _recall_spy(*args, **kwargs):
         return {

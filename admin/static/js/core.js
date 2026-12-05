@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'fe-hygiene-r2-s5';
+const ADMIN_UI_FRAGMENT_VERSION = 'abcd-closure-20261206';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',
