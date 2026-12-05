@@ -32,7 +32,7 @@ const origin = 'http://127.0.0.1:8769';
       let data;
       if (endpoint === '/proxy') {
         if (denyProxy) return route.fulfill({status: 403, body: 'fixture-scope-denied'});
-        data = {enabled: false, http: '', https: '', model_connection_mode: 'follow_global'};
+        data = {enabled: false, http: 'http://initial.proxy.test:8080', https: '', model_connection_mode: 'follow_global'};
       }
       if (endpoint === '/image-presets') data = {presets, routes: {}, purposes: []};
       if (endpoint.startsWith('/image-presets/presets/')) { presets[decodeURIComponent(endpoint.split('/').at(-1))] = req.postDataJSON(); data = {}; }
@@ -70,6 +70,7 @@ const origin = 'http://127.0.0.1:8769';
 
     // 1. setup (+ setup-network proxy)
     await openPage('setup', 'setup-network');
+    await page.waitForFunction(() => document.getElementById('proxy-http').value === 'http://initial.proxy.test:8080');
     await page.locator('#proxy-http').fill('http://proxy.example.test:8080');
     await page.locator('#proxy-model-mode').selectOption('auto');
     await page.locator('[data-action="saveProxy"]').click();

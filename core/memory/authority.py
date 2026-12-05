@@ -30,6 +30,7 @@ LAYER_AUTHORITY: dict[str, dict] = {
     "1_system_prompt": _SYS,
     "1.4_perception": _e("pending_perception", "system"),
     "1.5_fact_boundary": _SYS,
+    "1.6_speaker_boundary": _SYS,
     "2_char_desc": _e("character_card", "character_self"),
     "2.2_stage_presence": _e("stage", "system"),
     "2_jailbreak": _e("preset", "system"),

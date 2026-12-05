@@ -132,6 +132,7 @@ def _seed_episode(uid, char_id):
     em._save_memories(uid, [{
         "id": "ep1",
         "narrative_summary": "聊到了最近的工作",
+        "user_said": ["我使用 Windows 工作"],
         "emotion_peak": "neutral",
         "strength": 0.8,
         "consolidated_at": None,

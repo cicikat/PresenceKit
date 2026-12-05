@@ -20,6 +20,16 @@ def entries(row: dict) -> list[dict]:
     return automatic + list(row.get("notes") or [])
 
 
+def current_entries(row, uid, char_id):
+    from core.memory import domain_cutover as dc, domain_migration as dm
+    original = {note["note_id"]: note for note in entries(row)}
+    if dc.active(uid, char_id):
+        for note in dm.read_migrated_document_notes(uid, char_id, row["document_id"]):
+            old = original.get(note["note_id"], {})
+            original[note["note_id"]] = {**old, **note, "revision": note.get("revision") or old.get("revision", 0)}
+    return list(original.values())
+
+
 def read(uid: str, char_id: str, document_id: str = "", query: str = "", offset: int = 0) -> dict:
     uid, char_id = safe_user_id(uid), safe_character_id(char_id)
     matches = []
@@ -28,7 +38,7 @@ def read(uid: str, char_id: str, document_id: str = "", query: str = "", offset:
         if (row.get("deleted_at") or row.get("uid") != uid or row.get("char_id") != char_id
                 or (document_id and row.get("document_id") != document_id)):
             continue
-        for note in entries(row):
+        for note in current_entries(row, uid, char_id):
             if needle and needle not in (str(row.get("filename", "")) + " " + note["content"]).casefold():
                 continue
             matches.append({**note, "document_id": row["document_id"], "filename": str(row.get("filename", ""))[:100]})
@@ -49,7 +59,9 @@ def write(uid: str, char_id: str, document_id: str, content: str, start_offset: 
     if (mode not in {"append", "replace"} or not content.strip() or len(content) > 1500
             or len(json.dumps(content, ensure_ascii=False)) > 6000):
         return {"ok": False, "error": "invalid_content_or_mode", "content_limit": 1500}
-    with library.scope_lock(uid, char_id):
+    from core.scoped_file_lock import file_lock
+    from core.sandbox import get_paths
+    with library.scope_lock(uid, char_id), file_lock(get_paths().character_self_db(uid, char_id=char_id).with_suffix(".notes.lock")):
         rows = library._load(uid, char_id)
         row = next((item for item in rows if item.get("document_id") == document_id
                     and item.get("uid") == uid and item.get("char_id") == char_id
@@ -59,7 +71,7 @@ def write(uid: str, char_id: str, document_id: str, content: str, start_offset: 
         text = str(row.get("searchable_text") or "")
         if not 0 <= start_offset < end_offset <= len(text):
             return {"ok": False, "error": "invalid_source_range", "total_chars": len(text)}
-        notes = row.setdefault("notes", [])
+        notes = [note for note in current_entries(row, uid, char_id) if note.get("source") != "summary_model"]
         previous = next((item for item in notes if item.get("note_id") == note_id), None)
         if note_id and previous is None:
             return {"ok": False, "error": "note_not_found_or_automatic_readonly"}
@@ -78,6 +90,12 @@ def write(uid: str, char_id: str, document_id: str, content: str, start_offset: 
             notes[notes.index(previous)] = note
         else:
             notes.append(note)
+        from core.memory import domain_cutover as dc, domain_migration as dm
+        if dc.active(uid, char_id):
+            payload = {**note, "document_id": document_id, "filename": row.get("filename", ""), "doc_content_hash": dm._hash(text)}
+            dc.put(uid, char_id, dm.SOURCE_DOCUMENT, f"{document_id}:{note['note_id']}", payload)
+            return {"ok": True, **note, "document_id": document_id}
+        row["notes"] = notes
         if not library._write(uid, char_id, rows):
             library.record_failure(uid=uid, char_id=char_id, reason="document_note_write")
             return {"ok": False, "error": "storage_failed"}

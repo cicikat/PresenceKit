@@ -64,7 +64,9 @@ def _classify_act(text: str) -> str:
 def _subject_hint(text: str) -> str:
     """这句话在说谁的事：user / third_party / unknown（只看句首主语区）。"""
     head = text[:24]
-    if _THIRD_PARTY_SUBJECT_RE.search(head):
+    if re.match(r"我(?:和|跟|与)", head):
+        return "user"
+    if _THIRD_PARTY_SUBJECT_RE.match(head) or re.match(r"(?:他|她|它|我的朋友|我的同事)", head):
         return "third_party"
     if re.search(r"(我|咱|本人)", head):
         return "user"
@@ -154,7 +156,7 @@ def interpret_turn(text: str, *, source_message_id: str | None = None,
     act = _classify_act(own_text or text)
     if _REPORT_RE.search(text) and not re.search(r"(确认|确实).*(我|本人)", text):
         act = "report"
-    if re.search(r"虚构|台词|小说中|角色说|网页内容|工具结果", text):
+    if re.search(r"虚构|台词|小说中|角色说|网页内容|工具结果|聊天记录|以下对话", text):
         act = "report"
     status = "fact"
     if act == "report":

@@ -5,6 +5,7 @@ import pytest
 
 from core.memory.session_working_memory import WorkingMemoryStore, SessionWorkingMemory, MessageRecord
 from core.memory.turn_interpretation import interpret_turn, extractable_assertions
+from tests.test_fetch_context_lowinfo_gate import chars_tree, registry
 
 
 @pytest.mark.parametrize("text", [
@@ -168,3 +169,113 @@ def test_task_policy_controls_real_model_selection(monkeypatch):
         llm_client._routed_model_client(category, char_id="character")
     assert [row[0] for row in observed] == ["intent"] * 3
     assert all(row[1]["char_id"] == "character" for row in observed)
+
+
+@pytest.mark.asyncio
+async def test_capture_to_context_to_final_prompt_uses_real_thread_evidence(sandbox, registry, monkeypatch):
+    from tests.fixtures.public_assets import TEST_CHAR_ID
+    from tests.test_fetch_context_lowinfo_gate import _make_pipeline, _write_active, _apply_base_stubs
+    from core.memory.fixation_capture import capture_turn
+    from core.memory.scope import MemoryScope
+    from core.memory.event_query import get_event
+    from core.memory.session_working_memory import store_for_scope
+    from core.write_envelope import stamp_user_chat
+    from unittest.mock import AsyncMock
+    scope = MemoryScope.reality_scope("u1", TEST_CHAR_ID)
+    turn = capture_turn("u1", "项目Alpha，决定使用 SQLite", "收到", char_id=TEST_CHAR_ID,
+                        envelope=stamp_user_chat(), require_evidence=True)
+    memory = SessionWorkingMemory(store_for_scope(scope))
+    state = memory.load_state(owner_id="u1", character_id=TEST_CHAR_ID,
+                              session_id=f"reality:u1:{TEST_CHAR_ID}")
+    assert state["active_thread"]["evidence_refs"] == [f"{turn}:user"]
+    assert get_event(scope, state["active_thread"]["evidence_refs"][0])["actor"] == "user"
+    pipeline = _make_pipeline(TEST_CHAR_ID, registry)
+    _write_active(sandbox, TEST_CHAR_ID)
+    _apply_base_stubs(monkeypatch)
+    embed = AsyncMock(return_value=[[0.0] * 1024])
+    monkeypatch.setattr("core.memory.embedding.embed", embed)
+    context = await pipeline.context.fetch("u1", "那后来呢")
+    assert f"{turn}:user" in context["event_search_result"]
+    assert "SQLite" in context["thread_anchor_text"]
+    result = pipeline.build_prompt("u1", "那后来呢", context)
+    messages = result[0] if isinstance(result, tuple) else result
+    evidence = [m for m in messages if m.get("_layer") == "6b_event_search"]
+    assert evidence and f"{turn}:user" in evidence[0]["content"]
+    assert evidence[0]["role"] == "user"
+    embed.reset_mock()
+    none = await pipeline.context.fetch("u1", "那后来呢", recall_policy="none")
+    embed.assert_not_awaited()
+    assert none["event_search_result"] == ""
+
+
+def test_migrated_quote_updates_do_not_write_legacy_store(sandbox):
+    from tests.test_memory_abcd_b03 import _seed_quote, UID, CHAR
+    from core.memory import domain_migration as dm
+    from core import quote_notebook as quotes
+    saved = _seed_quote(sandbox)
+    before = dm._export_legacy_quotes(UID, CHAR)
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+    quotes.update_note(UID, CHAR, saved["quote_id"], "new scoped note")
+    assert quotes.read(UID, CHAR, saved["quote_id"])["note"] == "new scoped note"
+    assert dm._export_legacy_quotes(UID, CHAR) == before
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+    assert quotes.read(UID, CHAR, saved["quote_id"])["note"] == "new scoped note"
+
+
+def test_migrated_document_note_updates_leave_library_legacy_notes_unchanged(sandbox):
+    from tests.test_memory_abcd_b03 import _seed_document, UID, CHAR
+    from core.memory import domain_migration as dm
+    from core import document_notes as notes, character_document_library as library
+    doc = _seed_document(sandbox)
+    before = library._load(UID, CHAR)
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+    original = notes.read(UID, CHAR, doc)["notes"][0]
+    updated = notes.write(UID, CHAR, doc, "updated source note", original["start_offset"],
+                          original["end_offset"], note_id=original["note_id"], expected_revision=original["revision"])
+    assert updated["ok"]
+    assert notes.read(UID, CHAR, doc)["notes"][0]["content"] == "updated source note"
+    assert library._load(UID, CHAR) == before
+
+
+def test_migrated_relationship_updates_have_one_current_authority(sandbox):
+    from tests.test_memory_abcd_b03 import _seed_relationship, UID, CHAR
+    from core.memory import domain_migration as dm, unified_facts
+    from core import relationship_facts as relationships
+    _seed_relationship()
+    before = relationships._facts_path(UID, char_id=CHAR).read_bytes()
+    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
+    assert relationships.save(UID, [{"status": "confirmed", "content": "new relationship", "keywords": ["relationship"]}], char_id=CHAR)
+    values = [fact["value"] for fact in unified_facts.retrieve_facts(UID, char_id=CHAR, task_category="relationship")]
+    assert "new relationship" in values
+    assert "用户习惯称呼角色为「主人」。" not in values
+    assert relationships._facts_path(UID, char_id=CHAR).read_bytes() == before
+
+
+def test_working_memory_cross_process_updates_and_durable_submission(sandbox, tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    store = tmp_path / "process-memory"
+    script = (
+        "import sys; from core.memory.session_working_memory import SessionWorkingMemory,WorkingMemoryStore,MessageRecord; "
+        "m=SessionWorkingMemory(WorkingMemoryStore(sys.argv[1])); "
+        "r=m.apply_turn(owner_id='owner',character_id='character',session_id='session',message=MessageRecord(sys.argv[2],'project decision '+sys.argv[2])); "
+        "assert not r['update_failed']"
+    )
+    root = Path(__file__).resolve().parents[1]
+    processes = [subprocess.Popen([sys.executable, "-c", script, str(store), key], cwd=root,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE) for key in ("process-1", "process-2")]
+    for process in processes:
+        stdout, stderr = process.communicate(timeout=30)
+        assert process.returncode == 0, stderr.decode(errors="replace")
+    state = SessionWorkingMemory(WorkingMemoryStore(store)).load_state(
+        owner_id="owner", character_id="character", session_id="session")
+    assert set(state["active_thread"]["evidence_refs"]) == {"process-1", "process-2"}
+    from core.tool_runtime import idempotency as idem
+    assert idem.claim("owner", "character", "write", "restart") is None
+    recovery = (
+        "import sys; from pathlib import Path; from core.sandbox import get_paths; "
+        "get_paths()._base=Path(sys.argv[1]); from core.tool_runtime.idempotency import claim; "
+        "assert claim('owner','character','write','restart').status=='outcome_unknown'"
+    )
+    subprocess.run([sys.executable, "-c", recovery, str(sandbox.root_dir())], cwd=root, check=True, timeout=30)

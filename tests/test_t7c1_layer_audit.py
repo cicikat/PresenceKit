@@ -53,22 +53,20 @@ async def test_audit_only_attributes_rendered_evidence(layered_history, mode):
     assert config_loader.get_config()['memory_dossiers']['suppression'] == mode
     context = await pipeline.context.fetch(scope.uid, 'coffee')
     assert 'DOSSIER UNDERSTANDING' in context['memory_dossier_context']
-    assert bool(context['event_search_result']) == (mode == 'overlap'), context
+    assert context['event_search_result']
+    assert 'dossier:user' not in context['event_search_result']
     trace = context['_state_trace']
     rendered_raw = re.findall(r'\[event_id=(\S+)', context['event_search_result'])
     assert set(trace['event_log_event_ids']) == set(rendered_raw)
     assert set(trace['event_log_ids']) == {value.removesuffix(':user') for value in rendered_raw}
     assert trace['dossier_ids'] == [dossier_id] and trace['dossier_event_ids'] == ['dossier:user']
-    assert trace['episodic_event_ids'] == (['episode:user'] if mode == 'overlap' else [])
+    assert trace['episodic_event_ids'] == ['episode:user']
     result = pipeline.build_prompt(scope.uid, 'coffee', context)
     messages = result[0] if isinstance(result, tuple) else result
     packet = compose_shadow_packet(context, {'messages': messages, 'debug_info': {}}, query='coffee')
     by_layer = {item['layer']: item for item in packet['layers']}
     assert by_layer['6b_memory_dossiers']['item_ids'] == [dossier_id]
-    if mode == 'global':
-        assert context['event_search_result'] == context['episodic_result'] == ''
-        assert '6b_event_search' not in by_layer
-    else:
-        assert 'EPISODE NARRATIVE' in context['episodic_result']
-        assert set(by_layer['6b_event_search']['item_ids']) == {'raw', 'episode'}
+    # Legacy global configuration now means evidence-overlap suppression.
+    assert 'EPISODE NARRATIVE' in context['episodic_result']
+    assert set(by_layer['6b_event_search']['item_ids']) == {'raw', 'episode'}
     assert 'DOSSIER UNDERSTANDING' not in str(packet)

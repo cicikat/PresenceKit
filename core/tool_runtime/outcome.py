@@ -29,22 +29,11 @@ def log_execution_error(tool_name, origin, error):
     and stack (exc_info) so the call site can be located.  The exception
     message is redacted first — secrets and absolute paths never reach the
     log through this entry, and nothing here is shown to the Agent."""
-    try:
-        import traceback as _tb
-        from core.errors.redaction import redact_diagnostic, redact_text
-        safe_message = redact_text(error)
-        # Format the stack ourselves and redact it: passing exc_info would
-        # let the raw exception text (secrets, paths) bypass redaction when
-        # a handler without the global redacting formatter renders it.
-        safe_trace = redact_diagnostic(
-            "".join(_tb.format_exception(type(error), error, error.__traceback__))
-        ) if isinstance(error, BaseException) else ""
-    except Exception:
-        safe_message, safe_trace = "<unavailable>", ""
-    logger.error(
-        "[tool_dispatcher.execute] tool=%s origin=%s error_type=%s error=%s\n%s",
-        tool_name, origin, type(error).__name__, safe_message, safe_trace,
-    )
+    import traceback
+    frames = traceback.extract_tb(error.__traceback__) if isinstance(error, BaseException) else []
+    logger.error("[tool_dispatcher.execute] tool=%s origin=%s error_type=%s frames=%s",
+                 tool_name, origin, type(error).__name__,
+                 [(frame.name, frame.lineno) for frame in frames])
 
 
 def _mcp_server_reported_error(error: Exception) -> str | None:

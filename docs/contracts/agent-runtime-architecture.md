@@ -270,6 +270,10 @@ a durable 副链 does not by itself mean the foreground 主链 cannot use that c
 
 | Tools | Target capability | Constraint |
 |---|---|---|
+| `manage_goal` | existing Goal/SelfWake lifecycle | Invocation-bound owner, character, space and thread; saved plans are not execution receipts; scheduler and tool permission gates remain authoritative |
+| `pin_self_wakeup`, `list_self_wakeups`, `update_self_wakeup`, `cancel_self_wakeup` | private self-wake | scoped pins with revision, expiry and bounded execution; goal-linked pins recheck current goal state and configuration |
+| `list_sandbox_tasks`, `reply_sandbox_task`, `list_vault_credentials`, `request_credential_input`, `inspect_image` | existing task/credential/vision adapters | current principal only; metadata handles never confer new permissions; unavailable sessions fail explicitly; vision output is untrusted |
+| `space_list`, `space_create`, `space_get`, `space_add_item` | character-owned Studio Space | current owner/character grants; records remain attributed task data rather than user facts |
 | `get_time`, `weather`, `web_search` | clock/network information | foreground bounded read/untrusted output |
 | `list_reminders`, `get_reminder`, `add_reminder`, `update_reminder`, `cancel_reminder`, `restore_reminder` | scheduler | current (256 E): Reality owner+char schedules; CAS update; cancel recoverable; completed lease not revived; delivery rechecks revision |
 | `fs_list`, `fs_read` | backend/external read | current (256 B): backend default-read, allow_roots as discovery hints, unified redaction before truncate; owner/char/realm isolation remains |

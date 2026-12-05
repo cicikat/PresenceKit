@@ -21,7 +21,6 @@ import json
 import logging
 import re
 import secrets
-import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -43,8 +42,6 @@ MAX_SELF_FILE_CHARS = 2000
 MAX_SELF_FILES_TOTAL_CHARS = 6000
 MAX_SUMMARY_CHARS = 500
 
-_LOCKS: dict[str, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
 _chat_turn_override = None
 
 
@@ -94,10 +91,9 @@ def self_wakeup_settings() -> dict[str, Any]:
     }
 
 
-def _lock_for(path: Path) -> threading.RLock:
-    key = str(path)
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(key, threading.RLock())
+def _lock_for(path: Path):
+    from core.scoped_file_lock import file_lock
+    return file_lock(path.with_suffix(".lock"))
 
 
 def _store_path(uid: str, char_id: str) -> Path:

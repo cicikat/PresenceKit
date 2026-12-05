@@ -145,8 +145,10 @@ function renderFoodRecords() {
   if (!root || !_foodSnapshot || root.dataset.state === 'loading' || root.dataset.state === 'error') return;
   const value = _foodSnapshot;
   const stats = `<div class="pk-stats">待处理 ${Number(value.pending)} · 失败 ${Number(value.failed)} · 项目 ${Number(value.total)}</div><p>${escapeHtml(value.count_semantics)}</p>`;
+  const migration = value.migration;
+  const migrationStatus = migration ? `<p>独立饮食记忆已退役 · 迁移${migration.verified ? '已核验' : '待核验'} ${Number(migration.checked)} 条 · 当前写入：${value.cutover_active ? '统一事实与角色空间' : '等待显式迁移'}</p>` : '';
   const records = (items) => items.map(item => `<article class="pk-record"><strong>${escapeHtml(item.name)}</strong> · ${escapeHtml(({like:'喜欢',dislike:'不喜欢'})[item.evaluation] || '未明确评价')}<small>已记录吃过 ${Number(item.recorded_eaten_count)} 次 · ${escapeHtml(new Date(item.last_evidence_at * 1000).toLocaleString())}</small><p>${escapeHtml(item.evaluation_quote || item.temporary_refusal_quote || '')}</p></article>`).join('') || '<p class="pk-empty">暂无记录</p>';
-  root.innerHTML = stats + '<h4>食品与店名（本页最多 20 项）</h4>' + records(value.items) + '<h4>口味记录（最多 12 项）</h4>' + records(value.tastes);
+  root.innerHTML = migrationStatus + stats + '<h4>食品与店名（本页最多 20 项）</h4>' + records(value.items) + '<h4>口味记录（最多 12 项）</h4>' + records(value.tastes);
 }
 async function loadFoodSettings() {
   await foodOperation('settings', async () => {

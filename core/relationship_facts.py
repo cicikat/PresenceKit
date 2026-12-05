@@ -47,6 +47,12 @@ def _facts_path(uid: str, *, char_id: str):
 # ── 核心存取 ──────────────────────────────────────────────────────────────────
 
 def load(uid: str, *, char_id: str) -> list[dict]:
+    from core.memory.domain_cutover import snapshot
+    current = snapshot(uid, char_id, "relationship_facts")
+    return current if current is not None else load_legacy(uid, char_id=char_id)
+
+
+def load_legacy(uid: str, *, char_id: str) -> list[dict]:
     """加载全部事实条目（含 pending/confirmed/archived）"""
     p = _facts_path(uid, char_id=char_id)
     if not p.exists():
@@ -61,6 +67,12 @@ def load(uid: str, *, char_id: str) -> list[dict]:
 
 def save(uid: str, facts: list[dict], *, char_id: str) -> bool:
     """原子写入事实列表"""
+    from core.memory import domain_cutover as dc
+    if dc.active(uid, char_id):
+        dc.save_snapshot(uid, char_id, "relationship_facts", facts)
+        from core.memory.provenance_log import append
+        append(str(uid), char_id, artifact="unified_facts", trigger_signal="relationship_admin_update")
+        return True
     p = _facts_path(uid, char_id=char_id)
     p.parent.mkdir(parents=True, exist_ok=True)
     try:

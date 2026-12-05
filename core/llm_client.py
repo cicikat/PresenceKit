@@ -1206,7 +1206,7 @@ async def summarize_turn(
                 "\n这是群聊投影：必须用第三人称并保留名字归属，例如“甲说了…，乙回应…”。"
                 "不得把不同说话人的内容合并成无主语陈述。"
             )
-        mc = _routed_model_client("summary")
+        mc = _routed_model_client("summary", char_id=char_id)
         user_content = (
             f"场景旁白（非用户发言，不代表已发生的事）:{user_msg}\n角色回复:{reply}"
             if is_trigger_turn

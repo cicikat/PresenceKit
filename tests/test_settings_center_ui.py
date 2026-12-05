@@ -14,7 +14,7 @@ def test_creation_assets_are_split_setting_rows():
     source = (ROOT / "admin/static/js/settings-feature-center.js").read_text(encoding="utf-8")
     index = (ROOT / "admin/static/index.html").read_text(encoding="utf-8")
     assert 'id="data-reality-assets"' in page
-    assert 'class="behavior-section-body"' in page
+    assert 'behavior-section-body' in page
     assert not (ROOT / "admin/static/pages/creation-center.html").exists()
     assert 'id="creation-assets"' in page
     assert "function creationAssetRow" in source

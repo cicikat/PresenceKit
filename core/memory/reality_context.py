@@ -269,12 +269,17 @@ class RealityContextReader:
         relation         = user_relation.get_relation(uid, char_id=char_id)
         lore_entries, _lore_trace = scoped_lore_engine.match(content, history, return_trace=True)
 
-        # 关系事实（动态世界书）— 只注入 confirmed 条目，不含 pending
+        _relationship_task = False
+        # Unmigrated scopes retain their compatibility reader; migrated scopes
+        # project the same authority through the unified facts layer only.
         try:
             from core.relationship_facts import match as _rf_match
             rf_entries = _rf_match(uid, content, history, char_id=char_id)
             if rf_entries:
-                lore_entries = lore_entries + rf_entries
+                from core.memory.domain_cutover import active as domain_cutover_active
+                _relationship_task = domain_cutover_active(uid, char_id)
+                if not _relationship_task:
+                    lore_entries = lore_entries + rf_entries
         except Exception as _rfe:
             logger.warning("[pipeline.fetch_context] relationship_facts match failed: %s", _rfe)
 
@@ -311,6 +316,8 @@ class RealityContextReader:
                 _task_category = "food"
             elif any(k in content for k in ("代码", "报错", "函数", "仓库", "脚本")):
                 _task_category = "code"
+            elif _relationship_task or _long_term_query:
+                _task_category = "relationship"
             _q6_facts = _retrieve_facts(uid, char_id=char_id, task_category=_task_category) if _task_category else []
             _q6_fact_ids = [fact["fact_id"] for fact in _q6_facts]
         except Exception as _q6_exc:
@@ -352,6 +359,14 @@ class RealityContextReader:
                         occurred_after=_since_ts, occurred_before=_until_ts)
                     event_search_result = _fused["text"]
                     _er_event_ids = _fused["event_ids"]
+                    _prior_hits = {hit["id"]: hit for hit in _er_trace.get("event_log_hits", [])}
+                    _scores = {hit["id"]: hit for hit in _wm_recall["candidates"]}
+                    _er_trace["raw_event_ids"] = _er_event_ids
+                    _er_trace["raw_turn_ids"] = _fused["turn_ids"]
+                    _er_trace["event_log_hits"] = [
+                        {**_prior_hits.get(event_id, {"id": event_id, "match": "rrf", "bucket": "event",
+                           "score": _scores[event_id]["rrf_score"]}),
+                         "rrf_score": _scores[event_id]["rrf_score"]} for event_id in _er_event_ids]
                     _wm_recall["diagnostics"]["injected_event_ids"] = _er_event_ids
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)

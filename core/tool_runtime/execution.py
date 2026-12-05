@@ -93,7 +93,7 @@ async def _execute_structured_impl(
                 user_id, char_id,
                 tool=tool_name, origin=origin, status=status,
                 args_digest=action_trace.build_args_digest(tool_name, tool_args),
-                result_digest=action_trace.build_result_digest(tool_name, digest_source),
+                result_digest=action_trace.build_result_digest(tool_name, tool_name if outcome.scoped_event_tool(tool_name) else digest_source),
                 echo_event_log=bool(_TOOL_REGISTRY.get(tool_name, {}).get("echo_event_log", True)),
                 **trace_kwargs,
             )
@@ -418,5 +418,5 @@ async def _execute_structured_impl(
         fallback = f'{type(e).__name__}：工具内部执行失败，本次没有可确认的结果。'
         _trace("failed", fallback)
         await _notify_status("failed")
-        return outcome.failure_outcome('timeout' if isinstance(e, TimeoutError) else 'tool_failed', fallback,
+        return outcome.failure_outcome('timeout' if isinstance(e, (asyncio.TimeoutError, TimeoutError)) else 'tool_failed', fallback,
                                        status='tool_failed')

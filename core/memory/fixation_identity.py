@@ -159,9 +159,15 @@ async def _synthesize_identity(
         if not ep.get("voice_low_confidence") and not _facade._is_low_conf_voice(ep)
     ]
     from core.memory.turn_interpretation import interpret_turn, extractable_assertions
-    eligible = [{**ep, "user_said": "\n".join(extractable_assertions(
-        interpret_turn(str(ep.get("user_said") or ep.get("raw_facts") or ""))))}
-        for ep in eligible]
+    attributed = []
+    for ep in eligible:
+        statements = ep.get("user_said") or ep.get("raw_facts") or []
+        if isinstance(statements, str):
+            statements = [statements]
+        own = [assertion for statement in statements
+               for assertion in extractable_assertions(interpret_turn(str(statement)))]
+        attributed.append({**ep, "user_said": own})
+    eligible = attributed
     eligible = [ep for ep in eligible if ep["user_said"]]
     if not eligible:
         return {}, []

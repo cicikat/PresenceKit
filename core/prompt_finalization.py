@@ -88,9 +88,6 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     except Exception:
         _deduped_fact_lines = []
 
-    from core.prompt_assembly import isolate_context_data
-    messages = isolate_context_data(messages)
-
     # Re-render against the selected history after ablation. History is not a
     # droppable budget layer, so these are the messages the model will receive.
     from core.reply_focus import in_recent_history
@@ -148,7 +145,8 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     elif budget.original_chars > SOFT_LIMIT:
         _prompt_logger.warning(f"[prompt] token估算超软警戒: {budget.original_chars}")
 
-    messages = budget.messages
+    from core.prompt_assembly import isolate_context_data
+    messages = isolate_context_data(budget.messages)
     for _meta_message in messages:
         _meta_message["_estimated_tokens"] = round(len(_meta_message["content"]) / 1.7, 1)
 
