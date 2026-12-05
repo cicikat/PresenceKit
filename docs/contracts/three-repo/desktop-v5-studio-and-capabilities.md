@@ -87,12 +87,20 @@ moment 字段：`kind`（`diary`/`artifact`/`space`）、`at`（本地时间 ISO
 `summary`（人话短句）、`ref`（日记日期 / artifact id / space id）。
 
 - **选型记录**：采用新增独立端点而非扩展 flow 投影——后端没有面向桌面的 flow HTTP
-  投影端点，新端点冻结小契约、不改既有接口形状；桌面 Phase 0.3 副栏后续按本契约切换。
+  投影端点，新端点冻结小契约、不改既有接口形状；桌面「今天的动向」按本契约读取，
+  不再以旧情绪或焦点记录代替日记、作品和空间事件。
 - 只汇总真实落盘事件：今日日记（当日文件且当日修改）、今日新建/更新的产物、
   今日新建/更新的创作空间；按 `at` 倒序；今日无动态返回空列表，不编造。
 
 ## 6. 状态
 
-- 本篇接口：`current`（后端已落地，桌面 Phase 2.3 / 3B 接入为后续工单）。
+- 本篇接口：`current`。桌面今日动向消费点为 `src/windows/chat/components/SubFlow.tsx`，
+  经 `src/shared/api/privateSpace.ts` 和 Tauri `load_today_moments` 读取。
+- 桌面共同记忆沿用现有 `memory.read` 接口：`GET /memory/{owner_id}/mid-term?char_id=`
+  的 `events[].summary` 与 `GET /memory/{owner_id}/episodic?char_id=` 的
+  `entries[].narrative_summary`。owner/character 来自当前 Reality session；切换范围后丢弃旧响应。
+  仅投影摘要与时间、标识，不将旧情绪流作为记忆概括。接口形状、鉴权与后端记忆真值不变。
+- 私密空间封面是桌面本地装饰设置，使用独立 `private_cover` 存储用途；无后端能力开关、
+  无手机设置或 relay 变更。手机当前不消费以上桌面动向投影。
 - 已知 open：self 空间「小工具」目前以文件条目形式列出（self_tool_recipes 的工具定义
   未单独投影为可展示清单），桌面作品库先按文件条目消费；如需工具定义级清单另开工单。
