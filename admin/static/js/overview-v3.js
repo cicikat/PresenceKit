@@ -12,15 +12,18 @@ function _ovTag(text, kind) {
   return tag;
 }
 
-function _ovHealthCard(labelKey, fallback, statusText, ok) {
-  const card = document.createElement('div');
-  card.className = 'card';
-  const title = document.createElement('h4');
-  title.textContent = t(labelKey, fallback);
-  const line = document.createElement('p');
-  line.append(_ovTag(statusText, ok === null ? '' : ok ? 'success' : 'danger'));
-  card.append(title, line);
-  return card;
+function _ovHealthCard(labelKey, fallback, statusText, ok, icon) {
+  const row = document.createElement('div');
+  row.className = 'service-row';
+  const chip = document.createElement('span');
+  chip.className = 'metricicon';
+  chip.setAttribute('aria-hidden', 'true');
+  chip.textContent = icon || '◉';
+  const name = document.createElement('span');
+  name.className = 'service-name';
+  name.textContent = t(labelKey, fallback);
+  row.append(chip, name, _ovTag(statusText, ok === null ? '' : ok ? 'success' : 'danger'));
+  return row;
 }
 
 function _ovFeatureStatus(features, id) {
@@ -58,25 +61,53 @@ function _ovRenderTrend(entries) {
   svg.setAttribute('viewBox', '0 0 100 32');
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('width', '100%');
-  svg.setAttribute('height', '64');
+  svg.setAttribute('height', '150');
   const points = days.map(([, count], index) => {
     const x = days.length === 1 ? 50 : (index / (days.length - 1)) * 100;
     const y = 30 - (count / max) * 27;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
+  const area = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+  const firstX = days.length === 1 ? '50' : '0';
+  const lastX = days.length === 1 ? '50' : '100';
+  area.setAttribute('points', `${firstX},32 ${points} ${lastX},32`);
+  area.setAttribute('fill', '#5966c9');
+  area.setAttribute('opacity', '0.16');
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
   line.setAttribute('points', points);
   line.setAttribute('fill', 'none');
   line.setAttribute('stroke', '#5966c9');
   line.setAttribute('stroke-width', '1.5');
-  svg.append(line);
+  svg.append(area, line);
   const caption = document.createElement('p');
   caption.className = 'admin-source-hint';
   caption.textContent = days.map(([day, count]) => `${day}: ${count}`).join(' · ');
   host.append(svg, caption);
 }
 
+function _ovRenderActivity(items) {
+  const list = document.getElementById('ov-activity');
+  if (!list) return;
+  list.replaceChildren();
+  const rows = (items || []).slice(0, 5);
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'activity-empty';
+    li.textContent = t('overview.v3.empty', 'No data yet');
+    list.append(li);
+    return;
+  }
+  rows.forEach(item => {
+    const li = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = String(item.task_id || item.id || '—');
+    li.append(text, _ovTag(String(item.status || 'unknown'), item.status === 'completed' ? 'success' : item.status === 'failed' ? 'danger' : ''));
+    list.append(li);
+  });
+}
+
 function _ovRenderTasks(items) {
+  _ovRenderActivity(items);
   const body = document.getElementById('ov-tasks-body');
   if (!body) return;
   body.replaceChildren();
@@ -130,6 +161,8 @@ async function loadOverviewV3() {
       heroStatus.textContent = `${t('overview.v3.hero_state', 'Runtime')}: ${d.status === 'running' ? t('status.running', '运行中') : (d.status || '—')} · ${t('overview.v3.kpi.users', 'Known users')}: ${d.known_user_count ?? '—'}`;
     }
     _ovText('ov-kpi-users', d.known_user_count);
+    _ovText('ov-fact-users', d.known_user_count);
+    _ovText('ov-fact-state', d.status === 'running' ? t('status.running', '运行中') : (d.status || '—'));
   } else if (heroStatus) {
     heroStatus.textContent = t('overview.v3.load_failed', 'Some data failed to load');
   }
@@ -137,14 +170,14 @@ async function loadOverviewV3() {
   const features = effectiveR.status === 'fulfilled' ? (effectiveR.value?.features || []) : [];
   const sandbox = sandboxR.status === 'fulfilled' ? sandboxR.value : null;
   const cards = [
-    _ovHealthCard('overview.v3.health.agent', 'Agent runtime', ...(() => { const s = _ovFeatureStatus(features, 'autonomy'); return [s.text, s.ok]; })()),
-    _ovHealthCard('overview.v3.health.memory', 'Memory & storage', ...(() => { const s = _ovFeatureStatus(features, 'embedding'); return [s.text, s.ok]; })()),
+    _ovHealthCard('overview.v3.health.agent', 'Agent runtime', ...(() => { const s = _ovFeatureStatus(features, 'autonomy'); return [s.text, s.ok]; })(), '⬢'),
+    _ovHealthCard('overview.v3.health.memory', 'Memory & storage', ...(() => { const s = _ovFeatureStatus(features, 'embedding'); return [s.text, s.ok]; })(), '▦'),
     _ovHealthCard('overview.v3.health.sandbox', 'Sandbox Worker',
       sandbox ? (sandbox.enabled ? t('overview.v3.status.ok', 'Ready') : t('overview.v3.status.unknown', 'Unknown')) : t('overview.v3.status.unknown', 'Unknown'),
-      sandbox ? Boolean(sandbox.enabled && sandbox.configured) : null),
-    _ovHealthCard('overview.v3.health.routing', 'Model routing', ...(() => { const s = _ovFeatureStatus(features, 'model_routing'); return [s.text, s.ok]; })()),
-    _ovHealthCard('overview.v3.health.mcp', 'MCP services', ...(() => { const s = _ovFeatureStatus(features, 'mcp'); return [s.text, s.ok]; })()),
-    _ovHealthCard('overview.v3.health.channels', 'Client channels', ...(() => { const s = _ovFeatureStatus(features, 'channels'); return [s.text, s.ok]; })()),
+      sandbox ? Boolean(sandbox.enabled && sandbox.configured) : null, '⬣'),
+    _ovHealthCard('overview.v3.health.routing', 'Model routing', ...(() => { const s = _ovFeatureStatus(features, 'model_routing'); return [s.text, s.ok]; })(), '↗'),
+    _ovHealthCard('overview.v3.health.mcp', 'MCP services', ...(() => { const s = _ovFeatureStatus(features, 'mcp'); return [s.text, s.ok]; })(), '⚯'),
+    _ovHealthCard('overview.v3.health.channels', 'Client channels', ...(() => { const s = _ovFeatureStatus(features, 'channels'); return [s.text, s.ok]; })(), '✉'),
   ];
   health.append(...cards);
 
@@ -166,6 +199,7 @@ async function loadOverviewV3() {
     const active = Object.values(scopes).reduce((sum, s) => sum + (s.active || 0) + (s.in_flight || 0), 0);
     _ovText('ov-kpi-pins', active);
   }
+  _ovText('ov-fact-apis', `${settled.length - failures}/${settled.length}`);
   if (failures && heroStatus && statusR.status === 'fulfilled') {
     heroStatus.textContent += ` · ${t('overview.v3.load_failed', 'Some data failed to load')}`;
   }

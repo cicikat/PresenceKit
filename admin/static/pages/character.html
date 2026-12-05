@@ -1,5 +1,13 @@
 
-      <h1 class="page-title" data-i18n="character.title">角色卡编辑器</h1>
+      <div class="pagehead">
+        <div class="pagehead-main">
+          <div class="eyebrow" data-i18n="character.page_eyebrow">核心能力 · 角色与人格</div>
+          <h1 class="page-title" data-i18n="character.title">角色卡编辑器</h1>
+          <p class="pagehead-sub" data-i18n="character.page_sub">角色卡、人设与世界书绑定都在这里维护，保存后即时进入提示词层。</p>
+        </div>
+        <div class="pagehead-actions">
+        </div>
+      </div>
 
       <!-- 选择与操作栏 -->
       <div class="card">
@@ -7,14 +15,14 @@
           <h3 data-i18n="settings_center.current_character">当前角色</h3>
           <div class="admin-action-group">
             <button class="btn btn-ghost btn-sm" data-action="loadCharacterList" data-i18n="common.refresh">刷新</button>
-            <button class="btn btn-primary btn-sm" data-action="newCharacter" data-i18n="character.new">➕ 新建角色卡</button>
+            <button class="btn btn-primary btn-sm" data-action="newCharacter" data-i18n="character.new">新建角色卡</button>
             <label class="pk-rel">
               <input type="file" id="char-upload-file" accept=".json,.txt,.md"
                      onchange="uploadCharacterFile(event)" class="is-hidden">
               <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["char-upload-file"]' data-i18n="character.upload">
-                ⬆ 上传角色卡
+                上传角色卡
               </button>
-             <button class="btn btn-ghost btn-sm" data-action="exportCharacter" data-i18n="character.export">📤 导出</button>
+             <button class="btn btn-ghost btn-sm" data-action="exportCharacter" data-i18n="character.export">导出</button>
             </label>
           </div>
         </div>
@@ -24,7 +32,7 @@
           </select>
           <button class="btn btn-primary btn-sm" data-action="setActiveCharacter" data-i18n="character.set_current">设为当前</button>
 
-          <button class="btn btn-ghost btn-sm" data-action="renameCharacter" data-i18n="character.rename">✏️ 重命名</button>
+          <button class="btn btn-ghost btn-sm" data-action="renameCharacter" data-i18n="character.rename">重命名</button>
 
           <span id="char-active-badge" class="badge badge-accent is-hidden"></span>
         </div>
