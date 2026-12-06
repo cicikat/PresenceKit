@@ -24,7 +24,7 @@ from typing import Any, Iterable, Mapping
 from core.memory.path_resolver import resolve_path
 from core.memory.scope import MemoryScope
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SOURCE_POLICY_REVISION = "memory-dossier-source-policy.v1"
 RULES_REVISION = "memory-dossier-rules.v1"
 MAX_BATCH_OPERATIONS = 100
@@ -33,6 +33,12 @@ DEFAULT_LEASE_SECONDS = 900
 DEFAULT_COLD_THEME_SHARE = 0.25
 MAX_TEXT_CHARS = 4000
 _ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_LIFE_EVENT_ID_RE = re.compile(r"^(?:le_)?[0-9a-zA-Z_-]{8,64}$")
+LIFE_EVENT_CATEGORIES = frozenset({
+    "purchase", "food_try", "body_note",
+    "outing_schedule", "preference_shift", "small_commitment",
+})
+LIFE_EVENT_CONFIDENCE = frozenset({"confirmed", "inferred"})
 _VALID_CHAINS = frozenset({"owner_chat", "maintenance", "admin_recovery"})
 _locks: dict[str, threading.RLock] = {}
 _locks_guard = threading.Lock()
@@ -138,7 +144,7 @@ def _connect(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
 
 def _initialize(connection: sqlite3.Connection) -> None:
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-    if version not in {0, 1, 2, 3, 4, SCHEMA_VERSION}:
+    if version not in {0, 1, 2, 3, 4, 5, SCHEMA_VERSION}:
         raise DossierError("schema_mismatch")
     connection.executescript(
         """
@@ -227,9 +233,26 @@ def _initialize(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS maintenance_state (
           state_key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at REAL NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS life_events (
+          event_id TEXT PRIMARY KEY, occurred_at REAL NOT NULL, category TEXT NOT NULL,
+          summary TEXT NOT NULL, importance INTEGER NOT NULL, confidence_status TEXT NOT NULL,
+          valid_from REAL, valid_until REAL, superseded_by TEXT,
+          evidence_refs_json TEXT NOT NULL, run_id TEXT NOT NULL DEFAULT '',
+          operation_id TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
+          created_at REAL NOT NULL, updated_at REAL NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS life_event_evidence (
+          life_event_id TEXT NOT NULL REFERENCES life_events(event_id),
+          reference_kind TEXT NOT NULL DEFAULT 'event',
+          source_id TEXT NOT NULL, valid INTEGER NOT NULL DEFAULT 1,
+          PRIMARY KEY(life_event_id, reference_kind, source_id)
+        );
         CREATE INDEX IF NOT EXISTS idx_dossier_status_title ON dossiers(status, title);
         CREATE INDEX IF NOT EXISTS idx_membership_occurrence ON memberships(occurrence_id, status);
         CREATE INDEX IF NOT EXISTS idx_source_items_status ON source_items(status, store_kind, ingest_sequence);
+        CREATE INDEX IF NOT EXISTS idx_life_events_status_time ON life_events(status, occurred_at DESC, importance DESC);
+        CREATE INDEX IF NOT EXISTS idx_life_events_run ON life_events(run_id, status);
+        CREATE INDEX IF NOT EXISTS idx_life_event_ev_source ON life_event_evidence(reference_kind, source_id, valid);
         """
     )
     columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(source_items)")}
@@ -276,7 +299,7 @@ def schema_status(scope: MemoryScope) -> SchemaStatus:
             with _connect(path, readonly=True) as connection:
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 tables = {str(row[0]) for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            required = {"dossiers", "occurrences", "occurrence_evidence", "memberships", "relations", "understandings", "operations", "invalidations", "source_items", "processing_commits", "maintenance_runs", "maintenance_state"}
+            required = {"dossiers", "occurrences", "occurrence_evidence", "memberships", "relations", "understandings", "operations", "invalidations", "source_items", "processing_commits", "maintenance_runs", "maintenance_state", "life_events", "life_event_evidence"}
             healthy = version == SCHEMA_VERSION and required <= tables
             return SchemaStatus(True, healthy, version, "" if healthy else "schema_mismatch")
         except (OSError, sqlite3.Error):
@@ -301,21 +324,30 @@ def _expect_revision(row: sqlite3.Row, operation: Mapping[str, Any]) -> None:
 def _event_refs(operations: Iterable[Mapping[str, Any]]) -> list[str]:
     result: list[str] = []
     for operation in operations:
-        if operation.get("action") == "create_occurrence":
+        action = operation.get("action")
+        if action == "create_occurrence":
             for ref in operation.get("evidence", []):
                 if isinstance(ref, Mapping) and ref.get("reference_kind") == "event":
                     result.append(str(ref.get("source_id") or ""))
+        elif action == "record_life_event":
+            refs = operation.get("evidence_refs", [])
+            if isinstance(refs, list):
+                for ref in refs:
+                    result.append(str(ref or ""))
     return result
 
 
 def _validate_events(scope: MemoryScope, ids: Iterable[str]) -> None:
     from core.memory.event_query import get_event
+    from core.memory.source_policy import role_source_allowed
     for event_id in set(ids):
         event = get_event(scope, event_id) if event_id else None
         if event is None:
             raise DossierError("evidence_not_found")
         if event.get("tombstoned"):
             raise DossierError("evidence_tombstoned")
+        if not role_source_allowed(event.get("source")):
+            raise DossierError("evidence_source_isolated")
 
 
 def _existing_event_refs(scope, operations):
@@ -493,11 +525,101 @@ def _split(connection: sqlite3.Connection, op: Mapping[str, Any], now: float) ->
     return {"dossier_id": source, "revision": revision, "split_dossier_id": created["dossier_id"]}
 
 
+def _life_event_id(value: object) -> str:
+    raw = str(value or "").strip()
+    if not _LIFE_EVENT_ID_RE.fullmatch(raw):
+        raise DossierError("invalid_life_event_id")
+    return raw
+
+
+def _record_life_event(connection: sqlite3.Connection, op: Mapping[str, Any], now: float, *,
+                       run_id: str = "", operation_id: str = "") -> dict[str, Any]:
+    event_id = _life_event_id(op["event_id"]) if op.get("event_id") else f"le_{_new_id()}"
+    category = str(op.get("category") or "").strip()
+    if category not in LIFE_EVENT_CATEGORIES:
+        raise DossierError("invalid_life_event_category")
+    summary = _text(op.get("summary"), required=True, limit=320)
+    raw_imp = op.get("importance")
+    if isinstance(raw_imp, bool):
+        raise DossierError("invalid_life_event_importance")
+    try:
+        importance = int(raw_imp)
+    except (TypeError, ValueError):
+        raise DossierError("invalid_life_event_importance") from None
+    if not 1 <= importance <= 10:
+        raise DossierError("invalid_life_event_importance")
+    confidence = str(op.get("confidence_status") or "").strip()
+    if confidence not in LIFE_EVENT_CONFIDENCE:
+        raise DossierError("invalid_life_event_confidence")
+    raw_occ = op.get("occurred_at")
+    try:
+        occurred_at = float(now if raw_occ is None else raw_occ)
+    except (TypeError, ValueError):
+        raise DossierError("invalid_time_range") from None
+    if not math.isfinite(occurred_at) or occurred_at < 0:
+        raise DossierError("invalid_time_range")
+    raw_vf = op.get("valid_from")
+    valid_from = occurred_at if raw_vf is None else float(raw_vf)
+    raw_vu = op.get("valid_until")
+    valid_until = None if raw_vu is None else float(raw_vu)
+    if not math.isfinite(valid_from) or (valid_until is not None and (not math.isfinite(valid_until) or valid_until < valid_from)):
+        raise DossierError("invalid_time_range")
+    raw_refs = op.get("evidence_refs")
+    if not isinstance(raw_refs, list) or not raw_refs or len(raw_refs) > 20:
+        raise DossierError("evidence_required")
+    refs = list(dict.fromkeys(_text(ref, required=True, limit=512) for ref in raw_refs))
+    eff_run_id = str(run_id or op.get("run_id") or "")[:128]
+    connection.execute(
+        """INSERT INTO life_events
+           (event_id,occurred_at,category,summary,importance,confidence_status,
+            valid_from,valid_until,superseded_by,evidence_refs_json,run_id,operation_id,
+            status,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,?,?,NULL,?,?,?,'active',?,?)""",
+        (event_id, occurred_at, category, summary, importance, confidence,
+         valid_from, valid_until, _json(refs), eff_run_id, operation_id, now, now),
+    )
+    for source_id in refs:
+        connection.execute(
+            "INSERT OR IGNORE INTO life_event_evidence(life_event_id,reference_kind,source_id,valid) VALUES(?,'event',?,1)",
+            (event_id, source_id),
+        )
+    return {
+        "action": "record_life_event",
+        "event_id": event_id,
+        "occurred_at": occurred_at,
+        "category": category,
+        "summary": summary,
+        "importance": importance,
+        "confidence_status": confidence,
+        "valid_until": valid_until,
+        "evidence_refs": refs,
+        "run_id": eff_run_id,
+    }
+
+
+def _supersede_life_event(connection: sqlite3.Connection, op: Mapping[str, Any], now: float, **_meta) -> dict[str, Any]:
+    event_id = _life_event_id(op.get("event_id"))
+    superseded_by = str(op.get("superseded_by") or "superseded")[:64]
+    raw_vu = op.get("valid_until")
+    valid_until = now if raw_vu is None else float(raw_vu)
+    if not math.isfinite(valid_until):
+        raise DossierError("invalid_time_range")
+    cursor = connection.execute(
+        """UPDATE life_events SET status='superseded',superseded_by=?,
+           valid_until=CASE WHEN valid_until IS NULL OR valid_until>? THEN ? ELSE valid_until END,
+           updated_at=?
+           WHERE event_id=? AND status='active'""",
+        (superseded_by, valid_until, valid_until, now, event_id),
+    )
+    return {"action": "supersede_life_event", "event_id": event_id, "superseded": cursor.rowcount == 1}
+
+
 _HANDLERS = {"create_dossier": _create_dossier, "rename_dossier": _rename,
              "create_occurrence": _create_occurrence, "attach_occurrence": _attach,
              "revise_understanding": _revise, "relate_dossiers": _relate,
              "set_dossier_status": _status, "merge_dossiers": _merge,
-             "split_dossier": _split}
+             "split_dossier": _split, "record_life_event": _record_life_event,
+             "supersede_life_event": _supersede_life_event}
 
 
 @_visibility_guard
@@ -560,7 +682,16 @@ def apply_operations(scope: MemoryScope, operations: list[Mapping[str, Any]], *,
                 return json.loads(existing["result_json"])
             try:
                 connection.execute("BEGIN IMMEDIATE")
-                results = [_HANDLERS[str(op["action"])](connection, op, timestamp) for op in operations]
+                results = []
+                for op in operations:
+                    action = str(op["action"])
+                    if action in {"record_life_event", "supersede_life_event"}:
+                        results.append(_HANDLERS[action](
+                            connection, op, timestamp,
+                            run_id=maintenance_run_id, operation_id=operation_id,
+                        ))
+                    else:
+                        results.append(_HANDLERS[action](connection, op, timestamp))
                 committed = {item["dossier_id"]: item["revision"] for item in results if "dossier_id" in item and "revision" in item}
                 for item in normalized_items:
                     connection.execute("""INSERT INTO source_items
@@ -618,7 +749,7 @@ def invalidate_source(scope: MemoryScope, source_id: str, *, reason: str,
     """Immediately suppress conclusions depending on a withdrawn source."""
     scope = _scope(scope); source_id = _text(source_id, required=True, limit=512)
     reason = _text(reason, required=True, limit=200); path = _path(scope)
-    if not path.exists(): return {"occurrences": 0, "dossiers": 0}
+    if not path.exists(): return {"occurrences": 0, "dossiers": 0, "life_events": 0}
     timestamp = time.time() if now is None else float(now)
     with _lock(path), _connect(path) as connection:
         _initialize(connection); connection.execute("BEGIN IMMEDIATE")
@@ -634,9 +765,21 @@ def invalidate_source(scope: MemoryScope, source_id: str, *, reason: str,
         for dossier_id in dossier_ids:
             connection.execute("UPDATE dossiers SET needs_recompute=1,active_understanding_id=NULL,revision=revision+1,updated_at=? WHERE dossier_id=?", (timestamp, dossier_id))
             connection.execute("UPDATE understandings SET status='invalidated' WHERE dossier_id=? AND status='active'", (dossier_id,))
+        le_rows = connection.execute("SELECT life_event_id FROM life_event_evidence WHERE reference_kind=? AND source_id=? AND valid=1", (reference_kind, source_id)).fetchall()
+        le_ids = [str(row[0]) for row in le_rows]
+        if le_ids:
+            le_ph = ",".join("?" for _ in le_ids)
+            connection.execute("UPDATE life_event_evidence SET valid=0 WHERE reference_kind=? AND source_id=?", (reference_kind, source_id))
+            connection.execute(f"UPDATE life_events SET status='invalidated',updated_at=? WHERE event_id IN ({le_ph}) AND status='active'", (timestamp, *le_ids))
         connection.execute("INSERT INTO invalidations VALUES(?,?,?,?,?)", (_new_id(), reference_kind, source_id, reason, timestamp))
         connection.commit()
-    return {"occurrences": len(occurrence_ids), "dossiers": len(dossier_ids)}
+    for le_id in le_ids:
+        try:
+            from core.memory import vector_store
+            vector_store.delete(scope.uid, scope.character_id or "", "life_event", le_id)
+        except Exception:
+            pass
+    return {"occurrences": len(occurrence_ids), "dossiers": len(dossier_ids), "life_events": len(le_ids)}
 
 
 @_visibility_guard

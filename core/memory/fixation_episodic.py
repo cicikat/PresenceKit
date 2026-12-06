@@ -316,10 +316,22 @@ async def reflect_to_episodic(
             if _is_group_source:
                 data["strength"] = 0.4
             else:
-                _facade._log_fixation("reflect_to_episodic", uid, {
-                    "mid_ids": mid_ids, "trigger": trigger,
-                }, "ok", "neutral skip")
-                return None
+                _batch_ev_ids = [eid for e in to_process for eid in (e.get("source_event_ids") or []) if eid]
+                _covered_by_le = False
+                if _batch_ev_ids:
+                    try:
+                        from core.memory import life_events as _le
+                        _covered_by_le = _le.has_life_event_for_sources(
+                            MemoryScope.reality_scope(str(uid), char_id), _batch_ev_ids
+                        )
+                    except Exception:
+                        _covered_by_le = False
+                _has_concrete_summary = bool(str(data.get("narrative_summary") or "").strip()) and float(data.get("strength", 0) or 0) >= 0.15
+                if _covered_by_le or not _has_concrete_summary:
+                    _facade._log_fixation("reflect_to_episodic", uid, {
+                        "mid_ids": mid_ids, "trigger": trigger, "covered_by_life_events": _covered_by_le,
+                    }, "ok", "neutral skip")
+                    return None
 
         _now = time.time()
         episode: dict = {

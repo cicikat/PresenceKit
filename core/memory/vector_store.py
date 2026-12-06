@@ -421,7 +421,7 @@ def _prune_projection(uid: str, char_id: str, expected: set[tuple[str,str]]) -> 
         if sample and len(sample[0])!=4*_configured_dim():
             raise ValueError('semantic_dimension_mismatch')
         for rowid,source,key in db.execute('SELECT rowid,source,source_id FROM vec_meta').fetchall():
-            if source in {'event','event_log','episodic'} and (source,key) not in expected:
+            if source in {'event','event_log','episodic','life_event'} and (source,key) not in expected:
                 db.execute('DELETE FROM vec_items WHERE rowid=?',(rowid,))
                 db.execute('DELETE FROM vec_meta WHERE rowid=?',(rowid,))
         db.commit()
@@ -465,6 +465,14 @@ async def rebuild(uid: str, char_id: str, *, only_missing: bool = False, progres
             text=(memory.get('narrative_summary') or memory.get('summary') or ' '.join(memory.get('raw_facts') or [])).strip()
             if text:
                 records.append(('episodic',str(memory['id']),float(memory.get('timestamp') or 0),text))
+        try:
+            from core.memory import life_events as _le
+            for item in _le.list_life_events(scope, limit=100):
+                refs = item.get('evidence_refs') or []
+                if refs and all(ref in live for ref in refs) and str(item.get('summary') or '').strip():
+                    records.append(('life_event', str(item['event_id']), float(item.get('occurred_at') or 0), str(item['summary']).strip()))
+        except Exception:
+            pass
         expected={(source,key) for source,key,_ts,_text in records}
         existing=read_projection_keys(uid,char_id)
         retained_events={(source,key) for source,key in existing if source=='event' and key in live}

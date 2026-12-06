@@ -51,6 +51,7 @@ from core.prompt_memory_layers import (
     build_storyline_layer,
 )
 from core.prompt_thread_anchor import build_thread_anchor_layer
+from core.prompt_curator_layers import build_curator_layers
 from core.prompt_signal_layers import (
     _AG_TONE_DESC,
     _WATCH_FRESH_DAYS,
@@ -263,6 +264,7 @@ def build_from_context(ctx: PromptContext) -> PromptBuildResult:
     build_context_layers(state)
     build_profile_layers(state)
     build_recall_layers(state)
+    build_curator_layers(state)
     build_afterglow_layers(state)
     build_storyline_layer(state)
     build_coplay_layers(state)

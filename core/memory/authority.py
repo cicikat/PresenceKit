@@ -54,6 +54,7 @@ LAYER_AUTHORITY: dict[str, dict] = {
     "5.5_lore": _e("lore", "system"),
     "6a_user_identity": _e("user_identity", "identity_authority", "days_only"),
     "6b_event_search": _e("event_log", "derived_compat", "event_ids"),
+    "6b_life_events": _e("life_events", "topic_authority", "event_ids"),
     "6b_memory_dossiers": _e("memory_dossiers", "topic_authority", "event_ids"),
     "6c_episodic": _e("episodic", "derived_compat", "event_ids"),
     "mid_term": _e("mid_term", "derived_compat", "event_ids"),

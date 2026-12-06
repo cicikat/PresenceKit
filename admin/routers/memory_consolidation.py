@@ -47,6 +47,9 @@ class ConsolidationSettingsUpdate(BaseModel):
     call_timeout_seconds: int | None = Field(None, ge=1, le=600)
     retry_backoff_seconds: int | None = Field(None, ge=1, le=86400)
     background_preset: str | None = Field(None, max_length=128)
+    incremental_digest_enabled: bool | None = None
+    incremental_min_turns: int | None = Field(None, ge=1, le=500)
+    incremental_min_events: int | None = Field(None, ge=1, le=1000)
 
 
 class ConsolidationControl(BaseModel):
@@ -346,3 +349,58 @@ async def control_memory_consolidation(
             TaskPrincipal.reality(body.uid, body.char_id), body.action,
         )
     return {"action": body.action, "settings": settings, "result": result}
+
+
+class LifeEventsRollbackRequest(BaseModel):
+    uid: str = Field(..., min_length=1, max_length=128)
+    char_id: str = Field(..., min_length=1, max_length=128)
+    run_id: str = Field(..., min_length=32, max_length=32)
+
+
+@router.get("/memory/life-events", summary="List character life events")
+async def list_character_life_events(
+    uid: str = Query(..., min_length=1, max_length=128),
+    char_id: str = Query(..., min_length=1, max_length=128),
+    run_id: str = Query("", max_length=64),
+    limit: int = Query(50, ge=1, le=100),
+    include_inactive: bool = Query(False),
+    _auth=Depends(require_scopes("memory.read")),
+):
+    from core.memory import life_events
+
+    scope = _scope(uid, char_id)
+    return {
+        "scope": {"char_id": char_id, "realm": "reality"},
+        "items": life_events.list_life_events(
+            scope, run_id=run_id, limit=limit, include_inactive=include_inactive,
+        ),
+    }
+
+
+@router.get("/observability/life-events", summary="Read content-free life-event ledger stats")
+async def observe_life_events(
+    uid: str = Query(..., min_length=1, max_length=128),
+    char_id: str = Query(..., min_length=1, max_length=128),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from core.memory import life_events
+
+    scope = _scope(uid, char_id)
+    return {
+        "scope": {"char_id": char_id, "realm": "reality"},
+        **life_events.life_events_stats(scope),
+    }
+
+
+@router.post("/memory-consolidation/life-events/rollback", summary="Roll back life events created by a maintenance run")
+async def rollback_life_events(
+    body: LifeEventsRollbackRequest,
+    _auth=Depends(require_scopes("admin")),
+):
+    from core.memory import dossiers, life_events
+
+    scope = _scope(body.uid, body.char_id)
+    try:
+        return life_events.rollback_life_events_by_run(scope, body.run_id)
+    except dossiers.DossierError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code}) from exc

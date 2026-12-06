@@ -39,13 +39,16 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             continue
         admitted.append(candidate)
     rows = {}
-    for kind in ("event", "fact", "episode"):
+    for kind in ("event", "fact", "episode", "life_event"):
         ids = [c["source_id"] for c in admitted if c["source_type"] == kind]
         if not ids:
             continue
         try:
             if kind == "event":
                 records = [(r["event_id"], r) for r in event_query.recall_events_by_id(scope, ids)]
+            elif kind == "life_event":
+                from core.memory.life_events import get_life_events_by_id
+                records = [(r["event_id"], r) for r in get_life_events_by_id(scope, ids)]
             elif kind == "fact":
                 from core.memory.unified_facts import retrieve_facts
                 records = [(r["fact_id"], r) for r in retrieve_facts(
@@ -62,7 +65,7 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         except Exception as exc:
             logger.debug("[working_recall] %s: %s", kind, type(exc).__name__)
     lines, selected, event_ids, turn_ids, evidence = [], [], [], [], []
-    grouped = {"event": [], "fact": [], "episode": [], "fallback": []}
+    grouped = {"event": [], "fact": [], "episode": [], "fallback": [], "life_event": []}
     fact_reserve = 0
     if max_chars >= 200 and task_category and any((c["source_type"], c["source_id"]) in rows and c["source_type"] == "fact" for c in admitted):
         fact_reserve = min(500, max_chars // 4)
@@ -83,7 +86,8 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             if occurred_before is not None and ts >= occurred_before:
                 continue
         refs = (row.get("source_event_ids") or [] if kind == "episode" else
-                row.get("source_message_ids") or [] if kind == "fact" else [key])
+                row.get("source_message_ids") or [] if kind == "fact" else
+                row.get("evidence_refs") or [] if kind == "life_event" else [key])
         if kind == "fact":
             subject = str(row.get("subject") or "user")
             prefix = f"{subject} " if subject != "user" else ""
@@ -91,6 +95,9 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         elif kind == "episode":
             from core.memory.episodic_memory import format_for_prompt
             body = format_for_prompt([row])
+        elif kind == "life_event":
+            from core.memory.life_events import format_life_event_line
+            body = format_life_event_line(row)
         else:
             body = str(row.get("memory_text") or row.get("visible_text") or "")
         identity = f"event_id={key} " if kind == "event" else ""
@@ -105,6 +112,8 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             group = "fallback" if key in fallback_ids else "episode"
         elif kind == "fact":
             group = "fact"
+        elif kind == "life_event":
+            group = "life_event"
         else:
             group = "event"
         grouped[group].append(line)
@@ -122,4 +131,5 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             "fact_text": "\n".join(grouped["fact"]),
             "episode_text": "\n".join(grouped["episode"]),
             "fallback_text": "\n".join(grouped["fallback"]),
+            "life_event_text": "\n".join(grouped["life_event"]),
             "event_ids": event_ids, "turn_ids": list(dict.fromkeys(turn_ids))}

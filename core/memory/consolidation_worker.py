@@ -27,7 +27,7 @@ from core.sandbox import get_paths
 logger = logging.getLogger(__name__)
 CAPABILITY = "memory.consolidation"
 ARTIFACT_KIND = "memory_consolidation_receipt"
-PROMPT_REVISION = "memory-consolidation-prompt.v2"
+PROMPT_REVISION = "memory-consolidation-prompt.v3"
 OPERATOR_SOURCE = "operator_first_night"
 _GLOBAL_SEMAPHORE = asyncio.Semaphore(1)
 _scope_locks: dict[tuple[str, str], asyncio.Lock] = {}
@@ -43,6 +43,9 @@ _DEFAULTS: dict[str, Any] = {
     "per_scope_daily_calls": 4, "per_scope_daily_tokens": 4800,
     "call_timeout_seconds": 90, "retry_backoff_seconds": 900,
     "background_preset": "",
+    "incremental_digest_enabled": True,
+    "incremental_min_turns": 30,
+    "incremental_min_events": 50,
 }
 
 
@@ -60,11 +63,14 @@ def config() -> dict[str, Any]:
         ("daily_wall_seconds", 1, 86400), ("per_scope_daily_calls", 1, 50),
         ("per_scope_daily_tokens", 64, 50000), ("call_timeout_seconds", 1, 600),
         ("retry_backoff_seconds", 1, 86400),
+        ("incremental_min_turns", 1, 500),
+        ("incremental_min_events", 1, 1000),
     ):
         try: value[key] = min(high, max(low, int(value[key])))
         except (TypeError, ValueError): value[key] = _DEFAULTS[key]
     value["enabled"] = bool(value.get("enabled"))
     value["paused"] = bool(value.get("paused"))
+    value["incremental_digest_enabled"] = bool(value.get("incremental_digest_enabled", True))
     value["pause_reason"] = str(value.get("pause_reason") or "")[:128]
     value["background_preset"] = str(value.get("background_preset") or "")[:128]
     return value
@@ -187,17 +193,25 @@ def _prompt(identity: str, current: list[dict[str, Any]], events: list[dict[str,
     public_events = [{key: item[key] for key in ("source_id", "ingest_sequence", "occurred_at", "actor", "kind", "text")} for item in events]
     related = related or []
     return (
-        "You are the same character maintaining your derived topic-memory dossiers. "
-        "Return only a JSON array of legal operations accepted by update_memory_dossier. "
+        "You are the same character maintaining your derived topic-memory dossiers AND daily life-event digest. "
+        "Return only a JSON array of legal operations accepted by update_memory_dossier "
+        "(including record_life_event / supersede_life_event for daily life crumbs). "
         "Use only supplied event IDs. Keep plans, cancellations, reports, hypotheticals, "
         "assistant suggestions, observations, user statements and inference distinct. "
         "Do not turn feelings into user facts. Duplicate mentions of one experience must "
-        "share one occurrence; if uncertain, leave the material evidence_only by returning []. "
+        "share one occurrence; if uncertain for dossiers, leave dossier changes out. "
         "Every edit of an existing dossier needs its current expected_revision. Causes are tentative. "
         "Related dossiers already cite this batch's evidence: reuse those dossier_id values. "
         "Titles, aliases and member lists are presentation only and are not idempotency keys. "
         "Do not invent extra dossiers for one experience. If a related understanding is stale, "
         "revise or retire it instead of leaving the old conclusion in recall.\n"
+        "Daily life-event digest (low threshold — capture concrete everyday crumbs even when neutral or low importance 1-4): "
+        "emit {\"action\":\"record_life_event\",\"category\":<purchase|food_try|body_note|outing_schedule|preference_shift|small_commitment>,"
+        "\"summary\":\"objective 3rd-person short sentence\",\"importance\":1..10,"
+        "\"confidence_status\":\"confirmed\"|\"inferred\",\"occurred_at\":<unix_ts>,"
+        "\"valid_until\":<unix_ts or null>,\"evidence_refs\":[\"<source_id>\"]}. "
+        "Only use \"confirmed\" when explicitly stated by the user; use \"inferred\" for tentative readings. "
+        "Return [] only when the batch has neither dossier updates nor concrete life events.\n"
         f"Character context (frozen): {identity}\n"
         "Related dossiers for this batch's evidence: " +
         json.dumps(related, ensure_ascii=False, separators=(",", ":")) + "\n"
@@ -208,17 +222,60 @@ def _prompt(identity: str, current: list[dict[str, Any]], events: list[dict[str,
 
 
 def _parse(raw: str) -> list[dict[str, Any]]:
-    cleaned = str(raw or "").strip().removeprefix("```json").removesuffix("```").strip()
+    cleaned = str(raw or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     value = json.loads(cleaned)
+    if isinstance(value, dict):
+        ops: list[dict[str, Any]] = []
+        dossier_ops = value.get("dossier_operations") or value.get("operations") or []
+        life_events_ops = value.get("life_events") or []
+        if not isinstance(dossier_ops, list) or not isinstance(life_events_ops, list):
+            raise ValueError("invalid_model_patch")
+        for item in dossier_ops:
+            if not isinstance(item, dict):
+                raise ValueError("invalid_model_patch")
+            ops.append(item)
+        for item in life_events_ops:
+            if not isinstance(item, dict):
+                raise ValueError("invalid_model_patch")
+            ops.append({"action": "record_life_event", **item})
+        if len(ops) > 100:
+            raise ValueError("invalid_model_patch")
+        return ops
     if not isinstance(value, list) or len(value) > 100 or any(not isinstance(item, dict) for item in value):
         raise ValueError("invalid_model_patch")
     return value
 
 
+def _normalize_operations(operations: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fill missing occurred_at on record_life_event from cited source_id events."""
+    by_source_id = {str(item.get("source_id") or ""): float(item.get("occurred_at") or 0) for item in events}
+    normalized: list[dict[str, Any]] = []
+    for op in operations:
+        if op.get("action") == "record_life_event":
+            copy_op = dict(op)
+            if copy_op.get("occurred_at") is None:
+                refs = copy_op.get("evidence_refs") or []
+                ts = next((by_source_id[r] for r in refs if r in by_source_id and by_source_id[r] > 0), None)
+                if ts is not None:
+                    copy_op["occurred_at"] = ts
+            normalized.append(copy_op)
+        else:
+            normalized.append(op)
+    return normalized
+
+
 def _processing_items(events: list[dict[str, Any]], operations: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    outcome = "attach" if operations else "evidence_only"
+    outcomes: list[str] = []
+    if any(op.get("action") not in {"record_life_event", "supersede_life_event"} for op in operations):
+        outcomes.append("attach")
+    if any(op.get("action") == "record_life_event" for op in operations):
+        outcomes.append("life_event")
+    if not outcomes:
+        outcomes = ["evidence_only"]
     return [{key: item[key] for key in ("store_kind", "source_id", "source_revision", "ingest_sequence", "input_digest")} |
-            {"semantic_outcomes": [outcome]} for item in events]
+            {"semantic_outcomes": outcomes} for item in events]
 
 
 async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
@@ -335,6 +392,7 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         work_sessions.fail_work_session(principal, session["work_session_id"], error_code="grant_changed")
         return task_manager.fail_task(principal, lease, error_code="grant_changed", retry=False)
     operation_id = hashlib.sha256((lease.task_id + ":" + ":".join(item["source_revision"] for item in events)).encode()).hexdigest()[:32]
+    operations = _normalize_operations(operations, events)
     try:
         result = dossiers.apply_operations(scope, operations, operation_id=operation_id,
             actor=f"character:{principal.char_id}", chain="maintenance",
@@ -345,6 +403,12 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         work_sessions.fail_work_session(principal, session["work_session_id"], error_code="commit_error")
         return task_manager.fail_task(principal, lease, error_code="commit_error", retry=True,
                                       retry_delay_seconds=int(cfg["retry_backoff_seconds"]))
+    try:
+        from core.memory import life_events
+        await life_events.index_life_events(scope, result.get("results") or [])
+    except Exception:
+        pass
+    life_event_count = sum(1 for item in (result.get("results") or []) if item.get("action") == "record_life_event")
     checkpoint = max(item["ingest_sequence"] for item in events)
     work_sessions.complete_work_session(principal, session["work_session_id"],
         artifact_id=f"memory:{lease.task_id}", artifact_version=max(1, checkpoint))
@@ -359,6 +423,7 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         "outcome_code": "consolidation_committed",
         "artifact_ids": [f"memory:{lease.task_id}"],
         "counters": {"processed": len(events), "operations": len(result["results"]),
+                     "life_events": life_event_count,
                      "coverage_ingest_sequence": checkpoint,
                      "input_tokens": max(1, (len(prompt) + 3) // 4),
                      "output_tokens": max(0, (len(str(raw or "")) + 3) // 4),
@@ -527,6 +592,19 @@ async def run_operator_pass(
                     "model_calls": 1 if events else 0}
 
 
+def _incremental_threshold_met(principal: TaskPrincipal, cfg: dict[str, Any]) -> bool:
+    """Return True when a scope exceeds daytime incremental digest thresholds."""
+    if not cfg.get("incremental_digest_enabled", True):
+        return False
+    from core.memory import life_events
+
+    counts = life_events.pending_backlog_counts(MemoryScope.reality_scope(principal.uid, principal.char_id))
+    return (
+        counts["turns"] >= int(cfg["incremental_min_turns"])
+        or counts["events"] >= int(cfg["incremental_min_events"])
+    )
+
+
 async def tick(*, now: datetime | None = None, only_principal: TaskPrincipal | None = None,
                preset_override: str | None = None) -> dict[str, Any]:
     """Admit at most one fair scope and one model call per scheduler tick."""
@@ -535,13 +613,20 @@ async def tick(*, now: datetime | None = None, only_principal: TaskPrincipal | N
         cfg["background_preset"] = str(preset_override)[:128]
     if not cfg["enabled"]: return {"status": "disabled", "model_calls": 0}
     if cfg["paused"]: return {"status": "paused", "model_calls": 0}
-    if not _night_window(cfg, now): return {"status": "outside_window", "model_calls": 0}
+    in_night = _night_window(cfg, now)
+    if not in_night and not cfg.get("incremental_digest_enabled", True):
+        return {"status": "outside_window", "model_calls": 0}
     if _backoff_active(): return {"status": "backoff", "model_calls": 0}
     if not _global_budget_allows(cfg): return {"status": "budget_exhausted", "model_calls": 0}
     if _GLOBAL_SEMAPHORE.locked(): return {"status": "busy", "model_calls": 0}
     from core.agent_runtime import task_manager
     principals = [only_principal] if only_principal is not None else _discover_scopes()
-    if not principals: return {"status": "no_scope", "model_calls": 0}
+    if not principals:
+        return {"status": "outside_window" if not in_night else "no_scope", "model_calls": 0}
+    if not in_night:
+        principals = [p for p in principals if _incremental_threshold_met(p, cfg)]
+        if not principals:
+            return {"status": "outside_window", "model_calls": 0}
     with _state_lock:
         state = _state(); cursor = int(state.get("round_robin_cursor") or 0) % len(principals)
         principals = principals[cursor:] + principals[:cursor]
@@ -597,6 +682,11 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
         "last_error": str(state.get("last_error") or ""), "global_worker_limit": 1,
         "limits": {"batch_size": cfg["batch_size"], "max_input_chars": cfg["max_input_chars"],
                    "max_tokens_per_call": cfg["max_tokens_per_call"]},
+        "incremental_digest": {
+            "enabled": cfg["incremental_digest_enabled"],
+            "min_turns": cfg["incremental_min_turns"],
+            "min_events": cfg["incremental_min_events"],
+        },
         "background_preset": cfg["background_preset"],
     }
     result["budgets"].update({
@@ -608,8 +698,9 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
         if not uid or not char_id:
             raise ValueError("uid_and_char_id_required")
         from core.agent_runtime import task_manager, work_sessions
-        from core.memory import dossiers
+        from core.memory import dossiers, life_events
         principal = TaskPrincipal.reality(uid, char_id)
+        scope = MemoryScope.reality_scope(uid, char_id)
         tasks = task_manager.list_tasks(principal, capability=CAPABILITY, limit=100)
         sessions = [item for item in work_sessions.list_work_sessions(principal, limit=100)
                     if item["capability"] == CAPABILITY]
@@ -618,10 +709,11 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
         session_counts: dict[str, int] = {}
         for item in sessions: session_counts[item["status"]] = session_counts.get(item["status"], 0) + 1
         result["scope"] = {"char_id": char_id, "realm": "reality"}
-        result["scope_status"] = dossiers.maintenance_status(MemoryScope.reality_scope(uid, char_id))
+        result["scope_status"] = dossiers.maintenance_status(scope)
         result["scope_status"]["task_status_counts"] = dict(sorted(task_counts.items()))
         result["scope_status"]["work_session_status_counts"] = dict(sorted(session_counts.items()))
         result["scope_status"]["unverified"] += int(task_counts.get("outcome_unknown", 0))
+        result["scope_status"]["life_events"] = life_events.life_events_stats(scope)
     return result
 
 

@@ -526,6 +526,21 @@ class RealityContextReader:
             except Exception as _we:
                 logger.debug("[pipeline.fetch_context] web_recall skip: %s", _we)
 
+        _life_events_text = ""
+        _life_event_ids: list[str] = []
+        if not _skip_recall and not group_id:
+            try:
+                from core.memory import life_events as _le
+                _le_res = await _le.recall_life_events_context(
+                    scope, query=_recall_query, query_vec=_query_vec,
+                    occurred_after=_since_ts, occurred_before=_until_ts,
+                    limit=5, max_chars=500,
+                )
+                _life_events_text = str(_le_res.get("text") or "")
+                _life_event_ids = list(_le_res.get("event_ids") or [])
+            except Exception as _lee:
+                logger.debug("[pipeline.fetch_context] life_events recall skip: %s", _lee)
+
         # Recall trace — diagnostic only, never raises, not on hot path.
         # 放在 X3 之后写入，才能带上 web_recall_hits（A2：CC 任务 23）。
         try:
@@ -550,6 +565,7 @@ class RealityContextReader:
                 # 用下标而非解包，兼容 core/memory/vector_store.py 之后再加字段。
                 "semantic_hits": [(h[0], round(h[1], 4)) for h in _semantic_hits],
                 "web_recall_hits": _web_recall_hits,
+                "life_event_ids": _life_event_ids,
                 "event_recall": {
                     "retrieval_mode": _er_res.get("retrieval_mode", "event_evidence_unified"),
                     "recall_policy": _er_policy,
@@ -706,6 +722,7 @@ class RealityContextReader:
             "working_memory_diag": _wm_diag,
             "_continuity_private": not group_id,
             "hardware_jobs_text": _hardware_jobs_text,
+            "curator_context": {"life_events_text": _life_events_text, "life_event_ids": _life_event_ids},
             "_state_trace": _state_trace,
         }
         if not group_id:
