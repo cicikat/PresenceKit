@@ -17,6 +17,7 @@ import uuid
 from functools import wraps
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -761,6 +762,23 @@ def referenced_event_ids(scope: MemoryScope, dossier_ids: list[str]) -> set[str]
         return set()
 
 
+def _format_dossier_time(ts: object) -> str:
+    if ts is None:
+        return "?"
+    try:
+        val = float(ts)
+    except (TypeError, ValueError):
+        return str(ts)
+    if not math.isfinite(val) or val < 86400:
+        return str(ts)
+    try:
+        dt = datetime.fromtimestamp(val)
+    except (OSError, ValueError, OverflowError):
+        return str(ts)
+    wd = ("一", "二", "三", "四", "五", "六", "日")[dt.weekday()]
+    return f"{dt:%Y-%m-%d}(周{wd})"
+
+
 @_visibility_guard
 def build_recall_context(scope: MemoryScope, query: str, *, max_dossiers: int = 3,
                          max_chars: int = 1200) -> dict[str, Any]:
@@ -776,7 +794,10 @@ def build_recall_context(scope: MemoryScope, query: str, *, max_dossiers: int = 
     for row in rows:
         line = f"dossier_id={row['dossier_id']} [{row['title']}] {row['summary'] or '尚无稳定理解'}"
         if row["occurred_from"] is not None or row["occurred_to"] is not None:
-            line += f"；覆盖时间 {row['occurred_from'] or '?'}..{row['occurred_to'] or '?'}"
+            start_s = _format_dossier_time(row["occurred_from"])
+            end_s = _format_dossier_time(row["occurred_to"])
+            span_s = start_s if start_s == end_s else f"{start_s}..{end_s}"
+            line += f"；覆盖时间 {span_s}"
         new_events = _unprocessed_evidence(scope, after_sequence=int(row["coverage_ingest_seq"] or 0), query=query)
         if new_events:
             unreviewed = True

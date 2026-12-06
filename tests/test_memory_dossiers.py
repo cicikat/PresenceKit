@@ -366,3 +366,31 @@ def test_tombstoned_event_cannot_be_cited_or_maintained(sandbox):
              "time_certainty": "unknown", "assertion_kind": "user_stated",
              "evidence": [{"reference_kind": "event", "source_id": event_id, "source_revision": "1"}]},
         ], operation_id=_op_id(), actor="character", chain="owner_chat")
+
+
+def test_build_recall_context_formats_unix_timestamps_as_readable_dates(sandbox):
+    from datetime import datetime
+    from core.memory.dossiers import apply_operations, build_recall_context
+
+    scope = _scope("dossier-readable-date")
+    assert _event(scope, "evt-date").ok
+    did = uuid.uuid4().hex
+    oid = uuid.uuid4().hex
+    ts_from = datetime(2026, 12, 1, 10, 0).timestamp()
+    ts_to = datetime(2026, 12, 4, 18, 0).timestamp()
+    apply_operations(scope, [
+        {"action": "create_dossier", "dossier_id": did, "title": "饮品偏好", "aliases": [], "description": ""},
+        {"action": "create_occurrence", "occurrence_id": oid, "participants": ["owner"],
+         "occurred_from": ts_from, "occurred_to": ts_to, "time_certainty": "exact",
+         "assertion_kind": "user_stated",
+         "evidence": [{"reference_kind": "event", "source_id": "evt-date", "source_revision": "1"}]},
+        {"action": "attach_occurrence", "dossier_id": did, "occurrence_id": oid, "expected_revision": 1},
+        {"action": "revise_understanding", "dossier_id": did, "expected_revision": 2,
+         "summary": "偏好热燕麦拿铁", "conditions": [],
+         "supporting_occurrence_ids": [oid], "counterexample_occurrence_ids": [],
+         "confidence_reason": "explicit", "coverage_ingest_seq": 1,
+         "occurred_from": ts_from, "occurred_to": ts_to},
+    ], operation_id=_op_id(), actor="character", chain="owner_chat")
+    text = build_recall_context(scope, "燕麦拿铁")["text"]
+    assert "2026-12-01" in text and "2026-12-04" in text
+    assert str(int(ts_from)) not in text

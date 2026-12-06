@@ -131,3 +131,52 @@ async def test_dispatcher_preserves_origin_gate_and_unknown_status(monkeypatch, 
     assert records[-1]["duration_ms"] >= 0
     assert records[-1]["truncated"] is False
     assert "not-present" not in records[-1]["result_digest"]
+
+
+@pytest.mark.asyncio
+async def test_search_events_falls_back_to_lexical_and_semantic_without_exposing_isolated_sources(monkeypatch, sandbox):
+    from core.memory import embedding, event_store, vector_store
+    from core.memory.scope import MemoryScope
+    from core.tools.event_tools import search_events_wrapper
+
+    uid = "event-read-hybrid"
+    scope = MemoryScope.reality_scope(uid, TEST_CHAR_ID)
+    assert event_store.append_event(scope, {
+        "event_id": "turn-buy:user", "turn_id": "turn-buy", "seq": 0,
+        "occurred_at": 1_760_000_000.0, "ingested_at": 1_760_000_001.0,
+        "realm": "reality", "kind": "user_message", "actor": "user",
+        "channel": "desktop", "source": "ordinary",
+        "raw_text": "今天买了一盒草莓味大福", "visible_text": "今天买了一盒草莓味大福",
+        "memory_text": "今天买了一盒草莓味大福",
+    }).ok
+    assert event_store.append_event(scope, {
+        "event_id": "turn-web:user", "turn_id": "turn-web", "seq": 0,
+        "occurred_at": 1_760_000_100.0, "ingested_at": 1_760_000_101.0,
+        "realm": "reality", "kind": "user_message", "actor": "user",
+        "channel": "desktop", "source": "web",
+        "raw_text": "网页搜索选购指南", "visible_text": "网页搜索选购指南",
+        "memory_text": "网页搜索选购指南",
+    }).ok
+
+    dim = vector_store._configured_dim()
+
+    async def _fake_embed(texts):
+        out = []
+        for text in texts:
+            vec = [0.0] * dim
+            vec[0] = 1.0 if ("买" in text or "选购" in text) else 0.0
+            if vec[0] == 0.0:
+                vec[1] = 1.0
+            out.append(vec)
+        return out
+
+    monkeypatch.setattr(embedding, "embed", _fake_embed)
+    await vector_store.index_turn(uid, TEST_CHAR_ID, "turn-buy")
+    await vector_store.index_turn(uid, TEST_CHAR_ID, "turn-web")
+
+    searched = _json(await search_events_wrapper(uid, query="选购", limit=5, char_id=TEST_CHAR_ID))
+    assert searched["status"] == "ok"
+    ids = [item["event_id"] for item in searched["items"]]
+    assert ids == ["turn-buy:user"]
+    assert "occurred_at_text" in searched["items"][0]
+    assert "草莓味大福" in searched["items"][0]["evidence_text"]

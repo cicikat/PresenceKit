@@ -966,17 +966,17 @@ def format_for_prompt(
         is_past = mem.get("temporal_ref") == "past"
 
         if is_past:
-            # 回顾型：禁用刚刚/几小时前/今天，只给粗粒度
+            # 回顾型：禁用刚刚/几小时前/今天，只给粗粒度（跨天附月日，保留明确时间锚）
             if days < 1:
                 time_str = "之前"
             elif days < 3:
-                time_str = "前几天"
+                time_str = f"前几天({local_then:%m-%d})"
             elif days < 7:
-                time_str = "上周"
+                time_str = f"上周({local_then:%m-%d})"
             elif days < 30:
-                time_str = f"大约{int(days)}天前"
+                time_str = f"大约{int(days)}天前({local_then:%m-%d})"
             else:
-                time_str = f"{int(days // 30)}个月前"
+                time_str = f"{int(days // 30)}个月前({local_then:%m-%d})"
         else:
             if elapsed < 3600:
                 time_str = "刚刚"
@@ -985,13 +985,13 @@ def format_for_prompt(
             elif local_then.date() == local_now.date():
                 time_str = "今天上午" if local_then.hour < 12 else "今天早些时候"
             elif days < 3:
-                time_str = "前几天"
+                time_str = f"前几天({local_then:%m-%d})"
             elif days < 7:
-                time_str = "上周"
+                time_str = f"上周({local_then:%m-%d})"
             elif days < 30:
-                time_str = f"大约{int(days)}天前"
+                time_str = f"大约{int(days)}天前({local_then:%m-%d})"
             else:
-                time_str = f"{int(days // 30)}个月前"
+                time_str = f"{int(days // 30)}个月前({local_then:%m-%d})"
 
         texture = mem.get("emotion_texture", "")
         arc = mem.get("emotion_arc", "")
