@@ -24,7 +24,7 @@ from typing import Any, Iterable, Mapping
 from core.memory.path_resolver import resolve_path
 from core.memory.scope import MemoryScope
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 SOURCE_POLICY_REVISION = "memory-dossier-source-policy.v1"
 RULES_REVISION = "memory-dossier-rules.v1"
 MAX_BATCH_OPERATIONS = 100
@@ -144,7 +144,7 @@ def _connect(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
 
 def _initialize(connection: sqlite3.Connection) -> None:
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-    if version not in {0, 1, 2, 3, 4, 5, SCHEMA_VERSION}:
+    if version not in {0, 1, 2, 3, 4, 5, 6, SCHEMA_VERSION}:
         raise DossierError("schema_mismatch")
     connection.executescript(
         """
@@ -247,12 +247,31 @@ def _initialize(connection: sqlite3.Connection) -> None:
           source_id TEXT NOT NULL, valid INTEGER NOT NULL DEFAULT 1,
           PRIMARY KEY(life_event_id, reference_kind, source_id)
         );
+        CREATE TABLE IF NOT EXISTS rumination_cues (
+          cue_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL DEFAULT 'followup',
+          text TEXT NOT NULL,
+          trigger_hint TEXT NOT NULL DEFAULT '',
+          evidence_refs_json TEXT NOT NULL DEFAULT '[]',
+          source TEXT NOT NULL DEFAULT 'rumination',
+          priority TEXT NOT NULL DEFAULT 'normal',
+          run_id TEXT NOT NULL DEFAULT '',
+          created_at REAL NOT NULL,
+          expires_at REAL NOT NULL,
+          consumed_at REAL,
+          consume_reason TEXT NOT NULL DEFAULT '',
+          surface_count INTEGER NOT NULL DEFAULT 0,
+          max_surfaces INTEGER NOT NULL DEFAULT 2,
+          status TEXT NOT NULL DEFAULT 'active'
+        );
         CREATE INDEX IF NOT EXISTS idx_dossier_status_title ON dossiers(status, title);
         CREATE INDEX IF NOT EXISTS idx_membership_occurrence ON memberships(occurrence_id, status);
         CREATE INDEX IF NOT EXISTS idx_source_items_status ON source_items(status, store_kind, ingest_sequence);
         CREATE INDEX IF NOT EXISTS idx_life_events_status_time ON life_events(status, occurred_at DESC, importance DESC);
         CREATE INDEX IF NOT EXISTS idx_life_events_run ON life_events(run_id, status);
         CREATE INDEX IF NOT EXISTS idx_life_event_ev_source ON life_event_evidence(reference_kind, source_id, valid);
+        CREATE INDEX IF NOT EXISTS idx_rumination_cues_status_exp ON rumination_cues(status, expires_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_rumination_cues_run ON rumination_cues(run_id, status);
         """
     )
     columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(source_items)")}
@@ -299,7 +318,7 @@ def schema_status(scope: MemoryScope) -> SchemaStatus:
             with _connect(path, readonly=True) as connection:
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 tables = {str(row[0]) for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            required = {"dossiers", "occurrences", "occurrence_evidence", "memberships", "relations", "understandings", "operations", "invalidations", "source_items", "processing_commits", "maintenance_runs", "maintenance_state", "life_events", "life_event_evidence"}
+            required = {"dossiers", "occurrences", "occurrence_evidence", "memberships", "relations", "understandings", "operations", "invalidations", "source_items", "processing_commits", "maintenance_runs", "maintenance_state", "life_events", "life_event_evidence", "rumination_cues"}
             healthy = version == SCHEMA_VERSION and required <= tables
             return SchemaStatus(True, healthy, version, "" if healthy else "schema_mismatch")
         except (OSError, sqlite3.Error):
@@ -788,6 +807,18 @@ def invalidate_source(scope: MemoryScope, source_id: str, *, reason: str,
             le_ph = ",".join("?" for _ in le_ids)
             connection.execute("UPDATE life_event_evidence SET valid=0 WHERE reference_kind=? AND source_id=?", (reference_kind, source_id))
             connection.execute(f"UPDATE life_events SET status='invalidated',updated_at=? WHERE event_id IN ({le_ph}) AND status='active'", (timestamp, *le_ids))
+        cue_rows = connection.execute("SELECT cue_id, evidence_refs_json FROM rumination_cues WHERE status='active'").fetchall()
+        inv_cues: list[str] = []
+        for crow in cue_rows:
+            try:
+                refs = json.loads(crow["evidence_refs_json"] or "[]")
+            except (TypeError, ValueError, json.JSONDecodeError):
+                refs = []
+            if any(str(ref) == source_id or (isinstance(ref, dict) and str(ref.get("source_id") or "") == source_id) for ref in (refs if isinstance(refs, list) else [])):
+                inv_cues.append(str(crow["cue_id"]))
+        if inv_cues:
+            c_ph = ",".join("?" for _ in inv_cues)
+            connection.execute(f"UPDATE rumination_cues SET status='invalidated', consume_reason='source_invalidated' WHERE cue_id IN ({c_ph})", inv_cues)
         connection.execute("INSERT INTO invalidations VALUES(?,?,?,?,?)", (_new_id(), reference_kind, source_id, reason, timestamp))
         connection.commit()
     for le_id in le_ids:
@@ -796,7 +827,7 @@ def invalidate_source(scope: MemoryScope, source_id: str, *, reason: str,
             vector_store.delete(scope.uid, scope.character_id or "", "life_event", le_id)
         except Exception:
             pass
-    return {"occurrences": len(occurrence_ids), "dossiers": len(dossier_ids), "life_events": len(le_ids)}
+    return {"occurrences": len(occurrence_ids), "dossiers": len(dossier_ids), "life_events": len(le_ids), "rumination_cues": len(inv_cues)}
 
 
 @_visibility_guard

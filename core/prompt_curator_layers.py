@@ -38,3 +38,16 @@ def build_curator_layers(state) -> None:
             "_drop_priority": 45,
             "_provenance": {"mode": "scored", "source": "life_events"},
         })
+    rumination_text = str(curator.get("rumination_cues_text") or "").strip()
+    if rumination_text:
+        messages.append({
+            "role": "system",
+            "content": (
+                _pt("<反刍轻提示>\n")
+                + rumination_text
+                + _pt("\n</反刍轻提示>")
+            ),
+            "_layer": "6h_rumination_cues",
+            "_drop_priority": 68,
+            "_provenance": {"mode": "soft_hint", "source": "rumination"},
+        })
