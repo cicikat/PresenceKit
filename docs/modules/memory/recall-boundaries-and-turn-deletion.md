@@ -54,3 +54,9 @@ Reality `turn_id` 删除经 `core/conversation_recovery.py`，私有独立 SQLit
 修改锁序为 conversation_lock → uid_lock → 存储临界区；对话忙时拒绝删除/恢复，不排队跨越新轮次快照。恢复按实体补丁 CAS 与相邻锚点保留后续无关写入；冲突不覆盖，失败仍隐藏，可用原 operation_id 重试。无可靠 lineage 的旧 identity/facts/情绪列 manual_review，不按文字猜删；向量恢复 index_pending 走既有缺失投影重建，Dossier 只还原源证据，旧结论需重算。
 
 真正停止后的输入/安全可见前缀只存控制库 stopped 展示记录，不写普通 short_term/向量/固化链。恢复不会重跑模型、工具或通知。归档不默认物理清除，恢复入口仅 desktop profile 的 chat.recovery 权限；读取也受 grant owner/character/domain 约束。当前实现、负向回归和实体端到端未验收项见 [实施记录](conversation-control-delivery.md)。
+
+## 引用事件邻近窗口
+
+Reality 的 Q2 仅以当前 uid/char/domain 内可见的 Event Store message_id 为锚点，通过 event_query.window 读取前后各最多两条可见消息。原文先于邻近消息排序，共享 typed hydration 与字符预算；当前历史已有事件按真实 event_id 或 turn_id + actor 去重。引用原文不因 Dossier overlap 被替代。
+
+目标缺失、撤回或跨 scope 时不查询邻近内容，不根据客户端 text 或时间戳猜测锚点。统一 hydration 再查可见性；recall_policy=none 不调用 Q2 窗口或语义召回。
