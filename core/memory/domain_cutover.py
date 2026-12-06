@@ -10,8 +10,17 @@ from core import character_self_db as db
 
 
 def active(uid, char_id):
-    return any(dm._all_rows(table, uid, char_id) for table in
+    return any(_query(table, uid, char_id) for table in
                (dm.FACTS_TABLE, dm.QUOTE_TABLE, dm.DOC_TABLE, dm.ARCHIVE_TABLE, dm.FOOD_HISTORY_TABLE))
+
+
+def _query(table, uid, char_id, where=None):
+    result = json.loads(db.db_query(table, where=where, limit=1, _lossless=True, user_id=uid, char_id=char_id))
+    if result.get("ok"):
+        return result.get("rows", [])
+    if result.get("code") == "table_not_found":
+        return []
+    raise RuntimeError("domain_cutover_read_failed:" + str(result.get("code")))
 
 
 def put(uid, char_id, module, record_id, payload):
@@ -52,7 +61,7 @@ def put(uid, char_id, module, record_id, payload):
 
 def snapshot(uid, char_id, name):
     key = dm.migration_key("domain_current", name)
-    for row in dm._all_rows(dm.ARCHIVE_TABLE, uid, char_id):
+    for row in _query(dm.ARCHIVE_TABLE, uid, char_id, {"migration_key": key}):
         if row.get("migration_key") == key:
             return json.loads(dm._reassemble(dm.ARCHIVE_TABLE, row, uid, char_id)["payload_json"])
     return None

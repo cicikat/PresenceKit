@@ -31,7 +31,7 @@ def log_execution_error(tool_name, origin, error):
     log through this entry, and nothing here is shown to the Agent."""
     import traceback
     frames = traceback.extract_tb(error.__traceback__) if isinstance(error, BaseException) else []
-    logger.error("[tool_dispatcher.execute] tool=%s origin=%s error_type=%s frames=%s",
+    logger.error("[tool_dispatcher.execute] tool=%s origin=%s error_type=%s Traceback frames=%s",
                  tool_name, origin, type(error).__name__,
                  [(frame.name, frame.lineno) for frame in frames])
 

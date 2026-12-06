@@ -155,3 +155,17 @@ Validation during this phase (Windows / Python 3.12.13):
 - Quote/document/relationship cutover group: **51 passed**.
 - Ephemeral-status group after fixture correction: **10 passed**.
 - Final full matrix and CI are recorded below after completion.
+
+## Final CI repair
+
+The first full run on merge `07b3e4ae40361717e342edadeb68837c1bb03e77`
+reported 10073 passed, 5 failed and 4 platform skips locally; both Linux CI
+Python versions reported the same five failures (10006 passed, 71 skipped).
+The canonical idempotency path is now registered; prompt coverage asserts
+exact source text alongside deliberate overlap removal; the stage model mock
+accepts the production character scope; redacted diagnostics retain their
+Traceback marker. The browser waits for its lazily created proxy control.
+Migration authority checks now query one matching row, and prompt explain
+metadata retains only the layer and character count of removed duplicate text.
+The corresponding focused regression run passed **353 tests** on Python 3.12.
+No failed business assertion was removed or marked skipped.

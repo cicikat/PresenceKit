@@ -70,7 +70,7 @@ const origin = 'http://127.0.0.1:8769';
 
     // 1. setup (+ setup-network proxy)
     await openPage('setup', 'setup-network');
-    await page.waitForFunction(() => document.getElementById('proxy-http').value === 'http://initial.proxy.test:8080');
+    await page.waitForFunction(() => document.getElementById('proxy-http')?.value === 'http://initial.proxy.test:8080');
     await page.locator('#proxy-http').fill('http://proxy.example.test:8080');
     await page.locator('#proxy-model-mode').selectOption('auto');
     await page.locator('[data-action="saveProxy"]').click();

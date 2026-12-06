@@ -54,7 +54,7 @@ async def test_projection_carries_speakers_and_group_attribution_prompt(sandbox,
             captured.update(kwargs)
             return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="甲说了，乙回应。"))])
 
-    monkeypatch.setattr(llm_client, "get_model_client", lambda _: SimpleNamespace(
+    monkeypatch.setattr(llm_client, "get_model_client", lambda _, char_id=None: SimpleNamespace(
         name="summary-preset",
         prompt_style="narrative",
         params={},

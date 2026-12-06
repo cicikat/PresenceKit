@@ -58,9 +58,13 @@ def test_authored_and_quoted_system_sources_keep_original_words(build_prompt):
         web_recall_result=raw, author_note_extra=raw, tags={"emotion.down"},
     )
     for name in ("1_system_prompt", "2_char_desc", "5.5_lore", "5.1_user_facts",
-                 "6b_event_search", "6c_episodic", "6d_diary_context", "6a_user_identity",
+                 "6b_event_search", "6c_episodic", "6d_diary_context",
                  "mid_term", "4.2_stage_transcript", "web_recall", "11_author_note"):
         assert raw in layer(messages, name), name
+    # Identical user-fact text has one projection; its lower-priority identity
+    # duplicate is omitted without rewriting the original words.
+    assert raw not in layer(messages, "6a_user_identity")
+    assert next(m for m in messages if m.get("_layer") == "5.1_user_facts")["role"] == "user"
     assert char.system_prompt == raw
     assert "非角色记忆" not in layer(messages, "5.1_user_facts")
     assert "外部事实" in layer(messages, "web_recall")
