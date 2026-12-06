@@ -190,6 +190,23 @@ async def delete_item(
         _raise_space_error(exc)
 
 
+@router.get("/spaces/{space_id}/items/{item_id}/file", summary="读取空间自有文本文件正文")
+async def read_space_file(
+    space_id: str,
+    item_id: str,
+    offset: int = Query(default=0, ge=0),
+    char_id: Optional[str] = Query(default=None),
+    auth=Depends(require_scopes("chat")),
+):
+    uid, cid = _scope(char_id)
+    try:
+        return studio_spaces.read_file_item(
+            space_id, item_id, user_id=uid, char_id=cid, offset=offset,
+        )
+    except SpaceError as exc:
+        _raise_space_error(exc)
+
+
 # ── 作品库与 self 可展示清单 ────────────────────────────────────────────────
 
 @router.get("/studio/library", summary="作品库（chat_artifacts 摘要）")

@@ -53,6 +53,7 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
 | POST | `/spaces/{space_id}/items` | 添加元素 |
 | PATCH | `/spaces/{space_id}/items/{item_id}` | 更新元素 |
 | DELETE | `/spaces/{space_id}/items/{item_id}` | 删除元素 |
+| GET | `/spaces/{space_id}/items/{item_id}/file` | 读取空间自有文件正文（支持 `offset` 分页） |
 
 空间字段：`id`、`name`、`layout`、`revision`、`created_at`、`updated_at`、`item_count`。
 
@@ -67,6 +68,9 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
   `data.kind = structured` 时 `data.value` 为结构化共写数据（如清单/记账表）。
   **不接受裸 HTML 正文**（`widget_kind_invalid`），HTML 只能以 artifact 引用进入，
   桌面端必须在隔离沙盒中渲染（见桌面工单 Phase 3B 安全规则）。
+- `file`：空间自有文本文件，由角色经 `space_write_file` 创建；`ref` 为文件名，
+  `data` 仅存 `{size, chars}` 元数据（`GET /spaces/{space_id}` 不含正文），
+  正文通过 `GET /spaces/{space_id}/items/{item_id}/file` 分页读取，修改需带 `expected_revision`。
 
 并发保护：带结构化数据的元素（`note`、`widget/structured`）PATCH 必须携带
 `expected_revision`（缺失 422 `expected_revision_required`）；与当前 revision 不符返回
