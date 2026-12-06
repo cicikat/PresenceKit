@@ -860,6 +860,27 @@ def revise_episode(
     return correction_id
 
 
+def hydrate_episodes(scope, ids) -> list[dict]:
+    """Read requested derived records only while all source evidence is visible."""
+    from core.memory import event_query
+    from core.memory.source_policy import role_source_allowed
+    wanted = set(ids)
+    memories = _load_memories(scope.uid, char_id=scope.character_id,
+                              withdrawn_turns=event_query.recall_withdrawn_turns(scope))
+    rows = [m for m in memories if m.get("id") in wanted
+            and not m.get("invalidated") and not m.get("unknown_time")
+            and not m.get("unknown_source")
+            and (not isinstance(m.get("expires_at"), (int, float)) or m["expires_at"] > time.time())
+            and m.get("status", "open") not in {"invalidated", "forgotten", "resolved", "elapsed"}
+            and m.get("char_id", scope.character_id) == scope.character_id
+            and str(m.get("uid", scope.uid)) == scope.uid
+            and role_source_allowed(m.get("source"))]
+    refs = {eid for row in rows for eid in row.get("source_event_ids") or []}
+    visible = event_query.visible_evidence_ids(scope, refs)
+    return [row for row in rows if row.get("source_event_ids")
+            and all(eid in visible for eid in row["source_event_ids"])]
+
+
 def list_episodes(user_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> list[dict]:
     """列出该用户/角色下的全部情景记忆条目，供管理面板浏览。按 timestamp 降序排列。"""
     try:

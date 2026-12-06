@@ -355,19 +355,30 @@ def fuse_channels(channel_ids: dict[str, list[str]], *,
                   limit: int = 12) -> list[dict]:
     weights = {**DEFAULT_CHANNEL_WEIGHTS, **(weights or {})}
     multipliers = multipliers or {}
-    scores: dict[str, float] = {}
-    provenance: dict[str, list[str]] = {}
+    scores = {}
+    provenance = {}
     for channel, ids in (channel_ids or {}).items():
         weight = float(weights.get(channel, 0.3)) * float(multipliers.get(channel, 1.0))
+        source_type = ("fact" if channel in {"Q6_user_facts", "Q6_facts"}
+                       else "episode" if channel == "Q7_long_term" else "event")
+        seen = set()
         for rank, item_id in enumerate(ids or []):
             if not item_id:
                 continue
-            scores[item_id] = scores.get(item_id, 0.0) + weight / (RRF_K + rank + 1)
-            provenance.setdefault(item_id, []).append(channel)
-    fused = [{"id": item_id, "rrf_score": round(score, 6),
-              "channels": provenance[item_id]}
-             for item_id, score in scores.items()]
-    fused.sort(key=lambda c: (-c["rrf_score"], c["id"]))
+            key = (source_type, str(item_id))
+            if key in seen:
+                continue
+            seen.add(key)
+            scores[key] = scores.get(key, 0.0) + weight / (RRF_K + rank + 1)
+            provenance.setdefault(key, []).append(channel)
+    fused = [{"id": key[1], "source_id": key[1], "source_type": key[0],
+              "rrf_score": round(score, 6), "channels": provenance[key],
+              "visibility": "pending_hydration"}
+             for key, score in scores.items()]
+    fused.sort(key=lambda c: (-c["rrf_score"], c["source_type"], c["source_id"]))
+    for rank, candidate in enumerate(fused, 1):
+        candidate.update(rank=rank, score=candidate["rrf_score"],
+                         channel=candidate["channels"][0], source_refs=[])
     return fused[:limit]
 
 
@@ -826,7 +837,9 @@ class SessionWorkingMemory:
         covered = set(dossier_covered_ids or [])
         candidates, suppressed = [], []
         for cand in fused:
-            if cand["id"] in covered:
+            cand["scope"] = {"uid": str(owner_id), "char_id": str(character_id),
+                             "space_id": str(space_id or "")}
+            if cand["source_type"] == "event" and cand["id"] in covered:
                 suppressed.append({"id": cand["id"],
                                    "reason": "dossier_overlap_covered"})
             else:

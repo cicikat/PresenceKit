@@ -317,10 +317,10 @@ def test_a4_legacy_global_config_no_longer_clears_uncovered(
         user_id="u1", content="tell me about coffee please"))
     assert ctx["memory_dossier_context"]
     # 工单 §6：global 已退役——未被 Dossier 覆盖的事件/情景不得被清空
-    assert "kept-episode" in ctx["episodic_result"]
+    assert "kept-episode" in ctx["event_search_result"]
     assert "coffee kept evidence" in ctx["event_search_result"]
     # 被明确覆盖的仍抑制（证据映射 ev-1）
-    assert "overlap-episode" not in ctx["episodic_result"]
+    assert "overlap-episode" not in ctx["event_search_result"]
     assert "coffee overlap evidence" not in ctx["event_search_result"]
 
 
@@ -328,8 +328,8 @@ def test_a4_default_config_is_overlap(monkeypatch, sandbox, registry, chars_tree
     pipeline = _dossier_setup(monkeypatch, sandbox, registry, {"memory_dossiers": {}})
     ctx = asyncio.run(pipeline.context.fetch(
         user_id="u1", content="tell me about coffee please"))
-    assert "kept-episode" in ctx["episodic_result"]
-    assert "overlap-episode" not in ctx["episodic_result"]
+    assert "kept-episode" in ctx["event_search_result"]
+    assert "overlap-episode" not in ctx["event_search_result"]
 
 
 # ── A5：short_term 清洗 ─────────────────────────────────────────────────

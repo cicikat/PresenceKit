@@ -118,6 +118,7 @@ def build(
     thread_anchor_text: str = "",
     turn_interpretation: dict | None = None,
     assembly_rejected: list | None = None,
+    typed_evidence: list | None = None,
 ) -> tuple[list[dict], dict]:
     """
     组装完整的 prompt 消息列表
@@ -189,6 +190,7 @@ def build(
         turn_context_texts=turn_context_texts,
         turn_interpretation=turn_interpretation,
         assembly_rejected=assembly_rejected,
+        typed_evidence=typed_evidence,
     ))
     return result.messages, result.debug_info
 
