@@ -46,6 +46,11 @@ _DEFAULTS: dict[str, Any] = {
     "incremental_digest_enabled": True,
     "incremental_min_turns": 30,
     "incremental_min_events": 50,
+    "rumination_enabled": False,
+    "rumination_self_wake_enabled": False,
+    "rumination_self_wake_daily_cap": 1,
+    "rumination_idle_seconds": 1800,
+    "rumination_max_tokens_per_call": 900,
 }
 
 
@@ -65,12 +70,17 @@ def config() -> dict[str, Any]:
         ("retry_backoff_seconds", 1, 86400),
         ("incremental_min_turns", 1, 500),
         ("incremental_min_events", 1, 1000),
+        ("rumination_self_wake_daily_cap", 0, 5),
+        ("rumination_idle_seconds", 60, 24 * 3600),
+        ("rumination_max_tokens_per_call", 64, 4000),
     ):
         try: value[key] = min(high, max(low, int(value[key])))
         except (TypeError, ValueError): value[key] = _DEFAULTS[key]
     value["enabled"] = bool(value.get("enabled"))
     value["paused"] = bool(value.get("paused"))
     value["incremental_digest_enabled"] = bool(value.get("incremental_digest_enabled", True))
+    value["rumination_enabled"] = bool(value.get("rumination_enabled", False))
+    value["rumination_self_wake_enabled"] = bool(value.get("rumination_self_wake_enabled", False))
     value["pause_reason"] = str(value.get("pause_reason") or "")[:128]
     value["background_preset"] = str(value.get("background_preset") or "")[:128]
     return value
@@ -702,10 +712,50 @@ async def tick(*, now: datetime | None = None, only_principal: TaskPrincipal | N
                 lease = task_manager.claim_next(
                     principal, capabilities={CAPABILITY}, lease_seconds=lease_seconds,
                 )
-                if lease is None: continue
-                result = await _run_claimed(principal, lease, cfg)
-                return {"status": result["status"], "task_id": result["task_id"], "model_calls": 1 if events else 0}
+                if lease is not None:
+                    result = await _run_claimed(principal, lease, cfg)
+                    return {"status": result["status"], "task_id": result["task_id"], "model_calls": 1 if events else 0}
+                if in_night and cfg.get("rumination_enabled"):
+                    now_ts = now.timestamp() if now is not None else time.time()
+                    last_msg = _last_message_at(principal.uid)
+                    idle_ok = last_msg <= 0 or (now_ts - last_msg) >= int(cfg["rumination_idle_seconds"])
+                    day, _ = _day_bounds(now_ts)
+                    scope_key = f"{principal.uid}:{principal.char_id}"
+                    with _state_lock:
+                        ran_day = (_state().get("last_rumination_days") or {}).get(scope_key)
+                    if idle_ok and ran_day != day:
+                        from core.memory import rumination_worker
+                        r_res = await rumination_worker.run_rumination_pass(principal, cfg, now=now_ts, operator_pass=False)
+                        if r_res.get("status") == "succeeded":
+                            with _state_lock:
+                                st = _state()
+                                st.setdefault("last_rumination_days", {})[scope_key] = day
+                                _save_state(st)
+                        if r_res.get("status") in {"succeeded", "failed"}:
+                            return {**r_res, "model_calls": 1}
     return {"status": "no_work", "model_calls": 0}
+
+
+async def run_rumination_pass(
+    principal: TaskPrincipal,
+    *,
+    preset_override: str | None = None,
+    now: float | None = None,
+    operator_pass: bool = True,
+) -> dict[str, Any]:
+    """Explicit bounded nocturnal rumination pass under shared locks and budgets."""
+    cfg = config()
+    if preset_override:
+        cfg["background_preset"] = str(preset_override)[:128]
+    if _GLOBAL_SEMAPHORE.locked():
+        return {"status": "busy", "cues_written": 0, "self_wake_pins": 0}
+    from core.memory import rumination_worker
+
+    async with _GLOBAL_SEMAPHORE:
+        async with _scope_lock(principal.uid, principal.char_id):
+            return await rumination_worker.run_rumination_pass(
+                principal, cfg, now=now, operator_pass=operator_pass,
+            )
 
 
 def _effective_reason(cfg: dict[str, Any]) -> str:
@@ -737,6 +787,13 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
             "min_turns": cfg["incremental_min_turns"],
             "min_events": cfg["incremental_min_events"],
         },
+        "rumination": {
+            "enabled": cfg["rumination_enabled"],
+            "self_wake_enabled": cfg["rumination_self_wake_enabled"],
+            "self_wake_daily_cap": cfg["rumination_self_wake_daily_cap"],
+            "idle_seconds": cfg["rumination_idle_seconds"],
+            "max_tokens_per_call": cfg["rumination_max_tokens_per_call"],
+        },
         "background_preset": cfg["background_preset"],
     }
     result["budgets"].update({
@@ -764,6 +821,8 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
         result["scope_status"]["work_session_status_counts"] = dict(sorted(session_counts.items()))
         result["scope_status"]["unverified"] += int(task_counts.get("outcome_unknown", 0))
         result["scope_status"]["life_events"] = life_events.life_events_stats(scope)
+        from core.memory import rumination
+        result["scope_status"]["rumination"] = rumination.rumination_stats(scope)
     return result
 
 

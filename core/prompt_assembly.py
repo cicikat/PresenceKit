@@ -113,6 +113,7 @@ LAYER_CATEGORIES: dict[str, str] = {
     "6f_dream_afterglow": "recalled_events",
     "dream_afterglow_soft_hint": "recalled_events",
     "6g_dream_impression": "recalled_events",
+    "6h_rumination_cues": "recalled_events",
     "9.5_episodic_top": "recalled_events",
     # tools & execution constraints
     "10_tool_result": "tools_constraints",

@@ -65,6 +65,7 @@ LAYER_AUTHORITY: dict[str, dict] = {
     "6f_dream_afterglow": _e("dream", _AMB),
     "dream_afterglow_soft_hint": _e("dream", _AMB),
     "6g_dream_impression": _e("dream", _AMB),
+    "6h_rumination_cues": _e("rumination_cues", "topic_authority", "days_only"),
     "6h_storyline": _e("storyline", "narrative", "event_ids"),
     "coplay_context": _e("coplay", _AMB),
     "coplay_residue_soft_hint": _e("coplay", _AMB),

@@ -72,6 +72,7 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('6f_dream_afterglow', '梦境余韵详细层'),
     PromptLayer('dream_afterglow_soft_hint', '梦境余韵软提示'),
     PromptLayer('6g_dream_impression', '梦境印象回流'),
+    PromptLayer('6h_rumination_cues', '夜间反刍软挂念提示（可选轻量跟进）'),
     PromptLayer('coplay_context', '陪玩模式 active 时的游戏进度/动态 + 剧透压制约束'),
     PromptLayer('coplay_residue_soft_hint', '陪玩结束后 4 小时内的软提示'),
     PromptLayer('coplay_recall', '聊天提到玩过的游戏时回忆上次游玩摘要'),
@@ -170,9 +171,8 @@ class PromptContext:
     self_agent_md_snapshot: dict | None = None
     reply_context: dict | None = None
     turn_context_texts: list[str] | tuple[str, ...] | None = None
-    # 批次 06：Turn Interpretation（批次 02 产出），供说话人边界层消费。
+    # 批次 06：Turn Interpretation 与未入选候选，只进组装记录不进 prompt。
     turn_interpretation: dict | None = None
-    # 批次 06：未入选候选（{id, reason}），只进组装记录不进 prompt。
     assembly_rejected: list | None = None
     typed_evidence: list | None = None
     curator_context: dict | None = None

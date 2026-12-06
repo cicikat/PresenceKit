@@ -529,6 +529,8 @@ class RealityContextReader:
         _life_events_text = ""
         _life_event_ids: list[str] = []
         _reality_timeline_text = ""
+        _rumination_cues_text = ""
+        _rumination_cue_ids: list[str] = []
         if not _skip_recall and not group_id:
             try:
                 from core.memory import life_events as _le
@@ -546,6 +548,14 @@ class RealityContextReader:
                 _reality_timeline_text = _build_tl(scope)
             except Exception as _tle:
                 logger.debug("[pipeline.fetch_context] reality_timeline skip: %s", _tle)
+        if not group_id and recall_policy != "none":
+            try:
+                from core.memory.rumination import select_prompt_cues as _select_rumination
+                _rum_res = _select_rumination(scope, user_text=content)
+                _rumination_cues_text = str(_rum_res.get("text") or "")
+                _rumination_cue_ids = list(_rum_res.get("cue_ids") or [])
+            except Exception as _re:
+                logger.debug("[pipeline.fetch_context] rumination_cues skip: %s", _re)
 
         # Recall trace — diagnostic only, never raises, not on hot path.
         # 放在 X3 之后写入，才能带上 web_recall_hits（A2：CC 任务 23）。
@@ -732,6 +742,8 @@ class RealityContextReader:
                 "life_events_text": _life_events_text,
                 "life_event_ids": _life_event_ids,
                 "reality_timeline_text": _reality_timeline_text,
+                "rumination_cues_text": _rumination_cues_text,
+                "rumination_cue_ids": _rumination_cue_ids,
             },
             "_state_trace": _state_trace,
         }

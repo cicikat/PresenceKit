@@ -50,6 +50,11 @@ class ConsolidationSettingsUpdate(BaseModel):
     incremental_digest_enabled: bool | None = None
     incremental_min_turns: int | None = Field(None, ge=1, le=500)
     incremental_min_events: int | None = Field(None, ge=1, le=1000)
+    rumination_enabled: bool | None = None
+    rumination_self_wake_enabled: bool | None = None
+    rumination_self_wake_daily_cap: int | None = Field(None, ge=0, le=5)
+    rumination_idle_seconds: int | None = Field(None, ge=60, le=86400)
+    rumination_max_tokens_per_call: int | None = Field(None, ge=64, le=4000)
 
 
 class ConsolidationControl(BaseModel):
@@ -341,6 +346,7 @@ async def control_memory_consolidation(
     elif body.action == "revoke":
         current = consolidation_worker.config()
         changes = {"enabled": False, "paused": False, "pause_reason": "",
+                   "rumination_enabled": False, "rumination_self_wake_enabled": False,
                    "grant_revision": int(current["grant_revision"]) + 1}
     settings = _write_settings(changes) if changes else consolidation_worker.config()
     result = {"changed": 0, "receipts_reconciled": 0, "unknown_failed": 0}
@@ -404,3 +410,96 @@ async def rollback_life_events(
         return life_events.rollback_life_events_by_run(scope, body.run_id)
     except dossiers.DossierError as exc:
         raise HTTPException(status_code=422, detail={"code": exc.code}) from exc
+
+
+class RuminationRollbackRequest(BaseModel):
+    uid: str = Field(..., min_length=1, max_length=128)
+    char_id: str = Field(..., min_length=1, max_length=128)
+    run_id: str = Field(..., min_length=1, max_length=64)
+
+
+class RuminationScopeRequest(BaseModel):
+    uid: str = Field(..., min_length=1, max_length=128)
+    char_id: str = Field(..., min_length=1, max_length=128)
+    reason: str = Field("admin_dismissed", max_length=64)
+
+
+@router.get("/memory/rumination-cues", summary="List nocturnal rumination follow-up cues")
+async def list_rumination_cues(
+    uid: str = Query(..., min_length=1, max_length=128),
+    char_id: str = Query(..., min_length=1, max_length=128),
+    include_inactive: bool = Query(False),
+    limit: int = Query(20, ge=1, le=100),
+    _auth=Depends(require_scopes("memory.read")),
+):
+    from core.memory import rumination
+
+    scope = _scope(uid, char_id)
+    return {
+        "scope": {"char_id": char_id, "realm": "reality"},
+        "items": rumination.list_rumination_cues(scope, include_inactive=include_inactive, limit=limit),
+    }
+
+
+@router.get("/observability/rumination", summary="Read content-free rumination stats and settings")
+async def observe_rumination(
+    uid: str = Query(..., min_length=1, max_length=128),
+    char_id: str = Query(..., min_length=1, max_length=128),
+    _auth=Depends(require_scopes("state.read")),
+):
+    from core.memory import consolidation_worker, rumination
+
+    scope = _scope(uid, char_id)
+    cfg = consolidation_worker.config()
+    return {
+        "scope": {"char_id": char_id, "realm": "reality"},
+        "config": {
+            "rumination_enabled": cfg["rumination_enabled"],
+            "rumination_self_wake_enabled": cfg["rumination_self_wake_enabled"],
+            "rumination_self_wake_daily_cap": cfg["rumination_self_wake_daily_cap"],
+            "rumination_idle_seconds": cfg["rumination_idle_seconds"],
+        },
+        **rumination.rumination_stats(scope),
+    }
+
+
+@router.post("/memory/rumination-cues/{cue_id}/consume", summary="Manually dismiss or consume a rumination cue")
+async def consume_rumination_cue(
+    cue_id: str = Path(..., min_length=1, max_length=64),
+    body: RuminationScopeRequest = ...,
+    _auth=Depends(require_scopes("admin")),
+):
+    from core.memory import rumination
+
+    scope = _scope(body.uid, body.char_id)
+    ok = rumination.consume_cue(scope, cue_id, reason=body.reason)
+    return {"cue_id": cue_id, "consumed": ok}
+
+
+@router.post("/memory-consolidation/rumination/trigger", summary="Trigger one bounded rumination pass")
+async def trigger_rumination_pass(
+    body: RuminationScopeRequest,
+    _auth=Depends(require_scopes("admin")),
+):
+    from core.memory import consolidation_worker
+
+    _scope(body.uid, body.char_id)
+    return await consolidation_worker.run_rumination_pass(
+        TaskPrincipal.reality(body.uid, body.char_id), operator_pass=True,
+    )
+
+
+@router.post("/memory-consolidation/rumination/rollback", summary="Roll back rumination cues and artifacts by run_id")
+async def rollback_rumination_run(
+    body: RuminationRollbackRequest,
+    _auth=Depends(require_scopes("admin")),
+):
+    from core.memory import dossiers, life_events, rumination
+
+    scope = _scope(body.uid, body.char_id)
+    try:
+        cue_res = rumination.rollback_rumination_by_run(scope, body.run_id)
+        le_res = life_events.rollback_life_events_by_run(scope, body.run_id)
+        return {**cue_res, **le_res}
+    except (dossiers.DossierError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail={"code": str(exc)[:64]}) from exc

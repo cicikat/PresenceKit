@@ -531,6 +531,12 @@ class TurnEffects:
                 "user_content": content,
                 "reply": reply,
             })
+        if envelope.can_write_memory and not is_group:
+            try:
+                from core.memory.rumination import mark_turn_consumption as _consume_rumination
+                _consume_rumination(scope, reply_text=reply, user_text=content)
+            except Exception as _rce:
+                logger.debug("[pipeline.post_process_slow] rumination consume skip: %s", _rce)
 
         # ── side effects：保持 asyncio.create_task ────────────────────────────
         # QQ TTS needs a OneBot destination. Sticker delivery is different:

@@ -115,10 +115,10 @@ def test_v5_dossier_db_upgrades_to_v6_with_life_events(sandbox):
         )
     status = dossiers.initialize(scope)
     assert status.healthy
-    assert status.schema_version == dossiers.SCHEMA_VERSION == 6
+    assert status.schema_version == dossiers.SCHEMA_VERSION >= 6
     with sqlite3.connect(path) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"life_events", "life_event_evidence"} <= tables
+    assert {"life_events", "life_event_evidence", "rumination_cues"} <= tables
 
 
 def test_consolidation_worker_dual_digest_rollback_and_tombstone(sandbox, monkeypatch):
