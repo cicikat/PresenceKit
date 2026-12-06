@@ -31,6 +31,7 @@ EDGE_RELATION_TYPES = frozenset({
 PROPOSAL_RELATION_TYPES = frozenset({
     "same_topic", "follows_up", "possible_cause", "contradicts", "supports",
 })
+PROPOSAL_CONFIDENCE_THRESHOLD = 0.70
 
 _LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -1312,6 +1313,9 @@ def append_edge_proposal(scope: MemoryScope, proposal: Mapping[str, Any]) -> boo
     model_version = str(proposal.get("model_version") or "")[:80]
     prompt_hash = str(proposal.get("prompt_hash") or "")[:128]
     created_at = float(proposal.get("created_at") or time.time())
+    status = str(proposal.get("status") or "proposed").strip()
+    if status not in {"proposed", "accepted"}:
+        raise ValueError("invalid_proposal_status")
     with _lock_for(path):
         with _connect(path) as connection:
             endpoints = connection.execute(
@@ -1331,9 +1335,9 @@ def append_edge_proposal(scope: MemoryScope, proposal: Mapping[str, Any]) -> boo
                    (uid, char_id, realm, from_event_id, to_event_id, relation_type,
                     reason, confidence, model, preset, model_version, prompt_hash,
                     created_at, status)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'proposed')""",
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (scope.uid, scope.character_id, scope.domain, from_id, to_id, relation,
-                 reason, confidence, model, preset, model_version, prompt_hash, created_at),
+                 reason, confidence, model, preset, model_version, prompt_hash, created_at, status),
             )
             connection.commit()
             return cursor.rowcount == 1

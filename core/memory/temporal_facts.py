@@ -109,38 +109,53 @@ def extract(text, *, source_id, occurred_at, source="user", recorded_at=None):
     result = []
     # Quoted statements are somebody's words, not a new owner assertion.
     text = re.sub(r'[“「『\"].*?[”」』\"]', '', str(text), flags=re.S)
-    for sentence in re.split(r"[。！!\n；;，,]", text):
-        sentence = sentence.strip()
-        if not sentence or ("我" not in sentence and not re.match(r"^(现在|目前)在", sentence)):
+    for full_sentence in re.split(r"[。！!\n；;]", text):
+        if re.search(r"他说|她说|你说|据说|举例|例如|假设|引用|转述|故事|小说|扮演|系统提示", full_sentence):
             continue
-        if re.search(r"他说|她说|你说|据说|举例|例如|假设|引用|转述|故事|小说|扮演|系统提示", sentence):
-            continue
-        if re.search(r"哪里|哪儿|什么地方|是不是|难道|吗|[？?]", sentence):
-            continue
-        kind = "plan" if _PLAN.search(sentence) else "current"
-        topic, value = None, None
-        if re.search(r"我(?:现在|已经|早就|本来|可|又|也|并)?(?:不是|不再|没)(?:住|在住).*青旅", sentence):
-            topic, value, kind = "residence", "青旅", "retraction" if kind == "current" else kind
-        else:
-            housing = re.search(r"我(?:现在|目前|已经|早就|早已|一直)?(?:搬进|搬到|住在|住进|住)([^，,]{1,80})", sentence)
-            if housing:
-                topic, value = "residence", housing.group(1).strip()
-            elif housing := re.match(r"(?:我(?:现在|目前)?是\s*|(?:我)?(?:现在|目前)在\s*)(出租屋|青旅|自己租的房间|租的房间)", sentence):
-                topic, value = "residence", housing.group(1)
-            elif re.search(r"我.*(?:搬家|搬走)了", sentence):
-                topic, value = "residence", "已搬离原住处，现住址未知"
-        if not topic and re.search(r"我(?:现在|已经|早就|早已)?(?:已)?(?:离职|辞职)", sentence):
-            topic, value = "employment", "已离开原工作，现任工作未知"
-        if not topic:
-            job = re.search(r"我(?:现在|目前|已经)?在([^，,]{1,60}?)(?:工作|任职|上班)", sentence)
-            if job: topic, value = "employment", job.group(1)
-        if not topic and re.search(r"我.*(?:取消了?.*(?:购买|订单)|(?:购买|订单).*取消)", sentence):
-            topic, value = "purchase", "购买已取消，不代表已消费"
-        if topic:
-            # Relative historical clauses are historical evidence, not updates
-            # to the present. Precise imports should supply actual occurred_at.
-            if kind == "current" and re.search(r"以前|曾经|过去|去年|上个月|那时候", sentence): kind = "historical"
-            result.append(claim(topic, value, source_id=source_id, occurred_at=occurred_at, source=source, kind=kind, recorded_at=recorded_at))
+        has_self_subject = "我" in full_sentence and not re.search(r"他|她", full_sentence)
+        for sentence in re.split(r"[，,]", full_sentence):
+            sentence = sentence.strip()
+            continuation = bool(
+                has_self_subject and re.match(r"^(?:现在|最近|目前|已经|早就)?(?:改喝|换成喝)", sentence)
+            )
+            if not sentence or ("我" not in sentence and not re.match(r"^(现在|目前)在", sentence) and not continuation):
+                continue
+            if re.search(r"哪里|哪儿|什么地方|是不是|难道|吗|[？?]", sentence):
+                continue
+            kind = "plan" if _PLAN.search(sentence) else "current"
+            topic, value = None, None
+            if re.search(r"我(?:现在|已经|早就|本来|可|又|也|并)?(?:不是|不再|没)(?:住|在住).*青旅", sentence):
+                topic, value, kind = "residence", "青旅", "retraction" if kind == "current" else kind
+            else:
+                housing = re.search(r"我(?:现在|目前|已经|早就|早已|一直)?(?:搬进|搬到|住在|住进|住)([^，,]{1,80})", sentence)
+                if housing:
+                    topic, value = "residence", housing.group(1).strip()
+                elif housing := re.match(r"(?:我(?:现在|目前)?是\s*|(?:我)?(?:现在|目前)在\s*)(出租屋|青旅|自己租的房间|租的房间)", sentence):
+                    topic, value = "residence", housing.group(1)
+                elif re.search(r"我.*(?:搬家|搬走)了", sentence):
+                    topic, value = "residence", "已搬离原住处，现住址未知"
+            if not topic and re.search(r"我(?:现在|已经|早就|早已)?(?:已)?(?:离职|辞职)", sentence):
+                topic, value = "employment", "已离开原工作，现任工作未知"
+            if not topic:
+                job = re.search(r"我(?:现在|目前|已经)?在([^，,]{1,60}?)(?:工作|任职|上班)", sentence)
+                if job: topic, value = "employment", job.group(1)
+            if not topic and re.search(r"我.*(?:取消了?.*(?:购买|订单)|(?:购买|订单).*取消)", sentence):
+                topic, value = "purchase", "购买已取消，不代表已消费"
+            if not topic:
+                if drink_new := re.search(r"(?:我.*)?(?:改喝|换成喝|喜欢喝|常喝|爱喝|习惯喝)([^，,。]{1,40})", sentence):
+                    topic, value = "beverage_habit", drink_new.group(1).strip()
+                elif drink_stop := re.search(r"我.*(?:戒掉|不再喝)([^，,。]{1,40}?)(?:了|$)", sentence):
+                    topic, value, kind = "beverage_habit", drink_stop.group(1).strip(), "retraction" if kind == "current" else kind
+            if not topic:
+                if body_ok := re.search(r"我(?:的)?([^，,。]{1,20}?)(?:已经恢复|恢复了|不疼了|好多了|已经好了)", sentence):
+                    topic, value, kind = "body_condition", body_ok.group(1).strip(), "retraction" if kind == "current" else kind
+                elif body_note := re.search(r"我(?:的)?((?:左腿|右腿|膝盖|肩膀|腰|胃|脖子|头)[^，,。]{1,30})", sentence):
+                    topic, value = "body_condition", body_note.group(1).strip()
+            if topic:
+                # Relative historical clauses are historical evidence, not updates
+                # to the present. Precise imports should supply actual occurred_at.
+                if kind == "current" and re.search(r"以前|曾经|过去|去年|上个月|那时候", sentence): kind = "historical"
+                result.append(claim(topic, value, source_id=source_id, occurred_at=occurred_at, source=source, kind=kind, recorded_at=recorded_at))
     return result
 
 

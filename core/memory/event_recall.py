@@ -231,6 +231,20 @@ def collect_recall_events(
             if len(new_ids) >= int(settings["max_trace_ids"]):
                 truncation_reason = truncation_reason or "trace_id_limit"
                 break
+            if int(settings["max_related_per_seed"]) > 0 and not cancelled.is_set():
+                related = event_query.related(
+                    scope, event_id, cursor="", limit=int(settings["max_related_per_seed"]),
+                    relation_types=None, busy_timeout_ms=int(settings["sqlite_timeout_ms"]),
+                )
+                for item in related.get("items", []) if related else []:
+                    event = item.get("event")
+                    if not event:
+                        continue
+                    if not _in_scope(event, scope):
+                        rejected_count += 1
+                        continue
+                    related_count += 1
+                    _add(event, 'related')
             window = event_query.window(
                 scope, event_id, before=int(settings["window_before"]),
                 after=int(settings["window_after"]),
@@ -245,21 +259,6 @@ def collect_recall_events(
                         continue
                     expanded_count += 1
                     _add(item)
-            if int(settings["max_related_per_seed"]) <= 0 or cancelled.is_set():
-                continue
-            related = event_query.related(
-                scope, event_id, cursor="", limit=int(settings["max_related_per_seed"]),
-                relation_types=None, busy_timeout_ms=int(settings["sqlite_timeout_ms"]),
-            )
-            for item in related.get("items", []) if related else []:
-                event = item.get("event")
-                if not event:
-                    continue
-                if not _in_scope(event, scope):
-                    rejected_count += 1
-                    continue
-                related_count += 1
-                _add(event, 'related')
 
         if seeds.get("truncation_reason"):
             truncation_reason = truncation_reason or str(seeds["truncation_reason"])

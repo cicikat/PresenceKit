@@ -583,6 +583,22 @@ def _record_life_event(connection: sqlite3.Connection, op: Mapping[str, Any], no
             "INSERT OR IGNORE INTO life_event_evidence(life_event_id,reference_kind,source_id,valid) VALUES(?,'event',?,1)",
             (event_id, source_id),
         )
+    superseded_ids: list[str] = []
+    raw_supersedes = op.get("supersedes_event_ids") or []
+    if isinstance(raw_supersedes, list):
+        for old_raw in raw_supersedes[:20]:
+            old_id = _life_event_id(old_raw)
+            if old_id == event_id:
+                continue
+            cur = connection.execute(
+                """UPDATE life_events SET status='superseded',superseded_by=?,
+                   valid_until=CASE WHEN valid_until IS NULL OR valid_until>? THEN ? ELSE valid_until END,
+                   updated_at=?
+                   WHERE event_id=? AND status='active'""",
+                (event_id, valid_from, valid_from, now, old_id),
+            )
+            if cur.rowcount == 1:
+                superseded_ids.append(old_id)
     return {
         "action": "record_life_event",
         "event_id": event_id,
@@ -593,6 +609,7 @@ def _record_life_event(connection: sqlite3.Connection, op: Mapping[str, Any], no
         "confidence_status": confidence,
         "valid_until": valid_until,
         "evidence_refs": refs,
+        "superseded_ids": superseded_ids,
         "run_id": eff_run_id,
     }
 

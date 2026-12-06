@@ -189,13 +189,18 @@ def _request_messages(prompt: str) -> list[dict[str, str]]:
 
 
 def _prompt(identity: str, current: list[dict[str, Any]], events: list[dict[str, Any]],
-            related: list[dict[str, Any]] | None = None) -> str:
+            related: list[dict[str, Any]] | None = None,
+            *, active_life_events: list[dict[str, Any]] | None = None) -> str:
     public_events = [{key: item[key] for key in ("source_id", "ingest_sequence", "occurred_at", "actor", "kind", "text")} for item in events]
     related = related or []
+    active_le = [
+        {k: item[k] for k in ("event_id", "category", "summary", "occurred_at") if k in item}
+        for item in (active_life_events or [])
+    ]
     return (
         "You are the same character maintaining your derived topic-memory dossiers AND daily life-event digest. "
         "Return only a JSON array of legal operations accepted by update_memory_dossier "
-        "(including record_life_event / supersede_life_event for daily life crumbs). "
+        "(including record_life_event / supersede_life_event / propose_event_edge). "
         "Use only supplied event IDs. Keep plans, cancellations, reports, hypotheticals, "
         "assistant suggestions, observations, user statements and inference distinct. "
         "Do not turn feelings into user facts. Duplicate mentions of one experience must "
@@ -209,10 +214,17 @@ def _prompt(identity: str, current: list[dict[str, Any]], events: list[dict[str,
         "emit {\"action\":\"record_life_event\",\"category\":<purchase|food_try|body_note|outing_schedule|preference_shift|small_commitment>,"
         "\"summary\":\"objective 3rd-person short sentence\",\"importance\":1..10,"
         "\"confidence_status\":\"confirmed\"|\"inferred\",\"occurred_at\":<unix_ts>,"
-        "\"valid_until\":<unix_ts or null>,\"evidence_refs\":[\"<source_id>\"]}. "
-        "Only use \"confirmed\" when explicitly stated by the user; use \"inferred\" for tentative readings. "
-        "Return [] only when the batch has neither dossier updates nor concrete life events.\n"
+        "\"valid_until\":<unix_ts or null>,\"supersedes_event_ids\":[\"<old_le_id>\"],\"evidence_refs\":[\"<source_id>\"]}. "
+        "If a new state overturns an active life_event (e.g., recovered body note or changed drink habit), "
+        "list the old event_id in supersedes_event_ids or emit {\"action\":\"supersede_life_event\",\"event_id\":\"<old_le_id>\"}. "
+        "Only use \"confirmed\" when explicitly stated by the user; use \"inferred\" for tentative readings.\n"
+        "Event relation edges: when two supplied events have a clear causal or follow-up link, optionally emit "
+        "{\"action\":\"propose_event_edge\",\"from_event_id\":\"<source_id>\",\"to_event_id\":\"<source_id>\","
+        "\"relation_type\":<follows_up|same_topic|possible_cause|contradicts|supports>,\"reason\":\"<=160 chars\",\"confidence\":0.0..1.0}.\n"
+        "Return [] only when the batch has neither updates, life events, nor edges.\n"
         f"Character context (frozen): {identity}\n"
+        "Recent active life events (for superseding stale states): " +
+        json.dumps(active_le, ensure_ascii=False, separators=(",", ":")) + "\n"
         "Related dossiers for this batch's evidence: " +
         json.dumps(related, ensure_ascii=False, separators=(",", ":")) + "\n"
         "Current dossiers (bounded; IDs and revisions are authoritative): " +
@@ -230,7 +242,8 @@ def _parse(raw: str) -> list[dict[str, Any]]:
         ops: list[dict[str, Any]] = []
         dossier_ops = value.get("dossier_operations") or value.get("operations") or []
         life_events_ops = value.get("life_events") or []
-        if not isinstance(dossier_ops, list) or not isinstance(life_events_ops, list):
+        edge_ops = value.get("event_edges") or []
+        if not isinstance(dossier_ops, list) or not isinstance(life_events_ops, list) or not isinstance(edge_ops, list):
             raise ValueError("invalid_model_patch")
         for item in dossier_ops:
             if not isinstance(item, dict):
@@ -240,6 +253,10 @@ def _parse(raw: str) -> list[dict[str, Any]]:
             if not isinstance(item, dict):
                 raise ValueError("invalid_model_patch")
             ops.append({"action": "record_life_event", **item})
+        for item in edge_ops:
+            if not isinstance(item, dict):
+                raise ValueError("invalid_model_patch")
+            ops.append({"action": "propose_event_edge", **item})
         if len(ops) > 100:
             raise ValueError("invalid_model_patch")
         return ops
@@ -319,7 +336,12 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
     current = [{**item, "summary": str(item.get("summary") or "")[:320]}
                for item in dossiers.search(scope, "", limit=20)]
     related = dossiers.related_dossiers_for_sources(scope, events)
-    prompt = _prompt(identity, current, events, related)
+    try:
+        from core.memory import life_events as _le_ctx
+        active_life_events = _le_ctx.list_life_events(scope, limit=15)
+    except Exception:
+        active_life_events = []
+    prompt = _prompt(identity, current, events, related, active_life_events=active_life_events)
     model_info = resolve_category_info("consolidation", char_id=principal.char_id)
     preset = cfg["background_preset"] or str(model_info.get("effective_preset") or "")
     model = str(model_info.get("model") or "")
@@ -393,10 +415,12 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         return task_manager.fail_task(principal, lease, error_code="grant_changed", retry=False)
     operation_id = hashlib.sha256((lease.task_id + ":" + ":".join(item["source_revision"] for item in events)).encode()).hexdigest()[:32]
     operations = _normalize_operations(operations, events)
+    edge_ops = [op for op in operations if op.get("action") == "propose_event_edge"]
+    dossier_ops = [op for op in operations if op.get("action") != "propose_event_edge"]
     try:
-        result = dossiers.apply_operations(scope, operations, operation_id=operation_id,
+        result = dossiers.apply_operations(scope, dossier_ops, operation_id=operation_id,
             actor=f"character:{principal.char_id}", chain="maintenance",
-            processing_items=_processing_items(events, operations), maintenance_run_id=run_id,
+            processing_items=_processing_items(events, dossier_ops), maintenance_run_id=run_id,
             maintenance_wall_seconds=elapsed)
     except Exception as exc:
         dossiers.finish_maintenance_run(scope, run_id, status="failed", error_code=getattr(exc, "code", "commit_error"), wall_seconds=elapsed)
@@ -408,6 +432,31 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         await life_events.index_life_events(scope, result.get("results") or [])
     except Exception:
         pass
+    edge_count = 0
+    if edge_ops:
+        try:
+            from core.memory import event_store
+            prompt_hash = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+            for edge_op in edge_ops[:16]:
+                try:
+                    conf = float(edge_op.get("confidence", 0.0))
+                    status = "accepted" if conf >= event_store.PROPOSAL_CONFIDENCE_THRESHOLD else "proposed"
+                    if event_store.append_edge_proposal(scope, {
+                        "from_event_id": edge_op.get("from_event_id"),
+                        "to_event_id": edge_op.get("to_event_id"),
+                        "relation_type": edge_op.get("relation_type"),
+                        "reason": edge_op.get("reason") or "curator_linked",
+                        "confidence": conf,
+                        "status": status,
+                        "model": model,
+                        "preset": preset,
+                        "prompt_hash": prompt_hash,
+                    }):
+                        edge_count += 1
+                except Exception:
+                    pass
+        except Exception:
+            pass
     life_event_count = sum(1 for item in (result.get("results") or []) if item.get("action") == "record_life_event")
     checkpoint = max(item["ingest_sequence"] for item in events)
     work_sessions.complete_work_session(principal, session["work_session_id"],
@@ -415,7 +464,7 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
     quality_hits = 0
     try:
         from core.memory import history_reconciliation
-        quality = history_reconciliation._inspect_quality(operations, events, related)
+        quality = history_reconciliation._inspect_quality(dossier_ops, events, related)
         quality_hits = sum(1 for hit in (quality.get("hits") or {}).values() if hit)
     except Exception:
         quality_hits = 0
@@ -424,6 +473,7 @@ async def _run_claimed(principal: TaskPrincipal, lease, cfg: dict[str, Any],
         "artifact_ids": [f"memory:{lease.task_id}"],
         "counters": {"processed": len(events), "operations": len(result["results"]),
                      "life_events": life_event_count,
+                     "event_edges": edge_count,
                      "coverage_ingest_sequence": checkpoint,
                      "input_tokens": max(1, (len(prompt) + 3) // 4),
                      "output_tokens": max(0, (len(str(raw or "")) + 3) // 4),
