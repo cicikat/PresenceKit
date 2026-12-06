@@ -215,8 +215,24 @@ def export_document_notes(uid: str, char_id: str) -> list[dict]:
                 or row.get("char_id") != char_id:
             continue
         doc_hash = _hash(str(row.get("searchable_text") or ""))
+        originals = {note["note_id"]: note for note in document_notes.entries(row)}
         for current in document_notes.current_entries(row, uid, char_id):
-            note = {key: current[key] for key in ("note_id", "source", "revision", "text_revision", "start_offset", "end_offset", "content", "updated_at") if key in current}
+            original = originals.get(current["note_id"], {})
+            # Old physical rows round-trip offsets through REAL columns. Keep
+            # their retained source as the hash baseline until an explicit edit
+            # writes the versioned metadata carrier; do not rewrite old rows.
+            try:
+                metadata = json.loads(current.get("doc_content_hash") or "null")
+            except (TypeError, ValueError):
+                metadata = None
+            if original and current.get("doc_content_hash") and not isinstance(metadata, dict):
+                note = original
+            else:
+                note = {key: current[key] for key in ("note_id", "source", "revision", "text_revision", "start_offset", "end_offset", "content", "updated_at")
+                        if key in current and (current[key] is not None or key in original)}
+                for key in ("start_offset", "end_offset"):
+                    if key in note:
+                        note[key] = int(note[key])
             payload = {**note, "document_id": row.get("document_id"),
                        "filename": str(row.get("filename", "")),
                        "doc_content_hash": doc_hash}
@@ -538,7 +554,6 @@ def verify(uid: str, char_id: str, *, plan=None) -> dict:
                 if _hash(logical_now) != row.get("content_hash"):
                     hash_mismatch.append(key)
                 continue
-        expected = _physical_row(table, data, 0)
         # Pre-closure rows used plain values/hashes. Verify their actual values
         # against the retained source without requiring a production rewrite.
         if table == FACTS_TABLE:
@@ -546,6 +561,15 @@ def verify(uid: str, char_id: str, *, plan=None) -> dict:
                 stored_value = json.loads(row.get("value_text") or "null")
             except ValueError:
                 stored_value = None
+            if (not (isinstance(stored_value, dict) and "_fact_record" in stored_value)
+                    and _record["source_module"] == SOURCE_RELATIONSHIP
+                    and row.get("predicate") == "relationship_fact"):
+                legacy_fact = {**data["fact"], "predicate": "relationship_fact"}
+                legacy_fact.pop("fact_id", None)
+                data = {**data, "fact": unified_facts.normalize_fact(**legacy_fact)}
+                logical = _logical_payload(table, data)
+        expected = _physical_row(table, data, 0)
+        if table == FACTS_TABLE:
             if not (isinstance(stored_value, dict) and "_fact_record" in stored_value):
                 expected["value_text"] = json.dumps(data["fact"]["value"], ensure_ascii=False)
         if table == DOC_TABLE:
@@ -585,7 +609,9 @@ def read_migrated_facts(uid: str, char_id: str) -> list[dict]:
             continue
         facts.append({
             "fact_id": row.get("fact_id"), "subject": row.get("subject"),
-            "predicate": row.get("predicate"), "value": value,
+            "predicate": ("relationship_fact:" + str(row.get("source_record_id"))
+                          if row.get("predicate") == "relationship_fact" and row.get("source_module") == SOURCE_RELATIONSHIP
+                          else row.get("predicate")), "value": value,
             "status": row.get("status"), "category": row.get("category"),
             "sensitivity": row.get("sensitivity"),
             "source_module": row.get("source_module"),

@@ -169,3 +169,17 @@ Migration authority checks now query one matching row, and prompt explain
 metadata retains only the layer and character count of removed duplicate text.
 The corresponding focused regression run passed **353 tests** on Python 3.12.
 No failed business assertion was removed or marked skipped.
+## Historical physical-format compatibility
+
+Post-deployment read-only verification found 116 retained records, with zero
+missing/duplicate records but 36 representation mismatches: one old relationship
+predicate and 35 old document records. Verification now reconstructs the exact
+legacy relationship hash and retains original document payloads as their hash
+baseline. New writes still use the current representation. Legacy relationship
+reads receive source-specific predicates without changing stored bytes.
+A synthetic old-format regression first failed at verification; it now also
+checks that verification leaves rows unchanged and detects damaged note content.
+A separate read-only candidate process verified the existing 116 production
+records with zero missing, duplicate or hash mismatches; no migration was run.
+A Windows concurrent-process regression exposed a lock-byte read before lock
+acquisition. Initialization now occurs inside the acquired OS lock.
