@@ -707,6 +707,11 @@ async def _run_wake_turn(pin: dict[str, Any]) -> dict[str, Any]:
                     origin="self_wakeup", char_id=char_id,
                     allowed_tool_names=allowed_names,
                 )
+                tool_status = getattr(outcome, "status", "")
+                if tool_status in {"outcome_unknown", "tool_failed", "confirmation_required"}:
+                    state["execution_outcome"] = ("waiting_confirm" if tool_status == "confirmation_required"
+                                                  else "outcome_unknown" if tool_status == "outcome_unknown" else "failed")
+                    state["error_code"] = getattr(outcome, "failure_code", None) or tool_status
                 if getattr(outcome, "status", "") == "confirmation_required" or \
                         getattr(outcome, "confirmation_request", None):
                     result_text = "tool requires user confirmation and was not executed"
@@ -719,7 +724,7 @@ async def _run_wake_turn(pin: dict[str, Any]) -> dict[str, Any]:
 
     try:
         await asyncio.wait_for(_loop(), timeout=float(settings["total_timeout_s"]) + 5)
-        outcome = "talk_sent" if state["talk_sent"] else "silent_completed"
+        outcome = state.get("execution_outcome") or ("talk_sent" if state["talk_sent"] else "silent_completed")
     except asyncio.TimeoutError:
         outcome = "talk_sent" if state["talk_sent"] else "timeout"
         state["final_text"] = state["final_text"] or "self_wakeup_timeout"
@@ -730,6 +735,7 @@ async def _run_wake_turn(pin: dict[str, Any]) -> dict[str, Any]:
         "outcome": outcome,
         "talk_sent": state["talk_sent"],
         "summary": _redact(summary_source, limit=MAX_SUMMARY_CHARS),
+        "error_code": state.get("error_code", ""),
     }
 
 
@@ -857,6 +863,7 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
     except Exception as exc:
         logger.warning("[self_wake] wake turn failed pin=%s: %s", pin_id, exc)
         result = {"outcome": "failed", "talk_sent": False,
+                  "error_code": str(getattr(exc, "code", type(exc).__name__)),
                   "summary": _redact(type(exc).__name__, limit=MAX_SUMMARY_CHARS)}
     finished_at = time.time()
     with _lock_for(path):
@@ -915,6 +922,10 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         try:
             from core.agent_runtime import goal_loop
 
+            if result["outcome"] in {"failed", "timeout", "outcome_unknown", "waiting_confirm"}:
+                goal_loop.execution_failed(uid, char_id, goal_link["goal_id"],
+                    reason=result.get("error_code") or result["outcome"],
+                    outcome="outcome_unknown" if result["outcome"] in {"timeout", "outcome_unknown"} else result["outcome"])
             goal_loop.record_wake_outcome(
                 uid, char_id, goal_link["goal_id"], pin_id=pin_id,
                 outcome=result["outcome"], summary=result["summary"],
@@ -983,8 +994,11 @@ def observability_snapshot() -> dict[str, Any]:
             elif last_run.get("outcome") == "silent_completed":
                 silent_completed += 1
     settings = self_wakeup_settings()
+    from core.agent_runtime.goal_loop import observability_snapshot as goal_snapshot
+    goals = [{"char_id": char_id, **goal_snapshot(uid, char_id)} for uid, char_id in _due_scopes()]
     return {
         "enabled": settings["enabled"],
+        "goals": goals,
         "max_steps": settings["max_steps"],
         "max_active_pins": settings["max_active_pins"],
         "total": len(pins),

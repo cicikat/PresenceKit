@@ -102,6 +102,10 @@ async def test_chat_tool_runs_bounded_worker_and_returns_artifacts(monkeypatch, 
 
     monkeypatch.setattr(process_runner, "run_workspace_program", capture_check)
 
+    from core.agent_runtime import goal_loop
+    goal = goal_loop.create_goal(UID, CHAR, description="Update sample", source="test", auth_scope="workspace",
+                                steps=[{"step_id": "work", "title": "Update and verify"}])
+    goal_loop.mark_ready(UID, CHAR, goal["goal_id"])
     started = await tool_dispatcher.execute_structured(
         "start_agent_task",
         {
@@ -116,12 +120,27 @@ async def test_chat_tool_runs_bounded_worker_and_returns_artifacts(monkeypatch, 
     assert body["status"] in {"queued", "running"}
     task_id = body["task_id"]
 
+    from core.tool_audit import query
+    start_receipt = query(UID, CHAR, tool="start_agent_task")[0]
+    assert start_receipt["task_id"] == task_id
+    linked = await tool_dispatcher.execute_structured("manage_goal", {
+        "action": "delegate", "goal_id": goal["goal_id"], "step_id": "work",
+        "receipt_id": start_receipt["request_id"]},
+        UID, UID, False, _Session(), origin="assistant_loop", char_id=CHAR)
+    assert linked.status == "tool_executed", linked.result
+    assert goal_loop.get_goal(UID, CHAR, goal["goal_id"])["status"] == goal_loop.DELEGATED
+
     finished = await _wait_terminal(task_id)
     assert finished["status"] == "succeeded", (finished, checks)
     assert (root / "sample.txt").read_text(encoding="utf-8") == "after"
     assert finished["result"]["summary"] == "updated and verified"
     assert finished["result"]["artifacts"][0]["ref"] == "sample.txt"
     assert finished["result"]["checks"][0]["succeeded"] is True
+    completed = goal_loop.get_goal(UID, CHAR, goal["goal_id"])
+    assert completed["steps"][0]["status"] == "done"
+    assert completed["receipts"][-1]["source"] == "subagent"
+    assert completed["receipts"][-1]["task_id"] == task_id
+    assert goal_loop.complete_goal(UID, CHAR, goal["goal_id"])["status"] == goal_loop.COMPLETED
 
     receipt_text = sandbox.agent_runtime_task_state(UID, char_id=CHAR).read_text(encoding="utf-8")
     assert "Update the sample" not in receipt_text

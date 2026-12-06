@@ -65,5 +65,6 @@ async def execute_structured(
                       if isinstance(tool_args, dict) else tool_args)
         record_tool_audit(user_id, char_id, tool=tool_name,
                           args={} if _outcome.private_receipt(tool_name) else audit_args,
-                          origin=origin, outcome=outcome)
+                          origin=origin, outcome=outcome,
+                          effect=_TOOL_REGISTRY.get(tool_name, {}).get("effect", ""))
     return outcome

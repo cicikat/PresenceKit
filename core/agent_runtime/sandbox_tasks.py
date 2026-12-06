@@ -506,6 +506,11 @@ def _finish_work_session(principal, record, result) -> None:
 def _emit_completion_signal(principal, record, result) -> None:
     """Wake the main brain via autonomy; the gate/Dream layers decide delivery."""
     try:
+        from core.agent_runtime.goal_loop import consume_task_result
+        consume_task_result(principal.uid, principal.char_id, record["task_id"])
+    except Exception:
+        logger.warning("Goal sandbox result reconciliation deferred", exc_info=True)
+    try:
         from core.autonomy.models import ActionMode, Signal
         from core.autonomy.store import enqueue_signal
 

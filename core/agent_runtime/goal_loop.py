@@ -45,6 +45,7 @@ and ``task_id=<pin_id>``; subagent results must carry ``task_id`` and
 from __future__ import annotations
 
 import secrets
+import math
 import time
 from typing import Any
 
@@ -79,7 +80,7 @@ _TRANSITIONS: dict[str, frozenset[str]] = {
     PLANNED: frozenset({READY, CANCELLED}),
     READY: frozenset({
         RUNNING, WAITING, BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL,
-        DELEGATED, CANCELLED,
+        DELEGATED, CANCELLED, PERMANENT_FAILURE,
     }),
     RUNNING: frozenset({
         OBSERVING, WAITING, BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL,
@@ -92,20 +93,22 @@ _TRANSITIONS: dict[str, frozenset[str]] = {
     }),
     WAITING: frozenset({
         READY, OBSERVING, BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL,
-        CANCELLED,
+        CANCELLED, PERMANENT_FAILURE,
     }),
     BLOCKED_USER: frozenset({READY, CANCELLED}),
     BLOCKED_PERMISSION: frozenset({READY, CANCELLED}),
     BLOCKED_EXTERNAL: frozenset({READY, WAITING, RETRYABLE_FAILURE, CANCELLED}),
     DELEGATED: frozenset({
         OBSERVING, RUNNING, BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL,
-        COMPLETED, CANCELLED,
+        COMPLETED, CANCELLED, RETRYABLE_FAILURE, PERMANENT_FAILURE,
     }),
     RETRYABLE_FAILURE: frozenset({READY, WAITING, PERMANENT_FAILURE, CANCELLED}),
     COMPLETED: frozenset(),
     PERMANENT_FAILURE: frozenset(),
     CANCELLED: frozenset(),
 }
+for _state in ACTIVE_STATUSES:
+    _TRANSITIONS[_state] = _TRANSITIONS[_state] | {PERMANENT_FAILURE}
 
 # Mapping closure over the pre-existing status vocabularies (no parallel
 # meanings): intentions rows and self-wake pins keep their own statuses;
@@ -192,6 +195,7 @@ def _public_goal(goal: dict[str, Any]) -> dict[str, Any]:
     out["steps"] = [dict(step) for step in goal.get("steps") or []]
     out["receipts"] = [dict(r) for r in goal.get("receipts") or []]
     out["task_ids"] = list(goal.get("task_ids") or [])
+    out["delegations"] = [dict(link) for link in goal.get("delegations") or []]
     out["budget"] = dict(goal.get("budget") or {})
     return out
 
@@ -225,11 +229,42 @@ def _clean_steps(steps: Any) -> list[dict[str, Any]]:
         out.append({
             "step_id": str(raw.get("step_id") or f"step-{index + 1}")[:64],
             "title": title,
-            "status": "done" if raw.get("status") == "done" else "pending",
+            "status": "pending",
         })
         if len(out) >= MAX_STEPS:
             break
+    if len({step["step_id"] for step in out}) != len(out):
+        raise GoalError("duplicate_step_id")
     return out
+
+
+def _required_step(goal, step_id):
+    step = next((s for s in goal.get("steps") or [] if s["step_id"] == step_id), None)
+    if step is None:
+        raise GoalError("receipt_step_id_invalid")
+    return step
+
+
+def _task_receipt(uid, char_id, task_id):
+    from core.agent_runtime import task_manager
+    from core.agent_runtime.models import TaskPrincipal
+    try:
+        return task_manager.get_task(TaskPrincipal.reality(uid, char_id), task_id)
+    except task_manager.TaskManagerError as exc:
+        raise GoalError("receipt_task_unverified") from exc
+
+
+def _completion_ready(goal):
+    steps = goal.get("steps") or []
+    receipts = goal.get("receipts") or []
+    if not steps:
+        return any(r.get("kind") in {"user_confirmation", "verified_completion"}
+                   and r.get("outcome") == "ok" for r in receipts)
+    return all(step.get("status") == "done" and any(
+        r.get("kind") == "step_execution" and r.get("outcome") == "ok"
+        and r.get("step_id") == step["step_id"]
+        and r.get("source") in {"character", "tool", "subagent"}
+        for r in receipts) for step in steps)
 
 
 def _append_receipt(goal: dict[str, Any], receipt: dict[str, Any]) -> bool:
@@ -239,7 +274,10 @@ def _append_receipt(goal: dict[str, Any], receipt: dict[str, Any]) -> bool:
     if receipt_id and any(r.get("receipt_id") == receipt_id for r in receipts):
         return False
     receipts.append(receipt)
-    del receipts[:-MAX_RECEIPTS]
+    while len(receipts) > MAX_RECEIPTS:
+        removable = next((i for i, row in enumerate(receipts)
+                          if row.get("kind") != "step_execution" or row.get("outcome") != "ok"), 0)
+        receipts.pop(removable)
     return True
 
 
@@ -258,6 +296,7 @@ def create_goal(
     session_thread_id: str = "",
     max_executions: int = DEFAULT_MAX_EXECUTIONS,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+    deadline_at: float | None = None,
     idempotency_key: str = "",
     now: float | None = None,
 ) -> dict[str, Any]:
@@ -274,6 +313,8 @@ def create_goal(
     if not auth_scope:
         raise GoalError("goal_auth_scope_required")
     cleaned_steps = _clean_steps(steps)
+    if deadline_at is not None and (not math.isfinite(float(deadline_at)) or float(deadline_at) <= now_ts):
+        raise GoalError("goal_deadline_invalid")
 
     def change(store):
         key = str(idempotency_key or "").strip()
@@ -292,6 +333,7 @@ def create_goal(
             "description": description,
             "source": source,
             "auth_scope": auth_scope,
+            "deadline_at": float(deadline_at) if deadline_at else None,
             "completion_criteria": _text(completion_criteria, limit=MAX_TEXT_CHARS),
             "status": PLANNED if cleaned_steps else GOAL_CREATED,
             "steps": cleaned_steps,
@@ -369,6 +411,10 @@ def mark_ready(
 
     def change(store):
         goal = _require_goal(store, goal_id)
+        if goal.get("block_reason") == "outcome_unknown":
+            raise GoalError("goal_outcome_unknown_requires_operator")
+        if goal.get("status") == RETRYABLE_FAILURE and float(goal.get("next_retry_at") or 0) > now_ts:
+            raise GoalError("goal_retry_not_due")
         _transition(goal, READY)
         goal["block_reason"] = ""
         goal["next_wake_at"] = None
@@ -438,7 +484,24 @@ def record_step_result(
 
     def change(store):
         goal = _require_goal(store, goal_id)
+        if receipt_id and any(r.get("receipt_id") == receipt_id for r in goal.get("receipts") or []):
+            return {**_public_goal(goal), "duplicate_receipt": True}, False
+        if goal["status"] in TERMINAL_STATUSES or goal["status"] in {BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL}:
+            raise GoalError("goal_not_accepting_results")
+        step = _required_step(goal, step_id)
+        if step.get("status") == "done":
+            raise GoalError("receipt_step_already_done")
+        if source not in {"character", "tool", "subagent"}:
+            raise GoalError("receipt_source_not_execution")
+        link = next((d for d in reversed(goal.get("delegations") or []) if d["step_id"] == step_id), None)
+        if task_id or source == "subagent" or link:
+            if not link or link["task_id"] != task_id or source != "subagent":
+                raise GoalError("receipt_task_not_linked")
+            task = _task_receipt(uid, char_id, task_id)
+            if task["status"] != ("succeeded" if outcome == "ok" else "failed"):
+                raise GoalError("receipt_task_outcome_mismatch")
         receipt = {
+            "kind": "step_execution",
             "receipt_id": str(receipt_id or "")[:128] or secrets.token_hex(8),
             "at": now_ts,
             "source": source,
@@ -452,8 +515,6 @@ def record_step_result(
             out = _public_goal(goal)
             out["duplicate_receipt"] = True
             return out, False
-        if task_id and str(task_id) not in goal.setdefault("task_ids", []):
-            goal["task_ids"].append(str(task_id))
         if outcome == "ok" and step_id:
             for step in goal.get("steps") or []:
                 if step.get("step_id") == step_id:
@@ -477,21 +538,35 @@ def record_step_result(
 
 def delegate_goal(
     uid: str, char_id: str, goal_id: str, *,
-    task_id: str, source: str, now: float | None = None,
+    task_id: str, source: str, step_id: str = "", now: float | None = None,
 ) -> dict[str, Any]:
     now_ts = time.time() if now is None else float(now)
     if not str(task_id or "").strip() or not _text(source, limit=64):
         raise GoalError("receipt_task_id_required")
+    _task_receipt(uid, char_id, task_id)
 
     def change(store):
         goal = _require_goal(store, goal_id)
+        step = _required_step(goal, step_id)
+        if step.get("status") == "done":
+            raise GoalError("receipt_step_already_done")
+        for other in store.get("goals") or []:
+            for link in other.get("delegations") or []:
+                if link["task_id"] == task_id:
+                    if other["goal_id"] == goal_id and link["task_id"] == task_id and link["step_id"] == step_id:
+                        return _public_goal(goal), False
+                    raise GoalError("delegation_already_bound")
+        previous = next((d for d in reversed(goal.get("delegations") or []) if d["step_id"] == step_id), None)
+        if previous and _task_receipt(uid, char_id, previous["task_id"])["status"] not in {"failed", "expired"}:
+            raise GoalError("delegation_already_bound")
         _transition(goal, DELEGATED)
+        goal.setdefault("delegations", []).append({"task_id": str(task_id), "step_id": step_id})
         if str(task_id) not in goal.setdefault("task_ids", []):
             goal["task_ids"].append(str(task_id))
         _append_receipt(goal, {
             "receipt_id": secrets.token_hex(8), "at": now_ts,
             "source": _text(source, limit=64), "task_id": str(task_id)[:128],
-            "step_id": "", "outcome": "ok",
+            "step_id": step_id, "outcome": "delegation_started", "kind": "delegation",
             "summary": "delegated", "evidence": {},
         })
         _touch(goal, now_ts)
@@ -582,7 +657,53 @@ def fail_goal(
         _touch(goal, now_ts)
         return _public_goal(goal), True
 
-    return _mutate(uid, char_id, change)
+    result = _mutate(uid, char_id, change)
+    _cancel_goal_pins(uid, char_id, goal_id)
+    return result
+
+
+def execution_failed(uid, char_id, goal_id, *, reason, outcome="failed", now=None):
+    """Translate a real executor failure; unknown effects are never replayed."""
+    goal = get_goal(uid, char_id, goal_id)
+    if goal["status"] in TERMINAL_STATUSES | {BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL}:
+        return goal
+    if outcome == "outcome_unknown":
+        return block_goal(uid, char_id, goal_id, kind="external", reason="outcome_unknown", now=now)
+    if any(code in str(reason).lower() for code in ("permission", "denied", "grant", "unauthor", "disabled", "revoked", "not_allowed", "not_enabled")):
+        return block_goal(uid, char_id, goal_id, kind="permission", reason=reason, now=now)
+    if outcome in {"waiting_confirm", "paused"}:
+        return block_goal(uid, char_id, goal_id, kind="user", reason=reason, now=now)
+    return fail_goal(uid, char_id, goal_id, retryable=True, reason=reason, now=now)
+
+
+def consume_task_result(uid, char_id, task_id, *, now=None):
+    """Consumers supply scope + ID; re-read Task Manager authority."""
+    if not goal_loop_enabled():
+        return
+    task = _task_receipt(uid, char_id, task_id)
+    for goal in list_goals(uid, char_id, include_terminal=False):
+        link = next((d for d in goal.get("delegations") or [] if d["task_id"] == task_id), None)
+        if not link or goal["status"] in {BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL}:
+            continue
+        current = next(d for d in reversed(goal["delegations"]) if d["step_id"] == link["step_id"])
+        if current["task_id"] != task_id:
+            continue
+        receipt_id = f"task:{task_id}:{task['status']}"
+        if any(r.get("receipt_id") == receipt_id for r in goal.get("receipts") or []):
+            continue
+        if task["status"] in {"succeeded", "failed"}:
+            record_step_result(uid, char_id, goal["goal_id"], source="subagent", task_id=task_id,
+                step_id=link["step_id"], outcome="ok" if task["status"] == "succeeded" else "failed",
+                evidence=task.get("result_metadata") or {}, receipt_id=receipt_id, now=now)
+            if task["status"] == "failed":
+                execution_failed(uid, char_id, goal["goal_id"], reason=task.get("error_code") or "task_failed", now=now)
+        elif task["status"] == "canceled":
+            cancel_goal(uid, char_id, goal["goal_id"], by="subagent", reason="task_canceled", now=now)
+        elif task["status"] in {"outcome_unknown", "waiting_confirm", "paused", "expired"}:
+            if task["status"] == "expired" and goal.get("failure_kind") == "retryable_failure":
+                continue
+            execution_failed(uid, char_id, goal["goal_id"], reason=task.get("error_code") or task["status"],
+                             outcome=task["status"], now=now)
 
 
 def _cancel_goal_pins(uid: str, char_id: str, goal_id: str) -> None:
@@ -611,12 +732,29 @@ def complete_goal(
 
     def change(store):
         goal = _require_goal(store, goal_id)
-        if not (goal.get("receipts") or []):
+        if not goal.get("steps") and (evidence or {}).get("tool_receipt_id"):
+            from core.tool_audit import query
+            proof = next((r for r in query(uid, char_id, time_range="7d", limit=100)
+                          if r.get("request_id") == evidence["tool_receipt_id"]), None)
+            if (not proof or proof.get("status") != "success" or proof.get("effect") != "write"
+                    or float(proof.get("timestamp") or 0) < float(goal.get("created_at") or 0)
+                    or proof.get("tool") in {"manage_goal", "talk_owner", "pin_self_wakeup",
+                        "start_agent_task", "start_sandbox_task"}):
+                raise GoalError("execution_receipt_required")
+            if goal["status"] in TERMINAL_STATUSES | {BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL}:
+                raise GoalError("goal_not_accepting_results")
+            _append_receipt(goal, {"receipt_id": proof["request_id"], "kind": "verified_completion",
+                "source": "tool", "outcome": "ok", "evidence": {"tool_receipt_id": proof["request_id"]}})
+        if not _completion_ready(goal):
             # Completion must rest on recorded work, never on a message
             # having been sent or a bare claim (section 16).
             raise GoalError("goal_completion_requires_receipt")
-        _transition(goal, COMPLETED)
+        if goal.get("steps"):
+            _transition(goal, COMPLETED)
+        else:
+            goal["status"] = COMPLETED
         _append_receipt(goal, {
+            "kind": "completion",
             "receipt_id": secrets.token_hex(8), "at": now_ts,
             "source": "goal_loop", "task_id": "", "step_id": "",
             "outcome": "ok", "summary": _text(summary, limit=MAX_TEXT_CHARS),
@@ -710,7 +848,7 @@ def schedule_goal_pin(
     goal = get_goal(uid, char_id, goal_id)  # raises goal_not_found
     if goal["status"] in TERMINAL_STATUSES:
         raise GoalError("pin_for_terminal_goal")
-    if goal["status"] == BLOCKED_PERMISSION:
+    if goal["status"] in {BLOCKED_PERMISSION, BLOCKED_USER, BLOCKED_EXTERNAL}:
         raise GoalError("pin_blocked_permission")
     reason = _text(reason, limit=MAX_TEXT_CHARS)
     if not reason:
@@ -753,11 +891,17 @@ def schedule_goal_pin(
     # Reflect the scheduled wake on the goal itself.
     def change(store):
         row = _require_goal(store, goal["goal_id"])
+        if row["status"] in TERMINAL_STATUSES | {BLOCKED_USER, BLOCKED_PERMISSION, BLOCKED_EXTERNAL}:
+            raise GoalError("pin_for_inactive_goal")
         row["next_wake_at"] = float(wake_at)
         _touch(row, now_ts)
         return None, True
 
-    _mutate(uid, char_id, change)
+    try:
+        _mutate(uid, char_id, change)
+    except GoalError:
+        self_wake.cancel_pin(uid, char_id, pin["pin_id"], expected_revision=pin["revision"])
+        raise
     return pin
 
 
@@ -769,10 +913,22 @@ def drive_due_goals(uid: str, char_id: str, *, now: float | None = None, limit: 
         return stats
     now = time.time() if now is None else float(now)
     with file_lock(self_wake._store_path(uid, char_id).with_suffix(".driver.lock")):
+        for goal in list_goals(uid, char_id, include_terminal=False):
+            for link in goal.get("delegations") or []:
+                try:
+                    consume_task_result(uid, char_id, link["task_id"], now=now)
+                except GoalError:
+                    stats["failed"] += 1
         stats["resumed"] = len(resume_due_goals(uid, char_id, now=now))
         pins = self_wake.list_pins(uid, char_id)
         linked = {(pin.get("goal_link") or {}).get("goal_id") for pin in pins}
         for goal in list_goals(uid, char_id)[:max(0, limit)]:
+            if goal["status"] not in TERMINAL_STATUSES and goal.get("deadline_at") and float(goal["deadline_at"]) <= now:
+                try:
+                    fail_goal(uid, char_id, goal["goal_id"], retryable=False, reason="deadline_expired", now=now)
+                except GoalError:
+                    stats["failed"] += 1
+                continue
             if goal["goal_id"] in linked:
                 continue
             try:
@@ -818,6 +974,7 @@ def record_wake_outcome(
             return (None, False) if goal is None else (_public_goal(goal), False)
         _append_receipt(goal, {
             "receipt_id": f"wake:{pin_id}:{now_ts}",
+            "kind": "wake_observation",
             "at": now_ts, "source": "self_wake", "task_id": str(pin_id or "")[:128],
             "step_id": "", "outcome": str(outcome or "")[:64],
             "summary": _text(summary, limit=MAX_TEXT_CHARS), "evidence": {},
@@ -849,7 +1006,7 @@ def decide_on_wake(
             "last_receipt": last or None}
     if status in TERMINAL_STATUSES:
         return {**base, "action": "close", "reason": f"goal_{status.lower()}"}
-    if status in {BLOCKED_PERMISSION, BLOCKED_USER}:
+    if status in {BLOCKED_PERMISSION, BLOCKED_USER, BLOCKED_EXTERNAL}:
         return {**base, "action": "ask_user", "reason": status.lower()}
     if status == RETRYABLE_FAILURE:
         if int(goal.get("attempts") or 0) >= int(goal.get("max_attempts") or DEFAULT_MAX_ATTEMPTS):
@@ -866,7 +1023,7 @@ def decide_on_wake(
     if status == DELEGATED:
         return {**base, "action": "delegate", "reason": "awaiting_task_result"}
     remaining = [s for s in goal.get("steps") or [] if s.get("status") != "done"]
-    if not remaining and goal.get("steps"):
+    if not remaining and _completion_ready(goal):
         return {**base, "action": "close", "reason": "all_steps_done"}
     return {**base, "action": "continue", "reason": "steps_remaining"}
 
@@ -905,10 +1062,19 @@ def resume_due_goals(
 
 
 def observability_snapshot(uid: str, char_id: str) -> dict[str, Any]:
-    """Counts-only view (no descriptions/receipts), for admin surfaces."""
+    """Goal/receipt metadata only; no descriptions, summaries or evidence bodies."""
     store = self_wake._load_store(uid, char_id)
     counts: dict[str, int] = {}
     for goal in store.get("goals") or []:
         counts[str(goal.get("status") or "")] = counts.get(str(goal.get("status") or ""), 0) + 1
     return {"enabled": goal_loop_enabled(), "total": sum(counts.values()),
-            "by_status": counts}
+            "by_status": counts, "records": [{
+                "goal_id": goal["goal_id"], "status": goal["status"],
+                "failure_kind": goal.get("failure_kind"), "attempts": goal.get("attempts"),
+                "next_retry_at": goal.get("next_retry_at"), "deadline_at": goal.get("deadline_at"),
+                "delegations": goal.get("delegations") or [],
+                "steps": [{"step_id": s["step_id"], "status": s["status"]} for s in goal.get("steps") or []],
+                "receipts": [{key: receipt.get(key) for key in
+                              ("receipt_id", "kind", "source", "outcome", "step_id", "task_id")}
+                             for receipt in goal.get("receipts") or []],
+            } for goal in (store.get("goals") or [])[-100:]]}
