@@ -479,6 +479,11 @@ async def _run_claimed(principal: TaskPrincipal, task_id: str) -> None:
 def _emit_completion(principal: TaskPrincipal, receipt: dict[str, Any], payload: dict[str, Any]) -> None:
     """Queue a fresh bounded ingress fact; never write a turn or memory here."""
     try:
+        from core.agent_runtime.goal_loop import consume_task_result
+        consume_task_result(principal.uid, principal.char_id, receipt["task_id"])
+    except Exception:
+        logger.warning("Goal task result reconciliation deferred", exc_info=True)
+    try:
         from core.autonomy.models import ActionMode, Signal
         from core.autonomy.store import enqueue_signal
         result = payload.get("result") or {}

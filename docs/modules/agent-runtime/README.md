@@ -10,6 +10,7 @@
 | `agent-runtime-browser-route-matrix.md` | Agent Runtime Browser 路由调用矩阵（Brief 240） |
 | `distributed-inference.md` | 分布式推理调用链（工单 300） |
 | `document-reading.md` | 长文档阅读与接续（280 / 281） |
+| `goal-loop.md` | 持久目标、真实执行回执、委派绑定与失败恢复 |
 | `model-presets.md` | docs/modules/agent-runtime/model-presets.md — 多模型 Preset 系统 |
 | `runtime-lifecycle.md` | Runtime 生命周期 |
 

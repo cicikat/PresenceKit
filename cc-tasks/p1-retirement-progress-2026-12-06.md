@@ -36,3 +36,20 @@ P1-B、P1-C、P1-D、P1-E0/E1 尚未完成；生产 E2/E3 受工单迁移授权�
 - 增加未来/过期事实、来源撤回 fence；开发任务拒绝食物来源偏好。
 - 本地初轮定向 `108 passed`（Windows / Python 3.12）。后续扩展验证涵盖旧层消费者、食品模块与 memeval。
 - 扩展验证：`test_p1_fact_routing`、`test_p1_typed_recall`、ABCD B02/B06、Food、Dossier、N2、scope、T7C1 audit/low-information/proactive/spontaneous 和 `tests/memeval/`，最终 `176 passed`。全部原有消费者断言通过，无需改变离线用例的层断言。
+
+## P1-C：Goal 回执与委派
+
+- P1-B commit `f5f8726`，PR #153 已合并（`804fe0c`）。
+- 完成校验共用 `_completion_ready`：全部步骤 done 且有成功 step_execution；唤醒、发言、计划、委派启动不算。空步骤需创建之后的真实写工具审计证据。
+- 回执分 step_execution / wake_observation / delegation / completion；拒绝无效步骤、缺步骤、重复完成、错误 source、无关或未成功的任务；receipt_id 幂等，观察回执不挤掉成功步骤证据。
+- manage_goal 增加 delegate、receipt_id 和可选 deadline_at；身份与会话仍来自 Invocation，不接受模型 task_id。read/list 提供有界审计 handle；派单绑定仅接收真实 start_agent_task/start_sandbox_task 审计回执，再向 Task Manager 验证 scope。
+- 实际任务完成消费者重新读取 Task Manager，成功才回收对应步骤；跨角色、跨目标绑定拒绝，旧委派回调不能覆盖新任务。Scheduler 使用既有持久 Task Manager 补对账，无新后台系统。
+- 实际 self-wake 模型/工具错误、确认等待、子任务失败与超时进入失败/阻塞分流。可恢复失败指数退避并取消旧 Pin；权限和确认等待不定时重试；unknown 外部阻塞，普通 ready 不能解除。
+- 执行预算、重试尝试耗尽和显式 deadline 进入有限终态。Pin 排程后再次检查目标状态，取消/阻塞目标及迟到任务回调不复活。
+- 复用 state.read 的 `/observability/self-wakeups` 增加有界 Goal/步骤/回执/link 元数据，不返回描述、总结或证据正文。
+- 回归证明：运行旧 complete_goal 逻辑时，“只完成一步”的新增用例在 DID NOT RAISE 业务断言失败（1 failed）。
+- Windows/Python 3.12：首轮 433 passed / 4 failed（旧夹具虚构 task_id、只完成一步就关闭）；改为真实 Task Manager 和完整步骤前置后，扩展验证 `484 passed`，后续差异定向 `40 passed`。
+- 真实派单集成：execute_structured → 已授权隔离 workspace → 有界 worker 修改文件并执行校验 → Task Manager 成功 → consumer → 对应 Goal step done → complete。外部模型仅在网络边界替换为确定性 plan，文件、权限、进程执行、持久化、回执和消费者均为真实实现。
+- Browser：真实 Chrome 加载管理面静态资源、清缓存并硬刷新，中英文工具说明可见；零写请求、零 pageerror，截图已检查。无生产 API 或凭据。
+- 程序回滚使用对应功能提交的逆向提交；旧 Goal 记录不批量改写，缺有效执行类型的历史回执不能关闭目标。
+- 观测与最后差异补验：`41 passed`，含真实已挂载观测端点鉴权/脱敏；最终 Assembly 与真实任务集成均未使用生产数据。

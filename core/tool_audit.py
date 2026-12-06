@@ -29,7 +29,7 @@ def _scalar(value):
     return "<redacted>"
 
 
-def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcome) -> None:
+def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcome, effect: str = "") -> None:
     """Record one dispatcher call without raw arguments, results or credentials."""
     try:
         now = datetime.now(timezone.utc)
@@ -49,6 +49,7 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
             "key_params": safe_args, "arguments_fingerprint": fingerprint,
             "status": status, "error_code": None if status == "success" else (getattr(outcome, 'failure_code', None) or outcome.status),
             "before": None, "after": None,
+            "effect": effect if effect in {"read", "write"} else "",
             "request_id": str(activity.get("event_id") or uuid.uuid4().hex)[:128],
         }
         if status == 'failed':
@@ -59,10 +60,14 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
         provenance = current()
         receipt["input_source"] = provenance.source if provenance else "unknown"
         receipt["human_authorship"] = "unverified"
-        if tool.startswith("device_file_") or tool == "device_workspace_list" or tool == "web_search":
+        if tool.startswith("device_file_") or tool in {"device_workspace_list", "web_search", "start_agent_task", "start_sandbox_task"}:
             # Retain correlation and business state, never raw arguments or result text.
             try:
-                result = json.loads(outcome.result)
+                text = str(outcome.result or "")
+                # The execution boundary prepends its display receipt/result
+                # handle. Decode the original bounded JSON object, not that
+                # wrapper. A malformed/truncated object remains unverified.
+                result = json.loads(text[text.index("{"):])
             except (ValueError, TypeError):
                 result = {}
             if not isinstance(result, dict):

@@ -330,6 +330,9 @@ def test_observability_endpoint_counts_redacted(sandbox, monkeypatch):
     from admin.admin_server import app
 
     pin = _pin(handoff={"note": "PRIVATE-HANDOFF-TEXT"})
+    from core.agent_runtime import goal_loop
+    goal = goal_loop.create_goal(UID, CHAR, description="PRIVATE-GOAL-TEXT", source="test", auth_scope="existing",
+                                steps=[{"title": "PRIVATE-STEP-TEXT"}])
     client = TestClient(app, raise_server_exceptions=False)
     assert client.get("/observability/self-wakeups").status_code == 401
     resp = client.get(
@@ -344,4 +347,6 @@ def test_observability_endpoint_counts_redacted(sandbox, monkeypatch):
     raw = json.dumps(body, ensure_ascii=False)
     assert "PRIVATE-HANDOFF-TEXT" not in raw
     assert pin["title"] not in raw
+    assert goal["goal_id"] in raw
+    assert "PRIVATE-GOAL-TEXT" not in raw and "PRIVATE-STEP-TEXT" not in raw
     assert str(sandbox.root_dir()) not in raw

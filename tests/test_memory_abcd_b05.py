@@ -148,22 +148,34 @@ def test_subagent_receipt_requires_task_id_and_source(sandbox):
             UID, CHAR, gid, step_id="s1", outcome="ok", summary="子代理说做完了",
             source="subagent", now=NOW + 3)
     assert exc.value.code == "receipt_task_id_required"
+    from core.agent_runtime import task_manager
+    from core.agent_runtime.models import TaskPrincipal
+    principal = TaskPrincipal.reality(UID, CHAR)
+    task, _ = task_manager.create_task(principal, capability="test.work", source="tool",
+                                      idempotency_key="subagent-result", ttl_seconds=3600)
+    lease = task_manager.claim_next(principal, task_id=task["task_id"])
+    goal_loop.delegate_goal(UID, CHAR, gid, step_id="s1", task_id=task["task_id"], source="tool")
+    task_manager.complete_task(principal, lease)
     goal = goal_loop.record_step_result(
         UID, CHAR, gid, step_id="s1", outcome="ok", summary="子代理做完了",
-        source="subagent", task_id="task-42", receipt_id="sub-1", now=NOW + 4)
+        source="subagent", task_id=task["task_id"], receipt_id="sub-1", now=NOW + 4)
     receipt = goal["receipts"][-1]
-    assert receipt["task_id"] == "task-42" and receipt["source"] == "subagent"
-    assert "task-42" in goal["task_ids"]
+    assert receipt["task_id"] == task["task_id"] and receipt["source"] == "subagent"
+    assert task["task_id"] in goal["task_ids"]
 
 
 def test_delegate_records_task_link(sandbox):
     goal = _planned_goal()
     gid = goal["goal_id"]
     goal_loop.mark_ready(UID, CHAR, gid, now=NOW + 1)
-    goal = goal_loop.delegate_goal(UID, CHAR, gid, task_id="task-7",
+    from core.agent_runtime import task_manager
+    from core.agent_runtime.models import TaskPrincipal
+    task, _ = task_manager.create_task(TaskPrincipal.reality(UID, CHAR), capability="test.work", source="tool",
+                                      idempotency_key="delegation", ttl_seconds=3600)
+    goal = goal_loop.delegate_goal(UID, CHAR, gid, step_id="s1", task_id=task["task_id"],
                                    source="sandbox", now=NOW + 2)
     assert goal["status"] == "DELEGATED"
-    assert "task-7" in goal["task_ids"]
+    assert task["task_id"] in goal["task_ids"]
 
 
 # ── 预算与失败终态 ──────────────────────────────────────────────────────
@@ -298,6 +310,8 @@ def test_pin_for_terminal_goal_rejected(sandbox):
     goal_loop.record_step_result(UID, CHAR, gid, step_id="s1", outcome="ok",
                                  summary="ok", source="character",
                                  receipt_id="t-1", now=NOW + 3)
+    goal_loop.record_step_result(UID, CHAR, gid, step_id="s2", outcome="ok",
+                                receipt_id="t-2", now=NOW + 3)
     goal_loop.complete_goal(UID, CHAR, gid, summary="done", now=NOW + 4)
     with pytest.raises(GoalError) as exc:
         goal_loop.schedule_goal_pin(
@@ -360,6 +374,8 @@ def test_complete_goal_closes_pins(sandbox):
     goal_loop.record_step_result(UID, CHAR, gid, step_id="s1", outcome="ok",
                                  summary="ok", source="character",
                                  receipt_id="c-1", now=NOW + 4)
+    goal_loop.record_step_result(UID, CHAR, gid, step_id="s2", outcome="ok",
+                                receipt_id="c-2", now=NOW + 4)
     goal_loop.complete_goal(UID, CHAR, gid, summary="done", now=NOW + 5)
     pins = self_wake.list_pins(UID, CHAR, include_completed=True)
     by_id = {p["pin_id"]: p for p in pins}
