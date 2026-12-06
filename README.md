@@ -4,7 +4,7 @@
 
 A **single-user AI companion backend**. It owns persona, long-term memory, mood, tools, proactive contact, and an isolated dream runtime. A QQ bot is only one optional channel. [PresenceKit-desktop](https://github.com/cicikat/PresenceKit-desktop) and [PresenceKit-mobile](https://github.com/cicikat/PresenceKit-mobile) are thin clients: they render UI, capture sensors, and deliver messages. They **do not own** memory, persona, scheduling, or business data.
 
-The current public release train is **v1.3.0**. Desktop wire protocol **v0.1** (`POST /desktop/chat` and `/ws/desktop`) is versioned independently. Exact HTTP schemas live in the running `/openapi.json`. Topic docs under `docs/` are the product source of truth. The root `ARCHITECTURE.md` and `AGENTS.md` are developer entry points.
+The current public release train is **v2.0.0**. Desktop wire protocol **v0.1** (`POST /desktop/chat` and `/ws/desktop`) is versioned independently. Exact HTTP schemas live in the running `/openapi.json`. Topic docs under `docs/` are the product source of truth. The root `ARCHITECTURE.md` and `AGENTS.md` are developer entry points.
 
 ---
 
@@ -29,9 +29,9 @@ PresenceKit (this repo — backend, sole business source of truth)
 
 | Repo | Version | Notes |
 |---|---|---|
-| Backend PresenceKit | [v1.3.0](https://github.com/cicikat/PresenceKit/releases/tag/v1.3.0) | this repo |
-| Desktop PresenceKit-desktop | [v1.3.0](https://github.com/cicikat/PresenceKit-desktop/releases/tag/v1.3.0) | client rendering and acknowledgements, frozen v0.1 wire protocol |
-| Mobile PresenceKit-mobile | [v1.3.0](https://github.com/cicikat/PresenceKit-mobile/releases/tag/v1.3.0) | life records, heatmap and Dream interface |
+| Backend PresenceKit | [v2.0.0](https://github.com/cicikat/PresenceKit/releases/tag/v2.0.0) | this repo |
+| Desktop PresenceKit-desktop | [v2.0.0](https://github.com/cicikat/PresenceKit-desktop/releases/tag/v2.0.0) | client rendering and acknowledgements, frozen v0.1 wire protocol |
+| Mobile PresenceKit-mobile | [v2.0.0](https://github.com/cicikat/PresenceKit-mobile/releases/tag/v2.0.0) | life records, heatmap and Dream interface |
 
 Cross-repo contracts and gaps: [docs/README.md](docs/README.md), [docs/contracts/README.md](docs/contracts/README.md). Feature flags, effective state, and scopes: [docs/modules/autonomy/README.md](docs/modules/autonomy/README.md).
 
