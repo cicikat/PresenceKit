@@ -17,10 +17,6 @@ def file_lock(path):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a+b") as stream:
             stream.seek(0)
-            if not stream.read(1):
-                stream.write(b"0")
-                stream.flush()
-            stream.seek(0)
             if os.name == "nt":
                 import msvcrt
                 msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
@@ -28,6 +24,12 @@ def file_lock(path):
                 import fcntl
                 fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
             try:
+                # A Windows byte-range lock also prevents another process from
+                # reading that byte. Initialize only after acquiring the lock;
+                # locking an empty file's first byte is supported by the CRT.
+                if os.fstat(stream.fileno()).st_size == 0:
+                    stream.write(b"0")
+                    stream.flush()
                 yield
             finally:
                 if os.name == "nt":
