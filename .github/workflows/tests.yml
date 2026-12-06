@@ -39,6 +39,8 @@ jobs:
         env:
           NODE_PATH: ${{ github.workspace }}/.tmp/browser/node_modules
         run: node tests/admin_architecture_gate.cjs
+      - name: Check admin users list loader behavior
+        run: node tests/admin_users_loader_check.cjs
 
   pytest:
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
