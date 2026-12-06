@@ -23,6 +23,7 @@ FLAGS = {
     "device_file_agent": ("device_file_agent", "enabled", "本地文件 Agent"),
     "sandbox": ("sandbox", "enabled", "云沙盒子代理（第三层）"),
     "self_wakeup": ("self_wakeup", "enabled", "角色自唤醒 Pin（自己给自己定闹钟）"),
+    "studio_spaces": ("studio_spaces", "enabled", "创作空间（角色共创画布、便签与空间文件）"),
     "unified_owner_auth": ("admin", "unified_owner_auth", "单人统一鉴权（所有者 token 等价）"),
     "ime_ingest": ("ime_ingest", "enabled", "IME 草稿与编辑事件接收"),
     "ime_awareness": ("ime_awareness", "enabled", "IME 活动理解与主动关心"),
@@ -56,7 +57,7 @@ FLAGS = {
     "music_autonomy": ("audio_music", "music_autonomy", "听歌主动性"),
     "video_call_frame_diff": ("video_call_frame_diff", "enabled", "视频通话帧差分（首帧全量、后续只描述变化）"),
 }
-_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup", "session_working_memory", "tool_preflight", "goal_loop", "prompt_speaker_boundary"})
+_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup", "session_working_memory", "tool_preflight", "goal_loop", "prompt_speaker_boundary", "studio_spaces"})
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
 _FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
 
@@ -187,6 +188,9 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
                 "关闭即停止新建与触发，已有 Pin 保留。步数/上限在 /settings/self-wakeup 调整，"
                 f"当前活跃与历史计数见观测（总 Pin {snap['total']}）。"
             )
+        elif name == "studio_spaces":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认开启；角色可用 space_* 工具建/改/删共创空间、便签与空间自有文件。关闭即热生效：角色侧空间工具全部拒绝调用（studio_spaces_disabled），已有空间与文件保留，桌面端查看不受影响。"
         elif name == "self_management":
             item["description"] = (
                 "关闭 overlay、恢复全局工具/自主默认；不删除授权或审计，也不是能力总闸"

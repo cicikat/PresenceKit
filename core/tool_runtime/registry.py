@@ -71,6 +71,8 @@ def build_registry(registry):
         'device_file_list_dir', 'device_file_stat', 'device_file_find_name', 'device_file_search_text', 'device_file_read',
         'list_character_intents', 'propose_character_intent', 'revise_character_intent',
         'space_list', 'space_create', 'space_get', 'space_add_item',
+        'space_update', 'space_delete', 'space_update_item', 'space_edit_item', 'space_append_item',
+        'space_delete_item', 'space_move_item', 'space_write_file', 'space_read_file',
     )
     ordered = {name: registry[name] for name in order}
     ordered.update(registry)
