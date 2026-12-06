@@ -35,11 +35,65 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from typing import Any, Awaitable, Callable
 
 from core.config_loader import get_config
 
 logger = logging.getLogger(__name__)
+
+# Reuse Reality's one embedding request, batching these public anchors only
+# on a provider/model change. No chat classifier and no extra request per turn.
+_FACT_ROUTE_ANCHORS = (
+    ("food", "推荐几种晚餐，我想吃点东西，今天怎么解决一顿饭"),
+    ("food", "冰箱里没有东西，我家没有冰箱，食材储存和厨房饮食限制"),
+    ("food", "饮食禁忌、过敏、口味偏好，帮我规划早餐午餐晚饭"),
+    ("code", "开发代码项目，修复报错，运行测试，仓库与开发环境"),
+    ("code", "实现程序功能，排查函数和脚本，项目进度和技术约束"),
+    ("relationship", "我们的关系，认识以来的经历，对彼此的认识"),
+    ("schedule", "安排日程和提醒，当前行程与时间约束"),
+    ("general", "随便聊聊天，今天心情如何，你正在做什么"),
+    ("general", "阅读小说，听音乐，画画，讨论新闻和天气"),
+)
+_fact_route_cache = {}
+
+
+def fact_embedding_plan(query: str):
+    """Return the existing embedding batch plus a provider-specific cache key."""
+    cfg = get_config().get("embedding") or {}
+    key = tuple(str(cfg.get(k) or "") for k in ("provider_kind", "base_url", "model"))
+    return [query] + ([] if key in _fact_route_cache else [text for _, text in _FACT_ROUTE_ANCHORS]), key
+
+
+def fact_route_from_embedding(vectors, key, *, task_context=None):
+    """Select a fact task from trusted context or shared semantic geometry.
+
+    Ambiguous/unavailable embeddings select no task-specific facts. Thresholds
+    are internal admission limits, not operational feature switches.
+    """
+    explicit = (task_context or {}).get("task_category")
+    if explicit in {"food", "code", "schedule", "relationship"}:
+        return {"task_category": explicit, "source": "task_context"}
+    if len(vectors) == len(_FACT_ROUTE_ANCHORS) + 1:
+        _fact_route_cache[key] = vectors[1:]
+    anchors = _fact_route_cache.get(key, [])
+    if not vectors or len(anchors) != len(_FACT_ROUTE_ANCHORS):
+        return {"task_category": None, "source": "unavailable"}
+    query = vectors[0]
+    def cosine(vector):
+        if len(query) != len(vector):
+            return -1.0
+        norm = math.sqrt(sum(x*x for x in query) * sum(x*x for x in vector))
+        return sum(x*y for x, y in zip(query, vector)) / norm if norm else -1.0
+    scores = {}
+    for (category, _), vector in zip(_FACT_ROUTE_ANCHORS, anchors):
+        scores[category] = max(scores.get(category, -1.0), cosine(vector))
+    ranked = sorted(scores, key=scores.get, reverse=True)
+    winner = ranked[0]
+    accepted = (winner != "general" and scores[winner] >= 0.45
+                and scores[winner] - scores[ranked[1]] >= 0.06)
+    return {"task_category": winner if accepted else None,
+            "source": "shared_embedding", "ambiguous": not accepted}
 
 # task kind -> (mode, existing registry call_category or None, reason)
 TASK_ROUTES: dict[str, dict[str, Any]] = {
