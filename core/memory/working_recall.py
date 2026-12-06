@@ -7,9 +7,29 @@ from core.memory import event_query
 logger = logging.getLogger(__name__)
 
 
+def _in_history(row, history):
+    return any((item.get("message_id") or item.get("event_id")) == row["event_id"] or (
+        (item.get("_turn_id") or item.get("turn_id")) == row.get("turn_id")
+        and item.get("role") == row.get("actor")) for item in history)
+
+
+def reply_event_ids(scope, message_id, *, history=()):
+    """Only a canonical visible event ID anchors the bounded Q2 window."""
+    window = event_query.window(scope, message_id, before=2, after=2,
+                                messages_only=True, busy_timeout_ms=40)
+    if not window:
+        return []
+    target = window["event"]
+    neighbors = []
+    before, after = list(reversed(window["before"])), window["after"]
+    for index in range(2):
+        neighbors.extend(rows[index] for rows in (before, after) if index < len(rows))
+    return [row["event_id"] for row in [target, *neighbors] if not _in_history(row, history)]
+
+
 def render_fused_events(scope, candidates, *, max_chars=2000,
                         occurred_after=None, occurred_before=None,
-                        task_category=None, space_id=None, fallback_ids=()):
+                        task_category=None, space_id=None, fallback_ids=(), history=()):
     admitted = []
     for candidate in candidates:
         bound = candidate.get("scope")
@@ -48,6 +68,8 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         kind, key = candidate["source_type"], candidate["source_id"]
         row = rows.get((kind, key))
         if not row:
+            continue
+        if kind == "event" and _in_history(row, history):
             continue
         if kind != "fact":
             ts = row.get("occurred_at") or row.get("timestamp") or 0

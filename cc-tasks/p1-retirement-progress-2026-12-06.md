@@ -53,3 +53,13 @@ P1-B、P1-C、P1-D、P1-E0/E1 尚未完成；生产 E2/E3 受工单迁移授权�
 - Browser：真实 Chrome 加载管理面静态资源、清缓存并硬刷新，中英文工具说明可见；零写请求、零 pageerror，截图已检查。无生产 API 或凭据。
 - 程序回滚使用对应功能提交的逆向提交；旧 Goal 记录不批量改写，缺有效执行类型的历史回执不能关闭目标。
 - 观测与最后差异补验：`41 passed`，含真实已挂载观测端点鉴权/脱敏；最终 Assembly 与真实任务集成均未使用生产数据。
+
+## P1-D：引用邻近窗口
+
+- P1-C commit `c27dde2`，PR #155 已合并（`3a726e4`）；保留了同期其他 PR 的 main 改动。
+- Q2 的可信检索器以 message_id 调用 event_query.window（前 2 / 后 2），不再按客户端引用 text 搜索。源事件和邻近条目都走同 scope visibility fence。
+- 原文优先于其他通道，Dossier overlap 不覆盖明确引用；最多五条窗口候选，统一 2000 字符预算内原文先入选。现有历史按事件 ID 或 turn_id+actor 去重。
+- 新增真实 pipeline → 最终 Prompt 的三日前引用用例；同时检查 tombstone、跨角色、邻近撤回、预算不足和当前历史去重。
+- 旧 Reality fetch 的故障注入使三日前 Q2 的五个真实 ID 断言失败（1 failed）；修复初轮 `78 passed`，最后历史去重改动另行定向复验。
+- 生产只读读取确认当前程序 SHA 仍为 `ab83dd8cb6da1822b46e2f03d86627dd945cf5b6`；未部署本次程序。
+- 最后历史去重定向 `78 passed`。P1-B 的完整 Python 3.10/3.12、Browser、Architecture、Offline CI 均已通过；P1-C 完整 CI 发现 manage_goal 英文目录未随描述变更，补齐实际翻译后使用原语言守卫复验，不扩大白名单。

@@ -211,6 +211,8 @@ def test_reply_to_old_message_recovers_its_thread():
 
 def _fixture_searcher(channel, query_text, *, scope_key, limit):
     """按 message_id 夹具表命中：文本含哪个已知 ID 的主题词就返回该 ID。"""
+    if channel == "Q2_reply":
+        return [query_text] if query_text == "m-old-3d" else []
     table = {
         "架构": ["m-arch-1", "m-arch-2"], "记忆系统": ["m-arch-1"],
         "鸡蛋": ["m-old-3d"], "食材": ["m-old-3d"],

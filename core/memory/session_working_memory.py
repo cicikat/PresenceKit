@@ -796,8 +796,7 @@ class SessionWorkingMemory:
 
         q2_ids: list[str] = []
         if reply_context and reply_context.get("message_id"):
-            q2_ids.append(str(reply_context["message_id"]))
-            q2_ids += run("Q2_reply", str(reply_context.get("text") or ""))
+            q2_ids = run("Q2_reply", str(reply_context["message_id"]))
         channel_ids["Q2_reply"] = list(dict.fromkeys(q2_ids))[:REPLY_NEIGHBOR_LIMIT + 1]
 
         q3_ids = list(active.get("evidence_refs") or [])
@@ -833,13 +832,17 @@ class SessionWorkingMemory:
             multipliers["Q5_open_items"] = SWITCH_THREAD_WEIGHT_MULTIPLIER
 
         fused = fuse_channels(channel_ids, weights=weights,
-                              multipliers=multipliers, limit=limit * 2)
+                              multipliers=multipliers, limit=sum(map(len, channel_ids.values())))
+        reply_anchor = str((reply_context or {}).get("message_id") or "")
+        fused.sort(key=lambda candidate: not (
+            candidate["source_type"] == "event" and candidate["source_id"] == reply_anchor
+            and reply_anchor in q2_ids))
         covered = set(dossier_covered_ids or [])
         candidates, suppressed = [], []
         for cand in fused:
             cand["scope"] = {"uid": str(owner_id), "char_id": str(character_id),
                              "space_id": str(space_id or "")}
-            if cand["source_type"] == "event" and cand["id"] in covered:
+            if cand["source_type"] == "event" and cand["id"] in covered and cand["id"] != reply_anchor:
                 suppressed.append({"id": cand["id"],
                                    "reason": "dossier_overlap_covered"})
             else:

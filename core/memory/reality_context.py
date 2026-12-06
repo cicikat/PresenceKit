@@ -328,6 +328,9 @@ class RealityContextReader:
                 def _wm_searcher(channel, query_text, *, scope_key, limit):
                     if _skip_recall:
                         return []
+                    if channel == "Q2_reply":
+                        from core.memory.working_recall import reply_event_ids
+                        return reply_event_ids(scope, query_text, history=history)[:limit]
                     if channel == "Q1_current":
                         return list(_er_event_ids)[:limit]
                     if channel == "Q7_long_term":
@@ -357,7 +360,7 @@ class RealityContextReader:
                     _fused = render_fused_events(scope, _wm_recall["candidates"],
                         occurred_after=_since_ts, occurred_before=_until_ts,
                         task_category=_task_category, space_id=space_id,
-                        fallback_ids=_er_trace.get("fallback_ids") or [])
+                        fallback_ids=_er_trace.get("fallback_ids") or [], history=history)
                     event_search_result = _fused["event_text"]
                     _typed_evidence = _fused["evidence"]
                     episodic_result = _fused["episode_text"]
