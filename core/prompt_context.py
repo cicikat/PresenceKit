@@ -24,9 +24,6 @@ class PromptLayer(NamedTuple):
     name: str
     description: str
 
-
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # 层级消融开关（CC 任务 23 · B6）：覆盖全部 build() 中出现的 _layer 字面量。
 # perception_block_disabled 仍兼容；运行时内容现在走独立叶层。
@@ -64,6 +61,7 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('5.5_lore', '世界书条目'),
     PromptLayer('6a_user_identity', '用户稳定行为模式'),
     PromptLayer('6b_event_search', '相关往事（event_log 语义搜索）'),
+    PromptLayer('6b_life_events', '生活事件账本（日常碎屑与轻量约定）'),
     PromptLayer('6b_memory_dossiers', '角色主题记忆档案（当前理解 + 未整理新证据）'),
     PromptLayer('6c_episodic', '情景记忆片段（含 fallback，两者共用此层名）'),
     PromptLayer('mid_term', '过去 12 小时事件压缩视图'),
@@ -176,6 +174,7 @@ class PromptContext:
     # 批次 06：未入选候选（{id, reason}），只进组装记录不进 prompt。
     assembly_rejected: list | None = None
     typed_evidence: list | None = None
+    curator_context: dict | None = None
 
 
 @dataclass(frozen=True)

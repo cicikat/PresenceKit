@@ -57,6 +57,9 @@ def _event_item(event: dict[str, Any] | None, *, relation: dict[str, Any] | None
         item["occurred_at_text"] = time_text
     if relation is not None:
         item["relation"] = relation
+    for extra_key in ("category", "importance", "confidence_status", "evidence_refs"):
+        if extra_key in event:
+            item[extra_key] = event[extra_key]
     return item
 
 
@@ -291,6 +294,76 @@ async def _supplement_search_items(
     return items[:limit]
 
 
+def _life_event_as_event_dict(le: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "event_id": str(le.get("event_id") or ""),
+        "occurred_at": le.get("occurred_at"),
+        "actor": "life_event",
+        "topics": [str(le.get("category") or "")],
+        "kind": "life_event",
+        "source": "life_event",
+        "turn_id": "",
+        "memory_text": f"[{le.get('category', '')}] {le.get('summary', '')}".strip(),
+        "category": le.get("category"),
+        "importance": le.get("importance"),
+        "confidence_status": le.get("confidence_status"),
+        "evidence_refs": list(le.get("evidence_refs") or []),
+    }
+
+
+async def _search_life_event_items(
+    scope: MemoryScope,
+    *,
+    query: str,
+    occurred_after: float | None,
+    occurred_before: float | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    from core.memory import life_events
+
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    try:
+        for le in life_events.search_life_events(
+            scope, query=query, occurred_after=occurred_after, occurred_before=occurred_before, limit=limit,
+        ):
+            eid = str(le.get("event_id") or "")
+            if eid and eid not in seen:
+                seen.add(eid)
+                items.append(_life_event_as_event_dict(le))
+    except Exception:
+        pass
+    if query.strip() and len(items) < limit:
+        try:
+            from core.config_loader import get_config
+            from core.memory import embedding, vector_store
+
+            floor = float((get_config().get("recall") or {}).get("semantic_min_similarity") or 0.0)
+            vectors = await embedding.embed([query])
+            if vectors and vectors[0]:
+                hits = await vector_store.query_async(
+                    scope.uid, scope.character_id or "", vectors[0],
+                    k=min(20, max(limit * 2, 6)), sources=["life_event"], since_ts=occurred_after,
+                )
+                hit_ids = [
+                    str(eid) for eid, dist, _ts in hits
+                    if str(eid) not in seen and vector_store.dist_to_sim(dist) >= floor
+                ]
+                for le in life_events.get_life_events_by_id(scope, hit_ids):
+                    ts = le.get("occurred_at")
+                    if occurred_before is not None and (ts is None or float(ts) > occurred_before):
+                        continue
+                    eid = str(le.get("event_id") or "")
+                    if eid and eid not in seen:
+                        seen.add(eid)
+                        items.append(_life_event_as_event_dict(le))
+                        if len(items) >= limit:
+                            break
+        except Exception:
+            pass
+    return items[:limit]
+
+
 async def search_events_wrapper(
     user_id: str,
     query: str = "",
@@ -312,6 +385,16 @@ async def search_events_wrapper(
         source_policy.record_filtered_query()
         return _unknown("source_not_available")
     scope = _scope(user_id, char_id)
+    if source == "life_event":
+        le_items = await _search_life_event_items(
+            scope, query=query, occurred_after=occurred_after, occurred_before=occurred_before, limit=limit,
+        )
+        return _success({
+            "status": "ok",
+            "items": [_event_item(item) for item in le_items],
+            "next_cursor": "",
+            "truncation_reason": "",
+        })
     try:
         result = event_query.search(
             scope, text=query, actor=actor, kind=kind, source=source,
@@ -333,6 +416,17 @@ async def search_events_wrapper(
             limit=limit,
             existing_items=raw_items,
         )
+    if not cursor and not result.get("next_cursor") and not actor and not kind and not source and len(raw_items) < limit:
+        seen_ids = {str(item.get("event_id") or "") for item in raw_items}
+        for le_item in await _search_life_event_items(
+            scope, query=query, occurred_after=occurred_after, occurred_before=occurred_before,
+            limit=limit - len(raw_items),
+        ):
+            if le_item["event_id"] not in seen_ids:
+                seen_ids.add(le_item["event_id"])
+                raw_items.append(le_item)
+                if len(raw_items) >= limit:
+                    break
     return _success({
         "status": "ok",
         "items": [_event_item(item) for item in raw_items],

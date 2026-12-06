@@ -19,7 +19,7 @@ from core.data_paths import DEFAULT_CHAR_ID
 logger = logging.getLogger(__name__)
 
 EXPIRE_SECONDS = 12 * 3600
-MAX_EVENTS = 20
+MAX_EVENTS = 60
 PROMPT_MAX_EVENTS = 8
 PROMPT_CHAR_BUDGET = 1200
 

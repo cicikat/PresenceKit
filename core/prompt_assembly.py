@@ -102,6 +102,7 @@ LAYER_CATEGORIES: dict[str, str] = {
     "12_user_message": "current_message",
     # recalled events
     "6b_event_search": "recalled_events",
+    "6b_life_events": "recalled_events",
     "6b_memory_dossiers": "recalled_events",
     "6c_episodic": "recalled_events",
     "mid_term": "recalled_events",

@@ -169,6 +169,7 @@ class Pipeline:
             required_tool_names=required_tool_names,
             reply_context=reply_context,
             turn_context_texts=list(turn_context_texts or ()),
+            curator_context=context.get("curator_context"),
         )
         _hardware_jobs_for_prompt = context.get("hardware_jobs_text", "") if hardware_jobs_text is None else hardware_jobs_text
         from core.tool_result_pins import reset_projection
