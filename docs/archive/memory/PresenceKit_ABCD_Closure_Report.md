@@ -183,3 +183,167 @@ A separate read-only candidate process verified the existing 116 production
 records with zero missing, duplicate or hash mismatches; no migration was run.
 A Windows concurrent-process regression exposed a lock-byte read before lock
 acquisition. Initialization now occurs inside the acquired OS lock.
+
+## Final acceptance matrix
+
+PASS below means verified by the recorded automated/synthetic checks and
+deployment diagnostics. It does not claim the owner's live conversation,
+desktop or phone acceptance. No production conversation was generated as a test.
+
+| ID | Result | Observable evidence |
+|---|---|---|
+| A-01 | PASS | RRF-selected canonical evidence text reaches the final prompt; revoked evidence is absent. |
+| A-02 | PASS | Q1/Q7 and independent Q2/Q3/Q4/Q5 reads, with Q6 unified facts, run through real fetch. |
+| A-03 | PASS | Short reply/thread context reaches semantic retrieval; explicit none makes no embedding call. |
+| A-04 | PASS | Bounded summaries, decisions, commitments and open questions evolve across turns. |
+| A-05 | PASS | capture_turn receipt IDs resolve through context fetch and final prompt construction. |
+| A-06 | PASS | Independent store/process updates retain both references; stale CAS is rejected; OS lock initialization is protected. |
+| A-07 | PASS | Final assembly preserves exact quoted text inside user-role data boundaries. |
+| A-08 | PASS | Reported, fictional, tool/web and third-party speech fails confirmed-fact admission. |
+| B-01 | PASS | Migrated facts and current scoped relationship snapshots reach unified reads and Q6 text. |
+| B-02 | PASS | Dietary preferences use attribution-checked profile/unified facts; meals use the normal event ledger; old extraction/settings are retired. |
+| B-03 | PASS | Relationship, quote and document source references survive migration; current edits leave legacy sources unchanged. |
+| B-04 | PASS | Atomic records/chunks, interrupted repair, rerun and corruption detection pass; existing 116-record verification passes read-only. |
+| B-05 | PASS | Atomic durable reservation permits one writer; restart preserves unknown submissions. |
+| B-06 | PASS | Python 3.10 and 3.12 write timeouts retain outcome_unknown semantics. |
+| B-07 | PASS | Read/write/discovery and hard/per-kind caps reject calls before invocation. |
+| C-01 | PASS | Production scheduler tick invokes the bounded scoped goal driver. |
+| C-02 | PASS | First ready step creates one stable linked wake; duplicate ticks do not duplicate it. |
+| C-03 | PASS | Registered manage_goal Invocation binds owner/character/space/thread and existing permissions. |
+| C-04 | PASS | Disabled/unreadable/terminal goals cannot execute; retry/backoff, pause, cancel and receipts are covered. |
+| D-01 | PASS | Task category reaches actual text model selection with explicit presets preserved. |
+| D-02 | PASS | One final assembly boundary provides provenance, budget, priority and content-free explain metadata. |
+| D-03 | PASS | Original media must be authorized for the owner, character and space; revoked derivations disappear. |
+| D-04 | PASS | Sensor observations and inferred interpretations remain separate; inference cannot become confirmed fact. |
+| P-01 | PASS | Final code CI is green on Python 3.10/3.12, browser, architecture and offline evaluations. |
+| P-02 | PASS | Production enqueue/suggester paths are retired; migrated scopes have one current write authority; compatibility readers remain explicit. |
+| P-03 | PASS | Exact program manifest, protected-state hashes, authenticated health checks and verified program rollback are recorded below. |
+
+Completed construction groups: P0-A1 through P0-A5; P1-B1 through P1-B7;
+P1-C1/C2; P1-D1/D2; and P2-1 through P2-6. The matrix expands these groups
+into the work order's individual acceptance IDs.
+
+## Production call-chain changes
+
+| Area | Before closure | Delivered path |
+|---|---|---|
+| Recall | Fusion IDs existed beside older injected text. | fetch -> independent candidates -> RRF -> canonical scoped hydration -> final prompt. |
+| Thread evidence | Preview state could cite unpersisted message IDs. | capture receipt -> real event ID -> locked CAS thread update -> anchor. |
+| Facts | Attribution and migrated reads were disconnected. | interpretation/gate -> existing profile/event writers -> unified facts -> task projection. |
+| Domain edits | Legacy and migrated stores could compete. | Explicitly migrated scope -> self DB carrier; retained legacy data is compatibility evidence. |
+| Goals | Stored plans lacked production driving. | scheduler tick -> scoped driver -> stable pin -> guarded wake -> execution receipt. |
+| Models/media | Policy and digest availability were insufficient. | actual routed text client; scoped original-media reauthorization before projection. |
+
+## Review finding closure and retained compatibility
+
+PR #143 findings are covered as follows: #1 food capture (B-02); #2 migrated
+fact reads (B-01); #3 default-enabled relationship classification (B-03);
+#4 food settings/browser (B-02); #5 contextual recall (A-03); #6 execution
+budgets (B-07); #7 lookup failure and #16 disabled goals (C-04); #8 scheduler
+driving (C-01/C-02); #9 media grants (D-03); #10 prompt authority (A-07);
+#11 quoted and #12 reported speech (A-08); #13 lossless quote reads (B-03);
+#14 repairable migration (B-04); #15 working-memory concurrency (A-06);
+#17 cross-version timeouts (B-06); #18 duplicate writes (B-05).
+
+Reference scan used `rg` over the production pipeline, post-process, scheduler
+and core modules. No food enqueue/extraction job or relationship suggester
+remains in the live path. Remaining food references are the read-only store,
+historical migration, path inventory/data accounting and compatibility profile/
+identity projections; unified facts owns the replacement read projection.
+Unmigrated scopes retain explicit legacy compatibility until authorized migration;
+they are not silently switched to an empty new store. No historical user data
+was removed. Future deletion candidate: remove compatibility readers, guards,
+tests and documentation together after the rollback window and scope audit.
+That additional cleanup was not executed in this task.
+
+## Final validation and deployment evidence
+
+Baseline: `6d88b8df8382bd83ac8555ebeba3ebc931034b79`.
+Final deployed code: `ab83dd8cb6da1822b46e2f03d86627dd945cf5b6` (PR #150).
+The subsequent report-only commit changes no program inventory entry.
+
+Final source CI: [Tests run 47590463141](https://github.com/cicikat/PresenceKit/actions/runs/47590463141)
+and [offline-evals run 47590463200](https://github.com/cicikat/PresenceKit/actions/runs/47590463200),
+both successful at the exact deployed SHA. Full pytest: Python 3.10 **10012 passed,
+71 skipped, 13 subtests passed** (144.47s); Python 3.12 **10012 passed, 71 skipped,
+13 subtests passed** (118.79s). Serial state-isolation follow-up: **83 passed** on
+each version. Browser, architecture, skip classification and bounded business
+mutation checks passed. No unexpected skip or unresolved failed test remains.
+
+Focused commands included the seven ABCD suites, `tests/test_abcd_closure.py`,
+`tests/test_domain_legacy_verification.py`, document/quote cutover, goal/self-wake,
+tool-failure, prompt-perspective and stage suites. The last focused Windows run
+passed **83 tests** on Python 3.12.13. Python 3.10.20 focused routing/context
+validation previously passed **172 tests**. Before-fix evidence failed at real
+business assertions for reported speech, prompt authority, stale CAS and legacy
+verification; it was not a collection/fixture failure. The final legacy test
+also damages a synthetic stored annotation and requires hash verification to fail.
+
+Local full regression at the preceding code revision reported 10073 passed,
+5 failed and 4 skips; the final merged Linux matrix below supersedes that
+failure list. No failure is left unassigned: the five CI contract/fixture gaps,
+36 historical representation mismatches and Windows lock race were repaired
+and retested. The Linux skip classification and state-isolation/mutation gates
+passed. The smoke-only job is intentionally disabled on main in favor of full CI.
+
+Admin browser acceptance used a synthetic isolated installation: open memory
+center -> character records -> query, observe retired food settings, migration
+verification/history counts and enabled return state. Visible empty-fixture
+result: zero pending, failed and stored records; no null-route request. Versions
+are `abcd-closure-final-e` for tools/i18n and `abcd-closure-20261206` for fragments.
+
+VPS runtime: Python 3.12.3. Final deployment matched **972
+program files**, with zero missing, changed or extra files. Protected-state
+inventory before/after the stopped update: **6330 files, 993854955 bytes,
+unchanged**, aggregate SHA-256 `c4a8bb3fa1e4bd029d77ab78f34c53973367a5e9ba022373326b93711d088818`.
+The final stop/update/start interval was **23.21 seconds**.
+Service is active/running with NRestarts=0. Authenticated read-only checks all
+returned 200: health, model presets, feature flags, API-call observability and
+tool-idempotency observability. Post-start ImportError, ModuleNotFoundError,
+SyntaxError, NameError and AttributeError counts were all zero.
+Program rollback `_update_backup_source-ab83dd8cb6da` passed manifest validation.
+The program ZIP SHA-256 is
+`1becac3bdbf63c79a219515fc2f025d644690bb74e958f9fe13eaa1b4c2f1178`.
+Config/private roots were not replaced; dependency files did not change from
+baseline and no dependency upgrade or unrelated infrastructure change ran.
+
+Production migration statistics were obtained only by read-only verification:
+**116 checked, 0 missing, 0 duplicates, 0 hash mismatches**. Existing sources and
+targets were retained; no production migration, deletion or new data backup ran.
+Synthetic migration tests cover dry-run, run, verify, retry, chunk loss and scope
+isolation; these counts are distinct from the production read-only inventory.
+
+Rollback: stop the service, use the existing updater's `--restore-backup` with
+the verified program rollback named above, verify its manifest and restart.
+It restores program files without overwriting private roots. No data restore is
+needed for this program-only update; any separate state incident follows the
+existing inventory-based backup/restore runbook and requires a selected existing
+restore point. No fresh data recovery point was created, per the owner's request.
+See `docs/user/server-backup-and-upgrade-runbook.md` and
+`core/backup_state.py` for that established procedure.
+
+Deployment admission: **PASS**. No remaining implementation or CI blocker.
+The owner's live conversational/client acceptance remains to be performed by
+the owner and is not represented as automated PASS.
+
+## Construction commits
+
+| Phase | Commit | Merged PR |
+|---|---|---|
+| A | `a6920548fe542d435d9b3b41d590b419259cc1c0` | #144 |
+| B | `beb697acce2e1093e734b9d767676c41521eb8f3` | #145 |
+| C | `257a2cdfb8541a45f3c4a1c6ae07803d56904540` | #146 |
+| D | `99d729565db75f45c1f787bdf7a6383744e24c14` | #147 |
+| E | `725c3c26672745d04daa80d35ad1dc05e0e3060a` | #148 |
+| CI closure | `624938fd53e7e7b4bf0cfe9cb3fe2a191db43775` | #149 |
+| Historical compatibility/Windows lock | `dd58ffd1d1124918a5ac9cdf089e7f453e9ac1e2` | #150 |
+
+Merge commits, phases A/B/C/D/E/CI/historical compatibility respectively:
+
+- `d13a1de5d4b883feb3c04b00a91878f477f6f96d`
+- `7326293c4d1b2f8f0d4fa71fb970831b46050614`
+- `9e83843662f770cbb743123dc28c07da9eaf25cf`
+- `70574b09e3917908857a28e5d14a7d94218b77a8`
+- `07b3e4ae40361717e342edadeb68837c1bb03e77`
+- `03919c6672723570655dfbf7059fc8e3ee28dcb0`
+- `ab83dd8cb6da1822b46e2f03d86627dd945cf5b6`
