@@ -199,7 +199,9 @@ def explain_assembly(messages: list[dict], *,
             {"id": str(r.get("id") or ""), "reason": str(r.get("reason") or "")}
             for r in (rejected or []) if isinstance(r, dict)
         ],
-        "deduped_fact_lines": list(deduped or []),
+        "deduped_fact_lines": [{"layer": row.get("layer"),
+                                "chars": len(str(row.get("line") or ""))}
+                               for row in (deduped or [])],
     }
 
 
