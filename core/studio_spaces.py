@@ -11,8 +11,11 @@
 - ``widget``：受控交互小组件，``data.kind`` 二选一：
   ``html_artifact``（``data.artifact_id`` 校验存在）或
   ``structured``（结构化共写数据，如清单/记账表，``data.value``）
+- ``file``：空间自有文本文件，内容不进 spaces.json，落盘于同 scope 目录
+  ``files/{space_id}/{item_id}``（``ref`` 为文件名，``data`` 只存 size/chars
+  元数据）；经专用 create/read 入口读写，不走通用 add_item 校验。
 
-并发保护：带结构化数据的元素（widget/structured 与 note）修改必须携带
+并发保护：带结构化数据的元素（widget/structured、note 与 file）修改必须携带
 ``expected_revision``，与当前 revision 不符返回 ``revision_conflict``，
 不静默覆盖；其他类型元素若提供 ``expected_revision`` 同样校验。
 """
@@ -26,7 +29,7 @@ import uuid
 from typing import Any
 
 from core.data_paths import DEFAULT_CHAR_ID, safe_character_id, safe_user_id
-from core.safe_write import safe_write_json
+from core.safe_write import safe_write_bytes, safe_write_json
 from core.sandbox import get_paths
 
 REALM = "reality"
@@ -34,7 +37,16 @@ MAX_SPACES_PER_SCOPE = 50
 MAX_ITEMS_PER_SPACE = 200
 MAX_NAME_CHARS = 80
 LAYOUT_TYPES = ("canvas", "grid", "list")
-ITEM_TYPES = ("artifact_ref", "self_ref", "diary_ref", "note", "widget")
+ITEM_TYPES = ("artifact_ref", "self_ref", "diary_ref", "note", "widget", "file")
+MAX_SPACE_FILE_BYTES = 256 * 1024
+MAX_SPACE_FILE_READ_CHARS = 32_000
+MAX_FILENAME_CHARS = 120
+_FILE_EXTENSIONS = frozenset({
+    ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".csv", ".log",
+    ".html", ".htm", ".css", ".xml", ".ini", ".cfg", ".conf",
+    ".py", ".js", ".ts", ".sh", ".c", ".h", ".cpp", ".hpp",
+    ".rs", ".go", ".java", ".rb", ".php", ".sql", ".r", ".lua",
+})
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 _locks: dict[str, threading.Lock] = {}
@@ -543,13 +555,78 @@ def _validate_item_payload(
                 data_dict = {**data_dict, "value": normalized_val}
         else:
             raise SpaceError("widget_kind_invalid", "widget 的 data.kind 仅支持 html_artifact / structured")
+    elif kind == "file":
+        raise SpaceError(
+            "file_write_required",
+            "文件元素不能经通用 add 创建，请用 space_write_file 直接在空间里写文件",
+        )
     return kind, ref_value, data_dict
 
 
 def _is_structured(item: dict) -> bool:
-    if item.get("type") == "note":
+    if item.get("type") in ("note", "file"):
         return True
     return item.get("type") == "widget" and (item.get("data") or {}).get("kind") == "structured"
+
+
+# ── 空间自有文件（file 元素的内容存储）─────────────────────────────────────
+
+def _validate_filename(name: Any) -> str:
+    value = str(name or "").strip()
+    if not value:
+        raise SpaceError("file_name_required", "文件名不能为空")
+    if len(value) > MAX_FILENAME_CHARS or "\x00" in value or "/" in value or "\\" in value:
+        raise SpaceError("file_name_invalid", "文件名只能是单个文件名，不能带路径")
+    if value in {".", ".."} or value.startswith("."):
+        raise SpaceError("file_name_invalid", "文件名不合法")
+    suffix = "." + value.rsplit(".", 1)[-1].lower() if "." in value else ""
+    if suffix not in _FILE_EXTENSIONS:
+        raise SpaceError("file_type_invalid", f"文件只支持文本类型，后缀须为 {'/'.join(sorted(_FILE_EXTENSIONS))}")
+    return value
+
+
+def _file_store_path(uid: str, char_id: str, space_id: str, item_id: str):
+    # space_id / item_id 只取已在 spaces.json 中命中的真实 id（内部 uuid），不直接拼用户输入
+    return get_paths().studio_spaces_dir(uid, char_id=char_id) / "files" / str(space_id) / str(item_id)
+
+
+def _read_file_content(uid: str, char_id: str, space: dict, item: dict) -> str:
+    path = _file_store_path(uid, char_id, space["id"], item["id"])
+    if not path.is_file():
+        raise SpaceError("file_content_missing", "文件内容不存在（可能已被外部清理）", status=404)
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise SpaceError("file_content_missing", "文件内容读取失败", status=404) from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise SpaceError("file_type_invalid", "文件内容不是 UTF-8 文本") from exc
+
+
+def _write_file_content(uid: str, char_id: str, space: dict, item: dict, content: str) -> dict:
+    data_bytes = content.encode("utf-8")
+    if len(data_bytes) > MAX_SPACE_FILE_BYTES:
+        raise SpaceError("file_too_large", f"文件不能超过 {MAX_SPACE_FILE_BYTES // 1024} KB")
+    path = _file_store_path(uid, char_id, space["id"], item["id"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not safe_write_bytes(path, data_bytes):
+        raise OSError("创作空间文件写入失败")
+    return {"size": len(data_bytes), "chars": len(content)}
+
+
+def _remove_file_content(uid: str, char_id: str, space: dict, item: dict) -> None:
+    try:
+        _file_store_path(uid, char_id, space["id"], item["id"]).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _remove_space_files(uid: str, char_id: str, space_id: str) -> None:
+    import shutil
+
+    target = get_paths().studio_spaces_dir(uid, char_id=char_id) / "files" / str(space_id)
+    shutil.rmtree(target, ignore_errors=True)
 
 
 # ── 空间 CRUD ────────────────────────────────────────────────────────────────
@@ -621,6 +698,7 @@ def delete_space(space_id: str, *, user_id: str, char_id: str) -> dict:
         space = _find_space(spaces, str(space_id or ""))
         spaces = [s for s in spaces if s.get("id") != space.get("id")]
         _store(uid, cid, spaces)
+    _remove_space_files(uid, cid, space["id"])
     return {"deleted": space["id"]}
 
 
@@ -701,6 +779,77 @@ def add_migrated_quote_item(
     return dict(item)
 
 
+def create_file_item(
+    space_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    filename: Any,
+    content: Any,
+    title: Any = None,
+) -> dict:
+    """直接在空间里新建一个自有文本文件（file 元素），内容落盘、不进 spaces.json。"""
+    uid, cid = _require_scope(user_id, char_id)
+    name = _validate_filename(filename)
+    if not isinstance(content, str):
+        raise SpaceError("item_data_invalid", "文件内容必须是文本")
+    now = time.time()
+    item = {
+        "id": uuid.uuid4().hex,
+        "type": "file",
+        "ref": name,
+        "title": str(title or ""),
+        "data": {},
+        "revision": 1,
+        "created_at": now,
+        "updated_at": now,
+    }
+    with _lock_for(uid, cid):
+        spaces = _load(uid, cid)
+        space = _find_space(spaces, str(space_id or ""))
+        items = space.setdefault("items", [])
+        if len(items) >= MAX_ITEMS_PER_SPACE:
+            raise SpaceError("item_limit", f"每个空间最多 {MAX_ITEMS_PER_SPACE} 个元素")
+        for other in items:
+            if other.get("type") == "file" and other.get("ref") == name:
+                raise SpaceError("file_name_exists", "该空间里已有同名文件；改名，或用编辑工具改已有文件")
+        item["data"] = _write_file_content(uid, cid, space, item, content)
+        items.append(item)
+        space["revision"] = int(space.get("revision") or 1) + 1
+        space["updated_at"] = now
+        _store(uid, cid, spaces)
+    return dict(item)
+
+
+def read_file_item(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    offset: Any = 0,
+) -> dict:
+    """读取空间自有文件的内容（分页，口径同 self_read）。"""
+    uid, cid = _require_scope(user_id, char_id)
+    space = _find_space(_load(uid, cid), str(space_id or ""))
+    item = _find_item(space, item_id)
+    if item.get("type") != "file":
+        raise SpaceError("item_not_editable", "该元素不是空间文件")
+    content = _read_file_content(uid, cid, space, item)
+    try:
+        start = max(0, int(offset))
+    except (TypeError, ValueError):
+        start = 0
+    page = content[start:start + MAX_SPACE_FILE_READ_CHARS]
+    return {
+        "item": dict(item),
+        "content": page,
+        "truncated": len(content) > start + MAX_SPACE_FILE_READ_CHARS,
+        "size": len(content.encode("utf-8")),
+        "chars": len(content),
+    }
+
+
 def update_item(
     space_id: str,
     item_id: str,
@@ -727,6 +876,30 @@ def update_item(
             expected_revision,
             required=_is_structured(item),
         )
+        if item.get("type") == "file":
+            # 文件元素：ref 是文件名（可改名，同空间内不可重名）；data 只接受
+            # {text: 完整新内容} 做整段替换，其余形状拒绝。
+            if ref is not None:
+                new_name = _validate_filename(ref)
+                for other in space.get("items") or []:
+                    if other is not item and other.get("type") == "file" and other.get("ref") == new_name:
+                        raise SpaceError("file_name_exists", "该空间里已有同名文件")
+                item["ref"] = new_name
+            if data is not None:
+                if not isinstance(data, dict) or set(data) - {"text"}:
+                    raise SpaceError("item_data_invalid", "文件元素的数据只接受 {text: 完整新内容}")
+                if "text" in data:
+                    if not isinstance(data["text"], str):
+                        raise SpaceError("item_data_invalid", "文件新内容必须是文本")
+                    item["data"] = _write_file_content(uid, cid, space, item, data["text"])
+            if title is not None:
+                item["title"] = str(title)
+            item["revision"] = int(item.get("revision") or 1) + 1
+            item["updated_at"] = time.time()
+            space["revision"] = int(space.get("revision") or 1) + 1
+            space["updated_at"] = item["updated_at"]
+            _store(uid, cid, spaces)
+            return dict(item)
         new_ref = item.get("ref")
         new_data = item.get("data") or {}
         if ref is not None or data is not None:
@@ -754,14 +927,210 @@ def delete_item(space_id: str, item_id: str, *, user_id: str, char_id: str) -> d
         spaces = _load(uid, cid)
         space = _find_space(spaces, str(space_id or ""))
         items = space.get("items") or []
-        kept = [i for i in items if i.get("id") != str(item_id or "")]
-        if len(kept) == len(items):
+        removed = next((i for i in items if i.get("id") == str(item_id or "")), None)
+        if removed is None:
             raise SpaceError("item_not_found", "空间元素不存在", status=404)
-        space["items"] = kept
+        space["items"] = [i for i in items if i.get("id") != str(item_id or "")]
         space["revision"] = int(space.get("revision") or 1) + 1
         space["updated_at"] = time.time()
         _store(uid, cid, spaces)
+        if removed.get("type") == "file":
+            _remove_file_content(uid, cid, space, removed)
     return {"deleted": str(item_id)}
+
+
+def _find_item(space: dict, item_id: str) -> dict:
+    item = next(
+        (i for i in space.get("items") or [] if i.get("id") == str(item_id or "")),
+        None,
+    )
+    if item is None:
+        raise SpaceError("item_not_found", "空间元素不存在", status=404)
+    return item
+
+
+def _text_field(item: dict) -> str:
+    """返回元素可做文本编辑的数据字段名：note 的 text、structured widget 的 value（仅字符串）。"""
+    if item.get("type") == "note":
+        return "text"
+    if item.get("type") == "widget" and (item.get("data") or {}).get("kind") == "structured":
+        if isinstance((item.get("data") or {}).get("value"), str):
+            return "value"
+    raise SpaceError(
+        "item_not_editable",
+        "只有便签（note）和值为字符串的结构化小组件可以做文本编辑；引用类元素请改引用或整段更新",
+    )
+
+
+def _apply_text_op(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    expected_revision: Any,
+    op,
+) -> dict:
+    uid, cid = _require_scope(user_id, char_id)
+    with _lock_for(uid, cid):
+        spaces = _load(uid, cid)
+        space = _find_space(spaces, str(space_id or ""))
+        item = _find_item(space, item_id)
+        _check_revision(int(item.get("revision") or 1), expected_revision, required=True)
+        if item.get("type") == "file":
+            new_content = op(_read_file_content(uid, cid, space, item))
+            item["data"] = _write_file_content(uid, cid, space, item, new_content)
+            item["revision"] = int(item.get("revision") or 1) + 1
+            item["updated_at"] = time.time()
+            space["revision"] = int(space.get("revision") or 1) + 1
+            space["updated_at"] = item["updated_at"]
+            _store(uid, cid, spaces)
+            return dict(item)
+        field = _text_field(item)
+        data = dict(item.get("data") or {})
+        current = data.get(field)
+        if not isinstance(current, str):
+            raise SpaceError("item_not_editable", "该元素当前没有可编辑的文本内容")
+        data[field] = op(current)
+        item["data"] = data
+        item["revision"] = int(item.get("revision") or 1) + 1
+        item["updated_at"] = time.time()
+        space["revision"] = int(space.get("revision") or 1) + 1
+        space["updated_at"] = item["updated_at"]
+        _store(uid, cid, spaces)
+    return dict(item)
+
+
+def edit_item_text(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    old_text: Any,
+    new_text: Any,
+    expected_revision: Any = None,
+) -> dict:
+    """逐段替换：old_text 必须在元素文本中恰好出现一次（与文件 edit 同口径）。"""
+    old = old_text if isinstance(old_text, str) else ""
+    if not old:
+        raise SpaceError("edit_old_text_required", "逐段替换必须提供非空的 old_text")
+    new = new_text if isinstance(new_text, str) else ""
+
+    def _op(current: str) -> str:
+        count = current.count(old)
+        if count == 0:
+            raise SpaceError("edit_old_text_not_found", "old_text 在元素当前文本中找不到，未做任何修改")
+        if count > 1:
+            raise SpaceError(
+                "edit_old_text_not_unique",
+                f"old_text 在元素文本中出现了 {count} 次，请把 old_text 写长一点、带上上下文使其唯一",
+            )
+        return current.replace(old, new, 1)
+
+    return _apply_text_op(
+        space_id, item_id, user_id=user_id, char_id=char_id,
+        expected_revision=expected_revision, op=_op,
+    )
+
+
+def replace_item_text(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    text: Any,
+    expected_revision: Any = None,
+) -> dict:
+    """整段替换：元素文本整体换成 text（与文件 write/overwrite 同口径）。"""
+    new = text if isinstance(text, str) else ""
+    if not new.strip():
+        raise SpaceError("note_text_required", "整段替换的新文本不能为空；要清空请删除元素")
+    return _apply_text_op(
+        space_id, item_id, user_id=user_id, char_id=char_id,
+        expected_revision=expected_revision, op=lambda _current: new,
+    )
+
+
+def append_item_text(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    text: Any,
+    expected_revision: Any = None,
+) -> dict:
+    """末尾追加：把 text 接到元素文本末尾（与文件 write append 同口径）。"""
+    extra = text if isinstance(text, str) else ""
+    if not extra:
+        raise SpaceError("note_text_required", "要追加的文本不能为空")
+    return _apply_text_op(
+        space_id, item_id, user_id=user_id, char_id=char_id,
+        expected_revision=expected_revision, op=lambda current: current + extra,
+    )
+
+
+def move_item(
+    space_id: str,
+    item_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    to_space_id: Any = None,
+    position: Any = None,
+    expected_revision: Any = None,
+) -> dict:
+    """移动元素：跨空间搬家，或在同一空间内按 position（0 起）调整顺序。
+
+    to_space_id 省略或等于原空间时只调顺序；跨空间时元素 id 与内容不变，
+    revision +1。两个空间都必须属于当前 scope。
+    """
+    uid, cid = _require_scope(user_id, char_id)
+    target_id = str(to_space_id or "").strip() or str(space_id or "")
+    with _lock_for(uid, cid):
+        spaces = _load(uid, cid)
+        source = _find_space(spaces, str(space_id or ""))
+        item = _find_item(source, item_id)
+        _check_revision(
+            int(item.get("revision") or 1), expected_revision,
+            required=_is_structured(item),
+        )
+        target = source if target_id == source.get("id") else _find_space(spaces, target_id)
+        index: int | None = None
+        if position is not None:
+            try:
+                index = int(position)
+            except (TypeError, ValueError) as exc:
+                raise SpaceError("position_invalid", "position 必须是 0 起的整数") from exc
+        source_items = source.setdefault("items", [])
+        target_items = target.setdefault("items", [])
+        if target is not source and len(target_items) >= MAX_ITEMS_PER_SPACE:
+            raise SpaceError("item_limit", f"每个空间最多 {MAX_ITEMS_PER_SPACE} 个元素")
+        source_items.remove(item)
+        if index is None:
+            target_items.append(item)
+        else:
+            target_items.insert(max(0, min(index, len(target_items))), item)
+        if item.get("type") == "file" and target is not source:
+            import os
+
+            old_path = _file_store_path(uid, cid, source["id"], item["id"])
+            new_path = _file_store_path(uid, cid, target["id"], item["id"])
+            if old_path.is_file():
+                new_path.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(old_path, new_path)
+        now = time.time()
+        item["revision"] = int(item.get("revision") or 1) + 1
+        item["updated_at"] = now
+        source["revision"] = int(source.get("revision") or 1) + 1
+        source["updated_at"] = now
+        if target is not source:
+            target["revision"] = int(target.get("revision") or 1) + 1
+            target["updated_at"] = now
+        _store(uid, cid, spaces)
+    return dict(item)
 
 
 def spaces_updated_between(*, user_id: str, char_id: str, start_ts: float, end_ts: float) -> list[dict]:

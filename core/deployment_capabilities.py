@@ -132,6 +132,25 @@ def capability_projection(*, desktop_ws_online: bool = False, last_ack_at: float
             reason=("server-local self bucket remains available"
                     if remote else "character self file space"),
         ))
+    spaces_enabled = True
+    try:
+        from core.config_loader import get_config
+
+        spaces_cfg = (get_config() or {}).get("studio_spaces") or {}
+        spaces_enabled = bool(spaces_cfg.get("enabled", True))
+    except Exception:
+        pass
+    for name in (
+        "space_list", "space_create", "space_get", "space_add_item", "space_update",
+        "space_delete", "space_update_item", "space_edit_item", "space_append_item",
+        "space_delete_item", "space_move_item", "space_write_file", "space_read_file",
+    ):
+        decisions.append(CapabilityDecision(
+            logical_name=name,
+            status="enabled" if spaces_enabled else "disabled",
+            reason=("studio creation space tools" if spaces_enabled
+                    else "disabled by the studio_spaces feature flag"),
+        ))
     for name in sorted(REMOTE_CLIENT_ACTIONS):
         decisions.append(CapabilityDecision(
             logical_name=name,

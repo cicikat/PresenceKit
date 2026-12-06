@@ -702,5 +702,41 @@
   "manage_goal": {
     "source": "管理当前角色的持久目标：创建、规划、记录真实执行回执、委派、完成或取消。先调用现有派单工具，再用其审计 receipt_id 绑定步骤；task_id 只从真实回执取得。保存、发言和启动委派均不代表完成。",
     "en": "Manage durable goals: create, plan, record real execution receipts, delegate, complete or cancel. Call the existing task tool first, then bind a step using its audit receipt_id; task_id comes only from that verified receipt. Saving, speaking, or starting delegation does not complete work."
+  },
+  "space_update": {
+    "source": "修改一个创作空间本身：改名或换布局（canvas/grid/list），只改给出的字段。先用 space_get 看当前 revision，改结构化内容冲突时带 expected_revision。",
+    "en": "Update a creation space itself: rename it or change its layout (canvas/grid/list); only the fields you pass are changed. Read the current revision with space_get first, and pass expected_revision when guarding against conflicts."
+  },
+  "space_delete": {
+    "source": "删除一整个创作空间及其全部元素，删了不可恢复。只删你名下的空间；拿不准时先用 space_get 看清里面有什么再删。只想去掉空间里的某一张便签或某个元素，用 space_delete_item，不要删整个空间。",
+    "en": "Delete an entire creation space and all of its items; this cannot be undone. It only deletes spaces you own; when in doubt, check what is inside with space_get first. To remove just one note or item from a space, use space_delete_item instead of deleting the whole space."
+  },
+  "space_update_item": {
+    "source": "整段更新空间里的一个元素：改标题、换引用目标，或整体替换它的数据。便签和空间文件用 text 给出新的完整正文（整段替换，文件还可以用 ref 改名），也可以用 data 给出完整数据对象；只改其中一段文字用 space_edit_item，只往末尾补内容用 space_append_item。便签和结构化小组件必须带 expected_revision（先 space_get 读取）。改引用类元素只换它指向的目标，不会改动被引用的原文件。",
+    "en": "Replace an item in a space as a whole: change its title, point its reference elsewhere, or replace its data entirely. For a note or a space file, pass text as the new complete body (a whole replacement; a file can also be renamed via ref), or pass data as the complete new data object; to change only one passage use space_edit_item, and to add to the end use space_append_item. Notes and structured widgets require expected_revision (read it with space_get first). Changing a reference item only changes what it points to; the referenced original file is not modified."
+  },
+  "space_edit_item": {
+    "source": "逐段修改便签正文或空间文件内容：把 old_text 恰好出现一次的那一段换成 new_text，其余内容原样不动，就像改文件时只替换一小段。old_text 找不到、或出现不止一次，都会拒绝并说明原因；出现多次时把 old_text 写长一点、带上前后文让它唯一。先用 space_get 读到当前正文和 revision 再改。",
+    "en": "Edit one passage of a note's body or a space file's content: the single occurrence of old_text is replaced with new_text and everything else stays exactly as it was, like editing one small section of a file. If old_text is not found, or occurs more than once, the edit is rejected with the reason; when it occurs multiple times, make old_text longer with surrounding context so it is unique. Read the current body and revision with space_get before editing."
+  },
+  "space_append_item": {
+    "source": "往便签正文或空间文件末尾追加内容，原有内容不动。补时间戳、续写、往末尾加一行都用它；需要换行时在 text 开头自己带换行符。先用 space_get 读到当前 revision 再追加。",
+    "en": "Append content to the end of a note's body or a space file, leaving the existing content untouched. Use it to add a timestamp, continue writing, or add a line at the end; include a leading newline in text when you need one. Read the current revision with space_get before appending."
+  },
+  "space_delete_item": {
+    "source": "把一个元素从创作空间里撕下来：便签、引用、小组件都可以，删了不可恢复。删引用类元素只是不再引用它，被引用的笔记、产物、日记原件都还在，不受影响。",
+    "en": "Tear one item off a creation space: notes, references and widgets can all be deleted this way, and deletion cannot be undone. Deleting a reference item only removes the reference; the referenced note, artifact or diary original remains untouched."
+  },
+  "space_move_item": {
+    "source": "移动一个元素：给 to_space_id 把它搬到另一个你名下的空间；不给 to_space_id、只给 position（0 起）就是在当前空间里调整它的顺序。搬家后元素的 id 和内容不变。便签和结构化小组件要带 expected_revision。",
+    "en": "Move an item: pass to_space_id to move it into another space you own; omit to_space_id and pass only position (0-based) to reorder it within its current space. The item keeps its id and content after the move. Notes and structured widgets require expected_revision."
+  },
+  "space_write_file": {
+    "source": "直接在创作空间里新建一个属于这个空间的文本文件：给文件名和完整内容就行，不用先去别处写好再放进来。文件内容存在空间自己的存储里，可以用 space_read_file 读、space_edit_item 逐段改、space_append_item 追加、space_update_item 整段替换或改名。同一个空间里文件名不能重复；只支持文本类文件，单个不超过 256 KB。",
+    "en": "Create a text file that belongs to a creation space itself: just pass a filename and the complete content, with no need to write it elsewhere first and then add it. The content is stored in the space's own storage and can be read with space_read_file, edited passage by passage with space_edit_item, appended to with space_append_item, or replaced as a whole or renamed with space_update_item. Filenames must be unique within a space; only text files are supported, each at most 256 KB."
+  },
+  "space_read_file": {
+    "source": "读取空间自有文件的内容（space_write_file 写的那种）：按字符分页，内容太长时带 offset 继续读。引用类元素的内容不在这里读：笔记引用去读原笔记，产物和日记各有读法。",
+    "en": "Read the content of a space-owned file (the kind written by space_write_file), paged by characters; pass offset to continue reading long files. Reference items are not read here: read the original note for a note reference, and use the respective readers for artifacts and diaries."
   }
 }

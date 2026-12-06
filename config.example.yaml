@@ -576,6 +576,8 @@ task_routing:
 # 其余组装行为不变。管理面：/settings/feature-flags。
 prompt_assembly:
   speaker_boundary_layer: true
+studio_spaces:
+  enabled: true           # 创作空间角色工具（space_*）总开关；Admin 功能开关可热改，关后角色侧拒绝调用、已有空间保留
 
 visual_perception:
   enabled: false
