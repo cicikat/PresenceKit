@@ -361,13 +361,29 @@ def pending_backlog_counts(scope: MemoryScope) -> dict[str, int]:
 
 
 async def index_life_events(scope: MemoryScope, committed_results: Iterable[dict[str, Any]]) -> int:
-    """Sync newly committed life_events to vector_store (source='life_event', fail-open)."""
+    """Sync newly committed life_events to vector_store and prune superseded ones."""
     from core.memory import vector_store
 
     indexed = 0
     for item in committed_results:
-        if not isinstance(item, dict) or item.get("action") != "record_life_event":
+        if not isinstance(item, dict):
             continue
+        action = item.get("action")
+        if action == "supersede_life_event" and item.get("superseded"):
+            old_id = str(item.get("event_id") or "").strip()
+            if old_id:
+                try:
+                    vector_store.delete(scope.uid, scope.character_id or "", "life_event", old_id)
+                except Exception:
+                    pass
+            continue
+        if action != "record_life_event":
+            continue
+        for old_id in item.get("superseded_ids") or []:
+            try:
+                vector_store.delete(scope.uid, scope.character_id or "", "life_event", str(old_id))
+            except Exception:
+                pass
         event_id = str(item.get("event_id") or "").strip()
         summary = str(item.get("summary") or "").strip()
         occurred_at = float(item.get("occurred_at") or time.time())

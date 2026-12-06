@@ -62,6 +62,7 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('6a_user_identity', '用户稳定行为模式'),
     PromptLayer('6b_event_search', '相关往事（event_log 语义搜索）'),
     PromptLayer('6b_life_events', '生活事件账本（日常碎屑与轻量约定）'),
+    PromptLayer('6b_reality_timeline', '近期现实时间线（近7天健康/状态/事件紧凑视图）'),
     PromptLayer('6b_memory_dossiers', '角色主题记忆档案（当前理解 + 未整理新证据）'),
     PromptLayer('6c_episodic', '情景记忆片段（含 fallback，两者共用此层名）'),
     PromptLayer('mid_term', '过去 12 小时事件压缩视图'),
@@ -175,7 +176,6 @@ class PromptContext:
     assembly_rejected: list | None = None
     typed_evidence: list | None = None
     curator_context: dict | None = None
-
 
 @dataclass(frozen=True)
 class PromptBuildResult:

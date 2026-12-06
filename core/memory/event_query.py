@@ -499,6 +499,40 @@ def related(
                 cursor_edge_id = row["edge_id"]
             if len(rows) == 1001 and not has_more:
                 has_more = True
+            if not has_more and edge_after == 0 and len(selected) < limit:
+                prop_rel_sql = ""
+                if relation_types:
+                    placeholders = ", ".join("?" for _ in relation_types)
+                    prop_rel_sql = f" AND p.relation_type IN ({placeholders})"
+                prop_rows = connection.execute(
+                    """SELECT (-p.proposal_id) AS edge_id, p.relation_type AS edge_type,
+                       p.relation_type, 'proposal' AS origin, p.confidence,
+                       1 AS schema_version, p.created_at,
+                       p.from_event_id, p.to_event_id,
+                       related.*
+                    FROM event_edge_proposals AS p
+                    JOIN events AS related
+                      ON related.uid = p.uid AND related.char_id = p.char_id
+                     AND related.realm = p.realm
+                     AND related.event_id = CASE WHEN p.from_event_id = ? THEN p.to_event_id ELSE p.from_event_id END
+                    WHERE p.uid = ? AND p.char_id = ? AND p.realm = ?
+                      AND (p.from_event_id = ? OR p.to_event_id = ?)
+                      AND (p.status = 'accepted' OR (p.status = 'proposed' AND p.confidence >= ?))"""
+                    + source_clause + prop_rel_sql + " ORDER BY p.confidence DESC, p.proposal_id DESC LIMIT ?",
+                    (event_id, scope.uid, scope.character_id, scope.domain, event_id, event_id,
+                     getattr(event_store, "PROPOSAL_CONFIDENCE_THRESHOLD", 0.70),
+                     *source_values, *relation_params, limit + 1),
+                ).fetchall()
+                for row in prop_rows:
+                    other_id = row["to_event_id"] if row["from_event_id"] == event_id else row["from_event_id"]
+                    if other_id in selected_by_id:
+                        selected_by_id[other_id].append(row)
+                        continue
+                    if len(selected) >= limit:
+                        break
+                    group = [row]
+                    selected.append(group)
+                    selected_by_id[other_id] = group
             items = []
             for group in selected:
                 row = group[0]

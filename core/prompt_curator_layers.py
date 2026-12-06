@@ -12,6 +12,19 @@ def build_curator_layers(state) -> None:
     ctx = state.ctx
     messages = state.messages
     curator = ctx.curator_context if isinstance(ctx.curator_context, dict) else {}
+    timeline_text = str(curator.get("reality_timeline_text") or "").strip()
+    if timeline_text:
+        messages.append({
+            "role": "system",
+            "content": (
+                _pt("<近期现实时间线>\n【近7天客观状态与事件线索（跨天关联参考）】\n")
+                + timeline_text
+                + _pt("\n</近期现实时间线>")
+            ),
+            "_layer": "6b_reality_timeline",
+            "_drop_priority": 55,
+            "_provenance": {"mode": "always", "source": "reality_timeline"},
+        })
     life_events_text = str(curator.get("life_events_text") or "").strip()
     if life_events_text:
         messages.append({

@@ -528,6 +528,7 @@ class RealityContextReader:
 
         _life_events_text = ""
         _life_event_ids: list[str] = []
+        _reality_timeline_text = ""
         if not _skip_recall and not group_id:
             try:
                 from core.memory import life_events as _le
@@ -540,6 +541,11 @@ class RealityContextReader:
                 _life_event_ids = list(_le_res.get("event_ids") or [])
             except Exception as _lee:
                 logger.debug("[pipeline.fetch_context] life_events recall skip: %s", _lee)
+            try:
+                from core.memory.reality_timeline import build_reality_timeline as _build_tl
+                _reality_timeline_text = _build_tl(scope)
+            except Exception as _tle:
+                logger.debug("[pipeline.fetch_context] reality_timeline skip: %s", _tle)
 
         # Recall trace — diagnostic only, never raises, not on hot path.
         # 放在 X3 之后写入，才能带上 web_recall_hits（A2：CC 任务 23）。
@@ -722,7 +728,11 @@ class RealityContextReader:
             "working_memory_diag": _wm_diag,
             "_continuity_private": not group_id,
             "hardware_jobs_text": _hardware_jobs_text,
-            "curator_context": {"life_events_text": _life_events_text, "life_event_ids": _life_event_ids},
+            "curator_context": {
+                "life_events_text": _life_events_text,
+                "life_event_ids": _life_event_ids,
+                "reality_timeline_text": _reality_timeline_text,
+            },
             "_state_trace": _state_trace,
         }
         if not group_id:
