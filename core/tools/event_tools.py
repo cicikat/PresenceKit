@@ -1,7 +1,9 @@
 """Bounded, read-only Memory Event tools for the owner Path C loop."""
 from __future__ import annotations
 
+from datetime import datetime
 import json
+import math
 from typing import Any
 
 from core.memory import event_query
@@ -13,10 +15,27 @@ MAX_EVENTS = 20
 MAX_TEXT_CHARS = 12_000
 MAX_EVIDENCE_CHARS = 1_200
 MAX_RELATION_DEPTH = 1
+_WEEKDAYS = ("一", "二", "三", "四", "五", "六", "日")
 
 
 def _scope(user_id: str, char_id: str) -> MemoryScope:
     return MemoryScope.reality_scope(str(user_id), char_id)
+
+
+def _format_event_time(ts: object) -> str:
+    if ts is None:
+        return ""
+    try:
+        val = float(ts)
+    except (TypeError, ValueError):
+        return ""
+    if not math.isfinite(val) or val < 86400:
+        return ""
+    try:
+        dt = datetime.fromtimestamp(val)
+    except (OSError, ValueError, OverflowError):
+        return ""
+    return f"{dt:%Y-%m-%d %H:%M}(周{_WEEKDAYS[dt.weekday()]})"
 
 
 def _event_item(event: dict[str, Any] | None, *, relation: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -33,6 +52,9 @@ def _event_item(event: dict[str, Any] | None, *, relation: dict[str, Any] | None
         "turn_id": str(event.get("turn_id") or ""),
         "evidence_text": evidence,
     }
+    time_text = _format_event_time(event.get("occurred_at"))
+    if time_text:
+        item["occurred_at_text"] = time_text
     if relation is not None:
         item["relation"] = relation
     return item
@@ -162,6 +184,113 @@ async def get_related_events_wrapper(
     })
 
 
+def _matches_event_filters(
+    event: dict[str, Any],
+    *,
+    actor: str,
+    kind: str,
+    source: str,
+    occurred_after: float | None,
+    occurred_before: float | None,
+) -> bool:
+    if actor and str(event.get("actor") or "") != actor:
+        return False
+    if kind and str(event.get("kind") or "") != kind:
+        return False
+    if source and str(event.get("source") or "") != source:
+        return False
+    ts = event.get("occurred_at")
+    if occurred_after is not None and (ts is None or float(ts) < occurred_after):
+        return False
+    if occurred_before is not None and (ts is None or float(ts) > occurred_before):
+        return False
+    return True
+
+
+async def _supplement_search_items(
+    scope: MemoryScope,
+    *,
+    query: str,
+    actor: str,
+    kind: str,
+    source: str,
+    occurred_after: float | None,
+    occurred_before: float | None,
+    limit: int,
+    existing_items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Fail-open lexical n-gram + semantic vector fallback for search_events."""
+    items = list(existing_items)
+    seen_ids = {str(item.get("event_id") or "") for item in items if item.get("event_id")}
+
+    def _add(event: dict[str, Any]) -> bool:
+        eid = str(event.get("event_id") or "")
+        if not eid or eid in seen_ids:
+            return False
+        if not _matches_event_filters(
+            event, actor=actor, kind=kind, source=source,
+            occurred_after=occurred_after, occurred_before=occurred_before,
+        ):
+            return False
+        seen_ids.add(eid)
+        items.append(event)
+        return True
+
+    try:
+        seeds = event_query.recall_seeds(
+            scope,
+            text=query[:256],
+            occurred_after=occurred_after,
+            occurred_before=occurred_before,
+            limit=limit,
+            busy_timeout_ms=100,
+        )
+        for ev in seeds.get("items") or []:
+            _add(ev)
+            if len(items) >= limit:
+                return items[:limit]
+    except Exception:
+        pass
+
+    if len(items) < limit:
+        try:
+            from core.config_loader import get_config
+            from core.memory import embedding, vector_store
+
+            floor = float((get_config().get("recall") or {}).get("semantic_min_similarity") or 0.0)
+            vectors = await embedding.embed([query])
+            if vectors and vectors[0]:
+                vec = vectors[0]
+                fetch_k = min(20, max(limit * 3, 6))
+                turn_hits = await vector_store.query_async(
+                    scope.uid, scope.character_id, vec, k=fetch_k,
+                    sources=["event_log"], since_ts=occurred_after,
+                )
+                for turn_id, dist, _ts in turn_hits:
+                    if vector_store.dist_to_sim(dist) < floor:
+                        continue
+                    for ev in event_query.recall_turn_events(scope, str(turn_id)):
+                        _add(ev)
+                        if len(items) >= limit:
+                            return items[:limit]
+                ev_hits = await vector_store.query_async(
+                    scope.uid, scope.character_id, vec, k=fetch_k,
+                    sources=["event"], since_ts=occurred_after,
+                )
+                ev_ids = [
+                    str(eid) for eid, dist, _ts in ev_hits
+                    if vector_store.dist_to_sim(dist) >= floor
+                ]
+                if ev_ids:
+                    for ev in event_query.recall_events_by_id(scope, ev_ids):
+                        _add(ev)
+                        if len(items) >= limit:
+                            return items[:limit]
+        except Exception:
+            pass
+    return items[:limit]
+
+
 async def search_events_wrapper(
     user_id: str,
     query: str = "",
@@ -182,17 +311,31 @@ async def search_events_wrapper(
     if source and not source_policy.role_source_allowed(source):
         source_policy.record_filtered_query()
         return _unknown("source_not_available")
+    scope = _scope(user_id, char_id)
     try:
         result = event_query.search(
-            _scope(user_id, char_id), text=query, actor=actor, kind=kind, source=source,
+            scope, text=query, actor=actor, kind=kind, source=source,
             occurred_after=occurred_after, occurred_before=occurred_before,
             cursor=cursor, limit=limit,
         )
     except event_query.EventQueryError as exc:
         return _query_error(exc)
+    raw_items = list(result.get("items", []))
+    if not cursor and not result.get("next_cursor") and query.strip() and len(raw_items) < limit:
+        raw_items = await _supplement_search_items(
+            scope,
+            query=query,
+            actor=actor,
+            kind=kind,
+            source=source,
+            occurred_after=occurred_after,
+            occurred_before=occurred_before,
+            limit=limit,
+            existing_items=raw_items,
+        )
     return _success({
         "status": "ok",
-        "items": [_event_item(item) for item in result.get("items", [])],
+        "items": [_event_item(item) for item in raw_items],
         "next_cursor": result.get("next_cursor", ""),
         "truncation_reason": result.get("truncation_reason", ""),
     })

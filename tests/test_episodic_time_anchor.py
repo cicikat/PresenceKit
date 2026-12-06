@@ -78,10 +78,12 @@ def test_past_ref_within_day_renders_ziqian(frozen_time):
 
 
 def test_past_ref_2_days_renders_qianji(frozen_time):
-    """occurred_at=2天前 + temporal_ref=past → 渲染'前几天'（days<3 分支）。"""
-    ep = _ep(occurred_at=_BASE_NOW - 2 * 86400, temporal_ref="past", timestamp=_BASE_NOW)
+    """occurred_at=2天前 + temporal_ref=past → 渲染'前几天(MM-DD)'（days<3 分支）。"""
+    from datetime import datetime
+    then = _BASE_NOW - 2 * 86400
+    ep = _ep(occurred_at=then, temporal_ref="past", timestamp=_BASE_NOW)
     result = format_for_prompt([ep], char_name="叶瑄")
-    assert "前几天" in result, f"past+2天应渲染'前几天': {result}"
+    assert f"前几天({datetime.fromtimestamp(then):%m-%d})" in result, f"past+2天应渲染'前几天(MM-DD)': {result}"
 
 
 def test_past_ref_many_months_renders_months(frozen_time):

@@ -117,4 +117,8 @@ def _parse(text: str, now: float) -> tuple[float, float] | None:
         delta = (today.weekday() - target_weekday) % 7
         return _single_day(today - timedelta(days=delta))
 
+    # 近期数天词形：宽容覆盖过去 7 天到今天，避免“前几天”漏掉 4~7 天前的碎屑，同时挡掉几周前噪声。
+    if any(cue in text for cue in ("前几天", "这几天", "最近几天", "近几天")):
+        return _range(today - timedelta(days=7), today + timedelta(days=1))
+
     return None
