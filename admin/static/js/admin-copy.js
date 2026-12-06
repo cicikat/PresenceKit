@@ -30,7 +30,6 @@ window.AdminCopyDefaults = {
     "i18n:runtime_config.source_hint": " ",
     "i18n:runtime_config.reload_hint": " ",
     "page-tools:绿色表示该项运行判断通过，红色表示关闭或阻断；— 表示无数据或不适用。模型路由通过不等于上游连通，实际调用见调用记录。": " ",
-    "i18n:food.hint": " ",
     "i18n:status.context.hint": " ",
     "i18n:runtime_config.source_legacy": " ",
     "page-conversation-settings:temperature 值越高回复越随机，越低越保守: 0.8 · top_p 核采样概率，配合 temperature 控制多样性: 0.9": " ",
@@ -107,7 +106,6 @@ window.AdminCopyDefaults = {
       "dream-settings",
       "data-management",
       "observe-prompt",
-      "relationship-facts",
       "personal-settings",
       "user-data"
     ],

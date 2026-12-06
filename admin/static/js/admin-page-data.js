@@ -99,7 +99,6 @@ const AdminPageData = (() => {
       initObserveCharacters('character-data-char', loadCharacterData),
     ]);
     await loadSources('data-management', {
-      'relationship-facts': loadRelationshipFactsPage,
       'user-data': loadUserDataPage,
       'memory-consolidation': () => initObserveCharacters('memory-consolidation-char', () => {
         loadMemoryConsolidationStatus();
@@ -119,7 +118,7 @@ const AdminPageData = (() => {
       'feature-center': loadFeatureCenter,
       'auth-tokens': () => Promise.all([loadAuthTokens(), loadChannelToggles()]),
       status: loadStatus,
-      'observe-vector': () => Promise.all([loadVector(), loadFoodSettings()]),
+      'observe-vector': loadVector,
       'observe-prompt': loadObservePromptUidList,
       'observe-dream': () => Promise.all([loadObserveDream(), loadObserveDrinking()]),
       other: loadRuntimeConfig,

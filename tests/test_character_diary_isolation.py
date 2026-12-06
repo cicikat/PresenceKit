@@ -50,13 +50,14 @@ async def test_scheduler_diary_injection_uses_current_character(sandbox, monkeyp
 def test_character_inventory_counts_only_owned_database_rows(sandbox):
     import sqlite3
     from core.character_data import inventory
-    path = sandbox.quote_notebook_db()
+    path = sandbox.conversation_stats_db()
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as db:
-        db.execute('CREATE TABLE quotes(char_id TEXT)')
-        db.execute("INSERT INTO quotes VALUES('alpha')")
-        db.execute("INSERT INTO quotes VALUES('alpha')")
-        db.execute("INSERT INTO quotes VALUES('beta')")
+        db.execute('CREATE TABLE activity(char_id TEXT)')
+        db.execute("INSERT INTO activity VALUES('alpha')")
+        db.execute("INSERT INTO activity VALUES('alpha')")
+        db.execute("INSERT INTO activity VALUES('beta')")
     rows = {row['id']: row for row in inventory('alpha')['row_stores']}
-    assert rows['quote_notebook']['count'] == 2
-    assert rows['food_memory']['count'] == 0
+    assert rows['conversation_stats']['count'] == 2
+    assert 'food_memory' not in rows
+    assert 'quote_notebook' not in rows

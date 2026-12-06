@@ -1311,3 +1311,87 @@ def test_main_push_ci_uses_event_before_and_fails_closed(cutover_git_repository,
             assert invalid[scenario] in result.stderr
         else:
             assert "invalid push before SHA" in result.stderr
+
+
+def test_p1e_retired_domain_layers_cannot_return_to_runtime():
+    """P1-E gate: retired domain modules, routes, and dual-write adapters stay out of runtime."""
+    retired_files = (
+        "core/food_memory.py",
+        "core/relationship_facts.py",
+        "core/quote_notebook.py",
+        "core/document_notes.py",
+        "core/memory/domain_cutover.py",
+        "core/memory/domain_migration.py",
+        "admin/routers/food_memory.py",
+        "admin/routers/relationship_facts.py",
+        "admin/routers/quote_notebook.py",
+        "admin/food_requests.py",
+    )
+    for filename in retired_files:
+        assert not (ROOT / filename).exists(), filename
+
+    retired_modules = {
+        "core.food_memory",
+        "core.relationship_facts",
+        "core.quote_notebook",
+        "core.document_notes",
+        "core.memory.domain_cutover",
+        "core.memory.domain_migration",
+        "scripts.migrate_domain_stores",
+        "admin.food_requests",
+        "admin.routers.food_memory",
+        "admin.routers.quote_notebook",
+        "admin.routers.relationship_facts",
+    }
+    retired_submodules = {
+        ("core", "food_memory"),
+        ("core", "relationship_facts"),
+        ("core", "quote_notebook"),
+        ("core", "document_notes"),
+        ("core.memory", "domain_cutover"),
+        ("core.memory", "domain_migration"),
+        ("scripts", "migrate_domain_stores"),
+        ("admin", "food_requests"),
+        ("admin.routers", "food_memory"),
+        ("admin.routers", "quote_notebook"),
+        ("admin.routers", "relationship_facts"),
+    }
+    retired_tokens = {
+        "food_extract", "5.2_food_tastes", "read_food_preferences",
+        "save_quote", "search_quotes", "read_quote", "write_quote_note",
+    }
+    errors = []
+    for path in _production_python_files():
+        rel = path.relative_to(ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for item in node.names:
+                    if item.name in retired_modules:
+                        errors.append(f"{rel}:{node.lineno}: retired import {item.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod in retired_modules:
+                    errors.append(f"{rel}:{node.lineno}: retired import from {mod}")
+                for item in node.names:
+                    if (mod, item.name) in retired_submodules:
+                        errors.append(f"{rel}:{node.lineno}: retired submodule import {mod}.{item.name}")
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                if node.value in retired_tokens:
+                    errors.append(f"{rel}:{node.lineno}: retired token {node.value}")
+
+    static_forbidden = (
+        "food_extract", "/settings/food-memory", "/observability/food-memory",
+        "/relationship-facts", "/observability/quotes", "food-module",
+        "quote-notebook-module", "rf-fact-modal",
+    )
+    for folder in ("admin/static/js", "admin/static/pages"):
+        for path in sorted((ROOT / folder).rglob("*")):
+            if not path.is_file() or path.suffix not in {".js", ".html"}:
+                continue
+            text = path.read_text(encoding="utf-8")
+            rel = path.relative_to(ROOT).as_posix()
+            for token in static_forbidden:
+                if token in text:
+                    errors.append(f"{rel}: retired UI reference {token}")
+    assert not errors, "\n".join(errors)

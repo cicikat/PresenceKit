@@ -263,8 +263,6 @@ proxy:
   http: http://127.0.0.1:7897
   https: http://127.0.0.1:7897
   model_connection_mode: follow_global  # follow_global / auto / direct / proxy；auto 按每次请求的 DNS 结果选路
-food_memory:
-  enabled: true  # ABCD batch03：专用抽取流水线已退役；此开关只控制旧饮食库的只读兼容投影，记录保留供迁移/回滚
 
 tools:
   read_xiaohongshu:

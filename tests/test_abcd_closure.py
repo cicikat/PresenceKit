@@ -68,7 +68,7 @@ def test_fused_evidence_hydrated_and_revocation_respected(sandbox):
 
 def test_migrated_preferences_are_in_unified_reader(sandbox):
     from tests.test_memory_abcd_b03 import _seed_food, UID, CHAR
-    from core.memory.domain_migration import run_migration
+    from scripts.migrate_domain_stores import run_migration
     from core.memory.unified_facts import retrieve_facts
     _seed_food()
     assert run_migration(UID, CHAR)["verification"]["ok"]
@@ -77,13 +77,16 @@ def test_migrated_preferences_are_in_unified_reader(sandbox):
     assert not retrieve_facts("another", char_id=CHAR, task_category="food")
 
 
-def test_migration_retry_repairs_missing_chunks(sandbox):
-    from tests.test_memory_abcd_b03 import _seed_quote, UID, CHAR
-    from core.memory import domain_migration as dm
+def test_migration_retry_repairs_missing_archive_chunks(sandbox):
+    from tests.test_memory_abcd_b03 import UID, CHAR
+    from scripts import migrate_domain_stores as dm
     from core import character_self_db as db
-    _seed_quote(sandbox, long_text=True)
+    from core.sandbox import get_paths
+    import yaml
+    path = get_paths().user_memory_root(UID, char_id=CHAR) / "relationship_facts.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump([{"status": "pending", "content": "长文本" * 2000, "keywords": ["k"]}], allow_unicode=True), encoding="utf-8")
     assert dm.run_migration(UID, CHAR)["verification"]["ok"]
-    db.db_delete(dm.CHUNK_TABLE, {"chunk_key": {"eq": "quote_notebook:invalid"}}, user_id=UID, char_id=CHAR)
     def corrupt(conn, principal):
         conn.execute('DELETE FROM migration_chunks')
         return {"result": "injected_missing_chunks"}
@@ -208,47 +211,46 @@ async def test_capture_to_context_to_final_prompt_uses_real_thread_evidence(sand
     assert none["event_search_result"] == ""
 
 
-def test_migrated_quote_updates_do_not_write_legacy_store(sandbox):
+def test_migrated_quote_updates_in_space_do_not_write_legacy_store(sandbox):
     from tests.test_memory_abcd_b03 import _seed_quote, UID, CHAR
-    from core.memory import domain_migration as dm
-    from core import quote_notebook as quotes
+    from scripts import migrate_domain_stores as dm
+    from core import studio_spaces
     saved = _seed_quote(sandbox)
-    before = dm._export_legacy_quotes(UID, CHAR)
+    before = dm.export_quotes(UID, CHAR)
     assert dm.run_migration(UID, CHAR)["verification"]["ok"]
-    quotes.update_note(UID, CHAR, saved["quote_id"], "new scoped note")
-    assert quotes.read(UID, CHAR, saved["quote_id"])["note"] == "new scoped note"
-    assert dm._export_legacy_quotes(UID, CHAR) == before
-    assert dm.run_migration(UID, CHAR)["verification"]["ok"]
-    assert quotes.read(UID, CHAR, saved["quote_id"])["note"] == "new scoped note"
+    space = studio_spaces.get_space(studio_spaces.list_spaces(user_id=UID, char_id=CHAR)[0]["id"], user_id=UID, char_id=CHAR)
+    item = space["items"][0]
+    new_data = {**item["data"], "value": {**item["data"]["value"], "note": "new scoped note"}}
+    studio_spaces.update_item(space["id"], item["id"], user_id=UID, char_id=CHAR, data=new_data, expected_revision=item["revision"])
+    updated = studio_spaces.get_space(space["id"], user_id=UID, char_id=CHAR)["items"][0]["data"]["value"]
+    assert updated["note"] == "new scoped note"
+    assert dm.export_quotes(UID, CHAR) == before
 
 
-def test_migrated_document_note_updates_leave_library_legacy_notes_unchanged(sandbox):
+def test_migrated_document_note_updates_directly_in_library(sandbox):
     from tests.test_memory_abcd_b03 import _seed_document, UID, CHAR
-    from core.memory import domain_migration as dm
-    from core import document_notes as notes, character_document_library as library
+    from scripts import migrate_domain_stores as dm
+    from core import character_document_library as library
     doc = _seed_document(sandbox)
-    before = library._load(UID, CHAR)
     assert dm.run_migration(UID, CHAR)["verification"]["ok"]
-    original = notes.read(UID, CHAR, doc)["notes"][0]
-    updated = notes.write(UID, CHAR, doc, "updated source note", original["start_offset"],
-                          original["end_offset"], note_id=original["note_id"], expected_revision=original["revision"])
+    original = library.read_notes(UID, CHAR, doc)["notes"][0]
+    updated = library.write_note(UID, CHAR, doc, "updated source note", original["start_offset"],
+                                 original["end_offset"], note_id=original["note_id"], expected_revision=original["revision"])
     assert updated["ok"]
-    assert notes.read(UID, CHAR, doc)["notes"][0]["content"] == "updated source note"
-    assert library._load(UID, CHAR) == before
+    assert library.read_notes(UID, CHAR, doc)["notes"][0]["content"] == "updated source note"
 
 
-def test_migrated_relationship_updates_have_one_current_authority(sandbox):
+def test_migrated_relationship_reads_without_legacy_matcher(sandbox):
     from tests.test_memory_abcd_b03 import _seed_relationship, UID, CHAR
-    from core.memory import domain_migration as dm, unified_facts
-    from core import relationship_facts as relationships
-    _seed_relationship()
-    before = relationships._facts_path(UID, char_id=CHAR).read_bytes()
+    from scripts import migrate_domain_stores as dm
+    from core.memory import unified_facts
+    path = _seed_relationship()
+    before = path.read_bytes()
     assert dm.run_migration(UID, CHAR)["verification"]["ok"]
-    assert relationships.save(UID, [{"status": "confirmed", "content": "new relationship", "keywords": ["relationship"]}], char_id=CHAR)
     values = [fact["value"] for fact in unified_facts.retrieve_facts(UID, char_id=CHAR, task_category="relationship")]
-    assert "new relationship" in values
-    assert "用户习惯称呼角色为「主人」。" not in values
-    assert relationships._facts_path(UID, char_id=CHAR).read_bytes() == before
+    assert "用户习惯称呼角色为「主人」。" in values
+    assert not any("哥哥" in str(v) or "旧称呼" in str(v) for v in values)
+    assert path.read_bytes() == before
 
 
 def test_working_memory_cross_process_updates_and_durable_submission(sandbox, tmp_path):

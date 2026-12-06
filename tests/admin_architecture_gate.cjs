@@ -56,14 +56,13 @@ const RETIRED_SCRIPTS = new Set([
   'js/ui-version-boot.js',
 ]);
 
-const MAX_HTML_ONCHANGE_INPUT = 43;
-const MAX_TOTAL_INNER_HTML = 270; // fe-hygiene-r2: tightened from 274 to the measured total after the S2 legacy deletions
+const MAX_HTML_ONCHANGE_INPUT = 39; // tightened to measured total after P1-E legacy domain deletions
+const MAX_TOTAL_INNER_HTML = 261; // tightened from 270 to measured total after P1-E legacy domain deletions
 const LEGACY_HTML_ATTR_FILES = {
   'js/dream-settings.js': 2,
   'js/image-generation.js': 3,
   'js/lorebook.js': 8,
   'js/provenance-vector.js': 2,
-  'js/relationship.js': 4,
 };
 
 function walk(node, visit) {

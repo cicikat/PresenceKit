@@ -299,9 +299,6 @@ def apply_ambient_stubs(monkeypatch, *, char_name: str = TEST_CHAR_NAME) -> None
     import core.coplay.afterglow as _caf
     monkeypatch.setattr(_caf, "load_afterglow_text", lambda *a, **kw: "")
 
-    import core.relationship_facts as _rf
-    monkeypatch.setattr(_rf, "match", lambda *a, **kw: [])
-
     import core.memory.group_context as _gc
     monkeypatch.setattr(_gc, "get_recent", lambda *a, **kw: "")
 

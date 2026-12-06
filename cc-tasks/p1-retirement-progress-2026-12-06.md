@@ -63,3 +63,27 @@ P1-B、P1-C、P1-D、P1-E0/E1 尚未完成；生产 E2/E3 受工单迁移授权�
 - 旧 Reality fetch 的故障注入使三日前 Q2 的五个真实 ID 断言失败（1 failed）；修复初轮 `78 passed`，最后历史去重改动另行定向复验。
 - 生产只读读取确认当前程序 SHA 仍为 `ab83dd8cb6da1822b46e2f03d86627dd945cf5b6`；未部署本次程序。
 - 最后历史去重定向 `78 passed`。P1-B 的完整 Python 3.10/3.12、Browser、Architecture、Offline CI 均已通过；P1-C 完整 CI 发现 manage_goal 英文目录未随描述变更，补齐实际翻译后使用原语言守卫复验，不扩大白名单。
+- P1-D commit 并合并 PR #156（`b9c7823`），`main` CI `Tests`（run `47599208276`：architecture / browser / full-pytest 3.10 & 3.12）与 `offline-evals`（run `47599208341`）均通过。
+
+## P1-E0 / E1：逐 Scope 盘点与只读 Dry-Run
+
+- 新增独立离线迁移脚本 `scripts/migrate_domain_stores.py`（`--inventory` / `--dry-run` / `--apply` / `--verify`），零运行时旧模块导入，只读 URI 模式读取既有 SQLite/YAML，不自动新建目标表或改写生产数据。
+- 本地运行副本只读 `--inventory` 盘点（零磁盘写入）：
+  - `(uid_hash=cdb8b4e27c01, char_id=claude)`：0 条旧记录。
+  - `(uid_hash=cdb8b4e27c01, char_id=yexuan)`：共导出 56 条（`food_memory`: 32 → 6 `migrated_facts` + 26 `food_history`；`relationship_facts`: 5 → 1 `migrated_facts` + 4 `migration_archive`；`document_notes`: 19 条已位于 `character_document_library` 的 `summary_model` 批注；`quote_notebook`: 0）。
+- 生产迁移 `--apply`、旧库/旧文件物理删除、生产部署与设备端验收：**NOT RUN / BLOCKED（未获授权，不擅自修改生产数据或部署）**。
+
+## P1-E2 / E3 / E4：正式所有者切读、旧域退场与防回流门禁
+
+- 切读至正式所有者：
+  - `core/memory/unified_facts.py` 直接按需只读查询 `character_self_db` 中的 `migrated_facts`（替代 `domain_cutover`/`domain_migration`）；`core/memory/reality_context.py` 移除旧 `relationship_facts` 召回分支。
+  - `core/studio_spaces.py` 承接 `quote_collection` 模板校验、实时 `event_query.get_event` 撤回门禁（`source_available`）、相关记忆校验与助手引用脱敏。
+  - `core/character_document_library.py` 合并正文批注能力（`note_entries` / `read_notes` / `write_note` / `expected_revision` CAS / `doc_content_hash` / `scope_lock`）；`core/tools/memory_definitions.py` 将 `read_document_notes`/`write_document_note` 切至 `character_document_library`，并移除 `save_quote` / `search_quotes` / `read_quote` / `write_quote_note`。
+- 退场删除：移除 `core/food_memory.py`、`core/relationship_facts.py`、`core/quote_notebook.py`、`core/document_notes.py`、`core/memory/domain_cutover.py`、`core/memory/domain_migration.py`、`admin/routers/{food_memory,quote_notebook,relationship_facts}.py`、`admin/food_requests.py`、`food_extract` LLM 路由分类及对应过时单测。
+- 登记与管理面清理：`data_registry` 与 `data_paths` 将 `food_memory_db`/`quote_notebook_db` 标为仅归档（archive）；`character_data` 移除旧活跃表与用户级 artifact；移除 `admin/static/` 中食品/金句/关系事实页面与模态框及过期 i18n/tool 文案（`relationship.js` 保留 Screen Peek / Device File Agent / Computer Use）；`admin/static/i18n.js` 同步下线过时 key。
+- 门禁与本地验证（提交前最新一轮）：
+  - `tests/test_ar02_dependency_directions.py`（新增 `test_p1e_retired_domain_layers_cannot_return_to_runtime`）：378 passed；`scripts/check_architecture_debt.py --baseline-ref origin/main`：0 -> 0 行。
+  - `tests/test_p1_domain_retirement.py` + `test_domain_legacy_verification.py` + `test_memory_abcd_b03.py` + `test_abcd_closure.py` + `test_admin_i18n_assets.py`：54 passed；`test_memory_abcd_b07.py`：8 passed。
+  - 管理面静态/路由/结构/工具 schema 与规范守卫（`test_admin_static_split.py` 等 9 个文件）：324 passed, 1 deselected；`tests/test_cross_repo_contract.py` 未在此组运行。
+  - `pytest -m smoke`：638 passed；受影响域全域定向回归：422 passed；`tests/run_format_eval.py`：4/4 passed；`node tests/admin_users_loader_check.cjs`：PASS；`python -m tests.ci_preflight`：PASS。
+  - Windows 环境已知限制：本地无 npm `acorn`/`playwright` 依赖包（浏览器与 AST `cjs` 门禁待 GitHub Actions Linux CI 实跑）；`run_identity_eval.py` / `run_memeval.py` 在 Windows 下因 `event_store.sqlite3` TempDir 句柄占用报 `PermissionError`（memeval 23 passed / 27 `PermissionError`），待 GitHub Actions `offline-evals`（`ubuntu-latest`）实跑验证。

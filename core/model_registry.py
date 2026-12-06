@@ -642,9 +642,6 @@ def get_model_client(
     elif call_category == "minecraft_reaction":
         policy_name = "minecraft_reaction"
         policy = {"timeout_s": 3, "max_retries": 0}
-    elif call_category == "food_extract":
-        policy_name = "food_extract"
-        policy = {"timeout_s": 20, "max_retries": 0}
     elif call_category in {"sensor_judge", "ime_judge"} or preset.get("api_protocol") == "systemone":
         policy_name = "sensor_judge"
         policy = _SENSOR_JUDGE_POLICY

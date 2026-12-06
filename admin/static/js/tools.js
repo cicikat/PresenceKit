@@ -1,36 +1,4 @@
 let _toolsControl = null;
-let _openedNotebookQuote = '';
-let _openedNotebookScope = '';
-function notebookAuthor(author) { return author === 'user' ? t('quotes.user', '用户') : t('quotes.character', '角色'); }
-
-function notebookScope() {
-  const charId = document.getElementById('quotes-char').value.trim();
-  if (!charId) throw Error(t('quotes.need_char', '请填写角色 ID'));
-  return `char_id=${encodeURIComponent(charId)}`;
-}
-
-async function loadQuoteNotebook() {
-  try {
-    const data = await api('GET', `/observability/quotes?${notebookScope()}&query=${encodeURIComponent(document.getElementById('quotes-query').value)}`);
-    _openedNotebookQuote = '';
-    document.getElementById('quotes-choice').innerHTML = data.items.map(item => `<option value="${escapeHtml(item.quote_id)}">${escapeHtml(notebookAuthor(item.author))} · ${escapeHtml(new Date(item.message_ts * 1000).toLocaleString())} · ${escapeHtml(item.preview)}</option>`).join('');
-    document.getElementById('quotes-detail').textContent = `${data.total} ${t('quotes.count', '条收藏（本页最多20条）')}`;
-    document.getElementById('quotes-note').value = '';
-  } catch (error) { document.getElementById('quotes-detail').textContent = error.message; }
-}
-
-async function openNotebookQuote() {
-  try {
-    const id = document.getElementById('quotes-choice').value;
-    if (!id) return;
-    const data = await api('GET', `/observability/quotes/${encodeURIComponent(id)}?${notebookScope()}`);
-    _openedNotebookQuote = id;
-    _openedNotebookScope = notebookScope();
-    const memories = data.related_memories.map(item => `<p>${escapeHtml(new Date(item.occurred_at * 1000).toLocaleString())} · ${escapeHtml(item.text)}</p>`).join('') || `<p>${escapeHtml(t('quotes.no_related', '未关联召回'))}</p>`;
-    document.getElementById('quotes-detail').innerHTML = `<p>${escapeHtml(notebookAuthor(data.author))} · ${escapeHtml(new Date(data.message_ts * 1000).toLocaleString())}</p><blockquote style="white-space:pre-wrap">${escapeHtml(data.text)}</blockquote><p>${escapeHtml(t('quotes.saved_at', '收藏时间'))}: ${escapeHtml(new Date(data.saved_at * 1000).toLocaleString())}</p><p>${escapeHtml(data.source_available ? t('quotes.source_ok', '原消息仍可查询') : t('quotes.source_missing', '原消息已不可用；此处为收藏快照'))}</p>${memories}`;
-    document.getElementById('quotes-note').value = data.note;
-  } catch (error) { document.getElementById('quotes-detail').textContent = error.message; }
-}
 
 const _KNOWN_TOOL_CATEGORIES = ['info', 'self', 'schedule', 'life', 'desktop', 'memory', 'system', 'fs', 'phone_control', 'self_management', 'mcp'];
 
@@ -111,7 +79,6 @@ function _renderToolsPage() {
 }
 
 async function loadToolsPage() {
-  if (document.getElementById('food-records')) loadFoodSettings();
   if (document.getElementById('xhs-enabled')) loadXiaohongshuSettings();
   const root = document.getElementById('tools-registry-list');
   if (root) root.innerHTML = `<div class="loading">${escapeHtml(t('common.loading', '加载中…'))}</div>`;
@@ -119,56 +86,6 @@ async function loadToolsPage() {
   catch (error) { if (root) root.innerHTML = `<div class="empty">${escapeHtml(t('common.load_failed', '加载失败: {error}', { error: error.message }))}</div>`; }
 }
 
-// One controller and one API client for both presentations.
-let _foodSnapshot = null;
-const _foodBusy = new Set();
-function foodStatus(message, state = 'success') {
-  const node = document.getElementById('food-status');
-  node.textContent = message; node.dataset.state = state;
-}
-async function foodOperation(name, work, target = 'food-status') {
-  if (_foodBusy.size) return false;
-  _foodBusy.add(name);
-  const buttons = [...document.querySelectorAll('#food-module button')];
-  buttons.forEach(b => b.disabled = true);
-  const node = document.getElementById(target);
-  node.textContent = '处理中…'; node.dataset.state = 'loading'; node.setAttribute('aria-busy', 'true');
-  try { await work(); return true; }
-  catch (error) { node.textContent = error.message; node.dataset.state = 'error'; return false; }
-  finally {
-    _foodBusy.delete(name); node.setAttribute('aria-busy', 'false');
-    buttons.forEach(b => b.disabled = _foodBusy.size > 0);
-  }
-}
-function renderFoodRecords() {
-  const root = document.getElementById('food-records');
-  if (!root || !_foodSnapshot || root.dataset.state === 'loading' || root.dataset.state === 'error') return;
-  const value = _foodSnapshot;
-  const stats = `<div class="pk-stats">待处理 ${Number(value.pending)} · 失败 ${Number(value.failed)} · 项目 ${Number(value.total)}</div><p>${escapeHtml(value.count_semantics)}</p>`;
-  const migration = value.migration;
-  const migrationStatus = migration ? `<p>独立饮食记忆已退役 · 迁移${migration.verified ? '已核验' : '待核验'} ${Number(migration.checked)} 条 · 当前写入：${value.cutover_active ? '统一事实与角色空间' : '等待显式迁移'}</p>` : '';
-  const records = (items) => items.map(item => `<article class="pk-record"><strong>${escapeHtml(item.name)}</strong> · ${escapeHtml(({like:'喜欢',dislike:'不喜欢'})[item.evaluation] || '未明确评价')}<small>已记录吃过 ${Number(item.recorded_eaten_count)} 次 · ${escapeHtml(new Date(item.last_evidence_at * 1000).toLocaleString())}</small><p>${escapeHtml(item.evaluation_quote || item.temporary_refusal_quote || '')}</p></article>`).join('') || '<p class="pk-empty">暂无记录</p>';
-  root.innerHTML = migrationStatus + stats + '<h4>食品与店名（本页最多 20 项）</h4>' + records(value.items) + '<h4>口味记录（最多 12 项）</h4>' + records(value.tastes);
-}
-async function loadFoodSettings() {
-  await foodOperation('settings', async () => {
-    const value = await api('GET', '/settings/food-memory');
-    foodStatus(value.retired ? '独立饮食记忆已退役；偏好由统一事实接管，历史记录保留供迁移核对。' : `${value.effective ? '已生效' : '已关闭或路由未就绪'} · food_extract → ${value.route?.effective_preset || '未配置'} (${value.route?.source || '无路由'})`);
-  });
-}
-function foodScope() {
-  const charId = document.getElementById('food-char').value.trim();
-  if (!charId) throw new Error('请填写角色 ID');
-  return `char_id=${encodeURIComponent(charId)}`;
-}
-async function loadFoodRecords() {
-  await foodOperation('query', async () => {
-    const scope = foodScope();
-    const query = document.getElementById('food-query').value.trim();
-    _foodSnapshot = await api('GET', `/observability/food-memory?${scope}&query=${encodeURIComponent(query)}`);
-    document.getElementById('food-records').dataset.state = 'success'; renderFoodRecords();
-  }, 'food-records');
-}
 function showXiaohongshuSettings(data) {
   document.getElementById('xhs-enabled').checked = data.enabled;
   document.getElementById('xhs-local-service').checked = !!data.local_service;

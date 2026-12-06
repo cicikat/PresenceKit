@@ -27,7 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # 新增写接口默认要求要么出现在 index.html 里，要么显式加进这里。
 NO_ADMIN_UI_WHITELIST: dict[tuple[str, str], str] = {
     ("POST", "/relations/blacklist"): "Legacy compatibility API; blacklist controls were retired from admin UI.",
-    ("POST", "/migration/domain-migration/run"): "Explicit operator migration API; read-only admin UI never triggers a migration.",
     ("POST", "/spaces"): "Character-owned Studio Space tool/client API; admin is read-only.",
     ("PATCH", "/spaces/{space_id}"): "Character-owned Studio Space tool/client API; admin is read-only.",
     ("POST", "/spaces/{space_id}/items"): "Character-owned Studio Space tool/client API; admin is read-only.",

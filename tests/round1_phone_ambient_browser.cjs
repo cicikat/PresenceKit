@@ -21,7 +21,6 @@ const path = require('node:path');
       }
       let body={};
       if(url.pathname==='/settings/minecraft')body={configured:{},runtime:{connection_state:'disconnected'},routing:{presets:[]}};
-      if(url.pathname==='/settings/food-memory')body={effective:false,route:{}};
       if(url.pathname==='/video-call/presence')body={settings:{enabled:false,max_talks_per_call:1,min_gap_seconds:60,silence_seconds:60,camera_signal_interval_seconds:30},talks_total:0,gate_blocks:{}};
       if(url.pathname==='/admin/autonomy/config') {
         if(req.method()==='PATCH') {

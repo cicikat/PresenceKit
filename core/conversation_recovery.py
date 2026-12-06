@@ -429,7 +429,7 @@ async def delete(scope, *, turn_id, operation_id, label, expected_revision=None)
                     raise control.ControlError('operation_payload_conflict')
                 visibility=db.execute('SELECT revision FROM visibility WHERE deletion_id=?',(old['deletion_id'],)).fetchone()
                 return {**_meta(old),'revision':visibility['revision'] if visibility else 0,
-                        'manual_review':['user_identity','important_facts','user_facts','relationship_facts']}
+                        'manual_review':['user_identity','important_facts','user_facts']}
             current=db.execute('SELECT * FROM visibility WHERE turn_id=?',(turn_id,)).fetchone()
             if current and current['hidden']:
                 raise control.ControlError('turn_already_deleted')
@@ -457,7 +457,7 @@ async def delete(scope, *, turn_id, operation_id, label, expected_revision=None)
             db.execute('UPDATE deletions SET state=?,error=?,updated_at=? WHERE deletion_id=?',(state,error,time.time(),deletion_id))
             control._mutation(db,'turn_deleted',{'turn_id':turn_id,'deletion_id':deletion_id,'state':state})
             row=db.execute('SELECT * FROM deletions WHERE deletion_id=?',(deletion_id,)).fetchone()
-            return {**_meta(row),'revision':rev,'manual_review':['user_identity','important_facts','user_facts','relationship_facts'],'unlinked':snapshot['unlinked'],'index_state':'withdrawn'}
+            return {**_meta(row),'revision':rev,'manual_review':['user_identity','important_facts','user_facts'],'unlinked':snapshot['unlinked'],'index_state':'withdrawn'}
 
 
 def list_deleted(scope, *, before=None, limit=30):
@@ -480,7 +480,7 @@ def detail(scope, deletion_id):
         snapshot=_load_snapshot(row['snapshot'],scope,row['turn_id'])
         visible=db.execute('SELECT revision FROM visibility WHERE deletion_id=?',(deletion_id,)).fetchone()
         return {**_meta(row),'revision':visible['revision'] if visible else 0,'history':snapshot['history'],'events':snapshot['events'],
-                'stopped':snapshot.get('stopped',[]),'manual_review':['user_identity','important_facts','user_facts','relationship_facts'],
+                'stopped':snapshot.get('stopped',[]),'manual_review':['user_identity','important_facts','user_facts'],
                 'archive':{'version':snapshot['version'],'integrity':'verified' if snapshot['version']==ARCHIVE_VERSION else 'legacy_unsealed','scope_bound':snapshot['version']==ARCHIVE_VERSION}}
 
 

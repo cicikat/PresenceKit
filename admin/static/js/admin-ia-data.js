@@ -61,8 +61,7 @@ const ADMIN_IA_DATA = {
       ["observe-memory", "nav.page.observe-memory", "查找记忆"],
       ["observe-tools", "nav.page.observe-tools", "工具执行记录"],
       ["call-records", "nav.page.call-records", "服务调用与任务记录"],
-      ["observe-visual", "nav.page.observe-visual", "屏幕与图片感知记录"],
-      ["memory-notebooks", "section.character_records", "角色记录"]
+      ["observe-visual", "nav.page.observe-visual", "屏幕与图片感知记录"]
     ],
     "observe-prompt": [
       ["observe-prompt-base", "section.reality_prompt", "现实 Prompt"],
@@ -93,7 +92,6 @@ const ADMIN_IA_DATA = {
     "data-management": [
       ["data-character-profile", "ia.sec.character_profile", "角色档案与 trait"],
       ["data-reality-assets", "settings_center.reality_assets_and_avatars", "现实资产启用与头像"],
-      ["relationship-facts", "nav.page.relationship-facts", "关系与重要事实"],
       ["user-data", "nav.page.user-data", "素材与数据管理"],
       ["memory-consolidation", "nav.page.memory-consolidation", "角色记忆档案"]
     ],
@@ -147,7 +145,6 @@ const ADMIN_IA_DATA = {
     "persona-data": ["persona", "nav.page.data-management", [
       ["ia.sec.character_profile", "角色档案与 trait", "data-management", "data-character-profile", ""],
       ["settings_center.reality_assets_and_avatars", "现实资产启用与头像", "data-management", "data-reality-assets", ""],
-      ["nav.page.relationship-facts", "关系与重要事实", "data-management", "relationship-facts", ""],
       ["nav.page.user-data", "素材与数据管理", "data-management", "user-data", ""],
       ["nav.page.memory-consolidation", "角色记忆档案", "data-management", "memory-consolidation", ""]
     ]],
@@ -159,8 +156,7 @@ const ADMIN_IA_DATA = {
       ["nav.page.observe-memory", "查找记忆", "observe-vector", "observe-memory", ""],
       ["nav.page.observe-tools", "工具执行记录", "observe-vector", "observe-tools", ""],
       ["nav.page.call-records", "服务调用与任务记录", "observe-vector", "call-records", ""],
-      ["nav.page.observe-visual", "屏幕与图片感知记录", "observe-vector", "observe-visual", ""],
-      ["section.character_records", "角色记录", "observe-vector", "memory-notebooks", ""]
+      ["nav.page.observe-visual", "屏幕与图片感知记录", "observe-vector", "observe-visual", ""]
     ]],
     "memory-prompt": ["memory", "nav.page.observe-prompt", [
       ["section.reality_prompt", "现实 Prompt", "observe-prompt", "observe-prompt-base", ""],

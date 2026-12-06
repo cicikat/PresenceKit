@@ -396,7 +396,6 @@ def test_legacy_bridge_localizes_dynamic_dom_and_protects_raw_content():
     for family in (
         "dynamic.character.",
         "dynamic.dream.",
-        "dynamic.facts.",
         "dynamic.logs.",
         "dynamic.memory.",
         "dynamic.observe.",

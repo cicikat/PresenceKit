@@ -137,29 +137,4 @@
 <div class="card"><div class="cardhead"><h3>图像识别结果</h3><div class="pk-row-gap-sm"><input id="obs-visual-date" type="date" onchange="loadObserveVisual()"><select id="obs-visual-source" aria-label="识别来源" onchange="loadObserveVisual()"><option value="">全部来源</option></select><button class="btn btn-ghost btn-sm" data-action="loadObserveVisual">刷新</button></div></div><div class="cardbody"><div id="obs-visual-content" class="empty">加载中…</div><button id="obs-visual-more" type="button" class="btn btn-ghost btn-sm" data-action="loadOlderVisual" hidden>更早的记录</button></div></div>
   </div>
 </section>
-<section class="card behavior-section" data-layout-key="memory-notebooks">
-  
-  <div class="cardhead"><h2 data-i18n="section.character_records">角色记录</h2></div><div class="behavior-section-body cardbody">
-<section class="card" id="food-module"><div class="cardhead"><h3 data-i18n="food.title">饮食历史与迁移状态</h3></div><div class="cardbody">
-  
-  <p data-i18n="food.readonly_hint">独立饮食记忆已退役。这里保留历史记录与迁移核验；新偏好由统一事实表达，单次进餐保留为普通事件。</p>
-  <p id="food-status" role="status"></p>
-  <label><span data-i18n="food.character">角色 ID</span><input id="food-char" type="text" maxlength="100"></label>
-  <label><span data-i18n="food.query">食品或店名</span><input id="food-query" type="text" maxlength="100"></label>
-  <button class="btn btn-ghost" data-action="loadFoodRecords" data-i18n="food.read">查看清单</button>
-  <div id="food-records"></div>
-</div></section>
-<section class="card" id="quote-notebook-module"><div class="cardhead"><h3 data-i18n="quotes.title">收藏小本本</h3></div><div class="cardbody">
-  
-  <p data-i18n="quotes.readonly_hint">只读查看角色收藏的双方原话、时间、相关召回和角色笔记；收藏与笔记仅由角色维护。</p>
-  <label><span data-i18n="food.character">角色 ID</span><input type="text" id="quotes-char" maxlength="100"></label>
-  <label><span data-i18n="quotes.query">搜索原话或笔记</span><input type="text" id="quotes-query" maxlength="200"></label>
-  <button class="btn btn-ghost" data-action="loadQuoteNotebook" data-i18n="quotes.search">查看收藏</button>
-  <select id="quotes-choice" aria-label="收藏条目" data-i18n-aria-label="quotes.entry"></select>
-  <button class="btn btn-ghost" data-action="openNotebookQuote" data-i18n="quotes.open">打开收藏</button>
-  <div id="quotes-detail" role="status"></div>
-  <label><span data-i18n="quotes.note">角色笔记</span><textarea id="quotes-note" readonly maxlength="2000"></textarea></label>
-</div></section>
-  </div>
-</section>
 

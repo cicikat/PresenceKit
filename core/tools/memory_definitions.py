@@ -8,7 +8,6 @@ import core.tools.event_tools as _domain_core_tools_event_tools
 import core.tools.message_context as _domain_core_tools_message_context
 
 from core.tools.memory_dossiers import get_memory_consolidation_status as _get_memory_consolidation_status_wrapper
-from core import quote_notebook as _quote_notebook
 from core.tools.memory_dossiers import read_memory_dossier as _read_memory_dossier_wrapper
 from core.tools.memory_dossiers import request_memory_consolidation as _request_memory_consolidation_wrapper
 from core.tool_runtime.policy import _require_memory_read_scope
@@ -77,13 +76,13 @@ async def _search_character_notes_wrapper(user_id: str, query: str = "", *, char
 
 
 async def _read_document_notes_wrapper(user_id: str, *, char_id: str, **kwargs):
-    from core.document_notes import read_for_user
-    return await read_for_user(user_id, char_id=char_id, **kwargs)
+    from core.character_document_library import read_notes_for_user
+    return await read_notes_for_user(user_id, char_id=char_id, **kwargs)
 
 
 async def _write_document_note_wrapper(user_id: str, *, char_id: str, **kwargs):
-    from core.document_notes import write_for_user
-    return await write_for_user(user_id, char_id=char_id, **kwargs)
+    from core.character_document_library import write_note_for_user
+    return await write_note_for_user(user_id, char_id=char_id, **kwargs)
 
 
 async def _get_profile_wrapper(user_id: str, *, char_id: str) -> str:
@@ -382,21 +381,6 @@ def register_tools(registry):
         registry[_pin_name]["loop_direct"] = True
         registry[_pin_name]["allow_in_group"] = False
         registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
-
-    for _quote_tool, _quote_description, _quote_properties, _quote_required in (
-        ('save_quote', '收藏用户或角色已经入账的原话到小本本。先从引用、search_events或read_message_context获取精确message_id；当前尚未完成的回复不能收藏。保存日期、来源及最多3条相关召回快照，可写笔记。',
-         {'message_id': {'type':'string','description':'精确消息ID'}, 'note': {'type':'string','description':'角色笔记，最多2000字'},
-          'related_event_ids': {'type':'array','items':{'type':'string'},'description':'最多3条已查证相关记忆event_id，不填则无关联'}}, ['message_id']),
-        ('search_quotes', '搜索双方收藏的小本本，可以按原话或笔记检索，默认20项、最多50项；返回quote_id供打开和补笔记。',
-         {'query':{'type':'string','description':'搜索原话或笔记，留空查看最近收藏'},'limit':{'type':'integer','minimum':1,'maximum':50,'description':'条数，默认20'}}, []),
-        ('read_quote', '打开收藏原话、作者、原消息及收藏时间、当时相关召回与笔记。快照保留原话，源消息后来不可用会标注；不是当前状态证据。',
-         {'quote_id':{'type':'string','description':'收藏ID'}}, ['quote_id']),
-        ('write_quote_note', '为收藏补写或显式更新自己的笔记；不覆盖原话和收藏时关联，旧笔记留变更记录。',
-         {'quote_id':{'type':'string','description':'收藏ID'},'note':{'type':'string','description':'新笔记正文，最多2000字'}}, ['quote_id','note']),
-    ):
-        registry[_quote_tool] = {'func':getattr(_quote_notebook,_quote_tool),'category':'memory','dangerous':False,
-            'description':_quote_description,'parameters':{'type':'object','additionalProperties':False,'properties':_quote_properties,'required':_quote_required},
-            'examples':[_quote_description], 'keywords':['收藏','小本本','原话','笔记'], 'trace_args':list(_quote_properties),'echo_event_log':False}
 
     registry["backfill_diary"] = {
         "func": _backfill_diary_wrapper,
@@ -850,7 +834,7 @@ def register_tools(registry):
 INVOCATION_ADAPTERS = {
     'query_activity_records': _invoke_read_life_records,
     **dict.fromkeys(('read_document_notes', 'write_document_note'), _invoke_read_document_notes),
-    **dict.fromkeys(('read_life_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note', 'reread_image'), _invoke_read_life_records),
+    **dict.fromkeys(('read_life_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins', 'reread_image'), _invoke_read_life_records),
     **dict.fromkeys(('get_profile', 'get_episodic', 'read_long_user_message', 'search_memory_dossiers', 'read_memory_dossier', 'search_dossier_events', 'get_memory_consolidation_status', 'search_documents', 'read_document', 'search_character_notes', 'search_events', 'expand_event_window', 'get_related_events'), _invoke_get_profile),
     **dict.fromkeys(('update_memory_dossier', 'request_memory_consolidation'), _invoke_update_memory_dossier),
     **dict.fromkeys(('backfill_diary',), _invoke_backfill_diary),

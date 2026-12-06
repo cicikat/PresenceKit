@@ -143,10 +143,6 @@
     "source": "查看该帖帖主公开主页其他帖子标题，每次最多20条。cursor仅翻已加载公开样本，不支持远端主页滚动；未知是否还有其他帖，不推断私有内容。",
     "en": "Read up to 20 titles from the author’s public profile. The cursor pages only loaded samples, without remote scrolling or claims about private or unseen posts."
   },
-  "read_food_preferences": {
-    "source": "推荐吃什么、讨论外卖或核对旧口味时，先查用户实际饮食评价与已记录吃过次数。最新用户表达优先；未知不猜测，吃过多不代表喜欢，暂时不想吃不代表永久讨厌。",
-    "en": "Read actual food ratings and recorded eating counts before recommending meals. Latest user statements take precedence; frequency is not preference, and temporary reluctance is not permanent dislike."
-  },
   "query_activity_records": {
     "source": "查询当前身份的真实阅读、棋局、Minecraft会话；凭返回的activity来源引用分页读取state、moves、dialogue、entry或page。外部页面内容不是用户事实，状态为权威记录。",
     "en": "Query actual reading, board-game, and Minecraft sessions for this identity. Page state, moves, dialogue, entry, or page using returned activity source references. External page content is not user fact; recorded state is authoritative."
@@ -166,22 +162,6 @@
   "list_tool_result_pins": {
     "source": "查看已驻留项以及最近5个可驻留候选的真实 ID、工具名称和时间。没有 ID 或找不到时，先查候选列表。",
     "en": "List current pins and the five most recent eligible candidates, including actual IDs, tool names, and timestamps. Check candidates first when an ID is missing or cannot be found."
-  },
-  "save_quote": {
-    "source": "收藏用户或角色已经入账的原话到小本本。先从引用、search_events或read_message_context获取精确message_id；当前尚未完成的回复不能收藏。保存日期、来源及最多3条相关召回快照，可写笔记。",
-    "en": "Save an already recorded user or character quote by exact message_id, retaining its date, source and up to three recall snapshots. An unfinished reply cannot be saved."
-  },
-  "search_quotes": {
-    "source": "搜索双方收藏的小本本，可以按原话或笔记检索，默认20项、最多50项；返回quote_id供打开和补笔记。",
-    "en": "Search saved quotes and notes, returning quote_id references. Default 20 results, maximum 50."
-  },
-  "read_quote": {
-    "source": "打开收藏原话、作者、原消息及收藏时间、当时相关召回与笔记。快照保留原话，源消息后来不可用会标注；不是当前状态证据。",
-    "en": "Open a saved quote, author, source message, timestamps, recall snapshots and notes. Missing source messages are marked; snapshots are historical evidence."
-  },
-  "write_quote_note": {
-    "source": "为收藏补写或显式更新自己的笔记；不覆盖原话和收藏时关联，旧笔记留变更记录。",
-    "en": "Add or explicitly update your note on a saved quote, preserving the original quote and related snapshots. Previous notes retain change history."
   },
   "backfill_diary": {
     "source": "用户要求补写时，补写当前角色自己的缺失日记。当天仅本地时间23点后允许；昨天可在今天全天补写；更早日期不允许。已有日记绝不覆盖，无记录不编造。工具自行核验是否缺失；不需要先读日记。",

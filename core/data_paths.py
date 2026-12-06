@@ -798,9 +798,11 @@ class DataPaths:
         return self._p("runtime", "finance", "ledger.sqlite3")
 
     def food_memory_db(self) -> Path:
+        """Read-only archive path for offline migration/rollback verification only."""
         return self._p("runtime", "food_memory", "records.sqlite3")
 
     def quote_notebook_db(self) -> Path:
+        """Read-only archive path for offline migration/rollback verification only."""
         return self._p('runtime', 'quote_notebook', 'records.sqlite3')
 
     def mail_execution_log(self) -> Path:

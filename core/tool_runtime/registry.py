@@ -40,7 +40,7 @@ def build_registry(registry):
         'get_time', 'weather', 'device_shutdown', 'device_sleep', 'web_search',
         'read_life_records', 'read_xiaohongshu', 'continue_xiaohongshu_comments', 'read_xiaohongshu_images', 'read_xiaohongshu_author_posts',
         'query_activity_records', 'read_message_context', 'pin_tool_result', 'unpin_tool_result',
-        'list_tool_result_pins', 'save_quote', 'search_quotes', 'read_quote', 'write_quote_note',
+        'list_tool_result_pins',
         'backfill_diary', 'read_diary', 'read_watch', 'read_hds_heart_rate', 'search_diary',
         'desktop_minimize', 'desktop_open_url', 'desktop_play_pause', 'desktop_notify', 'toy_invite',
         'dream_invite', 'play_song', 'get_profile', 'get_episodic', 'read_long_user_message',

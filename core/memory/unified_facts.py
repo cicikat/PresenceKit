@@ -309,6 +309,68 @@ def adapt_identity_dict(identity: dict, *, uid: str, char_id: str) -> list[dict]
     return out
 
 
+def _read_migrated_facts(uid: str, char_id: str) -> list[dict]:
+    """Read confirmed migrated facts directly from character_self_db."""
+    from core.sandbox import get_paths
+    if not get_paths().character_self_db(uid, char_id=char_id).exists():
+        return []
+    from core import character_self_db as self_db
+    rows: list[dict] = []
+    offset = 0
+    while True:
+        result = json.loads(self_db.db_query(
+            "migrated_facts", None, None, 50, offset,
+            _lossless=True, user_id=uid, char_id=char_id,
+        ))
+        if not result.get("ok"):
+            if result.get("code") == "table_not_found":
+                return []
+            raise RuntimeError(f"query migrated_facts: {result.get('code')}")
+        batch = result.get("rows") or []
+        rows.extend(batch)
+        if len(batch) < 50:
+            break
+        offset += 50
+    facts: list[dict] = []
+    for row in rows:
+        try:
+            value = json.loads(row.get("value_text") or "null")
+        except ValueError:
+            value = row.get("value_text")
+        if isinstance(value, dict) and isinstance(value.get("_fact_record"), dict):
+            facts.append({
+                **value["_fact_record"],
+                "source_module": row.get("source_module"),
+                "source_record_id": row.get("source_record_id"),
+                "source_ref": row.get("source_ref"),
+            })
+            continue
+        facts.append({
+            "fact_id": row.get("fact_id"),
+            "subject": row.get("subject"),
+            "predicate": (
+                "relationship_fact:" + str(row.get("source_record_id"))
+                if row.get("predicate") == "relationship_fact"
+                and row.get("source_module") == "relationship_facts"
+                else row.get("predicate")
+            ),
+            "value": value,
+            "status": row.get("status"),
+            "category": row.get("category"),
+            "sensitivity": row.get("sensitivity"),
+            "source_module": row.get("source_module"),
+            "source_record_id": row.get("source_record_id"),
+            "source_ref": row.get("source_ref"),
+            "char_id": char_id,
+            "source_type": "legacy_migration",
+            "confidence": 1.0,
+            "source_message_ids": [row["source_ref"]] if row.get("source_ref") else [],
+            "effective_from": row.get("migrated_at"),
+            "effective_to": None,
+        })
+    return facts
+
+
 def retrieve_facts(uid: str, *, char_id: str,
                    task_category: str | None = None,
                    now: float | None = None) -> list[dict]:
@@ -347,18 +409,7 @@ def retrieve_facts(uid: str, *, char_id: str,
     except Exception:
         pass
     try:
-        from core.memory.domain_migration import read_migrated_facts
-        migrated = read_migrated_facts(uid, char_id)
-        from core.memory.domain_cutover import snapshot
-        current_relationships = snapshot(uid, char_id, "relationship_facts")
-        if current_relationships is not None:
-            migrated = [fact for fact in migrated if fact.get("source_module") != "relationship_facts"]
-            from core.memory.domain_migration import classify, _hash, SOURCE_RELATIONSHIP, FACTS_TABLE
-            for row in current_relationships:
-                table, data = classify({"source_module": SOURCE_RELATIONSHIP, "source_record_id": _hash(row)[:20], "payload": {**row, "char_id": char_id}})
-                if table == FACTS_TABLE:
-                    migrated.append(data["fact"])
-        facts += migrated
+        facts += _read_migrated_facts(uid, char_id)
     except Exception:
         pass
     # Exact projections coalesce while retaining the authoritative later row.
