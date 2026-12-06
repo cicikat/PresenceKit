@@ -104,13 +104,11 @@ outcome_unknown 分开；accepted 仅代表通道接口接受，acknowledgement_
 
 本次只调整管理面归属，配置字段、默认值、scope、API 和桌面/手机协议不变。旧版保持配置布局，已退役测试卡片、工具说明卡、三个聊天观测页、启用角色与素材、角色状态总览及提醒与任务触发条件在两个版本均删除。
 
-## 饮食清单（F4）
+## 饮食清单（F4，已于 P1-E 退役归档）
 
 F7 无新增配置开关：角色工具选择1..10轮，固定3项/6000字/24小时上限；现有 context-continuity 观测包含驻留元数据。见 [tool-result-pins.md](../tools/tool-result-pins.md)。
 
-工具页增加收藏小本本的只读检索/详情（memory.read）及用户笔记更正、删除（admin）；无新开关，见 [quote-notebook.md](../companion/quote-notebook.md)。
-
-工具页 `food_memory.enabled` 默认开启，`GET/PUT /settings/food-memory` 热更新并返回 effective state；关闭恢复原偏好投影。模型路由页提供 `food_extract`，使用标准 fallback，20秒调用、SDK零重试。清单观测、用户原话更正和失败重试在工具页；scope 与数据边界见 [food-memory.md](../companion/food-memory.md)。桌面/手机无新增设置。
+原独立 `quote_notebook` 与 `food_memory`（`GET/PUT /settings/food-memory`、`GET /observability/food-memory`、`food_extract`、`GET /observability/quotes`）已于 P1-E 退役，分别由通用 `studio_spaces`（`quote_collection` 模板）与统一事实通道（`unified_facts` + `task_routing`）承接。历史设计见归档 [quote-notebook.md](../../archive/companion/quote-notebook.md) 与 [food-memory.md](../../archive/companion/food-memory.md)。
 
 ## 个人微信（2026-10-07，268）
 

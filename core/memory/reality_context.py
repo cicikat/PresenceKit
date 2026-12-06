@@ -293,16 +293,15 @@ class RealityContextReader:
         # 只按 overlap 抑制并记录原因（底层 suppression 本身已在
         # 批次 02 收敛为 overlap）。fail-open：异常只丢诊断。
         # ── 批次 02：Q6 用户事实接统一事实契约的 ID 级候选（§4）──
-        # 走 unified_facts.retrieve_fact_ids（四个来源投影 + 裁决 +
-        # 按任务筛选）；任务类别由本轮文本的粗粒度规则判定，判不出
-        # 时取全部当前事实 ID（仅 ID 进通道，文本层仍走既有
-        # user_facts_text / profile，不重复注入）。
+        # 走 unified_facts.retrieve_facts（来源投影 + 裁决 + 按任务筛选）；
+        # 任务类别由本轮共享 embedding 几何路由判定；判不出时不按任务注入。
         _q6_fact_ids: list = []
         _q6_facts: list = []
         _typed_evidence: list = []
+        _fact_text: str = ""
+        _task_category = _fact_route.get("task_category")
         try:
             from core.memory.unified_facts import retrieve_facts as _retrieve_facts
-            _task_category = _fact_route["task_category"]
             _q6_facts = _retrieve_facts(uid, char_id=char_id, task_category=_task_category) if _task_category else []
             _q6_fact_ids = [fact["fact_id"] for fact in _q6_facts]
         except Exception as _q6_exc:
@@ -340,6 +339,7 @@ class RealityContextReader:
                     transition=_wm_diag.get("transition"),
                     dossier_covered_ids=list(
                         (_dossier_suppression or {}).get("removed_event_ids") or []),
+                    limit=12 + min(len(_q6_fact_ids), 8),
                 )
                 if not _skip_recall:
                     from core.memory.working_recall import render_fused_events
@@ -348,6 +348,7 @@ class RealityContextReader:
                         task_category=_task_category, space_id=space_id,
                         fallback_ids=_er_trace.get("fallback_ids") or [], history=history)
                     event_search_result = _fused["event_text"]
+                    _fact_text = _fused["fact_text"]
                     _typed_evidence = _fused["evidence"]
                     episodic_result = _fused["episode_text"]
                     episodic_fallback_result = _fused["fallback_text"]
@@ -377,6 +378,20 @@ class RealityContextReader:
                 logger.debug("[working_memory] recall merge skip: %s",
                              _wm_recall_exc)
                 _wm_diag["recall_error_type"] = type(_wm_recall_exc).__name__
+        elif not _skip_recall and _q6_fact_ids:
+            try:
+                from core.memory.session_working_memory import fuse_channels
+                from core.memory.working_recall import render_fused_events
+                _fact_candidates = fuse_channels({"Q6_user_facts": _q6_fact_ids})
+                for _fc in _fact_candidates:
+                    _fc["scope"] = {"uid": str(uid), "char_id": str(char_id), "space_id": str(space_id or "")}
+                _fact_fused = render_fused_events(
+                    scope, _fact_candidates, task_category=_task_category, space_id=space_id,
+                )
+                _fact_text = _fact_fused["fact_text"]
+                _typed_evidence = _fact_fused["evidence"]
+            except Exception as _fact_fallback_exc:
+                logger.debug("[unified_facts] render fallback skip: %s", _fact_fallback_exc)
 
         profile              = await profile_future
         mid_term_text        = await mid_term_future
@@ -652,6 +667,7 @@ class RealityContextReader:
             "group_context":       recent_group_ctx,
             "user_identity_text":  user_identity_text,
             "user_facts_text":     user_facts_text,
+            "fact_text":           _fact_text,
             "event_search_result": event_search_result,
             "lore_entries":        lore_entries,
             "reminders":           reminders,

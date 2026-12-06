@@ -174,7 +174,12 @@ def register_tools(registry: dict) -> None:
                 "text": {"type": "string", "description": "便签正文；type 为 note 时必填，也可以改用 data.text。"},
                 "data": {
                     "type": "object",
-                    "description": "元素数据对象：note 可用 {text: 正文}；widget 必须带 kind，html_artifact 时带 artifact_id，structured 时带 value。",
+                    "description": (
+                        "元素数据对象：note 可用 {text: 正文}；widget 必须带 kind，"
+                        "html_artifact 时带 artifact_id，structured 时带 value（收藏原话用 "
+                        "template='quote_collection' 且 value 只需 message_id 与可选 note / related_memories，"
+                        "原文/作者/时间由 Event Store 权威填充与校验，拒绝伪造或跨角色事件）。"
+                    ),
                 },
             },
             "required": ["space_id", "type"],

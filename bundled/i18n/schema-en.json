@@ -262,7 +262,7 @@
   "引用目标：self_ref 时是笔记的相对路径，artifact_ref 时是产物 ID，diary_ref 时是日期 YYYY-MM-DD；note 与 widget 不用填。": "Reference target: for self_ref the note's relative path, for artifact_ref the artifact ID, for diary_ref a date in YYYY-MM-DD form; leave empty for note and widget.",
   "元素标题；省略时留空。": "Item title; left empty when omitted.",
   "便签正文；type 为 note 时必填，也可以改用 data.text。": "Note text; required when type is note, or supply data.text instead.",
-  "元素数据对象：note 可用 {text: 正文}；widget 必须带 kind，html_artifact 时带 artifact_id，structured 时带 value。": "Item data object: for note use a text field; for widget a kind field is required, with artifact_id for html_artifact or value for structured.",
+  "元素数据对象：note 可用 {text: 正文}；widget 必须带 kind，html_artifact 时带 artifact_id，structured 时带 value（收藏原话用 template='quote_collection' 且 value 只需 message_id 与可选 note / related_memories，原文/作者/时间由 Event Store 权威填充与校验，拒绝伪造或跨角色事件）。": "Item data object: for note use a text field; for widget a kind field is required, with artifact_id for html_artifact or value for structured (for quote collection, set template='quote_collection' and pass message_id with optional note / related_memories; text, author, and timestamp are authoritatively populated and verified from the Event Store, rejecting forged or cross-character events).",
   "Pin 的 32 位标识。": "32-character pin ID.",
   "general 描述内容（默认）；layout_review 检查页面排版。": "general describes content (default); layout_review checks visual page layout.",
   "关联的 pin_tool_result result_id。": "Related pin_tool_result result IDs.",

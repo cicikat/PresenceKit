@@ -92,6 +92,34 @@ def _store(uid: str, char_id: str, spaces: list[dict]) -> None:
         raise OSError("创作空间存储写入失败")
 
 
+def _canonical_event_text(ev: dict) -> str:
+    text = str(ev.get("visible_text") or ev.get("raw_text") or ev.get("memory_text") or "")
+    if ev.get("actor") == "assistant" and text:
+        try:
+            from core.memory.short_term import _sanitize_assistant_message
+            text = _sanitize_assistant_message(text)
+        except Exception:
+            pass
+    return text
+
+
+def _raw_and_sanitized_event_texts(ev: dict) -> set[str]:
+    texts: set[str] = set()
+    for field in ("visible_text", "raw_text", "memory_text"):
+        raw = ev.get(field)
+        if isinstance(raw, str) and raw:
+            texts.add(raw)
+            if ev.get("actor") == "assistant":
+                try:
+                    from core.memory.short_term import _sanitize_assistant_message
+                    sanitized = _sanitize_assistant_message(raw)
+                    if sanitized:
+                        texts.add(sanitized)
+                except Exception:
+                    pass
+    return texts
+
+
 def _hydrate_quote_item(uid: str, char_id: str, item: dict) -> dict:
     data = item.get("data")
     if item.get("type") != "widget" or not isinstance(data, dict):
@@ -102,25 +130,44 @@ def _hydrate_quote_item(uid: str, char_id: str, item: dict) -> dict:
     if not isinstance(value, dict):
         return dict(item)
     hydrated_value = dict(value)
+    if "source_origin" not in hydrated_value:
+        hydrated_value["source_origin"] = (
+            "legacy_migration_snapshot" if hydrated_value.get("migration_key") else "event_store"
+        )
     msg_id = str(hydrated_value.get("message_id") or "").strip()
     try:
         from core.memory.event_query import get_event
         from core.memory.scope import MemoryScope
         scope = MemoryScope.reality_scope(uid, char_id)
         ev = get_event(scope, msg_id) if msg_id else None
-        hydrated_value["source_available"] = bool(ev and not ev.get("tombstoned"))
+        ev_live = bool(ev and not ev.get("tombstoned") and ev.get("kind") != "legacy_unknown")
+        hydrated_value["source_available"] = ev_live
+        hydrated_value["source_verified"] = bool(
+            ev_live and hydrated_value.get("text") in _raw_and_sanitized_event_texts(ev)
+        )
         related = hydrated_value.get("related_memories")
         if isinstance(related, list):
             new_related = []
             for entry in related:
                 if isinstance(entry, dict) and entry.get("event_id"):
                     rel_ev = get_event(scope, str(entry["event_id"]))
-                    new_related.append({**entry, "source_available": bool(rel_ev and not rel_ev.get("tombstoned"))})
+                    rel_live = bool(rel_ev and not rel_ev.get("tombstoned") and rel_ev.get("kind") != "legacy_unknown")
+                    new_related.append({
+                        **entry,
+                        "source_available": rel_live,
+                        "source_verified": bool(
+                            rel_live and (
+                                not entry.get("text")
+                                or entry.get("text") in _raw_and_sanitized_event_texts(rel_ev)
+                            )
+                        ),
+                    })
                 else:
                     new_related.append(entry)
             hydrated_value["related_memories"] = new_related
     except Exception:
         hydrated_value.setdefault("source_available", False)
+        hydrated_value.setdefault("source_verified", False)
     if hydrated_value.get("author") == "assistant" and isinstance(hydrated_value.get("text"), str):
         try:
             from core.memory.short_term import _sanitize_assistant_message
@@ -222,7 +269,241 @@ def _diary_exists(char_id: str, date: Any) -> bool:
     return (get_paths().yexuan_inner_diary(char_id=char_id) / f"{value}.md").exists()
 
 
-def _validate_item_payload(uid: str, char_id: str, item_type: Any, ref: Any, data: Any) -> tuple[str, str, dict]:
+def _validate_quote_related_entry(scope, entry: Any) -> dict:
+    from core.memory.event_query import EventQueryError, get_event
+
+    if isinstance(entry, str):
+        entry_dict: dict[str, Any] = {"event_id": entry}
+    elif isinstance(entry, dict):
+        entry_dict = dict(entry)
+    else:
+        raise SpaceError("quote_related_invalid", "quote_collection 关联记忆条目必须是对象或事件 ID")
+    rel_id = str(entry_dict.get("event_id") or "").strip()
+    if not rel_id or len(rel_id) > 256:
+        raise SpaceError("quote_related_invalid", "quote_collection 关联记忆必须包含有效的 event_id")
+    try:
+        rel_ev = get_event(scope, rel_id)
+    except EventQueryError as exc:
+        raise SpaceError("quote_related_unavailable", "无法验证关联记忆来源事件", status=422) from exc
+    if rel_ev is None or rel_ev.get("tombstoned") or rel_ev.get("kind") == "legacy_unknown":
+        raise SpaceError("quote_related_unavailable", "关联记忆不存在、已撤回或不属于当前角色", status=404)
+    if any(f in (rel_ev.get("truncated_fields") or []) for f in ("visible_text", "raw_text")):
+        raise SpaceError("quote_related_too_long", "关联记忆原文超过可读长度上限")
+    rel_text = _canonical_event_text(rel_ev)
+    rel_ts = float(rel_ev.get("occurred_at") or 0)
+    if not rel_text:
+        raise SpaceError("quote_related_unavailable", "关联记忆没有可用原文", status=422)
+    submitted_text = entry_dict.get("text")
+    if submitted_text not in (None, ""):
+        if not isinstance(submitted_text, str) or submitted_text not in _raw_and_sanitized_event_texts(rel_ev):
+            raise SpaceError("quote_related_mismatch", "关联记忆正文与 Event Store 真实记录不一致")
+    submitted_ts = entry_dict.get("occurred_at")
+    if submitted_ts not in (None, "", 0, 0.0):
+        try:
+            parsed_ts = float(submitted_ts)
+        except (TypeError, ValueError) as exc:
+            raise SpaceError("quote_related_mismatch", "关联记忆时间格式无效") from exc
+        if abs(parsed_ts - rel_ts) > 1e-3:
+            raise SpaceError("quote_related_mismatch", "关联记忆时间与 Event Store 真实记录不一致")
+    return {
+        "event_id": rel_id,
+        "occurred_at": rel_ts,
+        "actor": str(rel_ev.get("actor") or ""),
+        "text": rel_text,
+        "source_origin": "event_store",
+    }
+
+
+def _validate_quote_value(
+    uid: str,
+    char_id: str,
+    val: Any,
+    *,
+    existing_val: dict | None = None,
+    migration_snapshot: bool = False,
+) -> dict:
+    if not isinstance(val, dict):
+        raise SpaceError("quote_value_invalid", "quote_collection 模板的 value 必须是对象")
+    msg_id = str(val.get("message_id") or "").strip()
+    if not msg_id or len(msg_id) > 256:
+        raise SpaceError("quote_message_id_required", "quote_collection 必须包含有效的 message_id")
+    note = val.get("note", "")
+    if not isinstance(note, str) or len(note) > 2000:
+        raise SpaceError("quote_note_limit_2000", "quote_collection 注释不能超过 2000 字符")
+
+    raw_related = val.get("related_memories")
+    if raw_related is None and val.get("related_event_ids") is not None:
+        raw_ids = val.get("related_event_ids")
+        if not isinstance(raw_ids, list):
+            raise SpaceError("quote_related_limit_3", "quote_collection 关联记忆必须是列表")
+        raw_related = [{"event_id": eid} for eid in raw_ids]
+    related = [] if raw_related is None else raw_related
+    if not isinstance(related, list) or len(related) > 3:
+        raise SpaceError("quote_related_limit_3", "quote_collection 关联记忆最多 3 条")
+
+    # Legacy migration snapshot path (explicit migration helper or updating note on an existing snapshot)
+    is_existing_snapshot = (
+        isinstance(existing_val, dict)
+        and (
+            existing_val.get("source_origin") == "legacy_migration_snapshot"
+            or (bool(existing_val.get("migration_key")) and existing_val.get("source_origin") != "event_store")
+        )
+    )
+    if migration_snapshot:
+        if not str(val.get("migration_key") or "").strip():
+            raise SpaceError("quote_migration_key_required", "迁移快照必须包含 migration_key")
+        text = str(val.get("text") or "")
+        if not text or len(text) > 20000:
+            raise SpaceError("quote_text_invalid", "quote_collection 原话快照不能为空且不能超过 20000 字符")
+        normalized_val = {
+            **val,
+            "message_id": msg_id,
+            "owner_id": uid,
+            "char_id": char_id,
+            "session_id": f"reality:{uid}:{char_id}",
+            "author": str(val.get("author") or ""),
+            "message_ts": float(val.get("message_ts") or 0),
+            "saved_at": float(val.get("saved_at") or time.time()),
+            "text": text,
+            "note": note,
+            "related_memories": list(related),
+            "source_origin": "legacy_migration_snapshot",
+            "source_verified": False,
+        }
+        normalized_val.pop("related_event_ids", None)
+        return normalized_val
+
+    if is_existing_snapshot:
+        assert existing_val is not None
+        if msg_id != str(existing_val.get("message_id") or ""):
+            raise SpaceError("quote_source_immutable", "不能修改历史收藏快照的 message_id")
+        if "text" in val and val.get("text") not in (None, "", existing_val.get("text")):
+            raise SpaceError("quote_source_immutable", "不能篡改历史收藏快照的原话正文")
+        if "author" in val and val.get("author") not in (None, "", existing_val.get("author")):
+            raise SpaceError("quote_source_immutable", "不能篡改历史收藏快照的作者")
+        if "message_ts" in val and val.get("message_ts") not in (None, "", 0, 0.0):
+            try:
+                if abs(float(val["message_ts"]) - float(existing_val.get("message_ts") or 0)) > 1e-3:
+                    raise SpaceError("quote_source_immutable", "不能篡改历史收藏快照的时间")
+            except (TypeError, ValueError) as exc:
+                raise SpaceError("quote_source_immutable", "历史收藏快照的时间格式无效") from exc
+        existing_related = list(existing_val.get("related_memories") or [])
+        if related != existing_related:
+            from core.memory.scope import MemoryScope
+            scope = MemoryScope.reality_scope(uid, char_id)
+            verified_related = [_validate_quote_related_entry(scope, entry) for entry in related]
+        else:
+            verified_related = existing_related
+        normalized_val = {
+            **existing_val,
+            "note": note,
+            "note_updated_at": float(val.get("note_updated_at") or time.time()),
+            "note_changes": list(val.get("note_changes") if val.get("note_changes") is not None else (existing_val.get("note_changes") or [])),
+            "related_memories": verified_related,
+            "owner_id": uid,
+            "char_id": char_id,
+            "session_id": f"reality:{uid}:{char_id}",
+            "source_origin": "legacy_migration_snapshot",
+        }
+        normalized_val.pop("related_event_ids", None)
+        return normalized_val
+
+    from core.memory.event_query import EventQueryError, get_event
+    from core.memory.scope import MemoryScope
+    scope = MemoryScope.reality_scope(uid, char_id)
+
+    # Updating an already-verified Event-Store quote: keep immutable source if unchanged (e.g. note edit after event tombstone),
+    # otherwise re-verify through Event Store.
+    same_verified_source = (
+        isinstance(existing_val, dict)
+        and existing_val.get("source_origin") == "event_store"
+        and msg_id == str(existing_val.get("message_id") or "")
+        and val.get("text") in (None, "", existing_val.get("text"))
+        and val.get("author") in (None, "", existing_val.get("author"))
+        and (
+            val.get("message_ts") in (None, "", 0, 0.0)
+            or (
+                isinstance(val.get("message_ts"), (int, float))
+                and abs(float(val["message_ts"]) - float(existing_val.get("message_ts") or 0)) <= 1e-3
+            )
+        )
+    )
+    if same_verified_source:
+        assert existing_val is not None
+        canonical_text = str(existing_val.get("text") or "")
+        canonical_author = str(existing_val.get("author") or "")
+        canonical_ts = float(existing_val.get("message_ts") or 0)
+        saved_at = float(existing_val.get("saved_at") or val.get("saved_at") or time.time())
+        existing_related = list(existing_val.get("related_memories") or [])
+        if related == existing_related:
+            verified_related = existing_related
+        else:
+            verified_related = [_validate_quote_related_entry(scope, entry) for entry in related]
+    else:
+        try:
+            ev = get_event(scope, msg_id)
+        except EventQueryError as exc:
+            raise SpaceError("quote_source_unavailable", "无法验证原话来源事件", status=422) from exc
+        if ev is None or ev.get("tombstoned") or ev.get("kind") == "legacy_unknown":
+            raise SpaceError("quote_source_unavailable", "引用的消息不存在、已撤回或不属于当前角色", status=404)
+        if any(f in (ev.get("truncated_fields") or []) for f in ("visible_text", "raw_text")):
+            raise SpaceError("quote_text_too_long", "原消息超过可读长度上限，拒绝截断收藏")
+        canonical_text = _canonical_event_text(ev)
+        if not canonical_text or len(canonical_text) > 20000:
+            raise SpaceError("quote_text_invalid", "原话正文为空或超过 20000 字符限制")
+        canonical_author = str(ev.get("actor") or "")
+        canonical_ts = float(ev.get("occurred_at") or 0)
+        allowed_texts = _raw_and_sanitized_event_texts(ev)
+
+        submitted_text = val.get("text")
+        if submitted_text not in (None, ""):
+            if not isinstance(submitted_text, str) or submitted_text not in allowed_texts:
+                raise SpaceError("quote_source_mismatch", "提交的原话正文与 Event Store 真实记录不一致")
+        submitted_author = val.get("author")
+        if submitted_author not in (None, ""):
+            if str(submitted_author) != canonical_author:
+                raise SpaceError("quote_source_mismatch", "提交的作者与 Event Store 真实记录不一致")
+        submitted_ts = val.get("message_ts")
+        if submitted_ts not in (None, "", 0, 0.0):
+            try:
+                parsed_ts = float(submitted_ts)
+            except (TypeError, ValueError) as exc:
+                raise SpaceError("quote_source_mismatch", "提交的消息时间格式无效") from exc
+            if abs(parsed_ts - canonical_ts) > 1e-3:
+                raise SpaceError("quote_source_mismatch", "提交的消息时间与 Event Store 真实记录不一致")
+
+        verified_related = [_validate_quote_related_entry(scope, entry) for entry in related]
+        saved_at = float(val.get("saved_at") or time.time())
+
+    normalized_val = {
+        **val,
+        "message_id": msg_id,
+        "owner_id": uid,
+        "char_id": char_id,
+        "session_id": f"reality:{uid}:{char_id}",
+        "author": canonical_author,
+        "message_ts": canonical_ts,
+        "saved_at": saved_at,
+        "text": canonical_text,
+        "note": note,
+        "related_memories": verified_related,
+        "source_origin": "event_store",
+        "source_verified": True,
+    }
+    normalized_val.pop("related_event_ids", None)
+    return normalized_val
+
+
+def _validate_item_payload(
+    uid: str,
+    char_id: str,
+    item_type: Any,
+    ref: Any,
+    data: Any,
+    *,
+    existing_item: dict | None = None,
+    migration_snapshot: bool = False,
+) -> tuple[str, str, dict]:
     kind = str(item_type or "")
     if kind not in ITEM_TYPES:
         raise SpaceError("item_type_invalid", f"type 仅支持 {'/'.join(ITEM_TYPES)}")
@@ -251,34 +532,14 @@ def _validate_item_payload(uid: str, char_id: str, item_type: Any, ref: Any, dat
             if "value" not in data_dict:
                 raise SpaceError("widget_value_required", "结构化小组件必须提供 data.value")
             if data_dict.get("template") == "quote_collection":
-                val = data_dict.get("value")
-                if not isinstance(val, dict):
-                    raise SpaceError("quote_value_invalid", "quote_collection 模板的 value 必须是对象")
-                msg_id = str(val.get("message_id") or "").strip()
-                if not msg_id or len(msg_id) > 256:
-                    raise SpaceError("quote_message_id_required", "quote_collection 必须包含有效的 message_id")
-                text = str(val.get("text") or "")
-                if not text or len(text) > 20000:
-                    raise SpaceError("quote_text_invalid", "quote_collection 原话快照不能为空且不能超过 20000 字符")
-                note = val.get("note", "")
-                if not isinstance(note, str) or len(note) > 2000:
-                    raise SpaceError("quote_note_limit_2000", "quote_collection 注释不能超过 2000 字符")
-                related = val.get("related_memories") or []
-                if not isinstance(related, list) or len(related) > 3:
-                    raise SpaceError("quote_related_limit_3", "quote_collection 关联记忆最多 3 条")
-                normalized_val = {
-                    **val,
-                    "message_id": msg_id,
-                    "owner_id": uid,
-                    "char_id": char_id,
-                    "session_id": str(val.get("session_id") or f"reality:{uid}:{char_id}"),
-                    "author": str(val.get("author") or ""),
-                    "message_ts": float(val.get("message_ts") or 0),
-                    "saved_at": float(val.get("saved_at") or time.time()),
-                    "text": text,
-                    "note": note,
-                    "related_memories": list(related),
-                }
+                existing_val = ((existing_item or {}).get("data") or {}).get("value") if existing_item else None
+                normalized_val = _validate_quote_value(
+                    uid,
+                    char_id,
+                    data_dict.get("value"),
+                    existing_val=existing_val,
+                    migration_snapshot=migration_snapshot,
+                )
                 data_dict = {**data_dict, "value": normalized_val}
         else:
             raise SpaceError("widget_kind_invalid", "widget 的 data.kind 仅支持 html_artifact / structured")
@@ -401,6 +662,45 @@ def add_item(
     return dict(item)
 
 
+def add_migrated_quote_item(
+    space_id: str,
+    *,
+    user_id: str,
+    char_id: str,
+    title: Any = None,
+    data: Any = None,
+) -> dict:
+    """Offline-migration-only entry for preserving legacy quote snapshots."""
+    uid, cid = _require_scope(user_id, char_id)
+    if not isinstance(data, dict) or data.get("kind") != "structured" or data.get("template") != "quote_collection":
+        raise SpaceError("quote_value_invalid", "迁移元素必须是 quote_collection 结构化小组件")
+    kind, ref_value, data_dict = _validate_item_payload(
+        uid, cid, "widget", None, data, migration_snapshot=True,
+    )
+    now = time.time()
+    item = {
+        "id": uuid.uuid4().hex,
+        "type": kind,
+        "ref": ref_value,
+        "title": str(title or ""),
+        "data": data_dict,
+        "revision": 1,
+        "created_at": now,
+        "updated_at": now,
+    }
+    with _lock_for(uid, cid):
+        spaces = _load(uid, cid)
+        space = _find_space(spaces, str(space_id or ""))
+        items = space.setdefault("items", [])
+        if len(items) >= MAX_ITEMS_PER_SPACE:
+            raise SpaceError("item_limit", f"每个空间最多 {MAX_ITEMS_PER_SPACE} 个元素")
+        items.append(item)
+        space["revision"] = int(space.get("revision") or 1) + 1
+        space["updated_at"] = now
+        _store(uid, cid, spaces)
+    return dict(item)
+
+
 def update_item(
     space_id: str,
     item_id: str,
@@ -434,6 +734,7 @@ def update_item(
                 uid, cid, item.get("type"),
                 ref if ref is not None else item.get("ref"),
                 data if data is not None else item.get("data"),
+                existing_item=item,
             )
         if title is not None:
             item["title"] = str(title)

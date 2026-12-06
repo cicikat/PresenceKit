@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from typing import Any, Iterable
 
@@ -173,17 +174,42 @@ def current_facts(facts: list[dict], *, now: float | None = None) -> list[dict]:
             and (f.get("effective_from") is None or float(f["effective_from"]) <= now)]
 
 
+_FOOD_RELEVANT_HEALTH_RE = re.compile(
+    r"(饮食|忌口|禁食|吃|喝|食物|食材|海鲜|花生|坚果|牛奶|乳糖|麸质|小麦|鸡蛋|大豆|"
+    r"虾|蟹|贝|酒精|饮酒|咖啡|辣|辛辣|油腻|生冷|高糖|低糖|低盐|素食|食谱|餐|"
+    r"食物过敏|对.{1,8}过敏|过敏体质|"
+    r"food|diet|dietary|eat|drink|lactose|gluten|peanut|nut|seafood|shellfish|vegan|vegetarian)",
+    re.IGNORECASE,
+)
+
+
+def _is_food_relevant_health_fact(fact: dict[str, Any]) -> bool:
+    if fact.get("category") != "health":
+        return False
+    haystack = " ".join(
+        str(part or "")
+        for part in (fact.get("subject"), fact.get("predicate"), fact.get("value"))
+    )
+    return bool(_FOOD_RELEVANT_HEALTH_RE.search(haystack))
+
+
 def select_for_task(facts: list[dict], task_category: str | None,
                     *, now: float | None = None) -> list[dict]:
     """按任务类别筛选当前事实；未登记任务返回空，绝不全量放行。"""
-    allowed = TASK_CATEGORY_MAP.get(str(task_category or ""))
+    task = str(task_category or "")
+    allowed = TASK_CATEGORY_MAP.get(task)
     if not allowed:
         return []
-    return [f for f in current_facts(facts, now=now)
-            if f.get("category") in allowed
-            and not (task_category != "food" and (
-                f.get("tag") == "pref.food" or f.get("source_module") == "food_memory"
-                or str(f.get("subject", "")).startswith("food:")))]
+    return [
+        f for f in current_facts(facts, now=now)
+        if (
+            f.get("category") in allowed
+            or (task == "food" and _is_food_relevant_health_fact(f))
+        )
+        and not (task != "food" and (
+            f.get("tag") == "pref.food" or f.get("source_module") == "food_memory"
+            or str(f.get("subject", "")).startswith("food:")))
+    ]
 
 
 class FactLedger:

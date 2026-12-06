@@ -4,4 +4,6 @@
 
 | 文档 | 性质/来源 |
 |---|---|
+| `docs/archive/companion/food-memory.md` | 已退役历史设计（F4 饮食清单与明确口味，P1-E 后归入 Unified Facts 与通用 self DB） |
 | `docs/archive/companion/migration-cutover-t4.md` | 决策记录 |
+| `docs/archive/companion/quote-notebook.md` | 已退役历史设计（F5 收藏小本本，P1-E 后归入 Studio Spaces `quote_collection` 模板） |

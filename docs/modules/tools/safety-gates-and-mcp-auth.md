@@ -42,11 +42,11 @@ AR-02（327）：`core/tool_dispatcher.py` 保留向外稳定入口，内部不�
 
 `pin_tool_result/unpin_tool_result/list_tool_result_pins` 标记真实结果供后续1..10轮临时复用，最多3项，保留历史时刻及权限约束；见 [tool-result-pins.md](tool-result-pins.md)。
 
-收藏工具 `save_quote/search_quotes/read_quote/write_quote_note` 属于 memory 类，复用精确消息锚点，保存双方原话并独立更新笔记。说明及观测权限见 [quote-notebook.md](quote-notebook.md)。
+原独立收藏工具 `save_quote/search_quotes/read_quote/write_quote_note` 已于 P1-E 退役，由通用创作空间工具 `space_add_item`（`quote_collection` 模板，受 Event Store 来源校验）承接；历史设计见归档 [quote-notebook.md](../../archive/companion/quote-notebook.md)。
 
 `read_message_context(message_id, direction, count)` 精确展开引用上/下最多10条保留现实消息，带作者和完整时间；缺失、遗忘、跨作用域锚点不可用，不做同文匹配。详见 [backend-integration.md](backend-integration.md#引用回复reply_to)。
 
-`read_food_preferences(query, limit)` 属于 memory 类，按权威 uid/char 读取实际饮食评价与已记录餐次。描述说明推荐前、遇到拒绝或评价改变时查询。写入走发送后独立证据抽取；见 [food-memory.md](food-memory.md)。
+原独立饮食工具 `read_food_preferences` 已于 P1-E 退役，饮食约束与口味偏好统一经由 Unified Facts 与通用 `character_self_db` 承接；历史设计见归档 [food-memory.md](../../archive/companion/food-memory.md)。
 
 280：上传 TXT/MD/DOCX 保存完整解析正文；`read_document` 提供最多6000字符的连续分页、带位置目录、continue进度接续和分块全文概要。上传引用可直接回读，详情见 [document-reading.md](document-reading.md)。
 

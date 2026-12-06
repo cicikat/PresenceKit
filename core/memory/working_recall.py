@@ -62,7 +62,12 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         except Exception as exc:
             logger.debug("[working_recall] %s: %s", kind, type(exc).__name__)
     lines, selected, event_ids, turn_ids, evidence = [], [], [], [], []
-    grouped = {"event": [], "episode": [], "fallback": []}
+    grouped = {"event": [], "fact": [], "episode": [], "fallback": []}
+    fact_reserve = 0
+    if max_chars >= 200 and task_category and any((c["source_type"], c["source_id"]) in rows and c["source_type"] == "fact" for c in admitted):
+        fact_reserve = min(500, max_chars // 4)
+    non_fact_limit = max_chars - fact_reserve
+    non_fact_used = 0
     used = 0
     for candidate in admitted:
         kind, key = candidate["source_type"], candidate["source_id"]
@@ -80,7 +85,9 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         refs = (row.get("source_event_ids") or [] if kind == "episode" else
                 row.get("source_message_ids") or [] if kind == "fact" else [key])
         if kind == "fact":
-            body = f"{row['predicate']}: {json.dumps(row['value'], ensure_ascii=False)}"
+            subject = str(row.get("subject") or "user")
+            prefix = f"{subject} " if subject != "user" else ""
+            body = f"{prefix}{row['predicate']}: {json.dumps(row['value'], ensure_ascii=False)}"
         elif kind == "episode":
             from core.memory.episodic_memory import format_for_prompt
             body = format_for_prompt([row])
@@ -89,12 +96,17 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         identity = f"event_id={key} " if kind == "event" else ""
         header = (f"[{identity}source_type={kind} source_id={key} "
                   f"rrf={candidate['rrf_score']} channels={','.join(candidate['channels'])} visibility=allowed] ")
-        remaining = max_chars - used - 1
-        if not body or remaining <= len(header):
+        budget_left = (max_chars - used - 1) if kind == "fact" else min(max_chars - used - 1, non_fact_limit - non_fact_used - 1)
+        if not body or budget_left <= len(header):
             continue
-        line = header + body[:min(400, remaining - len(header))]
+        line = header + body[:min(400, budget_left - len(header))]
         lines.append(line)
-        group = ("fallback" if key in fallback_ids else "episode") if kind == "episode" else "event"
+        if kind == "episode":
+            group = "fallback" if key in fallback_ids else "episode"
+        elif kind == "fact":
+            group = "fact"
+        else:
+            group = "event"
         grouped[group].append(line)
         selected.append({"source_type": kind, "source_id": key,
                          "source_refs": refs, "visibility": "allowed"})
@@ -102,9 +114,12 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         if kind == "event":
             event_ids.append(key)
             turn_ids.append(row["turn_id"])
+        if kind != "fact":
+            non_fact_used += len(line) + 1
         used += len(line) + 1
     return {"text": "\n".join(lines), "typed_refs": selected, "evidence": evidence,
             "event_text": "\n".join(grouped["event"]),
+            "fact_text": "\n".join(grouped["fact"]),
             "episode_text": "\n".join(grouped["episode"]),
             "fallback_text": "\n".join(grouped["fallback"]),
             "event_ids": event_ids, "turn_ids": list(dict.fromkeys(turn_ids))}

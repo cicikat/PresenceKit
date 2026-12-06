@@ -94,8 +94,7 @@ def build(
     mid_term_context: str = "",
     tags: set[str] | None = None,
     dream_impression_text: str = "",
-    char_id: str = DEFAULT_CHAR_ID,
-    user_facts_text: str = "",
+    char_id: str = DEFAULT_CHAR_ID, user_facts_text: str = "", fact_text: str = "",
     stage_presence: str = "",
     stage_transcript: str = "",
     stage_transcript_private: bool = False,
@@ -169,6 +168,7 @@ def build(
         dream_impression_text=dream_impression_text,
         char_id=char_id,
         user_facts_text=user_facts_text,
+        fact_text=fact_text,
         stage_presence=stage_presence,
         stage_transcript=stage_transcript,
         stage_transcript_private=stage_transcript_private,
@@ -193,7 +193,6 @@ def build(
         typed_evidence=typed_evidence,
     ))
     return result.messages, result.debug_info
-
 
 
 def build_from_context(ctx: PromptContext) -> PromptBuildResult:
