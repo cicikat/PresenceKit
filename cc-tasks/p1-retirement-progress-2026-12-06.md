@@ -23,3 +23,16 @@
 ## 待续阶段
 
 P1-B、P1-C、P1-D、P1-E0/E1 尚未完成；生产 E2/E3 受工单迁移授权和回滚窗口门槛约束，不能提前声称旧 scope 已退役。
+
+## P1-A 后续 CI 与 P1-B
+
+- P1-A commit `9b5fc02`，PR #152 已合并（`037b6db`）。Architecture、Browser、定向 Python 3.10/3.12 通过；full-pytest 两版本失败（32 failed / 9985 passed / 71 skipped），Offline 36 通过 / 14 失败。主要是已有消费者依赖独立 episodic 展示层和 event_id 标记。
+- 因 Episodic 层还有真实消费者，修正为同一次 typed 排序、hydration、预算后按来源分段进入现有层，不删除这些消费者或降低断言；fallback episode 也纳入 Q7，最终 Assembly 逐层校验 typed refs。
+- P1-B 将 profile important_facts 的原 tag 映射为 dietary_constraint / project_state / health / habit / stable / music_preference / media_preference；misc、未知 tag 保留 unclassified/pending。
+- 保留来源记录、消息 ID、状态、置信度、敏感级别、有效时间和 supersedes；引用、假设、第三方记录不能作为用户 confirmed 事实，推断保持 inferred。
+- Reality 中的关键词分类已删除。task_routing 在原有一次 embedding 调用中冷启动批量编码公共语义锚点，按 provider/model 内存缓存；后续仍只编码原查询。语义不明确/不可用时不注入专属事实，无新聊天模型分类调用。
+- 阈值是内部准入边界，没有新增运营开关。公开语义锚点覆盖晚餐、吃东西、库存不足、无冰箱及开发项目；真实 provider 的语义质量尚未在线验收，不能用合成向量的算法测试冒充。
+- 画像和身份渲染不再 import Food Memory，不再读取旧数据库或通过食品名称删改原文；显式 pref.food 不常驻画像层，由 Q6 读取。旧模块/路由/配置的删除仍受 E2/E3 门槛约束。
+- 增加未来/过期事实、来源撤回 fence；开发任务拒绝食物来源偏好。
+- 本地初轮定向 `108 passed`（Windows / Python 3.12）。后续扩展验证涵盖旧层消费者、食品模块与 memeval。
+- 扩展验证：`test_p1_fact_routing`、`test_p1_typed_recall`、ABCD B02/B06、Food、Dossier、N2、scope、T7C1 audit/low-information/proactive/spontaneous 和 `tests/memeval/`，最终 `176 passed`。全部原有消费者断言通过，无需改变离线用例的层断言。

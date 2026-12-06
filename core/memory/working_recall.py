@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 def render_fused_events(scope, candidates, *, max_chars=2000,
                         occurred_after=None, occurred_before=None,
-                        task_category=None, space_id=None):
+                        task_category=None, space_id=None, fallback_ids=()):
     admitted = []
     for candidate in candidates:
         bound = candidate.get("scope")
@@ -31,6 +31,10 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
                 records = [(r["fact_id"], r) for r in retrieve_facts(
                     scope.uid, char_id=scope.character_id, task_category=task_category)
                     if r["fact_id"] in ids] if task_category else []
+                refs = {eid for _, row in records for eid in row.get("source_message_ids") or []}
+                live = event_query.visible_evidence_ids(scope, refs)
+                records = [(key, row) for key, row in records
+                           if all(eid in live for eid in row.get("source_message_ids") or [])]
             else:
                 from core.memory.episodic_memory import hydrate_episodes
                 records = [(r["id"], r) for r in hydrate_episodes(scope, ids)]
@@ -38,6 +42,7 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         except Exception as exc:
             logger.debug("[working_recall] %s: %s", kind, type(exc).__name__)
     lines, selected, event_ids, turn_ids, evidence = [], [], [], [], []
+    grouped = {"event": [], "episode": [], "fallback": []}
     used = 0
     for candidate in admitted:
         kind, key = candidate["source_type"], candidate["source_id"]
@@ -59,13 +64,16 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             body = format_for_prompt([row])
         else:
             body = str(row.get("memory_text") or row.get("visible_text") or "")
-        header = (f"[source_type={kind} source_id={key} "
+        identity = f"event_id={key} " if kind == "event" else ""
+        header = (f"[{identity}source_type={kind} source_id={key} "
                   f"rrf={candidate['rrf_score']} channels={','.join(candidate['channels'])} visibility=allowed] ")
         remaining = max_chars - used - 1
         if not body or remaining <= len(header):
             continue
         line = header + body[:min(400, remaining - len(header))]
         lines.append(line)
+        group = ("fallback" if key in fallback_ids else "episode") if kind == "episode" else "event"
+        grouped[group].append(line)
         selected.append({"source_type": kind, "source_id": key,
                          "source_refs": refs, "visibility": "allowed"})
         evidence.append({"ref": selected[-1], "text": line})
@@ -74,4 +82,7 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
             turn_ids.append(row["turn_id"])
         used += len(line) + 1
     return {"text": "\n".join(lines), "typed_refs": selected, "evidence": evidence,
+            "event_text": "\n".join(grouped["event"]),
+            "episode_text": "\n".join(grouped["episode"]),
+            "fallback_text": "\n".join(grouped["fallback"]),
             "event_ids": event_ids, "turn_ids": list(dict.fromkeys(turn_ids))}

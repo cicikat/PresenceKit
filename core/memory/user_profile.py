@@ -139,7 +139,6 @@ def select_for_prompt(
     tags: set[str] | None = None,
     *,
     now: float | None = None,
-    food_names: tuple[str, ...] = (),
 ) -> dict:
     """Select the bounded, safe profile projection used by prompt layer 5.
 
@@ -203,22 +202,15 @@ def select_for_prompt(
     tagged_candidates: list[tuple[float, str, str]] = []
     recency_candidates: list[tuple[float, str, str]] = []
     archived_fact_count = 0
-    from core.food_memory import enabled as food_memory_enabled, ambient_text
-    hide_food = food_memory_enabled()
     for raw_fact in profile.get("important_facts") or []:
         norm = _normalize_fact(raw_fact)
         text = norm["text"].strip()
         if not text:
             continue
         fact_tag = norm["tag"]
-        if fact_tag == "pref.food" and hide_food:
+        if fact_tag == "pref.food":
             archived_fact_count += 1
             continue
-        if hide_food:
-            text = ambient_text(text, food_names, dietary_topics=True)
-            if not text:
-                archived_fact_count += 1
-                continue
         if _is_sensitive_for_prompt(text):
             sensitive_blocked += 1
             if not _is_recency_tag(fact_tag):
@@ -580,7 +572,10 @@ async def extract_and_update(user_id: str, recent_messages: list[dict], *, char_
         f"{i}: {_normalize_fact(f)['text']}" for i, f in enumerate(existing_facts)
     ) or "（当前没有已记录的 important_facts）"
 
-    food_instruction = "稳定饮食偏好可提取为用户偏好；一次进餐仅是事件，不得升级为长期偏好。\n"
+    food_instruction = (
+        "稳定饮食偏好、过敏禁忌、备餐和储存的明确现实约束（如本人家里没有冰箱）使用 pref.food；"
+        "不要把朋友家的条件写成用户条件；一次进餐仅是事件，不得升级为长期偏好。\n"
+    )
     prompt_messages = [
         {
             "role": "system",

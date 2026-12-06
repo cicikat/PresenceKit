@@ -220,10 +220,14 @@ class RealityContextReader:
         _query_vec: list | None = None
         _semantic_hits: list = []
         _embed_status_override = ""
+        _fact_route = {"task_category": None, "source": "unavailable"}
         if not _skip_recall:
             try:
                 from core.memory.embedding import embed
-                _q_vecs = await embed([_recall_query])
+                from core.task_routing import fact_embedding_plan, fact_route_from_embedding
+                _embedding_batch, _route_key = fact_embedding_plan(_recall_query)
+                _q_vecs = await embed(_embedding_batch)
+                _fact_route = fact_route_from_embedding(_q_vecs, _route_key)
                 _query_vec = _q_vecs[0]
                 from core.memory import vector_store as _vs
                 _semantic_hits = await _vs.query_async(uid, char_id, _query_vec, k=8)
@@ -312,13 +316,7 @@ class RealityContextReader:
         _typed_evidence: list = []
         try:
             from core.memory.unified_facts import retrieve_facts as _retrieve_facts
-            _task_category = None
-            if any(k in content for k in ("晚餐", "吃饭", "食谱", "做饭", "食材", "菜")):
-                _task_category = "food"
-            elif any(k in content for k in ("代码", "报错", "函数", "仓库", "脚本")):
-                _task_category = "code"
-            elif _relationship_task or _long_term_query:
-                _task_category = "relationship"
+            _task_category = _fact_route["task_category"]
             _q6_facts = _retrieve_facts(uid, char_id=char_id, task_category=_task_category) if _task_category else []
             _q6_fact_ids = [fact["fact_id"] for fact in _q6_facts]
         except Exception as _q6_exc:
@@ -333,7 +331,7 @@ class RealityContextReader:
                     if channel == "Q1_current":
                         return list(_er_event_ids)[:limit]
                     if channel == "Q7_long_term":
-                        return list(_er_episode_ids)[:limit]
+                        return list(dict.fromkeys(_er_episode_ids + list(_er_trace.get("fallback_ids") or [])))[:limit]
                     if channel == "Q3_thread" and not _wm_active_before:
                         return []
                     return [row["event_id"] for row in event_query.recall_seeds(
@@ -358,10 +356,12 @@ class RealityContextReader:
                     from core.memory.working_recall import render_fused_events
                     _fused = render_fused_events(scope, _wm_recall["candidates"],
                         occurred_after=_since_ts, occurred_before=_until_ts,
-                        task_category=_task_category, space_id=space_id)
-                    event_search_result = _fused["text"]
+                        task_category=_task_category, space_id=space_id,
+                        fallback_ids=_er_trace.get("fallback_ids") or [])
+                    event_search_result = _fused["event_text"]
                     _typed_evidence = _fused["evidence"]
-                    episodic_result = episodic_fallback_result = ""
+                    episodic_result = _fused["episode_text"]
+                    episodic_fallback_result = _fused["fallback_text"]
                     _er_event_ids = _fused["event_ids"]
                     _er_episode_ids = [ref["source_id"] for ref in _fused["typed_refs"]
                                        if ref["source_type"] == "episode"]
@@ -378,6 +378,7 @@ class RealityContextReader:
                     _wm_recall["diagnostics"]["injected_typed_refs"] = _fused["typed_refs"]
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
+                _wm_diag["fact_route"] = _fact_route
                 _wm_anchor = _wm.build_thread_anchor(
                     owner_id=uid, character_id=char_id,
                     session_id=_wm_session_id, space_id=space_id)

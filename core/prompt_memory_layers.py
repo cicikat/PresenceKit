@@ -265,6 +265,7 @@ def build_recall_layers(state) -> None:
             "role": "system",
             "content": (_pt('<情景记忆>\n【你记得的片段】\n') + f'{episodic_result}' + _pt('\n</情景记忆>')),
             "_layer": "6c_episodic",
+            "_typed_evidence": ctx.typed_evidence or [],
             "_drop_priority": 70,
             "_provenance": {
                 "mode": "scored",
@@ -281,6 +282,7 @@ def build_recall_layers(state) -> None:
             "content": (_pt('<情景记忆>\n【你最近印象深的事】\n') + f'{episodic_fallback_result}' + _pt('\n</情景记忆>')),
             "_layer": "6c_episodic",
             "_report_layer": "6c_episodic_fallback",
+            "_typed_evidence": ctx.typed_evidence or [],
             "_drop_priority": 70,
             "_provenance": {
                 "mode": "scored",

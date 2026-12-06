@@ -95,12 +95,16 @@ def test_food_facts_are_not_ambient_profile(sandbox):
     assert '水饺' not in select_for_prompt(profile, ['food'])['pref_text']
 
 
-def test_mixed_habit_projection_keeps_non_food_and_original(sandbox):
+def test_habit_projection_is_independent_of_legacy_food_database(sandbox, monkeypatch):
     from core.memory.user_profile import select_for_prompt
     text = '日常饮食以外卖为主；习惯晚睡；喜欢某种水饺。'
     profile = {'important_facts': [{'text': text, 'tag': 'habit', 'ts': time.time()}]}
-    rendered = select_for_prompt(profile, {'habit'}, food_names=('水饺',))['pref_text']
-    assert '晚睡' in rendered and '外卖' not in rendered and '水饺' not in rendered
+    def legacy_read(*args, **kwargs):
+        raise AssertionError('profile must not read legacy food state')
+    monkeypatch.setattr(food, 'known_food_names', legacy_read)
+    monkeypatch.setattr(food, 'ambient_text', legacy_read)
+    rendered = select_for_prompt(profile, {'habit'})['pref_text']
+    assert text in rendered
     assert profile['important_facts'][0]['text'] == text
 
 

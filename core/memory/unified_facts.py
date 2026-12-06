@@ -28,6 +28,7 @@ CATEGORIES = frozenset({
     "identity", "reality_environment", "preference", "dynamic_state",
     "project_state", "relationship", "dietary_constraint", "inventory",
     "identity_trait",
+    "health", "habit", "stable", "music_preference", "media_preference", "unclassified",
 })
 
 # 任务类别 → 允许读入的事实类别（§4 Prompt 读取规则：按任务筛选，
@@ -39,6 +40,7 @@ TASK_CATEGORY_MAP: dict[str, frozenset[str]] = {
     "schedule": frozenset({"dynamic_state", "reality_environment",
                            "preference"}),
     "relationship": frozenset({"relationship", "preference", "identity"}),
+    "health": frozenset({"health", "habit", "reality_environment"}),
 }
 
 _USER_FACTS_CATEGORY = {
@@ -165,8 +167,10 @@ def adjudicate(facts: list[dict], *, now: float | None = None) -> list[dict]:
 
 def current_facts(facts: list[dict], *, now: float | None = None) -> list[dict]:
     """当前有效事实：裁决后仍为 confirmed / inferred 的记录。"""
+    now = time.time() if now is None else now
     return [f for f in adjudicate(facts, now=now)
-            if f.get("status") in ("confirmed", "inferred")]
+            if f.get("status") in ("confirmed", "inferred")
+            and (f.get("effective_from") is None or float(f["effective_from"]) <= now)]
 
 
 def select_for_task(facts: list[dict], task_category: str | None,
@@ -176,7 +180,10 @@ def select_for_task(facts: list[dict], task_category: str | None,
     if not allowed:
         return []
     return [f for f in current_facts(facts, now=now)
-            if f.get("category") in allowed]
+            if f.get("category") in allowed
+            and not (task_category != "food" and (
+                f.get("tag") == "pref.food" or f.get("source_module") == "food_memory"
+                or str(f.get("subject", "")).startswith("food:")))]
 
 
 class FactLedger:
@@ -259,12 +266,31 @@ def adapt_profile_dict(profile: dict, *, uid: str, char_id: str) -> list[dict]:
     for idx, raw in enumerate((profile or {}).get("important_facts") or []):
         text = raw.get("text") if isinstance(raw, dict) else raw
         if isinstance(text, str) and text.strip():
-            out.append(normalize_fact(
-                subject="user", predicate=f"profile.important_facts.{idx}",
-                value=text, category="preference", status="confirmed",
-                source_type="legacy_profile", confidence=0.8,
+            raw = raw if isinstance(raw, dict) else {}
+            tag = str(raw.get("tag") or "misc")
+            category = {"pref.food": "dietary_constraint", "status.project": "project_state",
+                        "health": "health", "habit": "habit", "stable": "stable",
+                        "pref.music": "music_preference", "pref.media": "media_preference"}.get(tag, "unclassified")
+            status = raw.get("status", "confirmed") if category != "unclassified" else "pending"
+            source_type = raw.get("source_type", "legacy_profile")
+            if source_type == "inferred" and status == "confirmed":
+                status = "inferred"
+            if raw.get("subject", "user") != "user" or raw.get("assertion_status", "fact") in {"quoted", "hypothetical"}:
+                status = "pending"
+            fact = normalize_fact(
+                subject=raw.get("subject", "user"), predicate=f"profile.important_facts.{idx}",
+                value=text, category=category, status=status,
+                source_type=source_type, confidence=raw.get("confidence", 0.8),
+                source_message_ids=raw.get("source_message_ids") or [],
+                sensitivity=raw.get("sensitivity", "normal"),
+                effective_from=raw.get("effective_from"), effective_to=raw.get("effective_to"),
+                last_verified_at=raw.get("last_verified_at"),
+                supersedes_fact_id=raw.get("supersedes_fact_id") or raw.get("supersedes"),
                 char_id=char_id,
-                fact_id=f"up:{uid}:{char_id}:important:{idx}"))
+                fact_id=f"up:{uid}:{char_id}:important:{idx}")
+            fact.update(tag=tag, source_module=raw.get("source_module", "user_profile"),
+                        source_record_id=str(raw.get("source_record_id") or idx))
+            out.append(fact)
     return out
 
 
