@@ -48,6 +48,8 @@ _FACT_ROUTE_ANCHORS = (
     ("food", "推荐几种晚餐，我想吃点东西，今天怎么解决一顿饭"),
     ("food", "冰箱里没有东西，我家没有冰箱，食材储存和厨房饮食限制"),
     ("food", "饮食禁忌、过敏、口味偏好，帮我规划早餐午餐晚饭"),
+    ("health", "身体状况、生病发烧头疼、吃药就医与健康恢复"),
+    ("health", "睡眠作息、慢性症状、体检指标与身体不适护理"),
     ("code", "开发代码项目，修复报错，运行测试，仓库与开发环境"),
     ("code", "实现程序功能，排查函数和脚本，项目进度和技术约束"),
     ("relationship", "我们的关系，认识以来的经历，对彼此的认识"),
@@ -72,7 +74,7 @@ def fact_route_from_embedding(vectors, key, *, task_context=None):
     are internal admission limits, not operational feature switches.
     """
     explicit = (task_context or {}).get("task_category")
-    if explicit in {"food", "code", "schedule", "relationship"}:
+    if explicit in {"food", "code", "schedule", "relationship", "health"}:
         return {"task_category": explicit, "source": "task_context"}
     if len(vectors) == len(_FACT_ROUTE_ANCHORS) + 1:
         _fact_route_cache[key] = vectors[1:]

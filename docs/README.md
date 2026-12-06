@@ -13,7 +13,7 @@
 | scheduler | [modules/scheduler/](modules/scheduler/README.md)（8 篇现行） | [archive/scheduler/](archive/scheduler/README.md)（1 篇） |
 | tools | [modules/tools/](modules/tools/README.md)（10 篇现行） | [archive/tools/](archive/tools/README.md)（2 篇） |
 | prompt | [modules/prompt/](modules/prompt/README.md)（9 篇现行） | [archive/prompt/](archive/prompt/README.md)（0 篇） |
-| companion/character | [modules/companion/](modules/companion/README.md)（12 篇现行） | [archive/companion/](archive/companion/README.md)（1 篇） |
+| companion/character | [modules/companion/](modules/companion/README.md)（10 篇现行） | [archive/companion/](archive/companion/README.md)（3 篇） |
 | conversation | [modules/conversation/](modules/conversation/README.md)（8 篇现行） | [archive/conversation/](archive/conversation/README.md)（0 篇） |
 | autonomy | [modules/autonomy/](modules/autonomy/README.md)（9 篇现行） | [archive/autonomy/](archive/autonomy/README.md)（1 篇） |
 | dream | [modules/dream/](modules/dream/README.md)（3 篇现行） | [archive/dream/](archive/dream/README.md)（0 篇） |

@@ -13,6 +13,7 @@ are strictly read-only; `--apply` is required to write to target owners.
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import sqlite3
@@ -30,9 +31,23 @@ if str(ROOT) not in sys.path:
 from core import character_document_library as library  # noqa: E402
 from core import character_self_db as self_db  # noqa: E402
 from core import studio_spaces  # noqa: E402
+from core.backup_state import (  # noqa: E402
+    BackupError,
+    PROTECTION_MODE_PROTECTED_VOLUME,
+    create_snapshot,
+    verify_snapshot,
+)
 from core.document_reading import revision as doc_revision  # noqa: E402
 from core.memory import unified_facts  # noqa: E402
 from core.sandbox import get_paths  # noqa: E402
+
+
+class MigrationError(RuntimeError):
+    """Explicit failure during domain migration source read, preflight, or verification."""
+
+    def __init__(self, message: str, *, code: str = "migration_error"):
+        super().__init__(message)
+        self.code = code
 
 SOURCE_FOOD = "food_memory"
 SOURCE_RELATIONSHIP = "relationship_facts"
@@ -113,8 +128,11 @@ def _read_sqlite_rows(path: Path, table: str) -> list[dict]:
     if not path.exists():
         return []
     try:
-        with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
+            quick = db.execute("PRAGMA quick_check(1)").fetchone()
+            if not quick or str(quick[0]).lower() != "ok":
+                raise MigrationError(f"sqlite_corrupt:{path.name}", code="sqlite_corrupt")
             exists = db.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
                 (table,),
@@ -122,8 +140,13 @@ def _read_sqlite_rows(path: Path, table: str) -> list[dict]:
             if not exists:
                 return []
             return [dict(r) for r in db.execute(f'SELECT * FROM "{table}"')]
-    except sqlite3.Error:
-        return []
+    except MigrationError:
+        raise
+    except (sqlite3.Error, OSError) as exc:
+        raise MigrationError(
+            f"sqlite_read_failed:{path.name}:{type(exc).__name__}",
+            code="sqlite_read_failed",
+        ) from exc
 
 
 def _all_self_db_rows(table: str, uid: str, char_id: str) -> list[dict]:
@@ -187,14 +210,24 @@ def discover_scopes() -> list[tuple[str, str]]:
 def _load_legacy_relationship_yaml(uid: str, char_id: str) -> list[dict]:
     paths = get_paths()
     yaml_path = paths.user_memory_root(uid, char_id=char_id) / "relationship_facts.yaml"
-    if yaml_path.exists():
-        try:
-            data = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or []
-            if isinstance(data, list):
-                return [item for item in data if isinstance(item, dict)]
-        except Exception:
-            return []
-    return []
+    if not yaml_path.exists():
+        return []
+    try:
+        raw_text = yaml_path.read_text(encoding="utf-8")
+        data = yaml.safe_load(raw_text)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise MigrationError(
+            f"yaml_read_failed:{yaml_path.name}:{type(exc).__name__}",
+            code="yaml_read_failed",
+        ) from exc
+    if data is None:
+        return []
+    if not isinstance(data, list):
+        raise MigrationError(
+            f"yaml_invalid_root:{yaml_path.name}",
+            code="yaml_invalid_root",
+        )
+    return [item for item in data if isinstance(item, dict)]
 
 
 def _load_precutover_relationship_snapshot(uid: str, char_id: str) -> list[dict] | None:
@@ -204,11 +237,31 @@ def _load_precutover_relationship_snapshot(uid: str, char_id: str) -> list[dict]
             full = _reassemble_chunks(row, chunks)
             try:
                 parsed = json.loads(full.get("payload_json") or "null")
-                if isinstance(parsed, list):
-                    return [item for item in parsed if isinstance(item, dict)]
-            except ValueError:
-                pass
+            except ValueError as exc:
+                raise MigrationError("archive_snapshot_corrupt", code="archive_snapshot_corrupt") from exc
+            if isinstance(parsed, list):
+                return [item for item in parsed if isinstance(item, dict)]
+            raise MigrationError("archive_snapshot_corrupt", code="archive_snapshot_corrupt")
     return None
+
+
+def _load_document_library_rows(uid: str, char_id: str) -> list[dict]:
+    path = get_paths().character_document_index(uid, char_id=char_id)
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise MigrationError(
+            f"library_index_read_failed:{path.name}:{type(exc).__name__}",
+            code="library_index_read_failed",
+        ) from exc
+    if not isinstance(data, list):
+        raise MigrationError(
+            f"library_index_invalid_root:{path.name}",
+            code="library_index_invalid_root",
+        )
+    return [row for row in data if isinstance(row, dict)]
 
 
 def export_food(uid: str, char_id: str) -> list[dict]:
@@ -313,7 +366,7 @@ def export_document_notes(uid: str, char_id: str) -> list[dict]:
             parsed["revision"] = int(parsed.get("revision") or 0)
         self_db_by_key[key] = parsed
 
-    for doc_row in library._load(uid, char_id):
+    for doc_row in _load_document_library_rows(uid, char_id):
         if doc_row.get("deleted_at") or str(doc_row.get("uid")) != str(uid) or doc_row.get("char_id") != char_id:
             continue
         doc_id = str(doc_row.get("document_id") or "")
@@ -556,8 +609,102 @@ def _quote_space_payload(uid: str, char_id: str, row: dict, key: str) -> dict:
             "note_changes": list(row.get("note_changes") or []),
             "related_memories": list(related or []),
             "content_hash": _hash(row),
+            "source_origin": "legacy_migration_snapshot",
+            "source_verified": False,
         },
     }
+
+
+def _preflight_and_backup(installation: Path, output: Path) -> dict[str, Any]:
+    created = create_snapshot(installation, output, protection_mode=PROTECTION_MODE_PROTECTED_VOLUME)
+    verified = verify_snapshot(output)
+    if not verified.get("ok"):
+        raise BackupError("backup_verify_failed", "migration backup verification failed")
+    checksum = (output / "manifest.sha256").read_text(encoding="ascii").strip()
+    if len(checksum) != 64:
+        raise BackupError("backup_verify_failed", "migration backup checksum is invalid")
+    return {
+        "backup_id": created["backup_id"],
+        "file_count": created["file_count"],
+        "verified": True,
+        "manifest_sha256": checksum,
+        "protection_mode": created["protection_mode"],
+    }
+
+
+def _fact_row_matches_expected(row: dict, expected_fact: dict) -> bool:
+    try:
+        raw_val = json.loads(row.get("value_text") or "null")
+    except ValueError:
+        return False
+    if isinstance(raw_val, dict) and isinstance(raw_val.get("_fact_record"), dict):
+        stored_fact = raw_val["_fact_record"]
+        return (
+            row.get("content_hash") == _hash(expected_fact)
+            and row.get("fact_id") == expected_fact.get("fact_id")
+            and row.get("subject") == expected_fact.get("subject")
+            and row.get("predicate") == expected_fact.get("predicate")
+            and row.get("status") == expected_fact.get("status")
+            and row.get("category") == expected_fact.get("category")
+            and row.get("sensitivity") == expected_fact.get("sensitivity")
+            and stored_fact == expected_fact
+        )
+    return _matches_legacy_fact_row(row, expected_fact)
+
+
+def _food_row_matches_expected(row: dict, expected_row: dict) -> bool:
+    return (
+        row.get("content_hash") == _hash(expected_row)
+        and str(row.get("message_id") or "") == str(expected_row.get("message_id") or "")
+        and float(row.get("ts") or 0) == float(expected_row.get("ts") or 0)
+        and str(row.get("name") or "") == str(expected_row.get("name") or "")
+        and str(row.get("kind") or "") == str(expected_row.get("kind") or "")
+        and str(row.get("value") or "") == str(expected_row.get("value") or "")
+        and str(row.get("quote") or "") == str(expected_row.get("quote") or "")
+    )
+
+
+def _strip_runtime_related_fields(entries: Any) -> list[dict]:
+    out = []
+    for entry in (entries or []):
+        if isinstance(entry, dict):
+            cleaned = {k: v for k, v in entry.items() if k not in {"source_available", "source_verified"}}
+            out.append(cleaned)
+        else:
+            out.append(entry)
+    return out
+
+
+def _quote_value_matches_expected(val: dict, expected_row: dict) -> bool:
+    related_expected = expected_row.get("related_memories")
+    if related_expected is None:
+        try:
+            parsed = json.loads(expected_row.get("related_json") or "[]")
+            related_expected = parsed.get("related_memories", []) if isinstance(parsed, dict) else parsed
+        except ValueError:
+            related_expected = []
+    return (
+        val.get("content_hash") == _hash(expected_row)
+        and str(val.get("message_id") or "") == str(expected_row.get("message_id") or "")
+        and str(val.get("author") or "") == str(expected_row.get("author") or "")
+        and float(val.get("message_ts") or 0) == float(expected_row.get("message_ts") or 0)
+        and str(val.get("text") or "") == str(expected_row.get("text") or "")
+        and str(val.get("note") or "") == str(expected_row.get("note") or "")
+        and list(val.get("note_changes") or []) == list(expected_row.get("note_changes") or [])
+        and _strip_runtime_related_fields(val.get("related_memories")) == _strip_runtime_related_fields(related_expected)
+    )
+
+
+def _doc_note_matches_expected(existing: dict, expected: dict) -> bool:
+    return (
+        str(existing.get("content") or "") == str(expected.get("content") or "")
+        and int(existing.get("start_offset") or 0) == int(expected.get("start_offset") or 0)
+        and int(existing.get("end_offset") or 0) == int(expected.get("end_offset") or 0)
+        and str(existing.get("source") or "character") == str(expected.get("source") or "character")
+        and str(existing.get("text_revision") or "") == str(expected.get("text_revision") or "")
+        and str(existing.get("doc_content_hash") or "") == str(expected.get("doc_content_hash") or "")
+        and int(existing.get("revision") or 0) == int(expected.get("revision") or 0)
+    )
 
 
 def dry_run(uid: str, char_id: str) -> dict:
@@ -576,11 +723,21 @@ def dry_run(uid: str, char_id: str) -> dict:
     return report
 
 
-def run_migration(uid: str, char_id: str) -> dict:
-    """Apply idempotent migration onto formal owners for one scope."""
+def run_migration(
+    uid: str,
+    char_id: str,
+    *,
+    backup_output: Path | None = None,
+    installation_root: Path | None = None,
+) -> dict:
+    """Apply idempotent, non-destructive migration onto formal owners for one scope."""
     plan = _plan(uid, char_id)
+    backup_info: dict[str, Any] | None = None
+    if backup_output is not None:
+        backup_info = _preflight_and_backup(installation_root or ROOT, backup_output)
     now = time.time()
     duplicates: dict[str, int] = {}
+    conflicts: list[dict[str, str]] = []
 
     self_db_items = [(r, t, d) for r, t, d in plan if t in _TABLE_COLUMNS]
     quote_items = [(r, t, d) for r, t, d in plan if t == "studio_spaces:quote_collection"]
@@ -592,6 +749,11 @@ def run_migration(uid: str, char_id: str) -> dict:
             _ensure_self_db_table(table, uid, char_id)
 
         def commit(conn, principal):
+            existing_chunks = [
+                dict(c) for c in conn.execute(
+                    f'SELECT chunk_key, field, part, chunk FROM "{CHUNK_TABLE}"'
+                ).fetchall()
+            ]
             for record, table, data in self_db_items:
                 key = data["migration_key"]
                 row = _physical_self_db_row(table, data, now)
@@ -600,10 +762,41 @@ def run_migration(uid: str, char_id: str) -> dict:
                     if col in cols:
                         row[col] = record[col]
                 chunks = _split_archive_chunks(key, row) if table == ARCHIVE_TABLE else []
-                prior = conn.execute(f'SELECT _id FROM "{table}" WHERE migration_key=?', (key,)).fetchone()
-                if prior:
+                prior = conn.execute(f'SELECT * FROM "{table}" WHERE migration_key=?', (key,)).fetchone()
+                if prior is not None:
+                    prior_dict = dict(prior)
                     mod = record["source_module"]
-                    duplicates[mod] = duplicates.get(mod, 0) + 1
+                    repair_incomplete = False
+                    if table == FACTS_TABLE:
+                        matches = _fact_row_matches_expected(prior_dict, data["fact"])
+                    elif table == FOOD_HISTORY_TABLE:
+                        matches = _food_row_matches_expected(prior_dict, data["row"])
+                    else:
+                        full_prior = _reassemble_chunks(prior_dict, existing_chunks)
+                        try:
+                            logical_now = json.loads(full_prior.get("payload_json") or "null")
+                        except ValueError:
+                            logical_now = None
+                        if prior_dict.get("content_hash") == row["content_hash"]:
+                            if _hash(logical_now) == row["content_hash"]:
+                                matches = True
+                            else:
+                                matches = False
+                                repair_incomplete = True
+                        else:
+                            matches = False
+                    if matches:
+                        duplicates[mod] = duplicates.get(mod, 0) + 1
+                        continue
+                    if not repair_incomplete:
+                        conflicts.append({
+                            "migration_key": key,
+                            "target": table,
+                            "reason": "target_modified_conflict",
+                            "source_hash": str(row.get("content_hash") or ""),
+                            "target_hash": str(prior_dict.get("content_hash") or ""),
+                        })
+                        continue
                     conn.execute(f'DELETE FROM "{table}" WHERE migration_key=?', (key,))
                 conn.execute(f'DELETE FROM "{CHUNK_TABLE}" WHERE chunk_key=?', (key,))
                 for target, values in [(table, row)] + [(CHUNK_TABLE, c) for c in chunks]:
@@ -620,37 +813,47 @@ def run_migration(uid: str, char_id: str) -> dict:
     # 2. Quote Notebook -> Studio Spaces (generic character space template)
     if quote_items:
         spaces = studio_spaces.list_spaces(user_id=uid, char_id=char_id)
-        space_meta = next((s for s in spaces if s.get("name") == QUOTE_SPACE_NAME), None)
-        if space_meta is None:
-            space = studio_spaces.create_space(user_id=uid, char_id=char_id, name=QUOTE_SPACE_NAME, layout="list")
-        else:
-            space = studio_spaces.get_space(space_meta["id"], user_id=uid, char_id=char_id)
-        existing_by_key = {
-            (item.get("data") or {}).get("value", {}).get("migration_key"): item
-            for item in space.get("items") or []
-            if (item.get("data") or {}).get("template") == QUOTE_TEMPLATE
-        }
-        for record, _target, data in quote_items:
+        existing_by_key: dict[str, tuple[dict, dict]] = {}
+        target_space: dict | None = None
+        for s in spaces:
+            full_s = studio_spaces.get_space(s["id"], user_id=uid, char_id=char_id)
+            if full_s.get("name") == QUOTE_SPACE_NAME and target_space is None:
+                target_space = full_s
+            for item in full_s.get("items") or []:
+                d = item.get("data") or {}
+                if d.get("template") == QUOTE_TEMPLATE:
+                    mk = (d.get("value") or {}).get("migration_key")
+                    if mk:
+                        existing_by_key[mk] = (full_s, item)
+        if target_space is None:
+            target_space = studio_spaces.create_space(user_id=uid, char_id=char_id, name=QUOTE_SPACE_NAME, layout="list")
+        for _record, _target, data in quote_items:
             key = data["migration_key"]
             payload = _quote_space_payload(uid, char_id, data["row"], key)
             title = str(data["row"].get("text") or "")[:60]
             if key in existing_by_key:
-                duplicates[SOURCE_QUOTE] = duplicates.get(SOURCE_QUOTE, 0) + 1
-                item = existing_by_key[key]
-                studio_spaces.update_item(
-                    space["id"], item["id"], user_id=uid, char_id=char_id,
-                    title=title, data=payload, expected_revision=item["revision"],
-                )
+                _item_space, item = existing_by_key[key]
+                existing_val = ((item.get("data") or {}).get("value") or {})
+                if _quote_value_matches_expected(existing_val, data["row"]) and (item.get("title") or "") == title:
+                    duplicates[SOURCE_QUOTE] = duplicates.get(SOURCE_QUOTE, 0) + 1
+                else:
+                    conflicts.append({
+                        "migration_key": key,
+                        "target": "studio_spaces:quote_collection",
+                        "reason": "target_modified_conflict",
+                        "source_hash": str(payload["value"].get("content_hash") or ""),
+                        "target_hash": str(existing_val.get("content_hash") or ""),
+                    })
             else:
-                studio_spaces.add_item(
-                    space["id"], user_id=uid, char_id=char_id,
-                    item_type="widget", title=title, data=payload,
+                studio_spaces.add_migrated_quote_item(
+                    target_space["id"], user_id=uid, char_id=char_id,
+                    title=title, data=payload,
                 )
 
     # 3. Document Notes -> character_document_library
     if doc_items:
         with library.scope_lock(uid, char_id):
-            rows = library._load(uid, char_id)
+            rows = _load_document_library_rows(uid, char_id)
             by_doc = {r.get("document_id"): r for r in rows if not r.get("deleted_at")}
             dirty = False
             for _record, _target, data in doc_items:
@@ -675,12 +878,16 @@ def run_migration(uid: str, char_id: str) -> dict:
                     "doc_content_hash": note_row.get("doc_content_hash") or _hash(str(doc.get("searchable_text") or "")),
                 }
                 if idx is not None:
-                    if doc_notes[idx] != normalized:
-                        doc_notes[idx] = normalized
-                        doc["notes"] = doc_notes
-                        dirty = True
-                    else:
+                    if _doc_note_matches_expected(doc_notes[idx], normalized):
                         duplicates[SOURCE_DOCUMENT] = duplicates.get(SOURCE_DOCUMENT, 0) + 1
+                    else:
+                        conflicts.append({
+                            "migration_key": data["migration_key"],
+                            "target": "character_document_library:notes",
+                            "reason": "target_modified_conflict",
+                            "source_hash": str(normalized.get("doc_content_hash") or ""),
+                            "target_hash": str(doc_notes[idx].get("doc_content_hash") or ""),
+                        })
                 else:
                     doc_notes.append(normalized)
                     doc["notes"] = doc_notes
@@ -689,6 +896,9 @@ def run_migration(uid: str, char_id: str) -> dict:
                 raise RuntimeError("document_library_migration_write_failed")
 
     out = _stats(uid, char_id, plan, written={"duplicates": duplicates})
+    out["conflicts"] = conflicts
+    if backup_info is not None:
+        out["backup"] = backup_info
     out["verification"] = verify(uid, char_id, plan=plan)
     return out
 
@@ -749,10 +959,10 @@ def verify(uid: str, char_id: str, *, plan: list[tuple[dict, str, dict]] | None 
                 if _hash(logical_now) != row.get("content_hash") or _hash(data["payload"]) != row.get("content_hash"):
                     hash_mismatch.append(key)
             elif target == FACTS_TABLE:
-                if _hash(data["fact"]) != row.get("content_hash") and not _matches_legacy_fact_row(row, data["fact"]):
+                if not _fact_row_matches_expected(row, data["fact"]):
                     hash_mismatch.append(key)
             elif target == FOOD_HISTORY_TABLE:
-                if _hash(data["row"]) != row.get("content_hash"):
+                if not _food_row_matches_expected(row, data["row"]):
                     hash_mismatch.append(key)
         elif target == "studio_spaces:quote_collection":
             if space_quotes is None:
@@ -772,12 +982,12 @@ def verify(uid: str, char_id: str, *, plan: list[tuple[dict, str, dict]] | None 
             if val is None:
                 missing.append(key)
                 continue
-            if val.get("content_hash") != _hash(data["row"]) or val.get("text") != data["row"].get("text"):
+            if not _quote_value_matches_expected(val, data["row"]):
                 hash_mismatch.append(key)
         elif target == "character_document_library:notes":
             if doc_notes_by_key is None:
                 doc_notes_by_key = {}
-                for doc_row in library._load(uid, char_id):
+                for doc_row in _load_document_library_rows(uid, char_id):
                     if doc_row.get("deleted_at") or doc_row.get("uid") != uid or doc_row.get("char_id") != char_id:
                         continue
                     doc_id = str(doc_row.get("document_id") or "")
@@ -787,6 +997,8 @@ def verify(uid: str, char_id: str, *, plan: list[tuple[dict, str, dict]] | None 
                         nid = f"auto_{part['start']}_{part['end']}"
                         doc_notes_by_key[migration_key(SOURCE_DOCUMENT, f"{doc_id}:{nid}")] = {
                             "content": str(part.get("summary") or "")[:600],
+                            "source": "summary_model",
+                            "revision": 0,
                             "start_offset": int(part["start"]),
                             "end_offset": int(part["end"]),
                             "doc_content_hash": doc_hash,
@@ -795,17 +1007,16 @@ def verify(uid: str, char_id: str, *, plan: list[tuple[dict, str, dict]] | None 
                     for note in (doc_row.get("notes") or []):
                         if isinstance(note, dict) and note.get("note_id"):
                             doc_notes_by_key[migration_key(SOURCE_DOCUMENT, f"{doc_id}:{note['note_id']}")] = {
-                                **note, "doc_content_hash": note.get("doc_content_hash") or doc_hash,
+                                **note,
+                                "doc_content_hash": note.get("doc_content_hash") or doc_hash,
+                                "text_revision": note.get("text_revision") or text_rev,
                             }
             stored = doc_notes_by_key.get(key)
             if stored is None:
                 missing.append(key)
                 continue
             expected = data["row"]
-            if (stored.get("content") != expected.get("content")
-                    or int(stored.get("start_offset") or 0) != int(expected.get("start_offset") or 0)
-                    or int(stored.get("end_offset") or 0) != int(expected.get("end_offset") or 0)
-                    or stored.get("doc_content_hash") != expected.get("doc_content_hash")):
+            if not _doc_note_matches_expected(stored, expected):
                 hash_mismatch.append(key)
 
     for table in rows_by_table:
@@ -820,6 +1031,7 @@ def verify(uid: str, char_id: str, *, plan: list[tuple[dict, str, dict]] | None 
         "missing": missing,
         "duplicates": sorted(set(duplicates)),
         "hash_mismatch": hash_mismatch,
+        "conflicts": sorted(set(hash_mismatch)),
     }
 
 
@@ -833,31 +1045,42 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--inventory", action="store_true", help="Read-only scope inventory and dry-run totals")
     mode.add_argument("--dry-run", action="store_true", help="Read-only dry-run (default)")
-    mode.add_argument("--apply", action="store_true", help="Execute migration for one explicit --uid and --char-id")
+    mode.add_argument("--apply", action="store_true", help="Execute migration for one explicit --uid and --char-id after verified backup")
     mode.add_argument("--verify", action="store_true", help="Verify migrated targets against read-only sources")
     parser.add_argument("--uid", default="", help="Owner UID (required for --apply)")
     parser.add_argument("--char-id", default="", help="Character ID (required for --apply)")
+    parser.add_argument("--backup-output", type=Path, default=None, help="New protected-volume backup directory (required with --apply)")
     args = parser.parse_args(argv)
 
     if args.apply:
         if not args.uid or not args.char_id:
             parser.error("--apply requires both --uid and --char-id")
-        out = run_migration(args.uid, args.char_id)
+        if args.backup_output is None:
+            parser.error("--apply requires --backup-output")
+        try:
+            out = run_migration(args.uid, args.char_id, backup_output=args.backup_output, installation_root=ROOT)
+        except (BackupError, MigrationError, RuntimeError, ValueError) as exc:
+            print(json.dumps({"ok": False, "error": getattr(exc, "code", type(exc).__name__)}, ensure_ascii=False), file=sys.stderr)
+            return 2
         print(json.dumps(out, ensure_ascii=False, indent=2))
-        return 0 if out["verification"]["ok"] else 1
+        return 0 if out["verification"]["ok"] and not out.get("conflicts") else 1
 
-    if args.verify:
-        targets = [(args.uid, args.char_id)] if args.uid and args.char_id else discover_scopes()
-        out = [{"scope": {"uid_hash": _scope_id_hash(u), "char_id": c}, "verification": verify(u, c)} for u, c in targets]
+    try:
+        if args.verify:
+            targets = [(args.uid, args.char_id)] if args.uid and args.char_id else discover_scopes()
+            out = [{"scope": {"uid_hash": _scope_id_hash(u), "char_id": c}, "verification": verify(u, c)} for u, c in targets]
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+            return 0 if all(item["verification"]["ok"] for item in out) else 1
+
+        if args.uid and args.char_id:
+            out = dry_run(args.uid, args.char_id)
+        else:
+            out = inventory()
         print(json.dumps(out, ensure_ascii=False, indent=2))
-        return 0 if all(item["verification"]["ok"] for item in out) else 1
-
-    if args.uid and args.char_id:
-        out = dry_run(args.uid, args.char_id)
-    else:
-        out = inventory()
-    print(json.dumps(out, ensure_ascii=False, indent=2))
-    return 0
+        return 0
+    except (MigrationError, RuntimeError, ValueError) as exc:
+        print(json.dumps({"ok": False, "error": getattr(exc, "code", type(exc).__name__)}, ensure_ascii=False), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

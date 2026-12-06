@@ -131,6 +131,7 @@ class Pipeline:
             group_context=context["group_context"],
             user_identity_text=context["user_identity_text"],
             user_facts_text=context.get("user_facts_text", ""),
+            fact_text=context.get("fact_text", ""),
             event_search_result=context["event_search_result"],
             lore_entries=context["lore_entries"],
             tool_result=tool_result,

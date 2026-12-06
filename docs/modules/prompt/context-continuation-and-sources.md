@@ -6,7 +6,7 @@
 
 `10.9_pinned_tool_results`（drop_priority=85）注入有界、已授权工具快照，与近期结果去重；成功owner轮幂等扣减，预算裁剪可移除。来源隔离见 [tool-result-pins.md](tool-result-pins.md)。
 
-`5.2_food_tastes`（drop_priority=40）只包含明确口味及证据时间；启用饮食清单时 profile 的 `pref.food` 不进常驻投影。具体食品由工具按需读；见 [food-memory.md](food-memory.md)。
+原 `5.2_food_tastes` 专用层已于 P1-E 退役；`pref.food` 及饮食相关约束通过统一事实召回（`unified_facts` + `working_recall` `fact_text`）接入 `5.1_user_facts`。历史设计见归档 [food-memory.md](../../archive/companion/food-memory.md)。
 
 ## 资料接续（2026-09-13）
 

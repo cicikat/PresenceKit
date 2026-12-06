@@ -109,7 +109,7 @@ class PromptContext:
         stage_presence / stage_transcript / stage_transcript_private /
         continuity_messages / current_time
     关系与画像: relation / profile / user_identity_text / user_facts_text /
-        relationship_span_text
+        fact_text / relationship_span_text
     记忆召回: event_search_result / episodic_result / episodic_fallback_result /
         episodic_top_bucket / memory_dossier_context / mid_term_context /
         diary_context / lore_entries / web_recall_result / web_recall_hits
@@ -151,6 +151,7 @@ class PromptContext:
     dream_impression_text: str = ""
     char_id: str = DEFAULT_CHAR_ID
     user_facts_text: str = ""
+    fact_text: str = ""
     stage_presence: str = ""
     stage_transcript: str = ""
     stage_transcript_private: bool = False

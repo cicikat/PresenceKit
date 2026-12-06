@@ -51,9 +51,7 @@ janitor_vector_repair 返回检查时间、缺失/尝试/完成/剩余数量与�
 最多8条/1200字符，不截断半条概要；保留最近能容纳的条目并以发生时间升序展示。
 派生概要明确可能有偏差；原始记录与既有12h过期/20条存储上限不变。
 
-收藏小本本是用户/角色隔离的原话快照与笔记，写入 provenance，整本不参与常驻召回；来源遗忘与删除收藏独立，见 [quote-notebook.md](quote-notebook.md)。
-
-饮食证据独立台账、明确覆盖及口味投影见 [food-memory.md](food-memory.md)。写入带 provenance，梦境/群聊/web echo/低置信度 ASR 不进入记录；迁移默认 dry-run。
+原独立「收藏小本本」与「饮食清单」模块已于 P1-E 退役：原话收藏归入创作空间（`core/studio_spaces.py` `quote_collection` 模板，受 Event Store 来源真实性校验），饮食偏好/约束归入统一事实通道（`core/memory/unified_facts.py` + `core/task_routing.py`）。历史设计见归档 [quote-notebook.md](../../archive/companion/quote-notebook.md) 与 [food-memory.md](../../archive/companion/food-memory.md)。
 
 ## Character topic dossiers (Brief 258)
 

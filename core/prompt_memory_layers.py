@@ -115,6 +115,7 @@ def build_profile_layers(state) -> None:
     tags = ctx.tags
     char_id = ctx.char_id
     user_facts_text = ctx.user_facts_text
+    fact_text = ctx.fact_text
     self_agent_md_snapshot = ctx.self_agent_md_snapshot
     user_pronoun = state.user_pronoun
     # 层 5：关于这个用户（用户画像）
@@ -147,19 +148,17 @@ def build_profile_layers(state) -> None:
             "_provenance": _profile_selection["pref_provenance"],
         })
 
-    # 层 5.1：本角色拥有的用户信息
-    # 来自 user_facts.py；按 uid+char_id 隔离。
-    # 标题明确区分：角色不应把此处内容当作自己的记忆或感受。
-    if user_facts_text:
-        messages.append({
-            "role": "system",
-            "content": (
-                _pt('<用户客观信息>\n【本角色了解到的用户信息】\n')
-                + user_facts_text
-                + _pt('\n</用户客观信息>')
-            ),
-            "_layer": "5.1_user_facts",
-        })
+    # 层 5.1：本角色拥有的用户信息（user_facts.py 与统一事实召回 fact_text，按 uid+char_id 隔离）
+    _fact_parts = [part for part in (user_facts_text, fact_text) if part]
+    if _fact_parts:
+        _fact_msg = {
+            "role": "system", "_layer": "5.1_user_facts",
+            "content": _pt('<用户客观信息>\n【本角色了解到的用户信息】\n') + "\n".join(_fact_parts) + _pt('\n</用户客观信息>'),
+        }
+        if fact_text:
+            _fact_msg["_typed_evidence"] = ctx.typed_evidence or []
+            _fact_msg["_provenance"] = {"mode": "task_routed", "source": "unified_facts"}
+        messages.append(_fact_msg)
 
     # 层 5.2：待办备忘录（让角色随时知道用户记了什么）
     if reminders:
