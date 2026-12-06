@@ -309,6 +309,7 @@ class RealityContextReader:
         # user_facts_text / profile，不重复注入）。
         _q6_fact_ids: list = []
         _q6_facts: list = []
+        _typed_evidence: list = []
         try:
             from core.memory.unified_facts import retrieve_facts as _retrieve_facts
             _task_category = None
@@ -356,11 +357,17 @@ class RealityContextReader:
                 if not _skip_recall:
                     from core.memory.working_recall import render_fused_events
                     _fused = render_fused_events(scope, _wm_recall["candidates"],
-                        occurred_after=_since_ts, occurred_before=_until_ts)
+                        occurred_after=_since_ts, occurred_before=_until_ts,
+                        task_category=_task_category, space_id=space_id)
                     event_search_result = _fused["text"]
+                    _typed_evidence = _fused["evidence"]
+                    episodic_result = episodic_fallback_result = ""
                     _er_event_ids = _fused["event_ids"]
+                    _er_episode_ids = [ref["source_id"] for ref in _fused["typed_refs"]
+                                       if ref["source_type"] == "episode"]
                     _prior_hits = {hit["id"]: hit for hit in _er_trace.get("event_log_hits", [])}
-                    _scores = {hit["id"]: hit for hit in _wm_recall["candidates"]}
+                    _scores = {hit["source_id"]: hit for hit in _wm_recall["candidates"]
+                               if hit["source_type"] == "event"}
                     _er_trace["raw_event_ids"] = _er_event_ids
                     _er_trace["raw_turn_ids"] = _fused["turn_ids"]
                     _er_trace["event_log_hits"] = [
@@ -368,6 +375,7 @@ class RealityContextReader:
                            "score": _scores[event_id]["rrf_score"]}),
                          "rrf_score": _scores[event_id]["rrf_score"]} for event_id in _er_event_ids]
                     _wm_recall["diagnostics"]["injected_event_ids"] = _er_event_ids
+                    _wm_recall["diagnostics"]["injected_typed_refs"] = _fused["typed_refs"]
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
                 _wm_anchor = _wm.build_thread_anchor(
@@ -385,12 +393,6 @@ class RealityContextReader:
         user_identity_text   = await user_identity.format_for_prompt(uid, char_id=char_id)
         # Character-owned user facts; no cross-character fallback
         user_facts_text      = user_facts.format_for_prompt(uid, char_id=char_id)
-
-        if _q6_facts:
-            import json
-            user_facts_text += "\n" + "\n".join(
-                f"[fact_id={fact['fact_id']} source={fact.get('source_type', '')}] {fact['predicate']}: {json.dumps(fact['value'], ensure_ascii=False)}"
-                for fact in _q6_facts)[:1800]
 
         # M5：相识日期事实——只在长期问题时取，平时不常驻
         _relationship_span_text = ""
@@ -692,6 +694,7 @@ class RealityContextReader:
             "thread_anchor_text": _wm_anchor,
             # 批次 06：组装未入选候选（pipeline 透传进 PromptContext）
             "assembly_rejected": _assembly_rejected,
+            "typed_evidence": _typed_evidence,
             "merged_tags": _wm_merged_tags,
             "merged_tag_sources": _wm_merged_tag_sources,
             "working_memory_diag": _wm_diag,

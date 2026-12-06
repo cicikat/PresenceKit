@@ -1,31 +1,77 @@
-"""Hydrate fused working-memory evidence through the canonical scope fence."""
+"""Hydrate typed evidence through its owner, sharing one ranked budget."""
+import json
+import logging
+
 from core.memory import event_query
+
+logger = logging.getLogger(__name__)
 
 
 def render_fused_events(scope, candidates, *, max_chars=2000,
-                        occurred_after=None, occurred_before=None):
-    rows = {row["event_id"]: row for row in event_query.recall_events_by_id(
-        scope, [c["id"] for c in candidates])}
-    lines, selected = [], []
-    used = 0
+                        occurred_after=None, occurred_before=None,
+                        task_category=None, space_id=None):
+    admitted = []
     for candidate in candidates:
-        row = rows.get(candidate["id"])
+        bound = candidate.get("scope")
+        if bound is not None and bound != {
+                "uid": scope.uid, "char_id": scope.character_id,
+                "space_id": str(space_id or "")}:
+            continue
+        admitted.append(candidate)
+    rows = {}
+    for kind in ("event", "fact", "episode"):
+        ids = [c["source_id"] for c in admitted if c["source_type"] == kind]
+        if not ids:
+            continue
+        try:
+            if kind == "event":
+                records = [(r["event_id"], r) for r in event_query.recall_events_by_id(scope, ids)]
+            elif kind == "fact":
+                from core.memory.unified_facts import retrieve_facts
+                records = [(r["fact_id"], r) for r in retrieve_facts(
+                    scope.uid, char_id=scope.character_id, task_category=task_category)
+                    if r["fact_id"] in ids] if task_category else []
+            else:
+                from core.memory.episodic_memory import hydrate_episodes
+                records = [(r["id"], r) for r in hydrate_episodes(scope, ids)]
+            rows.update({(kind, key): row for key, row in records})
+        except Exception as exc:
+            logger.debug("[working_recall] %s: %s", kind, type(exc).__name__)
+    lines, selected, event_ids, turn_ids, evidence = [], [], [], [], []
+    used = 0
+    for candidate in admitted:
+        kind, key = candidate["source_type"], candidate["source_id"]
+        row = rows.get((kind, key))
         if not row:
             continue
-        ts = row.get("occurred_at") or 0
-        if occurred_after is not None and ts < occurred_after:
-            continue
-        if occurred_before is not None and ts >= occurred_before:
-            continue
-        header = (f"[event_id={row['event_id']} actor={row['actor']} "
+        if kind != "fact":
+            ts = row.get("occurred_at") or row.get("timestamp") or 0
+            if occurred_after is not None and ts < occurred_after:
+                continue
+            if occurred_before is not None and ts >= occurred_before:
+                continue
+        refs = (row.get("source_event_ids") or [] if kind == "episode" else
+                row.get("source_message_ids") or [] if kind == "fact" else [key])
+        if kind == "fact":
+            body = f"{row['predicate']}: {json.dumps(row['value'], ensure_ascii=False)}"
+        elif kind == "episode":
+            from core.memory.episodic_memory import format_for_prompt
+            body = format_for_prompt([row])
+        else:
+            body = str(row.get("memory_text") or row.get("visible_text") or "")
+        header = (f"[source_type={kind} source_id={key} "
                   f"rrf={candidate['rrf_score']} channels={','.join(candidate['channels'])} visibility=allowed] ")
         remaining = max_chars - used - 1
-        if remaining <= len(header):
-            break
-        body = str(row.get("memory_text") or row.get("visible_text") or "")
+        if not body or remaining <= len(header):
+            continue
         line = header + body[:min(400, remaining - len(header))]
         lines.append(line)
-        selected.append(row["event_id"])
+        selected.append({"source_type": kind, "source_id": key,
+                         "source_refs": refs, "visibility": "allowed"})
+        evidence.append({"ref": selected[-1], "text": line})
+        if kind == "event":
+            event_ids.append(key)
+            turn_ids.append(row["turn_id"])
         used += len(line) + 1
-    return {"text": "\n".join(lines), "event_ids": selected,
-            "turn_ids": list(dict.fromkeys(rows[event_id]["turn_id"] for event_id in selected))}
+    return {"text": "\n".join(lines), "typed_refs": selected, "evidence": evidence,
+            "event_ids": event_ids, "turn_ids": list(dict.fromkeys(turn_ids))}

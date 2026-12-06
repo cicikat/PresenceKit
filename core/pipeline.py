@@ -148,6 +148,7 @@ class Pipeline:
             thread_anchor_text=context.get("thread_anchor_text", ""),
             turn_interpretation=context.get("turn_interpretation"),
             assembly_rejected=context.get("assembly_rejected"),
+            typed_evidence=context.get("typed_evidence"),
             tags=_tags,
             dream_impression_text=context.get("dream_impression_text", ""),
             coplay_context_text=context.get("coplay_context_text", ""),

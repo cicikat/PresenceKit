@@ -174,6 +174,7 @@ class PromptContext:
     turn_interpretation: dict | None = None
     # 批次 06：未入选候选（{id, reason}），只进组装记录不进 prompt。
     assembly_rejected: list | None = None
+    typed_evidence: list | None = None
 
 
 @dataclass(frozen=True)

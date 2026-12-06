@@ -240,6 +240,7 @@ def build_recall_layers(state) -> None:
             "role": "system",
             "content": (_pt('<相关往事>\n【相关往事】\n') + f'{event_search_result}' + _pt('\n</相关往事>')),
             "_layer": "6b_event_search",
+            "_typed_evidence": ctx.typed_evidence or [],
             "_drop_priority": 30,
             "_provenance": {
                 "mode": "scored",

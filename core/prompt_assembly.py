@@ -182,6 +182,8 @@ def explain_assembly(messages: list[dict], *,
             "trust": provenance.get("trust", "data" if message.get("role") != "system" else "system_rule"),
             "priority": message.get("_drop_priority"),
             "budget_chars": message.get("_max_chars", len(content)),
+            "typed_refs": [item["ref"] for item in message.get("_typed_evidence") or []
+                           if item.get("text") and item["text"] in content],
         })
         bucket = totals.setdefault(
             category, {"entries": 0, "chars": 0, "estimated_tokens": 0.0})
