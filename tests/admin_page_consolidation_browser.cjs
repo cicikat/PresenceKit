@@ -139,8 +139,8 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.evaluate(()=>loadPageFragment('client-settings'));
     assert.equal(await page.locator('#relay-base-url').evaluate(n=>n.closest('.page').id),'page-client-settings');
     assert.equal(await page.locator('nav a[data-page="other"]').evaluate(n=>n.closest('.nav-group').id),'navgroup-operations');
-    await go('relationship-facts');
-    assert.equal(await page.locator('#page-data-management>.behavior-section').count(),5);
+    await go('data-management');
+    assert.equal(await page.locator('#page-data-management>.behavior-section').count(),4);
     assert.equal(await page.locator('#memory-consolidation-char').evaluate(n=>n.closest('.page').id),'page-data-management');
     assert.equal(await page.locator('#user-data-content').evaluate(n=>n.closest('.page').id),'page-data-management');
     await go('character-behavior');
@@ -161,7 +161,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     assert.equal(await page.locator('#ime-device-filter').inputValue(),'fixture-device');
     assert.equal(await page.locator('[id^="page-observe-chat"],nav a[data-page^="observe-chat"]').count(),0);
     await page.evaluate(()=>goto('data-management',{reloadFragment:true}));
-    assert.equal(await page.locator('#page-data-management>.behavior-section').count(),5);
+    assert.equal(await page.locator('#page-data-management>.behavior-section').count(),4);
     assert.equal(await page.locator('#ime-device-filter').count(),1);
     await page.waitForSelector('#creation-character',{state:'attached'});
     assert.equal(await page.locator('#creation-assets').evaluate(n=>n.closest('.page').id),'page-data-management');
@@ -174,7 +174,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     const groups=[
       ['status',6,['#resource-completeness-content','#sc-status-table','#obs-charperm-char','#autonomy-runs','#system-diagnosis-content']],
       ['observe-prompt',3,['#obs-prompt-uid','#obs-dream-prompt-uid']],
-      ['observe-vector',9,['#vec-q','#obs-mem-uid','#event-query-uid','#record-source']],
+      ['observe-vector',8,['#vec-q','#obs-mem-uid','#event-query-uid','#record-source']],
       ['observe-dream',6,['#obs-dream-raw','#dream-ops-overview','#drinking-state','#obs-mood-raw','#obs-hidden-raw','#obs-listening-player']],
     ];
     for (const [target,count,selectors] of groups) {

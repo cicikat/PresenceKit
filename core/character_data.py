@@ -91,8 +91,6 @@ def inventory(char_id: str) -> dict:
     # These stores share a database file but every content row has an explicit
     # character key. Inspect only that key; never count another role's records.
     for name, path, table in (
-        ("food_memory", paths.food_memory_db(), "events"),
-        ("quote_notebook", paths.quote_notebook_db(), "quotes"),
         ("conversation_stats", paths.conversation_stats_db(), "activity"),
     ):
         row = {"id": name, "count": 0, "scope": "character_rows"}
@@ -106,4 +104,4 @@ def inventory(char_id: str) -> dict:
     return {"char_id": char_id, "entries": entries, "users": users,
             "prompt_bindings": for_character(char_id),
             "row_stores": row_stores,
-            "user_artifacts": ["history", "profile", "identity", "user_facts", "health_state", "episodic", "mid_term", "event_store", "relationship_facts", "memory_dossiers", "reminders", "self", "hidden_state", "afterglow_residue"]}
+            "user_artifacts": ["history", "profile", "identity", "user_facts", "health_state", "episodic", "mid_term", "event_store", "memory_dossiers", "reminders", "self", "hidden_state", "afterglow_residue"]}

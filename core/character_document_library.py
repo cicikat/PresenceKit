@@ -5,8 +5,10 @@ from core.data_paths import safe_character_id
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import hashlib
+import json
 import logging
 import threading
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -360,3 +362,155 @@ def observability(uid: str, char_id: str) -> dict:
     return {"scope": {"uid": uid, "char_id": char_id, "realm": "reality"}, "count": len(active), "deleted": deleted,
             "documents": documents,
             "by_source": by_source, "retention": by_retention, "failures": failures if isinstance(failures, dict) else {}}
+
+
+# ── Source-anchored document notes (owned directly by Document Library) ──────
+
+
+def _doc_content_hash(text: str) -> str:
+    raw = json.dumps(str(text or ""), ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def note_entries(row: dict) -> list[dict]:
+    """Return read-only automatic summary segments plus character notes with source distinction."""
+    from core.document_reading import revision
+    text = str(row.get("searchable_text") or "")
+    text_revision = revision(text)
+    doc_hash = _doc_content_hash(text)
+    automatic = [
+        {
+            "note_id": f"auto_{part['start']}_{part['end']}",
+            "source": "summary_model",
+            "author": "summary_model",
+            "revision": 0,
+            "text_revision": text_revision,
+            "doc_content_hash": doc_hash,
+            "start_offset": part["start"],
+            "end_offset": part["end"],
+            "content": str(part.get("summary") or "")[:600],
+        }
+        for part in (row.get("overview") or {}).get("parts", [])
+    ]
+    character = [
+        {
+            "author": note.get("author") or "character",
+            "doc_content_hash": note.get("doc_content_hash") or doc_hash,
+            **note,
+            "source": note.get("source") or "character",
+        }
+        for note in (row.get("notes") or [])
+        if isinstance(note, dict)
+    ]
+    return automatic + character
+
+
+def read_notes(uid: str, char_id: str, document_id: str = "", query: str = "", offset: int = 0) -> dict:
+    """Read paginated source-anchored notes directly from the document library owner."""
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
+    matches = []
+    needle = query.strip().casefold()
+    for row in _load(uid, char_id):
+        if (row.get("deleted_at") or row.get("uid") != uid or row.get("char_id") != char_id
+                or (document_id and row.get("document_id") != document_id)):
+            continue
+        for note in note_entries(row):
+            if needle and needle not in (str(row.get("filename", "")) + " " + note["content"]).casefold():
+                continue
+            matches.append({
+                **note,
+                "document_id": row["document_id"],
+                "filename": str(row.get("filename", ""))[:100],
+            })
+    offset = max(0, int(offset))
+    page = []
+    for item in matches[offset:offset + 3]:
+        if page and len(json.dumps({"notes": page + [item]}, ensure_ascii=False)) > 6500:
+            break
+        page.append(item)
+    return {
+        "notes": page,
+        "total": len(matches),
+        "next_offset": offset + len(page) if offset + len(page) < len(matches) else None,
+    }
+
+
+def write_note(
+    uid: str,
+    char_id: str,
+    document_id: str,
+    content: str,
+    start_offset: int,
+    end_offset: int,
+    note_id: str = "",
+    expected_revision: int = 0,
+    mode: str = "replace",
+    *,
+    author: str = "character",
+) -> dict:
+    """Create, append, or replace a revisioned character note anchored to source offsets."""
+    uid, char_id = safe_user_id(uid), safe_character_id(char_id)
+    if (mode not in {"append", "replace"} or not content.strip() or len(content) > 1500
+            or len(json.dumps(content, ensure_ascii=False)) > 6000):
+        return {"ok": False, "error": "invalid_content_or_mode", "content_limit": 1500}
+    from core.document_reading import revision
+    with scope_lock(uid, char_id):
+        rows = _load(uid, char_id)
+        row = next(
+            (item for item in rows if item.get("document_id") == document_id
+             and item.get("uid") == uid and item.get("char_id") == char_id
+             and not item.get("deleted_at") and item.get("source") == "upload_file"),
+            None,
+        )
+        if row is None:
+            return {"ok": False, "error": "document_not_found"}
+        text = str(row.get("searchable_text") or "")
+        if not 0 <= start_offset < end_offset <= len(text):
+            return {"ok": False, "error": "invalid_source_range", "total_chars": len(text)}
+        notes = [dict(n) for n in (row.get("notes") or []) if isinstance(n, dict) and n.get("source") != "summary_model"]
+        previous = next((item for item in notes if item.get("note_id") == note_id), None)
+        if note_id and previous is None:
+            return {"ok": False, "error": "note_not_found_or_automatic_readonly"}
+        if (previous and previous["revision"] != expected_revision) or (not previous and expected_revision != 0):
+            return {"ok": False, "error": "revision_conflict", "revision": previous["revision"] if previous else 0}
+        if not previous and len(notes) >= 100:
+            return {"ok": False, "error": "note_limit", "limit": 100}
+        updated = previous["content"] + "\n" + content if previous and mode == "append" else content
+        if len(updated) > 1500 or len(json.dumps(updated, ensure_ascii=False)) > 6000:
+            return {"ok": False, "error": "content_limit", "limit": 1500}
+        note = {
+            "note_id": note_id or "note_" + uuid.uuid4().hex,
+            "source": "character",
+            "author": author,
+            "revision": expected_revision + 1,
+            "text_revision": revision(text),
+            "doc_content_hash": _doc_content_hash(text),
+            "start_offset": start_offset,
+            "end_offset": end_offset,
+            "content": updated,
+            "updated_at": _now(),
+        }
+        if previous:
+            notes[notes.index(previous)] = note
+        else:
+            notes.append(note)
+        row["notes"] = notes
+        if not _write(uid, char_id, rows):
+            record_failure(uid=uid, char_id=char_id, reason="document_note_write")
+            return {"ok": False, "error": "storage_failed"}
+        return {"ok": True, **note, "document_id": document_id}
+
+
+def _note_tool_result(payload: dict):
+    from core.tools.tool_result import ToolResult
+    text = json.dumps(payload, ensure_ascii=False)
+    text += "\n笔记不是原文。用 read_document(document_id, offset=start_offset) 回看，按 next_offset 续读到 end_offset。自动概要只读；纠正时新建角色笔记。更新角色笔记需传当前 revision。"
+    return ToolResult(raw_data=text, safe_summary=text)
+
+
+async def read_notes_for_user(user_id: str, *, char_id: str, **kwargs):
+    return _note_tool_result(read_notes(user_id, char_id, **kwargs))
+
+
+async def write_note_for_user(user_id: str, *, char_id: str, **kwargs):
+    return _note_tool_result(write_note(user_id, char_id, **kwargs))

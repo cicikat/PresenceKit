@@ -206,7 +206,6 @@ const base = process.env.ADMIN_TEST_URL;
         }
         return json({enabled: state.xhsEnabled, local_service: false, reader_url: 'http://127.0.0.1:18060', max_comments: 10, max_images: 2});
       }
-      if (p === '/settings/food-memory') return json({effective: false, route: {effective_preset: '', source: 'none'}});
       if (p === '/settings/diary') return json({char_id: 'fixture_char', obsidian_path: '', configured: false});
       if (p === '/settings/mail') return json({enabled: false, provider: 'imap'});
       if (p === '/settings/gmail/oauth/config') return json({configured: false, source: 'none', client_secret_set: false});

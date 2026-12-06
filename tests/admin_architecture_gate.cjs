@@ -63,7 +63,6 @@ const LEGACY_HTML_ATTR_FILES = {
   'js/image-generation.js': 3,
   'js/lorebook.js': 8,
   'js/provenance-vector.js': 2,
-  'js/relationship.js': 4,
 };
 
 function walk(node, visit) {

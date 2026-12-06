@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'abcd-closure-20261206';
+const ADMIN_UI_FRAGMENT_VERSION = 'p1e-retirement-20261206';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',
@@ -98,7 +98,6 @@ const ADMIN_PAGE_ALIASES = Object.freeze({
   'call-records': 'observe-vector',
   'observe-visual': 'observe-vector',
   'creation-center': 'data-management',
-  'relationship-facts': 'data-management',
   'user-data': 'data-management',
   'memory-consolidation': 'data-management',
   'observe-existence': 'observe-dream',

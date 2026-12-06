@@ -170,7 +170,7 @@ def test_legacy_fact_sources_adapt_to_unified_contract():
 
 def test_preexisting_self_db_data_survives_domain_migration(sandbox):
     from core import character_self_db as self_db
-    from core.memory import domain_migration as dm
+    from scripts import migrate_domain_stores as dm
     from tests.fixtures.public_assets import TEST_CHAR_ID
 
     uid, char = "owner-b07", TEST_CHAR_ID

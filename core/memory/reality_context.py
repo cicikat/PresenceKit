@@ -273,20 +273,6 @@ class RealityContextReader:
         relation         = user_relation.get_relation(uid, char_id=char_id)
         lore_entries, _lore_trace = scoped_lore_engine.match(content, history, return_trace=True)
 
-        _relationship_task = False
-        # Unmigrated scopes retain their compatibility reader; migrated scopes
-        # project the same authority through the unified facts layer only.
-        try:
-            from core.relationship_facts import match as _rf_match
-            rf_entries = _rf_match(uid, content, history, char_id=char_id)
-            if rf_entries:
-                from core.memory.domain_cutover import active as domain_cutover_active
-                _relationship_task = domain_cutover_active(uid, char_id)
-                if not _relationship_task:
-                    lore_entries = lore_entries + rf_entries
-        except Exception as _rfe:
-            logger.warning("[pipeline.fetch_context] relationship_facts match failed: %s", _rfe)
-
         # 等待异步任务（T7-C：统一由 event_recall.fetch 承担主召回与 dossier 抑制/可见性校验）
         _er_res = await event_recall_task
         _er_trace = _er_res.get("trace") if isinstance(_er_res.get("trace"), dict) else {}

@@ -14,35 +14,6 @@
   <p class="admin-description" data-i18n="settings_center.reality_assets_hint">启用组合与头像分开保存。世界书优先显示标题或条目关键词，不直接展示文件 stem。</p>
   <div id="creation-assets" role="status"></div>
 </div></section></div></section>
-<section class="card behavior-section" data-layout-key="relationship-facts">
-  
-  <div class="cardhead"><h2 data-i18n="nav.page.relationship-facts">关系与重要事实</h2></div><div class="behavior-section-body cardbody">
-<div class="card">
-        <div class="pk-row-center-wrap-md">
-          <label class="field pk-flex-min-160">
-            <span>用户</span>
-            <select id="rf-uid-select" onchange="loadRelationshipFacts()"></select>
-          </label>
-          <label class="field pk-flex-min-120">
-            <span>状态过滤</span>
-            <select id="rf-status-filter" onchange="loadRelationshipFacts()">
-              <option value="">全部</option>
-              <option value="pending">待审核</option>
-              <option value="confirmed">已确认</option>
-              <option value="archived">已归档</option>
-            </select>
-          </label>
-          <button class="btn btn-ghost btn-sm pk-mt-18" data-action="loadRelationshipFacts">刷新</button>
-          <button class="btn btn-ghost btn-sm pk-mt-18" data-action="runRelationshipFactSuggester">运行称呼建议器</button>
-          <button class="btn btn-primary btn-sm pk-mt-18" data-action="openFactModal">+ 手动添加</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div id="rf-list-body"><div class="empty">选择一个用户后加载</div></div>
-      </div>
-  </div>
-</section>
 <section class="card behavior-section" data-layout-key="user-data">
   
   <div class="cardhead"><h2 data-i18n="nav.page.user-data">素材与数据管理</h2></div><div class="behavior-section-body cardbody">

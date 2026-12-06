@@ -73,7 +73,7 @@ from admin.routers import (
     mood, activity, dream, dream_rpg,
     reading, gomoku, dream_seed,
     hidden_state_debug, hardware, observe,
-    group, group_dream, relationship_facts,
+    group, group_dream,
     transcribe, video_call, provenance,
     auth_tokens, coplay, perception, spend, observability, wake_bridge, integrations, autonomy, self_management,
     listening,
@@ -130,10 +130,6 @@ from admin.routers import life_records
 app.include_router(life_records.router, tags=["生活记录"])
 from admin.routers import finance
 app.include_router(finance.router, tags=["财务候选账本"])
-from admin.routers import food_memory
-app.include_router(food_memory.router, tags=["饮食记忆"])
-from admin.routers import quote_notebook
-app.include_router(quote_notebook.router, tags=['收藏小本本'])
 from admin.routers import capabilities, studio
 app.include_router(capabilities.router, prefix="", tags=["桌面能力投影"])
 app.include_router(studio.router, prefix="", tags=["Muse 创作空间"])
@@ -157,7 +153,6 @@ app.include_router(observe.router,            prefix="", tags=["观测"])
 app.include_router(hardware.router, prefix="/hardware", tags=["硬件"])
 app.include_router(group.router,    prefix="/group",    tags=["群聊"])
 app.include_router(group_dream.router, prefix="/group", tags=["群聊梦境"])
-app.include_router(relationship_facts.router, prefix="", tags=["关系事实"])
 app.include_router(transcribe.router,          prefix="", tags=["语音转写"])
 app.include_router(video_call.router,          prefix="", tags=["视频电话"])
 app.include_router(provenance.router,          prefix="", tags=["观测"])

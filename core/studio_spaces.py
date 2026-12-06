@@ -92,7 +92,47 @@ def _store(uid: str, char_id: str, spaces: list[dict]) -> None:
         raise OSError("创作空间存储写入失败")
 
 
-def _public_space(space: dict, *, with_items: bool) -> dict:
+def _hydrate_quote_item(uid: str, char_id: str, item: dict) -> dict:
+    data = item.get("data")
+    if item.get("type") != "widget" or not isinstance(data, dict):
+        return dict(item)
+    if data.get("kind") != "structured" or data.get("template") != "quote_collection":
+        return dict(item)
+    value = data.get("value")
+    if not isinstance(value, dict):
+        return dict(item)
+    hydrated_value = dict(value)
+    msg_id = str(hydrated_value.get("message_id") or "").strip()
+    try:
+        from core.memory.event_query import get_event
+        from core.memory.scope import MemoryScope
+        scope = MemoryScope.reality_scope(uid, char_id)
+        ev = get_event(scope, msg_id) if msg_id else None
+        hydrated_value["source_available"] = bool(ev and not ev.get("tombstoned"))
+        related = hydrated_value.get("related_memories")
+        if isinstance(related, list):
+            new_related = []
+            for entry in related:
+                if isinstance(entry, dict) and entry.get("event_id"):
+                    rel_ev = get_event(scope, str(entry["event_id"]))
+                    new_related.append({**entry, "source_available": bool(rel_ev and not rel_ev.get("tombstoned"))})
+                else:
+                    new_related.append(entry)
+            hydrated_value["related_memories"] = new_related
+    except Exception:
+        hydrated_value.setdefault("source_available", False)
+    if hydrated_value.get("author") == "assistant" and isinstance(hydrated_value.get("text"), str):
+        try:
+            from core.memory.short_term import _sanitize_assistant_message
+            hydrated_value["text"] = _sanitize_assistant_message(hydrated_value["text"])
+        except Exception:
+            pass
+    out = dict(item)
+    out["data"] = {**data, "value": hydrated_value}
+    return out
+
+
+def _public_space(space: dict, *, with_items: bool, uid: str = "", char_id: str = "") -> dict:
     out = {
         "id": space["id"],
         "name": space.get("name") or "",
@@ -103,7 +143,10 @@ def _public_space(space: dict, *, with_items: bool) -> dict:
         "item_count": len(space.get("items") or []),
     }
     if with_items:
-        out["items"] = [dict(item) for item in space.get("items") or []]
+        out["items"] = [
+            _hydrate_quote_item(uid, char_id, item) if uid and char_id else dict(item)
+            for item in space.get("items") or []
+        ]
     return out
 
 
@@ -207,6 +250,36 @@ def _validate_item_payload(uid: str, char_id: str, item_type: Any, ref: Any, dat
         elif widget_kind == "structured":
             if "value" not in data_dict:
                 raise SpaceError("widget_value_required", "结构化小组件必须提供 data.value")
+            if data_dict.get("template") == "quote_collection":
+                val = data_dict.get("value")
+                if not isinstance(val, dict):
+                    raise SpaceError("quote_value_invalid", "quote_collection 模板的 value 必须是对象")
+                msg_id = str(val.get("message_id") or "").strip()
+                if not msg_id or len(msg_id) > 256:
+                    raise SpaceError("quote_message_id_required", "quote_collection 必须包含有效的 message_id")
+                text = str(val.get("text") or "")
+                if not text or len(text) > 20000:
+                    raise SpaceError("quote_text_invalid", "quote_collection 原话快照不能为空且不能超过 20000 字符")
+                note = val.get("note", "")
+                if not isinstance(note, str) or len(note) > 2000:
+                    raise SpaceError("quote_note_limit_2000", "quote_collection 注释不能超过 2000 字符")
+                related = val.get("related_memories") or []
+                if not isinstance(related, list) or len(related) > 3:
+                    raise SpaceError("quote_related_limit_3", "quote_collection 关联记忆最多 3 条")
+                normalized_val = {
+                    **val,
+                    "message_id": msg_id,
+                    "owner_id": uid,
+                    "char_id": char_id,
+                    "session_id": str(val.get("session_id") or f"reality:{uid}:{char_id}"),
+                    "author": str(val.get("author") or ""),
+                    "message_ts": float(val.get("message_ts") or 0),
+                    "saved_at": float(val.get("saved_at") or time.time()),
+                    "text": text,
+                    "note": note,
+                    "related_memories": list(related),
+                }
+                data_dict = {**data_dict, "value": normalized_val}
         else:
             raise SpaceError("widget_kind_invalid", "widget 的 data.kind 仅支持 html_artifact / structured")
     return kind, ref_value, data_dict
@@ -247,13 +320,13 @@ def create_space(*, user_id: str, char_id: str, name: Any, layout: Any = "canvas
             raise SpaceError("space_limit", f"每个范围最多 {MAX_SPACES_PER_SCOPE} 个创作空间")
         spaces.append(space)
         _store(uid, cid, spaces)
-    return _public_space(space, with_items=True)
+    return _public_space(space, with_items=True, uid=uid, char_id=cid)
 
 
 def get_space(space_id: str, *, user_id: str, char_id: str) -> dict:
     uid, cid = _require_scope(user_id, char_id)
     space = _find_space(_load(uid, cid), str(space_id or ""))
-    return _public_space(space, with_items=True)
+    return _public_space(space, with_items=True, uid=uid, char_id=cid)
 
 
 def update_space(
@@ -277,7 +350,7 @@ def update_space(
         space["revision"] = int(space.get("revision") or 1) + 1
         space["updated_at"] = time.time()
         _store(uid, cid, spaces)
-    return _public_space(space, with_items=True)
+    return _public_space(space, with_items=True, uid=uid, char_id=cid)
 
 
 def delete_space(space_id: str, *, user_id: str, char_id: str) -> dict:

@@ -42,7 +42,6 @@ REALITY_USER_ARTIFACTS: frozenset[str] = frozenset({
     "impression",        # dream-origin but reality-scoped
     "recall_trace",      # per-turn recall audit log directory
     "session_working_memory",  # 批次01: Session Working Memory 线程状态（§2.1）
-    "relationship_facts",  # dynamic lorebook — per-user relationship fact table
     "vector_store",      # sqlite-vec semantic index (derived, rebuildable)
     "provenance_log",    # append-only JSONL: memory write provenance (G3)
     "action_trace",      # ring buffer: recent tool-execution traces (Brief 27)
@@ -185,9 +184,6 @@ def resolve_path(scope: MemoryScope, artifact: str) -> Path:
 
     if artifact == "recall_trace":
         return paths.user_memory_root(uid, char_id=char_id) / "recall_trace"
-
-    if artifact == "relationship_facts":
-        return paths.user_memory_root(uid, char_id=char_id) / "relationship_facts.yaml"
 
     if artifact == "vector_store":
         return paths.user_memory_root(uid, char_id=char_id) / "vector_store.db"

@@ -22,7 +22,7 @@ from core.memory.scope import MemoryScope
 logger = logging.getLogger(__name__)
 
 EPISODIC_PARTIAL_STRENGTH_CAP = 0.3
-MANUAL_REVIEW_STORES = ("user_identity", "important_facts", "user_facts", "relationship_facts")
+MANUAL_REVIEW_STORES = ("user_identity", "important_facts", "user_facts")
 MANUAL_REVIEW_NOTE = "该存储无事件级 lineage，无法自动定位，需人工复核"
 
 

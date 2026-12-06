@@ -314,39 +314,6 @@
       </div>
     </div>
 
-    <!-- 关系事实 新建/编辑弹窗 -->
-    <div class="modal-backdrop" id="rf-fact-modal">
-      <div class="modal pk-w-560">
-        <h3 id="rf-fact-modal-title">添加关系事实</h3>
-        <div class="form-row col-1">
-          <label class="field">
-            <span>关键词 <span class="pk-muted-xs">（逗号分隔）</span></span>
-            <input type="text" id="rf-fact-keywords" placeholder="姐姐, 亲爱的">
-          </label>
-        </div>
-        <div class="form-row col-1">
-          <label class="field">
-            <span>内容</span>
-            <textarea id="rf-fact-content" rows="3" placeholder="用户喜欢被叫「姐姐」"></textarea>
-          </label>
-        </div>
-        <div class="form-row">
-          <label class="field">
-            <span>confidence</span>
-            <input type="number" id="rf-fact-confidence" min="0" max="1" step="0.05" value="1.0">
-          </label>
-          <label class="field">
-            <span>insertion_order</span>
-            <input type="number" id="rf-fact-order" value="60">
-          </label>
-        </div>
-        <div id="rf-fact-err" class="pk-err-hint"></div>
-        <div class="modal-footer">
-          <button class="btn btn-ghost" data-action="closeFactModal">取消</button>
-          <button class="btn btn-primary" data-action="submitFactModal" data-i18n="settings_center.save">保存</button>
-        </div>
-      </div>
-    </div>
     <!-- V3.5 全局命令搜索（Ctrl+K） -->
     <div class="modalback" id="admin-command-modal" hidden>
       <div class="command-panel" role="dialog" aria-modal="true" aria-labelledby="admin-command-title">
@@ -528,10 +495,10 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=p1-goal-receipts-20261206"></script>
+<script defer src="/static/i18n.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/i18n-runtime.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-page-registry.js?v=abcd-closure-20261206"></script>
-<script defer src="/static/js/core.js?v=abcd-closure-20261206"></script>
+<script defer src="/static/js/admin-page-registry.js?v=p1e-retirement-20261206"></script>
+<script defer src="/static/js/core.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/shared/api-client.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/observers.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/observe-utils.js?v=admin-topbar-font-v2"></script>
@@ -540,7 +507,7 @@
 <script defer src="/static/js/shared/form-editors.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/modal.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/feedback.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-ia-data.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/admin-ia-data.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/shared/page-lifecycle.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/admin-ia.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/admin-drawer.js?v=admin-topbar-font-v2"></script>
@@ -551,21 +518,21 @@
 <script defer src="/static/js/mcp.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/vault.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/sandbox-tasks.js?v=abcd-closure-20261206"></script>
-<script defer src="/static/js/admin-page-data.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/admin-page-data.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/shared/presentation.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/tools.js?v=abcd-closure-final-e"></script>
+<script defer src="/static/js/tools.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/status-users.js?v=fe-hygiene-r2"></script>
 <script defer src="/static/js/runtime-config.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/lorebook.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/settings-auth-network.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/settings-vision-image.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/settings-vision-ocr.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/settings-llm-routing.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/settings-llm-modals.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/image-generation.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/owner-turn-api.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/agent-runtime-browser.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/relationship.js?v=fe-hygiene-r2-s5"></script>
+<script defer src="/static/js/relationship.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/character.js?v=fe-hygiene-r2-s5"></script>
 <script defer src="/static/js/scheduler.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/integrations.js?v=admin-topbar-font-v2"></script>
@@ -592,7 +559,7 @@
 <script defer src="/static/js/video-call-presence.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/client-settings.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/minecraft.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-copy.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/admin-copy.js?v=p1e-retirement-20261206"></script>
 <script defer src="/static/js/admin-editor.js?v=admin-topbar-font-v2"></script>
 </body>
 </html>
