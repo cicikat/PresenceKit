@@ -752,7 +752,8 @@ body::-webkit-scrollbar {display:none}
 .pk-admin .modulehero .card {margin:0!important}
 .pk-admin .heroidentity {padding:24px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;min-height:195px;background:linear-gradient(115deg,var(--surface) 28%,var(--soft))}
 .pk-admin .heroidentity:after {content:'';position:absolute;width:210px;height:210px;border:25px solid currentColor;color:var(--accent);opacity:.065;border-radius:50%;right:-62px;top:-50px;pointer-events:none}
-.pk-admin .heroidentity .identitytop {display:flex;align-items:center;gap:15px;position:relative;z-index:1}
+.pk-admin .heroidentity .identitytop {display:flex;align-items:center;gap:15px;position:relative;z-index:1;flex-wrap:wrap}
+.pk-admin .heroidentity-actions {margin-left:auto;align-self:flex-start;flex-shrink:0;display:flex;align-items:center;gap:8px}
 .pk-admin .identityicon {height:57px;width:57px;display:grid;place-items:center;border-radius:15px;color:var(--accent);background:var(--soft);flex-shrink:0}
 .pk-admin .identityicon svg {width:29px;height:29px}
 .pk-admin .identitytop h2 {font-size:22px;margin:4px 0}

@@ -210,6 +210,7 @@ python run_test.py
     再提交，不要留到事后清理。
 12. **新增或修改工具时，schema 必须能通过 `tests/test_tool_schema_portable.py`，不得在工具侧为单个 provider 打补丁；兼容问题统一在 `core/llm_protocol.py` 出口（`portable_tool_spec`）处理。**
 13. **新增面向运营的 config 开关（功能开关、灰度、阈值、模式切换）时，同单必须接入管理面板热更新设置，不能只写 `config.example.yaml` 和文档。** 范本：`admin/routers/settings_feature_flags.py` 中 `event_edge_proposer` 的读写接口（`/settings/feature-flags`）与对应设置页控件；需返回 effective state、校验取值、说明文字写清默认值与「关闭即回到现状」。「先观察再决定是否开启」类开关尤其需要，否则只能改 yaml 重启。纯内部调参或确无运营场景的字段可不接，但要在提交说明里写明理由。工单若只写了「同步 config.example.yaml 与 docs/modules/autonomy/feature-control-*.md」，施工者仍须按本条补管理面入口，或在交付说明中明确列为遗留。静态资源改动按「Admin Static Asset Cache」做浏览器验收。
+14. **管理面板信息架构（IA）层级铁律**：新增/改动管理面板不允许改变现有导航与页面层级，不允许为了方便直接在一级页面（`overview`、各 `module-*` 模块首页或侧边栏）直接加小功能开关、细分配置表单或观测面板/表格；一级页面只允许保留导航入口、概览指标以及「一键开启」「一键部署」「一键连接」之类的快捷开关/动作按钮。新增功能开关与细分设置应按归属放入既有二级页面与 `admin/static/js/admin-ia-data.js` 对应分组，并同步通过 `tests/test_admin_navigation_ui.py`、`tests/test_admin_i18n_assets.py` 与 `tests/admin_architecture_gate.cjs` 门禁。
 
 ## 测试
 

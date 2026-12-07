@@ -40,10 +40,13 @@
       apply();
     });
   }
-  document.getElementById('admin-theme-toggle').addEventListener('click', () => {
-    theme = theme === 'day' ? 'night' : 'day';
-    try { localStorage.setItem(key, theme); } catch (_) {}
-    apply();
-  });
+  const toggleButton = document.getElementById('admin-theme-toggle');
+  if (toggleButton) {
+    toggleButton.addEventListener('click', () => {
+      theme = theme === 'day' ? 'night' : 'day';
+      try { localStorage.setItem(key, theme); } catch (_) {}
+      apply();
+    });
+  }
   window.addEventListener('admin-language-changed', apply);
 })();

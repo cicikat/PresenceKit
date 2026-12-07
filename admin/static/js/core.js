@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'p1e-retirement-20261206';
+const ADMIN_UI_FRAGMENT_VERSION = 'feature-center-onboarding-20261206';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

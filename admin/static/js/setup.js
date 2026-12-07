@@ -56,7 +56,7 @@ async function checkSetupStatus(options = {}) {
 
 let _setupLoadGeneration = 0;
 const _setupInputSections = {
-  owner: ['setup-owner-id', 'setup-owner-birthday'],
+  owner: ['setup-owner-id', 'setup-owner-birthday', 'setup-owner-display-name'],
   base: ['setup-base-url', 'setup-base-model-name', 'setup-base-api-key'],
 };
 function _setupInputSnapshot() {
@@ -96,6 +96,7 @@ async function loadSetupPage({section = null, expectedValues = _setupInputSnapsh
       {items: missing.join(t('setup.missing_separator', '」「'))},
     );
 
+    setInput('setup-owner-display-name', owner.display_name || '');
     setInput('setup-owner-id', owner.owner_id || '');
     setInput('setup-owner-birthday', owner.owner_birthday || '');
     document.getElementById('setup-owner-status').innerHTML = _setupBadge(owner.configured);
@@ -625,6 +626,7 @@ async function testSetupBaseModel() {
 
 async function saveSetupOwner() {
   const expectedValues = _setupInputSnapshot();
+  const displayName = (document.getElementById('setup-owner-display-name')?.value || '').trim();
   const ownerId = document.getElementById('setup-owner-id').value.trim();
   const birthday = document.getElementById('setup-owner-birthday').value.trim();
   if (ownerId && !/^[A-Za-z0-9_-]+$/.test(ownerId)) {
@@ -636,7 +638,7 @@ async function saveSetupOwner() {
     return;
   }
   try {
-    await api('PUT', '/scheduler/config', { owner_id: ownerId, owner_birthday: birthday });
+    await api('PUT', '/scheduler/config', { owner_id: ownerId, owner_birthday: birthday, user_display_name: displayName });
     toast(t('setup.owner.saved', 'owner_id 已保存'), 'ok');
     await loadSetupPage({section: 'owner', expectedValues});
   } catch (e) {
@@ -821,7 +823,5 @@ async function loadSetupEmbedding() {
     document.getElementById('setup-embedding-status').innerHTML = embed.configured
       ? _setupBadge(true)
       : `<span class="badge">○ ${escapeHtml(t('setup.embedding.not_configured', '未配置（召回自动降级为关键词匹配，不影响聊天）'))}</span>`;
-
-
   } catch(error) { toast("读取失败：" + error.message, "err"); }
 }

@@ -56,6 +56,18 @@
     <label class="field"><span data-i18n="memory_dossiers.daily_wall">每日墙钟秒数</span><input id="memory-consolidation-wall" type="number" min="1" max="86400"></label>
     <label class="field"><span data-i18n="memory_dossiers.background_preset">后台 preset</span><input id="memory-consolidation-preset" type="text" maxlength="128"></label>
   </div>
+  <div class="form-row">
+    <label class="checkbox-row"><input id="memory-consolidation-incremental" type="checkbox"><span data-i18n="memory_dossiers.incremental_enable">启用增量对话摘要</span></label>
+    <label class="field"><span data-i18n="memory_dossiers.incremental_turns">增量最小轮数</span><input id="memory-consolidation-incremental-turns" type="number" min="1" max="500"></label>
+    <label class="field"><span data-i18n="memory_dossiers.incremental_events">增量最小事件数</span><input id="memory-consolidation-incremental-events" type="number" min="1" max="1000"></label>
+  </div>
+  <div class="form-row">
+    <label class="checkbox-row"><input id="memory-consolidation-rumination" type="checkbox"><span data-i18n="memory_dossiers.rumination_enable">启用夜间反刍记忆联想</span></label>
+    <label class="checkbox-row"><input id="memory-consolidation-rumination-wake" type="checkbox"><span data-i18n="memory_dossiers.rumination_wake_enable">允许反刍温和自唤醒</span></label>
+    <label class="field"><span data-i18n="memory_dossiers.rumination_cap">反刍每日自唤醒上限</span><input id="memory-consolidation-rumination-cap" type="number" min="0" max="5"></label>
+    <label class="field"><span data-i18n="memory_dossiers.rumination_idle">反刍空闲秒数</span><input id="memory-consolidation-rumination-idle" type="number" min="60" max="86400"></label>
+    <label class="field"><span data-i18n="memory_dossiers.rumination_tokens">反刍单次输出 token</span><input id="memory-consolidation-rumination-tokens" type="number" min="64" max="4000"></label>
+  </div>
 </div></div>
 
 <div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.history">历史整理进度</h3><button class="btn btn-ghost btn-sm" data-action="loadMemoryHistoryReconciliation" data-i18n="common.refresh">刷新</button></div><div class="cardbody">

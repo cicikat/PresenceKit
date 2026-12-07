@@ -207,3 +207,18 @@ async function saveWeatherProxy() {
     await loadToolsPage();
   }
 }
+
+async function enableAllInternalTools(button) {
+  if (button) button.disabled = true;
+  try {
+    const result = await api('POST', '/settings/tools/enable-all-internal');
+    _toolsControl = result;
+    if (document.getElementById('tools-registry-list')) _renderToolsPage();
+    const count = (result.enabled_tools || []).length;
+    toast(t('mod.workbench.enable_internal_tools_done', '已一键开启 {count} 项内置工具权限（不含外部工具）', { count }), 'ok');
+  } catch (error) {
+    toast(t('settings_center.save_error', '保存失败：{error}', { error: error.message }), 'err');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}

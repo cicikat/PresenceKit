@@ -56,10 +56,63 @@ FLAGS = {
     "music_control": ("audio_music", "music_control", "共同听歌控制"),
     "music_autonomy": ("audio_music", "music_autonomy", "听歌主动性"),
     "video_call_frame_diff": ("video_call_frame_diff", "enabled", "视频通话帧差分（首帧全量、后续只描述变化）"),
+    "memory_consolidation": ("memory_consolidation", "enabled", "夜间记忆整理（记忆档案整合）"),
+    "memory_incremental_digest": ("memory_consolidation", "incremental_digest_enabled", "增量对话摘要"),
+    "memory_rumination": ("memory_consolidation", "rumination_enabled", "夜间反刍记忆联想"),
+    "memory_rumination_self_wake": ("memory_consolidation", "rumination_self_wake_enabled", "反刍温和自唤醒"),
+    "agent_tasks": ("agent_tasks", "enabled", "后台 Agent 编码/检查任务"),
+    "fs_backend_read": ("fs_access", "backend_read", "后端代码/配置/日志只读"),
+    "fs_external_read": ("fs_access", "external_read", "本机外部普通文件只读"),
+    "pseudo_stream": ("pseudo_stream", "enabled", "伪流式打字机回放（群聊/梦境/陪玩）"),
+    "episodic_two_hop": ("episodic", "two_hop_enabled", "情景记忆二跳关联召回"),
+    "session_working_memory_anchor": ("session_working_memory", "anchor_enabled", "会话工作记忆 Thread Anchor 注入"),
+    "embodiment_heart": ("embodiment.heart", "enabled", "回复爱意探针与设备画爱心"),
+    "character_doc_retain_raw": ("character_document_library", "retain_raw_uploads", "角色文档库保留原始上传文件"),
+    "dream_impression_recall": ("dream.impression", "recall_enabled", "出梦后印象话题召回"),
+    "qzone": ("qzone", "enabled", "QQ 空间说说与互动"),
+    "minecraft": ("minecraft", "enabled", "Minecraft 共玩"),
+    "hds_local": ("hds_local", "enabled", "HDS 本地实时心率接收"),
+    "life_records": ("life_records", "enabled", "生活记录同步"),
+    "image_gen": ("image_gen", "enabled", "角色生图（generate_image）"),
+    "vision": ("vision", "enabled", "图片识别（Vision）"),
+    "stt_presets": ("stt_presets", "enabled", "云端语音识别（STT）"),
+    "mobile_realtime": ("mobile_realtime", "enabled", "手机前台实时 WS 连接"),
+    "desktop_channel": ("client_channels", "desktop", "电脑前端通道"),
+    "mobile_channel": ("client_channels", "mobile", "手机前端通道"),
+    "logging_console_quiet": ("logging", "console_quiet", "控制台精简日志模式"),
+    "notify": ("notify", "enabled", "启动上线 QQ 通知"),
+    "thinking": ("thinking", "enabled", "内部思考链（原生思考/前置独白）"),
 }
-_DEFAULT_ENABLED_FLAGS = frozenset({"self_management", "affective_engine", "unified_owner_auth", "self_wakeup", "session_working_memory", "tool_preflight", "goal_loop", "prompt_speaker_boundary", "studio_spaces"})
+_DEFAULT_ENABLED_FLAGS = frozenset({
+    "self_management", "affective_engine", "unified_owner_auth", "self_wakeup",
+    "session_working_memory", "session_working_memory_anchor", "tool_preflight",
+    "goal_loop", "prompt_speaker_boundary", "studio_spaces",
+    "memory_incremental_digest", "fs_backend_read", "pseudo_stream",
+    "dream_impression_recall", "mobile_realtime", "logging_console_quiet",
+})
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
 _FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
+_RESTART_REQUIRED_FLAGS = frozenset({"logging_console_quiet"})
+
+
+def _read_flag_section(cfg: dict, section: str) -> dict:
+    current = cfg
+    for part in section.split("."):
+        current = current.get(part) if isinstance(current, dict) else None
+        if not isinstance(current, dict):
+            return {}
+    return current
+
+
+def _write_flag_section(full_cfg: dict, section: str) -> dict:
+    current = full_cfg
+    for part in section.split("."):
+        nxt = current.get(part)
+        if not isinstance(nxt, dict):
+            nxt = {}
+            current[part] = nxt
+        current = nxt
+    return current
 
 
 class FeatureFlagsUpdate(BaseModel):
@@ -75,15 +128,17 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
     cfg = get_config()
     flags = {}
     for name, (section, key, label) in FLAGS.items():
-        enabled = bool(cfg.get(section, {}).get(key, name in _DEFAULT_ENABLED_FLAGS))
+        section_cfg = _read_flag_section(cfg, section)
+        enabled = bool(section_cfg.get(key, name in _DEFAULT_ENABLED_FLAGS))
+        restart_req = name in _RESTART_REQUIRED_FLAGS
         item = {
             "experimental": name in _EXPERIMENTAL_FLAGS,
             "frozen": name in _FROZEN_FLAGS,
-            "enabled": bool(cfg.get(section, {}).get(key, name in _DEFAULT_ENABLED_FLAGS)),
+            "enabled": enabled,
             "desired_enabled": enabled,
             "label": label,
-            "apply_mode": "hot_reload",
-            "restart_required": False,
+            "apply_mode": "restart_required" if restart_req else "hot_reload",
+            "restart_required": restart_req,
         }
         if name == "finance_ingest":
             item["effective_state"] = "enabled" if enabled else "disabled"
@@ -202,6 +257,92 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
             item["effective_state"] = switch["effective_state"]
             item["blocking_reason"] = switch.get("blocking_reason") or ""
             item["description"] = switch["description"]
+        elif name == "memory_consolidation":
+            item["effective_state"] = "paused" if enabled and cfg.get("memory_consolidation", {}).get("paused") else ("enabled" if enabled else "disabled")
+            item["description"] = "默认关闭；夜间空闲窗口自动整理记忆档案。关闭即停止自动与增量触发，保留已有档案。"
+        elif name == "memory_incremental_digest":
+            consolidation_on = bool(cfg.get("memory_consolidation", {}).get("enabled", False))
+            item["effective_state"] = "disabled" if not enabled else ("consolidation-disabled" if not consolidation_on else "enabled")
+            item["description"] = "默认开启；对话达到阈值时生成增量摘要。关闭即跳过增量摘要，仅保留夜间整批整理。"
+        elif name == "memory_rumination":
+            consolidation_on = bool(cfg.get("memory_consolidation", {}).get("enabled", False))
+            item["effective_state"] = "disabled" if not enabled else ("consolidation-disabled" if not consolidation_on else "enabled")
+            item["description"] = "默认关闭；夜间整理空闲期做低频记忆反刍联想。关闭即不运行反刍。"
+        elif name == "memory_rumination_self_wake":
+            rumination_on = bool(cfg.get("memory_consolidation", {}).get("rumination_enabled", False))
+            wakeup_on = bool(cfg.get("self_wakeup", {}).get("enabled", True))
+            item["effective_state"] = "disabled" if not enabled else ("rumination-disabled" if not rumination_on else ("self-wakeup-disabled" if not wakeup_on else "enabled"))
+            item["description"] = "默认关闭；反刍联想命中高价值线索时温和生成自唤醒。关闭即仅保留静默反刍。"
+        elif name == "agent_tasks":
+            from core.deployment_capabilities import is_remote_server
+            item["effective_state"] = "disabled" if not enabled else ("remote-blocked" if is_remote_server() else "enabled")
+            item["description"] = "默认关闭；允许同角色在受控工作区执行后台编码/检查任务（remote_server 下自动禁用）。关闭即回到普通对话。"
+        elif name == "fs_backend_read":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认开启；允许 fs_list/fs_read 读取后端代码、配置与脱敏日志。关闭即拒绝后端路径读取。"
+        elif name == "fs_external_read":
+            from core.deployment_capabilities import is_remote_server
+            item["effective_state"] = "disabled" if not enabled else ("remote-blocked" if is_remote_server() else "enabled")
+            item["description"] = "默认关闭；允许 fs_list/fs_read 读取本机外部普通文件。关闭即回到仅后端只读。"
+        elif name == "pseudo_stream":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认开启；Stage 群聊、梦境与陪玩回复按分块打字机式回放。关闭即整段直出。"
+        elif name == "episodic_two_hop":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；按主题关键词扩展第二跳相关情景记忆。关闭即回到单跳召回。"
+        elif name == "session_working_memory_anchor":
+            swm_on = bool(cfg.get("session_working_memory", {}).get("enabled", True))
+            item["effective_state"] = "disabled" if not enabled else ("swm-disabled" if not swm_on else "enabled")
+            item["description"] = "默认开启；多通道召回时注入当前主线 Thread Anchor。关闭即仅运行状态机与召回，不注锚点。"
+        elif name == "embodiment_heart":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；回复后触发爱意探针并在已连接硬件画爱心。关闭即跳过探针与动作。"
+        elif name == "character_doc_retain_raw":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；角色文档库保留原始上传文件，关闭即仅保留脱敏文本与视觉索引。"
+        elif name == "dream_impression_recall":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认开启；出梦强注期结束后启用话题召回。关闭即强注轮次结束后沉默。"
+        elif name == "qzone":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制 QQ 空间桥读取、发布与事件扫描。关闭即停止空间调用。"
+        elif name == "minecraft":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制 Minecraft 共玩会话。关闭即停止会话，普通聊天不受影响。"
+        elif name == "hds_local":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；接收本地 HDS 心率数据。关闭即停止接收。"
+        elif name == "life_records":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；接收手机生活记录（饮食/账单/购物车）同步。关闭即停止同步并保留历史。"
+        elif name == "image_gen":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制角色生图（generate_image）总闸。关闭即禁止生图调用。"
+        elif name == "vision":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制图片识别（Vision）。关闭即停止图像理解。"
+        elif name == "stt_presets":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；启用远程 OpenAI 兼容 STT 转写预设。关闭即回到本地 STT（若已配置）。"
+        elif name == "mobile_realtime":
+            mobile_on = bool(cfg.get("client_channels", {}).get("mobile", False))
+            item["effective_state"] = "disabled" if not enabled else ("mobile-channel-disabled" if not mobile_on else "enabled")
+            item["description"] = "默认开启；手机前台独立 WebSocket 实时推送最终消息。关闭即回到 HTTP 轮询。"
+        elif name == "desktop_channel":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制桌面前端通道收发。关闭即停止桌面收发并保留消息队列。"
+        elif name == "mobile_channel":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；控制手机前端通道收发。关闭即停止手机收发并保留消息队列。"
+        elif name == "logging_console_quiet":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认开启；控制台仅输出 WARNING+ 与异常访问日志（保存后需重启生效）。"
+        elif name == "notify":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；启动完成时向目标 QQ 发送上线提示。关闭即静默启动。"
+        elif name == "thinking":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "默认关闭；开启主回复前的内部思考链（原生思考或前置独白）。关闭即直接回复。"
         else:
             item["effective_state"] = "enabled" if enabled else "disabled"
         flags[name] = item
@@ -216,10 +357,16 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
     full_cfg = read_config_file(CONFIG_FILE)
     for name, enabled in body.flags.items():
         section, key, _ = FLAGS[name]
-        full_cfg.setdefault(section, {})[key] = enabled
+        _write_flag_section(full_cfg, section)[key] = enabled
+    if "vision" in body.flags:
+        from admin.routers.settings_llm_shared import _sync_legacy_image_slot
+        _sync_legacy_image_slot(full_cfg, "general")
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
     config_loader.reload_config()
+    if "vision" in body.flags:
+        from core import llm_client
+        await llm_client.reload_client()
     if "qq" in body.flags:
         from core.qq_service import get_service
         service = get_service()
@@ -233,11 +380,12 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
     if "mcp_servers" in body.flags:
         from core import mcp_client
         await mcp_client.sync_mcp_servers()
+    restart_required = [name for name in body.flags if name in _RESTART_REQUIRED_FLAGS]
     result = await get_feature_flags(auth)
     result.update({
-        "reload_status": "reloaded",
-        "restart_required": [],
-        "message": "设置已保存并热生效",
+        "reload_status": "restart_required" if restart_required else "reloaded",
+        "restart_required": restart_required,
+        "message": "部分设置需重启生效" if restart_required else "设置已保存并热生效",
     })
     return result
 

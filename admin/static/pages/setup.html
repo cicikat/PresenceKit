@@ -36,13 +36,17 @@
           <button class="btn btn-primary btn-sm" data-action="goto" data-action-args='["character"]' data-i18n="setup.character_tip.go">前往角色卡</button>
         </div>
       </div>
-<div class="card" data-layout-key="setup-owner"><div class="cardhead"><h3>所有者 ID <span class="badge badge-warn"><span data-i18n="common.required">必填</span>②</span></h3><span id="setup-owner-status" class="pk-muted-sm"></span></div><div class="cardbody">
+<div class="card" data-layout-key="setup-owner"><div class="cardhead"><h3><span data-i18n="setup.owner.title">所有者与用户 QQ</span> <span class="badge badge-warn"><span data-i18n="common.required">必填</span>②</span></h3><span id="setup-owner-status" class="pk-muted-sm"></span></div><div class="cardbody">
         
-        <p data-i18n="setup.owner.description" class="pk-err-hint-mb">建议直接填你的 QQ 号——若此处用了别的 id，之后接 QQ 时会按 QQ 号另起一套记忆，与桌宠期记忆不互通。留空 = 主动触发调度器会静默跳过主动消息，且记忆文件可能挂在错误/缺省 uid 下。</p>
+        <p data-i18n="setup.owner.description" class="pk-err-hint-mb">⚠ 请填写你自己的用户 QQ 号（不是 Bot 机器人的 QQ 号）——若此处留空或填了别的 ID，新用户记忆数据会被阻塞，且之后接 QQ 时记忆不互通、主动触发调度器会静默跳过。</p>
         <div class="form-row">
           <label class="field">
-            <span data-i18n="setup.owner.id_label">owner_id（仅 A-Za-z0-9_- ）</span>
-            <input type="text" id="setup-owner-id" placeholder="建议填你的 QQ 号" data-i18n-placeholder="setup.owner.id_placeholder">
+            <span data-i18n="setup.owner.display_name_label">你的名称 / 称呼（可选，用于梦境与日常称呼）</span>
+            <input type="text" id="setup-owner-display-name" maxlength="64" placeholder="例如：小安" data-i18n-placeholder="setup.owner.display_name_placeholder">
+          </label>
+          <label class="field">
+            <span data-i18n="setup.owner.id_label">用户 QQ 号 / owner_id（填你的 QQ 号，非 Bot QQ 号，仅 A-Za-z0-9_- ）</span>
+            <input type="text" id="setup-owner-id" placeholder="填你自己的用户 QQ 号（非 Bot QQ）" data-i18n-placeholder="setup.owner.id_placeholder">
           </label>
           <label class="field">
             <span data-i18n="setup.owner.birthday_label">owner_birthday（可选，MM-DD）</span>

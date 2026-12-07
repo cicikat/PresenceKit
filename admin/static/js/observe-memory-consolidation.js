@@ -24,6 +24,14 @@ function _setMemoryConsolidationSettings(data) {
     'memory-consolidation-daily-tokens': ['budgets.token_limit', Number],
     'memory-consolidation-wall': ['budgets.wall_limit', Number],
     'memory-consolidation-preset': ['background_preset', String],
+    'memory-consolidation-incremental': ['incremental_digest.enabled', Boolean],
+    'memory-consolidation-incremental-turns': ['incremental_digest.min_turns', Number],
+    'memory-consolidation-incremental-events': ['incremental_digest.min_events', Number],
+    'memory-consolidation-rumination': ['rumination.enabled', Boolean],
+    'memory-consolidation-rumination-wake': ['rumination.self_wake_enabled', Boolean],
+    'memory-consolidation-rumination-cap': ['rumination.self_wake_daily_cap', Number],
+    'memory-consolidation-rumination-idle': ['rumination.idle_seconds', Number],
+    'memory-consolidation-rumination-tokens': ['rumination.max_tokens_per_call', Number],
   };
   const read = path => path.split('.').reduce((value, key) => value?.[key], data);
   Object.entries(map).forEach(([id, [path, cast]]) => {
@@ -83,6 +91,14 @@ async function saveMemoryConsolidationSettings() {
       daily_token_budget: number('memory-consolidation-daily-tokens'),
       daily_wall_seconds: number('memory-consolidation-wall'),
       background_preset: document.getElementById('memory-consolidation-preset').value.trim(),
+      incremental_digest_enabled: document.getElementById('memory-consolidation-incremental')?.checked,
+      incremental_min_turns: number('memory-consolidation-incremental-turns'),
+      incremental_min_events: number('memory-consolidation-incremental-events'),
+      rumination_enabled: document.getElementById('memory-consolidation-rumination')?.checked,
+      rumination_self_wake_enabled: document.getElementById('memory-consolidation-rumination-wake')?.checked,
+      rumination_self_wake_daily_cap: number('memory-consolidation-rumination-cap'),
+      rumination_idle_seconds: number('memory-consolidation-rumination-idle'),
+      rumination_max_tokens_per_call: number('memory-consolidation-rumination-tokens'),
     });
     toast('配置已保存', 'ok');
     await loadMemoryConsolidationStatus();

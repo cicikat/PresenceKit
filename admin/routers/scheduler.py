@@ -26,10 +26,12 @@ def _sched_cfg() -> dict:
     return get_config().get("scheduler", {})
 
 
-def _save_sched_cfg(new_sched: dict):
-    """将修改后的 scheduler 节写回 config.yaml"""
+def _save_sched_cfg(new_sched: dict, *, user_display_name: str | None = None):
+    """将修改后的 scheduler 节（及可选 user.display_name）写回 config.yaml"""
     full = read_config_file(CONFIG_FILE)
     full["scheduler"] = new_sched
+    if user_display_name is not None:
+        full.setdefault("user", {})["display_name"] = user_display_name
     write_config_file(CONFIG_FILE, full)
     reload_config()
 
@@ -150,7 +152,11 @@ async def put_sched_config(body: dict, auth=Depends(require_scopes("admin"))):
             raise HTTPException(status_code=422, detail="max_daily_proactive 需在 1–64 内")
         cfg["max_daily_proactive"] = daily
 
-    _save_sched_cfg(cfg)
+    display_name: str | None = None
+    if "user_display_name" in body:
+        display_name = str(body["user_display_name"] or "").strip()[:64]
+
+    _save_sched_cfg(cfg, user_display_name=display_name)
     return {"message": "调度器配置已保存", "config": cfg}
 
 

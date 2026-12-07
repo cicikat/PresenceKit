@@ -43,7 +43,7 @@ const AdminPageRegistry = (() => {
     overview: {fragment: 'pages/overview.html', owners: ['js/overview-v3.js'], retention: 'keep-draft'},
     'module-persona': {fragment: 'pages/module-persona.html', owners: [], retention: 'keep-draft'},
     'module-memory': {fragment: 'pages/module-memory.html', owners: [], retention: 'keep-draft'},
-    'module-workbench': {fragment: 'pages/module-workbench.html', owners: [], retention: 'keep-draft'},
+    'module-workbench': {fragment: 'pages/module-workbench.html', owners: ['js/tools.js'], retention: 'keep-draft'},
     'module-services': {fragment: 'pages/module-services.html', owners: [], retention: 'keep-draft'},
     'module-devices': {fragment: 'pages/module-devices.html', owners: [], retention: 'keep-draft'},
     'module-security': {fragment: 'pages/module-security.html', owners: [], retention: 'keep-draft'},

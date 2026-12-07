@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PresenceKit · 新用户向导配置</title>
+<script src="/static/js/admin-theme-boot.js?v=admin-topbar-font-v2"></script>
+<link rel="stylesheet" href="/static/style.css?v=fe-hygiene-r2">
+<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-topbar-font-v2">
+<link rel="stylesheet" href="/static/admin-proto.css?v=admin-topbar-font-v2">
+<link rel="stylesheet" href="/static/admin-theme.css?v=admin-topbar-font-v2">
+<link rel="stylesheet" href="/static/onboarding.css?v=onboarding-v1">
+<script defer src="/static/js/admin-theme.js?v=feature-center-onboarding-20261206"></script>
+<script defer src="/static/js/onboarding.js?v=onboarding-v1"></script>
+</head>
+<body class="pk-admin pk-onboarding">
+  <div class="ob-shell">
+    <header class="ob-header">
+      <div class="eyebrow">PRESENCEKIT · ONBOARDING</div>
+      <h1>新用户快速配置问卷</h1>
+      <p class="ob-sub">按顺序回答下列问题并同步配置到后端 <code>config.yaml</code>，保存后立即热生效，无需手动改配置文件。</p>
+    </header>
+
+    <section class="ob-card" id="ob-auth-card">
+      <h2 class="ob-q-title"><span class="ob-q-num">🔑</span> 验证管理密钥</h2>
+      <p class="ob-sub">请输入 <code>config.yaml</code> 中的 <code>admin.secret_key</code>，通过后会自动读取并回显当前已保存配置。</p>
+      <div class="ob-actions">
+        <input type="password" id="ob-secret-input" placeholder="输入 admin secret_key" autocomplete="current-password">
+        <button type="button" class="btn btn-primary" id="ob-login-btn">验证并加载配置</button>
+        <span id="ob-auth-status" class="ob-status" role="status"></span>
+      </div>
+    </section>
+
+    <form id="ob-form" hidden>
+      <div class="ob-shell">
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q1</span> 你的名称（用户显示名）</h2>
+          <p class="ob-sub">用于梦境与日常上下文称呼你（对应 <code>user.display_name</code>，可留空，留空时角色只用“你”）。</p>
+          <label class="field">
+            <span>用户名称</span>
+            <input type="text" id="ob-display-name" maxlength="64" placeholder="例如：小安">
+          </label>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q2</span> 你的 QQ 号（Owner ID，必填）</h2>
+          <div class="ob-warn-box">
+            <strong>⚠ 重要提示：请填写「用户自己的 QQ 号」，而不是 Bot 机器人的 QQ 号！</strong><br>
+            所有记忆数据、主动提醒调度以及 QQ / 桌宠 / 手机数据互通都绑定在该 Owner ID 下；填错或留空会导致新用户数据阻塞或记忆分散。
+          </div>
+          <div class="ob-grid">
+            <label class="field">
+              <span>用户 QQ 号（仅允许字母、数字、下划线、短横线）</span>
+              <input type="text" id="ob-owner-id" required placeholder="例如：123456789">
+            </label>
+            <label class="field">
+              <span>生日（可选，MM-DD）</span>
+              <input type="text" id="ob-owner-birthday" placeholder="例如：04-24">
+            </label>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q3</span> 基础聊天模型（必填）</h2>
+          <p class="ob-sub">日常对话与主要回复使用的主力模型连接。</p>
+          <div class="ob-grid">
+            <label class="field">
+              <span>服务商类型（provider_kind）</span>
+              <select id="ob-chat-provider">
+                <option value="deepseek">deepseek</option>
+                <option value="openai">openai（OpenAI / 兼容中转）</option>
+                <option value="gemini">gemini（Google Gemini）</option>
+                <option value="anthropic_compat">anthropic_compat（Claude 兼容）</option>
+                <option value="local">local（Ollama / vLLM 本地）</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>接口协议（api_protocol）</span>
+              <select id="ob-chat-protocol">
+                <option value="chat_completions">chat_completions</option>
+                <option value="responses">responses</option>
+                <option value="anthropic_messages">anthropic_messages</option>
+                <option value="gemini_generate_content">gemini_generate_content</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span>API Base URL</span>
+            <input type="url" id="ob-chat-url" required placeholder="https://api.deepseek.com">
+          </label>
+          <div class="ob-grid">
+            <label class="field">
+              <span>API Key <small id="ob-chat-key-state" class="ob-status"></small></span>
+              <input type="password" id="ob-chat-key" placeholder="留空则保留已有密钥">
+            </label>
+            <label class="field">
+              <span>Model 模型名称</span>
+              <input type="text" id="ob-chat-model" required placeholder="deepseek-chat">
+            </label>
+          </div>
+          <div class="ob-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="ob-chat-discover-btn">获取可用模型</button>
+            <select id="ob-chat-discovered" hidden></select>
+            <span id="ob-chat-discover-status" class="ob-status"></span>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q4</span> 是否需要多路由模型（辅助小模型分流）？</h2>
+          <p class="ob-sub">开启后可为摘要、情绪识别、意图判断等后台轻量任务单独指定更便宜/更快的模型，节省主聊天模型费用。</p>
+          <div class="ob-radio-row">
+            <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="no" checked> 否，全部共用聊天模型</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="yes"> 是，单独配置辅助模型</label>
+          </div>
+          <div class="ob-conditional" id="ob-multi-routing-panel" hidden>
+            <div class="ob-grid">
+              <label class="field">
+                <span>辅助 Preset 名称</span>
+                <input type="text" id="ob-aux-name" value="helper-fast" placeholder="helper-fast">
+              </label>
+              <label class="field">
+                <span>服务商类型</span>
+                <select id="ob-aux-provider">
+                  <option value="openai">openai</option>
+                  <option value="deepseek">deepseek</option>
+                  <option value="gemini">gemini</option>
+                  <option value="anthropic_compat">anthropic_compat</option>
+                  <option value="local">local</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>接口协议</span>
+                <select id="ob-aux-protocol">
+                  <option value="chat_completions">chat_completions</option>
+                  <option value="responses">responses</option>
+                  <option value="anthropic_messages">anthropic_messages</option>
+                  <option value="gemini_generate_content">gemini_generate_content</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>辅助模型 API Base URL</span>
+              <input type="url" id="ob-aux-url" placeholder="https://api.example.com/v1">
+            </label>
+            <div class="ob-grid">
+              <label class="field">
+                <span>辅助模型 API Key <small id="ob-aux-key-state" class="ob-status"></small></span>
+                <input type="password" id="ob-aux-key" placeholder="留空则保留已有密钥">
+              </label>
+              <label class="field">
+                <span>辅助模型名称</span>
+                <input type="text" id="ob-aux-model" placeholder="gpt-4o-mini / qwen-turbo">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q5</span> 是否需要配置语音合成（TTS）？</h2>
+          <p class="ob-sub">支持本机 GPT-SoVITS（GSV）或 OpenAI 兼容语音合成接口。</p>
+          <div class="ob-radio-row">
+            <label class="ob-radio-pill"><input type="radio" name="ob-tts" value="no" checked> 否，暂不配置</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-tts" value="yes"> 是，配置 TTS</label>
+          </div>
+          <div class="ob-conditional" id="ob-tts-panel" hidden>
+            <div class="ob-grid">
+              <label class="field">
+                <span>TTS 提供方</span>
+                <select id="ob-tts-provider">
+                  <option value="gsv">GPT-SoVITS / GSV（本地或节点）</option>
+                  <option value="openai_compatible">OpenAI 兼容接口</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>TTS API URL</span>
+                <input type="url" id="ob-tts-url" placeholder="http://127.0.0.1:9872">
+              </label>
+            </div>
+            <div id="ob-tts-gsv-fields" class="ob-grid">
+              <label class="field">
+                <span>参考音频路径（可选）</span>
+                <input type="text" id="ob-tts-ref-audio" placeholder="userdata/characters/authored/.../default.wav">
+              </label>
+              <label class="field">
+                <span>参考音频文本（可选）</span>
+                <input type="text" id="ob-tts-prompt-text" placeholder="参考音频对应台词">
+              </label>
+            </div>
+            <div id="ob-tts-oai-fields" class="ob-grid" hidden>
+              <label class="field">
+                <span>TTS API Key <small id="ob-tts-key-state" class="ob-status"></small></span>
+                <input type="password" id="ob-tts-key" placeholder="留空则保留已有密钥">
+              </label>
+              <label class="field">
+                <span>TTS Model</span>
+                <input type="text" id="ob-tts-model" placeholder="tts-1">
+              </label>
+              <label class="field">
+                <span>Voice 音色名</span>
+                <input type="text" id="ob-tts-voice" placeholder="alloy">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-tts-desktop">
+              <span>同时开启桌面端按需语音条播放</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q6</span> 是否需要配置视觉识别模型（VLM）？</h2>
+          <p class="ob-sub">用于让角色看懂图片、截图与屏幕内容。</p>
+          <div class="ob-radio-row">
+            <label class="ob-radio-pill"><input type="radio" name="ob-vision" value="no" checked> 否，暂不配置</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-vision" value="yes"> 是，配置 VLM</label>
+          </div>
+          <div class="ob-conditional" id="ob-vision-panel" hidden>
+            <div class="ob-grid">
+              <label class="field">
+                <span>Provider</span>
+                <select id="ob-vision-provider">
+                  <option value="glm">GLM</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="custom">自定义</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>API 协议</span>
+                <select id="ob-vision-protocol">
+                  <option value="chat_completions">OpenAI Chat Completions</option>
+                  <option value="responses">OpenAI Responses</option>
+                  <option value="anthropic_messages">Anthropic Messages</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>VLM Base URL</span>
+              <input type="url" id="ob-vision-url" placeholder="https://open.bigmodel.cn/api/paas/v4/">
+            </label>
+            <div class="ob-grid">
+              <label class="field">
+                <span>VLM API Key <small id="ob-vision-key-state" class="ob-status"></small></span>
+                <input type="password" id="ob-vision-key" placeholder="留空则保留已有密钥">
+              </label>
+              <label class="field">
+                <span>VLM 模型名称</span>
+                <input type="text" id="ob-vision-model" placeholder="glm-4v-flash">
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="ob-vision-local">
+              <span>这是本机或局域网本地视觉模型</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q7</span> 是否需要配置向量模型（Embedding）？</h2>
+          <p class="ob-sub">用于长期记忆语义检索；不配置时会自动降级为关键词召回，不影响正常聊天。</p>
+          <div class="ob-radio-row">
+            <label class="ob-radio-pill"><input type="radio" name="ob-embedding" value="no" checked> 否，暂不配置</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-embedding" value="yes"> 是，配置向量模型</label>
+          </div>
+          <div class="ob-conditional" id="ob-embedding-panel" hidden>
+            <label class="field">
+              <span>Embedding Base URL</span>
+              <input type="url" id="ob-embed-url" placeholder="https://api.example.com/v1">
+            </label>
+            <div class="ob-grid">
+              <label class="field">
+                <span>Embedding API Key <small id="ob-embed-key-state" class="ob-status"></small></span>
+                <input type="password" id="ob-embed-key" placeholder="留空则保留已有密钥">
+              </label>
+              <label class="field">
+                <span>Embedding 模型名称</span>
+                <input type="text" id="ob-embed-model" placeholder="BAAI/bge-m3">
+              </label>
+              <label class="field">
+                <span>输出维度（dim）</span>
+                <input type="number" id="ob-embed-dim" min="1" max="8192" value="1024">
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <h2 class="ob-q-title"><span class="ob-q-num">Q8</span> 是否需要一键开启所有内置工具开关（除外部）？</h2>
+          <p class="ob-sub">开启多步工具循环、工具前置检查、行为痕迹、创作空间及时间/天气/联网搜索/提醒/日记/桌面控制/记忆查询等所有内置工具；不会自动开启外部 MCP、本机外部文件、小红书或冻结硬件。</p>
+          <div class="ob-radio-row">
+            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="no"> 否，保持现状</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="yes" checked> 是，一键开启所有内置工具（除外部）</label>
+          </div>
+        </section>
+
+        <section class="ob-card">
+          <div class="ob-actions">
+            <button type="submit" class="btn btn-primary" id="ob-submit-btn">同步并保存全部配置</button>
+            <button type="button" class="btn btn-ghost" id="ob-test-chat-btn">测试基础聊天模型</button>
+            <span id="ob-submit-status" class="ob-status" role="status"></span>
+          </div>
+          <ul id="ob-result-list" class="ob-summary-list" hidden></ul>
+        </section>
+      </div>
+    </form>
+  </div>
+</body>
+</html>

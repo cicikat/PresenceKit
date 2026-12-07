@@ -66,7 +66,7 @@ from admin.routers import (
     users, memory, relations,
     system, lorebook,
     settings_proxy, settings_llm, settings_misc, settings_gmail, settings_prompt_assets, settings_prompt_language,
-    settings_screen_peek, settings_tool_loop, settings_thinking, settings_relay, settings_feature_flags, settings_local_runtime, settings_mcp, settings_tools, settings_browser,
+    settings_screen_peek, settings_tool_loop, settings_thinking, settings_relay, settings_feature_flags, settings_local_runtime, settings_mcp, settings_tools, settings_browser, settings_onboarding,
     character, chat, owner_turn, diary_sync, development,
     scheduler, watch, sensor, period,
     garden, mobile, diary, chat_log,
@@ -111,6 +111,7 @@ app.include_router(settings_local_runtime.router, prefix="", tags=["设置-本�
 app.include_router(settings_mcp.router,           prefix="", tags=["设置-MCP"])
 app.include_router(settings_tools.router,         prefix="", tags=["设置-工具"])
 app.include_router(settings_browser.router,        prefix="", tags=["设置-浏览器"])
+app.include_router(settings_onboarding.router,     prefix="", tags=["新用户引导配置"])
 app.include_router(character.router,      prefix="",           tags=["角色卡"])
 from admin.routers import character_cleanup
 app.include_router(character_cleanup.router, tags=["角色删除与恢复"])
@@ -221,6 +222,14 @@ async def root():
     if index_file.exists():
         return FileResponse(str(index_file), headers={"Cache-Control": _ADMIN_NO_CACHE})
     return {"status": "ok", "service": "Emerald-Presence Admin", "ui": "index.html not found"}
+
+
+@app.get("/onboarding", include_in_schema=False)
+async def onboarding_page():
+    page_file = _STATIC_DIR / "onboarding.html"
+    if page_file.exists():
+        return FileResponse(str(page_file), headers={"Cache-Control": _ADMIN_NO_CACHE})
+    return {"status": "error", "detail": "onboarding.html not found"}
 
 
 def _weak_password_warning(host: str, secret: str) -> None:

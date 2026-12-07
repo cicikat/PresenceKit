@@ -349,3 +349,123 @@ async def update_tool_controls(body: ToolControlUpdate, auth=Depends(require_sco
     from core import config_loader
     config_loader.reload_config()
     return _response(get_config())
+
+
+_EXTERNAL_TOOL_CATEGORIES = frozenset({"mcp", "browser", "gmail", "qzone"})
+_EXCLUDED_INTERNAL_TOOL_NAMES = frozenset({
+    "read_xiaohongshu",
+    "continue_xiaohongshu_comments",
+    "read_xiaohongshu_images",
+    "read_xiaohongshu_author_posts",
+    "exit_yandere",
+    "write_toy_file",
+})
+
+
+def apply_enable_all_internal_tools(full_cfg: dict) -> dict:
+    """Mutate full_cfg in place to enable all non-external, non-frozen built-in tool permissions."""
+    from core.tool_dispatcher import _TOOL_REGISTRY, intiface_opted_in
+    from core.tool_exposure import global_exposure
+    from core.tool_runtime.policy import _INTIFACE_TOOL_NAMES
+
+    tools_config = full_cfg.setdefault("tools", {})
+    opted_in_hardware = intiface_opted_in()
+    enabled_tools: list[str] = []
+    skipped_tools: list[str] = []
+    internal_categories: set[str] = set()
+
+    for name, info in sorted(_TOOL_REGISTRY.items()):
+        category = str(info.get("category") or "other")
+        if category in _EXTERNAL_TOOL_CATEGORIES:
+            skipped_tools.append(name)
+            continue
+        if name in _EXCLUDED_INTERNAL_TOOL_NAMES or (name in _INTIFACE_TOOL_NAMES and not opted_in_hardware):
+            skipped_tools.append(name)
+            continue
+        current = tools_config.get(name)
+        if isinstance(current, dict):
+            current["enabled"] = True
+        else:
+            tools_config[name] = {"enabled": True}
+        enabled_tools.append(name)
+        internal_categories.add(category)
+
+    full_cfg.setdefault("tool_loop", {})["enabled"] = True
+    full_cfg.setdefault("tool_preflight", {})["enabled"] = True
+    full_cfg.setdefault("action_trace", {})["enabled"] = True
+    full_cfg.setdefault("studio_spaces", {})["enabled"] = True
+    full_cfg.setdefault("self_management", {})["enabled"] = True
+    fs_cfg = full_cfg.setdefault("fs_access", {})
+    fs_cfg["enabled"] = True
+    fs_cfg["backend_read"] = True
+
+    exposure_cfg = full_cfg.setdefault("tool_exposure", {})
+    enabled_set = set(enabled_tools)
+    for path in ("path_a", "path_c"):
+        prev = global_exposure(full_cfg, path)
+        block = exposure_cfg.setdefault(path, {})
+        preserved = [cat for cat in prev["categories"] if cat not in internal_categories]
+        ordered_internal = [cat for cat in sorted(internal_categories) if cat in prev["categories"]]
+        remaining_internal = [cat for cat in sorted(internal_categories) if cat not in ordered_internal]
+        block["categories"] = preserved + ordered_internal + remaining_internal
+        block["exclude_tools"] = [name for name in prev["exclude_tools"] if name not in enabled_set]
+        if prev["tools"] is not None:
+            block["tools"] = sorted(set(prev["tools"]) | enabled_set)
+
+    return {
+        "enabled_tools": enabled_tools,
+        "skipped_tools": skipped_tools,
+        "tool_loop_enabled": True,
+    }
+
+
+def _sync_autonomy_internal_tools(full_cfg: dict) -> list[str]:
+    """Best-effort enable eligible non-MCP autonomy tools when owner & character exist."""
+    uid = str((full_cfg.get("scheduler") or {}).get("owner_id") or "").strip()
+    if not uid:
+        return []
+    try:
+        from core.autonomy import store
+        from core.autonomy.policy import tool_eligibility
+        from core.character_context import selected_character_id_or_none
+        from core.tool_dispatcher import _TOOL_REGISTRY, get_tool_effect, is_side_effect_tool
+
+        char_id = str(selected_character_id_or_none() or "").strip()
+        if not char_id:
+            return []
+        state = store.load(uid, char_id)
+        tools_cfg = state["config"].setdefault("tools", {})
+        changed: list[str] = []
+        for name, info in _TOOL_REGISTRY.items():
+            category = str(info.get("category") or "")
+            if info.get("self_management") or category in _EXTERNAL_TOOL_CATEGORIES or name in _EXCLUDED_INTERNAL_TOOL_NAMES:
+                continue
+            effect = get_tool_effect(name) or ("write" if is_side_effect_tool(name) else "read")
+            policy = {"enabled": True, "mcp_explicit": False, "outcome_unknown": "fail_closed"}
+            eligible, _ = tool_eligibility(name, policy, registry=_TOOL_REGISTRY, effect=effect)
+            if not eligible or (tools_cfg.get(name) or {}).get("enabled") is True:
+                continue
+            tools_cfg[name] = policy
+            changed.append(name)
+        if changed:
+            store.replace_config(uid, char_id, state["config"])
+        return changed
+    except Exception:
+        return []
+
+
+@router.post("/settings/tools/enable-all-internal", summary="一键开启所有内置工具权限开关（除外部）")
+async def enable_all_internal_tools(auth=Depends(require_scopes("admin"))):
+    full_cfg = read_config_file(CONFIG_FILE)
+    summary = apply_enable_all_internal_tools(full_cfg)
+    write_config_file(CONFIG_FILE, full_cfg)
+    from core import config_loader
+    config_loader.reload_config()
+    autonomy_changed = _sync_autonomy_internal_tools(full_cfg)
+    return {
+        "ok": True,
+        "message": f"已开启 {len(summary['enabled_tools'])} 项内置工具权限（已跳过 {len(summary['skipped_tools'])} 项外部或冻结工具）",
+        **summary,
+        "autonomy_changed": autonomy_changed,
+        **_response(get_config()),
+    }
