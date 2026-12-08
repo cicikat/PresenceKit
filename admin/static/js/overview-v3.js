@@ -83,28 +83,42 @@ function _ovRelTime(date) {
   return t('overview.v3.time.days_ago', '{count} 天前', {count: Math.floor(diff / 86400000)});
 }
 
-function _ovHourBuckets(timestamps) {
-  const buckets = new Array(24).fill(0);
-  const starts = new Array(24).fill(null);
-  const now = new Date();
-  now.setMinutes(0, 0, 0);
-  const windowStart = now.getTime() - 23 * 3600000;
-  for (let i = 0; i < 24; i++) starts[i] = new Date(windowStart + i * 3600000);
-  (timestamps || []).forEach(ts => {
-    const ms = typeof ts === 'number' ? ts * 1000 : new Date(ts).getTime();
-    if (Number.isNaN(ms)) return;
-    const idx = Math.floor((ms - windowStart) / 3600000);
-    if (idx >= 0 && idx < 24) buckets[idx] += 1;
-  });
-  return {buckets, starts};
-}
+let _ovTrendGeneration = 0;
 
-function _ovRenderTrend(callEntries, sandboxItems) {
+// Work order 03: the trend is aggregated server-side from the real
+// ledgers (/observability/activity-trend). Model calls = API-call ledger
+// attempts in the window; autonomous activity = autonomy Runs (one per
+// run id). Sandbox tasks are never counted as autonomous activity.
+function _ovRenderTrend(trend, trendFailed, generation) {
   const host = document.getElementById('ov-trend');
   if (!host) return;
+  if (generation !== undefined && generation !== _ovTrendGeneration) return;
   host.replaceChildren();
-  const calls = _ovHourBuckets((callEntries || []).map(e => e.ts));
-  const acts = _ovHourBuckets((sandboxItems || []).map(i => i.created_at ?? i.updated_at));
+  const note = document.getElementById('ov-trend-note');
+  if (trendFailed || !trend) {
+    const err = document.createElement('p');
+    err.className = 'admin-source-hint';
+    err.textContent = t('overview.v3.trend_error', '趋势数据读取失败，请刷新重试');
+    host.append(err);
+    if (note) note.textContent = '';
+    return;
+  }
+  const callBuckets = trend.api_calls?.buckets || [];
+  const actBuckets = trend.activity?.buckets || [];
+  const calls = {
+    buckets: callBuckets.map(b => Number(b.attempts || 0)),
+    starts: callBuckets.map(b => new Date(Number(b.start || 0) * 1000)),
+  };
+  const acts = {
+    buckets: actBuckets.map(b => Number(b.total || 0)),
+    starts: actBuckets.map(b => new Date(Number(b.start || 0) * 1000)),
+  };
+  if (note) {
+    const totals = trend.activity?.totals || {};
+    const capped = trend.ledger?.ledger_capped;
+    note.textContent = `口径：当前角色 · 自主活动按运行计（共 ${totals.total || 0}：已交付 ${totals.delivered || 0} · 静默 ${totals.silent || 0} · 受阻/失败 ${totals.blocked_or_failed || 0}）`
+      + (capped ? ' · 运行账本已达保留上限，窗口可能不完整' : '');
+  }
   const total = calls.buckets.reduce((a, b) => a + b, 0) + acts.buckets.reduce((a, b) => a + b, 0);
   if (!total) {
     const empty = document.createElement('p');
@@ -262,14 +276,16 @@ async function loadOverviewV3() {
     refreshBtn.dataset.bound = '1';
     refreshBtn.addEventListener('click', () => loadOverviewV3());
   }
+  const trendGeneration = ++_ovTrendGeneration;
   const settled = await Promise.allSettled([
     api('GET', '/status'),
     api('GET', '/admin/control-center/effective-state'),
     api('GET', '/observability/sandbox-tasks?limit=100'),
     api('GET', '/observability/api-calls?limit=500'),
     api('GET', '/observability/self-wakeups'),
+    api('GET', '/observability/activity-trend?window_hours=24'),
   ]);
-  const [statusR, effectiveR, sandboxR, callsR, pinsR] = settled;
+  const [statusR, effectiveR, sandboxR, callsR, pinsR, trendR] = settled;
 
   const status = statusR.status === 'fulfilled' ? (statusR.value || {}) : null;
   const effective = effectiveR.status === 'fulfilled' ? (effectiveR.value || {}) : null;
@@ -362,8 +378,13 @@ async function loadOverviewV3() {
     _ovDot(memDot, 'amber');
   }
 
-  // Trend + activity
-  _ovRenderTrend(callEntries || [], sandbox?.items || []);
+  // Trend + activity (trend from the server-side ledger aggregation;
+  // a failed trend request shows an error state, never a fake zero)
+  _ovRenderTrend(
+    trendR.status === 'fulfilled' ? trendR.value : null,
+    trendR.status !== 'fulfilled',
+    trendGeneration,
+  );
   const events = (sandbox?.items || []).map(_ovTaskEvent);
   if (pinsR.status === 'fulfilled' && pinsR.value?.last_ran_at) {
     events.push({

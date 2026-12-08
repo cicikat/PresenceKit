@@ -42,15 +42,46 @@ def _active_char_id() -> str | None:
     return cid
 
 
-async def water_garden() -> str:
+def _validate_char_id(cid: str) -> str | None:
+    """校验调用方显式固定的 char_id；非法/未知直接拒绝，不回退 active。"""
+    if not cid:
+        logger.warning("[garden_tools] 调用方 char_id 为空")
+        return None
+    try:
+        from core.data_paths import safe_character_id
+        safe_character_id(cid)
+        from core.asset_registry import get_registry
+        get_registry().resolve(cid, "character")
+    except ValueError:
+        logger.warning("[garden_tools] 调用方 char_id %r 不合法或不在注册表", cid)
+        return None
+    return cid
+
+
+async def water_garden(char_id: str | None = None) -> str:
     """
     角色在对话上下文中决定维护花园时调用。角色会根据当前心情选择花园里对应那一株来浇。
-    无参数，无冷却。返回一句给 LLM 的状态描述，角色基于这句话自然回复。
+    无工具参数，无冷却。返回一句给 LLM 的状态描述，角色基于这句话自然回复。
+
+    char_id 由 Invocation 在回合创建时固定（见注册表 invoke 适配），执行中
+    不得重读 active：回合属于哪个角色就浇哪个角色的花园。仅无 char_id 的
+    旧式直接调用才在入站解析一次 active（fail-loud，见 _active_char_id）。
     """
-    char = _char_name()
-    char_id = _active_char_id()
-    if char_id is None:
-        return f"{char}想去浇水，但暂时找不到当前活跃角色，没浇成。"
+    if char_id is not None:
+        resolved = _validate_char_id(char_id)
+        if resolved is None:
+            return "想去浇水，但这轮对话的角色身份确认不了，没浇成。"
+        char_id = resolved
+        try:
+            from core.character_name_provider import get_char_name
+            char = get_char_name(char_id)
+        except Exception:
+            char = _char_name()
+    else:
+        char = _char_name()
+        char_id = _active_char_id()
+        if char_id is None:
+            return f"{char}想去浇水，但暂时找不到当前活跃角色，没浇成。"
     result = garden_manager.force_water(char_id=char_id)
 
     if not result.get("ok"):

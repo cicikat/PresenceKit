@@ -579,6 +579,18 @@ prompt_assembly:
 studio_spaces:
   enabled: true           # 创作空间角色工具（space_*）总开关；Admin 功能开关可热改，关后角色侧拒绝调用、已有空间保留
 
+# 角色级功能开关覆盖（工单 20261207-02）：全局默认 → 角色显式覆盖。
+# 只有作用域为 character 的开关可在此覆盖（清单见 core/feature_flag_scope.py
+# 与 docs/contracts/three-repo/settings-scope-matrix.md）；显式 false 与未设置
+# 不同，删掉某个键即恢复继承全局默认。由管理面按角色保存时自动维护，
+# 手工编辑后需重启或在管理面保存任意开关触发热重载。
+feature_flag_overrides_version: 1
+feature_flag_overrides: {}
+# 示例：
+# feature_flag_overrides:
+#   some_character_id:
+#     studio_spaces: false
+
 visual_perception:
   enabled: false
   base_url: ""

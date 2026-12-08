@@ -57,3 +57,4 @@
 | `docs/contracts/three-repo/maintenance-rules.md` | 9. 维护规则 |
 | `docs/contracts/three-repo/credential-vault.md` | 10. 凭证保险箱（Credential Vault）跨端契约 |
 | `docs/contracts/three-repo/desktop-v5-studio-and-capabilities.md` | 11. 桌面 v5：MCP 能力投影 / Muse 创作空间 / 今日动向契约 |
+| `docs/contracts/three-repo/settings-scope-matrix.md` | 12. 设置作用域矩阵与全局默认 → 角色覆盖契约（工单 20261207-02） |

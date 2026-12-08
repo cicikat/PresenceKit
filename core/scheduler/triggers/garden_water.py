@@ -63,21 +63,37 @@ async def _check_garden_water() -> None:
     # 该分支此前 legacy_tick_should_send() 恒 False，_pipeline_send 从未被调用过）。
     for event in result.get("events", []):
         if event["type"] == "bloom":
-            _remember_bloom_event(event)
+            _remember_bloom_event(event, char_id=char_id)
 
 
-def _remember_bloom_event(event: dict) -> None:
-    _LAST_BLOOM_EVENTS.append({**event, "received_at": time.time()})
+def _remember_bloom_event(event: dict, *, char_id: str) -> None:
+    # 工单 01：事件从产生起绑定原角色；无 char_id 的事件不得被任何角色消费。
+    _LAST_BLOOM_EVENTS.append({**event, "char_id": char_id, "received_at": time.time()})
     del _LAST_BLOOM_EVENTS[:-10]
+
+
+def _current_char_id(ctx: dict) -> str | None:
+    cid = ctx.get("char_id")
+    if cid:
+        return str(cid)
+    try:
+        from core.character_context import selected_character_id_or_none
+        return selected_character_id_or_none()
+    except Exception:
+        return None
 
 
 def propose_garden_bloom(ctx: dict | None = None):
     ctx = ctx or {}
     now_ts = float(ctx.get("now_ts") or time.time())
+    current_char_id = _current_char_id(ctx)
+    if not current_char_id:
+        return None
     events = ctx.get("garden_bloom_events") or _LAST_BLOOM_EVENTS
     fresh = [
         event for event in events
-        if now_ts - float(event.get("received_at") or 0) <= GARDEN_EVENT_PROPOSAL_TTL_SECONDS
+        if event.get("char_id") == current_char_id
+        and now_ts - float(event.get("received_at") or 0) <= GARDEN_EVENT_PROPOSAL_TTL_SECONDS
     ]
     if not fresh:
         return None
@@ -96,6 +112,7 @@ def propose_garden_bloom(ctx: dict | None = None):
         requires_state=[TriggerState.QUIET],
         bypass_state_machine=False,
         execute=_make_garden_bloom_execute(picked),
+        char_id=current_char_id,
     )
 
 
@@ -119,6 +136,7 @@ def _make_garden_bloom_execute(event: dict):
             would_mark=["garden_bloom"],
             reads_cache_ok=True,
             recall_policy="none",
+            char_id=event.get("char_id"),
         )
 
     return execute

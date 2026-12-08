@@ -172,10 +172,11 @@ def _gift_proposal(now_ts: float):
     from core.scheduler.triggers import garden_daily
 
     return garden_daily.propose_garden_handle_gift({
-        "now_ts": now_ts,
+        "now_ts": now_ts, "char_id": "fixture_character",
         "garden_daily_events": [{
             "type": "harvest_handle",
             "handle_action": "gift",
+            "char_id": "fixture_character",
             "flower_id": "daisy",
             "name": "雏菊",
             "language": "纯真",
@@ -204,9 +205,9 @@ def test_ask_and_dry_never_produce_scheduler_proposals(sandbox):
     now_ts = 1_000.0
     for action in ("ask", "dry"):
         ctx = {
-            "now_ts": now_ts,
+            "now_ts": now_ts, "char_id": "fixture_character",
             "garden_daily_events": [{
-                "type": "harvest_handle", "handle_action": action,
+                "type": "harvest_handle", "handle_action": action, "char_id": "fixture_character",
                 "name": "雏菊", "received_at": now_ts - 10,
             }],
         }

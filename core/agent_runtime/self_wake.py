@@ -75,8 +75,27 @@ def _clamp_int(value: Any, default: int, lo: int, hi: int) -> int:
         return default
 
 
-def self_wakeup_enabled() -> bool:
-    return bool(_cfg().get("enabled", True))
+def self_wakeup_enabled(char_id: str | None = None) -> bool:
+    """Global self-wakeup switch, optionally resolved for one character.
+
+    Work order 02: with ``char_id`` the shared flag resolver applies a
+    character override (feature_flag_overrides.<char_id>.self_wakeup)
+    over the global configured value; without it the historical global
+    behaviour is preserved exactly.
+    """
+    global_enabled = bool(_cfg().get("enabled", True))
+    if char_id is None:
+        return global_enabled
+    try:
+        from core.config_loader import get_config
+        from core.feature_flag_scope import flag_enabled_for_character
+
+        return flag_enabled_for_character(
+            get_config() or {}, "self_wakeup",
+            global_enabled=global_enabled, char_id=char_id,
+        )
+    except Exception:
+        return global_enabled
 
 
 def self_wakeup_settings() -> dict[str, Any]:
@@ -301,7 +320,7 @@ def create_pin(
     goal_link: dict[str, Any] | None = None,
     now: float | None = None,
 ) -> dict[str, Any]:
-    if not self_wakeup_enabled():
+    if not self_wakeup_enabled(char_id):
         raise SelfWakeError("self_wakeup_disabled")
     now_ts = time.time() if now is None else float(now)
     title = str(title or "").strip()
@@ -777,6 +796,9 @@ async def run_due_self_wakeups(
         return stats
     now_ts = time.time() if now is None else float(now)
     for uid, char_id in (scopes if scopes is not None else _due_scopes()):
+        if not self_wakeup_enabled(char_id):
+            stats["skipped"] += 1
+            continue
         store = _load_store(uid, char_id)
         due = [
             pin for pin in store.get("pins") or []

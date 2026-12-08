@@ -124,21 +124,21 @@ async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monke
         festival.propose_festival(ctx),
         festival.propose_holiday_boost(ctx),
         memory.propose(ctx),
-        garden_water.propose_garden_bloom({"now_ts": 1_000.0, "garden_bloom_events": [
-            {"type": "bloom", "name": "雏菊", "received_at": 990.0}
+        garden_water.propose_garden_bloom({"now_ts": 1_000.0, "char_id": "fixture_character", "garden_bloom_events": [
+            {"type": "bloom", "char_id": "fixture_character", "name": "雏菊", "received_at": 990.0}
         ]}),
-        garden_daily.propose_garden_harvest_expired({"now_ts": 1_000.0, "garden_daily_events": [
-            {"type": "harvest_expired", "name": "玫瑰", "received_at": 990.0}
+        garden_daily.propose_garden_harvest_expired({"now_ts": 1_000.0, "char_id": "fixture_character", "garden_daily_events": [
+            {"type": "harvest_expired", "char_id": "fixture_character", "name": "玫瑰", "received_at": 990.0}
         ]}),
-        garden_daily.propose_garden_handle_gift({"now_ts": 1_000.0, "garden_daily_events": [
-            {"type": "harvest_handle", "handle_action": "gift", "name": "玫瑰", "language": "珍重", "received_at": 990.0}
+        garden_daily.propose_garden_handle_gift({"now_ts": 1_000.0, "char_id": "fixture_character", "garden_daily_events": [
+            {"type": "harvest_handle", "handle_action": "gift", "char_id": "fixture_character", "name": "玫瑰", "language": "珍重", "received_at": 990.0}
         ]}),
         # G4：ask/dry 不再发消息，garden_handle_self 只剩 vase 分支（决策 8）。
-        garden_daily.propose_garden_handle_self({"now_ts": 1_000.0, "garden_daily_events": [
-            {"type": "harvest_handle", "handle_action": "vase", "name": "玫瑰", "received_at": 990.0}
+        garden_daily.propose_garden_handle_self({"now_ts": 1_000.0, "char_id": "fixture_character", "garden_daily_events": [
+            {"type": "harvest_handle", "handle_action": "vase", "char_id": "fixture_character", "name": "玫瑰", "received_at": 990.0}
         ]}),
-        garden_daily.propose_garden_vase_wilted({"now_ts": 1_000.0, "garden_daily_events": [
-            {"type": "vase_wilted", "name": "玫瑰", "received_at": 990.0}
+        garden_daily.propose_garden_vase_wilted({"now_ts": 1_000.0, "char_id": "fixture_character", "garden_daily_events": [
+            {"type": "vase_wilted", "char_id": "fixture_character", "name": "玫瑰", "received_at": 990.0}
         ]}),
         watch.propose({"now_ts": 1_000.0, "heart_rate_event": {"value": 140, "hour": 14, "received_at": 990.0}}),
         watch.propose_hr_high({"now_ts": 1_000.0, "heart_rate_event": {"value": 110, "hour": 14, "received_at": 990.0}}),

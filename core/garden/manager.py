@@ -187,7 +187,7 @@ def water(slot_key: str, *, reason: str, char_id: str) -> dict:
             _on_bloom(plant, storage)
             _save(_storage_path(char_id), storage, char_id=char_id)
             meta = _flower_meta(plant["flower_id"])
-            events.append({"type": "bloom", "flower_id": plant["flower_id"], "name": meta["name"]})
+            events.append({"type": "bloom", "flower_id": plant["flower_id"], "name": meta["name"], "char_id": char_id})
         else:
             plant["stage"] = new_stage
 
@@ -259,7 +259,7 @@ def daily_check(*, char_id: str) -> list:
             item["status"] = "expired"
             storage.setdefault("history", []).append(item)
             meta = _flower_meta(item["flower_id"])
-            events.append({"type": "harvest_expired", "flower_id": item["flower_id"], "name": meta["name"]})
+            events.append({"type": "harvest_expired", "flower_id": item["flower_id"], "name": meta["name"], "char_id": char_id})
 
         # B. harvest 触发 handle（bloomed_at 超过 HARVEST_HANDLE_SECONDS 且未触发过）
         harvest_to_remove = []
@@ -313,6 +313,7 @@ def daily_check(*, char_id: str) -> list:
                 "handle_action": action,
                 "flower_id": item["flower_id"],
                 "name": meta["name"],
+                "char_id": char_id,
             }
             if action == "gift":
                 event["language"] = meta["language"]
@@ -331,7 +332,7 @@ def daily_check(*, char_id: str) -> list:
             item["status"] = "wilted"
             storage.setdefault("history", []).append(item)
             meta = _flower_meta(item["flower_id"])
-            events.append({"type": "vase_wilted", "flower_id": item["flower_id"], "name": meta["name"]})
+            events.append({"type": "vase_wilted", "flower_id": item["flower_id"], "name": meta["name"], "char_id": char_id})
 
         _save(_storage_path(char_id), storage, char_id=char_id)
         return events
