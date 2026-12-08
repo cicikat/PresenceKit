@@ -81,6 +81,23 @@
 观测端点。实机系统代理开启下的 Windows 浏览器 whoami、设置读写和上传验证仍标记为 `observe`。
 
 
+## 运行趋势统计口径（工单 20261207-03，2026-12-08）
+
+- `current`：管理面总览「运行趋势」改由后端 `GET /observability/activity-trend`
+  （`state.read`）做服务端时间窗聚合，不再由客户端抓取沙盒任务冒充自主活动。
+- 自主活动定义：autonomy 账本中一条实际启动的 Run（按 run id 去重，
+  以 `started_at` 入桶）；候选/机会/排队信号不是活动，见
+  `/observability/autonomy-opportunities` 漏斗。分类：已交付（talk_sent）、
+  静默（evaluated_silent / tools_completed_no_talk）、受阻/失败（其余已记录
+  disposition）。纳入来源以 Run 记录的 `source` 为准并在响应中分列；
+  自唤醒 Pin 与沙盒任务是独立账本，不计入。
+- 模型调用：API 调用总账在窗口内全量扫描（无 limit 截断），曲线计
+  attempts（每次尝试一行），同时返回 logical_calls（按 logical_call_id
+  去重，旧行各自计一）。
+- 角色口径：响应 `scope` 显式标注当前角色；`char_id` 可显式绑定并校验，
+  未知角色 422。账本达到保留上限（MAX_RUNS）时响应 `ledger_capped=true`，
+  前端必须提示窗口可能不完整；接口失败显示失败态，不吞错成零。
+
 ## 手机通知偏好与运行状态
 
 手机「消息通知」是本设备呈现/后台接收选择，不是后端主动活动开关。既有 FCM 与兼容接收由

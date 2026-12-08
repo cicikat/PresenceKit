@@ -254,6 +254,76 @@ async def api_calls(caller: str = "", provider: str = "", limit: int = Query(100
     return {"entries": entries, "count": len(entries), "by_provider": grouped}
 
 
+@router.get("/observability/activity-trend", summary="运行趋势：模型调用与自主活动服务端时间窗聚合")
+async def activity_trend(
+    window_hours: float = Query(24.0, ge=1.0, le=168.0),
+    char_id: str = "",
+    _auth=Depends(require_scopes("state.read")),
+):
+    """Work order 03: server-side window aggregation over the real ledgers.
+
+    Autonomous activity counts autonomy Runs (see core/autonomy/trend.py
+    for the counting definition), never sandbox tasks. The character is
+    bound explicitly when ``char_id`` is given (validated, 422 on
+    unknown); otherwise the active character is parsed once here.
+    """
+    import time
+
+    from core.api_call_log import _iter_rows as api_call_rows
+    from core.autonomy import store
+    from core.autonomy.trend import aggregate_api_calls, aggregate_runs
+    from core.owner_config import configured_owner_id
+
+    uid = configured_owner_id()
+    if char_id:
+        from core.asset_registry import get_registry
+        from core.data_paths import CharacterIdError, safe_character_id
+
+        try:
+            bound_char = safe_character_id(char_id)
+            get_registry().resolve(bound_char, "character")
+        except (CharacterIdError, ValueError):
+            raise HTTPException(status_code=422, detail=f"unknown character id: {char_id!r}")
+    else:
+        from core.character_context import selected_character_id_or_none
+
+        bound_char = selected_character_id_or_none()
+    if not uid or not bound_char:
+        raise HTTPException(status_code=409, detail="owner or active character is not configured")
+
+    now = time.time()
+    window_end = now
+    window_start = now - float(window_hours) * 3600.0
+    state = store.load(str(uid), str(bound_char))
+    runs = state.get("runs", [])
+    activity = aggregate_runs(
+        runs, window_start=window_start, window_end=window_end, bucket_seconds=3600
+    )
+    calls = aggregate_api_calls(
+        api_call_rows(since_ts=window_start, until_ts=window_end),
+        window_start=window_start,
+        window_end=window_end,
+        bucket_seconds=3600,
+    )
+    return {
+        "scope": {"uid": str(uid), "char_id": str(bound_char), "label": "current_character"},
+        "window": {
+            "start": window_start,
+            "end": window_end,
+            "hours": float(window_hours),
+            "bucket_seconds": 3600,
+        },
+        "activity": activity,
+        "api_calls": calls,
+        "ledger": {
+            "runs_stored": len(runs),
+            "runs_cap": store.MAX_RUNS,
+            "ledger_capped": len(runs) >= store.MAX_RUNS,
+        },
+        "definition": "one_run_per_autonomy_run_id; sandbox tasks excluded",
+    }
+
+
 @router.get("/observability/llm-failover", summary="读取文本模型失败兜底统计（不含正文）")
 async def llm_failover_stats(
     window_hours: float = Query(24.0, ge=1.0, le=168.0),

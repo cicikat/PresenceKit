@@ -249,9 +249,14 @@ def register_tools(registry):
         "trace_args": ["song_name"],
     }
 
+    async def _water_garden_invoke(call):
+        # 工单 01：角色在 Invocation（回合创建时）固定，执行中不重读 active。
+        return await water_garden(char_id=call.char_id)
+
     registry["water_garden"] = {
         "effect": "write",
         "func": water_garden,
+        "invoke": _water_garden_invoke,
         "description": "为{char}的花园浇一次水。用户明确要求浇花，或询问花园状态并请求采取浇水动作时调用。",
         "dangerous": False,
         "category": "life",

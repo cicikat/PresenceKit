@@ -56,21 +56,38 @@ async def _check_garden_daily() -> None:
     # gating 统一决策发送（D4：删除被 EXECUTE_MODE="live" 挡死的 legacy _emit
     # for-loop，legacy_tick_should_send() 此前恒 False，_emit 从未被调用过）。
     for event in events:
-        _remember_daily_event(event)
+        _remember_daily_event(event, char_id=char_id)
 
 
-def _remember_daily_event(event: dict) -> None:
-    _LAST_DAILY_EVENTS.append({**event, "received_at": time.time()})
+def _remember_daily_event(event: dict, *, char_id: str) -> None:
+    # 工单 01：事件从产生起绑定原角色；无 char_id 的事件不得被任何角色消费。
+    _LAST_DAILY_EVENTS.append({**event, "char_id": char_id, "received_at": time.time()})
     del _LAST_DAILY_EVENTS[:-20]
+
+
+def _current_char_id(ctx: dict) -> str | None:
+    cid = ctx.get("char_id")
+    if cid:
+        return str(cid)
+    try:
+        from core.character_context import selected_character_id_or_none
+        return selected_character_id_or_none()
+    except Exception:
+        return None
 
 
 def _proposal_for(trigger_name: str, event_type: str, action: str | None = None, ctx: dict | None = None):
     ctx = ctx or {}
     now_ts = float(ctx.get("now_ts") or time.time())
+    current_char_id = _current_char_id(ctx)
+    if not current_char_id:
+        return None
     events = ctx.get("garden_daily_events") or _LAST_DAILY_EVENTS
     matches = []
     for event in events:
         if event.get("type") != event_type:
+            continue
+        if event.get("char_id") != current_char_id:
             continue
         if action is not None and event.get("handle_action") != action:
             continue
@@ -93,6 +110,7 @@ def _proposal_for(trigger_name: str, event_type: str, action: str | None = None,
         requires_state=[TriggerState.QUIET],
         bypass_state_machine=False,
         execute=_make_garden_daily_execute(trigger_name, picked),
+        char_id=current_char_id,
     )
 
 
@@ -113,11 +131,15 @@ def propose_garden_handle_self(ctx: dict | None = None):
     （DESIGN.md §十一 决策 8："ask 与 dry 不发消息"）。"""
     ctx = ctx or {}
     now_ts = float(ctx.get("now_ts") or time.time())
+    current_char_id = _current_char_id(ctx)
+    if not current_char_id:
+        return None
     events = ctx.get("garden_daily_events") or _LAST_DAILY_EVENTS
     self_events = [
         event for event in events
         if event.get("type") == "harvest_handle"
         and event.get("handle_action") == "vase"
+        and event.get("char_id") == current_char_id
         and now_ts - float(event.get("received_at") or 0) <= GARDEN_EVENT_PROPOSAL_TTL_SECONDS
     ]
     if not self_events:
@@ -167,6 +189,7 @@ def _make_garden_daily_execute(trigger_name: str, event: dict):
             would_mark=[trigger_name],
             reads_cache_ok=True,
             recall_policy="none",
+            char_id=event.get("char_id"),
         )
 
     return execute

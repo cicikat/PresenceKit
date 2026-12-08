@@ -39,14 +39,23 @@ def _error(exc: SpaceError) -> str:
     return dumps({"ok": False, "code": exc.code, "message": exc.message})
 
 
-def _spaces_enabled() -> bool:
-    """创作空间功能开关（Admin 功能开关总览的 studio_spaces，默认开启，热生效）。"""
+def _spaces_enabled(char_id=None) -> bool:
+    """创作空间功能开关（Admin 功能开关总览的 studio_spaces，默认开启，热生效）。
+
+    Work order 02: resolves through the shared flag resolver — a character
+    override (feature_flag_overrides.<char_id>.studio_spaces) wins over the
+    global configured value; no override inherits the global default.
+    """
     try:
         from core.config_loader import get_config
+        from core.feature_flag_scope import flag_enabled_for_character
 
         cfg = get_config() or {}
         section = cfg.get("studio_spaces") if isinstance(cfg, dict) else None
-        return bool((section or {}).get("enabled", True))
+        global_enabled = bool((section or {}).get("enabled", True))
+        return flag_enabled_for_character(
+            cfg, "studio_spaces", global_enabled=global_enabled, char_id=char_id
+        )
     except Exception:
         return True
 
@@ -59,7 +68,7 @@ _SPACES_DISABLED = dumps({
 
 
 async def space_list_tool(*, user_id=None, char_id=None) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         spaces = studio_spaces.list_spaces(user_id=user_id, char_id=char_id)
@@ -69,7 +78,7 @@ async def space_list_tool(*, user_id=None, char_id=None) -> str:
 
 
 async def space_create_tool(name: str, layout: str = "canvas", *, user_id=None, char_id=None) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         space = studio_spaces.create_space(
@@ -81,7 +90,7 @@ async def space_create_tool(name: str, layout: str = "canvas", *, user_id=None, 
 
 
 async def space_get_tool(space_id: str, *, user_id=None, char_id=None) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         space = studio_spaces.get_space(space_id, user_id=user_id, char_id=char_id)
@@ -105,7 +114,7 @@ async def space_add_item_tool(
     if text is not None and str(type or "") == "note":
         payload = dict(data or {})
         payload.setdefault("text", text)
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.add_item(
@@ -131,7 +140,7 @@ async def space_update_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         space = studio_spaces.update_space(
@@ -144,7 +153,7 @@ async def space_update_tool(
 
 
 async def space_delete_tool(space_id: str, *, user_id=None, char_id=None) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         result = studio_spaces.delete_space(space_id, user_id=user_id, char_id=char_id)
@@ -169,7 +178,7 @@ async def space_update_item_tool(
     if text is not None:
         payload = dict(data or {})
         payload["text"] = text
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.update_item(
@@ -191,7 +200,7 @@ async def space_edit_item_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.edit_item_text(
@@ -212,7 +221,7 @@ async def space_append_item_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.append_item_text(
@@ -225,7 +234,7 @@ async def space_append_item_tool(
 
 
 async def space_delete_item_tool(space_id: str, item_id: str, *, user_id=None, char_id=None) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         result = studio_spaces.delete_item(space_id, item_id, user_id=user_id, char_id=char_id)
@@ -244,7 +253,7 @@ async def space_move_item_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.move_item(
@@ -265,7 +274,7 @@ async def space_write_file_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         item = studio_spaces.create_file_item(
@@ -285,7 +294,7 @@ async def space_read_file_tool(
     user_id=None,
     char_id=None,
 ) -> str:
-    if not _spaces_enabled():
+    if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         result = studio_spaces.read_file_item(

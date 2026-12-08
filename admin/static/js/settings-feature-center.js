@@ -200,9 +200,43 @@ function centerRestartRequired(value) { return value === true || (Array.isArray(
 function filterCenterFeatures(value) {
   document.querySelectorAll('#feature-center-list [data-feature-row]').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(value.toLowerCase()));
 }
-function centerSwitch(label, checked, source, name, disabled=false, note='') {
+function centerSwitch(label, checked, source, name, disabled=false, note='', charId='', extra='') {
   const [edit,observe]=centerDestination(source,name);
-  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" class="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
+  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" class="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" ${charId?`data-center-char="${escapeHtml(charId)}"`:''} data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${extra}${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
+}
+// Work order 02: feature-flag context. '' = global default; otherwise the
+// bound character id. Saves in a character context write overrides for
+// that character only; global-scope flags render read-only there.
+let featureFlagContextChar='';
+let featureFlagContextRequest=0;
+function setFeatureFlagContext(select) {
+  featureFlagContextChar=select.value||'';
+  return loadFeatureCenter();
+}
+async function clearFlagOverride(name, button) {
+  const char=featureFlagContextChar;
+  if(!char)return;
+  button.disabled=true;
+  try {
+    await api('PUT','/settings/feature-flags',{flags:{},char_id:char,clear_overrides:[name]});
+    toast(t('settings_center.saved',"已保存"),'ok');
+    if(featureFlagContextChar===char) await loadFeatureCenter();
+  } catch(error) {
+    toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err');
+    button.disabled=false;
+  }
+}
+function centerFlagRow(name, item) {
+  const char=featureFlagContextChar;
+  const label=centerFeatureNames()[name]||item.label;
+  if(!char) return centerSwitch(label,item.enabled,'flag',name,false,centerFlagNote(item,name));
+  if(item.scope!=='character') {
+    return centerSwitch(label,item.enabled,'flag',name,true,'全局设置：所有角色共用，切回「全局默认」修改');
+  }
+  const overridden=item.override_value!==null&&item.override_value!==undefined;
+  const note=overridden?'角色覆盖（优先于全局默认）':'继承全局默认';
+  const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>恢复继承</button>`:'';
+  return centerSwitch(label,item.enabled,'flag',name,false,note,char,extra);
 }
 function centerAutonomyControls(config) {
   const daily = Number(config.daily_evaluation_budget ?? 96);
@@ -230,7 +264,7 @@ function centerFlagSwitch(flags, name, fallbackLabel) {
   if (flags.status!=='fulfilled') return t('settings_center.could_not_load',"读取失败");
   const item=(flags.value.flags||{})[name];
   if (!item) return t('settings_center.could_not_load',"读取失败");
-  return centerSwitch(centerFeatureNames()[name]||item.label||fallbackLabel,item.enabled,'flag',name,false,centerFlagNote(item,name));
+  return centerFlagRow(name, item);
 }
 function centerSettledSwitch(result, label, source, enabled, note) {
   if (result.status!=='fulfilled') return label+t('settings_center.could_not_load',"：读取失败");
@@ -238,19 +272,28 @@ function centerSettledSwitch(result, label, source, enabled, note) {
 }
 async function loadFeatureCenter() {
   const root=document.getElementById('feature-center-list'); root.textContent=t('settings_center.loading',"读取中…");
+  const ctxChar=featureFlagContextChar;
+  const request=++featureFlagContextRequest;
+  const flagsPath='/settings/feature-flags'+(ctxChar?`?char_id=${encodeURIComponent(ctxChar)}`:'');
   const results=await Promise.allSettled([
-    api('GET','/settings/feature-flags'),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
+    api('GET',flagsPath),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
     api('GET','/admin/control-center/effective-state'),api('GET','/scheduler/config'),api('GET','/admin/autonomy/config'),
     api('GET','/tts-config'),api('GET','/settings/screen-peek'),Promise.resolve(null),
     api('GET','/sticker-config'),api('GET','/settings/agent-runtime-browser'),
   ]);
+  // Stale-response guard: a late response for a previous context must not
+  // repaint the newly selected character's page.
+  if(request!==featureFlagContextRequest) return;
   const section=(title,body)=>`<section class="card"><h3>${title}</h3>${body}</section>`;
   const flags=results[0], tools=results[1], loop=results[2], state=results[3];
   if(tools.status==='fulfilled') refreshToolExecutionStates(tools.value.tools);
   const grouped=new Set(Object.values(CENTER_GROUPED_FLAGS).flat());
-  const remainingFlags=flags.status==='fulfilled'?Object.entries(flags.value.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental).map(([name,item])=>centerSwitch(centerFeatureNames()[name]||item.label,item.enabled,'flag',name,false,centerFlagNote(item,name))).join(''):t('settings_center.could_not_load_refresh_to_retry',"读取失败，请刷新重试");
+  const remainingFlags=flags.status==='fulfilled'?Object.entries(flags.value.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental).map(([name,item])=>centerFlagRow(name,item)).join(''):t('settings_center.could_not_load_refresh_to_retry',"读取失败，请刷新重试");
+  const characters=flags.status==='fulfilled'?(flags.value.characters||[]):[];
+  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${ctxChar?'角色开关保存为该角色覆盖，不改全局默认；全局开关在此只读':'全局开关保存为全局默认；切到某个角色可单独覆盖其角色开关'}</span></div>`);
   const peek=results[7], meta=results[8], sticker=results[9], browser=results[10];
-  let html=section(t('settings_center.perception_and_computer_actions',"感知与电脑操作"), [
+  let html=contextBar;
+  html+=section(t('settings_center.perception_and_computer_actions',"感知与电脑操作"), [
     centerFlagSwitch(flags,'visual_perception',t('settings_center.screen_perception',"视觉感知")),
     centerFlagSwitch(flags,'screen_observation',t('settings_center.on_demand_screenshot',"按需截图")),
     centerSettledSwitch(peek,t('settings_center.screen_content',"屏幕内容查看"),'screen_peek',peek.status==='fulfilled'&&peek.value.enabled),
@@ -290,7 +333,16 @@ async function saveCenterSwitch(input) {
   const value=input.checked; input.disabled=true;
   try {
     let result;
-    if(input.dataset.centerSource==='flag') result=await api('PUT','/settings/feature-flags',{flags:{[input.dataset.centerName]:value}});
+    if(input.dataset.centerSource==='flag') {
+      const boundChar=input.dataset.centerChar||'';
+      result=boundChar
+        ? await api('PUT','/settings/feature-flags',{flags:{[input.dataset.centerName]:value},char_id:boundChar})
+        : await api('PUT','/settings/feature-flags',{flags:{[input.dataset.centerName]:value}});
+      // If the operator switched context while this save was in flight,
+      // the save still landed on the bound character (or global), but the
+      // repaint for the old context must not overwrite the new one.
+      if(boundChar!==featureFlagContextChar) { input.disabled=false; return; }
+    }
     else if(input.dataset.centerSource==='tool') result=await api('PUT','/settings/tools',{execution_enabled:{[input.dataset.centerName]:value}});
     else if(input.dataset.centerSource==='loop') result=await api('POST','/settings/tool-loop',{enabled:value});
     else if(input.dataset.centerSource==='screen_peek') result=await api('POST','/settings/screen-peek',{enabled:value});

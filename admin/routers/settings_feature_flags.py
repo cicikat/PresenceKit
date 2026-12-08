@@ -116,7 +116,27 @@ def _write_flag_section(full_cfg: dict, section: str) -> dict:
 
 
 class FeatureFlagsUpdate(BaseModel):
-    flags: dict[str, bool]
+    flags: dict[str, bool] = {}
+    # Work order 02: explicit character binding. When char_id is present the
+    # update writes *character overrides only* (character-scope flags);
+    # global-scope flags are rejected so a global save cannot masquerade
+    # as a character save. clear_overrides removes overrides (restore
+    # inheritance) for the named flags of that character.
+    char_id: str | None = None
+    clear_overrides: list[str] = []
+
+
+def _validate_char_id(char_id: str) -> str:
+    """Validate an explicitly bound character id; never fall back silently."""
+    from core.asset_registry import get_registry
+    from core.data_paths import CharacterIdError, safe_character_id
+
+    try:
+        cid = safe_character_id(char_id)
+        get_registry().resolve(cid, "character")
+    except (CharacterIdError, ValueError):
+        raise HTTPException(status_code=422, detail=f"unknown character id: {char_id!r}")
+    return cid
 
 
 class EventContextObserverUpdate(BaseModel):
@@ -124,12 +144,21 @@ class EventContextObserverUpdate(BaseModel):
 
 
 @router.get("/settings/feature-flags", summary="读取功能开关白名单")
-async def get_feature_flags(auth=Depends(require_scopes("admin"))):
+async def get_feature_flags(char_id: str | None = None, auth=Depends(require_scopes("admin"))):
+    from core.feature_flag_scope import FLAG_SCOPE, CONSUMER_WIRED, resolve_flag
+
     cfg = get_config()
+    context_char = _validate_char_id(char_id) if char_id else None
     flags = {}
     for name, (section, key, label) in FLAGS.items():
         section_cfg = _read_flag_section(cfg, section)
         enabled = bool(section_cfg.get(key, name in _DEFAULT_ENABLED_FLAGS))
+        resolution = resolve_flag(cfg, name, global_enabled=enabled, char_id=context_char)
+        if context_char is not None:
+            # In a character context the switch shows the value that the
+            # resolver yields for that character; the global configured
+            # value stays visible as configured_value.
+            enabled = bool(resolution["effective_enabled"])
         restart_req = name in _RESTART_REQUIRED_FLAGS
         item = {
             "experimental": name in _EXPERIMENTAL_FLAGS,
@@ -139,6 +168,13 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
             "label": label,
             "apply_mode": "restart_required" if restart_req else "hot_reload",
             "restart_required": restart_req,
+            # Work order 02 scope contract (docs/contracts/three-repo/settings-scope-matrix.md)
+            "scope": FLAG_SCOPE.get(name, {}).get("scope", "global"),
+            "external_prerequisite": FLAG_SCOPE.get(name, {}).get("external_prerequisite"),
+            "consumer_wired": name in CONSUMER_WIRED,
+            "configured_value": resolution["configured_value"],
+            "override_value": resolution["override_value"],
+            "source": resolution["source"],
         }
         if name == "finance_ingest":
             item["effective_state"] = "enabled" if enabled else "disabled"
@@ -346,14 +382,79 @@ async def get_feature_flags(auth=Depends(require_scopes("admin"))):
         else:
             item["effective_state"] = "enabled" if enabled else "disabled"
         flags[name] = item
-    return {"flags": flags}
+    characters: list[dict] = []
+    try:
+        from core.asset_registry import get_registry
+
+        characters = [
+            {"id": entry.id, "label": entry.label or entry.id}
+            for entry in get_registry().list_all("character")
+        ]
+    except Exception:
+        characters = []
+    return {
+        "flags": flags,
+        "context": {
+            "char_id": context_char,
+            "mode": "character" if context_char else "global_default",
+        },
+        "characters": characters,
+    }
 
 
 @router.put("/settings/feature-flags", summary="批量更新功能开关并返回实际生效方式")
 async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_scopes("admin"))):
-    unknown = sorted(set(body.flags) - set(FLAGS))
+    unknown = sorted((set(body.flags) | set(body.clear_overrides)) - set(FLAGS))
     if unknown:
         raise HTTPException(status_code=422, detail=f"未知功能开关: {unknown}")
+    if body.char_id is not None:
+        # Character-bound update: write overrides for the bound character
+        # only. The target was fixed by the caller and is validated here;
+        # nothing in this branch can touch the global default or another
+        # character, even if the active character changed mid-request.
+        from core.feature_flag_scope import (
+            OVERRIDES_KEY,
+            OVERRIDES_VERSION,
+            OVERRIDES_VERSION_KEY,
+            flag_scope,
+        )
+
+        cid = _validate_char_id(body.char_id)
+        global_scoped = sorted(
+            name for name in (set(body.flags) | set(body.clear_overrides))
+            if flag_scope(name) != "character"
+        )
+        if global_scoped:
+            raise HTTPException(
+                status_code=422,
+                detail=f"全局开关不能按角色保存: {global_scoped}",
+            )
+        full_cfg = read_config_file(CONFIG_FILE)
+        overrides = full_cfg.setdefault(OVERRIDES_KEY, {})
+        if not isinstance(overrides, dict):
+            overrides = {}
+            full_cfg[OVERRIDES_KEY] = overrides
+        entry = overrides.setdefault(cid, {})
+        if not isinstance(entry, dict):
+            entry = {}
+            overrides[cid] = entry
+        for name, enabled in body.flags.items():
+            entry[name] = bool(enabled)
+        for name in body.clear_overrides:
+            entry.pop(name, None)
+        if not entry:
+            overrides.pop(cid, None)
+        full_cfg[OVERRIDES_VERSION_KEY] = OVERRIDES_VERSION
+        write_config_file(CONFIG_FILE, full_cfg)
+        from core import config_loader
+        config_loader.reload_config()
+        result = await get_feature_flags(char_id=cid, auth=auth)
+        result.update({
+            "reload_status": "reloaded",
+            "restart_required": [],
+            "message": "角色覆盖已保存并热生效",
+        })
+        return result
     full_cfg = read_config_file(CONFIG_FILE)
     for name, enabled in body.flags.items():
         section, key, _ = FLAGS[name]
@@ -381,7 +482,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         from core import mcp_client
         await mcp_client.sync_mcp_servers()
     restart_required = [name for name in body.flags if name in _RESTART_REQUIRED_FLAGS]
-    result = await get_feature_flags(auth)
+    result = await get_feature_flags(auth=auth)
     result.update({
         "reload_status": "restart_required" if restart_required else "reloaded",
         "restart_required": restart_required,
