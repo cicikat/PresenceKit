@@ -668,6 +668,13 @@ tool_loop:
   read_max_steps: 5          # 只读轮次分账上限（默认同 max_steps）
   write_max_steps: 5         # 写轮次分账上限（默认同 max_steps）
   closing_reserve_s: 30      # steps 截止时间预留给收尾生成的秒数 0-120
+  # 瘦执行器灰度（工具循环瘦身工单 2026-12-09）：开启后主模型可派单给瘦执行器
+  # 执行机械类工具，执行器只带派单包+被派工具 schema；派单不成立或执行未成
+  # 一律回落旧 Path C 循环。默认关，关闭即回到现状。可在管理面
+  # /settings/tool-loop 热更新（slim_executor_enabled / slim_executor_categories）。
+  slim_executor:
+    enabled: false
+    categories: []           # 灰度分类白名单，空 = 不限分类（仅工具分级把关）
 
 # 工具执行 Preflight（批次 04 · B2）：确定性前置检查（服务可用性/数据版本/
 # 重复提交）与写后落库验证；失败形态走结构化 failure_code 回执。

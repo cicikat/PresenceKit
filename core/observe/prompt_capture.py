@@ -50,6 +50,30 @@ SOFT_WARN = 15000
 HARD_TRIGGER = 20000
 PRUNE_TARGET = 18000
 
+# Tool-definition JSON is billed as input tokens but does not travel inside
+# messages; the audit (2026-12-09) measured mixed CN/EN JSON at roughly
+# 2-3 chars/token. Snapshots record the raw chars alongside this estimator so
+# the panel total can be reconciled with the audit's accounting.
+TOOLS_CHARS_PER_TOKEN = 2.5
+
+
+def _tools_accounting(tools: list | None) -> dict:
+    """Full tool JSON + its size accounting for one captured call."""
+    import json as _json
+
+    if not tools:
+        return {"tools": [], "tools_chars": 0, "tools_est_tokens": 0}
+    try:
+        text = _json.dumps(tools, ensure_ascii=False)
+        chars = len(text)
+    except (TypeError, ValueError):
+        chars = 0
+    return {
+        "tools": tools,
+        "tools_chars": chars,
+        "tools_est_tokens": round(chars / TOOLS_CHARS_PER_TOKEN, 1),
+    }
+
 # per-uid ring:  uid → deque of snapshot dicts
 _rings: dict[str, deque] = {}
 _capture_sequence = count()
@@ -112,6 +136,7 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
     for lyr in layers:
         lyr["pct"] = round(lyr["chars"] / total_chars * 100, 1)
 
+    tools_accounting = _tools_accounting(meta.get("tools"))
     snap = {
         "uid": uid,
         "captured_at": datetime.now(timezone.utc).isoformat(),
@@ -120,6 +145,22 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
         "token_estimate": token_estimate,
         "char_estimate": char_estimate,
         "estimated_tokens": estimated_tokens,
+        # Full-call accounting (observe panel 附带工单 C): the assembled
+        # messages above are only part of what the provider bills. The tool
+        # definitions JSON and every tool-loop step belong to the same call
+        # and are stored in full, never summarised.
+        **tools_accounting,
+        "tools_chars_per_token": TOOLS_CHARS_PER_TOKEN,
+        "call_steps": list(meta.get("call_steps") or []),
+        "totals": {
+            "messages_chars": char_estimate,
+            "messages_est_tokens": estimated_tokens,
+            "tools_chars": tools_accounting["tools_chars"],
+            "tools_est_tokens": tools_accounting["tools_est_tokens"],
+            "total_est_tokens": round(
+                estimated_tokens + tools_accounting["tools_est_tokens"], 1
+            ),
+        },
         "soft_warn_threshold": SOFT_WARN,
         "hard_trigger_threshold": HARD_TRIGGER,
         "prune_target": PRUNE_TARGET,
@@ -137,6 +178,13 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
         snap["captured_at"] = _replace["captured_at"]
         snap["origin"] = _replace["origin"]
         snap["llm_output"] = _replace["llm_output"]
+        # A re-capture of the same turn (injected-messages refresh) must not
+        # wipe call detail recorded against the original snapshot.
+        if not snap["tools"] and _replace.get("tools"):
+            for key in ("tools", "tools_chars", "tools_est_tokens", "totals"):
+                snap[key] = _replace[key]
+        if not snap["call_steps"] and _replace.get("call_steps"):
+            snap["call_steps"] = _replace["call_steps"]
         _replace.update(snap)
         snap = _replace
     _current_capture.set((uid, messages, dict(meta), snap))
@@ -152,6 +200,36 @@ def capture_injected_messages(before: list[dict], after: list[dict]) -> None:
             if k not in {"token_estimate", "char_estimate", "estimated_tokens"}}
     meta["layers_activated"] = [m.get("_layer", "unknown") for m in after]
     capture(uid, after, meta, _replace=snap)
+
+
+def record_call_detail(uid: str, *, tools: list | None = None,
+                       steps: list[dict] | None = None) -> None:
+    """Attach full call detail (tool JSON, per-step records) to the latest
+    snapshot for uid. Fail-open by design: observability must never break a
+    turn, and callers wrap this in their own try/except as well.
+
+    ``steps`` entries are appended, so the tool loop can record the dispatch
+    packet, each executor/loop step and the closing call as they happen.
+    Each entry should carry at least ``kind`` and the full ``messages`` /
+    ``packet`` payload it wants the panel to show verbatim.
+    """
+    ring = _rings.get(uid)
+    if not ring:
+        return
+    snap = ring[-1]
+    if tools is not None:
+        accounting = _tools_accounting(tools)
+        snap.update(accounting)
+        totals = snap.get("totals") or {}
+        totals["tools_chars"] = accounting["tools_chars"]
+        totals["tools_est_tokens"] = accounting["tools_est_tokens"]
+        totals["total_est_tokens"] = round(
+            totals.get("messages_est_tokens", snap.get("estimated_tokens", 0))
+            + accounting["tools_est_tokens"], 1,
+        )
+        snap["totals"] = totals
+    if steps:
+        snap.setdefault("call_steps", []).extend(steps)
 
 
 def update_llm_output(uid: str, reply: str) -> None:
