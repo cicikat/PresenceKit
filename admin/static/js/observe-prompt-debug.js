@@ -53,9 +53,16 @@ async function loadObservePrompt() {
     document.getElementById('obs-prompt-ts').innerHTML =
       `${snap.captured_at ? snap.captured_at.slice(0,19).replace('T',' ') : ''}${originBadge} · 第 ${d.n+1}/${d.total_snapshots} 轮`;
     const statusColor = est > HARD ? '#ef4444' : est > SOFT ? '#f59e0b' : 'var(--accent)';
+    // ── 全量总账（附带工单 C）：messages 只是账的一部分，工具 JSON 与总计必须同屏对得上 ──
+    const totals = snap.totals || {};
+    const toolsTok = totals.tools_est_tokens ?? snap.tools_est_tokens ?? 0;
+    const totalTok = totals.total_est_tokens ?? ((snap.estimated_tokens || est) + toolsTok);
     let summaryHtml =
       `<div>字符估算：<strong style="color:${statusColor}">${est.toLocaleString()}</strong>` +
       ` &nbsp;软警戒 ${SOFT.toLocaleString()} &nbsp;触发裁剪 ${HARD.toLocaleString()}</div>` +
+      `<div style="margin-top:4px">全量总账：messages ${(totals.messages_chars ?? snap.char_estimate ?? 0).toLocaleString()} 字 / ~${Math.round(totals.messages_est_tokens ?? snap.estimated_tokens ?? est).toLocaleString()} tok` +
+      ` ＋ 工具 JSON ${(totals.tools_chars ?? snap.tools_chars ?? 0).toLocaleString()} 字 / ~${Math.round(toolsTok).toLocaleString()} tok` +
+      ` ＝ <strong>~${Math.round(totalTok).toLocaleString()} tok</strong>（工具 JSON 按 ${snap.tools_chars_per_token || 2.5} 字/tok 估算）</div>` +
       `<div style="margin-top:4px">激活 tags：${(snap.active_tags||[]).map(t=>`<code style="font-size:11px;background:var(--bg-secondary);padding:1px 4px;border-radius:3px">${escapeHtml(t)}</code>`).join(' ') || '(无)'}</div>` +
       (snap.removed_layers && snap.removed_layers.length
         ? `<div style="margin-top:4px;color:#ef4444">被裁层：${snap.removed_layers.map(l=>`<code style="font-size:11px">${escapeHtml(l)}</code>`).join(' ')}</div>`
@@ -143,7 +150,7 @@ async function loadObservePrompt() {
       return '';
     }
 
-    layersListEl.innerHTML = layers.map(lyr => {
+    const layersHtml = layers.map(lyr => {
       const prunedBadge = lyr.pruned
         ? '<span style="font-size:11px;background:#ef4444;color:#fff;padding:1px 6px;border-radius:10px;margin-left:6px">被裁</span>'
         : '';
@@ -167,10 +174,52 @@ async function loadObservePrompt() {
           </div>
           <div id="${contentId}" style="display:none;padding:0 14px 12px;margin-top:8px">
             ${_provDetail(prov)}
-            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:300px;overflow:auto;color:var(--text);margin-top:6px">${escapeHtml((lyr.content||'').slice(0,3000))}${(lyr.content||'').length>3000?'\n… (截断)':''}</pre>
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:300px;overflow:auto;color:var(--text);margin-top:6px">${escapeHtml(lyr.content||'')}</pre>
           </div>
         </div>`;
     }).join('');
+
+    // ── 工具定义 JSON 全文（附带工单 C：与 messages 同属一次调用，必须全文可查） ──
+    // 与层级列表拼成同一段 HTML 一次写入，不新增 innerHTML 赋值点（架构门禁台账）。
+    const toolsJson = snap.tools || [];
+    let toolsHtml = '';
+    if (toolsJson.length) {
+      const toolsText = JSON.stringify(toolsJson, null, 2);
+      const toolsId = 'obs-prompt-tools-json';
+      toolsHtml = `
+        <div class="card" style="margin-top:16px">
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${toolsId}"]'>
+            <span style="font-weight:600;font-size:13px;flex:1">工具定义 JSON（全文 · ${toolsJson.length} 个）</span>
+            <span style="font-size:12px;color:var(--muted)">${(snap.tools_chars||0).toLocaleString()} 字 / ~${Math.round(snap.tools_est_tokens||0).toLocaleString()} tok</span>
+            <span style="font-size:11px">▶</span>
+          </div>
+          <div id="${toolsId}" style="display:none;padding:0 14px 12px">
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(toolsText)}</pre>
+          </div>
+        </div>`;
+    }
+
+    // ── 调用步骤全文（工具循环每步 / 瘦执行器派单包与执行器 prompt） ──
+    const callSteps = snap.call_steps || [];
+    let stepsHtml = '';
+    if (callSteps.length) {
+      stepsHtml = callSteps.map((step, idx) => {
+        const stepId = `obs-prompt-step-${idx}`;
+        const stepText = JSON.stringify(step, null, 2);
+        return `
+        <div class="card" style="margin-top:8px">
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${stepId}"]'>
+            <span style="font-weight:600;font-size:13px;flex:1">调用步骤 ${idx + 1} · ${escapeHtml(step.kind || '?')}${step.status ? ' · ' + escapeHtml(step.status) : ''}</span>
+            <span style="font-size:12px;color:var(--muted)">${stepText.length.toLocaleString()} 字</span>
+            <span style="font-size:11px">▶</span>
+          </div>
+          <div id="${stepId}" style="display:none;padding:0 14px 12px">
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(stepText)}</pre>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    layersListEl.innerHTML = layersHtml + toolsHtml + stepsHtml;
 
     // ── LLM 实际输出 ──
     if (snap.llm_output != null) {
@@ -180,7 +229,7 @@ async function loadObservePrompt() {
             LLM 实际输出 <span style="font-size:11px;color:var(--muted);font-weight:400">（本轮生成原文，含 guard 清洗前）</span>
           </div>
           <div style="padding:10px 14px">
-            <pre style="font-size:12px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml((snap.llm_output||'').slice(0,5000))}${(snap.llm_output||'').length>5000?'\n… (截断)':''}</pre>
+            <pre style="font-size:12px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(snap.llm_output||'')}</pre>
           </div>
         </div>`;
     }
@@ -327,6 +376,23 @@ function exportSnapshotMd(kind) {
       md += '\n';
       if (lyr.content) md += blockquote(lyr.content) + '\n';
       md += '\n';
+    }
+
+    const totals = snap.totals || {};
+    md += `## 全量总账\n`;
+    md += `- messages: ${totals.messages_chars ?? snap.char_estimate ?? 0} 字 / ~${Math.round(totals.messages_est_tokens ?? snap.estimated_tokens ?? est)} tok\n`;
+    md += `- 工具 JSON: ${totals.tools_chars ?? snap.tools_chars ?? 0} 字 / ~${Math.round(totals.tools_est_tokens ?? snap.tools_est_tokens ?? 0)} tok\n`;
+    md += `- 合计: ~${Math.round(totals.total_est_tokens ?? ((snap.estimated_tokens ?? est) + (snap.tools_est_tokens ?? 0)))} tok\n\n`;
+
+    if ((snap.tools || []).length) {
+      md += `## 工具定义 JSON（全文）\n\n\`\`\`json\n${JSON.stringify(snap.tools, null, 2)}\n\`\`\`\n\n`;
+    }
+    const callSteps = snap.call_steps || [];
+    if (callSteps.length) {
+      md += `## 调用步骤（全文）\n\n`;
+      callSteps.forEach((step, idx) => {
+        md += `### 步骤 ${idx + 1} · ${step.kind || '?'}\n\n\`\`\`json\n${JSON.stringify(step, null, 2)}\n\`\`\`\n\n`;
+      });
     }
 
     if (snap.user_message) md += `## 用户消息\n${snap.user_message}\n\n`;

@@ -56,6 +56,9 @@ class ToolLoopUpdate(BaseModel):
     read_max_steps: Optional[int] = None
     write_max_steps: Optional[int] = None
     closing_reserve_s: Optional[int] = None
+    # 瘦执行器灰度（工具循环瘦身工单 2026-12-09）：默认关，关闭即回到旧循环
+    slim_executor_enabled: Optional[bool] = None
+    slim_executor_categories: Optional[list[str]] = None
 
 
 @router.get("/settings/tool-loop", summary="获取 tool loop 配置")
@@ -75,6 +78,10 @@ async def get_tool_loop(auth=Depends(require_scopes("persona"))):
         "categories": list(path_c.categories),
         "exclude_tools": sorted(path_c.exclude_tools),
         "nudge_hint": cfg.get("nudge_hint", _DEFAULTS["nudge_hint"]),
+        "slim_executor": {
+            "enabled": bool((cfg.get("slim_executor") or {}).get("enabled", False)),
+            "categories": list((cfg.get("slim_executor") or {}).get("categories") or []),
+        },
         "chat_preset_supports_fc": _chat_preset_supports_fc(),
         "path_exposure": {
             "path_a": {
@@ -118,6 +125,12 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
         tl["closing_reserve_s"] = max(0, min(120, body.closing_reserve_s))
     if body.nudge_hint is not None:
         tl["nudge_hint"] = body.nudge_hint[:1000]
+    if body.slim_executor_enabled is not None or body.slim_executor_categories is not None:
+        slim = tl.setdefault("slim_executor", {})
+        if body.slim_executor_enabled is not None:
+            slim["enabled"] = body.slim_executor_enabled
+        if body.slim_executor_categories is not None:
+            slim["categories"] = [str(item) for item in body.slim_executor_categories]
 
     from core.tool_exposure import validate_config, ToolExposureConfigError
     try:

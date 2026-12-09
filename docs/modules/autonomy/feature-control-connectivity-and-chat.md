@@ -126,6 +126,16 @@ RPG Dream's `rpg_kp` route is a backend capability, not a client setting; it is 
 `tool_loop.enabled=false` 时仍为该卡开启多步工具循环，`"off"` 强制关闭，缺失或非法值回落全局。
 全局 `tool_loop.total_timeout_s` 控制单轮工具循环的总墙钟预算，默认 300 秒；管理面可调范围为 5–720 秒。
 
+瘦执行器灰度（工具循环瘦身工单，2026-12-09）：`tool_loop.slim_executor.enabled` 默认关，
+`/settings/tool-loop` 可热更新 `slim_executor_enabled` 与 `slim_executor_categories`
+（灰度分类白名单，空为不限分类），GET 同端点回显 effective 值。开启后 owner 私聊轮次先走
+一次派单调用：主模型发出 `dispatch_tool_task` 派单包（命令 + 工具 allowlist + 已定参数 +
+记忆约束，均以主模型派单版本为准）时，由瘦执行器（`core/owner_chat/slim_executor.py`）
+只带派单包与被派工具 schema 执行，工具按 `core/tool_grading.py` 分 A（机械）/B（带语气
+判断，须主模型给全内容才投递）/C（开放类，不走执行器）；派单不成立、执行器回
+insufficient_constraint/escalate/失败时一律回落旧 Path C 循环，关闭开关即完全回到现状。
+记忆召回与历史窗口不受此开关影响。
+
 279：既有 `tool_loop.nudge_hint` 软提示强化主动完成查询/读写/操作、纠正后重定目标及文件归属引导；关闭时不注入此提示。没有新增配置、权限或客户端设置，现有发现/预算/执行闸门继续生效。
 
 280：文档分块概要复用既有 summary 模型路由（冻结 char_id），上传后默认在发送后后台生成；主模型可通过 read_document 的 summary 模式补全。资料库观测返回无正文的概要覆盖和阅读进度，仍由后端管理面负责。无新开关；分块/时间/输出上限是内部资源约束，工具原有开关、暴露面和权限继续生效。见 [document-reading.md](../agent-runtime/document-reading.md)。
