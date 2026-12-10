@@ -129,8 +129,6 @@ from admin.routers import ime_drafts
 app.include_router(ime_drafts.router, tags=["IME 接收"])
 from admin.routers import life_records
 app.include_router(life_records.router, tags=["生活记录"])
-from admin.routers import finance
-app.include_router(finance.router, tags=["财务候选账本"])
 from admin.routers import capabilities, studio
 app.include_router(capabilities.router, prefix="", tags=["桌面能力投影"])
 app.include_router(studio.router, prefix="", tags=["Muse 创作空间"])

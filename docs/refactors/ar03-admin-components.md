@@ -34,7 +34,7 @@ Every row uses the original `#page-<id>` container, global api/auth singleton, s
 | `character-behavior` | `js/character.js`, `js/listening-player.js`, `js/lorebook.js`, `js/minecraft.js`, `js/relationship.js`, `js/settings.js`, `js/settings-center.js`, `js/setup.js`, `js/tools.js`, `js/video-call-presence.js` | Device/file permissions, desktop/output/conversation behavior, mail, diary, coplay, Minecraft, personal/video-call/health/reading settings |
 | `character-cleanup` | `js/character-cleanup.js` | Character card & orphaned data cleanup |
 | `character` | `js/character.js`, `js/core.js` | Character cards & pronouns |
-| `client-settings` | `js/client-settings.js`, `js/core.js`, `js/scheduler.js`, `js/settings-center.js` | Client switches, mobile relay, finance ingest, service center |
+| `client-settings` | `js/client-settings.js`, `js/core.js`, `js/scheduler.js`, `js/settings-center.js` | Client switches, mobile relay, service center（finance ingest 已于 2026-12-10 工单 D 删除） |
 | `data-management` | `js/observability.js`, `js/relationship.js`, `js/settings-center.js`, `js/user-data.js` | Character data center, reality assets, relationship facts, private user assets, memory consolidation |
 | `dream-settings` | `js/dream-settings.js` | Dream worlds, scenarios, mirror settings |
 | `feature-center` | `js/settings.js`, `js/settings-center.js`, `js/tools.js` | Feature switches & builtin tool catalog/permissions |

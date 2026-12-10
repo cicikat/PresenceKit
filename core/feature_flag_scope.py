@@ -75,7 +75,6 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "task_routing_async_hint": {"scope": "character", "external_prerequisite": "intent 类别小模型路由", "note": "话题判断异步提示（枚举型行为，默认关有意为之）"},
     "video_call_frame_diff": {"scope": "character", "external_prerequisite": "视频通话与视觉连接", "note": "视频通话帧差分"},
     # --- global scope: deployment / channel / device / credentials -------
-    "finance_ingest": {"scope": "global", "external_prerequisite": "手机本机收集与通知读取权限", "note": "自动记账同步管线；角色只读授权另有 character_readable 独立同意"},
     "screen_observation": {"scope": "global", "external_prerequisite": "设备本地授权", "note": "按需截图（设备能力）"},
     "computer_use": {"scope": "global", "external_prerequisite": "桌面本机授权", "note": "Windows Computer Use（设备能力）"},
     "device_file_agent": {"scope": "global", "external_prerequisite": "桌面授权目录", "note": "本地文件 Agent（设备能力）"},

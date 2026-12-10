@@ -52,7 +52,7 @@ pytest -n auto -q
 
 main 直接推送会运行双版本全量与 browser，smoke job 按条件跳过；PR 会运行三类 job。使用测试结果时应同时标明提交 SHA、工作流、事件、实际 job 结果和 skip 分类。QQ、真实 WebSocket 对端、ESP32、真实支付通知与 Android 生命周期仍需对应实测。
 
-.github/protocol-matrix.json 与 tests/protocol_fixtures/v1 已存在；它们描述协议和固定组合证据，不能把未运行的三仓 SHA 组合标成通过。手机财务同步的原生回归见手机 ci.yml 的 finance-native；真实 loopback HTTP 合同仍需显式启用 financeContract，不能与支付真机验收混淆。
+.github/protocol-matrix.json 与 tests/protocol_fixtures/v1 已存在；它们描述协议和固定组合证据，不能把未运行的三仓 SHA 组合标成通过。（2026-12-10 工单 D 已删除手机财务同步；finance-native 与 financeContract 回归随之退役）
 
 ## 四、提交前建议顺序
 

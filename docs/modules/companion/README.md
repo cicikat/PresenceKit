@@ -4,14 +4,14 @@
 
 ## 文档地图（现行）
 
-> 分组读法（二期整理，只改本 README 地图，不动各篇）：**感知**——audio-perception、ime-ingest、screen-observation；**生活记录**——life-records、finance-ingest（原 food-memory、quote-notebook 已于 P1-E 退役并迁入归档区，饮食偏好/约束走统一事实 `core/memory/unified_facts.py` + `core/task_routing.py`，原话收藏走创作空间 `core/studio_spaces.py` `quote_collection` 模板）；**表达与舞台**——affective-engine、perform-mapping、thinking-voice、stage、character-cleanup。下表仍按文件名排列，查篇用表、理解结构看分组。
+> 分组读法（二期整理，只改本 README 地图，不动各篇）：**感知**——audio-perception、ime-ingest、screen-observation；**生活记录**——life-records（原 food-memory、quote-notebook 已于 P1-E 退役并迁入归档区，饮食偏好/约束走统一事实 `core/memory/unified_facts.py` + `core/task_routing.py`，原话收藏走创作空间 `core/studio_spaces.py` `quote_collection` 模板；finance-ingest 已于 2026-12-10 工单 D 删除，原文见 docs/archive/companion/finance-ingest-removed-2026-12-10.md）；**表达与舞台**——affective-engine、perform-mapping、thinking-voice、stage、character-cleanup。下表仍按文件名排列，查篇用表、理解结构看分组。
 
 | 文档 | 首个标题/主题 |
 |---|---|
 | `affective-engine.md` | 事件驱动的情绪与表达（2026-10-25） |
 | `audio-perception.md` | 语音识别与听觉印象（Brief 253.6 + 工单 260） |
 | `character-cleanup.md` | 角色删除与恢复 |
-| `finance-ingest.md` | 330 财务候选账本 v1 |
+| `finance-ingest.md` | 330 财务候选账本 v1（2026-12-10 工单 D 已删除，见 docs/archive/companion/finance-ingest-removed-2026-12-10.md） |
 | `ime-ingest.md` | IME 输入观察、编辑事件与主动关心 |
 | `life-records.md` | 生活记录 v1 |
 | `perform-mapping.md` | docs/modules/companion/perform-mapping.md — 句级表演意图映射（Brief 20） |

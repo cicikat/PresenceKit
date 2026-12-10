@@ -66,7 +66,7 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 
 | 开关 | 标签 | 存储（config 路径） | 作用域 | 内置默认 | 外部前提 | 消费者接线 |
 |---|---|---|---|---|---|---|
-| `finance_ingest` | 自动记账 | `finance_ingest.enabled` | global | 关（内置默认） | 手机本机收集与通知读取权限 | — |
+| `finance_ingest` | 自动记账 | — | — | 2026-12-10 工单 D 删除 | — | — |
 | `affective_engine` | 事件驱动的混合情绪与认知重评 | `affective_engine.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
 | `screen_observation` | 角色按需截图（电脑与手机） | `screen_observation.enabled` | global | 关（内置默认） | 设备本地授权 | — |
 | `computer_use` | Windows Computer Use | `computer_use.enabled` | global | 关（内置默认） | 桌面本机授权 | — |

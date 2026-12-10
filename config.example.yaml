@@ -1097,15 +1097,3 @@ minecraft:
   reaction_cooldown_seconds: 5
 
 # 财务候选同步及角色读取，管理面服务配置可热更新。关闭保留已存数据。
-finance_ingest:
-  enabled: false
-  character_readable: false
-
-# Jev 原生预设示例：添加至 model_presets.presets；不能用作聊天/default_preset。
-# jev:
-#   provider_kind: openai
-#   api_protocol: systemone
-#   base_url: https://api.typesafe.ai/v1/systemone
-#   api_key: YOUR_TYPESAFE_API_KEY
-#   model: jev-latest
-# 按需把 sensor_judge / detect_emotion（多维事件评价）/ minecraft_reaction 指向此预设；不自动启用。
