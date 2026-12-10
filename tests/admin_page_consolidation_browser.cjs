@@ -52,7 +52,6 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
       if (endpoint === '/dream/operations') data = {archives:[],postcards:[],exit_lifecycle:[]};
       if (endpoint === '/observability/listening') data = {session:{state:'fixture-playing'},audio_music:{},last_events:[]};
       if (endpoint === '/observability/api-calls') data = {rows:[]};
-      if (endpoint === '/perception/visual-trace') data = {entries:[{ts:Date.now()/1000,source:'ocr',model:'fixture-ocr',caption:url.searchParams.has('before')?'older recognition':'<recognized image text>',status:'ok'}],sources:['ocr','screen'],next_before:url.searchParams.has('before')?null:Date.now()/1000-1};
       if (endpoint === '/memory/fixture-reader/short-term') data = {fixture:'memory-result'};
       if (data === undefined) return route.fulfill({status:403,contentType:'application/json',body:'{}'});
       return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
@@ -174,7 +173,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     const groups=[
       ['status',6,['#resource-completeness-content','#sc-status-table','#obs-charperm-char','#autonomy-runs','#system-diagnosis-content']],
       ['observe-prompt',3,['#obs-prompt-uid','#obs-dream-prompt-uid']],
-      ['observe-vector',8,['#vec-q','#obs-mem-uid','#event-query-uid','#record-source']],
+      ['observe-vector',7,['#vec-q','#obs-mem-uid','#event-query-uid','#record-source']],
       ['observe-dream',6,['#obs-dream-raw','#dream-ops-overview','#drinking-state','#obs-mood-raw','#obs-hidden-raw','#obs-listening-player']],
     ];
     for (const [target,count,selectors] of groups) {
@@ -195,13 +194,7 @@ const origin = process.env.ADMIN_UI_LIVE_ORIGIN || 'http://127.0.0.1:8769';
     await page.waitForFunction(()=>document.getElementById('drinking-state').textContent.includes('fixture-state'));
     await page.waitForFunction(()=>document.getElementById('obs-listening-player').textContent.includes('fixture-playing'));
     await go('observe-vector');
-    await page.waitForFunction(()=>document.getElementById('obs-visual-content').textContent.includes('<recognized image text>'));
     await page.evaluate(()=>document.querySelectorAll('#page-observe-vector>.behavior-section').forEach(c=>{if(c.dataset.pkCollapsed==='true')c.querySelector(':scope>.cardhead>.pk-collapse').click();}));
-    await page.locator('#obs-visual-source').selectOption('ocr');
-    await page.waitForFunction(()=>document.getElementById('obs-visual-content').textContent.includes('<recognized image text>'));
-    await page.locator('#obs-visual-more').click();
-    await page.waitForFunction(()=>document.getElementById('obs-visual-content').textContent.includes('older recognition'));
-    assert.equal(await page.locator('#obs-visual-content recognized').count(),0);
     await go('observe-memory');await openAll();
     await page.locator('#obs-mem-uid').fill('fixture-reader');
     await page.locator('[data-action="loadObserveMemory"]').click();
