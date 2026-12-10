@@ -105,22 +105,44 @@ def _media_ref(kind: str, filename: str, data: bytes | None, *, availability: st
     return ref
 
 
+# 工单 B：ingest 内部码 → core/errors 登记码的映射。失败原因只经这张表
+# 出本模块，不新发明码；未列出的内部码一律落 media.provider_unavailable。
+_INGEST_ERROR_TO_REGISTRY = {
+    "vision_failed": "media.provider_unavailable",
+    "dependency_unavailable": "dependency.unavailable",
+    "invalid_image": "media.invalid_input",
+    "unsupported_image": "media.invalid_input",
+    "image_too_large": "media.invalid_input",
+}
+
+
+def _registry_error_code(ingest_code: str) -> str:
+    return _INGEST_ERROR_TO_REGISTRY.get(ingest_code, "media.provider_unavailable")
+
+
 async def process_image_with_evidence(url: str, user_text: str = "", *, uid: str = "", char_id: str = "") -> tuple[str | None, dict[str, str]]:
     """Process one QQ image once and return its description plus safe evidence."""
     try:
         data = await download_bytes(url)
         if not data:
-            return None, _media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable")
+            return None, {**_media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable"),
+                          "error": "media.provider_unavailable"}
 
         filename = _guess_image_filename(url, data)
         result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
         if not result:
-            return None, _media_ref("image", filename, data, availability="unavailable")
+            return None, {**_media_ref("image", filename, data, availability="unavailable"),
+                          "error": "media.provider_unavailable"}
         return result[0], _media_ref("image", filename, data)
 
+    except MediaIngestError as e:
+        log_error("media_processor.process_image", e)
+        return None, {**_media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable"),
+                      "error": _registry_error_code(e.code)}
     except Exception as e:
         log_error("media_processor.process_image", e)
-    return None, _media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable")
+    return None, {**_media_ref("image", _guess_image_filename(url, b""), None, availability="unavailable"),
+                  "error": "media.provider_unavailable"}
 
 
 def _hash_bytes(data: bytes) -> str:

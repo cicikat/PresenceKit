@@ -582,11 +582,23 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
         if descriptions is None:
             raise HTTPException(status_code=422, detail={"code": "vision_failed", "message": "图片识别失败"})
 
+        # 工单 B 防串图：每张图带指纹短码标明是本轮新图，历史里的旧图
+        # 描述属于过去轮次，不得当作本轮图片内容（与 main.py 图片分支同口径）。
         if len(descriptions) == 1:
-            media_context = f"(你看到了用户发来的一张图,内容:{descriptions[0]})"
+            _fp = (media_refs[0].get("sha256") or "")[:8] or "unknown"
+            media_context = (
+                f"(你看到了用户发来的一张图[本轮新图·指纹 {_fp}],内容:{descriptions[0]}；"
+                "历史对话中对其他图片的描述属于过去轮次,不要当作这张图的内容)"
+            )
         else:
-            lines = "\n".join(f"图{i + 1}:{desc}" for i, desc in enumerate(descriptions))
-            media_context = f"(你看到了用户发来的{len(descriptions)}张图,内容如下:\n{lines})"
+            lines = "\n".join(
+                f"图{i + 1}[指纹 {(media_refs[i].get('sha256') or '')[:8] or 'unknown'}]:{desc}"
+                for i, desc in enumerate(descriptions)
+            )
+            media_context = (
+                f"(你看到了用户发来的{len(descriptions)}张图,均为本轮新图,内容如下:\n{lines}\n"
+                "历史对话中对其他图片的描述属于过去轮次,不要当作这些图的内容)"
+            )
         # 图片描述是模型上下文而非用户正文：走 turn 上下文层，user_text
         # 只保留用户附言。trusted_user_text 同为附言，probe 不见图片描述，
         # 防图片描述注入（原注释语义不变）。

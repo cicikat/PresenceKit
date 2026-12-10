@@ -511,10 +511,30 @@ async def handle_message(message: dict, *, ingress=None):
             img_desc, image_ref = await process_image_with_evidence(image_urls[0], content, uid=user_id, char_id=_char_id)
             media_refs.append(image_ref)
             if img_desc:
-                media_context = f"（你发来了一张图片，图片内容：{img_desc}，回应必须细腻且有分量）"
+                # 工单 B 防串图：带指纹短码标明这是本轮新图，并声明历史里的
+                # 旧图描述属于过去轮次，不得当作本轮图片内容。
+                _fp = (image_ref.get("sha256") or "")[:8] or "unknown"
+                media_context = (
+                    f"（你发来了一张图片[本轮新图·指纹 {_fp}]，图片内容：{img_desc}，回应必须细腻且有分量；"
+                    "历史对话中对其他图片的描述属于过去轮次，不要当作这张图的内容）"
+                )
                 logger.info(f"[handle_message] 图片已识别: {img_desc[:50]}")
+            else:
+                # 工单 B：识别失败不许静默跳过（此前 fail-open，模型只能说
+                # 「没收到图片」）。失败原因走 core/errors 登记码（image_ref
+                # 的 error 字段已在 media_processor 边界映射到登记码）。
+                _reason = image_ref.get("error", "media.provider_unavailable")
+                media_context = (
+                    f"用户发来了一张图片，但这次没能看清（{_reason}）；不能声称看过这张图，"
+                    "也不要把之前图片的内容当作这张图的内容。"
+                )
+                logger.warning(f"[handle_message] 图片未识别: {_reason}")
         except Exception as e:
             _log_error("handle_message.image", e)
+            media_context = (
+                "用户发来了一张图片，但这次没能看清（media.provider_unavailable）；不能声称看过这张图，"
+                "也不要把之前图片的内容当作这张图的内容。"
+            )
 
     # media_context（文档摘录 / 图片描述 / 文件失败说明 / ASR 护栏）是模型
     # 上下文而非用户正文：经 build_prompt 的 12_turn_context 独立层注入，
