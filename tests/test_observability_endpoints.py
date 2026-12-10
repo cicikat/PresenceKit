@@ -33,8 +33,8 @@ def test_retired_growth_routes_are_unavailable(sandbox, monkeypatch):
 def test_visual_spend_digest_and_group_empty_views(sandbox, monkeypatch):
     _active(sandbox)
     client = _client(monkeypatch)
-    assert client.get("/perception/visual-trace", headers=_headers()).json()["entries"] == []
-    assert client.get("/perception/visual-trace?date=bad", headers=_headers()).status_code == 422
+    # 工单 C：visual-trace 观测页与影子模式一并删除，端点应 404。
+    assert client.get("/perception/visual-trace", headers=_headers()).status_code == 404
     assert client.get("/spend/mandates", headers=_headers()).status_code == 404
     assert client.get("/spend/ledger", headers=_headers()).json()["entries"] == []
     assert client.get("/spend/budget", headers=_headers()).status_code == 200

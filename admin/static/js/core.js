@@ -96,7 +96,6 @@ const ADMIN_PAGE_ALIASES = Object.freeze({
   'observe-memory': 'observe-vector',
   'observe-tools': 'observe-vector',
   'call-records': 'observe-vector',
-  'observe-visual': 'observe-vector',
   'creation-center': 'data-management',
   'user-data': 'data-management',
   'memory-consolidation': 'data-management',

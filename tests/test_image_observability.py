@@ -65,26 +65,6 @@ async def test_ocr_transport_and_cache_reuse_are_recorded(sandbox, monkeypatch):
     assert records[1]['cached'] and 'fixture-key' not in str(records)
 
 
-def test_endpoint_source_cursor_retention_and_auth(sandbox, monkeypatch):
-    from fastapi.testclient import TestClient
-    from admin.admin_server import app
-    monkeypatch.setattr('admin.auth.get_admin_secret', lambda: 'fixture-secret')
-    monkeypatch.setattr(ledger.time, 'time', lambda: 1000000000)
-    for i, source in enumerate(['ocr', 'screen', 'ocr', 'ocr']):
-        monkeypatch.setattr(ledger.time, 'time', lambda i=i: 1000000000 + i)
-        ledger.append(source=source, result='result')
-    client = TestClient(app)
-    assert client.get('/perception/visual-trace').status_code == 401
-    headers={'Authorization':'Bearer fixture-secret'}
-    first=client.get('/perception/visual-trace?source=ocr&limit=2',headers=headers).json()
-    assert len(first['entries']) == 2 and first['sources'] == ['ocr','screen']
-    second=client.get('/perception/visual-trace?source=ocr&limit=2&before='+str(first['next_before']),headers=headers).json()
-    assert len(second['entries']) == 1 and second['next_before'] is None
-    monkeypatch.setattr(ledger.time, 'time', lambda: 1000000000 + 31 * 86400)
-    assert client.get('/perception/visual-trace',headers=headers).json()['entries'] == []
-    assert ledger.prune() == 4
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize('status', ['done', 'refused'])
 async def test_phone_recognition_preserves_sensitive_stop(sandbox, monkeypatch, status):

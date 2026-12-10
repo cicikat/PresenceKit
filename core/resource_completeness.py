@@ -216,12 +216,12 @@ def _check_visual_perception() -> CheckResult:
     from core.config_loader import get_config
     cfg = get_config().get("visual_perception", {})
     if not cfg.get("enabled", False):
-        return CheckResult(id="visual_perception", label="视觉观测(shadow trace)", status="off",
+        return CheckResult(id="visual_perception", label="视觉感知网关(screen/camera 路由)", status="off",
                             detail="visual_perception.enabled=false")
     if not cfg.get("api_key") or not cfg.get("base_url"):
-        return CheckResult(id="visual_perception", label="视觉观测(shadow trace)", status="missing_asset",
+        return CheckResult(id="visual_perception", label="视觉感知网关(screen/camera 路由)", status="missing_asset",
                             detail="开关已开，但 api_key/base_url 未齐全", category="asset")
-    return CheckResult(id="visual_perception", label="视觉观测(shadow trace)", status="ok")
+    return CheckResult(id="visual_perception", label="视觉感知网关(screen/camera 路由)", status="ok")
 
 
 def _check_hardware() -> CheckResult:
@@ -271,7 +271,7 @@ _CHECKS: list[tuple[str, str, Any]] = [
     ("use_computer_vision", "用电脑（桌面自动化视觉）", _check_use_computer_vision),
     ("tool_loop", "工具多步执行(Path C)", _check_tool_loop),
     ("screen_peek", "屏幕内容自主查看", _check_screen_peek),
-    ("visual_perception", "视觉观测(shadow trace)", _check_visual_perception),
+    ("visual_perception", "视觉感知网关(screen/camera 路由)", _check_visual_perception),
     ("hardware", "硬件联动(玩具)", _check_hardware),
     ("qq", "QQ 接入", _check_qq),
     ("char_asset_bindings", "当前角色资产绑定", _check_active_character_assets),

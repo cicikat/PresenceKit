@@ -30,7 +30,7 @@ def attributed(source: str):
 
 @contextmanager
 def suppress_nested_trace():
-    """The shadow ingress owns its existing sensitive-aware trace projection."""
+    """Callers that own their projection use this to avoid double-recording."""
     token = _suppressed.set(True)
     try:
         yield
@@ -52,18 +52,6 @@ def _append_row(row: dict) -> bool:
             if not safe_write_text(path, '\n'.join(reversed(kept)) + '\n'):
                 return False
         return safe_append_jsonl(path, row)
-
-
-def append_shadow(*, source: str, observation=None, dropped: str | None = None) -> bool:
-    """Preserve the original shadow row contract while sharing the writer lock."""
-    try:
-        row = {'ts': time.time(), 'source': source, 'dropped': dropped}
-        if observation is not None:
-            row.update(scene=observation.scene, activity=observation.activity,
-                       confidence=observation.confidence, caption=observation.caption)
-        return _append_row(row)
-    except Exception:
-        return False
 
 
 def append(*, source: str, result: str = '', model: str = '', provider: str = '',

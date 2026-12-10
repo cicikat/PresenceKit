@@ -75,7 +75,7 @@ from admin.routers import (
     hidden_state_debug, hardware, observe,
     group, group_dream,
     transcribe, video_call, provenance,
-    auth_tokens, coplay, perception, spend, observability, wake_bridge, integrations, autonomy, self_management,
+    auth_tokens, coplay, spend, observability, wake_bridge, integrations, autonomy, self_management,
     listening,
     phone_control, control_center, user_data, deployment, companion, event_memory, character_library,
     memory_consolidation,
@@ -165,7 +165,6 @@ app.include_router(computer_use.router)
 from admin.routers import device_file_agent
 app.include_router(device_file_agent.router)
 app.include_router(screen_observation.router, tags=["按需截图"])
-app.include_router(perception.router,           prefix="", tags=["视觉感知"])
 app.include_router(spend.router,                prefix="", tags=["支出台账"])
 app.include_router(observability.router,        prefix="", tags=["观测"])
 app.include_router(listening.router,            prefix="", tags=["听歌"])

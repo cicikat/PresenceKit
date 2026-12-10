@@ -61,7 +61,6 @@ const ADMIN_IA_DATA = {
       ["observe-memory", "nav.page.observe-memory", "查找记忆"],
       ["observe-tools", "nav.page.observe-tools", "工具执行记录"],
       ["call-records", "nav.page.call-records", "服务调用与任务记录"],
-      ["observe-visual", "nav.page.observe-visual", "屏幕与图片感知记录"]
     ],
     "observe-prompt": [
       ["observe-prompt-base", "section.reality_prompt", "现实 Prompt"],
@@ -156,7 +155,6 @@ const ADMIN_IA_DATA = {
       ["nav.page.observe-memory", "查找记忆", "observe-vector", "observe-memory", ""],
       ["nav.page.observe-tools", "工具执行记录", "observe-vector", "observe-tools", ""],
       ["nav.page.call-records", "服务调用与任务记录", "observe-vector", "call-records", ""],
-      ["nav.page.observe-visual", "屏幕与图片感知记录", "observe-vector", "observe-visual", ""]
     ]],
     "memory-prompt": ["memory", "nav.page.observe-prompt", [
       ["section.reality_prompt", "现实 Prompt", "observe-prompt", "observe-prompt-base", ""],

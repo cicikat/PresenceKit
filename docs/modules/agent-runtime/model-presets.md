@@ -181,9 +181,7 @@ names; `image_presets.fallbacks.screen` names an optional second connection
 `screen` keeps the route off, an empty fallback clears it; the screen route and its
 fallback must be `vision` connections and may not be the same). The admin routes table
 groups rows as Camera / Screen / Other; `phone_automation` has no row any more.
-`POST /perception/visual` splits by `source`: `screen` uses the screen chain, `camera`
-only the loopback camera route, never a fallback.
-Every screenshot chain (on-demand screen tool, shadow observation, phone
+Every screenshot chain (on-demand screen tool, phone
 automation) shares the `screen` route and walks primary → fallback, falling back
 only on transport failures. When the named block is absent, connections and
 routes are synthesized from `vision:`, `image_recognition:` and the legacy

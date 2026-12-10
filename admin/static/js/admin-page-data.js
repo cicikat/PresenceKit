@@ -149,7 +149,6 @@ const AdminPageData = (() => {
         'observe-memory': () => {},
         'observe-tools': loadObserveToolUidList,
         'call-records': loadUnifiedRecords,
-        'observe-visual': loadObserveVisual,
       },
       'observe-dream': {
         'observe-dream-operations': () => AdminActions.invoke('loadObserveDreamOperations'),

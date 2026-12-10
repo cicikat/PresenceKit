@@ -67,24 +67,5 @@ async def test_stage_phase_b_does_not_echo_cut_against_owner(sandbox, monkeypatc
 
 
 
-@pytest.mark.asyncio
-async def test_visual_first_frame_is_not_put_on_cooldown(sandbox, monkeypatch):
-    import admin.routers.perception as perception
-
-    perception._last_accepted.clear()
-    monkeypatch.setattr("core.config_loader.get_config", lambda: {"visual_perception": {"enabled": True}})
-    monkeypatch.setattr(perception.time, "monotonic", lambda: 1.0)
-    tasks = []
-    def create_task(coro):
-        tasks.append(coro)
-        coro.close()
-    monkeypatch.setattr(perception.asyncio, "create_task", create_task)
-    class Upload:
-        async def read(self): return b"image"
-
-    result = await perception.ingest_visual(Upload(), "screen", True)
-    assert result["processing"] is True and len(tasks) == 1
-
-
 async def _async(value):
     return value
