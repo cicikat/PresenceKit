@@ -185,7 +185,7 @@ def test_pending_signal_queue_is_observable_without_prompt_text(sandbox, monkeyp
 def test_migrated_speech_checks_are_gone_from_legacy_gather():
     import inspect
     from core.scheduler import loop
-    from core.scheduler.triggers import birthday, diary, festival, memory, period, time_based, timenode
+    from core.scheduler.triggers import birthday, festival, memory, period, time_based, timenode
 
     source = inspect.getsource(loop._loop)
     # Only live gather calls matter; comments may still mention retired names.
@@ -197,8 +197,6 @@ def test_migrated_speech_checks_are_gone_from_legacy_gather():
         "_check_daily_journal()",
         "_check_spontaneous_recall()",
         "_check_period()",
-        "_check_diary_reminder()",
-        "_check_diary_share_reminder()",
         "_check_topic_followup()",
         "_check_birthday_midnight()",
         "_check_timenode()",
@@ -208,7 +206,6 @@ def test_migrated_speech_checks_are_gone_from_legacy_gather():
         assert name not in call_block
     assert "_check_weather()" in call_block
     assert "_check_reminders()" in call_block
-    assert "_check_diary_inject()" in call_block
     assert "_check_inner_diary_write()" in call_block
     assert "_check_sensor_aware()" in call_block
     assert "letter_writer" not in call_block
@@ -216,14 +213,12 @@ def test_migrated_speech_checks_are_gone_from_legacy_gather():
     assert not hasattr(time_based, "_check_morning")
     assert not hasattr(time_based, "_check_random_message")
     assert not hasattr(period, "_check_period")
-    assert not hasattr(diary, "_check_diary_reminder")
     assert not hasattr(memory, "_check_topic_followup")
     assert not hasattr(birthday, "_check_birthday_midnight")
     assert not hasattr(festival, "_check_festival")
     assert not hasattr(timenode, "_check_timenode")
     assert hasattr(time_based, "_check_inner_diary_write")
     assert hasattr(time_based, "_check_weather")
-    assert hasattr(diary, "_check_diary_inject")
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,6 @@ SCOPES: frozenset[str] = frozenset({
     "sensor.write",
     "integration.write",
     "companion.write",
-    "diary.sync",
     "life_records",
     "activity",
     "persona",
@@ -25,7 +24,7 @@ SCOPES: frozenset[str] = frozenset({
 PROFILES: dict[str, frozenset[str]] = {
     "desktop": frozenset({
         "chat.recovery", "chat", "state.read", "memory.read", "activity", "persona",
-        "hardware", "sensor.write", "ws.desktop", "diary.sync",
+        "hardware", "sensor.write", "ws.desktop",
     }),
     "mobile": frozenset({
         "chat", "state.read", "memory.read", "activity", "persona", "sensor.write",

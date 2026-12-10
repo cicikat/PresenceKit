@@ -169,7 +169,6 @@ async def test_loop_runs_diary_when_speech_proposer_fails(diary_run, monkeypatch
             "event_log_salvage", "memory_janitor", "memory_consolidation", "event_edge_proposer",
             "private_exchange", "storyline_weekly", "coplay_watch", "spend_monitor",
         )},
-        "core.scheduler.triggers.diary": ["_check_diary_inject"],
         "core.scheduler.triggers.hidden_state_decay": ["_check_hidden_state_decay", "_check_hidden_state_consolidate"],
         "core.scheduler.triggers.gmail_poll": ["check_gmail_poll"],
     }.items():

@@ -28,7 +28,7 @@ DND、Dream、预算、对话锁、无人接收和现行发言规则继续有效
 
 ## HDS 本地心率
 
-新版管理面入口位于角色行为的身体信号模块；例行来源与发言预算位于自主管理能力。无消费者的 diary_inject 独立配置开关已移除，日记读取任务仍按调度总闸每六小时运行。
+新版管理面入口位于角色行为的身体信号模块；例行来源与发言预算位于自主管理能力。diary_inject（每六小时读日记注入 diary_context）与 diary_reminder / diary_share_reminder 已于 2026-12-10 随 Obsidian 日记同步一并删除（工单 G）；日记的主动阅读归 agent 按需工具调用，diary_context 无注入后自然为空。
 
 `hds_local.enabled` 默认关闭。启用后独立监听 `hds_local.host:port`（默认 3476），
 接受 HDS 本地模式发往根路径的 HTTP `PUT`。`source_mode: auto` 按选中网卡
@@ -73,7 +73,6 @@ core/scheduler/rhythm.py         ← presence、逻辑日、时间窗比例等�
 core/scheduler/overflow_bucket.py ← Overflow 五类只读信号与加权分数
 core/scheduler/triggers/         ← 各触发器独立文件
     time_based.py                早安 / 晚安 / 随机消息 / 天气 / 日记 / 记忆衰减
-    diary.py                     日记相关触发
     period.py                    生理期关心
     memory.py                    未完结话题追问 / 主动回忆
     birthday.py                  生日多段触发

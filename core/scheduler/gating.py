@@ -37,8 +37,6 @@ MIGRATED_TRIGGERS: frozenset[str] = frozenset({
     "good_night",
     "midday",
     "daily_journal",
-    "diary_reminder",
-    "diary_share_reminder",
     "random_message",
     "hr_high",
     "sensor_aware",
@@ -64,7 +62,6 @@ MIGRATED_TRIGGERS: frozenset[str] = frozenset({
 MAINTENANCE_ONLY_TRIGGERS: frozenset[str] = frozenset({
     "coplay_watch",
     "gmail_poll",
-    "diary_inject",
     "episodic_decay",
     "episodic_sweep",
     "inner_diary_write",

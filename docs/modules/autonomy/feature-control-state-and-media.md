@@ -178,7 +178,7 @@ QQ 发送模式：消息分发与客户端设置 → QQ 回复范围，qq.outbou
 管理面「消息分发与客户端设置 → QQ · 空间说说与互动」的“自动扫描关注用户空间”控制 events_enabled。关闭停止周期扫描和空间事件候选；qzone_get_feeds/posts/comments 的自主按需读取不依赖该开关，仍需总开关、owner/角色授权、工具许可及主动性准入。只读模式关闭 write_enabled 与 autonomy_interactions_enabled，不改变桌面/手机协议。
 # 288 日记源角色归属
 
-后端日记源 `/settings/diary` 以 char_id 为键保存于 diary.by_character，管理页固定加载角色后保存并热重载。新角色没有源时只读自己的日记目录，旧全局 obsidian_path 不自动继承；旧值保留供人工归属。远程日记镜像及观测支持 char_id，日记注入使用同一角色桶。桌面本地目录另由客户端保存绑定角色，旧未绑定目录需重新选择。
+后端日记源 `/settings/diary` 以 char_id 为键保存于 diary.by_character，管理页固定加载角色后保存并热重载。新角色没有源时只读自己的日记目录，旧全局 obsidian_path 不自动继承；旧值保留供人工归属。Obsidian 日记同步（桌面推式镜像）已于 2026-12-10 删除（工单 G）：角色改经本地文件 Agent 按需读取本地文件，日记读取工具只走本地 obsidian_path 直读。
 
 ## 框架提示词语言（291）
 

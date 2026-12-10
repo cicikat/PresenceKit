@@ -36,7 +36,7 @@ def _write_event_log(paths, uid: str, date_text: str, body: str) -> None:
 
 @pytest.mark.asyncio
 async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monkeypatch, sandbox):
-    from core.scheduler.triggers import birthday, diary, festival, garden_daily, garden_water
+    from core.scheduler.triggers import birthday, festival, garden_daily, garden_water
     from core.scheduler.triggers import memory, period, reminders, timenode, time_based, watch
 
     monkeypatch.setattr(time_based, "_cfg", lambda: {
@@ -49,29 +49,23 @@ async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monke
         "holiday_boost": True,
         "owner_birthday": "04-24",
     })
-    monkeypatch.setattr(diary, "_cfg", time_based._cfg)
     monkeypatch.setattr(period, "_cfg", time_based._cfg)
     monkeypatch.setattr(timenode, "_cfg", time_based._cfg)
     monkeypatch.setattr(festival, "_cfg", time_based._cfg)
     monkeypatch.setattr(memory, "_cfg", time_based._cfg)
     monkeypatch.setattr(birthday, "_cfg", time_based._cfg)
 
-    for mod in (time_based, diary, period, timenode, festival, memory):
+    for mod in (time_based, period, timenode, festival, memory):
         monkeypatch.setattr(mod, "_owner_id", lambda: "u1")
     monkeypatch.setattr("core.scheduler.rhythm.is_present", lambda now=None: True)
     monkeypatch.setattr("core.scheduler.rhythm.has_real_interaction_history", lambda uid, **kw: True)
     monkeypatch.setattr("core.scheduler.rhythm.quiet_floor_elapsed", lambda uid, now_ts=None: True)
     monkeypatch.setattr("core.scheduler.rhythm.triggered_on_logical_day", lambda name, now=None, **_kwargs: False)
     monkeypatch.setattr("core.scheduler.loop._owner_id", lambda: "u1")
-    # 早于本用例 now(2026-05-25) 4 天，模拟"有过分享但已过 3 天"，不是"从未分享过"（Brief 97）。
-    monkeypatch.setattr("core.scheduler.loop._last_diary_share", datetime(2026, 5, 21, 12, 0).timestamp())
-    monkeypatch.setattr(diary, "_scheduler_start_time", 0.0)
     monkeypatch.setattr("core.config_loader.get_config", lambda: {"tools": {"weather": {"enabled": True}}})
     monkeypatch.setattr(period, "_days_elapsed", lambda uid, today=None, **kwargs: today.day)
     monkeypatch.setattr(time_based, "_user_talked_today", lambda uid: False)
     monkeypatch.setattr(time_based, "_weather_location", lambda: "杭州")
-    monkeypatch.setattr("core.tools.diary_reader.has_any_diary_entry", lambda **kwargs: True)
-    monkeypatch.setattr("core.tools.diary_reader.yesterday_missing", lambda **kwargs: True)
     monkeypatch.setattr("core.memory.episodic_memory._load_memories", lambda uid: [
         {"id": "ep_exec_recall", "summary": "她说起实习", "yexuan_feeling": "有些在意", "strength": 0.8}
     ])
@@ -115,8 +109,6 @@ async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monke
         time_based.propose_morning_greeting({"now_dt": datetime(2026, 5, 25, 8, 0), "now_ts": now.timestamp()}),
         time_based.propose_night_reminder({"now_dt": datetime(2026, 5, 25, 23, 30), "now_ts": now.timestamp()}),
         time_based.propose_daily_journal({"now_dt": datetime(2026, 5, 25, 23, 30), "now_ts": now.timestamp()}),
-        diary.propose_diary_reminder({"now_dt": datetime(2026, 5, 25, 10, 0), "now_ts": now.timestamp()}),
-        diary.propose_diary_share_reminder({"now_dt": datetime(2026, 5, 25, 22, 30), "now_ts": now.timestamp()}),
         time_based.propose_random_message(ctx),
         time_based.propose_weather_alert(ctx),
         time_based.propose_spontaneous_recall(ctx),
@@ -161,8 +153,6 @@ async def test_native_proposal_executes_dryrun_for_each_registered_trigger(monke
         "morning_greeting",
         "night_reminder",
         "daily_journal",
-        "diary_reminder",
-        "diary_share_reminder",
         "random_message",
         "hr_high",
         "sleep_end",
@@ -489,38 +479,6 @@ def test_reminder_proposal_is_observation_only(monkeypatch, sandbox):
     assert proposal.execute is None
     assert (proposal.metadata or {}).get("observation_only") is True
     assert proposal.metadata.get("schedule_id") == "r42"
-
-
-@pytest.mark.asyncio
-async def test_diary_share_execute_live_marks_last_share(monkeypatch, sandbox):
-    from core.scheduler import loop
-    from core.scheduler.triggers import diary
-
-    async def fake_send(prompt, search_query="", trigger_name="", **kwargs):
-        return "reply"
-
-    monkeypatch.setattr(loop, "_pipeline_send", fake_send)
-    monkeypatch.setattr(loop, "_owner_id", lambda: "u1")
-    # 早于用例 now_dt(2026-05-25) 4 天，模拟"有过分享但已过 3 天"，不是"从未分享过"（Brief 97）。
-    monkeypatch.setattr(loop, "_last_diary_share", datetime(2026, 5, 21, 12, 0).timestamp())
-    monkeypatch.setattr(diary, "_owner_id", lambda: "u1")
-    monkeypatch.setattr(diary, "_cfg", lambda: {"enabled": True})
-    monkeypatch.setattr(diary, "_scheduler_start_time", 0.0)
-    monkeypatch.setattr("core.scheduler.rhythm.has_real_interaction_history", lambda uid, **kw: True)
-    monkeypatch.setattr("core.scheduler.rhythm.quiet_floor_elapsed", lambda uid, now_ts=None: True)
-    monkeypatch.setattr("core.scheduler.rhythm.triggered_on_logical_day", lambda name, now=None, **_kwargs: False)
-
-    proposal = diary.propose_diary_share_reminder({
-        "now_dt": datetime(2026, 5, 25, 22, 30),
-        "now_ts": datetime(2026, 5, 25, 22, 30).timestamp(),
-    })
-
-    result = await proposal.execute(dry_run=False)
-
-    assert result.sent is True
-    assert loop._last_diary_share > 0
-    raw = json.loads(sandbox.scheduler_user_state().read_text(encoding="utf-8"))
-    assert raw["last_diary_share"] == loop._last_diary_share
 
 
 @pytest.mark.asyncio

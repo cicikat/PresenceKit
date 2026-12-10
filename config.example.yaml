@@ -996,7 +996,6 @@ scheduler:
   - 示例签名文字  # 可填多条，角色会轮换展示
   daily_journal: true
   period_reminder: true
-  diary_reminder: true
   timenode: true
   festival: true
   holiday_boost: true

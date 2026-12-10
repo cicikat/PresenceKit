@@ -164,8 +164,6 @@ active<60s、away>=300s；`get_presence()` 在无数据/过期时返回 `"unknow
 | `weather_alert` | 30 分钟 | drop |
 | `topic_followup` | 2 小时 | drop |
 | `reminders` | 10 分钟 | **force_send** |
-| `diary_share_reminder` | 4 小时 | drop |
-| `diary_reminder` | 4 小时 | drop |
 
 ---
 
@@ -220,7 +218,7 @@ _dnd_detect(user_id, message.get("content", ""))
 - `core/scheduler/execution.py::legacy_tick_should_send(force=False)`：`force=True`（手动/
   强制触发）无条件放行，语义不变；`force=False` 时叠加同一判定。
 
-**维护任务不受影响**：`episodic_decay`、`inner_diary_write`（Brief 26）、`diary_inject`、
+**维护任务不受影响**：`episodic_decay`、`inner_diary_write`（Brief 26）、
 `hidden_state_decay`、garden 自动浇水等不经过 `gating._decide()` 或 `legacy_tick_should_send()`
 的扫描型任务照常运行——这两个闸门只挡"发言"这一件事。
 

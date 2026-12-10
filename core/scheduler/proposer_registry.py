@@ -55,7 +55,6 @@ def _ensure_builtins_loaded() -> None:
         "core.scheduler.triggers.birthday",
         "core.scheduler.triggers.period",
         "core.scheduler.triggers.time_based",
-        "core.scheduler.triggers.diary",
         "core.scheduler.triggers.timenode",
         "core.scheduler.triggers.festival",
         "core.scheduler.triggers.reminders",

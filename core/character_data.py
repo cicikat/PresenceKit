@@ -81,9 +81,8 @@ def inventory(char_id: str) -> dict:
         "life_records": paths.life_records_db(char_id=char_id),
         "group_context": paths.group_context(char_id=char_id),
         "user_diary": paths.diary_fallback(char_id=char_id),
-        "diary_mirror": paths.runtime_character_dir(char_id=char_id) / "diary_mirror",
     }.items():
-        entries.append({"id": name, "present": path.exists(), "kind": "directory" if name in {"group_context", "user_diary", "diary_mirror"} else "file"})
+        entries.append({"id": name, "present": path.exists(), "kind": "directory" if name in {"group_context", "user_diary"} else "file"})
     root = paths.memory_char_root(char_id=char_id)
     users = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.exists() else []
     from core.prompt_asset_selection import for_character

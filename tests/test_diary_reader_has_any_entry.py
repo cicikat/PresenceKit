@@ -1,7 +1,7 @@
 """tests/test_diary_reader_has_any_entry.py — Brief 97 追加修复
 
-diary_reminder 依赖 has_any_diary_entry() 区分"从没配置/从没写过日记"与
-"配置了但漏了一天"；这里只测 has_any_diary_entry() 本身，不涉及 scheduler。
+has_any_diary_entry() 区分"从没配置/从没写过日记"与"配置了但漏了一天"；
+这里只测 has_any_diary_entry() 本身，不涉及 scheduler。
 """
 from core.tools.diary_reader import has_any_diary_entry
 

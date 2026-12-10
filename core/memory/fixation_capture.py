@@ -38,8 +38,6 @@ CONVERSATIONAL_TRIGGERS: frozenset[str] = frozenset({
     # 时间类问候 / 碎碎念
     "morning_greeting", "night_reminder", "random_message", "weather_alert",
     "daily_journal", "spontaneous_recall",
-    # 日记相关
-    "diary_reminder", "diary_share_reminder",
     # 关心 / 追问
     "period_reminder", "topic_followup", "overflow", "presence_nag",
     # 生日系列

@@ -4,8 +4,8 @@ from __future__ import annotations
 MIGRATED_TRIGGERS: frozenset[str] = frozenset({
     "hr_critical", "birthday_midnight", "birthday_eve", "birthday_afternoon",
     "birthday_night", "period_reminder", "morning_greeting", "night_reminder",
-    "good_night", "midday", "daily_journal", "diary_reminder",
-    "diary_share_reminder", "random_message", "hr_high", "sensor_aware",
+    "good_night", "midday", "daily_journal",
+    "random_message", "hr_high", "sensor_aware",
     "sleep_end", "weather_alert", "topic_followup", "timenode", "festival",
     "holiday_boost", "spontaneous_recall", "garden_bloom",
     "garden_harvest_expired", "garden_handle_gift", "garden_handle_self",
@@ -13,7 +13,7 @@ MIGRATED_TRIGGERS: frozenset[str] = frozenset({
     "dream_exit", "coplay_commentary",
 })
 MAINTENANCE_ONLY_TRIGGERS: frozenset[str] = frozenset({
-    "coplay_watch", "gmail_poll", "diary_inject", "episodic_decay",
+    "coplay_watch", "gmail_poll", "episodic_decay",
     "episodic_sweep", "inner_diary_write", "dlq_monitor", "log_maintenance",
     "garden_water", "garden_daily", "hidden_state_decay",
     "hidden_state_consolidate", "storyline_weekly", "event_log_salvage",

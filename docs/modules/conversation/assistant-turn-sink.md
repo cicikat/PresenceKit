@@ -13,10 +13,10 @@
 | 入口 | 写 event_log | 写 short_term | broadcast | 备注 |
 |---|---|---|---|---|
 | `/desktop/chat` / `/mobile/chat`（桌面/手机前台各自入口） | ✓ user+assistant | ✓ user+assistant | ✓ 全 channel | 共用 owner-chat pipeline；分别保留 desktop/mobile provenance，conversation_gate 串行，post_process 关键块 await |
-| 普通 scheduler conversational trigger（morning_greeting / period_reminder / birthday / festival / timenode / topic_followup / reminders / diary_reminder / hr_high / hr_critical / garden_bloom 等） | 成功发言后 ✓ assistant only | 成功发言后 ✓ assistant only | 成功发言后 ✓ 全 channel | 当前先提交 signal，经 autonomy admission；仅 `talk_owner` 成功时进入 sink |
+| 普通 scheduler conversational trigger（morning_greeting / period_reminder / birthday / festival / timenode / topic_followup / reminders / hr_high / hr_critical / garden_bloom 等） | 成功发言后 ✓ assistant only | 成功发言后 ✓ assistant only | 成功发言后 ✓ 全 channel | 当前先提交 signal，经 autonomy admission；仅 `talk_owner` 成功时进入 sink |
 | **sensor_aware** | 成功发言后 ✓ assistant only | 成功发言后 ✓ assistant only | 成功发言后 ✓ desktop + mobile（含 mobile durable mirror） | 当前提交高 urgency sensor signal；仍经过统一 autonomy admission 与 `talk_owner`，不向 QQ fanout |
 | **sleep_end**（`admin/routers/watch.py:_flush_sleep_buffer`） | ✓ assistant only | ✓ assistant only | ✓ 统一 sink fanout | 当前由 `core.scheduler.triggers.watch.on_watch_event` → autonomy `talk_owner` 进入 sink，带 `trigger_name="sleep_end"` |
-| 维护型任务（diary_inject / episodic_decay / episodic_sweep / dlq_monitor / dnd） | — | — | — | 不是 assistant turn，不在 Phase 1 范围 |
+| 维护型任务（episodic_decay / episodic_sweep / dlq_monitor / dnd） | — | — | — | 不是 assistant turn，不在 Phase 1 范围 |
 
 副问题：
 

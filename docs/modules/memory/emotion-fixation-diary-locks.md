@@ -143,7 +143,7 @@ HH:MM 发生了什么
 
 ### 用户日记上下文（diary_context，prompt 层 6d）
 
-`core/memory/diary_context.py`：每 6 小时由调度器 `_check_diary_inject()` 读取最近 2 天日记写入独立快照。
+`core/memory/diary_context.py`：日记快照存储。原每 6 小时的调度注入（`_check_diary_inject`）已于 2026-12-10 删除（工单 G），无注入后快照自然为空，存储与 prompt 层管道保留。
 
 **新鲜度闸**（P0.5-1）：`save()` 现在无论内容是否为空都写入文件（clear-on-empty），同时写伴随元数据 `diary_context.meta.json`（字段：`captured_at`、`latest_entry_date`）。`fetch_context` 注入时检查 `latest_entry_date` 距今是否 ≤ `diary.context_max_age_days`（默认 4 天）；无 meta 或过旧 → 不注入，旧存量文件立即停止泄漏。
 

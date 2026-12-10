@@ -24,7 +24,6 @@ _SCHEDULER_SOURCE_PATHS: dict[str, tuple[str, ...]] = {
     "random_message": ("random_message",),
     "daily_journal": ("daily_journal",),
     "period_reminder": ("period_reminder",),
-    "diary_reminder": ("diary_reminder",),
     "presence_nag": ("presence_nag",),
     "timenode": ("timenode",),
     "festival": ("festival",),

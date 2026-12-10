@@ -559,7 +559,7 @@ class TestDNDSchedulerEffect:
 
         maintenance = {
             "log_maintenance", "episodic_sweep", "episodic_decay",
-            "dlq_monitor", "diary_inject", "hidden_state_decay",
+            "dlq_monitor", "hidden_state_decay",
             "hidden_state_consolidate",
         }
         overlap = maintenance & MIGRATED_TRIGGERS

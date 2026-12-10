@@ -50,7 +50,7 @@ header。当前消息全集：
 | 活动/群聊 | `activity_*`、`group_*` | `/activity/*`、`/group/*` |
 | 运行设置 | `get/set_chat_*`、`get/set_model_routing`、`get/set_desktop_tts`、`get/set_tool_loop_settings`、`get/set_thinking_settings`、`get/set_output_segment_enforce_settings` | `/chat-*`、`/settings/model-routing`、`/settings/tts-*`、`/settings/tool-loop`、`/settings/thinking`、`/output-segment-enforce` |
 | 资产/本地资源 | `save_avatar`、`load_avatar`、`list_themes`、`read_theme_css`、`list_layouts`、`list_live2d_models` | 本地 app data / 打包资源；不属于后端 REST |
-| 本地配置/同步 | `load_public_client_config`、`get_token_status`、`test_backend_auth`、`save_client_config`、`diary_sync::*` | 本地 `config/client.local.json` 与 `/auth/whoami`、`/integrations/diary/sync*` |
+| 本地配置/同步 | `load_public_client_config`、`get_token_status`、`test_backend_auth`、`save_client_config` | 本地 `config/client.local.json` 与 `/auth/whoami` |
 
 WebView 只能通过 Tauri command 触发后端请求；token 不进入 React state、URL、WS query 或
 前端日志。任何新增 command 必须同时更新桌面 `docs/contracts/backend-integration.md` 和本总账。

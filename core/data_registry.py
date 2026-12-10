@@ -60,10 +60,6 @@ REGISTRY: dict[str, PathMeta] = {
     "companion_receipts_root": PathMeta("runtime", "reality", "global",   "ignore"),
     "companion_session":       PathMeta("runtime", "reality", "per_user", "ignore"),
     "companion_stats":         PathMeta("runtime", "reality", "global",   "ignore"),
-    "diary_mirror_root":      PathMeta("runtime", "reality", "per_char_user", "ignore"),
-    "diary_mirror_manifest":  PathMeta("runtime", "reality", "per_char_user", "ignore"),
-    "diary_mirror_status":    PathMeta("runtime", "reality", "per_char_user", "ignore"),
-    "diary_mirror_entry":     PathMeta("canonical", "reality", "per_char_user", "ignore"),
     "pending_perception_dir": PathMeta("runtime",   "shared",          "global",        "ignore"),
     "visual_trace_log":      PathMeta("runtime",   "shared",          "global",        "ignore"),
     # Opt-in, content-free EventContext propagation observability ledger.

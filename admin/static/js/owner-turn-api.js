@@ -124,7 +124,6 @@ async function loadOwnerTurnDeployment() {
   const targets = [
     ['owner-turn-deployment-capabilities', '/observability/deployment-capabilities'],
     ['owner-turn-deployment-preflight', '/system/deployment-preflight'],
-    ['owner-turn-diary-sync', '/integrations/diary/sync/status'],
   ];
   await Promise.all(targets.map(async ([id, path]) => {
     try { ownerTurnRenderPanel(id, ownerTurnDeploymentRows(await api('GET', path))); }

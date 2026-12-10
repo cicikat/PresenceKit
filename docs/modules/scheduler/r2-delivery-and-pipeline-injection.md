@@ -66,7 +66,6 @@ owner QQ 消息
 | 触发器 | 文件 | 让路逻辑 |
 |---|---|---|
 | morning_greeting, night_reminder, random_message, weather_alert, daily_journal, spontaneous_recall | time_based.py | proposer 接管；`_check_weather()` 只刷新缓存，不发言；daily_journal 只负责发言，日记文件由类型四 `inner_diary_write` 写 |
-| diary_reminder, diary_share_reminder | diary.py | proposer 接管；legacy `_check_*` 已删除 |
 | period_reminder | period.py | proposer 接管；legacy `_check_period` 已删除 |
 | birthday_midnight/eve/afternoon/night | birthday.py | proposer 接管；legacy `_check_birthday_*` 已删除 |
 | timenode, festival, holiday_boost | timenode.py / festival.py | proposer 接管；legacy `_check_*` 已删除 |
@@ -100,7 +99,6 @@ owner QQ 消息
 | memory_janitor | memory_janitor.py |
 | memory_consolidation | memory_consolidation.py |
 | private_exchange | private_exchange.py |
-| diary_inject | diary.py（维护型：读日记存 diary_context，无 legacy_tick_should_send 检查）|
 
 ### 决策位置表（R2-B 后）
 

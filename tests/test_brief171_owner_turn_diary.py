@@ -2,7 +2,6 @@
 
 import asyncio
 import hashlib
-from datetime import date
 
 import pytest
 
@@ -87,69 +86,3 @@ async def test_owner_turn_receipt_is_serial_and_conflict_safe(sandbox, monkeypat
     conflict = await run("different")
     assert conflict[0] == "conflict"
 
-
-@pytest.mark.asyncio
-async def test_remote_diary_mirror_revision_and_tombstone(sandbox, monkeypatch):
-    from core import config_loader, diary_mirror
-    from core.tools import diary_reader
-
-    monkeypatch.setattr(
-        config_loader,
-        "get_config",
-        lambda: {
-            "deployment": {"mode": "remote_server"},
-            "scheduler": {"owner_id": "owner"},
-        },
-    )
-
-    content = "today's bounded note"
-    applied = await diary_mirror.apply_batch(
-        generation="generation-1",
-        entries=[{
-            "logical_date": "2026-08-09",
-            "content": content,
-            "sha256": _digest(content),
-            "revision": 2,
-        }],
-    )
-    assert applied["changed"] == 1
-    assert diary_mirror.read_entry(date(2026, 8, 9)) == content
-    assert diary_mirror.has_any_entry() is True
-
-    repeated = await diary_mirror.apply_batch(
-        generation="generation-1",
-        entries=[{
-            "logical_date": "2026-08-09",
-            "content": content,
-            "sha256": _digest(content),
-            "revision": 2,
-        }],
-    )
-    assert repeated["entries"][0]["status"] == "idempotent"
-
-    old = "old revision"
-    stale = await diary_mirror.apply_batch(
-        generation="generation-2",
-        entries=[{
-            "logical_date": "2026-08-09",
-            "content": old,
-            "sha256": _digest(old),
-            "revision": 1,
-        }],
-    )
-    assert stale["entries"][0]["status"] == "stale_revision"
-    assert diary_mirror.read_entry(date(2026, 8, 9)) == content
-
-    tombstone = await diary_mirror.apply_batch(
-        generation="generation-3",
-        entries=[{
-            "logical_date": "2026-08-09",
-            "content": "",
-            "sha256": _digest(""),
-            "revision": 3,
-            "deleted": True,
-        }],
-    )
-    assert tombstone["entries"][0]["status"] == "applied"
-    assert diary_mirror.has_any_entry() is False
-    assert diary_reader.has_any_diary_entry() is False

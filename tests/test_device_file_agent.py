@@ -50,7 +50,7 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
         return json.dumps(next(actions))
 
     monkeypatch.setattr(llm_client, "chat", model)
-    grant = {"workspace_id": uuid4().hex, "revision": uuid4().hex, "alias": "demo", "write": True}
+    grant = {"workspace_id": uuid4().hex, "revision": uuid4().hex, "alias": "demo", "write": True, "note": ""}
     device = {"protocol": service.VERSION, "device_id": uuid4().hex,
               "device_epoch": uuid4().hex, "state": "enabled", "grants": [grant]}
     poll_url = "/device-file-agent/poll"

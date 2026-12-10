@@ -82,7 +82,6 @@ async def get_deployment_preflight(_auth=Depends(require_scopes("state.read"))):
         "desktop_ws": "online" if capabilities["desktop_ws_online"] else "offline",
         "disabled_capabilities": blocked,
         "frozen_capabilities": frozen,
-        "diary_sync": "configured" if get_paths().diary_mirror_status(owner_id=owner_id).exists() else "never_synced",
         "owner_turns": owner_turn_summary,
         "port_scan": "not_performed",
         "credentials": "redacted",

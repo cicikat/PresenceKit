@@ -180,7 +180,7 @@ def _dynamic_setting(capability_id: str) -> CapabilitySpec | None:
         return None
     if value.startswith("setting.scheduler."):
         field = value[len("setting.scheduler."):]
-        bool_fields = {"enabled", "morning_greeting", "night_reminder", "random_message", "daily_journal", "period_reminder", "diary_reminder", "diary_inject", "presence_nag"}
+        bool_fields = {"enabled", "morning_greeting", "night_reminder", "random_message", "daily_journal", "period_reminder", "presence_nag"}
         if field in bool_fields:
             return _management(value)
         if field in {"presence_nag_minutes", "global_proactive_min_gap_seconds"}:
@@ -302,7 +302,7 @@ def list_available() -> list[CapabilitySpec]:
             spec = resolve(f"setting.mcp.server:{name}.policy:{tool_name}")
             if spec:
                 items.append(spec)
-    scheduler_fields = ("enabled", "morning_greeting", "night_reminder", "random_message", "daily_journal", "period_reminder", "diary_reminder", "diary_inject", "presence_nag", "presence_nag_minutes", "global_proactive_min_gap_seconds")
+    scheduler_fields = ("enabled", "morning_greeting", "night_reminder", "random_message", "daily_journal", "period_reminder", "presence_nag", "presence_nag_minutes", "global_proactive_min_gap_seconds")
     items.extend(filter(None, (resolve(f"setting.scheduler.{field}") for field in scheduler_fields)))
     autonomy_fields = ("enabled", "talk_enabled", "min_interval_seconds", "daily_evaluation_budget", "max_steps", "max_tools", "max_write_tools", "total_timeout_seconds", "tool_timeout_seconds", "interval.enabled", "interval.seconds", "overflow.enabled", "schedule.enabled")
     items.extend(filter(None, (resolve(f"setting.autonomy.{field}") for field in autonomy_fields)))

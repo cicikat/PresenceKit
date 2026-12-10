@@ -33,7 +33,6 @@ def test_owner_turn_page_uses_existing_redacted_contract_surfaces():
         '/observability/owner-turns',
         '/observability/deployment-capabilities',
         '/system/deployment-preflight',
-        '/integrations/diary/sync/status',
         'copyOwnerTurnTemplate',
         'owner-input',
         'hash_prefix',

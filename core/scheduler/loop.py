@@ -31,10 +31,7 @@ _COOLDOWNS: dict[str, int] = {
     "sleep_end":             2 * 3600,   # 睡眠结束：2小时
     "weather_alert":         6 * 3600,   # 特殊天气：6小时
     "period_reminder":      24 * 3600,   # 生理期关心：24小时
-    "diary_reminder":       20 * 3600,   # 日记提醒：20小时
-    "diary_inject":          6 * 3600,   # 日记注入：6小时
     "daily_journal":         1 * 3600,   # 每日手账：1小时冷却（深夜触发）
-    "diary_share_reminder":  8 * 3600,   # 日记分享提醒：8小时
     "topic_followup":       24 * 3600,   # 未完结话题追问：24小时
     "birthday_midnight": 365 * 24 * 3600,
     "birthday_eve":        20 * 3600,
@@ -941,7 +938,6 @@ def get_status() -> dict:
         "random_message":    "random_message",
         "daily_journal":     "daily_journal",
         "period_reminder":   "period_reminder",
-        "diary_reminder":    "diary_reminder",
         "presence_nag":      "presence_nag",
     }
 
@@ -1080,7 +1076,6 @@ async def _loop(*, loaded_role_reader=None):
                     _check_inner_diary_write,
                     _check_dlq_monitor,
                 )
-                from core.scheduler.triggers.diary import _check_diary_inject
                 from core.scheduler.triggers.episodic_sweep import _check_episodic_sweep
                 from core.scheduler.triggers.garden_water import _check_garden_water
                 from core.scheduler.triggers.garden_daily import _check_garden_daily
@@ -1194,7 +1189,7 @@ async def _loop(*, loaded_role_reader=None):
                 # run_shadow_tick() above and never re-enter this loop.
                 _trigger_names = [
                     "weather",
-                    "reminders", "diary_inject",
+                    "reminders",
                     "episodic_decay", "inner_diary_write",
                     "dlq_monitor", "log_maintenance",
                     "episodic_sweep", "garden_water", "garden_daily",
@@ -1208,7 +1203,6 @@ async def _loop(*, loaded_role_reader=None):
                 _trigger_results = await asyncio.gather(
                     _check_weather(),
                     _check_reminders(),
-                    _check_diary_inject(),
                     _check_episodic_decay(),
                     _check_inner_diary_write(),
                     _check_dlq_monitor(),

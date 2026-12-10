@@ -1340,30 +1340,6 @@ class DataPaths:
     def companion_stats(self) -> Path:
         return self._p("runtime", "companion", "stats.json")
 
-    def diary_mirror_root(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
-        """Private server-side mirror of client-owned dated diary entries."""
-        if char_id is not None:
-            char_id = safe_character_id(char_id)
-        if char_id is None:
-            from core.prompt_asset_selection import active_character
-            char_id = active_character()
-        return self.runtime_character_dir(char_id=safe_character_id(char_id)) / "diary_mirror" / safe_user_id(owner_id)
-
-    def diary_mirror_manifest(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
-        if char_id is not None:
-            char_id = safe_character_id(char_id)
-        return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "manifest.json"
-
-    def diary_mirror_status(self, *, owner_id: str | int, char_id: str | None = None) -> Path:
-        if char_id is not None:
-            char_id = safe_character_id(char_id)
-        return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "status.json"
-
-    def diary_mirror_entry(self, *, owner_id: str | int, logical_date: str, char_id: str | None = None) -> Path:
-        if char_id is not None:
-            char_id = safe_character_id(char_id)
-        return self.diary_mirror_root(owner_id=owner_id, char_id=char_id) / "entries" / f"{logical_date}.md"
-
     def web_autosearch_state(self) -> Path:
         """data/runtime/web_autosearch_state.json — rate-limit state for autonomous web search (X3)."""
         return self._p("runtime", "web_autosearch_state.json")

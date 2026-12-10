@@ -98,7 +98,6 @@ def test_registry_reports_existing_native_trigger_names():
     assert "birthday_midnight" in names
     assert "period_reminder" in names
     assert "morning_greeting" in names
-    assert "diary_share_reminder" in names
     assert "reminders" in names
 
 
@@ -121,8 +120,6 @@ def test_registered_triggers_match_scheduler_proposer_surface():
         "morning_greeting",
         "night_reminder",
         "daily_journal",
-        "diary_reminder",
-        "diary_share_reminder",
         "random_message",
         "hr_high",
         "sleep_end",

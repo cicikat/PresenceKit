@@ -14,9 +14,6 @@
 | `spontaneous_recall` | 4h | 低 | time_based | 主动回忆触发 |
 | `dlq_monitor` | 6h | 低 | time_based | 经 `core/dlq_inspect.py` 扫 DLQ 目录（只读、不返回 task 载荷）：按任务类型/失败原因分组、最早积压、最近错误末行；首次检查、积压增长或距上次告警满 24h 才升 WARNING，其余 INFO；条数超 `retention.dead_letter_queue.max_files`（默认 200）时**物理删除最旧**（既有行为，现在以 WARNING 记录）。此前文档写的「legacy task 超 30 天自动归档到 `expired/`」在代码里并不存在，已更正 |
 | `log_maintenance` | 24h | 维护 | loop.py 内联 | 清理 event_log、done reminders、dream archive、inbox/image cache，并压缩 observations |
-| `diary_reminder` | 20h | 低 | diary | 提醒用户写日记；冷启动门控见下 |
-| `diary_inject` | 6h | 低 | diary | 日记上下文注入 |
-| `diary_share_reminder` | 8h | 低 | diary | 很久没看到日记时提一句；冷启动门控见下 |
 | `period_reminder` | 24h | **高** | period | 生理期关心；仅在 uid-global `health_state.last_period_date` 已记录时产生候选 |
 | `topic_followup` | 24h | 低 | memory | 未完结话题追问 |
 | `birthday_midnight` | 365天 | **高** | birthday | 生日零点告白 |
@@ -154,7 +151,7 @@ gmail_poll 是 maintenance-only 扫描，在调度器现有 gather 中分页轮�
   不恢复旧的 direct-send 分支。
 
 当前手动测试触发覆盖：`morning_greeting`、`night_reminder`、`random_message`、`daily_journal`、
-`period_reminder`、`diary_reminder`、`diary_share_reminder`、`topic_followup`、
+`period_reminder`、`topic_followup`、
 生日四段、`timenode`、`festival`、`holiday_boost`。
 未覆盖：天气、记忆衰减、episodic sweep、garden_water、garden_daily、watch 事件、DLQ 监控、activity switch 等。
 

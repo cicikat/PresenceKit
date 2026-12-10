@@ -141,20 +141,6 @@ POLICY_TABLE: dict[str, TriggerPolicy] = {
         max_defer_age_secs=10 * 60,
         on_defer_expire="force_send",
     ),
-    "diary_share_reminder": TriggerPolicy(
-        trigger_id="diary_share_reminder",
-        priority="normal",
-        active_window_behavior="defer",
-        max_defer_age_secs=4 * 3600,
-        on_defer_expire="drop",
-    ),
-    "diary_reminder": TriggerPolicy(
-        trigger_id="diary_reminder",
-        priority="normal",
-        active_window_behavior="defer",
-        max_defer_age_secs=4 * 3600,
-        on_defer_expire="drop",
-    ),
 
     # ── normal+drop（非 filler；活跃窗口内失效，不打 mark）─────────────────
     # drop 而非 defer：睡醒问候价值全在第一时间，TTL（bot 接收后 10min）
