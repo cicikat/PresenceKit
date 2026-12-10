@@ -102,7 +102,7 @@ async def test_remote_camera_bypasses_local_gpu_and_hangup_cancels_request(monke
         task = asyncio.create_task(video_call.observe(_jpeg(), uid="remote", char_id="fixture", token_label="desktop"))
         await asyncio.wait_for(started.wait(), 1)
         second = await video_call.observe(_jpeg(), uid="remote", char_id="fixture", token_label="desktop")
-        assert second == {"status": "busy"}
+        assert second == {"status": "busy", "code": "resource.node_busy", "detail": "periodic_observing"}
         video_call.close_camera("remote", "fixture", "desktop")
         assert await asyncio.wait_for(task, 1) == {"status": "closed"}
         assert cancelled.is_set()
@@ -756,3 +756,57 @@ async def test_video_call_vision_max_tokens_honours_a_tighter_override_only(monk
     await llm_client.chat([{"role": "user", "content": "x"}], use_vision=True,
                           vision_purpose="video_call", **kwargs)
     assert seen["max_tokens"] == expected
+
+
+# ── 工单 A：poll 心跳建 session / 工具优先 / busy 登记码 ─────────────────────
+
+def test_poll_camera_heartbeat_creates_session(monkeypatch):
+    monkeypatch.setattr(video_call, "_camera_sessions", {})
+    assert video_call.camera_session("owner-poll", "character") is None
+    assert video_call.poll_camera("owner-poll", "character", "desktop") == {"request": None}
+    session = video_call.camera_session("owner-poll", "character")
+    assert session is not None and session["token_label"] == "desktop"
+    # 别的设备标签不能借这个会话领请求
+    assert video_call.poll_camera("owner-poll", "character", "other") == {"request": None}
+    video_call.close_camera("owner-poll", "character", "desktop")
+
+
+@pytest.mark.asyncio
+async def test_tool_frame_waits_out_periodic_observing(monkeypatch):
+    monkeypatch.setattr("core.config_loader.get_config", _config)
+
+    async def fake_chat(messages, **kwargs):
+        return "工具帧看到的画面"
+
+    monkeypatch.setattr("core.llm_client.chat", fake_chat)
+    video_call._camera_sessions[("owner-prio", "character")] = {
+        "seen_at": time.monotonic(), "opened_at": time.monotonic(),
+        "token_label": "desktop", "description": "", "observing": True,
+    }
+
+    async def clear_observing():
+        await asyncio.sleep(0.3)
+        video_call._camera_sessions[("owner-prio", "character")].pop("observing", None)
+
+    clearer = asyncio.create_task(clear_observing())
+    result = await video_call.observe(
+        _jpeg(), uid="owner-prio", char_id="character", token_label="desktop",
+        emit_signal=False, wait_for_resource=True, purpose=video_call.TOOL_PURPOSE)
+    await clearer
+    assert result["status"] == "ready"
+    video_call.close_camera("owner-prio", "character", "desktop")
+
+
+@pytest.mark.asyncio
+async def test_busy_result_carries_registered_error_code(monkeypatch):
+    from core.errors.registry import get_spec
+    monkeypatch.setattr("core.config_loader.get_config", _config)
+    async with video_call.local_resource():
+        result = await video_call.observe(_jpeg(), uid="owner-code", char_id="character",
+                                          token_label="desktop")
+    assert result["status"] == "busy"
+    assert result["code"] == "resource.node_busy"
+    assert get_spec(result["code"]) is not None
+    assert result["detail"] in {"vision_lock_tts", "vision_lock_vlm", "vision_lock_local"}
+    assert video_call.snapshot(_config())["busy_details"].get(result["detail"], 0) >= 0
+    video_call.close_camera("owner-code", "character", "desktop")

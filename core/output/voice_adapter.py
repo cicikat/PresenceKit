@@ -188,9 +188,10 @@ class _hold_local_resource:
     """
 
     async def __aenter__(self):
-        from core.video_call import local_resource
+        from core.video_call import local_resource, note_local_resource_holder
 
         self._lock = local_resource()
+        self._note_holder = note_local_resource_holder
         deadline = asyncio.get_running_loop().time() + 110
         try:
             await asyncio.wait_for(_LOCAL_TTS_QUEUE_LOCK.acquire(), 110)
@@ -202,6 +203,7 @@ class _hold_local_resource:
             _LOCAL_TTS_QUEUE_LOCK.release()
             raise
         self._state = {"held": True}
+        self._note_holder("tts")
         self._tokens = (_HOLDS_LOCAL_RESOURCE.set(True), _LOCAL_RESOURCE_STATE.set(self._state))
         return self
 
@@ -215,6 +217,7 @@ class _hold_local_resource:
                 if worker is not None and not worker.done():
                     worker.add_done_callback(self._release_after_worker)
                 else:
+                    self._note_holder(None)
                     self._lock.release()
         finally:
             _LOCAL_TTS_QUEUE_LOCK.release()
@@ -225,6 +228,7 @@ class _hold_local_resource:
         if worker is not completed and worker is not None and not worker.done():
             worker.add_done_callback(self._release_after_worker)
         else:
+            self._note_holder(None)
             self._lock.release()
 
 
