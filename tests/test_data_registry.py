@@ -58,6 +58,51 @@ def test_no_orphan_registry_entries():
         )
 
 
+def test_registry_entries_exist_on_real_datapaths_instance(tmp_path):
+    """REGISTRY 每个键都必须在真实 DataPaths 实例上存在且可调用。
+
+    回归来源：工单 D（c8d62792）删 finance_db 时连带删除五个仍登记在
+    REGISTRY 的方法，类级 inspect 测试在施工批次中未被跑到，删除直接
+    上线并使 letter_writer 每 tick 报 AttributeError。本测试走真实实例
+    入口（与生产 get_paths() 同一类），任一登记方法被删即 fail。
+    """
+    paths = DataPaths(mode="test", test_session_id="registry-existence",
+                      project_root=tmp_path)
+    missing = [k for k in REGISTRY if not callable(getattr(paths, k, None))]
+    assert not missing, (
+        "REGISTRY 登记的方法在真实 DataPaths 实例上不存在："
+        + ", ".join(sorted(missing))
+    )
+
+
+# 工单 D 误删后恢复的五个方法：方法名 -> 期望的路径尾部（runtime 起）
+_RESTORED_METHOD_SUFFIXES = {
+    "food_memory_db": ("runtime", "food_memory", "records.sqlite3"),
+    "quote_notebook_db": ("runtime", "quote_notebook", "records.sqlite3"),
+    "mail_execution_log": ("runtime", "observability", "mail_executions.jsonl"),
+    "letter_weekly_state": ("runtime", "mail", "letter_weekly_state.json"),
+    "llm_debug_request_log": ("runtime", "observability", "llm_debug_requests.jsonl"),
+}
+
+
+@pytest.mark.parametrize("method", sorted(_RESTORED_METHOD_SUFFIXES))
+def test_restored_datapaths_methods_return_expected_paths(tmp_path, method):
+    """恢复的五个方法必须在真实实例上可调用并返回原路径。
+
+    同时断言同批应删的 finance_db 没有被带回。
+    """
+    from pathlib import Path
+
+    paths = DataPaths(mode="test", test_session_id="registry-restored",
+                      project_root=tmp_path)
+    result = getattr(paths, method)()
+    assert isinstance(result, Path), f"{method} 应返回 Path，实际 {type(result)}"
+    assert result.parts[-3:] == _RESTORED_METHOD_SUFFIXES[method], (
+        f"{method} 路径尾部不符：{result}"
+    )
+    assert not hasattr(paths, "finance_db"), "finance_db 已按工单 D 删除，不得恢复"
+
+
 @pytest.mark.parametrize("method", _path_method_names())
 def test_registry_entry_fields_valid(method):
     """每条注册表条目的四个属性值必须在允许集合内。"""

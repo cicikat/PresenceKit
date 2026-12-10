@@ -793,6 +793,25 @@ class DataPaths:
         """Unassigned old records, available only for explicit migration."""
         return self._p("runtime", "life_records", "records.sqlite3")
 
+    def food_memory_db(self) -> Path:
+        """Read-only archive path for offline migration/rollback verification only."""
+        return self._p("runtime", "food_memory", "records.sqlite3")
+
+    def quote_notebook_db(self) -> Path:
+        """Read-only archive path for offline migration/rollback verification only."""
+        return self._p('runtime', 'quote_notebook', 'records.sqlite3')
+
+    def mail_execution_log(self) -> Path:
+        """Sanitized forensic outcomes for scheduler-driven character letters."""
+        return self._p("runtime", "observability", "mail_executions.jsonl")
+
+    def letter_weekly_state(self) -> Path:
+        return self._p("runtime", "mail", "letter_weekly_state.json")
+
+    def llm_debug_request_log(self) -> Path:
+        """Explicit opt-in LLM request snapshots; contains sensitive prompt content."""
+        return self._p("runtime", "observability", "llm_debug_requests.jsonl")
+
     def spend_ledger(self) -> Path:
         """Brief 57 append-only spending mandate ledger."""
         return self._p("runtime", "spend", "ledger.jsonl")
