@@ -32,6 +32,7 @@ CATEGORIES = {
 # continue to use the registry category.
 DISCOVERY_GROUPS = {
     **CATEGORIES,
+    "image_inspection": "用视觉模型实际查看已有图片、截图或图片产物；可按 SHA-256 图片指纹或产物 ID 检查画面和排版",
     "device_files": "本机授权目录与文件：查找、读取、编辑和跟进桌面文件任务",
     "web_preview": "本机网页预览：打开、操作、截图和检查授权工作区内的页面",
     "cloud_tasks": "云沙盒后台任务：派单、查询、回复提问或停止",
@@ -39,8 +40,15 @@ DISCOVERY_GROUPS = {
     "character_plans": "角色自己的长期目标和定时自唤醒：创建、调整或取消",
 }
 LOAD_GUIDANCE = {
+    "character_plans": "询问已设目标或唤醒时先读取相应账本；只有查询返回空列表才能说没有记录。",
     "device_files": "在已授权工作区内操作。简单读查用单项操作；按游标续读，截断结果只代表一页。复合任务使用明确的操作意图；启动后沿用同一任务 ID 核对进度、纠正或取消。已受理只表示提交，只有保存核验回执才能声称改动已保存。",
     "web_preview": "用已授权工作区打开本地网页，后续沿用同一会话和新快照引用。截图后需要视觉检查时使用真实截图哈希。",
+}
+
+# Mention a concrete action only if that business tool survived the exposure filters.
+LOAD_ACTION_HINTS = {
+    "manage_goal": "查询目标清单时，先调用 manage_goal(action=list) 再答。不要用示例、假设或加载回执代替真实查询。",
+    "device_file_read": "读取指定文件的正文用 device_file_read；仅检查元数据不能回答正文。",
 }
 
 # One line per category: when to reach for it. Only categories that are actually
@@ -143,4 +151,8 @@ class ToolDiscovery:
             receipt += _pt('上传资料用文档工具；用户发过的长消息用长消息工具。')
         if category in LOAD_GUIDANCE:
             receipt += _pt(LOAD_GUIDANCE[category])
+        for schema in self.groups[category]:
+            hint = LOAD_ACTION_HINTS.get((schema.get("function") or schema).get("name"))
+            if hint:
+                receipt += _pt(hint)
         return receipt, True

@@ -1,4 +1,8 @@
 {
+  "查询目标清单时，先调用 manage_goal(action=list) 再答。不要用示例、假设或加载回执代替真实查询。": "To list goals, call manage_goal(action=list) before answering. Examples, assumptions and loader receipts are not query results.",
+  "读取指定文件的正文用 device_file_read；仅检查元数据不能回答正文。": "Use device_file_read for the contents of a specific file. Checking metadata does not read its contents.",
+  "用视觉模型实际查看已有图片、截图或图片产物；可按 SHA-256 图片指纹或产物 ID 检查画面和排版": "Inspect an existing image, screenshot or image artifact with the vision model. Use an image hash or artifact ID to review its content or layout.",
+  "询问已设目标或唤醒时先读取相应账本；只有查询返回空列表才能说没有记录。": "Look up existing goals or wakeups in the relevant ledger. Only an empty result establishes there are no records.",
   "本机授权目录与文件：查找、读取、编辑和跟进桌面文件任务": "Find, read or edit files in granted desktop workspaces and follow local file tasks",
   "本机网页预览：打开、操作、截图和检查授权工作区内的页面": "Open, operate, capture and inspect local pages in an authorized desktop workspace",
   "云沙盒后台任务：派单、查询、回复提问或停止": "Start or inspect cloud sandbox jobs, answer a waiting job or cancel it",

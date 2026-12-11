@@ -7,8 +7,8 @@ from core.tools.tool_result import ToolResult
 
 
 SPECS = {
-    "device_workspace_list": ("Find authorized workspaces and any active local-file task. "
-                              "Use this directly for edits on the owner's desktop.", {}),
+    "device_workspace_list": ("List available authorized desktop workspaces and any active file task. "
+                              "If the user already supplied both IDs, load the relevant file or preview tools.", {}),
     "device_file_task_start": (
         "Start a bounded local-file work session on exactly one authorized desktop workspace. "
         "Include the exact path or filename, location hints and requested changes in goal. "

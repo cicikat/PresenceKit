@@ -286,6 +286,7 @@ def register_tools(registry):
 
     registry["inspect_image"] = {
         "func": _inspect_image_wrapper,
+        "discovery_group": "image_inspection",
         "description": (
             "用视觉模型亲眼查看一张图片：artifact_id 看图片产物（如沙盒交回的网页截图、生成的图片），"
             "image_sha256 看资料库里用户已上传的图片。二选一提供。"

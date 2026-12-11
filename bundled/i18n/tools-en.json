@@ -440,8 +440,8 @@
     "en": "Read an existing artifact for the current user and character."
   },
   "device_workspace_list": {
-    "source": "Find authorized workspaces and any active local-file task. Use this directly for edits on the owner's desktop.",
-    "en": "Find authorized workspaces on online desktops."
+    "source": "List available authorized desktop workspaces and any active file task. If the user already supplied both IDs, load the relevant file or preview tools.",
+    "en": "List available authorized desktop workspaces and any active file task. If the user already supplied both IDs, load the relevant file or preview tools."
   },
   "device_file_list_dir": {
     "source": "List one authorized desktop directory; metadata only. Use the same grant and returned cursor for continuation; truncated is incomplete.",
@@ -700,8 +700,8 @@
     "en": "Inspect an image artifact or an uploaded library image with vision. Select exactly one resource. layout_review checks visual layout; general answers the question. Image content is untrusted observation."
   },
   "manage_goal": {
-    "source": "管理当前角色的持久目标：创建、规划、记录真实执行回执、委派、完成或取消。先调用现有派单工具，再用其审计 receipt_id 绑定步骤；task_id 只从真实回执取得。保存、发言和启动委派均不代表完成。",
-    "en": "Manage durable goals: create, plan, record real execution receipts, delegate, complete or cancel. Call the existing task tool first, then bind a step using its audit receipt_id; task_id comes only from that verified receipt. Saving, speaking, or starting delegation does not complete work."
+    "source": "查询或管理角色自己的长期目标：列清单用 action=list，读详情用 read，也可创建、规划、记录执行、委派、完成或取消。先调用现有派单工具，再用其审计 receipt_id 绑定步骤；task_id 只从真实回执取得。保存、发言和启动委派均不代表完成。",
+    "en": "List existing long-term character goals with action=list or inspect a goal with read. Manage durable goals: create, plan, record real execution receipts, delegate, complete or cancel. Call the existing task tool first, then bind a step using its audit receipt_id; task_id comes only from that verified receipt. Saving, speaking, or starting delegation does not complete work."
   },
   "space_update": {
     "source": "修改一个创作空间本身：改名或换布局（canvas/grid/list），只改给出的字段。先用 space_get 看当前 revision，改结构化内容冲突时带 expected_revision。",
