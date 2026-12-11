@@ -1,20 +1,25 @@
+<section data-layout-key="feature-flags">
 <label class="field"><span data-i18n="settings_center.search_features">搜索功能</span><input type="search" oninput="filterCenterFeatures(this.value)"></label>
+<div id="feature-center-list"></div>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.permission_notes">权限说明</summary>
 <p data-i18n="settings_center.global_defaults_execution_permissions_and_effective_availability_are_shown_separately_disabling_mult">全局默认、执行开关和实际可用状态分别显示。关闭多步调用不等于关闭所有工具。</p>
-<div id="feature-center-list" data-layout-key="feature-flags"></div>
+</details>
+</section>
 <section class="card behavior-section" data-layout-key="tools">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.tools">角色能使用哪些工具</h2></div><div class="behavior-section-body cardbody">
+<div class="card pk-detail-primary"><div class="cardhead"><h3 data-i18n="tools.path_title">路径工具类别</h3><button class="btn btn-primary btn-sm" data-action="savePathExposure" data-i18n="tools.save_path">保存类别</button></div><div class="cardbody">
+
+  <p class="tools-status-note" data-i18n="tools.path_hint">Path A 对 QQ、desktop、mobile 统一生效；Path C 仅控制工具循环。角色卡可进一步覆盖这两个全局默认值。</p>
+  <div id="tools-path-exposure"><div class="loading" data-i18n="common.loading">加载中...</div></div>
+</div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="tools.registry_title">已注册工具</h3><span id="tools-exposure-count" class="badge"></span></div><div class="cardbody">
-  
+
   <p data-i18n="tools.registry_status_hint" class="tools-status-note">这里显示已注册工具与全局执行状态；全局执行开关关闭后，任何模型都不能调用该内置工具。</p>
   <div id="tools-registry-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
 </div></div>
 
-<div class="card"><div class="cardhead"><h3 data-i18n="tools.path_title">路径工具类别</h3><button class="btn btn-primary btn-sm" data-action="savePathExposure" data-i18n="tools.save_path">保存类别</button></div><div class="cardbody">
-  
-  <p class="tools-status-note" data-i18n="tools.path_hint">Path A 对 QQ、desktop、mobile 统一生效；Path C 仅控制工具循环。角色卡可进一步覆盖这两个全局默认值。</p>
-  <div id="tools-path-exposure"><div class="loading" data-i18n="common.loading">加载中...</div></div>
-</div></div>
+
   </div>
 </section>
 

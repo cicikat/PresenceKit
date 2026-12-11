@@ -1,40 +1,40 @@
 <section class="card behavior-section" data-layout-key="observe-vector-base">
-  
+
   <div class="cardhead"><h2 data-i18n="section.search_index">搜索索引</h2></div><div class="behavior-section-body cardbody">
 <div class="pk-toolbar-sm">
-        <select id="vec-uid" class="pk-max-180"></select>
-        <select id="vec-source" class="pk-max-160"><option value="">全部 source</option></select>
+        <label class="field"><span data-i18n="pk.detail.diag.user_id">用户 ID</span><select id="vec-uid" class="pk-max-180"></select></label>
+        <label class="field"><span data-i18n="pk.detail.diag.source">来源</span><select id="vec-source" class="pk-max-160"><option value="" data-i18n="pk.detail.diag.all_sources">全部来源</option></select></label>
         <button class="btn btn-ghost btn-sm" data-action="loadVector">刷新</button>
       </div>
       <div id="vec-stats" class="pk-mb-sm"></div>
       <div class="pk-row-gap-sm-mb-sm">
-        <input type="text" id="vec-q" class="pk-flex-1" placeholder="语义检索：输入一句话，找最相近的记忆…">
-        <button class="btn btn-ghost btn-sm" data-action="searchVector">检索</button>
+        <label class="field"><span data-i18n="pk.detail.diag.search">搜索词</span><input type="text" id="vec-q" class="pk-flex-1" placeholder="语义检索：输入一句话，找最相近的记忆…"></label>
+        <button class="btn btn-primary btn-sm" data-action="searchVector" data-i18n="pk.detail.diag.search_memory">检索记忆</button>
       </div>
       <div id="vec-content"></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-provenance">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.observe-provenance">印象从哪里来</h2></div><div class="behavior-section-body cardbody">
 <div class="pk-toolbar-md">
-        <select id="prov-uid" class="pk-max-180"></select>
-        <input type="text" id="prov-artifact" class="pk-max-200" placeholder="artifact（如 identity，可空）">
-        <input type="text" id="prov-field" class="pk-max-200" placeholder="field（如 trust_pattern，可空）">
+        <label class="field"><span data-i18n="pk.detail.diag.user_id">用户 ID</span><select id="prov-uid" class="pk-max-180"></select></label>
+        <label class="field"><span data-i18n="pk.detail.diag.artifact_optional">条目（选填）</span><input type="text" id="prov-artifact" class="pk-max-200" placeholder="例如 identity" data-i18n-placeholder="pk.detail.diag.artifact_example"></label>
+        <label class="field"><span data-i18n="pk.detail.diag.field_optional">字段（选填）</span><input type="text" id="prov-field" class="pk-max-200" placeholder="例如 trust_pattern" data-i18n-placeholder="pk.detail.diag.field_example"></label>
         <label class="pk-muted-sm-flex"><input type="checkbox" id="prov-scope"> 仅叶瑄自身漂移</label>
-        <button class="btn btn-ghost btn-sm" data-action="loadProvenance">查询</button>
+        <button class="btn btn-primary btn-sm" data-action="loadProvenance" data-i18n="pk.detail.diag.query_source">查询来源</button>
       </div>
       <div id="prov-content"></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory-summary">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.observe-memory-summary">记忆摘要</h2></div><div class="behavior-section-body cardbody">
-<div class="card"><div class="cardhead"><h3>用户记忆</h3><div class="pk-row-gap-sm"><input type="text" id="obs-memory-summary-uid" placeholder="用户 UID"><select id="obs-memory-summary-char"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveMemorySummary">读取</button></div></div><div class="cardbody"><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div></div>
+<div class="card"><div class="cardhead"><h3>用户记忆</h3><div class="pk-row-gap-sm"><label class="field"><span data-i18n="pk.detail.diag.user_id">用户 ID</span><input type="text" id="obs-memory-summary-uid"></label><label class="field"><span data-i18n="pk.detail.diag.role">角色</span><select id="obs-memory-summary-char"></select></label><button class="btn btn-primary btn-sm" data-action="loadObserveMemorySummary" data-i18n="pk.detail.diag.read_summary">读取摘要</button></div></div><div class="cardbody"><div id="obs-memory-summary-content" class="empty">输入 UID 后读取</div></div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory-events">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.observe-memory-events">记忆的事件证据</h2></div><div class="behavior-section-body cardbody">
 <section class="card">
   <div class="form-grid">
@@ -51,41 +51,41 @@
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventWindow" data-i18n="memory_events.window">前后文</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventRelated" data-i18n="memory_events.related">关联</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventQueryTrace" data-i18n="memory_events.trace">审计</button>
-    <button type="button" class="btn btn-danger" data-action="tombstoneMemoryEvent" data-i18n="memory_events.tombstone">墓碑化</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventMigrationStatus" data-i18n="memory_events.migration_status">迁移状态</button>
   </div>
 </section>
 
-<section class="card"><div class="cardhead"><h3>Edge proposer evidence</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div><div class="cardbody">
-  
-  <p class="pk-muted-sm-mb-12">Proposals are unreviewed candidates. They do not change deterministic edges, recall, or memory facts.</p>
+<section class="card"><div class="cardhead"><h3 data-i18n="pk.detail.diag.proposals">未审核的关联候选</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div><div class="cardbody">
+
+
   <div id="event-proposer-observability" class="empty">Not run</div>
 </div></section>
 
 <section class="card">
   <pre id="event-query-result" class="raw-output" data-i18n="memory_events.waiting">等待查询</pre>
 </section>
+<details class="card"><summary data-i18n="pk.detail.diag.remove_event">移除事件</summary><div class="cardbody"><button type="button" class="btn btn-danger" data-action="tombstoneMemoryEvent" data-i18n="pk.detail.diag.remove_current_event">移除当前事件</button></div></details>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-memory">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.observe-memory">查找记忆</h2></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3>短期记忆</h3><div class="pk-row-center-sm">
-            <input type="text" id="obs-mem-uid" placeholder="uid (QQ号)" class="pk-ctl-w140">
-            <button class="btn btn-ghost btn-sm" data-action="loadObserveMemory">读取</button>
+            <label class="field"><span data-i18n="pk.detail.diag.user_id">用户 ID</span><input type="text" id="obs-mem-uid" class="pk-ctl-w140"></label>
+            <button class="btn btn-primary btn-sm" data-action="loadObserveMemory" data-i18n="pk.detail.diag.read_memory">读取记忆</button>
           </div></div><div class="cardbody">
-        
+
         <pre id="obs-memory-raw" class="pk-pre-box-500">输入 uid 后点击「读取」</pre>
       </div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-tools">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.observe-tools">工具执行记录</h2></div><div class="behavior-section-body cardbody">
-<div data-i18n="observe.tools.subtitle" class="pk-muted-lead">只读 · action_trace · 探针、意图解析与 Tool Loop</div>
+
       <div class="pk-toolbar-compact">
-        <input type="text" id="obs-tools-uid" placeholder="uid" class="pk-ctl-w150">
-        <select id="obs-tools-category" class="pk-ctl-sm">
+        <label class="field"><span data-i18n="pk.detail.diag.user_id">用户 ID</span><input type="text" id="obs-tools-uid" class="pk-ctl-w150"></label>
+        <label class="field"><span data-i18n="pk.detail.diag.tool_category">工具类别</span><select id="obs-tools-category" class="pk-ctl-sm">
           <option value="" data-i18n="observe.tools.all">全部类目</option>
           <option value="info" data-i18n="observe.tools.info">信息</option>
           <option value="self" data-i18n="tools.category.self">自有空间</option>
@@ -99,8 +99,8 @@
           <option value="system" data-i18n="observe.tools.system">系统</option>
           <option value="phone_control" data-i18n="observe.tools.phone">手机控制</option>
           <option value="probe" data-i18n="observe.tools.probe">探针决策</option>
-        </select>
-        <input type="number" id="obs-tools-limit" value="30" min="1" max="30" class="pk-ctl-w64">
+        </select></label>
+        <label class="field"><span data-i18n="pk.detail.diag.max_items">最多条数</span><input type="number" id="obs-tools-limit" value="30" min="1" max="30" class="pk-ctl-w64"></label>
         <button class="btn btn-ghost btn-sm" data-action="loadObserveTools" data-i18n="common.refresh">刷新</button>
         <button class="btn btn-ghost btn-sm" data-action="loadObserveToolUidList" data-i18n="observe.list_uid">列出 uid</button>
       </div>
@@ -109,9 +109,9 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="call-records">
-  
+
   <div class="cardhead"><h2 data-i18n="nav.page.call-records">服务调用与任务记录</h2></div><div class="behavior-section-body cardbody">
-<p data-i18n="settings_center.read_only_records_ledgers_remain_separate_similar_timestamps_do_not_imply_the_same_call">只读查询。不同台账分开展示，不把相近时间的记录误认为同一次调用。</p>
+
 <label class="field"><span data-i18n="settings_center.record_type">记录类型</span><select id="record-source" onchange="loadUnifiedRecords()">
 <option value="/observability/api-calls" data-i18n="settings_center.external_service_calls">外部服务调用</option>
 <option value="/observability/llm-failover?window_hours=24" data-i18n="settings_center.llm_failover">文本模型失败兜底</option>
@@ -126,8 +126,8 @@
 <option value="/observability/character-reminders" data-i18n="settings_center.character_reminders">角色提醒</option>
 <option value="/observability/character-file-autonomy" data-i18n="settings_center.character_file_autonomy">角色文件与工作任务能力</option>
 </select></label>
-<button class="btn btn-ghost" data-action="loadUnifiedRecords">刷新</button>
-<div id="unified-records" role="status"></div>
 <label class="field"><span data-i18n="settings_center.record_filter">按状态、模型或调用方筛选</span><input type="search" id="record-filter" onchange="loadUnifiedRecords()"></label>
+<button class="btn btn-primary" data-action="loadUnifiedRecords" data-i18n="pk.detail.diag.view_records">查看记录</button>
+<div id="unified-records" role="status"></div>
   </div>
 </section>

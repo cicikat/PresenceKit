@@ -1,6 +1,7 @@
 <p class="page-subtitle" data-i18n="autonomy.prerequisites">让角色在合适的时机自行评估要做什么。需要先配置所有者、可用模型并启用调度器；主动发言还受发言开关、免打扰和每日预算限制。</p>
-<div class="autonomy-source-grid" data-layout-key="autonomy-main">
-  <div class="card" data-autonomy-card="control"><div class="cardhead"><div><h3 data-i18n="autonomy.control_title">总控与预算</h3><p class="autonomy-hint" data-i18n="autonomy.control_hint">决定是否创建新的自主活动机会；保存后才会写入运行配置。</p></div></div><div class="cardbody">
+<div data-layout-key="autonomy-main">
+<div class="autonomy-source-grid">
+  <div class="card pk-detail-primary" data-autonomy-card="control"><div class="cardhead"><div><h3 data-i18n="autonomy.control_title">总控与预算</h3><p class="autonomy-hint" data-i18n="autonomy.control_hint">决定是否创建新的自主活动机会；保存后才会写入运行配置。</p></div></div><div class="cardbody">
     
     <div class="form-row autonomy-controls">
       <label class="checkbox-row"><input id="autonomy-enabled" type="checkbox"><span data-i18n="autonomy.enabled">启用内置唤醒</span></label>
@@ -16,7 +17,7 @@
       <ul id="autonomy-intents-items"></ul>
       <button type="button" id="autonomy-intents-clear" class="btn btn-ghost btn-sm" data-i18n="autonomy.intents.clear">清理已结束的意图</button>
     </details>
-    <h4 class="autonomy-group-title" data-i18n="autonomy.limits_title">每轮执行上限</h4>
+<details class="pk-detail-support"><summary data-i18n="autonomy.limits_title">每轮执行上限</summary>
     <div class="form-row autonomy-limits">
       <label class="field"><span data-i18n="autonomy.max_steps">每次最多步数（1–8）</span><input id="autonomy-max-steps" type="number" min="1" max="8" step="1"></label>
       <label class="field"><span data-i18n="autonomy.max_tools">每次最多工具次数（0–8）</span><input id="autonomy-max-tools" type="number" min="0" max="8" step="1"></label>
@@ -24,6 +25,7 @@
       <label class="field"><span data-i18n="autonomy.total_timeout">单次总超时（秒，1–600）</span><input id="autonomy-total-timeout" type="number" min="1" max="600" step="1"></label>
       <label class="field"><span data-i18n="autonomy.tool_timeout">单个工具超时（秒，1–120）</span><input id="autonomy-tool-timeout" type="number" min="1" max="120" step="1"></label>
     </div>
+</details>
     <p class="autonomy-hint autonomy-error" id="autonomy-limits-error" role="alert" hidden></p>
     <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["control"]' data-i18n="common.save">保存</button></div>
   </div></div>
@@ -31,7 +33,7 @@
       
       <p class="autonomy-hint" data-i18n="autonomy.overflow_hint">当现有溢出信号达到阈值时，排队一次活动机会。它不会发送消息；角色仍可能选择安静结束。</p>
       <div class="form-row"><label class="checkbox-row"><input id="autonomy-overflow-enabled" type="checkbox"><span data-i18n="autonomy.overflow_enabled">启用溢出信号</span></label><label class="field"><span><span data-i18n="autonomy.overflow_threshold">触发阈值</span> <em title="越低越容易触发；建议从默认值开始，观察最近运行后再调整。" data-i18n-title="static.autonomy.overflow_hint">?</em></span><input id="autonomy-overflow-threshold" type="number" min="0.01" step="0.01"></label></div>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["overflow"]' data-i18n="common.save">保存</button></div>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveAutonomyCard" data-action-args='["overflow"]' data-i18n="common.save">保存</button></div>
     </div></div>
     <div class="card" data-autonomy-card="schedule"><div class="cardhead"><h3 data-i18n="autonomy.schedule_title">定时唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.schedule_badge">按日历</span></div><div class="cardbody">
       
@@ -41,18 +43,22 @@
         <label class="field"><span data-i18n="autonomy.wake_time">每天检查时间</span><input id="autonomy-schedule-time" type="time"></label>
         <label class="field"><span data-i18n="autonomy.timezone_label">时区（local 使用服务器时区）</span><input type="text" id="autonomy-schedule-timezone" placeholder="local / Asia/Shanghai"></label>
         <label class="field"><span data-i18n="autonomy.weekdays_label">星期（0 为周一，6 为周日）</span><input type="text" id="autonomy-schedule-weekdays" placeholder="0,1,2,3,4"></label>
+      </div>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.schedule_options">补发与活动时段</summary>
+      <div class="pk-detail-fields">
         <label class="field"><span data-i18n="autonomy.missed_label">错过检查时间时</span><select id="autonomy-miss-policy"><option value="skip" data-i18n="autonomy.skip">跳过</option><option value="catch_up_once" data-i18n="autonomy.catch_up">补最近一小时内的一次</option></select></label>
         <label class="field"><span data-i18n="autonomy.window_from">允许活动的开始时间</span><input id="autonomy-window-start" type="time"></label>
         <label class="field"><span data-i18n="autonomy.window_until">允许活动的结束时间</span><input id="autonomy-window-end" type="time"></label>
       </div>
       <p class="autonomy-hint" data-i18n="autonomy.window_help">活动时段留空表示全天；设置后，每天检查时间须在此时段内。到点只创建活动机会，不保证发送消息。</p>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["schedule"]' data-i18n="common.save">保存</button></div>
+</details>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveAutonomyCard" data-action-args='["schedule"]' data-i18n="common.save">保存</button></div>
     </div></div>
     <div class="card" data-autonomy-card="interval"><div class="cardhead"><h3 data-i18n="autonomy.interval_title">间隔唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.interval_badge">按完成时间</span></div><div class="cardbody">
       
       <p class="autonomy-hint" data-i18n="autonomy.interval_hint">从上一次完成评估开始计时。即使角色选择不做事，也会重新计时，不会每分钟反复唤醒。</p>
       <div class="form-row"><label class="checkbox-row"><input id="autonomy-interval-enabled" type="checkbox"><span data-i18n="autonomy.interval_enabled">启用间隔唤醒</span></label><label class="field"><span><span data-i18n="autonomy.interval_seconds">间隔（秒）</span> <em title="例如 21600 是 6 小时；数值越小，检查得越频繁。" data-i18n-title="static.autonomy.interval_example">?</em></span><input id="autonomy-interval" type="number" min="60"></label></div>
-      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["interval"]' data-i18n="common.save">保存</button></div>
+      <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveAutonomyCard" data-action-args='["interval"]' data-i18n="common.save">保存</button></div>
     </div></div>
   </div>
 <div class="card" id="self-wakeup-card"><div class="cardhead"><h3 data-i18n="autonomy.self_wakeup.title">Pin 自唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.self_wakeup.badge">热生效</span></div><div class="cardbody">
@@ -65,7 +71,7 @@
       <label class="field"><span data-i18n="autonomy.self_wakeup.total_timeout">单次总超时（秒，30–900）</span><input id="sw-total-timeout" type="number" min="30" max="900" step="1"></label>
     </div>
     <p class="autonomy-hint" id="sw-status" role="status"></p>
-    <div class="autonomy-card-footer"><button class="btn btn-primary btn-sm" data-action="saveSelfWakeupSettings" data-i18n="common.save">保存</button></div>
+    <div class="autonomy-card-footer"><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveSelfWakeupSettings" data-i18n="common.save">保存</button></div>
   </div></div>
 <div class="card" id="phone-ambient-card" data-autonomy-card="phone"><div class="cardhead"><h3 data-i18n="phone_ambient.title">手机环境触发主动行为</h3></div><div class="cardbody">
     
@@ -75,9 +81,9 @@
     <label class="checkbox-row"><input id="autonomy-phone-motion" type="checkbox"><span data-i18n="phone_ambient.motion">手机朝向变化</span></label>
     <label class="checkbox-row"><input id="autonomy-phone-usage" type="checkbox"><span data-i18n="phone_ambient.usage">匿名使用概况变化</span></label>
     <details><summary data-i18n="phone_ambient.state">生效、去抖与抑制状态</summary><pre id="autonomy-phone-state"></pre></details>
-    <div class="modal-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-primary btn-sm" data-action="saveAutonomyCard" data-action-args='["phone"]' data-i18n="common.save">保存</button></div>
+    <div class="modal-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveAutonomyCard" data-action-args='["phone"]' data-i18n="common.save">保存</button></div>
   </div></div>
-<div class="card" id="autonomy-tools-card"><div class="cardhead"><div><h3>主动时段可用工具</h3><p class="autonomy-hint">角色主动活动只能用这里打开的工具；聊天时的工具单独配置。一键开启包含当前可用工具，可按需调整各项权限。</p></div><div class="actions"><button class="btn btn-primary btn-sm" data-action="autonomyToolsBulk" data-action-args='[true]'>一键开启全部可用</button><button class="btn btn-ghost btn-sm" data-action="autonomyToolsBulk" data-action-args='[false]'>全部关闭</button></div></div><div class="cardbody">
+<div class="card" id="autonomy-tools-card"><div class="cardhead"><div><h3>主动时段可用工具</h3><p class="autonomy-hint">角色主动活动只能用这里打开的工具；聊天时的工具单独配置。一键开启包含当前可用工具，可按需调整各项权限。</p></div><div class="actions"><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="autonomyToolsBulk" data-action-args='[true]'>一键开启全部可用</button><button class="btn btn-ghost btn-sm" data-action="autonomyToolsBulk" data-action-args='[false]'>全部关闭</button></div></div><div class="cardbody">
     
     <div id="autonomy-tools-list" class="tbl-wrap">Loading...</div>
   </div></div>
@@ -86,10 +92,11 @@
     <p class="autonomy-hint" data-i18n="autonomy.self.notice">这里只显示能力 ID 和安全状态，不显示连接地址或凭据。</p>
     <div id="self-management-capabilities" class="tbl-wrap" data-i18n="common.loading">Loading...</div>
     <div id="self-management-audit" class="tbl-wrap" data-i18n="common.loading">Loading...</div>
-  <section class="card behavior-section" data-layout-key="scheduler-config">
+</div></div>
+<section class="card behavior-section" data-layout-key="scheduler-config">
   
   <div class="cardhead"><h2 data-i18n="scheduler.sources_title">例行来源与发言预算</h2></div><div class="behavior-section-body cardbody">
-<div class="card" id="scheduler-config-card"><div class="cardhead"><h3 data-i18n="scheduler.sources_title">例行来源与发言预算</h3><button class="btn btn-primary btn-sm" data-action="saveSchedulerConfig" data-i18n="common.save">保存</button></div><div class="cardbody">
+<div class="card" id="scheduler-config-card"><div class="cardhead"><h3 data-i18n="scheduler.sources_title">例行来源与发言预算</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveSchedulerConfig" data-i18n="common.save">保存</button></div><div class="cardbody">
         
         <p>下列开关分别控制例行候选和后台维护。候选交给自主活动评估，不保证发言；每日发言预算与每日评估预算独立。</p>
         <div id="sc-config-switches" class="pk-row-wrap-gap-md"></div>
@@ -101,5 +108,6 @@
         <p><span data-i18n="scheduler.shared_owner">使用全局所有者资料，无需重复填写。</span> <button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["setup"]' data-i18n="scheduler.edit_owner">管理所有者资料</button></p>
       </div></div>
   </div>
-</section></div></div>
+</section>
+</div>
 

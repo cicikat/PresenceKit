@@ -3,7 +3,7 @@
   
   <label class="field"><span data-i18n="cleanup.role">角色或遗留数据</span><select id="cleanup-character" aria-label="角色或遗留数据" data-i18n-aria-label="cleanup.role"></select></label>
   <p class="admin-description" data-i18n="cleanup.boundary">用户全局数据、共享素材、其他角色和群聊历史会保留。当前或默认角色、仍被群聊或任务使用的角色需要先解除占用。</p>
-  <button type="button" class="btn btn-danger" data-action="openCharacterCleanup" data-i18n="cleanup.preview">预览并删除</button>
+  <button type="button" class="btn btn-primary" data-action="openCharacterCleanup" data-i18n="cleanup.preview">预览删除范围</button>
   <p id="cleanup-status" role="status"></p>
 </div></section>
 <section class="card"><div class="cardhead"><h2 data-i18n="cleanup.history">删除与恢复记录</h2></div><div class="cardbody"><div id="cleanup-history"></div></div></section>
@@ -12,7 +12,7 @@
   <p id="cleanup-dialog-id"></p>
   <label class="checkbox-row"><input type="checkbox" id="cleanup-data" checked><span data-i18n="cleanup.include_data">同时清理该角色相关数据</span></label>
   <p id="cleanup-mode-hint" class="admin-description"></p>
-  <div id="cleanup-preview" role="status"></div>
+  <div id="cleanup-preview" class="admin-result-panel" role="status"></div>
   <label class="field"><span data-i18n="cleanup.type_id">输入所选角色 ID 确认</span><input id="cleanup-confirm-id" type="text" autocomplete="off"></label>
   <p id="cleanup-dialog-status" role="alert"></p>
   <div class="admin-action-group"><button type="button" class="btn btn-ghost" data-action="closeCharacterCleanup" data-i18n="common.cancel">取消</button><button type="button" id="cleanup-submit" class="btn btn-danger" data-action="submitCharacterCleanup" data-i18n="cleanup.delete" disabled>确认删除</button></div>

@@ -1,15 +1,22 @@
-<section class="card" data-layout-key="client-quick"><div class="cardhead"><h3>客户端快捷开关</h3></div><div class="cardbody"><p>只开启你使用的客户端。电脑、手机、QQ、微信开关保存后自动热生效；桌面/手机关闭后停止该入口收发，保留已有消息。QQ 关闭即断开连接，重新开启后自动连接。</p>
-<div class="form-row">
+<section class="card" data-layout-key="client-quick"><div class="cardhead"><h3>客户端快捷开关</h3></div><div class="cardbody"><div class="form-row">
 <label class="checkbox-row"><input type="checkbox" id="client-qq" data-action="toggleClientChannel" data-action-args='["qq"]'><span>QQ</span></label>
 <label class="checkbox-row"><input type="checkbox" id="client-wechat" data-action="toggleClientChannel" data-action-args='["wechat"]'><span>微信</span></label>
 <label class="checkbox-row"><input type="checkbox" id="client-desktop" data-action="toggleClientChannel" data-action-args='["desktop"]'><span>电脑前端</span></label>
 <label class="checkbox-row"><input type="checkbox" id="client-mobile" data-action="toggleClientChannel" data-action-args='["mobile"]'><span>手机前端</span></label>
 <label class="checkbox-row"><input type="checkbox" id="client-mobile_realtime" data-action="toggleClientChannel" data-action-args='["mobile_realtime"]'><span data-i18n="client.mobile_realtime">手机前台实时连接</span></label>
 </div>
-<p data-i18n="client.mobile_realtime_hint">默认开启，保存后热生效。关闭即回到 HTTP 发送、历史和轮询补收；后台继续沿用原通知服务。当前只推送过滤并持久化成功的最终消息，不展示模型草稿。</p>
 <p class="muted" id="client-mobile-realtime-state"></p>
-<p id="client-state" role="status"></p><button class="btn btn-ghost btn-sm" data-action="loadClientSettings">刷新</button></div></section>
-<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><p>当前支持无路径、无鉴权的 OneBot ws://host:port 桥（例如对应配置的 NapCat）；其他连接形式需要扩展适配器。填写桥实际监听地址；保存后自动重连，开关即时启停。standalone 模式会阻止 QQ 启动。connected 只表示 OneBot 连接，不代表账号登录或消息送达。</p><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button></div></section>
+<p id="client-state" role="status"></p><button class="btn btn-ghost btn-sm" data-action="loadClientSettings" data-i18n="common.refresh">刷新</button>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.connection_notes">连接说明</summary>
+<p>只开启你使用的客户端。电脑、手机、QQ、微信开关保存后自动热生效；桌面/手机关闭后停止该入口收发，保留已有消息。QQ 关闭即断开连接，重新开启后自动连接。</p>
+<p data-i18n="client.mobile_realtime_hint">默认开启，保存后热生效。关闭即回到 HTTP 发送、历史和轮询补收；后台继续沿用原通知服务。当前只推送过滤并持久化成功的最终消息，不展示模型草稿。</p>
+</details>
+</div></section>
+<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><div class="pk-detail-fields"><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label></div><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.connection_notes">连接说明</summary>
+<p>当前支持无路径、无鉴权的 OneBot ws://host:port 桥（例如对应配置的 NapCat）；其他连接形式需要扩展适配器。填写桥实际监听地址；保存后自动重连，开关即时启停。standalone 模式会阻止 QQ 启动。connected 只表示 OneBot 连接，不代表账号登录或消息送达。</p>
+</details>
+</div></section>
 <section class="card" data-layout-key="client-qq-scope"><div class="cardhead"><h3>QQ · 回复范围</h3></div><div class="cardbody">
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all">接收所有通道广播（旧行为）</option></select></label>
   <p>默认不把手机、桌面和主动消息转发到 QQ。完全停止发送时仍保留 QQ 连接与独立授权的空间读取、互动。手机和桌面收发保持原状；选择旧行为恢复原广播。</p>
@@ -25,6 +32,7 @@
   <label class="field"><span>桥接 Token（留空保留，不会回显）</span><input id="qzone-token" type="password" autocomplete="new-password"></label>
   <label class="field"><span>预期登录 QQ 账号（必须与桥登录一致）</span><input type="text" id="qzone-account" autocomplete="off"></label>
   <label class="field"><span>允许角色 ID（逗号分隔；空表示不授权任何角色）</span><input type="text" id="qzone-characters" autocomplete="off"></label>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.qzone_automation">自动扫描与自主互动</summary>
   <div class="form-row"><label class="checkbox-row"><input type="checkbox" id="qzone-events-enabled">自动扫描关注用户空间（产生主动机会）</label><label class="checkbox-row"><input type="checkbox" id="qzone-replies-enabled">自动扫描时采集回复机器人的评论</label></div>
   <p>关闭自动扫描后不再定期查询或生成空间事件；角色仍可按需查看空间、说说和评论。读取依然需要空间总开关、主用户绑定、角色白名单和工具许可。只想保留查询时，关闭自动扫描、写操作和自主互动。</p>
   <label class="field"><span>指定关注用户 QQ（留空默认主用户；多个账号每轮只查一位）</span><input type="text" id="qzone-watched-users" autocomplete="off"></label>
@@ -34,17 +42,18 @@
   <p>账号请求共享间隔，评论线程每位作者每轮最多两条并轮换。失败后退避 60–1920 秒；冷却中的写操作直接拒绝，不排队重发。限频只能减少请求集中，不能保证账号免受平台限制。</p>
   <label class="checkbox-row"><input type="checkbox" id="qzone-autonomy-interactions">允许角色自主评论、回复和点赞</label>
   <p>事件采集默认关闭；首次启用/改变关注建立基线，不补发历史。每次只查询一位指定关注用户最近 5 条说说，不额外扫描机器人自己的空间；评论每轮轮换最多两帖，每帖最多 20 条；扫描范围外或接口隐藏的回复可能无法检测。候选有效期 20 分钟，仍受主动性、勿扰、梦境与预算限制。角色自己决定静默、互动或正常对话。自主互动默认关闭，开启还需上方写入授权及角色工具许可；自主发说说/删除不开放。文字说说沿原有可见性发布，图片上传未接入。</p>
+</details>
   <p id="qzone-events-state" class="i18n-raw" role="status"></p>
   <p id="qzone-state" class="i18n-raw" role="status"></p>
   <button class="btn btn-primary" data-action="saveQzoneSettings" data-i18n="readiness.save_qzone_settings">保存空间设置</button>
   <button class="btn btn-ghost" data-action="probeQzone">检查登录与连接（只读）</button>
+  <details class="pk-detail-support"><summary>Cookie 续期</summary>
   <button class="btn btn-ghost" data-action="syncQzoneNapcatCookie">从 NapCat 同步登录 Cookie</button>
-  <details><summary>Cookie 续期</summary><p>可复用 NapCat 的 qzone.qq.com Cookie，或粘贴浏览器登录后的 Cookie。先保存预期账号；Cookie 只发送到桥并由桥本地缓存，不存入后端配置，不回显。</p><label class="field"><span>QZone Cookie</span><input id="qzone-cookie" type="password" autocomplete="new-password"></label><button class="btn btn-ghost" data-action="loginQzoneCookie">更新登录 Cookie</button></details>
+<p>可复用 NapCat 的 qzone.qq.com Cookie，或粘贴浏览器登录后的 Cookie。先保存预期账号；Cookie 只发送到桥并由桥本地缓存，不存入后端配置，不回显。</p><label class="field"><span>QZone Cookie</span><input id="qzone-cookie" type="password" autocomplete="new-password"></label><button class="btn btn-ghost" data-action="loginQzoneCookie">更新登录 Cookie</button></details>
 </div></section>
-<section class="card" data-layout-key="client-wechat"><div class="cardhead"><h3 data-i18n="wechat.title">个人微信</h3><button class="btn btn-ghost btn-sm" data-action="loadClientWechatSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody"><h3>微信 · 桥连接与绑定</h3>
+<section class="card" data-layout-key="client-wechat"><div class="cardhead"><h3 data-i18n="wechat.title">个人微信</h3><button class="btn btn-ghost btn-sm" data-action="loadClientWechatSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
   
   <p>腾讯 openclaw-weixin 独立桥接：默认关闭，关闭即停止后端微信收发。只接绑定 owner 的文本私聊；主动下行默认关闭。微信扫码与登录凭据由桥接管理，WECHAT_TRANSPORT_TOKEN 填本机桥接密钥，页面不显示密钥。</p>
-  <details open><summary data-i18n="wechat.connection_settings">连接与绑定设置</summary>
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="wechat-enabled"><span data-i18n="wechat.enable">启用微信通道</span></label>
     <label class="checkbox-row"><input type="checkbox" id="wechat-proactive"><span data-i18n="wechat.proactive">允许主动及跨端文本下行</span></label>
@@ -54,12 +63,17 @@
     <label class="field"><span data-i18n="wechat.account">桥接登录账号 ID</span><input type="text" id="wechat-account_id" autocomplete="off"></label>
     <label class="field"><span data-i18n="wechat.owner">绑定 owner 的微信发送者 ID</span><input type="text" id="wechat-owner_sender_id" autocomplete="off"></label>
   </div>
-  </details>
   <p id="wechat-state" class="i18n-raw" role="status"></p>
-  <pre id="wechat-counters" class="i18n-raw"></pre>
   <button class="btn btn-primary btn-sm" data-action="saveClientWechatSettings" data-i18n="common.save">保存</button>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.connection_status">连接诊断</summary>
+  <pre id="wechat-counters" class="i18n-raw"></pre>
+</details>
 </div></section>
-<section class="card" data-layout-key="client-desktop"><div class="cardhead"><h3>电脑前端 · 连接与权限</h3></div><div class="cardbody"><p>电脑前端直接连接本后端，无需额外 IM 桥。前端连接设置填写本后端地址和 desktop token，WebSocket 使用同一地址的 /ws/desktop。远程部署应填写实际 HTTPS 地址。</p><p id="client-address"></p><button class="btn btn-ghost" data-action="goto" data-action-args='["auth-tokens"]'>管理客户端 Token</button></div></section>
+<section class="card" data-layout-key="client-desktop"><div class="cardhead"><h3>电脑前端 · 连接与权限</h3></div><div class="cardbody"><p class="pk-detail-meta" id="client-address"></p><button class="btn btn-ghost" data-action="goto" data-action-args='["auth-tokens"]'>管理客户端 Token</button>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.connection_notes">连接说明</summary>
+<p>电脑前端直接连接本后端，无需额外 IM 桥。前端连接设置填写本后端地址和 desktop token，WebSocket 使用同一地址的 /ws/desktop。远程部署应填写实际 HTTPS 地址。</p>
+</details>
+</div></section>
 <section class="card" data-layout-key="client-mobile"><div class="cardhead"><h3>手机前端 · 连接与后台唤醒</h3></div><div class="cardbody"><p>手机填写本后端可达的地址和 mobile token；手机上的 127.0.0.1 指手机自己。前台聊天及轮询直接访问后端，后台唤醒可选配置以下中继，App 端填写相同连接。</p>
 <section>
   <div class="cardhead"><h3 data-i18n="status.relay.title">中继唤醒</h3><button class="btn btn-ghost btn-sm" data-action="loadRelaySettings" data-i18n="common.refresh">刷新</button></div>

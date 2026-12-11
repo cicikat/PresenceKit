@@ -1,6 +1,5 @@
 <div class="admin-page owner-turn-api-page">
   <div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.devices">设备与连接</div><h1 class="page-title" data-i18n="owner_turn.title">接口与部署</h1><p class="pagehead-sub" data-i18n="mod.sub_owner-turn-api">外部接入、回执观测与部署预检。</p></div></div>
-  <p class="page-subtitle" data-i18n="owner_turn.subtitle">Owner Turn API、只读观测与部署同步状态</p>
 
   <div class="admin-toolbar owner-turn-tabs" role="tablist">
     <button type="button" class="btn btn-primary" data-action="ownerTurnSelectTab" data-action-args='["api"]' data-i18n="owner_turn.tab.api">Owner Turn API</button>
@@ -34,21 +33,21 @@
     <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.templates_title">调用模板</h3><span class="badge" data-i18n="owner_turn.api.copy_hint">复制后在受保护的本地环境执行</span></div><div class="cardbody">
       
       <div class="owner-turn-template-grid">
-        <div><h4 data-i18n="owner_turn.api.template_curl">curl</h4><pre id="owner-turn-template-curl" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["curl"]' data-i18n="owner_turn.api.copy">复制</button></div>
-        <div><h4 data-i18n="owner_turn.api.template_python">Python</h4><pre id="owner-turn-template-python" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["python"]' data-i18n="owner_turn.api.copy">复制</button></div>
-        <div><h4 data-i18n="owner_turn.api.template_typescript">TypeScript</h4><pre id="owner-turn-template-typescript" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["typescript"]' data-i18n="owner_turn.api.copy">复制</button></div>
+        <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="owner_turn.api.template_curl">curl</summary><pre id="owner-turn-template-curl" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["curl"]' data-i18n="owner_turn.api.copy">复制</button></details>
+        <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="owner_turn.api.template_python">Python</summary><pre id="owner-turn-template-python" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["python"]' data-i18n="owner_turn.api.copy">复制</button></details>
+        <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="owner_turn.api.template_typescript">TypeScript</summary><pre id="owner-turn-template-typescript" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["typescript"]' data-i18n="owner_turn.api.copy">复制</button></details>
       </div>
     </div></div>
 
-    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.status_title">调用方状态示例</h3><span class="badge badge-accent" data-i18n="owner_turn.api.status_codes">200 / 202 / 409 / 503</span></div><div class="cardbody">
-      
-      <pre id="owner-turn-status-example" class="code-block"></pre>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.status_title">调用方状态示例</h3></div><div class="cardbody">
+
+      <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="owner_turn.api.status_codes">200 / 202 / 409 / 503</summary><div class="pk-mt-10"><pre id="owner-turn-status-example" class="code-block"></pre></div></details>
     </div></div>
   </section>
 
   <section id="owner-turn-tab-observability" class="owner-turn-tab" role="tabpanel" hidden>
-    <div class="card"><div class="cardhead"><div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3><p class="admin-source-hint" data-i18n="owner_turn.obs.hint">只读、分页、脱敏；不展示正文、hash、prompt、工具参数或 token。</p></div><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnReceipts" data-i18n="owner_turn.obs.refresh">刷新</button></div><div class="cardbody">
-      
+    <div class="card"><div class="cardhead"><div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3><p class="admin-source-hint" data-i18n="owner_turn.obs.hint">只读、分页、脱敏；不展示正文、hash、prompt、工具参数或 token。</p></div></div><div class="cardbody">
+
       <div class="admin-toolbar owner-turn-filters">
         <label class="field"><span data-i18n="owner_turn.obs.status">状态</span><select id="owner-turn-filter-status"><option value="" data-i18n="owner_turn.obs.all">全部</option><option value="running">running</option><option value="completed">completed</option><option value="failed">failed</option><option value="interrupted_unknown">interrupted_unknown</option></select></label>
         <label class="field"><span data-i18n="owner_turn.obs.caller">调用方</span><input id="owner-turn-filter-caller" type="text" maxlength="64" placeholder="owner-api" data-i18n-placeholder="owner_turn.obs.caller_placeholder"></label>

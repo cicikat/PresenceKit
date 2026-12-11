@@ -1,0 +1,51 @@
+/* MCP settings and editor: scoped to the owning detail page. */
+#page-mcp .mcp-stack,
+#page-mcp .mcp-tool-grid { display:grid; gap:12px; min-width:0; }
+#page-mcp .mcp-stack > *,
+#page-mcp .mcp-tool-grid > * { min-width:0; margin-block:0; }
+#page-mcp .mcp-card-heading,
+#page-mcp .mcp-server-summary,
+#page-mcp .mcp-actions {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;
+}
+#page-mcp .mcp-card-heading { justify-content:space-between; }
+#page-mcp .mcp-server-summary h4, #page-mcp .mcp-stack h5 { margin:0; }
+#page-mcp .mcp-server-card { margin:0 0 10px; background:var(--bg); }
+#page-mcp .mcp-server-card:last-child { margin-bottom:0; }
+#page-mcp .mcp-server-card .mcp-card-heading { padding:12px 14px; }
+#page-mcp .mcp-server-body { padding:0 14px 14px; }
+#page-mcp .mcp-fold { border-top:1px solid var(--border); }
+#page-mcp .mcp-fold > summary { padding:9px 0; cursor:pointer; font-weight:600; }
+#page-mcp .mcp-fold > summary::before {
+  border-top-width:5px; border-bottom-width:5px; border-left-width:7px; margin-right:8px;
+}
+#page-mcp .mcp-fold[open] > summary::before { border-top-width:7px; border-left-width:5px; border-right-width:5px; }
+#page-mcp .mcp-fold > .mcp-fold-body { padding:4px 0 12px; }
+#page-mcp .mcp-console { padding:4px 14px; }
+#page-mcp .mcp-meta { color:var(--muted); overflow-wrap:anywhere; font-size:.9em; }
+#page-mcp .mcp-fold > summary .mcp-meta { margin-inline-start:8px; font-weight:400; }
+#page-mcp .mcp-warning { color:var(--warn); }
+#page-mcp .mcp-error, #page-mcp .mcp-danger > summary { color:var(--danger); overflow-wrap:anywhere; }
+#page-mcp .mcp-success { color:var(--success); }
+#page-mcp .mcp-server-summary,
+#page-mcp .mcp-tool-row { overflow-wrap:anywhere; }
+#page-mcp .mcp-tool-row {
+  border:1px solid var(--border); border-radius:8px; display:grid; gap:5px; padding:10px;
+}
+#page-mcp .mcp-tool-group h5 { margin-bottom:6px; }
+#page-mcp .mcp-editor-fieldset { border:0; padding:0; min-inline-size:0; }
+#page-mcp .mcp-editor-fieldset legend { padding:0; margin-bottom:6px; font-weight:600; }
+#page-mcp .mcp-actions [aria-pressed=true] { border-color:var(--text); }
+#page-mcp .mcp-dialog {
+  color:var(--text); background:var(--bg); border:1px solid var(--border); border-radius:12px;
+  width:min(480px, calc(100vw - 32px)); max-height:85vh; overflow:auto; padding:20px;
+}
+#page-mcp .mcp-dialog::backdrop { background:rgba(0,0,0,.55); }
+#page-mcp .mcp-dialog-actions { justify-content:flex-end; }
+#page-mcp [hidden] { display:none!important; }
+#page-mcp .mcp-stack :is(input:not([type=checkbox]),select,textarea) { max-width:100%; min-width:0; }
+@media (max-width:600px) {
+  #page-mcp .mcp-stack .form-row { display:grid; grid-template-columns:minmax(0,1fr); }
+  #page-mcp .mcp-stack .form-row.kv-header { display:none; }
+  #page-mcp .mcp-actions .btn { max-width:100%; white-space:normal; }
+}

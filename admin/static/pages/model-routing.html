@@ -1,74 +1,44 @@
 <section class="card behavior-section" data-layout-key="model-role">
-  
+
   <div class="cardhead"><h2 data-i18n="settings_center.character_bindings">角色绑定与形象</h2></div><div class="behavior-section-body cardbody">
 <label class="field">角色<select id="binding-character" onchange="loadRoleBindingDetail()"></select></label><div id="role-binding-fields"></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-text">
-  
+
   <div class="cardhead"><h2 data-i18n="routing.text_heading">文本模型</h2></div><div class="behavior-section-body cardbody">
-<section class="card" id="mr-thinking-card"><div class="cardhead"><h3 data-i18n="settings_center.reasoning">思考</h3><button class="btn btn-ghost btn-sm" data-action="loadThinkingSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
-  <p class="admin-description" data-i18n="routing.thinking_hint">原生思考使用角色当前的聊天模型；前置独白使用对应的模型路由。</p>
-  <div id="mr-thinking-fields"></div>
-  <div id="mr-thinking-route" class="pk-muted-sm-mb-12"></div>
-  <div class="admin-card-actions">
-    <button class="btn btn-primary btn-sm" data-action="saveThinkingSettings" data-i18n="common.save">保存</button>
-    <p role="status" id="mr-thinking-status"></p>
-  </div>
-</div></section>
-<section class="card sandbox-worker-highlight" id="mr-sandbox-card"><div class="cardhead"><h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由（sandbox_worker）</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
-  <p class="admin-description" data-i18n="routing.sandbox.hint">云沙盒子代理（第三层）独立子代理的专属模型：不吃角色卡绑定，只跟随当前全局路由方案。本卡片与 Routing Profiles 弹窗编辑的是同一份配置，改哪边都同步。</p>
-  <div id="mr-sandbox-effective" class="pk-muted-sm-mb-12"></div>
-  <div class="pk-row-center-wrap-lg">
-    <label class="field">
-      <span data-i18n="routing.sandbox.primary_preset">主 Preset</span>
-      <select id="mr-sandbox-primary" class="pk-input-min-200"></select>
-    </label>
-    <label class="field">
-      <span data-i18n="routing.fallback.preset">兜底 Preset（可不选）</span>
-      <select id="mr-sandbox-fallback" class="pk-input-min-200"></select>
-    </label>
-  </div>
-  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.budget">预算：单步 120 秒 · 总墙钟 900 秒</p>
-  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.tool_calling_hint">子代理靠原生 Tool Calling 多步跑工具：所选 Preset 应使用 function_calling 模式；xml_fallback 只是退化模拟，效果会打折。</p>
-  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.follow_default_hint">「恢复跟随默认」会清掉本方案 sandbox_worker 的主/兜底单独指定，回到 default_preset → chat 回退链。</p>
-  <div class="admin-card-actions">
-    <button class="btn btn-primary btn-sm" data-action="saveSandboxWorkerRouting" data-i18n="common.save">保存</button>
-    <button class="btn btn-ghost btn-sm" data-action="resetSandboxWorkerRouting" data-i18n="routing.sandbox.follow_default">恢复跟随默认</button>
-    <p role="status" id="mr-sandbox-status"></p>
-  </div>
-</div></section>
-<div class="card"><div class="cardhead"><h3 id="mr-active-heading">当前生效路由方案</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting">刷新</button></div><div class="cardbody">
-        
+<div class="card pk-detail-primary"><div class="cardhead"><h3 data-i18n="ia.sec.active_routing" id="mr-active-heading">当前生效路由方案</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting">刷新</button></div><div class="cardbody">
+
         <p class="admin-description" data-i18n="routing.global_hint">切换全局方案；已有角色绑定不受影响。</p>
-        <div class="pk-row-center-wrap-lg">
-          <select id="mr-active-routing-select" class="pk-input-min-200"></select>
-          <button class="btn btn-primary btn-sm" data-action="switchActiveRouting">切换</button>
-          <span id="mr-active-routing-current" class="pk-muted-sm"></span>
+        <div class="pk-detail-fields">
+          <div>
+            <label class="field"><span data-i18n="ia.sec.routing_profiles">Routing Profiles</span><select id="mr-active-routing-select"></select></label>
+            <button class="btn btn-primary btn-sm" data-action="switchActiveRouting" data-i18n="pk.detail.switch_route">切换方案</button>
+            <span id="mr-active-routing-current" class="pk-muted-sm"></span>
+          </div>
+          <div>
+            <label class="field"><span data-i18n="routing.default_preset">默认 Preset</span><select id="mr-default-preset-select"></select></label>
+            <button class="btn btn-ghost btn-sm" data-action="saveDefaultPreset" data-i18n="routing.save_default_preset">保存默认</button>
+          </div>
         </div>
-        <label class="field pk-row-center-wrap-lg">
-          <span data-i18n="routing.default_preset">默认 Preset</span>
-          <select id="mr-default-preset-select" class="pk-input-min-200"></select>
-          <button class="btn btn-primary btn-sm" data-action="saveDefaultPreset" data-i18n="routing.save_default_preset">保存默认</button>
-        </label>
+        <div id="mr-active-character-routing-warning" role="status" aria-live="polite" class="pk-muted-sm-mb-12 admin-routing-warning"></div>
+        <div id="mr-event-proposer-route-status" class="config-item-meta">event_edge_proposer: -</div>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.routing_notes">路由说明</summary>
         <p class="pk-muted-sm-mb-12" data-i18n="routing.default_preset_hint">未分配的用途依次使用默认 Preset、当前方案的 chat、首个 Preset。</p>
         <p class="pk-muted-sm-mb-12" data-i18n="routing.failover.hint">主路由重试失败后，可改用一次指定的兜底 Preset。</p>
         <p class="pk-muted-sm-mb-12" data-i18n="routing.active_binding_hint">只有清除角色卡的模型绑定后才会跟随全局；名为 <code>default</code> 的 profile 也属于固定绑定。</p>
-        <div id="mr-active-character-routing-warning" role="status" aria-live="polite" class="pk-muted-sm-mb-12 admin-routing-warning"></div>
-        <div id="mr-event-proposer-route-status" class="config-item-meta">event_edge_proposer: -</div>
+</details>
       </div></div>
-<div class="card"><div class="cardhead"><h3 id="mr-presets-heading">Presets</h3><button class="btn btn-primary btn-sm" data-action="openCreatePresetModal">+ 新建 Preset</button></div><div class="cardbody">
-        
+<div class="card"><div class="cardhead"><h3 id="mr-presets-heading">Presets</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreatePresetModal">+ 新建 Preset</button></div><div class="cardbody">
+
         <p class="pk-muted-sm-mb-12">
           一个 preset 就是一个"模型连接"：填好服务商地址、密钥、模型名，就能在下方 Routing Profiles 里被指派任务。
           新建后建议先点「测试」，确认这组配置真的能打通再拿去用。
         </p>
         <div id="mr-presets-body"><div class="loading">加载中…</div></div>
       </div></div>
-<div class="card"><div class="cardhead"><h3 id="mr-profiles-heading">Routing Profiles</h3><button class="btn btn-primary btn-sm" data-action="openProfileModal">+ 新建/编辑 Profile</button></div><div class="cardbody">
-        
+<div class="card"><div class="cardhead"><h3 id="mr-profiles-heading">Routing Profiles</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openProfileModal">+ 新建/编辑 Profile</button></div><div class="cardbody">
+
         <p class="admin-description" data-i18n="routing.profile_short">为每项用途选择主 Preset 和可选的兜底 Preset。</p>
         <details class="pk-mb-sm">
           <summary class="pk-clickable-muted">各 category 是干什么的？点开看</summary>
@@ -92,8 +62,41 @@
         </details>
         <div id="mr-profiles-body"><div class="loading">加载中…</div></div>
       </div></div>
+<section class="card" id="mr-thinking-card"><div class="cardhead"><h3 data-i18n="settings_center.reasoning">思考</h3><button class="btn btn-ghost btn-sm" data-action="loadThinkingSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+
+  <p class="admin-description" data-i18n="routing.thinking_hint">原生思考使用角色当前的聊天模型；前置独白使用对应的模型路由。</p>
+  <div id="mr-thinking-fields"></div>
+  <div id="mr-thinking-route" class="pk-muted-sm-mb-12"></div>
+  <div class="admin-card-actions">
+    <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveThinkingSettings" data-i18n="common.save">保存</button>
+    <p role="status" id="mr-thinking-status"></p>
+  </div>
+</div></section>
+<section class="card" id="mr-sandbox-card"><div class="cardhead"><h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由（sandbox_worker）</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+
+  <p class="admin-description" data-i18n="routing.sandbox.hint">云沙盒子代理（第三层）独立子代理的专属模型：不吃角色卡绑定，只跟随当前全局路由方案。本卡片与 Routing Profiles 弹窗编辑的是同一份配置，改哪边都同步。</p>
+  <div id="mr-sandbox-effective" class="pk-muted-sm-mb-12"></div>
+  <div class="pk-row-center-wrap-lg">
+    <label class="field">
+      <span data-i18n="routing.sandbox.primary_preset">主 Preset</span>
+      <select id="mr-sandbox-primary" class="pk-input-min-200"></select>
+    </label>
+    <label class="field">
+      <span data-i18n="routing.fallback.preset">兜底 Preset（可不选）</span>
+      <select id="mr-sandbox-fallback" class="pk-input-min-200"></select>
+    </label>
+  </div>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.budget">预算：单步 120 秒 · 总墙钟 900 秒</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.tool_calling_hint">子代理靠原生 Tool Calling 多步跑工具：所选 Preset 应使用 function_calling 模式；xml_fallback 只是退化模拟，效果会打折。</p>
+  <p class="pk-muted-sm-mb-12" data-i18n="routing.sandbox.follow_default_hint">「恢复跟随默认」会清掉本方案 sandbox_worker 的主/兜底单独指定，回到 default_preset → chat 回退链。</p>
+  <div class="admin-card-actions">
+    <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveSandboxWorkerRouting" data-i18n="common.save">保存</button>
+    <button class="btn btn-ghost btn-sm" data-action="resetSandboxWorkerRouting" data-i18n="routing.sandbox.follow_default">恢复跟随默认</button>
+    <p role="status" id="mr-sandbox-status"></p>
+  </div>
+</div></section>
 <div class="card"><div class="cardhead"><h3 id="mr-observability-heading" data-i18n="routing.failover.title">失败兜底观测</h3><button class="btn btn-ghost btn-sm" data-action="loadLlmFailoverStats" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-        
+
         <p class="admin-description" data-i18n="routing.failover.stats_hint">查看尝试失败率、最终失败率和兜底成功率。</p>
         <label class="field pk-row-center-wrap-lg">
           <span data-i18n="routing.failover.window">时间窗</span>
@@ -107,15 +110,10 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-vision">
-  
+
   <div class="cardhead"><h2 data-i18n="routing.images_heading">图像识别模型（VLM / OCR）</h2></div><div class="behavior-section-body cardbody">
-<section class="card" id="inference-gpu-limits-card"><div class="cardhead"><h3 data-i18n="routing.gpu_limits">推理 GPU 并发组</h3><div><button class="btn btn-ghost btn-sm" data-action="loadInferenceGpuLimits" data-i18n="common.refresh">刷新</button><button class="btn btn-primary btn-sm" data-action="saveInferenceGpuLimits" data-i18n="common.save">保存</button></div></div><div class="cardbody">
-  
-  <label class="field"><span data-i18n="routing.gpu_limits_hint">默认留空对象 {}。将同一 GPU 的 VLM、STT 和 TTS 连接地址归到一组，填 origins（协议、主机和端口）与 max_concurrency（1–16）。保存后生效，清空恢复原有调度。</span><textarea id="inference-gpu-limits" rows="5" placeholder="{&quot;gpu_a&quot;:{&quot;origins&quot;:[&quot;http://gpu.example:8000&quot;],&quot;max_concurrency&quot;:1}}">{}</textarea></label>
-  <pre id="inference-gpu-status" role="status"></pre>
-</div></section>
-<section class="card"><div class="cardhead"><h3 id="vision-connections-heading" data-i18n="routing.image_presets">Presets · 图像连接</h3><div><button class="btn btn-primary btn-sm" data-action="openCreateImagePreset" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadImageConnections" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
-  
+<section class="card"><div class="cardhead"><h3 id="vision-connections-heading" data-i18n="routing.image_presets">Presets · 图像连接</h3><div><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreateImagePreset" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadImageConnections" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
+
   <p data-i18n="routing.image_presets_hint">命名图像连接。vision 负责理解图片，OCR 负责提取文字。用途表可把连接指派给聊天图、生活记录、屏幕截图（含手机自动化）、产物与沙盒截图视觉检查或本机摄像头。</p>
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.connection">连接</th><th data-i18n="routing.kind">类型</th><th>Provider</th><th data-i18n="status.vision.model">模型</th><th data-i18n="routing.is_local">本地模型</th><th data-i18n="common.status">状态</th><th data-i18n="common.actions">操作</th></tr></thead><tbody id="vision-connections-body"></tbody></table></div>
       <div class="vision-editor" id="vision-image-editor" hidden>
@@ -140,7 +138,7 @@
 
 </div></section>
 <section class="card"><div class="cardhead"><h3 id="vision-routing-heading" data-i18n="routing.image_profiles">Routing · 图像用途</h3><button class="btn btn-primary btn-sm" data-action="saveImageRoutes" data-i18n="common.save">保存</button></div><div class="cardbody">
-  
+
   <p data-i18n="routing.image_profiles_hint">每行自选一个已保存的图像连接。聊天图、生活记录和手机自动化互不影响。</p>
   <p id="image-recognition-state" role="status"></p>
   <p id="vision-video-summary" role="status" data-i18n="routing.video_unconfigured">视频电话视觉未配置，摄像头预览仍可用。</p>
@@ -148,13 +146,19 @@
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.purpose">用途</th><th data-i18n="routing.connection">连接</th></tr></thead><tbody id="image-routes-body"></tbody></table></div>
 
 </div></section>
+<section class="card" id="inference-gpu-limits-card"><div class="cardhead"><h3 data-i18n="routing.gpu_limits">推理 GPU 并发组</h3><div><button class="btn btn-ghost btn-sm" data-action="loadInferenceGpuLimits" data-i18n="common.refresh">刷新</button><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveInferenceGpuLimits" data-i18n="common.save">保存</button></div></div><div class="cardbody">
+
+  <label class="field"><span data-i18n="routing.gpu_limits_hint">默认留空对象 {}。将同一 GPU 的 VLM、STT 和 TTS 连接地址归到一组，填 origins（协议、主机和端口）与 max_concurrency（1–16）。保存后生效，清空恢复原有调度。</span><textarea id="inference-gpu-limits" rows="5" placeholder="{&quot;gpu_a&quot;:{&quot;origins&quot;:[&quot;http://gpu.example:8000&quot;],&quot;max_concurrency&quot;:1}}">{}</textarea></label>
+  <pre id="inference-gpu-status" role="status"></pre>
+</div></section>
+
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-generation">
-  
+
   <div class="cardhead"><h2 data-i18n="ig.title">图像生成</h2></div><div class="behavior-section-body cardbody">
 <section class="card" id="image-generation-routing" data-image-generation-card=""><div class="cardhead"><h3 id="ig-routing-heading" data-i18n="ig.routing">当前生效的生图路由</h3><button class="btn btn-ghost btn-sm" data-action="loadImageGeneration" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
+
   <label class="pk-row-center-wrap-lg">
     <input id="ig-enabled" type="checkbox">
     <span data-i18n="ig.enabled">启用角色生图</span>
@@ -167,14 +171,14 @@
   <p class="pk-muted-sm-mb-12" data-i18n="ig.routingHint">默认连接对该角色不可用时，会选择其首个可用连接。角色调用还需聊天模型支持函数调用，并启用媒体工具。</p>
   <p id="ig-routing-status" role="status"></p>
 </div></section>
-<section class="card" id="image-generation-card" data-image-generation-card=""><div class="cardhead"><h3 data-i18n="ig.presets">Presets · 生图连接</h3><button class="btn btn-primary btn-sm" data-action="editImageGeneration" data-i18n="ig.new">+ 新建 Preset</button></div><div class="cardbody">
-  
+<section class="card" id="image-generation-card" data-image-generation-card=""><div class="cardhead"><h3 data-i18n="ig.presets">Presets · 生图连接</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="editImageGeneration" data-i18n="ig.new">+ 新建 Preset</button></div><div class="cardbody">
+
   <p class="pk-muted-sm-mb-12" data-i18n="ig.hint">配置服务商、地址、密钥与模型。测试会真实生成一张图片，可能计费；若配置了低成本测试模型，测试结果仅适用于该模型。</p>
   <div id="ig-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
   <p id="ig-status" role="status"></p>
 </div></section>
 <section class="card" id="image-generation-character" data-image-generation-card=""><div class="cardhead"><h3 data-i18n="ig.character">角色可用生图连接</h3></div><div class="cardbody">
-  
+
   <div class="pk-row-center-wrap-lg">
     <label for="ig-character" data-i18n="ig.characterLabel">角色</label>
     <select id="ig-character" class="pk-input-min-200" onchange="loadImageGenerationCharacter()"></select>
@@ -191,16 +195,16 @@
     <img id="ig-reference-preview" alt="当前角色形象参考图" data-i18n-alt="ig.referencePreview" width="160" hidden>
     <p id="ig-reference-status" role="status"></p>
     <input id="ig-reference-file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色形象参考图" data-i18n-aria-label="ig.referenceSelect">
-    <button type="button" class="btn btn-primary btn-sm" data-action="uploadImageGenerationReference" data-i18n="ig.referenceUpload">导入 / 替换参考图</button>
+    <button type="button" class="btn btn-ghost pk-detail-secondary btn-sm" data-action="uploadImageGenerationReference" data-i18n="ig.referenceUpload">导入 / 替换参考图</button>
     <button type="button" class="btn btn-ghost btn-sm" id="ig-reference-remove" data-action="removeImageGenerationReference" data-i18n="ig.referenceRemove" disabled>移除参考图</button>
   </fieldset>
   <div class="admin-card-actions">
-    <button class="btn btn-primary btn-sm" id="ig-save-character" data-action="saveImageGenerationCharacter" data-i18n="ig.saveChar" disabled>保存角色白名单</button>
+    <button class="btn btn-ghost pk-detail-secondary btn-sm" id="ig-save-character" data-action="saveImageGenerationCharacter" data-i18n="ig.saveChar" disabled>保存角色白名单</button>
     <p id="ig-character-status" role="status"></p>
   </div>
 </div></section>
 <section class="card" id="image-generation-constraints" data-image-generation-card=""><div class="cardhead"><h3 id="ig-prompt-heading" data-i18n="ig.constraints">生图提示词约束</h3></div><div class="cardbody">
-  
+
   <p class="pk-muted-sm-mb-12" data-i18n="ig.constraintsHint">选中的约束会附加到文生图和参考图的提示词末尾。可选预设、直接手写，或选择不附加。</p>
   <div class="form-row col-1">
     <label class="field"><span data-i18n="ig.constraintSelection">当前约束</span><select id="ig-constraint" onchange="editImageConstraint()"></select></label>
@@ -208,17 +212,17 @@
     <label class="field"><span data-i18n="ig.constraintName">另存为预设名称（可选）</span><input id="ig-constraint-name" type="text" maxlength="80"></label>
   </div>
   <div class="admin-card-actions">
-    <button class="btn btn-primary btn-sm" data-action="saveImageConstraints" data-i18n="ig.saveConstraints">保存并选用约束</button>
+    <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveImageConstraints" data-i18n="ig.saveConstraints">保存并选用约束</button>
     <p id="ig-constraints-status" role="status"></p>
   </div>
 </div></section>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-stt">
-  
+
   <div class="cardhead"><h2 data-i18n="stt.title">语音识别（STT）</h2></div><div class="behavior-section-body cardbody">
 <div class="card" id="stt-config-card"><div class="cardhead"><h3 data-i18n="stt.title">语音识别（STT）</h3><button class="btn btn-ghost btn-sm" data-action="loadSttConfig" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
+
   <p class="pk-muted-sm-mb-12" data-i18n="stt.hint">保存识别连接，再选择语音消息的转写连接。</p>
   <label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="stt-saved" onchange="selectSttConnection()"></select></label>
   <label class="field"><span data-i18n="stt.name">连接名</span><input id="stt-name" type="text"></label>
@@ -231,18 +235,18 @@
   <label class="checkbox-row"><input id="stt-enabled" type="checkbox"><span data-i18n="stt.enabled">启用语音感知</span></label>
   <label class="field"><span data-i18n="stt.purpose">语音消息使用连接</span><select id="stt-route"></select></label>
   <label class="field"><span data-i18n="stt.fallback">语音消息备用连接</span><select id="stt-fallback"></select><small data-i18n="stt.fallback_hint">默认不发送到备用连接。显式选择后，主连接遇到连接失败、超时或 HTTP 502–504 才发送到备用连接一次。清空即关闭。</small></label>
-  <button class="btn btn-primary" data-action="saveSttPurpose" data-i18n="stt.route_save">保存用途与开关</button>
+  <button class="btn btn-ghost pk-detail-secondary" data-action="saveSttPurpose" data-i18n="stt.route_save">保存用途与开关</button>
   <pre id="stt-state"></pre>
   <div class="cardhead"><h4 data-i18n="stt.vocabulary.title">自定义识别词</h4><button class="btn btn-ghost btn-sm" data-action="loadSttVocabulary" data-i18n="common.refresh">刷新</button></div>
   <p data-i18n="stt.vocabulary.hint">每行填写“拼音或常见误识别词 =&gt; 正确写法”，例如 jiao se =&gt; 角色名。保存后作为转写提示，并只替换明确匹配的词；不会根据声调猜测名字。</p>
   <label class="checkbox-row"><input id="stt-vocabulary-enabled" type="checkbox"><span data-i18n="stt.vocabulary.enabled">启用自定义识别词</span></label>
   <label class="field"><span data-i18n="stt.vocabulary.mapping">读音或误识别词映射（最多 32 行）</span><textarea id="stt-vocabulary-lines" rows="5" placeholder="jiao se => 角色名" data-i18n-placeholder="stt.vocabulary.placeholder"></textarea></label>
-  <button class="btn btn-primary" data-action="saveSttVocabulary" data-i18n="stt.vocabulary.save">保存自定义词</button>
+  <button class="btn btn-ghost pk-detail-secondary" data-action="saveSttVocabulary" data-i18n="stt.vocabulary.save">保存自定义词</button>
   <span id="stt-vocabulary-state" role="status"></span>
   <div class="config-item-meta"><span data-i18n="stt.source">来源：stt_presets 命名连接；默认关闭。STT 已配置不等于声学分析可用。</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div></div>
 <div class="card"><div class="cardhead"><h3 id="stt-local-heading" data-i18n="local_runtime.stt.title">本地语音识别</h3><span id="local-runtime-stt-status" class="pk-muted-sm"></span></div><div class="cardbody">
-  
+
   <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.stt.intro">选择本地语音识别引擎、模型和运行参数。</p>
   <p class="pk-muted-sm-mb-12" id="local-runtime-remote-note" role="status" hidden></p>
 
@@ -348,16 +352,16 @@
   <div id="local-runtime-result" role="status" aria-live="polite"></div>
   <div class="modal-footer pk-footer-start-xs">
     <button class="btn btn-ghost" data-action="loadLocalModelRuntime" data-i18n="local_runtime.refresh">刷新状态</button>
-    <button class="btn btn-primary" id="local-runtime-save" data-action="saveLocalSttRuntime" data-i18n="local_runtime.save">保存并切换</button>
+    <button class="btn btn-ghost pk-detail-secondary" id="local-runtime-save" data-action="saveLocalSttRuntime" data-i18n="local_runtime.save">保存并切换</button>
   </div>
 </div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-tts">
-  
+
   <div class="cardhead"><div><h2 data-i18n="section.voice_tts">角色声音与试听（TTS）</h2><p class="autonomy-hint" data-i18n="tts_config.title">语音合成与声音（TTS、STT）</p></div></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3 data-i18n="tts_config.scope_title">语音合成（TTS）作用域与开关</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsConfig" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
+
   <div class="form-row">
     <label class="field" hidden><span data-i18n="status.tts.character">角色作用域</span><select id="tts-char-select" onchange="loadTtsConfig()"><option value="" data-i18n="status.tts.global">全局默认</option></select></label>
     <label class="field"><span data-i18n="status.tts.binding">当前绑定</span><input type="text" id="tts-character-binding" readonly></label>
@@ -370,7 +374,7 @@
   <div class="config-item-meta"><span data-i18n="tts_config.scope_source">默认跟随当前角色；在此切换角色并保存独立 TTS 路由。全局默认供未单独配置的角色回退。</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="tts_config.provider_title">Provider 与资源</h3><span id="tts-provider-status" class="badge" data-i18n="status.tts.not_ready">未就绪</span></div><div class="cardbody">
-  
+
   <div class="form-row">
     <label class="field"><span data-i18n="status.tts.provider">TTS Provider</span><select id="tts-provider" onchange="onTtsProviderChange()"><option value="gsv" data-i18n="status.tts.provider_gsv">GPT-SoVITS / GSV</option><option value="openai_compatible" data-i18n="status.tts.provider_openai_compatible">OpenAI-compatible（自建/云端，POST /audio/speech）</option></select></label>
     <label class="field"><span data-i18n="status.tts.api_url">API URL</span><input type="url" id="tts-api-url" placeholder="http://tts.example:9880"></label>
@@ -385,7 +389,7 @@
   </div>
   <label class="field"><span data-i18n="status.tts.ref_text">参考文本</span><input type="text" id="tts-prompt-text" placeholder="参考音频对应文本" data-i18n-placeholder="status.tts.ref_placeholder"></label>
   <p class="pk-muted-sm-mb-12" data-i18n="tts_config.reference_text_hint">每份参考音频可保存独立的手填文本；切换音频时自动带出其文本，保存后该角色合成使用这组配对。</p>
-  <label class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="pk-range-full" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
+  <label for="tts-speed" class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="pk-range-full" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
   <div class="config-item-meta"><span data-i18n="tts_config.resource_source">来源：用户私有 authored 资产 / 当前 provider</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div></div>
 <details class="card tts-advanced" id="tts-advanced-panel">
@@ -398,7 +402,7 @@
   <label class="field"><span data-i18n="tts_config.emotion_tiers">情绪分档参数</span><div id="tts-emotion-tiers"></div></label>
 </details>
 <div class="card"><div class="cardhead"><h3 data-i18n="tts_config.verify_title">试听与调用记录</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsCallLog" data-i18n="status.tts.call_log">最近合成记录</button></div><div class="cardbody">
-  
+
   <p class="pk-muted-sm-mb-12" data-i18n="tts_config.verify_hint">保存声音配置，或生成试听音频。</p>
   <button class="btn btn-primary btn-sm" data-action="saveTtsConfig" data-i18n="common.save">保存</button>
   <button class="btn btn-ghost btn-sm" data-action="testTtsConfig" data-i18n="status.tts.test">试听当前 Provider</button>
@@ -407,10 +411,10 @@
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="model-embedding">
-  
+
   <div class="cardhead"><h2 data-i18n="settings_center.embedding_configuration">记忆搜索模型（Embedding）</h2></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3><span data-i18n="setup.embedding.title">语义 Embedding</span> <span class="badge" data-i18n="setup.strongly_recommended">强烈建议</span></h3><span id="setup-embedding-status" class="pk-muted-sm"></span></div><div class="cardbody">
-        
+
         <p data-i18n="setup.embedding.description" class="pk-muted-sm-mb-12">用于长期记忆的语义检索。</p>
         <div class="form-row col-1">
           <label class="field">

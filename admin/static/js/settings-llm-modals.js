@@ -11,9 +11,8 @@ function openPresetModal(name) {
 }
 
 function _openPresetModal(name) {
+  document.getElementById('mr-preset-advanced').open = false;
   document.getElementById('preset-parameters').open = false;
-  document.querySelector('#preset-parameters > summary').textContent = designText('高级生成参数', 'Advanced generation parameters');
-  document.querySelector('#preset-import-panel > summary').textContent = designText('粘贴 JSON 填入表单', 'Fill form from JSON');
   document.getElementById('preset-import-json').value = '';
   document.getElementById('preset-import-result').textContent = '';
   document.getElementById('preset-import-panel').open = false;
@@ -58,7 +57,7 @@ function _openPresetModal(name) {
     document.getElementById('mr-preset-reasoning-native').checked = false;
     document.getElementById('mr-preset-reasoning-extra-body').value = '';
     renderKeyValueEditor('mr-preset-params', {});
-    document.getElementById('mr-preset-modal-title').textContent = '新建 Preset';
+    document.getElementById('mr-preset-modal-title').textContent = t('routing.preset.modal_new', '新建 Preset');
   }
   document.getElementById('mr-preset-modal').classList.add('open');
 }

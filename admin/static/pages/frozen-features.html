@@ -1,22 +1,19 @@
-<p class="admin-source-hint">冻结功能保留配置与记录；实验功能可按需调整。</p>
 <div id="frozen-features-list" role="status"></div>
 <div id="frozen-integrations"><section class="card" aria-labelledby="frozen-garden-freeze-title"><div class="cardhead"><div>
       <span class="badge badge-warn" data-i18n="integrations.freeze.badge">当前已冻结</span>
       <h1 id="frozen-garden-freeze-title" class="page-title" data-i18n="integrations.title">Garden 论坛唤醒</h1>
     </div></div><div class="cardbody">
-  
+
   <p data-i18n="integrations.freeze.reason">Garden 论坛唤醒管理面当前已冻结，上游协议正在调整。</p>
-  <p data-i18n="integrations.freeze.warning">当前版本不建议用于配置、测试或判断 Garden 唤醒状态。</p>
-  <p data-i18n="integrations.freeze.compatibility">PresenceKit 后端兼容性仍予保留；协议稳定后，后续工单会恢复对应管理入口。</p>
-</div></section>
+  </div></section>
 </div>
-<h2>记忆与状态实验</h2>
+<details class="pk-detail-support"><summary data-i18n="pk.detail.memory_experiments">记忆与状态实验</summary>
 <div class="card"><div class="cardhead"><h3>状态权威与记忆解释开关</h3><button class="btn btn-ghost btn-sm" data-action="loadStateAuthoritySettings">刷新</button></div><div class="cardbody">
-  
-  <p class="pk-muted-sm-mb-12">以下开关均热生效，保存后下一轮对话起生效；默认值即现状，关闭或恢复默认即回到现状。</p>
+
+
   <div class="config-item-meta"><span id="state-authority-shadow-effective">effective: -</span><span id="state-authority-apply-mode">apply: -</span></div>
   <h4>StatePacket 影子记录（观察用）</h4>
-  <p class="pk-muted-sm-mb-12">默认关闭。只记录每轮各提示层的来源与权威级别，不改变提示词；可只对名单内的用户或角色灰度开启。关闭即回到现状。</p>
+
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="state-authority-shadow-enabled"><span>全局启用</span></label>
   </div>
@@ -31,29 +28,29 @@
     <label class="field"><span>旧召回压制范围</span><select id="state-authority-dossier-suppression"><option value="global">global 全局（默认）</option><option value="overlap">overlap 按证据重叠</option></select></label>
   </div>
   <h4>隐性状态置信度门控</h4>
-  <p class="pk-muted-sm-mb-12">默认关闭。开启后，置信度不足的隐性状态字段不参与需求评分、写信原因与梦境快照。注意：置信度是“对该状态估计的可信度”，不是状态本身的强度。关闭即回到现状（仅在观测中记录原始值与门控值）。</p>
+
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="state-authority-hidden-gating"><span>启用置信度门控</span></label>
     <label class="field"><span>最低置信度（0~1，默认 0.3）</span><input type="number" id="state-authority-hidden-min" min="0" max="1" step="0.05"></label>
   </div>
   <details>
     <summary>高级设置</summary>
-    <p class="pk-muted-sm-mb-12">语义召回最低相似度：只对没有关键词命中的纯语义候选生效，0 表示不过滤（默认，现状）。建议先看召回观测里的相似度分布再调高。</p>
-    <label class="field"><span>语义召回最低相似度（0~1）</span><input type="number" id="state-authority-semantic-min" min="0" max="1" step="0.05"></label>
+
+    <label class="field"><span data-i18n="pk.detail.semantic_threshold">纯语义召回最低相似度（0–1，0 不过滤）</span><input type="number" id="state-authority-semantic-min" min="0" max="1" step="0.05"></label>
   </details>
   <button class="btn btn-primary btn-sm" data-action="saveStateAuthoritySettings" data-i18n="common.save">保存</button>
 </div></div>
 <div class="card"><div class="cardhead"><h3>EventContext observer</h3><button class="btn btn-ghost btn-sm" data-action="loadEventContextObserverSettings" data-i18n="common.refresh">Refresh</button></div><div class="cardbody">
-  
-  <p class="pk-muted-sm-mb-12">Records redacted propagation metadata only. It never changes the production write path.</p>
+
+
   <div class="config-item-meta"><span id="event-context-observer-effective">effective: -</span><span id="event-context-observer-state">state: -</span></div>
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="event-context-observer-enabled"><span>Enable observation</span></label>
   </div>
-  <button class="btn btn-primary btn-sm" data-action="saveEventContextObserverSettings" data-i18n="common.save">Save</button>
+  <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveEventContextObserverSettings" data-i18n="common.save">Save</button>
 </div></div>
 <div class="card pk-mb-md" id="obs-segment-enforce-card"><div class="cardhead"><h3>生成后段落兜底（实验）</h3><span class="pk-muted-sm">只改发送副本，不写回短期记忆；默认关闭</span></div><div class="cardbody">
-        
+
         <div class="admin-card-actions pk-row-center-lg">
           <label class="pk-row-center-grow">
             <input type="checkbox" id="obs-segment-enforce-enabled">
@@ -63,17 +60,17 @@
             <input type="number" id="obs-segment-enforce-min-len" min="1" max="5000" class="pk-w-72-gap">
           </label>
           <button class="btn btn-ghost btn-sm" data-action="loadOutputSegmentEnforce">刷新</button>
-          <button class="btn btn-primary btn-sm" data-action="saveOutputSegmentEnforce" data-i18n="settings_center.save">保存</button>
+          <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveOutputSegmentEnforce" data-i18n="settings_center.save">保存</button>
         </div>
       </div></div>
-<h2 data-i18n="agent_runtime_browser.title">浏览器能力与实验任务</h2>
-<p class="admin-source-hint" data-i18n="agent_runtime_browser.description">浏览器配置、allowlist、worker 状态和实验任务统一由后端管理面板控制。客户端不再提交浏览器任务。</p>
+</details>
+<details class="pk-detail-support"><summary data-i18n="agent_runtime_browser.title">浏览器能力与实验任务</summary>
 <div class="card"><div class="cardhead"><h3 data-i18n="agent_runtime_browser.status">能力状态</h3><button class="btn btn-ghost btn-sm" data-action="loadBrowserRuntimePage" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
+
   <div id="browser-runtime-status" class="config-item-meta" data-i18n="common.loading">加载中…</div>
 </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="agent_runtime_browser.policy">浏览器策略</h3></div><div class="cardbody">
-  
+
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="browser-enabled"><span data-i18n="agent_runtime_browser.enabled">启用浏览器 worker</span></label>
     <label class="checkbox-row"><input type="checkbox" id="browser-download"><span data-i18n="agent_runtime_browser.download">允许下载</span></label>
@@ -88,7 +85,7 @@
   <button class="btn btn-primary btn-sm" data-action="saveBrowserRuntimeSettings" data-i18n="agent_runtime_browser.save">保存策略</button>
 </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="agent_runtime_browser.tasks">受控实验任务</h3><button class="btn btn-ghost btn-sm" data-action="loadBrowserRuntimeTasks" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
+
   <div class="form-row">
     <label class="field"><span data-i18n="agent_runtime_browser.url">目标地址</span><input type="url" id="browser-task-url" placeholder="https://allowlisted.example/"></label>
     <label class="field"><span data-i18n="agent_runtime_browser.operation">操作</span><select id="browser-task-operation"><option value="navigate" data-i18n="agent_runtime_browser.open">打开页面</option><option value="read_page" data-i18n="agent_runtime_browser.read">读取页面摘要</option><option value="click" data-i18n="agent_runtime_browser.click">点击元素</option><option value="fill" data-i18n="agent_runtime_browser.fill">填写字段</option><option value="select" data-i18n="agent_runtime_browser.select">选择选项</option><option value="post" data-i18n="agent_runtime_browser.post">发布</option></select></label>
@@ -97,8 +94,10 @@
     <label class="field"><span data-i18n="agent_runtime_browser.selector">selector（点击/填写/选择时需要）</span><input type="text" id="browser-task-selector"></label>
     <label class="field"><span data-i18n="agent_runtime_browser.value">value（填写/选择时需要）</span><input type="text" id="browser-task-value"></label>
   </div>
-  <button class="btn btn-primary btn-sm" data-action="submitBrowserRuntimeTask" data-i18n="agent_runtime_browser.submit">提交任务</button>
+  <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="submitBrowserRuntimeTask" data-i18n="agent_runtime_browser.submit">提交任务</button>
   <p id="browser-task-message" class="tools-status-note"></p>
   <div id="browser-task-list"><div class="loading" data-i18n="agent_runtime_browser.empty">暂无任务</div></div>
 </div></div>
 
+
+</details>

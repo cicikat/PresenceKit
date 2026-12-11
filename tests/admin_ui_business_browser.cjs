@@ -16,6 +16,8 @@ const origin = 'http://127.0.0.1:8769';
     const page = await context.newPage();
     const errors = [], writes = [];
     let denyProxy = false;
+    let serverEnabled = false;
+    const configuredFixture = 'fixture_configured';
     page.on('pageerror', e => errors.push(e.message));
     const presets = {};
     await page.route('**/*', route => {
@@ -38,7 +40,16 @@ const origin = 'http://127.0.0.1:8769';
       if (endpoint.startsWith('/image-presets/presets/')) { presets[decodeURIComponent(endpoint.split('/').at(-1))] = req.postDataJSON(); data = {}; }
       if (endpoint === '/vision-params') data = {enabled: false, provider: 'custom', base_url: '', model: ''};
       if (endpoint === '/image-recognition') data = {mode: 'vision', provider: 'glm', api_protocol: 'glm_layout_parsing', model: 'fixture-ocr', endpoint_url: '', base_url: ''};
-      if (endpoint === '/settings/mcp') data = {enabled: false, servers: []};
+      if (endpoint === '/settings/mcp') data = {enabled: false, servers: [{
+        name: configuredFixture, enabled: serverEnabled, transport: 'streamable_http',
+        url: 'https://mcp.example.test/mcp', use_proxy: false, headers: {},
+        allow_tools: ['stored_tool'], require_local_policy: true,
+        tool_states: [], tool_presets: [], runtime: {connected: false, tools: []},
+      }]};
+      if (endpoint === '/settings/mcp/' + configuredFixture && req.method() === 'PATCH') {
+        serverEnabled = req.postDataJSON().enabled;
+        data = {reload_status: 'reloaded'};
+      }
       if (endpoint === '/settings/mcp/test') data = {tools: [{name: 'fixture_read', description: 'Test fixture only', inputSchema: {type: 'object', properties: {}}}]};
       if (endpoint === '/settings/mcp/import') data = {reload_status: 'reloaded'};
       if (endpoint === '/user-data/assets') data = {categories: [{id: 'sticker', group: 'stickers', scope: 'character', upload_fields: ['file', 'logical_id', 'char_id', 'emotion'], extensions: ['.png'], max_bytes: 10000}], assets: [], bindings: {}};
@@ -110,6 +121,33 @@ const origin = 'http://127.0.0.1:8769';
     assert.equal(writes.filter(w => w.path === '/settings/mcp/import').length, 1);
     assert.deepEqual(writes.at(-1).body.allow_tools, ['fixture_read']);
 
+    // 3b. configured connection, authorization and delete are distinct tasks.
+    const configured = page.locator('[data-mcp-server-card="' + configuredFixture + '"]');
+    await configured.waitFor({state: 'visible'});
+    const manage = configured.getByRole('button', {name: '管理'});
+    assert.equal(await manage.getAttribute('aria-expanded'), 'false');
+    assert.equal(await configured.locator('[data-action="deleteMcpServer"]').isVisible(), false);
+    await manage.click();
+    assert.equal(await manage.getAttribute('aria-expanded'), 'true');
+    const permissions = configured.locator('#mcp-permissions-' + configuredFixture);
+    if (!await permissions.evaluate(el => el.open)) await permissions.locator('summary').click();
+    assert.equal(await configured.locator('[data-mcp-server]').count(), 0);
+    await configured.locator('#mcp-server-enabled-' + configuredFixture).check();
+    const saved = page.waitForResponse(r => r.url().endsWith('/settings/mcp/' + configuredFixture) && r.request().method() === 'PATCH');
+    await configured.locator('[data-action="saveMcpServer"]').click();
+    assert.equal((await saved).status(), 200);
+    await page.waitForFunction(() => document.querySelector('#mcp-server-enabled-fixture_configured').checked);
+    const configuredWrites = writes.filter(w => w.path === '/settings/mcp/' + configuredFixture);
+    assert.equal(configuredWrites.length, 1);
+    assert.equal(configuredWrites[0].method, 'PATCH');
+    assert.equal(configuredWrites[0].body.enabled, true);
+    assert.equal(Object.hasOwn(configuredWrites[0].body, 'allow_tools'), false);
+    const danger = configured.locator('#mcp-danger-' + configuredFixture);
+    if (!await danger.evaluate(el => el.open)) await danger.locator('summary').click();
+    page.once('dialog', dialog => dialog.dismiss());
+    await danger.locator('[data-action="deleteMcpServer"]').click();
+    assert.equal(writes.filter(w => w.path === '/settings/mcp/' + configuredFixture && w.method === 'DELETE').length, 0);
+
     // 4. data-management (user-data upload field style)
     await openPage('data-management', 'user-data');
     await page.locator('#user-data-upload-logical_id').fill('fixture-asset');
@@ -137,7 +175,14 @@ const origin = 'http://127.0.0.1:8769';
     await page.locator('[data-action="loadObservePrompt"]').click();
     await page.waitForTimeout(100);
     assert.equal(await page.locator('#obs-prompt-summary-card').isVisible(), true);
-    const signal = page.locator('#obs-prompt-summary strong');
+    const signal = page.locator('#obs-prompt-summary strong[data-pk-tone]');
+    assert.equal(await signal.count(), 1);
+    assert.equal(await page.locator('#obs-prompt-uid').evaluate(n => n.labels[0].textContent.trim()), '用户 ID');
+    assert.equal(await page.locator('#obs-prompt-n').evaluate(n => n.labels[0].querySelector('span').textContent), '对话轮次');
+    await page.evaluate(() => window.AdminDrawer.openAreaDrawer('memory-prompt'));
+    assert.equal(await page.locator('#admin-drawer .ia-drawer-row').count(), 3);
+    assert.equal(await page.locator('#admin-drawer .ia-drawer-sub').count(), 0);
+    await page.keyboard.press('Escape');
     assert.equal(await signal.getAttribute('data-pk-tone'), 'error');
     // Cardfix: cards no longer carry a .pk-collapse fold; content stays
     // expanded and visible (there is no keyboard collapse to toggle).

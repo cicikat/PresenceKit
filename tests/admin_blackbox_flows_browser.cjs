@@ -306,7 +306,10 @@ const base = process.env.ADMIN_TEST_URL;
     // V3.5 IA: the owner form lives in its own section view.
     await page.evaluate(() => gotoSection('setup', 'setup-owner'));
     await page.locator('#setup-owner-id').fill('owner_blackbox');
-    await page.locator('#setup-owner-birthday').fill('05-20');
+    const birthday = page.locator('#setup-owner-birthday');
+    const optionalOwner = page.locator('#page-setup details').filter({has: birthday});
+    if (!(await birthday.isVisible())) await optionalOwner.locator(':scope > summary').click();
+    await birthday.fill('05-20');
     await page.locator('#page-setup [data-action="saveSetupOwner"]').click();
     await page.locator('#toast').filter({hasText: /已保存|Saved/}).waitFor();
     const ownerSave = writes.find(w => w.path === '/scheduler/config' && w.method === 'PUT');

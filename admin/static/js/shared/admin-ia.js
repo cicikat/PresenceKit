@@ -143,6 +143,10 @@
     if (!focusId || !root) return;
     const target = document.getElementById(focusId);
     if (!target) return;
+    // Focused deep links may point into a native disclosure. Only open its ancestors.
+    for (let node = target.parentElement; node && node !== root; node = node.parentElement) {
+      if (node.tagName === 'DETAILS') node.open = true;
+    }
     const host = target.closest('.card, .pk-collapse, section, div') || target;
     requestAnimationFrame(() => {
       host.scrollIntoView({ block: 'start', behavior: 'smooth' });

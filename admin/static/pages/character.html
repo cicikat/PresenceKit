@@ -1,36 +1,31 @@
 <div class="card"><div class="cardhead"><h3 data-i18n="settings_center.current_character">当前角色</h3><div class="admin-action-group">
             <button class="btn btn-ghost btn-sm" data-action="loadCharacterList" data-i18n="common.refresh">刷新</button>
-            <button class="btn btn-primary btn-sm" data-action="newCharacter" data-i18n="character.new">新建角色卡</button>
-            <label class="pk-rel">
-              <input type="file" id="char-upload-file" accept=".json,.txt,.md" onchange="uploadCharacterFile(event)" class="is-hidden">
+            <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="newCharacter" data-i18n="character.new">新建角色卡</button>
+            <input type="file" id="char-upload-file" accept=".json,.txt,.md" onchange="uploadCharacterFile(event)" class="is-hidden">
               <button class="btn btn-ghost btn-sm" data-action="focus-element" data-action-args='["char-upload-file"]' data-i18n="character.upload">
                 上传角色卡
               </button>
              <button class="btn btn-ghost btn-sm" data-action="exportCharacter" data-i18n="character.export">导出</button>
-            </label>
+
           </div></div><div class="cardbody">
         
         <div class="admin-toolbar">
-          <select id="char-select" onchange="onCharSelectChange()" class="pk-flex-1-max-280">
+          <select aria-label="当前角色" data-i18n-aria-label="settings_center.current_character" id="char-select" onchange="onCharSelectChange()" class="pk-flex-1-max-280">
             <option value="" data-i18n="character.loading_option">-- 加载中 --</option>
           </select>
-          <button class="btn btn-primary btn-sm" data-action="setActiveCharacter" data-i18n="character.set_current">设为当前</button>
+          <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="setActiveCharacter" data-i18n="character.set_current">设为当前</button>
 
           <button class="btn btn-ghost btn-sm" data-action="renameCharacter" data-i18n="character.rename">重命名</button>
 
           <span id="char-active-badge" class="badge badge-accent is-hidden"></span>
         </div>
-        <p class="admin-source-note" data-i18n="character.file_hint_bindings">支持 .json / .txt / .md。模型、声音和形象绑定在服务配置中管理。</p>
         <button class="btn btn-ghost" data-action="goto" data-action-args='["role-bindings"]' data-i18n="settings_center.view_character_bindings">查看角色绑定</button>
       </div></div>
 <div class="card"><div class="cardhead"><h3 id="char-edit-title" data-i18n="character.content">角色卡内容</h3><button class="btn btn-primary btn-sm" data-action="saveCharacter" data-i18n="settings_center.save">保存</button></div><div class="cardbody">
         
         <!-- txt/md 纯文本编辑区 -->
         <div id="char-text-form" class="is-hidden">
-          <textarea id="char-text-content" class="pk-code-editor-tall"></textarea>
-          <div class="pk-mt-8">
-            <button class="btn btn-primary" data-action="saveCharacter" data-i18n="character.save">保存角色卡</button>
-          </div>
+          <textarea aria-label="角色卡内容" data-i18n-aria-label="character.content" id="char-text-content" class="pk-code-editor-tall"></textarea>
         </div>
         <!-- json 多字段表单 -->
         <div id="char-edit-form" class="is-hidden">
@@ -105,7 +100,7 @@
           <div id="char-world-book"></div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="addCharacterWorldBook" data-i18n="character.add_world_book">添加世界书条目</button>
 
-          <h3 data-i18n="character.section.post_history">历史之后</h3>
+<details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="character.section.post_history">历史之后</summary><div class="pk-mt-10">
           <p class="admin-source-hint" data-i18n="character.section.post_history_hint">酒馆卡「历史之后」约束；有内容时注入，且不会被自动裁剪。</p>
           <div class="form-row col-1">
             <label class="field">
@@ -120,6 +115,7 @@
             </label>
           </div>
 
+</div></details>
           <h3 data-i18n="character.section.dates">日期</h3>
           <div class="form-row">
             <label class="field">
@@ -141,7 +137,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-action="addCharacterAnniversary" data-i18n="character.add_anniversary">添加纪念日</button>
           </label>
 
-          <h3 data-i18n="character.dream_behavior.title">梦境行为分配</h3>
+<details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="character.dream_behavior.title">梦境行为分配</summary><div class="pk-mt-10">
           <p class="admin-source-hint" data-i18n="character.dream_behavior.hint">统一层只管格式、隔离与退出；这里把人格和模式行为交给每张角色卡。</p>
           <div class="form-row col-1">
             <label class="field">
@@ -163,6 +159,7 @@
           </div>
           <p class="admin-source-note" data-i18n="character.dream_behavior.source">保存随角色卡写入 presence_ext.dream_behavior；Scenario 身份投影只影响 Dream Scenario，不影响 Reality chat；留空字段不注入 Prompt。</p>
 
+</div></details>
           <details class="pk-box-top">
             <summary class="pk-clickable-label" data-i18n="static.character.advanced">高级</summary>
             <div class="pk-mt-10">
@@ -183,10 +180,6 @@
               </label>
             </div>
           </details>
-
-          <div class="pk-mt-12">
-            <button class="btn btn-primary" data-action="saveCharacter" data-i18n="character.save">保存角色卡</button>
-          </div>
         </div>
         <div id="char-empty" class="empty" data-i18n="character.empty">请从上方选择一个角色卡</div>
       </div></div>
@@ -196,7 +189,7 @@
   <div class="form-row">
     <label class="field"><span data-i18n="status.pronoun.user">用户</span><select id="pn-uid-select" onchange="loadUserPronoun()"></select></label>
     <label class="field"><span data-i18n="status.pronoun.value">称谓</span><select id="pn-value"><option value="她" data-i18n="status.pronoun.she">她</option><option value="他" data-i18n="status.pronoun.he">他</option><option value="祂" data-i18n="status.pronoun.deity">祂</option><option value="TA" data-i18n="status.pronoun.they">TA</option><option value="它" data-i18n="status.pronoun.it">它</option></select></label>
-    <button class="btn btn-primary btn-sm" data-action="saveUserPronoun" data-i18n="common.save">保存</button>
+    <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveUserPronoun" data-i18n="common.save">保存</button>
   </div>
 </div></div>
 

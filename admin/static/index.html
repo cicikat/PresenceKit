@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="/static/admin-tokens.css?v=admin-topbar-font-v2">
 <link rel="stylesheet" href="/static/admin-proto.css?v=feature-center-onboarding-20261206">
 <link rel="stylesheet" href="/static/admin-theme.css?v=admin-topbar-font-v2">
+<link rel="stylesheet" href="/static/admin-detail.css?v=admin-detail-l23-20261211">
+<link rel="stylesheet" href="/static/admin-mcp-detail.css?v=admin-detail-l23-20261211">
 <script defer src="/static/js/admin-theme.js?v=feature-center-onboarding-20261206"></script>
 </head>
 <body class="pk-admin">
@@ -181,34 +183,27 @@
 
     <!-- Preset 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="mr-preset-modal">
-      <div class="modal pk-w-560">
+      <div class="modal pk-w-560 pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="mr-preset-modal-title">
         <h3 id="mr-preset-modal-title">新建 Preset</h3>
         <div class="form-row col-1">
           <label class="field">
-            <span>名称</span>
+            <span data-i18n="routing.preset.name">名称</span>
             <input type="text" id="mr-preset-name" placeholder="claude-sonnet">
           </label>
         </div>
         <div class="form-row">
           <label class="field">
-            <span>provider_kind <span class="pk-muted-xs">（按服务商选，决定怎么拼请求）</span></span>
+            <span data-i18n="pk.detail.preset_provider">服务商</span>
             <select id="mr-preset-kind">
-              <option value="openai">openai（OpenAI 官方 / 兼容 OpenAI 协议的中转、代理）</option>
-              <option value="deepseek">deepseek（DeepSeek 官方 / 兼容 DeepSeek 协议）</option>
-              <option value="gemini">gemini（Google Gemini）</option>
-              <option value="anthropic_compat" data-i18n="routing.preset.provider_anthropic">anthropic_compat（Claude 模型；协议由 api_protocol 指定）</option>
-              <option value="local">local（自己本地部署，如 Ollama/vLLM）</option>
+              <option value="openai">OpenAI</option>
+              <option value="deepseek">DeepSeek</option>
+              <option value="gemini">Gemini</option>
+              <option value="anthropic_compat">Claude (anthropic_compat)</option>
+              <option value="local">local (Ollama / vLLM)</option>
             </select>
           </label>
           <label class="field">
-            <span>tool_call_mode <span class="pk-muted-xs">（模型支不支持"工具调用"）</span></span>
-            <select id="mr-preset-tool-mode">
-              <option value="function_calling">function_calling（大多数新模型选这个）</option>
-              <option value="xml_fallback">xml_fallback（模型不支持函数调用时选这个，退化用文字协议模拟）</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>api_protocol <span class="pk-muted-xs" data-i18n="routing.preset.api_protocol_hint">（网关实际接受的 API 协议）</span></span>
+            <span data-i18n="settings_center.api_protocol">API 协议</span>
             <select id="mr-preset-api-protocol">
               <option value="chat_completions">chat_completions</option>
               <option value="responses">responses</option>
@@ -218,19 +213,51 @@
             </select>
             <small data-i18n="routing.preset.gemini_hint">原生 Gemini 选择 gemini，地址填原生 /v1beta 根路径；OpenAI 兼容连接继续选原协议。密钥使用 x-goog-api-key。</small>
           </label>
+        </div>
+        <div class="form-row col-1">
+          <label class="field">
+            <span data-i18n="pk.detail.preset_api_url">API 地址</span>
+            <input type="text" id="mr-preset-base-url" placeholder="https://api.deepseek.com">
+          </label>
+        </div>
+        <div class="form-row col-1">
+          <label class="field">
+            <span>API Key</span>
+            <input type="password" id="mr-preset-api-key" placeholder="sk-...">
+          </label>
+        </div>
+        <div class="form-row col-1">
+          <div class="field">
+            <label for="mr-preset-model" data-i18n="pk.detail.preset_model_id">模型 ID</label>
+            <input type="text" id="mr-preset-model" placeholder="claude-sonnet-4-6">
+            <button type="button" class="btn btn-ghost" id="mr-discover-button" data-action="discoverPresetModels" data-i18n="routing.discover_available">获取可用模型</button>
+            <select id="mr-discovered-models" aria-label="可用模型" data-i18n-aria-label="routing.available_models" hidden></select>
+            <p id="mr-discovery-status" role="status" data-i18n="routing.discovery_hint">可从中转站获取模型，也可手动填写。</p>
+          </div>
+        </div>
+        <details class="pk-detail-support" id="mr-preset-advanced">
+          <summary data-i18n="pk.detail.preset_advanced">高级协议与生成参数</summary>
+          <div class="pk-detail-fields">
+          <label class="field">
+            <span data-i18n="pk.detail.preset_tool_mode">工具调用方式</span>
+            <select id="mr-preset-tool-mode">
+              <option value="function_calling">function_calling</option>
+              <option value="xml_fallback">xml_fallback</option>
+            </select>
+          </label>
           <label class="field">
             <input type="checkbox" id="mr-preset-force-stream">
             <span data-i18n="settings_center.force_streaming_for_chat_completions_including_tool_calls_mobile_still_receives_complete_replies">强制流式请求（Chat Completions / Gemini 原生；含工具调用，手机仍接收完整回复）</span>
           </label>
           <label class="field">
-            <span data-i18n="routing.preset.stream_compatibility">流兼容（默认 strict；关闭恢复原有校验）</span>
+            <span data-i18n="routing.preset.stream_compatibility">流式兼容模式</span>
             <select id="mr-preset-stream-compatibility">
               <option value="strict">strict</option>
               <option value="openlux">openlux</option>
             </select>
           </label>
           <label class="field">
-            <span data-i18n="routing.preset.protocol_recovery">协议错误恢复（默认 off；已有工具结果时禁止重试；受原有时间预算限制）</span>
+            <span data-i18n="routing.preset.protocol_recovery">协议错误恢复</span>
             <select id="mr-preset-protocol-recovery">
               <option value="off" data-i18n="routing.preset.recovery_off">关闭</option>
               <option value="fallback" data-i18n="routing.preset.recovery_fallback">仅已有备用模型</option>
@@ -238,34 +265,13 @@
             </select>
           </label>
           <label class="field">
-            <span data-i18n="routing.preset.anthropic_auth_label">anthropic_auth_mode（仅 anthropic_messages：认证头）</span>
+            <span data-i18n="routing.preset.anthropic_auth_label">Claude API 认证头</span>
             <select id="mr-preset-anthropic-auth-mode">
               <option value="x_api_key" data-i18n="routing.preset.anthropic_auth_x_api_key">x_api_key（官方 Anthropic API）</option>
               <option value="bearer" data-i18n="routing.preset.anthropic_auth_bearer">bearer（ANTHROPIC_AUTH_TOKEN 类中转）</option>
             </select>
           </label>
-        </div>
-        <div class="form-row col-1">
-          <label class="field">
-            <span>base_url <span class="pk-muted-xs">（服务商文档里的 API 地址，不是网页地址）</span></span>
-            <input type="text" id="mr-preset-base-url" placeholder="https://api.deepseek.com">
-          </label>
-        </div>
-        <div class="form-row col-1">
-          <label class="field">
-            <span>api_key <span class="pk-muted-xs">（服务商给你的密钥，通常 sk- 开头；留空=不修改已有值）</span></span>
-            <input type="password" id="mr-preset-api-key" placeholder="sk-...">
-          </label>
-        </div>
-        <div class="form-row col-1">
-          <label class="field">
-            <span>model <span class="pk-muted-xs">（具体模型名，照抄服务商文档，不能瞎填）</span></span>
-            <input type="text" id="mr-preset-model" placeholder="claude-sonnet-4-6">
-            <button type="button" class="btn btn-ghost" id="mr-discover-button" data-action="discoverPresetModels" data-i18n="routing.discover_available">获取可用模型</button>
-            <select id="mr-discovered-models" aria-label="可用模型" data-i18n-aria-label="routing.available_models" hidden></select>
-            <p id="mr-discovery-status" role="status" data-i18n="routing.discovery_hint">可从中转站获取模型，也可手动填写。</p>
-          </label>
-        </div>
+          </div>
         <div class="form-row col-1">
           <label class="field">
             <input type="checkbox" id="mr-preset-reasoning-native">
@@ -274,22 +280,22 @@
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span data-i18n="routing.preset.reasoning_extra_body">reasoning_extra_body（JSON，网关方言逃生舱；留空表示不发送）</span>
+            <span data-i18n="routing.preset.reasoning_extra_body">额外思考参数（JSON，留空不发送）</span>
             <textarea id="mr-preset-reasoning-extra-body" rows="4" autocomplete="off" spellcheck="false" placeholder='{"thinking":{"type":"enabled"}}'></textarea>
           </label>
         </div>
-        <details id="preset-parameters"><summary>params</summary>
+        <details class="pk-detail-support" id="preset-parameters"><summary data-i18n="pk.detail.preset_params">生成参数</summary>
         <div class="form-row col-1">
-          <label class="field">
-            <span>params <span class="pk-muted-xs">（可选，覆盖生成参数；新手不填就用默认值）</span></span>
-            <div id="mr-preset-params" class="pk-mono-sm"></div><button type="button" class="btn btn-ghost btn-sm" data-action="addPresetParam">Add parameter</button>
-          </label>
+          <div class="field">
+            <div id="mr-preset-params" class="pk-mono-sm"></div><button type="button" class="btn btn-ghost btn-sm" data-action="addPresetParam" data-i18n="pk.detail.preset_add_param">添加参数</button>
+          </div>
         </div>
         </details>
-        <details id="preset-import-panel" class="preset-import"><summary>JSON</summary><p>JSON → base_url / api_key / model / params</p><label class="field"><span>JSON</span><textarea id="preset-import-json" rows="5" autocomplete="off" spellcheck="false" aria-label="Preset JSON"></textarea></label><div class="settings-footer"><button type="button" class="btn btn-ghost" data-action="importPresetJson">JSON → <span data-i18n="common.edit">编辑</span></button></div><p id="preset-import-result" role="status"></p></details>
-        <div id="mr-preset-err" class="pk-err-hint"></div>
+        </details>
+        <details id="preset-import-panel" class="preset-import pk-detail-support"><summary data-i18n="pk.detail.preset_json">从 JSON 导入</summary><p>JSON → base_url / api_key / model / params</p><label class="field"><span>JSON</span><textarea id="preset-import-json" rows="5" autocomplete="off" spellcheck="false" aria-label="Preset JSON"></textarea></label><div class="settings-footer"><button type="button" class="btn btn-ghost" data-action="importPresetJson">JSON → <span data-i18n="common.edit">编辑</span></button></div><p id="preset-import-result" role="status"></p></details>
+        <div id="mr-preset-err" class="pk-err-hint" role="alert"></div>
         <div class="modal-footer">
-          <button class="btn btn-ghost" data-action="closePresetModal">取消</button>
+          <button class="btn btn-ghost" data-action="closePresetModal" data-i18n="common.cancel">取消</button>
           <button class="btn btn-primary" data-action="submitPresetModal" data-i18n="settings_center.save">保存</button>
         </div>
       </div>
@@ -297,18 +303,18 @@
 
     <!-- Routing Profile 新建/编辑弹窗 -->
     <div class="modal-backdrop" id="mr-profile-modal">
-      <div class="modal pk-w-480">
-        <h3>新建/编辑 Routing Profile</h3>
+      <div class="modal pk-w-560 pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="mr-profile-modal-title">
+        <h3 id="mr-profile-modal-title" data-i18n="pk.detail.profile_edit">编辑路由方案</h3>
         <div class="form-row col-1">
           <label class="field">
-            <span>Profile 名称</span>
+            <span data-i18n="routing.profile.name">路由方案名称</span>
             <input type="text" id="mr-profile-name" placeholder="claude-main">
           </label>
         </div>
         <div id="mr-profile-categories"></div>
-        <div id="mr-profile-err" class="pk-err-hint"></div>
+        <div id="mr-profile-err" class="pk-err-hint" role="alert"></div>
         <div class="modal-footer">
-          <button class="btn btn-ghost" data-action="closeProfileModal">取消</button>
+          <button class="btn btn-ghost" data-action="closeProfileModal" data-i18n="common.cancel">取消</button>
           <button class="btn btn-primary" data-action="submitProfileModal" data-i18n="settings_center.save">保存</button>
         </div>
       </div>
@@ -442,9 +448,9 @@
 </div>
 
 <!-- Token: Create -->
-<div class="modal-backdrop" id="at-create-modal">
+<div class="modal-backdrop" id="at-create-modal" role="dialog" aria-modal="true" aria-labelledby="at-create-title">
   <div class="modal pk-w-480">
-    <h3>创建 Token</h3>
+    <h3 id="at-create-title">创建 Token</h3>
     <div class="form-row col-1">
       <label class="field">
         <span>Label（^[a-z0-9-]{1,32}$）</span>
@@ -458,7 +464,7 @@
       </label>
     </div>
     <div id="at-create-scopes-hint" class="pk-muted-sm-mb-8"></div>
-    <div id="at-create-err" class="pk-err-hint"></div>
+    <div id="at-create-err" class="pk-err-hint" role="alert"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-action="closeCreateTokenModal">取消</button>
       <button class="btn btn-primary" data-action="submitCreateToken">创建</button>
@@ -467,7 +473,7 @@
 </div>
 
 <!-- Token: 通用确认弹窗（Rotate / Disable，自我保护红字视目标动态附加） -->
-<div class="modal-backdrop" id="at-confirm-modal">
+<div class="modal-backdrop" id="at-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="at-confirm-title" aria-describedby="at-confirm-body">
   <div class="modal pk-w-480">
     <h3 id="at-confirm-title">确认操作</h3>
     <div id="at-confirm-body" class="pk-prose-compact"></div>
@@ -479,26 +485,26 @@
 </div>
 
 <!-- Token: 创建/轮换成功（明文仅显示一次） -->
-<div class="modal-backdrop" id="at-success-modal">
+<div class="modal-backdrop" id="at-success-modal" role="dialog" aria-modal="true" aria-labelledby="at-success-title">
   <div class="modal pk-w-520">
-    <h3>新的 Token（仅显示一次）</h3>
+    <h3 id="at-success-title">新的 Token（仅显示一次）</h3>
     <div id="at-success-token" class="pk-token-box"></div>
     <div class="pk-row-gap-sm">
-      <button class="btn btn-ghost btn-sm" data-action="copyAtToken">复制 Token</button>
+      <button class="btn btn-primary" data-action="copyAtToken">复制 Token</button>
       <button class="btn btn-ghost btn-sm" data-action="copyAtPasswordEntry">复制密码本条目</button>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-primary" data-action="closeAtSuccessModal">关闭</button>
+      <button class="btn btn-ghost" data-action="closeAtSuccessModal">关闭</button>
     </div>
   </div>
 </div>
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=owner-prefix-20261211"></script>
+<script defer src="/static/i18n.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/i18n-runtime.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-page-registry.js?v=feature-center-onboarding-20261206"></script>
-<script defer src="/static/js/core.js?v=diary-sync-removed-20261210"></script>
+<script defer src="/static/js/admin-page-registry.js?v=admin-detail-l23-20261211"></script>
+<script defer src="/static/js/core.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/shared/api-client.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/observers.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/observe-utils.js?v=admin-topbar-font-v2"></script>
@@ -507,28 +513,29 @@
 <script defer src="/static/js/shared/form-editors.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/modal.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/feedback.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-ia-data.js?v=visual-trace-removed-20261210"></script>
+<script defer src="/static/js/admin-ia-data.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/shared/page-lifecycle.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/shared/admin-ia.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/shared/admin-drawer.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/shared/admin-ia.js?v=admin-detail-l23-20261211"></script>
+<script defer src="/static/js/shared/admin-drawer.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/admin-command-palette.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/overview.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/overview-v3.js?v=activity-trend-20261208"></script>
 <script defer src="/static/js/setup.js?v=feature-center-onboarding-20261206"></script>
-<script defer src="/static/js/mcp.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/vault.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/mcp.js?v=admin-detail-l23-20261211"></script>
+<script defer src="/static/js/mcp-detail.js?v=admin-detail-l23-20261211"></script>
+<script defer src="/static/js/vault.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/sandbox-tasks.js?v=abcd-closure-20261206"></script>
 <script defer src="/static/js/admin-page-data.js?v=visual-trace-removed-20261210"></script>
 <script defer src="/static/js/shared/presentation.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/tools.js?v=feature-center-onboarding-20261206"></script>
 <script defer src="/static/js/status-users.js?v=fe-hygiene-r2"></script>
 <script defer src="/static/js/runtime-config.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/lorebook.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/settings-auth-network.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/lorebook.js?v=admin-detail-l23-20261211"></script>
+<script defer src="/static/js/settings-auth-network.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/settings-vision-image.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/settings-vision-ocr.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/settings-llm-routing.js?v=p1e-retirement-20261206"></script>
-<script defer src="/static/js/settings-llm-modals.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=admin-detail-l23-20261211"></script>
 <script defer src="/static/js/image-generation.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/owner-turn-api.js?v=diary-sync-removed-20261210"></script>
 <script defer src="/static/js/agent-runtime-browser.js?v=admin-topbar-font-v2"></script>

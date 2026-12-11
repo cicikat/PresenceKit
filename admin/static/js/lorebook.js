@@ -122,7 +122,9 @@ function openLoreModal(eid) {
     document.getElementById('lore-regex').checked            = false;
     document.getElementById('lore-insertion-order').value   = 100;
   }
-  AdminModal.open(document.getElementById('lore-modal'), closeLoreModal);
+  const modal = document.getElementById('lore-modal');
+  bindPageActions(modal);
+  AdminModal.open(modal, closeLoreModal);
 }
 
 function closeLoreModal() {
@@ -268,11 +270,11 @@ function openJbModal(id) {
     document.getElementById('jb-layer').value = '0';
     document.getElementById('jb-enabled').checked = true;
   }
-  document.getElementById('jb-modal').style.display = 'flex';
+  AdminModal.open(document.getElementById('jb-modal'), closeJbModal);
 }
 
 function closeJbModal() {
-  document.getElementById('jb-modal').style.display = 'none';
+  AdminModal.close(document.getElementById('jb-modal'));
   _editingJbId = null;
 }
 

@@ -53,7 +53,7 @@ const AdminPageRegistry = (() => {
     'feature-center': {fragment: 'pages/feature-center.html', owners: ['js/settings-feature-center.js', 'js/tools.js'], retention: 'keep-draft'},
     'character-behavior': {fragment: 'pages/character-behavior.html', owners: ['js/admin-page-data.js', 'js/settings-conversation-thinking.js', 'js/settings-feature-center.js', 'js/settings-auth-network.js', 'js/character.js', 'js/listening-player.js', 'js/lorebook.js', 'js/minecraft.js', 'js/relationship.js', 'js/scheduler.js', 'js/setup.js', 'js/tools.js', 'js/video-call-presence.js'], retention: 'keep-draft'},
     'autonomy-settings': {fragment: 'pages/autonomy-settings.html', owners: ['js/observe-autonomy.js', 'js/scheduler.js'], retention: 'keep-draft'},
-    mcp: {fragment: 'pages/mcp.html', owners: ['js/mcp.js'], retention: 'keep-draft'},
+    mcp: {fragment: 'pages/mcp.html', owners: ['js/mcp.js', 'js/mcp-detail.js'], retention: 'keep-draft'},
     'model-routing': {fragment: 'pages/model-routing.html', owners: ['js/settings-llm-routing.js', 'js/settings-llm-modals.js', 'js/settings-vision-image.js', 'js/settings-vision-ocr.js', 'js/settings-role-bindings.js', 'js/settings-conversation-thinking.js', 'js/memory-event-control.js', 'js/character.js', 'js/local-runtime.js', 'js/setup.js'], retention: 'keep-draft'},
     'client-settings': {fragment: 'pages/client-settings.html', owners: ['js/client-settings.js', 'js/settings-role-bindings.js', 'js/runtime-config.js', 'js/scheduler.js'], retention: 'keep-draft'},
     character: {fragment: 'pages/character.html', owners: ['js/character.js', 'js/core.js'], retention: 'keep-draft'},

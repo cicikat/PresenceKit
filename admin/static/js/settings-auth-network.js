@@ -224,7 +224,8 @@ async function loadAuthTokens() {
     ]);
     _atWhoamiLabel = whoami.label;
     _atProfiles = profilesResp.profiles || {};
-    document.getElementById('at-whoami').textContent = `当前身份: ${whoami.label}`;
+    const legacyIdentity = document.getElementById('at-whoami');
+    if (legacyIdentity) legacyIdentity.textContent = `当前身份: ${whoami.label}`;
     _renderAuthCapabilitySummary(whoami);
     _renderAuthTokensTable(tokensResp.tokens || []);
   } catch (e) {
@@ -307,7 +308,9 @@ function openCreateTokenModal() {
   const sel = document.getElementById('at-create-profile');
   sel.innerHTML = Object.keys(_atProfiles).map(p => `<option value="${p}">${p}</option>`).join('');
   renderAtCreateScopesHint();
-  AdminModal.open(document.getElementById('at-create-modal'), closeCreateTokenModal);
+  const modal = document.getElementById('at-create-modal');
+  bindPageActions(modal);
+  AdminModal.open(modal, closeCreateTokenModal);
 }
 function closeCreateTokenModal() {
   AdminModal.close(document.getElementById('at-create-modal'));
@@ -336,15 +339,22 @@ async function submitCreateToken() {
 }
 
 // ── 通用确认弹窗（Rotate / Disable-Enable） ──
-function _openAtConfirm(title, bodyText, onConfirm) {
+function _openAtConfirm(title, bodyText, onConfirm, destructive = true) {
   document.getElementById('at-confirm-title').textContent = title;
   document.getElementById('at-confirm-body').textContent = bodyText;
   const btn = document.getElementById('at-confirm-btn');
-  btn.onclick = async () => { await onConfirm(); closeAtConfirmModal(); };
-  document.getElementById('at-confirm-modal').classList.add('open');
+  btn.classList.toggle('btn-danger', destructive);
+  btn.classList.toggle('btn-primary', !destructive);
+  btn.onclick = async () => {
+    closeAtConfirmModal();
+    await onConfirm();
+  };
+  const modal = document.getElementById('at-confirm-modal');
+  bindPageActions(modal);
+  AdminModal.open(modal, closeAtConfirmModal);
 }
 function closeAtConfirmModal() {
-  document.getElementById('at-confirm-modal').classList.remove('open');
+  AdminModal.close(document.getElementById('at-confirm-modal'));
 }
 
 function confirmRotateToken(label) {
@@ -382,7 +392,7 @@ function confirmToggleToken(label, disabled) {
     } catch (e) {
       toast(`${verb} 失败: ${_atErrMsg(e)}`, 'err');
     }
-  });
+  }, disabled);
 }
 
 // ── 成功弹窗（Create / Rotate 共用；明文仅显示一次） ──
@@ -390,7 +400,9 @@ function showAtSuccessModal(label, token) {
   _atSuccessLabel = label;
   _atSuccessToken = token;
   document.getElementById('at-success-token').textContent = token;
-  document.getElementById('at-success-modal').classList.add('open');
+  const modal = document.getElementById('at-success-modal');
+  bindPageActions(modal);
+  AdminModal.open(modal, closeAtSuccessModal);
 }
 function copyAtToken() {
   navigator.clipboard.writeText(_atSuccessToken).then(() => toast('已复制 Token')).catch(() => toast('复制失败', 'err'));
@@ -402,7 +414,8 @@ function copyAtPasswordEntry() {
 }
 function closeAtSuccessModal() {
   if (!confirm('已保存好了吗？关闭后无法再查看')) return;
-  document.getElementById('at-success-modal').classList.remove('open');
+  document.getElementById('at-success-token').textContent = '';
+  AdminModal.close(document.getElementById('at-success-modal'));
   _atSuccessToken = '';
   _atSuccessLabel = '';
 }

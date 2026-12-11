@@ -1,13 +1,9 @@
-<p class="admin-source-hint" data-i18n="other.subtitle">低频运行控制与边缘观测模块。</p>
 <section class="card behavior-section" data-layout-key="runtime-config">
   
   <div class="cardhead"><h2 data-i18n="nav.page.runtime-config">高级运行配置</h2></div><div class="behavior-section-body cardbody">
-<p><a href="#page-client-settings" data-action="goto" data-action-args='["client-settings"]'>消息分发与客户端设置</a></p>
-<p class="admin-source-hint" data-i18n="runtime_config.source_hint">这里编辑状态页摘要中的运行时控制项；每项显示配置来源和生效方式，状态页只保留只读摘要。</p>
-
+<div class="pk-detail-actions"><a href="#page-client-settings" data-action="goto" data-action-args='["client-settings"]'>消息分发与客户端设置</a></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="status.quick_actions">快捷操作</h3></div><div class="cardbody">
   
-  <p class="pk-muted-sm-mb-12" data-i18n="runtime_config.reload_hint">热重载会重新读取当前配置文件；需要重启的项目不会被错误地标记为立即生效。</p>
   <button class="btn btn-ghost" data-action="reloadConfig" data-i18n="status.reload_all">⚡ 热重载全部配置</button>
 </div></div>
   </div>
@@ -15,14 +11,12 @@
 <section class="card behavior-section" data-layout-key="observe-group-arbiter">
   
   <div class="cardhead"><h2 data-i18n="group.title">群聊仲裁</h2></div><div class="behavior-section-body cardbody">
-<p class="admin-source-hint" data-i18n="group.subtitle">只读 · 候选评分、角色关系、群聊 Prompt 与群聊梦境 Prompt</p>
-<div class="card"><div class="cardhead"><h3 data-i18n="group.stage">Stage 群聊</h3><div class="pk-row-gap-sm"><select id="obs-arbiter-group" onchange="loadObserveGroupArbiter()"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveGroupArbiter" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody"><div id="obs-arbiter-content" class="empty" data-i18n="common.loading">加载中…</div></div></div>
+<div class="card"><div class="cardhead"><h3 data-i18n="group.subtitle">仲裁记录</h3><div class="pk-row-gap-sm"><label for="obs-arbiter-group" data-i18n="group.stage">Stage 群聊</label><select id="obs-arbiter-group" onchange="loadObserveGroupArbiter()"></select><button class="btn btn-ghost btn-sm" data-action="loadObserveGroupArbiter" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody"><div id="obs-arbiter-content" class="empty" data-i18n="common.loading">加载中…</div></div></div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-spend">
   
   <div class="cardhead"><h2 data-i18n="observe.spend.title">支出观测</h2></div><div class="behavior-section-body cardbody">
-<p class="admin-source-hint" data-i18n="observe.spend.subtitle">额度、意向单与台账</p>
 <button class="btn btn-ghost btn-sm admin-spend-check" data-action="runSpendCheck" data-i18n="observe.spend.check_now">立即检查余额</button>
       <div id="obs-spend-content"><div class="card empty">加载中…</div></div>
   </div>

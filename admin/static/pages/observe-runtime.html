@@ -1,30 +1,29 @@
 <div class="pk-row-center-sm-mb-md">
-        <button class="btn btn-ghost btn-sm" data-action="loadObserveRuntime">刷新</button>
-        <span class="pk-muted-sm">数据为瞬时快照，不实时更新</span>
+        <button class="btn btn-primary btn-sm" data-action="loadObserveRuntime" data-i18n="pk.detail.diag.refresh_snapshot">刷新快照</button>
       </div>
 <div class="pk-card-grid">
-        <div class="card"><div class="cardhead"><h3>slow_queue</h3></div><div class="cardbody">
-          
+        <div class="card"><div class="cardhead"><h3 data-i18n="pk.detail.diag.pending_tasks">待处理任务</h3></div><div class="cardbody">
+
           <pre id="obs-rt-queue" class="pk-pre-box">—</pre>
         </div></div>
-        <div class="card"><div class="cardhead"><h3>死信队列 DLQ</h3></div><div class="cardbody">
-          
+        <div class="card"><div class="cardhead"><h3 data-i18n="pk.detail.diag.undelivered">未完成的投递</h3></div><div class="cardbody">
+
           <pre id="obs-rt-dlq" class="pk-pre-box">—</pre>
         </div></div>
-        <div class="card"><div class="cardhead"><h3>pending_perception</h3></div><div class="cardbody">
-          
+        <div class="card"><div class="cardhead"><h3 data-i18n="pk.detail.diag.pending_observations">待处理的感知</h3></div><div class="cardbody">
+
           <pre id="obs-rt-pending" class="pk-pre-box">—</pre>
         </div></div>
         <div class="card"><div class="cardhead"><h3>锁状态</h3></div><div class="cardbody">
-          
+
           <pre id="obs-rt-locks" class="pk-pre-box">—</pre>
         </div></div>
         <div class="card"><div class="cardhead"><h3>活跃通道</h3></div><div class="cardbody">
-          
+
           <pre id="obs-rt-channels" class="pk-pre-box">—</pre>
         </div></div>
         <div class="card"><div class="cardhead"><h3>当前情绪</h3></div><div class="cardbody">
-          
+
           <pre id="obs-rt-mood" class="pk-pre-box">—</pre>
         </div></div>
       </div>

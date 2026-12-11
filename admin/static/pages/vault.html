@@ -1,36 +1,14 @@
-<div class="card pk-border-warn notice" id="vault-pending-banner" hidden><div class="cardhead"><h3 data-i18n="vault.pending.title">待填写弹窗请求</h3><button class="btn btn-ghost btn-sm" data-action="loadVaultPage" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-  
-  <p class="pk-text-warn-copy" data-i18n="vault.pending.hint">角色正在等待你填写以下凭据。点「填写」会预填新增表单；不需要时可取消请求。</p>
+<div class="card pk-border-warn notice" id="vault-pending-banner" hidden><div class="cardhead"><h3 data-i18n="vault.pending.title">待填写弹窗请求</h3></div><div class="cardbody">
   <div id="vault-pending-list"></div>
 </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="vault.list.title">已保存凭据</h3><div>
     <button class="btn btn-ghost btn-sm" data-action="loadVaultPage" data-i18n="common.refresh">刷新</button>
     <button class="btn btn-primary btn-sm" data-action="vaultNewCredential" data-i18n="vault.add">+ 新增凭证</button>
   </div></div><div class="cardbody">
-  
-  <p class="admin-description" data-i18n="vault.list.hint">秘密默认只显示掩码；只有点「查看密码」才会向后端请求一次明文，且只在本页临时显示。</p>
-  <div class="tbl-wrap tablewrap"><table>
-    <thead><tr>
-      <th data-i18n="vault.col.kind">类型</th>
-      <th data-i18n="vault.col.label">名称</th>
-      <th data-i18n="vault.col.site">站点 / 网址</th>
-      <th data-i18n="vault.col.username">账号</th>
-      <th data-i18n="vault.col.notes">备注</th>
-      <th data-i18n="vault.col.secret">秘密</th>
-      <th data-i18n="vault.col.enabled">启用</th>
-      <th data-i18n="common.actions">操作</th>
-    </tr></thead>
-    <tbody id="vault-table-body"><tr><td colspan="8"><div class="loading" data-i18n="common.loading">加载中…</div></td></tr></tbody>
-  </table></div>
-  <div id="vault-reveal-box" class="pk-mt-12" hidden>
-    <span data-i18n="vault.reveal.current">当前查看的密码：</span>
-    <code id="vault-reveal-text" class="i18n-raw"></code>
-    <button class="btn btn-ghost btn-sm" data-action="vaultHideReveal" data-i18n="vault.reveal.hide">隐藏</button>
-  </div>
-  <p id="vault-status" role="status"></p>
-</div></div>
-<div class="card" id="vault-form-card" hidden><div class="cardhead"><h3 id="vault-form-title" data-i18n="vault.form.new">新增凭证</h3></div><div class="cardbody">
-  
+
+
+  <div class="card pk-mt-12" id="vault-form-card" hidden><div class="cardhead"><h3 id="vault-form-title" data-i18n="vault.form.new">新增凭证</h3></div><div class="cardbody">
+
   <input type="hidden" id="vault-f-id">
   <input type="hidden" id="vault-f-request-id">
   <div class="form-row">
@@ -63,4 +41,23 @@
   </div>
   <p id="vault-form-status" role="status"></p>
 </div></div>
-
+  <div id="vault-reveal-box" class="pk-mt-12" role="group" aria-labelledby="vault-reveal-label" hidden>
+    <span id="vault-reveal-label" data-i18n="vault.reveal.current">当前查看的密码：</span>
+    <code id="vault-reveal-text" class="i18n-raw"></code>
+    <button class="btn btn-ghost btn-sm" data-action="vaultHideReveal" data-i18n="vault.reveal.hide">隐藏</button>
+  </div>
+  <div class="tbl-wrap tablewrap"><table>
+    <thead><tr>
+      <th data-i18n="vault.col.kind">类型</th>
+      <th data-i18n="vault.col.label">名称</th>
+      <th data-i18n="vault.col.site">站点 / 网址</th>
+      <th data-i18n="vault.col.username">账号</th>
+      <th data-i18n="vault.col.notes">备注</th>
+      <th data-i18n="vault.col.secret">秘密</th>
+      <th data-i18n="vault.col.enabled">启用</th>
+      <th data-i18n="common.actions">操作</th>
+    </tr></thead>
+    <tbody id="vault-table-body"><tr><td colspan="8"><div class="loading" data-i18n="common.loading">加载中…</div></td></tr></tbody>
+  </table></div>
+  <p id="vault-status" role="status"></p>
+</div></div>

@@ -1,22 +1,22 @@
-<p class="admin-source-hint" data-i18n="logs.subtitle">traceback 错误日志与 WARNING+ 运行日志分开展示；清空只作用于 error.log。</p>
 <div class="card"><div class="cardhead"><h3 data-i18n="logs.recent">最近错误日志</h3><div class="admin-card-actions pk-row-center-sm">
-            <select id="log-lines" onchange="loadLogs()" class="pk-w-100">
+            <label class="field"><span data-i18n="pk.detail.diag.line_count">显示行数</span><select id="log-lines" onchange="loadLogs()" class="pk-w-100">
               <option value="100" data-i18n="logs.rows_100">100 行</option>
               <option value="200" selected data-i18n="logs.rows_200">200 行</option>
               <option value="500" data-i18n="logs.rows_500">500 行</option>
-            </select>
+            </select></label>
             <button class="btn btn-ghost btn-sm" data-action="loadLogs" data-i18n="common.refresh">刷新</button>
-            <button class="btn btn-danger btn-sm" data-action="clearLogs" data-i18n="logs.clear">清空错误日志</button>
+
           </div></div><div class="cardbody">
-        
+
         <div class="log-box" id="log-box" data-i18n="common.loading">加载中…</div>
         <div id="log-meta" class="pk-muted-sm-mt-8"></div>
+        <details class="pk-mt-12"><summary data-i18n="pk.detail.diag.log_cleanup">日志维护</summary><div class="form-actions"><button class="btn btn-danger btn-sm" data-action="clearLogs" data-i18n="logs.clear">清空错误日志</button></div></details>
       </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="logs.runtime.title">运行 WARNING+</h3><div class="admin-card-actions pk-row-center-sm">
             <button class="btn btn-ghost btn-sm" data-action="reloadRuntimeWarnings" data-i18n="common.refresh">刷新</button>
           </div></div><div class="cardbody">
-        
-        <p class="pk-muted-sm-mb-12" data-i18n="logs.runtime.hint">只读查询当前沙箱下的轮转 JSONL。时间窗为 UTC。文件不可读时会单独标明，不会显示成没有 warning。</p>
+
+
         <div class="form-row col-2">
           <label class="field"><span data-i18n="logs.runtime.start">开始（UTC）</span><input type="datetime-local" id="rw-start"></label>
           <label class="field"><span data-i18n="logs.runtime.end">结束（UTC）</span><input type="datetime-local" id="rw-end"></label>

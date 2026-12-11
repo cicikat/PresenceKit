@@ -48,7 +48,7 @@ function _vaultRenderTable() {
       <td>
         <button class="btn btn-ghost btn-sm" data-action="vaultRevealCredential" data-action-args='${escapeHtml(JSON.stringify([item.credential_id]))}'>${escapeHtml(t('vault.action.reveal', '查看密码'))}</button>
         <button class="btn btn-ghost btn-sm" data-action="vaultEditCredential" data-action-args='${escapeHtml(JSON.stringify([item.credential_id]))}'>${escapeHtml(t('common.edit', '编辑'))}</button>
-        <button class="btn btn-ghost btn-sm" data-action="vaultDeleteCredential" data-action-args='${escapeHtml(JSON.stringify([item.credential_id]))}'>${escapeHtml(t('common.delete', '删除'))}</button>
+        <button class="btn btn-danger btn-sm" data-action="vaultDeleteCredential" data-action-args='${escapeHtml(JSON.stringify([item.credential_id]))}'>${escapeHtml(t('common.delete', '删除'))}</button>
       </td>
     </tr>`).join('');
   if (typeof AdminActions !== "undefined") AdminActions.enhance(body);
@@ -72,7 +72,11 @@ async function loadVaultPage() {
 
 function _vaultShowForm() {
   const card = document.getElementById('vault-form-card');
-  if (card) { card.hidden = false; card.scrollIntoView({block: 'nearest'}); }
+  if (card) {
+    card.hidden = false;
+    card.scrollIntoView({block: 'nearest'});
+    document.getElementById('vault-f-label')?.focus({preventScroll: true});
+  }
 }
 
 function _vaultHideForm() {
@@ -160,6 +164,7 @@ async function vaultRevealCredential(credentialId) {
       // Transient in-page display only: no storage, no logging.
       text.textContent = String(result.secret_value || '');
       box.hidden = false;
+      box.scrollIntoView({block: 'nearest'});
     }
   } catch (error) {
     _vaultSetStatus(String(error && error.message || error));

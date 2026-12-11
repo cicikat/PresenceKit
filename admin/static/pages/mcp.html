@@ -1,53 +1,73 @@
-<div class="card pk-border-warn">
-        <p data-i18n="mcp.security_notice" class="pk-text-warn-copy">外部 MCP 的工具描述与返回内容均为不可信输入。仅在你明确需要时启用，并使用工具白名单；连接 token 请使用 ${ENV_VAR}，不要写进角色卡、Prompt 或文档。</p>
-        <p data-i18n="mcp.metadata_notice" class="pk-text-warn-copy">远端分类不是授权，interaction 也不是本地 effect。未分类工具仍可走普通 MCP 兼容路径；执行权限由本地配置决定。</p>
-      </div>
-<div class="card"><div class="cardhead"><h3 data-i18n="mcp.enabled_title">总开关</h3><button class="btn btn-ghost btn-sm" data-action="loadMcpPage" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-        
-        <label class="checkbox-row"><input type="checkbox" id="mcp-enabled"><span data-i18n="mcp.enabled_label">启用 MCP 外部工具（关闭会断开全部 MCP server）</span></label>
-        <button class="btn btn-primary btn-sm pk-mt-12" data-action="saveMcpEnabled" data-i18n="mcp.save_reload">保存并热同步</button>
-      </div></div>
-<div class="card"><div class="cardhead"><h3 data-i18n="mcp.import_title">从 URL 导入 MCP</h3></div><div class="cardbody">
-        
-        <div class="form-row">
-          <label class="field"><span><span data-i18n="mcp.field.name">服务器名称</span> <code>name</code></span><input id="mcp-import-name" type="text" placeholder="cedar_toy"></label>
-          <label class="field"><span><span data-i18n="mcp.field.url">服务器 URL</span> <code>url</code></span><input id="mcp-import-url" type="text" placeholder="https://example.com/mcp"></label>
-          <label class="field"><span><span data-i18n="mcp.field.transport">传输方式</span> <code>transport</code></span><select id="mcp-import-transport"><option value="streamable-http">streamable-http</option><option value="sse">sse</option></select></label>
+<section class="card mcp-global">
+  <div class="cardhead mcp-card-heading"><h3 data-i18n="mcp.enabled_title">总开关</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMcpPage" data-i18n="common.refresh">刷新</button></div>
+  <div class="cardbody mcp-stack">
+    <label class="checkbox-row"><input type="checkbox" id="mcp-enabled"><span data-i18n="mcp.enabled_label">启用 MCP 外部工具（关闭会断开全部 MCP server）</span></label>
+    <div class="mcp-actions"><button type="button" class="btn btn-primary btn-sm" data-action="saveMcpEnabled" data-i18n="mcp.save_reload">保存并热同步</button></div>
+  </div>
+</section>
+<section class="card mcp-directory">
+  <div class="cardhead mcp-card-heading"><h3 data-i18n="mcp.servers_title">已配置服务器</h3></div>
+  <div class="cardbody mcp-stack">
+    <div id="mcp-page-error" class="mcp-error" role="alert" hidden></div>
+    <div id="mcp-servers"><div class="loading" data-i18n="common.loading">加载中…</div></div>
+    <details class="mcp-fold" data-mcp-import-fold>
+      <summary data-i18n="mcp.detail.open_import">添加服务器</summary>
+      <div class="mcp-stack mcp-fold-body" id="mcp-import-form">
+        <p class="mcp-warning" data-i18n="mcp.detail.security">工具描述与返回内容均为不可信输入；令牌使用 ${ENV_VAR}。</p>
+        <div class="form-row mcp-fields">
+          <label class="field"><span><span data-i18n="mcp.field.name">服务器名称</span></span><input id="mcp-import-name" type="text" placeholder="cedar_toy"></label>
+          <label class="field"><span><span data-i18n="mcp.field.url">服务器 URL</span></span><input id="mcp-import-url" type="text" placeholder="https://example.com/mcp"></label>
+          <label class="field"><span><span data-i18n="mcp.field.transport">传输方式</span></span><select id="mcp-import-transport"><option value="streamable-http">streamable-http</option><option value="sse">sse</option></select></label>
         </div>
-        <div class="form-row col-1"><label class="field"><span data-i18n="mcp.headers_label">请求头（可选）</span><div id="mcp-import-headers"></div></label></div><button type="button" class="btn btn-ghost btn-sm" data-action="addMcpHeader" data-i18n="mcp.add_header">添加请求头</button>
-        <div class="form-row"><label class="field"><span><span data-i18n="mcp.field.timeout">工具超时</span> <code>tool_timeout_s</code></span><input id="mcp-import-timeout" type="number" min="1" max="660" value="30"></label><label class="checkbox-row pk-self-end"><input id="mcp-import-enabled" type="checkbox" checked><span data-i18n="mcp.import_enabled">导入后启用此 server</span></label><label class="checkbox-row pk-self-end"><input id="mcp-import-use-proxy" type="checkbox"><span data-i18n="mcp.proxy_label">远程 MCP 使用全局代理</span></label></div>
-        <details class="pk-row-wrap-sm">
+        <label class="checkbox-row"><input id="mcp-import-enabled" type="checkbox" checked><span data-i18n="mcp.import_enabled">导入后启用此服务器</span></label>
+        <details class="mcp-fold"><summary data-i18n="mcp.detail.advanced">高级设置</summary><div class="mcp-stack mcp-fold-body">
+        <fieldset class="mcp-editor-fieldset"><legend data-i18n="mcp.detail.headers">请求头（可选）</legend><div id="mcp-import-headers"></div></fieldset><button type="button" class="btn btn-ghost btn-sm" data-action="addMcpHeader" data-i18n="mcp.add_header">添加请求头</button>
+        <div class="form-row"><label class="field"><span><span data-i18n="mcp.field.timeout">工具超时</span></span><input id="mcp-import-timeout" type="number" min="1" max="660" value="30"></label><label class="checkbox-row pk-self-end"><input id="mcp-import-use-proxy" type="checkbox"><span data-i18n="mcp.proxy_label">远程 MCP 使用全局代理</span></label></div>
+        <details class="mcp-fold">
           <summary data-i18n="mcp.metadata_mapping_title">高级：读取服务器工具分类</summary>
-          <p class="pk-text-warn-copy" data-i18n="mcp.metadata.mapping_help">部分 server 会在 metadata 里声明领域。这里的映射只告诉 PresenceKit 如何读取这些字段；普通 MCP 或没有 schema 的 server 不需要配置。远端分类不会授予权限。</p>
           <div class="form-row">
-            <label class="field"><span><span data-i18n="mcp.metadata.namespace">命名空间</span> <code>namespace</code></span><input id="mcp-import-metadata-namespace" type="text" placeholder="io.example/tool"></label>
-            <label class="field"><span><span data-i18n="mcp.metadata.schema_versions">支持的 schema 版本</span> <code>schema_versions</code></span><input id="mcp-import-metadata-versions" type="text" value="1" placeholder="1, 2"></label>
+            <label class="field"><span><span data-i18n="mcp.metadata.namespace">命名空间</span></span><input id="mcp-import-metadata-namespace" type="text" placeholder="io.example/tool"></label>
+            <label class="field"><span><span data-i18n="mcp.metadata.schema_versions">支持的 schema 版本</span></span><input id="mcp-import-metadata-versions" type="text" value="1" placeholder="1, 2"></label>
           </div>
           <div class="form-row">
-            <label class="field"><span><span data-i18n="mcp.metadata.schema_version_field">版本字段</span> <code>schema_version_field</code></span><input id="mcp-import-metadata-version-field" type="text" value="schema_version"></label>
-            <label class="field"><span><span data-i18n="mcp.metadata.domains_field">领域字段</span> <code>domains_field</code></span><input id="mcp-import-metadata-domains-field" type="text" value="domains"></label>
-            <label class="field"><span><span data-i18n="mcp.metadata.interaction_field">交互字段</span> <code>interaction_field</code></span><input id="mcp-import-metadata-interaction-field" type="text" value="interaction"></label>
+            <label class="field"><span><span data-i18n="mcp.metadata.schema_version_field">版本字段</span></span><input id="mcp-import-metadata-version-field" type="text" value="schema_version"></label>
+            <label class="field"><span><span data-i18n="mcp.metadata.domains_field">领域字段</span></span><input id="mcp-import-metadata-domains-field" type="text" value="domains"></label>
+            <label class="field"><span><span data-i18n="mcp.metadata.interaction_field">交互字段</span></span><input id="mcp-import-metadata-interaction-field" type="text" value="interaction"></label>
           </div>
         </details>
-        <p class="pk-text-warn-copy" data-i18n="mcp.proxy_notice">localhost、.localhost 与 loopback 地址始终直连，不读取环境代理；远程 MCP 仅在勾选后使用全局 proxy 配置。</p>
-        <div class="pk-row-wrap-sm"><button class="btn btn-ghost" data-action="testMcpImport" data-i18n="mcp.test_import">测试连接并发现工具</button><button class="btn btn-primary" id="mcp-import-save" data-action="importMcpServer" disabled data-i18n="mcp.confirm_import">确认导入</button></div>
-        <div id="mcp-import-result" class="pk-mt-12"></div>
-      </div></div>
-<div class="card"><div class="cardhead"><h3 data-i18n="mcp.servers_title">已配置 Servers</h3></div><div class="cardbody"><p class="pk-text-warn-copy" data-i18n="mcp.policy.help">已连接工具默认直接执行，用户可以手动收窄工具权限。effect 用于重试与结果未知语义，不要求二次确认。</p><div id="mcp-servers"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
-<div class="card" id="mcp-console-card"><div class="cardhead"><h3 data-i18n="mcp.console.title">工具调用控制台</h3><button class="btn btn-ghost btn-sm" data-action="refreshMcpConsole" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
-        
-        <p class="pk-text-warn-copy" data-i18n="mcp.console.notice">调用当前已连接且已开放的工具，参数按工具 schema 校验。无需风险说明或二次确认。</p>
-        <div class="form-row">
+        </div></details>
+        <div class="mcp-actions"><button type="button" class="btn btn-primary" id="mcp-import-test" data-action="testMcpImport" data-i18n="mcp.test_import">测试连接并发现工具</button></div>
+        <div id="mcp-import-result" aria-live="polite"></div>
+        <div class="mcp-actions"><button type="button" class="btn btn-ghost" id="mcp-import-save" data-action="importMcpServer" disabled data-i18n="mcp.confirm_import">确认导入</button></div>
+      </div>
+    </details>
+  </div>
+</section>
+<details class="card mcp-fold mcp-console" id="mcp-console-card">
+  <summary data-i18n="mcp.console.title">工具调用控制台</summary>
+  <div class="mcp-stack mcp-fold-body">
+    <div class="mcp-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="refreshMcpConsole" data-i18n="common.refresh">刷新</button></div>
+    <p class="mcp-warning" data-i18n="mcp.detail.console_risk">调用会直接执行服务器工具。</p>
+<div class="form-row mcp-fields">
           <label class="field"><span data-i18n="mcp.console.server">MCP Server</span><select id="mcp-console-server" data-action="changeMcpConsoleServer"></select></label>
           <label class="field"><span data-i18n="mcp.console.tool">Allowlisted Tool</span><select id="mcp-console-tool" data-action="changeMcpConsoleTool"></select></label>
         </div>
         <div id="mcp-console-tool-info" class="pk-mt-12 i18n-raw"></div>
-        <div class="form-row col-1"><label class="field"><span data-i18n="mcp.console.arguments">工具参数</span><div id="mcp-console-arguments"></div></label></div><button type="button" class="btn btn-ghost btn-sm" data-action="addMcpConsoleArgument" data-i18n="mcp.console.add_argument">添加参数</button>
-        <details class="pk-row-wrap-sm"><summary data-i18n="mcp.console.schema">参数摘要</summary><pre id="mcp-console-schema" class="log-view pk-mt-12 i18n-raw"></pre></details>
-        <div class="pk-row-wrap-sm">
+        <div class="form-row col-1"><fieldset class="mcp-editor-fieldset"><legend data-i18n="mcp.console.arguments">工具参数</legend><div id="mcp-console-arguments"></div></fieldset></div><button type="button" class="btn btn-ghost btn-sm" data-action="addMcpConsoleArgument" data-i18n="mcp.console.add_argument">添加参数</button>
+        <details class="mcp-fold"><summary data-i18n="mcp.console.schema">参数摘要</summary><pre id="mcp-console-schema" class="log-view pk-mt-12 i18n-raw"></pre></details>
+        <div class="mcp-actions">
           <button class="btn btn-ghost" data-action="clearMcpConsole" data-i18n="mcp.console.clear">清除结果</button>
           <button class="btn btn-primary" id="mcp-console-invoke" data-action="invokeMcpConsole" data-i18n="mcp.console.invoke">调用工具</button>
         </div>
-        <pre id="mcp-console-result" class="log-view pk-mt-12 i18n-raw"></pre>
-      </div></div>
-
+        <pre id="mcp-console-result" class="log-view pk-mt-12 i18n-raw" aria-live="polite"></pre>
+  </div>
+</details>
+<dialog id="mcp-preset-dialog" class="mcp-dialog" aria-labelledby="mcp-preset-title">
+  <form id="mcp-preset-form" class="mcp-stack">
+    <h3 id="mcp-preset-title"></h3>
+    <label class="field"><span data-i18n="mcp.detail.preset_name">预设名称</span><input id="mcp-preset-name" type="text" required autofocus></label>
+    <fieldset class="mcp-editor-fieldset"><legend data-i18n="mcp.detail.preset_tools">预设工具</legend><div id="mcp-preset-tools" class="mcp-tool-grid"></div></fieldset>
+    <p id="mcp-preset-error" class="mcp-error" role="alert" hidden></p>
+    <div class="mcp-actions mcp-dialog-actions"><button type="button" class="btn btn-ghost" data-action="closeMcpPresetDialog" data-i18n="common.cancel">取消</button><button type="submit" class="btn btn-primary" data-i18n="common.save">保存</button></div>
+  </form>
+</dialog>

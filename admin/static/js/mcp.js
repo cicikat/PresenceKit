@@ -144,29 +144,55 @@ function _mcpGroupTools(tools) {
 async function loadMcpPage() {
   const serversEl = document.getElementById('mcp-servers');
   if (!serversEl) return;
-  renderKeyValueEditor('mcp-import-headers', MCP_DEFAULT_HEADERS, _mcpHeaderEditorOptions());
-  const hadContent = Boolean(serversEl.querySelector('[data-mcp-server-body], .empty'));
-  const scrollY = window.scrollY;
-  if (!hadContent) {
-    serversEl.innerHTML = `<div class="loading">${escapeHtml(t('common.loading', '加载中…'))}</div>`;
+  const headers = document.getElementById('mcp-import-headers');
+  if (headers && !headers._kvOptions) {
+    renderKeyValueEditor('mcp-import-headers', MCP_DEFAULT_HEADERS, _mcpHeaderEditorOptions());
+    bindPageActions(headers);
   }
+  const importForm = document.getElementById('mcp-import-form');
+  if (importForm && !importForm.dataset.mcpBound) {
+    importForm.dataset.mcpBound = 'true';
+    importForm.addEventListener('input', _mcpInvalidateImportIfChanged);
+    importForm.addEventListener('change', _mcpInvalidateImportIfChanged);
+    const headerObserver = new MutationObserver(_mcpInvalidateImportIfChanged);
+    if (headers) headerObserver.observe(headers, {childList:true});
+  }
+  const hadContent = Boolean(serversEl.querySelector('[data-mcp-server-body], .empty'));
+  const version = (serversEl._mcpVersion || 0) + 1;
+  serversEl._mcpVersion = version;
+  const error = document.getElementById('mcp-page-error');
+  if (error) error.hidden = true;
+  if (!hadContent) serversEl.innerHTML = '<div class="loading">' + escapeHtml(t('common.loading', '加载中…')) + '</div>';
   try {
     const data = await api('GET', '/settings/mcp');
-    document.getElementById('mcp-enabled').checked = !!data.enabled;
-    serversEl.innerHTML = (data.servers || []).length
-      ? (data.servers || []).map(_renderMcpServer).join('')
-      : `<div class="empty">${escapeHtml(t('mcp.empty_servers', '尚未配置 MCP server。先填写 URL 并测试连接。'))}</div>`;
-    document.querySelectorAll('[data-i18n="mcp.policy.help"]').forEach(element => {
-      element.textContent = t('mcp.policy.help_v2', 'Tools execute directly by default; permissions can be adjusted manually.');
-    });
-    _decorateMcpServerCards(serversEl, data.servers || []);
+    if (!serversEl.isConnected || version !== serversEl._mcpVersion) return;
+    const master = document.getElementById('mcp-enabled');
+    const dirtyMaster = _mcpRenderedValues.has(master) && _mcpRenderedValues.get(master) !== master.checked;
+    if (!dirtyMaster) master.checked = !!data.enabled;
+    _mcpRenderedValues.set(master, !!data.enabled);
+    const servers = data.servers || [];
+    const scrollY = window.scrollY;
+    const active = document.activeElement;
+    const focusId = serversEl.contains(active) ? active.id : '';
+    const openDetails = new Set([...serversEl.querySelectorAll('details[open][id]')].map(item => item.id));
+    _mcpRememberDraft(serversEl);
+    serversEl.innerHTML = servers.length
+      ? servers.map(_renderMcpServer).join('')
+      : '<div class="empty">' + escapeHtml(t('mcp.empty_servers', '尚未配置 MCP server，请填写 URL 并测试连接。')) + '</div>';
+    _mcpRestoreDraft(serversEl, new Set(servers.map(server => server.name)));
+    for (const detail of serversEl.querySelectorAll('details[id]')) if (openDetails.has(detail.id)) detail.open = true;
+    _decorateMcpServerCards(serversEl, servers);
     bindPageActions(serversEl);
-    _moveMcpSaveControls(serversEl);
     _setMcpConsoleData(data);
-    await _loadMcpRecentCalls(data.servers || []);
-    if (document.getElementById("mcp-llm-debug-enabled")) await loadMcpDebugRequests();
+    if (focusId) document.getElementById(focusId)?.focus({preventScroll:true});
     if (hadContent) window.scrollTo(0, scrollY);
-  } catch (e) { serversEl.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+    await _loadMcpRecentCalls(servers);
+    if (document.getElementById('mcp-llm-debug-enabled')) await loadMcpDebugRequests();
+  } catch (e) {
+    if (version !== serversEl._mcpVersion) return;
+    if (error) { error.textContent = e.message; error.hidden = false; }
+    if (!hadContent) serversEl.innerHTML = '';
+  }
 }
 
 function _mcpConsoleEligibleTools(server) {
@@ -216,7 +242,13 @@ function _renderMcpConsoleTool() {
       `${t('mcp.console.domains', 'domains')}: ${(tool.final_domains || []).join(', ') || 'unclassified'} · ${t('mcp.console.interaction', 'interaction')}: ${tool.remote_interaction || 'unknown'}`
     : t('mcp.console.no_tool', '该 server 没有可调用工具。');
   schema.textContent = JSON.stringify(tool?.parameter_summary || {}, null, 2);
-  renderKeyValueEditor('mcp-console-arguments', Object.fromEntries((tool?.parameter_summary?.properties || []).map(item => [item.name, ''])));
+  const argumentsRoot = document.getElementById('mcp-console-arguments');
+  const toolKey = JSON.stringify([serverSelect.value, selected]);
+  if (argumentsRoot.dataset.mcpTool !== toolKey) {
+    argumentsRoot.dataset.mcpTool = toolKey;
+    renderKeyValueEditor('mcp-console-arguments', Object.fromEntries((tool?.parameter_summary?.properties || []).map(item => [item.name, ''])));
+    bindPageActions(argumentsRoot);
+  }
   invoke.disabled = !_mcpConsoleData?.enabled || !tool;
 }
 
@@ -267,15 +299,7 @@ function addMcpHeader() { addKeyValueRow('mcp-import-headers', _mcpHeaderEditorO
 function addMcpConsoleArgument() { addKeyValueRow('mcp-console-arguments'); }
 
 
-function _moveMcpSaveControls(root) {
-  root.querySelectorAll('[data-action="saveMcpServer"]').forEach(button => {
-    const header = button.closest('section')?.querySelector('.cardhead');
-    const enabledControl = header?.querySelector('[id^="mcp-server-enabled-"]')?.closest('label');
-    if (!header || !enabledControl) return;
-    button.style.margin = '0 5px 0 auto';
-    enabledControl.before(button);
-  });
-}
+
 
 async function loadMcpDebugRequests() {
   const out = document.getElementById('mcp-llm-debug-entries');
@@ -317,19 +341,19 @@ async function clearMcpDebugRequests() {
 }
 
 function _mcpServerTools(name) {
-  return [...document.querySelectorAll(`[data-mcp-server="${name}"]:checked`)].map(el => el.value);
+  return [...document.querySelectorAll(`[data-mcp-server="${CSS.escape(name)}"]:checked`)].map(el => el.value);
 }
 
 function _mcpPresetButtons(server) {
   const active = server.active_tool_preset || '';
   const args = escapeHtml(JSON.stringify([server.name, '']));
-  const custom = `<button class="btn btn-ghost btn-sm" data-action="selectMcpToolPreset" data-action-args="${args}">${escapeHtml(t('mcp.preset.custom', '自定义'))}</button>`;
+  const custom = `<button type="button" class="btn btn-ghost btn-sm" aria-pressed="${!active}" data-action="selectMcpToolPreset" data-action-args="${args}">${escapeHtml(t('mcp.preset.custom', '自定义'))}</button>`;
   const presets = (server.tool_presets || []).map(preset => {
     const actionArgs = escapeHtml(JSON.stringify([server.name, preset.name]));
-    const klass = preset.name === active ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm';
-    return `<button class="${klass}" data-action="selectMcpToolPreset" data-action-args="${actionArgs}">${escapeHtml(preset.name)}</button>`;
+    const klass = 'btn btn-ghost btn-sm';
+    return `<button type="button" class="${klass}" aria-pressed="${preset.name === active}" data-action="selectMcpToolPreset" data-action-args="${actionArgs}">${escapeHtml(preset.name)}</button>`;
   }).join('');
-  return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.preset.selected', '工具预设'))}</span>${custom}${presets || `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</span>`}</div>`;
+  return `<div class="mcp-actions">${custom}${presets || `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</span>`}</div>`;
 }
 
 function _mcpPolicyControl(server, tool, allowlisted) {
@@ -343,7 +367,7 @@ function _mcpPolicyControl(server, tool, allowlisted) {
   ).join('');
   const args = escapeHtml(JSON.stringify([server.name, tool.name]));
   const selectId = `mcp-policy-effect-${server.name}-${tool.name}`;
-  return `${badge}<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.policy.mode', '模式'))}</span><select id="${escapeHtml(selectId)}" style="max-width:116px">${options}</select><button class="btn btn-ghost btn-sm" data-action="saveMcpToolPolicy" data-action-args="${args}">${escapeHtml(t('mcp.policy.save_mode', '保存模式'))}</button></span>`;
+  return `${badge}<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.policy.mode', '模式'))}</span><select id="${escapeHtml(selectId)}" aria-label="${escapeHtml(t('mcp.policy.mode', '模式'))}" style="max-width:116px">${options}</select><button class="btn btn-ghost btn-sm" data-action="saveMcpToolPolicy" data-action-args="${args}">${escapeHtml(t('mcp.policy.save_mode', '保存模式'))}</button></span>`;
 }
 
 function _mcpMetadataControl(server, tool) {
@@ -381,7 +405,7 @@ function _mcpMetadataMappingControls(server) {
   const selector = server.domain_selector || {};
   const serverName = escapeHtml(server.name);
   const domains = (selector.domains || []).join(', ');
-  return `<details class="pk-row-wrap-sm" style="margin-top:10px"><summary>${escapeHtml(t('mcp.metadata.mapping_editor', '分类映射与筛选'))}</summary><p class="pk-text-warn-copy">${escapeHtml(t('mcp.metadata.mapping_help', '部分 server 会在 metadata 里声明领域。映射只告诉 PresenceKit 如何读取字段；普通 MCP 或没有 schema 的 server 不需要配置。远端分类不会授予权限。'))}</p><div class="form-row"><label class="field"><span><span>${escapeHtml(t('mcp.metadata.namespace', '命名空间'))}</span> <code>namespace</code></span><input type="text" id="mcp-metadata-namespace-${serverName}" value="${escapeHtml(mapping.namespace || '')}" placeholder="io.example/tool"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.schema_versions', '支持的 schema 版本'))}</span> <code>schema_versions</code></span><input type="text" id="mcp-metadata-versions-${serverName}" value="${escapeHtml((mapping.schema_versions || [1]).join(', '))}"></label></div><div class="form-row"><label class="field"><span><span>${escapeHtml(t('mcp.metadata.schema_version_field', '版本字段'))}</span> <code>schema_version_field</code></span><input type="text" id="mcp-metadata-version-field-${serverName}" value="${escapeHtml(mapping.schema_version_field || 'schema_version')}"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.domains_field', '领域字段'))}</span> <code>domains_field</code></span><input type="text" id="mcp-metadata-domains-field-${serverName}" value="${escapeHtml(mapping.domains_field || 'domains')}"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.interaction_field', '交互字段'))}</span> <code>interaction_field</code></span><input type="text" id="mcp-metadata-interaction-field-${serverName}" value="${escapeHtml(mapping.interaction_field || 'interaction')}"></label></div><div class="form-row"><label class="field"><span>${escapeHtml(t('mcp.metadata.selector_domains', '筛选 domains / Domains'))}</span>${_mcpDomainChips(server, selector)}<div id="mcp-domain-manual-chips-${serverName}" class="mcp-domain-chips" style="display:flex;gap:6px;flex-wrap:wrap"></div><input type="text" id="mcp-domain-selector-${serverName}" value="${escapeHtml(domains)}" placeholder="calendar, health, files, hardware" aria-describedby="mcp-domain-selector-help-${serverName}"></label><label class="checkbox-row"><input id="mcp-domain-include-unclassified-${serverName}" type="checkbox" ${selector.include_unclassified !== false ? 'checked' : ''}><span>${escapeHtml(t('mcp.metadata.include_unclassified', '包含未分类工具'))}</span></label></div><small id="mcp-domain-selector-help-${serverName}" style="display:block;color:var(--muted)">${escapeHtml(t('mcp.metadata.selector_hint', '筛选只会收窄已授权的 MCP 工具；留空表示不筛选；它不能扩大权限。'))} ${escapeHtml(t('mcp.metadata.domain_examples', '示例：calendar、health、files、hardware。'))}</small><small style="display:block;color:var(--muted)">${escapeHtml(t('mcp.metadata.include_unclassified_help', '关闭“包含未分类工具”会排除没有最终领域的工具；开启则保留它们，但不会改变授权。'))}</small></details>`;
+  return `<details class="mcp-fold" id="mcp-mapping-${serverName}"><summary>${escapeHtml(t('mcp.metadata.mapping_editor', '分类映射与筛选'))}</summary><div class="mcp-stack mcp-fold-body"><p class="mcp-meta">${escapeHtml(t('mcp.metadata.mapping_help', '分类只用于筛选，不授予权限。'))}</p><div class="form-row"><label class="field"><span><span>${escapeHtml(t('mcp.metadata.namespace', '命名空间'))}</span> <code>namespace</code></span><input type="text" id="mcp-metadata-namespace-${serverName}" value="${escapeHtml(mapping.namespace || '')}" placeholder="io.example/tool"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.schema_versions', '支持的 schema 版本'))}</span> <code>schema_versions</code></span><input type="text" id="mcp-metadata-versions-${serverName}" value="${escapeHtml((mapping.schema_versions || [1]).join(', '))}"></label></div><div class="form-row"><label class="field"><span><span>${escapeHtml(t('mcp.metadata.schema_version_field', '版本字段'))}</span> <code>schema_version_field</code></span><input type="text" id="mcp-metadata-version-field-${serverName}" value="${escapeHtml(mapping.schema_version_field || 'schema_version')}"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.domains_field', '领域字段'))}</span> <code>domains_field</code></span><input type="text" id="mcp-metadata-domains-field-${serverName}" value="${escapeHtml(mapping.domains_field || 'domains')}"></label><label class="field"><span><span>${escapeHtml(t('mcp.metadata.interaction_field', '交互字段'))}</span> <code>interaction_field</code></span><input type="text" id="mcp-metadata-interaction-field-${serverName}" value="${escapeHtml(mapping.interaction_field || 'interaction')}"></label></div><div class="form-row"><label class="field"><span>${escapeHtml(t('mcp.metadata.selector_domains', '筛选 domains / Domains'))}</span>${_mcpDomainChips(server, selector)}<div id="mcp-domain-manual-chips-${serverName}" class="mcp-domain-chips" style="display:flex;gap:6px;flex-wrap:wrap"></div><input type="text" id="mcp-domain-selector-${serverName}" value="${escapeHtml(domains)}" placeholder="calendar, health, files, hardware" aria-describedby="mcp-domain-selector-help-${serverName}"></label><label class="checkbox-row"><input id="mcp-domain-include-unclassified-${serverName}" type="checkbox" ${selector.include_unclassified !== false ? 'checked' : ''}><span>${escapeHtml(t('mcp.metadata.include_unclassified', '包含未分类工具'))}</span></label></div><small id="mcp-domain-selector-help-${serverName}" style="display:block;color:var(--muted)">${escapeHtml(t('mcp.metadata.selector_hint', '筛选只会收窄已授权的 MCP 工具；留空表示不筛选；它不能扩大权限。'))} ${escapeHtml(t('mcp.metadata.domain_examples', '示例：calendar、health、files、hardware。'))}</small><small style="display:block;color:var(--muted)">${escapeHtml(t('mcp.metadata.include_unclassified_help', '关闭“包含未分类工具”会排除没有最终领域的工具；开启则保留它们，但不会改变授权。'))}</small></div></details>`;
 }
 
 function _mcpBulkControls(server, toolCount) {
@@ -397,15 +421,13 @@ function _mcpBulkControls(server, toolCount) {
         ? t('mcp.bulk.no_tools', 'No tools discovered')
         : t('mcp.bulk.not_connected', 'Server is not connected'),
     )}</small>`;
-  return `<div data-mcp-bulk-server="${escapeHtml(server.name)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-primary btn-sm" data-action="bulkAuthorizeMcpServer" data-action-args="${defaultArgs}"${disabled}>${escapeHtml(t('mcp.bulk.default', 'Authorize all with defaults'))}</button><button class="btn btn-danger btn-sm" data-action="bulkAuthorizeMcpServer" data-action-args="${unrestrictedArgs}"${disabled}>${escapeHtml(t('mcp.bulk.unrestricted', 'Authorize all unrestricted'))}</button>${reason}</div>`;
+  return `<div data-mcp-bulk-server="${escapeHtml(server.name)}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn btn-ghost btn-sm" data-action="bulkAuthorizeMcpServer" data-action-args="${defaultArgs}"${disabled}>${escapeHtml(t('mcp.bulk.default', 'Authorize all with defaults'))}</button><button class="btn btn-danger btn-sm" data-action="bulkAuthorizeMcpServer" data-action-args="${unrestrictedArgs}"${disabled}>${escapeHtml(t('mcp.bulk.unrestricted', 'Authorize all unrestricted'))}</button>${reason}</div>`;
 }
 
 function _decorateMcpServerCards(root, servers) {
   (servers || []).forEach(server => {
-    const section = root.querySelector(`#mcp-server-enabled-${server.name}`)?.closest('section');
+    const section = root.querySelector(`#mcp-server-enabled-${CSS.escape(server.name)}`)?.closest('[data-mcp-server-card]');
     if (!section) return;
-    const header = section.querySelector('.cardhead');
-    if (header) header.insertAdjacentHTML('afterend', _mcpBulkControls(server, (server.runtime || {}).tools?.length || 0));
     _bindMcpDomainSelector(section, server);
     section.querySelectorAll('option[value="unrestricted"]').forEach(option => {
       option.textContent = t('mcp.policy.effect.unrestricted', 'unrestricted · unrestricted execution');
@@ -424,6 +446,8 @@ function _mcpReloadToastText(status, {reloaded, connectionFailed, restartRequire
 }
 
 async function bulkAuthorizeMcpServer(name, mode) {
+  const label = mode === "unrestricted" ? t("mcp.bulk.unrestricted", "Authorize all unrestricted") : t("mcp.bulk.default", "Authorize all with defaults");
+  if (!confirm(t("mcp.detail.bulk_confirm", "确定为服务器“{name}”执行“{action}”？", {name, action: label}))) return;
   const controls = [...document.querySelectorAll('[data-mcp-bulk-server]')]
     .filter(element => element.dataset.mcpBulkServer === name)
     .flatMap(element => [...element.querySelectorAll('button')]);
@@ -447,47 +471,16 @@ async function bulkAuthorizeMcpServer(name, mode) {
   }
 }
 
-function _renderMcpServer(server) {
-  const runtime = server.runtime || {};
-  const tools = runtime.tools || [];
-  const allow = new Set(server.allow_tools || []);
-  const exposedCount = (server.tool_states || []).filter(tool => tool.session_exposed).length;
-  const status = runtime.connected
-    ? `<span class="badge badge-success">${escapeHtml(t('mcp.status.connected', '已连接'))}</span>`
-    : runtime.last_init_ok === false
-      ? `<span class="badge badge-danger">${escapeHtml(t('mcp.status.connection_failed', '连接失败'))}</span>`
-      : `<span class="badge badge-warn">${escapeHtml(t('mcp.status.disconnected', '未连接'))}</span>`;
-  const initError = runtime.last_init_error ? `<div style="color:var(--danger);font-size:12px;margin-top:6px">${escapeHtml(runtime.last_init_error)}</div>` : '';
-  const grouped = Object.entries((tools || []).reduce((out, tool) => {
-    const prefix = String(tool.name || '').split('_')[0] || '其他'; (out[prefix] ||= []).push(tool); return out;
-  }, {})).map(([prefix, entries]) => `<div style="margin-top:9px"><strong class="i18n-raw" style="font-size:12px;color:var(--muted)">${escapeHtml(prefix)}</strong>${entries.map(tool => `<label class="checkbox-row" style="margin-top:5px"><input type="checkbox" data-mcp-server="${escapeHtml(server.name)}" value="${escapeHtml(tool.name)}" ${allow.has(tool.name) ? 'checked' : ''}><span><code class="i18n-raw">${escapeHtml(tool.name)}</code>${_mcpRemoteDescription(tool)}${_mcpPolicyControl(server, tool, allow.has(tool.name))}${_mcpMetadataControl(server, tool)}<small id="mcp-call-${escapeHtml(server.name)}-${escapeHtml(tool.name)}" style="display:block;color:var(--muted)">${escapeHtml(t('mcp.calls.loading', '调用记录加载中…'))}</small></span></label>`).join('')}</div>`).join('');
-  const exposureWarn = exposedCount > 20 ? `<p style="font-size:12px;color:var(--danger);margin:8px 0">${escapeHtml(t('mcp.exposure_warning', '当前会暴露 {count} 个工具，超过单次暴露 ≤20 的安全红线；请收窄白名单或 domain selector。', {count: exposedCount}))}</p>` : '';
-  const actionArgs = escapeHtml(JSON.stringify([server.name]));
-  const collapsed = !_mcpExpandedServers.has(server.name);
-  const collapseArgs = escapeHtml(JSON.stringify([server.name]));
-  const saveLabel = escapeHtml(t('mcp.save_server', '设置'));
-  const reconnectLabel = escapeHtml(t('mcp.reconnect', '重新连接'));
-  const deleteLabel = escapeHtml(t('mcp.delete_server', '删除 server'));
-  const proxyControl = server.is_local_url
-    ? `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.proxy_direct', '本地地址：始终直连'))}</span>`
-    : `<label class="checkbox-row" style="margin-top:8px"><input type="checkbox" id="mcp-server-use-proxy-${escapeHtml(server.name)}" ${server.use_proxy ? 'checked' : ''}><span>${escapeHtml(t('mcp.proxy_label', '远程 MCP 使用全局代理'))}</span></label>`;
-  const presets = (server.tool_presets || []).map(preset => {
-    const editArgs = escapeHtml(JSON.stringify([server.name, preset.name]));
-    return `<div style="display:flex;gap:6px;align-items:center;margin-top:5px"><code>${escapeHtml(preset.name)}</code><span style="font-size:12px;color:var(--muted)">${preset.tools.length} ${escapeHtml(t('mcp.preset.tools', '个工具'))}</span><button class="btn btn-ghost btn-sm" data-action="editMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.edit', '修改'))}</button><button class="btn btn-danger btn-sm" data-action="deleteMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.delete', '删除'))}</button></div>`;
-  }).join('');
-  return `<section class="card" data-mcp-presets="${escapeHtml(JSON.stringify(server.tool_presets || []))}" style="background:var(--bg);margin:0 0 12px"><div class="cardhead"><div style="display:flex;gap:8px;align-items:center"><button class="btn btn-ghost btn-sm" title="${escapeHtml(t('mcp.collapse', '展开/收起'))}" data-action="toggleMcpServerCollapsed" data-action-args="${collapseArgs}">${collapsed ? '▸' : '▾'}</button><h3>${escapeHtml(server.name)} ${status}</h3></div><label class="checkbox-row"><input type="checkbox" id="mcp-server-enabled-${escapeHtml(server.name)}" ${server.enabled ? 'checked' : ''}><span>${escapeHtml(t('common.enable', '启用'))}</span></label></div>${_mcpPresetButtons(server)}<div data-mcp-server-body style="display:${collapsed ? 'none' : 'block'};margin-top:10px"><div style="font-size:12px;color:var(--muted);word-break:break-all">${escapeHtml(server.url || server.transport)} · ${escapeHtml(t('mcp.timeout', '超时'))} ${Number(server.tool_timeout_s || 30)}s</div>${proxyControl}${Object.keys(server.headers || {}).length ? `<div style="font-size:12px;color:var(--muted);margin-top:5px">${escapeHtml(t('mcp.headers', '请求头'))}：${escapeHtml(Object.keys(server.headers).join(', '))}</div>` : ''}${_mcpMetadataMappingControls(server)}${initError}<p style="font-size:12px;color:var(--warn);margin:10px 0">${escapeHtml(server.require_local_policy ? t('mcp.allowlist.strict_hint', 'Strict mode: an empty allowlist authorizes no tools.') : t('mcp.allowlist.legacy_hint', 'Legacy mode: an empty allowlist allows all tools; select the smallest explicit allowlist.'))}${escapeHtml(t('mcp.metadata.local_policy_notice', '远端分类用于工具选择，执行权限由本地配置控制。'))}</p>${exposureWarn}${grouped || `<div class="empty">${escapeHtml(t('mcp.no_discovered_tools', '尚未发现工具；可切换启用状态以重连。'))}</div>`}<div style="margin-top:12px"><strong>${escapeHtml(t('mcp.preset.manage', '工具预设'))}</strong>${presets || `<div style="font-size:12px;color:var(--muted);margin-top:5px">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</div>`}<button class="btn btn-ghost btn-sm" style="margin-top:8px" data-action="createMcpToolPreset" data-action-args="${actionArgs}">+ ${escapeHtml(t('mcp.preset.create', '新增预设'))}</button></div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-primary btn-sm" data-action="saveMcpServer" data-action-args="${actionArgs}">${saveLabel}</button><button class="btn btn-ghost btn-sm" data-action="reconnectMcpServer" data-action-args="${actionArgs}">${reconnectLabel}</button><button class="btn btn-danger btn-sm" data-action="deleteMcpServer" data-action-args="${actionArgs}">${deleteLabel}</button></div></div></section>`;
-}
-
 function toggleMcpServerCollapsed(name) {
   _mcpExpandedServers.has(name) ? _mcpExpandedServers.delete(name) : _mcpExpandedServers.add(name);
   _persistMcpExpandedServers();
-  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('section');
+  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('[data-mcp-server-card]');
   if (!card) return;
   const expanded = _mcpExpandedServers.has(name);
   const body = card.querySelector('[data-mcp-server-body]');
   const button = card.querySelector('[data-action="toggleMcpServerCollapsed"]');
-  if (body) body.style.display = expanded ? 'block' : 'none';
-  if (button) button.textContent = expanded ? '▾' : '▸';
+  if (body) body.hidden = !expanded;
+  if (button) button.setAttribute('aria-expanded', String(expanded));
 }
 
 async function _saveMcpToolPresets(name, presets, active_tool_preset = undefined) {
@@ -503,7 +496,7 @@ async function selectMcpToolPreset(name, presetName) {
 }
 
 function _mcpPresetsFromCard(name) {
-  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('section');
+  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('[data-mcp-server-card]');
   return JSON.parse(card?.dataset.mcpPresets || '[]');
 }
 
@@ -524,6 +517,7 @@ async function saveMcpToolPolicy(name, toolName) {
       policy[toolName].require_confirm = false;
     }
     const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, { tool_policy: policy });
+    _mcpMarkSaved([[effectControl, effect]]);
     toast(_mcpReloadToastText(result.reload_status, {
       reloaded: t('mcp.policy.saved', '工具模式已保存并热重载'),
       connectionFailed: t('mcp.policy.connection_failed', '模式已保存并热重载，但未能连接'),
@@ -538,8 +532,11 @@ async function saveMcpMetadataOverride(name, toolName) {
     const data = await api('GET', '/settings/mcp');
     const server = (data.servers || []).find(item => item.name === name);
     if (!server) throw new Error('MCP server 不存在');
-    const mode = document.getElementById(`mcp-metadata-mode-${name}-${toolName}`)?.value || 'remote';
-    const domains = _mcpCsvValues(document.getElementById(`mcp-metadata-domains-${name}-${toolName}`)?.value);
+    const modeControl = document.getElementById(`mcp-metadata-mode-${name}-${toolName}`);
+    const domainControl = document.getElementById(`mcp-metadata-domains-${name}-${toolName}`);
+    const mode = modeControl?.value || 'remote';
+    const domainValue = domainControl?.value;
+    const domains = _mcpCsvValues(domainValue);
     const overrides = { ...(server.metadata_overrides || {}) };
     if (mode === 'remote') delete overrides[toolName];
     else if (mode === 'ignore') overrides[toolName] = { mode: 'ignore' };
@@ -548,6 +545,7 @@ async function saveMcpMetadataOverride(name, toolName) {
       overrides[toolName] = { mode: 'override', domains };
     }
     const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, { metadata_overrides: overrides });
+    _mcpMarkSaved([[modeControl, mode], [domainControl, domainValue]]);
     toast(_mcpReloadToastText(result.reload_status, {
       reloaded: t('mcp.metadata.saved', '分类已保存并热重载'),
       connectionFailed: t('mcp.metadata.connection_failed', '分类已保存并热重载，但未能连接'),
@@ -555,27 +553,6 @@ async function saveMcpMetadataOverride(name, toolName) {
     }), _mcpReloadToastKind(result.reload_status));
     await loadMcpPage();
   } catch (e) { toast(e.message, 'err'); }
-}
-
-async function createMcpToolPreset(name) {
-  const presetName = prompt(t('mcp.preset.name_prompt', '请输入预设名称：'))?.trim();
-  if (!presetName) return;
-  const presets = _mcpPresetsFromCard(name);
-  presets.push({ name: presetName, tools: _mcpServerTools(name) });
-  try { await _saveMcpToolPresets(name, presets); toast(t('mcp.preset.created', '工具预设已保存'), 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
-}
-
-async function editMcpToolPreset(name, oldName) {
-  const presets = _mcpPresetsFromCard(name);
-  const preset = presets.find(item => item.name === oldName);
-  if (!preset) return;
-  const newName = prompt(t('mcp.preset.rename_prompt', '修改预设名称：'), oldName)?.trim();
-  if (!newName) return;
-  preset.name = newName;
-  preset.tools = _mcpServerTools(name);
-  try { await _saveMcpToolPresets(name, presets, newName); toast(t('mcp.preset.updated', '工具预设已更新'), 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
 }
 
 async function deleteMcpToolPreset(name, presetName) {
@@ -603,44 +580,11 @@ async function getMcpRecentCalls(caller, limit = 1) {
   return api('GET', `/observability/api-calls?caller=${encodeURIComponent(caller)}&limit=${Math.max(1, Math.min(limit, 30))}`);
 }
 
-async function saveMcpEnabled() {
-  const checkbox = document.getElementById('mcp-enabled');
-  try {
-    const result = await api('PATCH', '/settings/mcp', { enabled: checkbox.checked });
-    if (checkbox && result && typeof result.enabled === 'boolean') checkbox.checked = result.enabled;
-    toast(t('mcp.enabled_saved', 'MCP 总开关已热同步'), 'ok');
-  } catch (e) { toast(e.message, 'err'); }
-}
-
-async function testMcpImport() {
-  const out = document.getElementById('mcp-import-result');
-  try {
-    const draft = _mcpDraftFromForm();
-    out.innerHTML = `<div class="loading">${escapeHtml(t('mcp.test_loading', '连接测试中…'))}</div>`;
-    const data = await api('POST', '/settings/mcp/test', draft);
-    _mcpImport = { draft, tools: data.tools || [] };
-    const warning = _mcpImport.tools.length > 20 ? `<p style="color:var(--danger);margin-bottom:8px">${escapeHtml(t('mcp.test_warning', '⚠ 发现 {count} 个工具，超过单次暴露 ≤20 的安全红线；请只勾选必要工具。', { count: _mcpImport.tools.length }))}</p>` : '';
-    out.innerHTML = `<p style="color:var(--success);margin-bottom:8px">${escapeHtml(t('mcp.test_success', '连接成功，发现 {count} 个工具。请选择要公开的最小集合：', { count: _mcpImport.tools.length }))}</p>${warning}${_mcpGroupTools(_mcpImport.tools)}`;
-    document.getElementById('mcp-import-save').disabled = false;
-  } catch (e) { _mcpImport = null; document.getElementById('mcp-import-save').disabled = true; out.innerHTML = `<div style="color:var(--danger)">${escapeHtml(e.message)}</div>`; }
-}
-
-async function importMcpServer() {
-  if (!_mcpImport) return;
-  const allow = [...document.querySelectorAll('[data-mcp-import-tool]:checked')].map(el => el.dataset.mcpImportTool);
-  try {
-    const result = await api('POST', '/settings/mcp/import', { ..._mcpImport.draft, allow_tools: allow });
-    toast(_mcpReloadToastText(result.reload_status, {
-      reloaded: t('mcp.imported', 'MCP server 已导入，已补齐默认本地策略'),
-      connectionFailed: t('mcp.import_connection_failed', 'MCP server 已导入并热重载，但未能连接'),
-      restartRequired: t('mcp.import_restart_required', 'MCP server 已导入，需要重启服务'),
-    }), _mcpReloadToastKind(result.reload_status)); _mcpImport = null; document.getElementById('mcp-import-save').disabled = true; document.getElementById('mcp-import-result').innerHTML = ''; loadMcpPage();
-  } catch (e) { toast(e.message, 'err'); }
-}
-
 async function saveMcpServer(name) {
-  const enabled = document.getElementById(`mcp-server-enabled-${name}`).checked;
-  const toolInputs = [...document.querySelectorAll(`[data-mcp-server="${name}"]`)];
+  const enabledControl = document.getElementById(`mcp-server-enabled-${name}`);
+  if (!enabledControl) return;
+  const enabled = enabledControl.checked;
+  const toolInputs = [...document.querySelectorAll(`[data-mcp-server="${CSS.escape(name)}"]`)];
   const proxyControl = document.getElementById(`mcp-server-use-proxy-${name}`);
   const body = { enabled };
   // A disabled server has no runtime-discovered checkboxes. Do not turn that
@@ -664,17 +608,26 @@ async function saveMcpServer(name) {
     domains: selectorDomains,
     include_unclassified: document.getElementById(`mcp-domain-include-unclassified-${name}`)?.checked !== false,
   } : null;
-  try { const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, body); toast(_mcpReloadToastText(result.reload_status, {
+  const section = document.getElementById(`mcp-server-enabled-${name}`)?.closest('[data-mcp-server-card]');
+  const save = section?.querySelector('[data-action="saveMcpServer"]');
+  if (save?.disabled) return;
+  if (save) save.disabled = true;
+  const submitted = section ? _mcpCardControls(section).filter(input => input.hasAttribute('data-mcp-server') || !input.closest('.mcp-tool-row')).map(input => [input, _mcpControlValue(input)]) : [];
+  try { const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, body);
+  _mcpMarkSaved(submitted);
+  toast(_mcpReloadToastText(result.reload_status, {
     reloaded: t('mcp.server_saved', '{name} 已热重载', { name }),
     connectionFailed: t('mcp.server_connection_failed', '{name} 已热重载，但未能连接', { name }),
     restartRequired: t('mcp.server_restart_required', '{name} 已保存，需要重启服务', { name }),
-  }), _mcpReloadToastKind(result.reload_status)); loadMcpPage(); }
+  }), _mcpReloadToastKind(result.reload_status)); await loadMcpPage(); }
   catch (e) { toast(e.message, 'err'); }
+  finally { if (save) save.disabled = false; }
 }
 
 async function reconnectMcpServer(name) {
-  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('section');
+  const card = document.getElementById(`mcp-server-enabled-${name}`)?.closest('[data-mcp-server-card]');
   const button = card?.querySelector('[data-action="reconnectMcpServer"]');
+  if (button?.disabled) return;
   if (button) button.disabled = true;
   try {
     const result = await api('POST', `/settings/mcp/${encodeURIComponent(name)}/reconnect`);
@@ -686,6 +639,7 @@ async function reconnectMcpServer(name) {
     await loadMcpPage();
   } catch (e) {
     toast(e.message, 'err');
+  } finally {
     if (button) button.disabled = false;
   }
 }

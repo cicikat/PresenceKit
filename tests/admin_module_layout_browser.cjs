@@ -46,7 +46,13 @@ const fs = require('fs'), path = require('path'), http = require('http'), assert
     assert.equal(await page.locator('#page-client-settings [data-layout-key="service-center"]').count(), 1);
     assert.equal(await page.locator('#page-client-settings > details.card').count(), 0);
     await page.evaluate(() => goto('autonomy-settings'));
-    assert.equal(await page.locator('#self-management-panel #scheduler-config-card').count(), 1);
+    const autonomy = page.locator('#page-autonomy-settings [data-layout-key="autonomy-main"]');
+    for (const id of ['self-management-panel', 'scheduler-config-card']) {
+      assert.equal(await page.locator('#' + id).count(), 1);
+      assert.equal(await autonomy.locator('#' + id).count(), 1);
+    }
+    assert.equal(await autonomy.locator('#self-management-panel #scheduler-config-card').count(), 0);
+    assert.equal(await autonomy.locator('#scheduler-config-card [data-action="saveSchedulerConfig"]').count(), 1);
     assert.equal(await page.locator('#autonomy-daily').locator('..').textContent().then(s => s.includes('?')), false);
     await page.evaluate(() => goto('feature-center'));
     assert.equal(await page.locator('#page-feature-center [data-i18n="settings_center.other_detailed_settings"],#page-feature-center [data-i18n="tools.binding_title"]').count(), 0);

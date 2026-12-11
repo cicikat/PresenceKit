@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'diary-sync-removed-20261210';
+const ADMIN_UI_FRAGMENT_VERSION = 'admin-detail-l23-20261211';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

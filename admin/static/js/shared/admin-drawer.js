@@ -75,56 +75,13 @@
       chip.appendChild(clone);
     }
     row.appendChild(chip);
-    const texts = document.createElement('span');
-    texts.className = 'ia-drawer-texts';
     const titleEl = document.createElement('span');
     titleEl.className = 'ia-drawer-title';
     titleEl.textContent = title;
-    texts.appendChild(titleEl);
-    const subEl = document.createElement('span');
-    subEl.className = 'ia-drawer-sub';
-    texts.appendChild(subEl);
-    row.appendChild(texts);
+    row.appendChild(titleEl);
     row.appendChild(chevronSvg());
     row.addEventListener('click', onClick);
-    return { row, subEl };
-  }
-
-  function drawerGroupLabel(text) {
-    const el = document.createElement('div');
-    el.className = 'ia-drawer-grouplabel';
-    el.textContent = text;
-    return el;
-  }
-
-  /* Subtitle for a drawer row: first description text inside the target
-     section / focus card of the (possibly not yet loaded) host fragment. */
-  function sectionSubtitle(page, sectionKey, focusId) {
-    const container = document.getElementById(`page-${page}`);
-    if (!container) return '';
-    let scope = container;
-    if (focusId && document.getElementById(focusId)) {
-      scope = document.getElementById(focusId);
-    } else if (sectionKey) {
-      scope = container.querySelector(`[data-layout-key="${CSS.escape(sectionKey)}"]`) || container;
-    }
-    const el = scope.querySelector(
-      '.admin-description, .sectionintro, .cardhead .note, .cardhead p, .cardbody > p')
-      || scope.querySelector('p')
-      || container.querySelector('.pagehead .sub, .pagehead-sub');
-    const text = el ? el.textContent.trim().replace(/\s+/g, ' ') : '';
-    return text.length > 90 ? `${text.slice(0, 90)}…` : text;
-  }
-
-  function fillSubtitles(page, pendingSubs) {
-    if (typeof loadPageFragment !== 'function') return;
-    loadPageFragment(page).then(() => {
-      pendingSubs.forEach(({ subEl, section, focus }) => {
-        if (subEl && !subEl.textContent) {
-          subEl.textContent = sectionSubtitle(page, section, focus);
-        }
-      });
-    }).catch(() => { /* subtitles are decorative */ });
+    return { row };
   }
 
   function openAreaDrawer(areaKey) {
@@ -137,10 +94,8 @@
       : label(titleKey, areaKey);
     const list = document.createElement('div');
     list.className = 'ia-drawer-list';
-    if (entries.length >= 6) list.appendChild(drawerGroupLabel(label(titleKey, areaKey)));
-    const pendingSubs = [];
     entries.forEach(([labelKey, labelZh, page, section, focus]) => {
-      const { row, subEl } = buildDrawerRow({
+      const { row } = buildDrawerRow({
         title: label(labelKey, labelZh),
         iconPage: page,
         onClick: () => {
@@ -149,16 +104,9 @@
         },
       });
       list.appendChild(row);
-      pendingSubs.push({ subEl, section, focus: focus || null, page });
     });
     openAdminDrawer(title, list);
-    const byPage = new Map();
-    pendingSubs.forEach((item) => {
-      if (!item.page) return;
-      if (!byPage.has(item.page)) byPage.set(item.page, []);
-      byPage.get(item.page).push(item);
-    });
-    byPage.forEach((items, page) => fillSubtitles(page, items));
+
   }
 
   /* Cardfix: every landing/overview card now opens this page drawer instead
@@ -194,13 +142,11 @@
       : label(info[1], page);
     const list = document.createElement('div');
     list.className = 'ia-drawer-list';
-    const pendingSubs = [];
     const sections = sectionList(page);
     const addSectionRows = () => {
       const visible = sections.filter(([key]) => key !== 'behavior-index');
-      if (visible.length >= 6) list.appendChild(drawerGroupLabel(label(info[1], page)));
       visible.forEach(([key, labelKey, labelZh]) => {
-        const { row, subEl } = buildDrawerRow({
+        const { row } = buildDrawerRow({
           title: label(labelKey, labelZh),
           iconPage: page,
           focused: Boolean(opts.focusSection) && opts.focusSection === key,
@@ -210,14 +156,13 @@
           },
         });
         list.appendChild(row);
-        pendingSubs.push({ subEl, section: key, focus: null });
       });
     };
     const addHarvestRows = (container) => {
       const harvested = container ? harvestCards(container, page) : [];
       if (!harvested.length) return false;
       harvested.forEach(({ title: cardTitle, focusId }) => {
-        const { row, subEl } = buildDrawerRow({
+        const { row } = buildDrawerRow({
           title: cardTitle,
           iconPage: page,
           onClick: () => {
@@ -226,7 +171,6 @@
           },
         });
         list.appendChild(row);
-        pendingSubs.push({ subEl, section: null, focus: focusId });
       });
       return true;
     };
@@ -248,7 +192,6 @@
       }
     }
     openAdminDrawer(title, list);
-    if (pendingSubs.length) fillSubtitles(page, pendingSubs);
     if ((!sections || !sections.length) && typeof loadPageFragment === 'function') {
       loadPageFragment(page).then((container) => {
         const fallback = list.querySelector('[data-ia-fallback-row]');
@@ -258,7 +201,6 @@
           // (owner-turn-api, whose cards are nested below harvest depth).
           if (addHarvestRows(container)) {
             fallback.remove();
-            fillSubtitles(page, pendingSubs);
           }
         }
       }).catch(() => { /* fallback row still works */ });
