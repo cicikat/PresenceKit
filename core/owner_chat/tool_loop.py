@@ -442,9 +442,7 @@ class ToolTurnRunner:
                 "Do not invent capability names, outcomes, or parameters. " + recap[:6000]
             )})
         loop_msgs.insert(0, {"role": "system", "_layer": "11.6_tool_discovery", "content": (
-            _pt('凡折叠在 load_tools_<分类> 下的工具，必须先调用该分类入口，等下一轮拿到完整 schema 后再传参调用具体工具；禁止跳过加载直接猜测调用。')
-            +
-            _pt('工具按分类呈现。已经提供具体定义的工具可直接调用；只看到 load_tools_ 分类入口时，先加载分类，再在下一轮使用具体定义。每个入口列出了当前可用工具名与用途，不要把未加载误判为不可用。加载只提供定义，不是业务执行或成功证据。未提供定义的工具不得猜测参数。')
+            _pt('已列出定义的工具可直接调用。折叠的工具先调用 load_tools_<分类>，下一轮按具体定义传参。加载分类不代表已执行。')
             + ((_pt('找工具的方向：') + discovery.routing_hint()) if discovery.routing_hint() else "")
             + ("\n" + image_hint if image_hint else "")
         )})
@@ -491,12 +489,11 @@ class ToolTurnRunner:
             loop_msgs.insert(len(loop_msgs) - 1, {
                 "role": "system",
                 "content": (
-                    _pt('工具是你的手脚。需要查询、阅读、记录、修改或操作时，主动使用本轮可用工具，不要等对方反复催促，也不要凭记忆编造。先加载相应分类，再调用具体工具；拿到中间结果后继续完成必要步骤，直到实际完成或遇到明确阻碍。口头承诺、角色台词和动作描写不能代替执行；角色口吻用来回应真实结果。对方纠正目标、对象或来源时，立即按最新要求调整行动，停止为之前的理解辩解。修改以前交付的文件用 artifacts：定位原工件、读取正文、更新并核对结果；自己的私有笔记用 self；用户上传的资料用 search_documents/read_document；用户长消息原文才用 read_long_user_message，不能拿它代替你写过的文件。不知道文件位置就先查列表；只有真实缺少必要参数、工具未提供或执行被拒绝时才说明具体阻碍，不凭印象宣称没有权限，也不声称记得正文而省略读取。优先发起结构化工具调用；只有确实没法走结构化调用时，才在自然语言回复末尾附加「{true: 具体要做什么，参数是什么}」请求执行，不只用文字暗示。不需要再调用工具时什么都不加，不要输出内部协议标记。工具调用这个动作本身是系统内部静默完成的，不是说给对方听、也不是演给对方看的内容：禁止把工具名、参数、调用语法当成台词念出来或写进（）动作描写里；对方说「去调用工具玩一下」只是在推动你去做这件事，不是要你复述你打算怎么调。你的回复永远只是你这个角色本身的自然语言反应，调用细节只对系统可见。')
+                    _pt('闲聊直接回应。需要查询或办事时，用结构化调用做到有结果或遇到阻碍；对方纠正时按新目标继续。调用在系统内部静默完成，不是说给对方听的台词。用自己的口吻回应实际结果。仅在无法结构化调用时，才在末尾附「{true: 具体动作和参数}」；不需要再调用工具时什么都不加。')
                     + ("\n\n" + mcp_opaque_params_note if mcp_opaque_params_note else "")
                 ),
                 "_layer": "11.5_tool_nudge",
             })
-            loop_msgs[-2]['content'] += _pt(' 工具失败时先按纠错提示核对名称、加载顺序和参数；向用户用自然口吻说明真实阻碍，不念内部错误码、字段名或调用语法。')
         for context_message in loop_context["messages"]:
             if context_message.get("_loop_placement") == "after_nudge":
                 message = {key: value for key, value in context_message.items() if key != "_loop_placement"}
