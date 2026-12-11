@@ -28,6 +28,21 @@ CATEGORIES = {
     "system": "系统与设备管理",
     "media": "生成图片：按提示词画图",
 }
+# Presentation groups partition already-authorized schemas; config and execution
+# continue to use the registry category.
+DISCOVERY_GROUPS = {
+    **CATEGORIES,
+    "device_files": "本机授权目录与文件：查找、读取、编辑和跟进桌面文件任务",
+    "web_preview": "本机网页预览：打开、操作、截图和检查授权工作区内的页面",
+    "cloud_tasks": "云沙盒后台任务：派单、查询、回复提问或停止",
+    "credential_vault": "密码保险箱：查已保存凭据的元数据或请求用户填写",
+    "character_plans": "角色自己的长期目标和定时自唤醒：创建、调整或取消",
+}
+LOAD_GUIDANCE = {
+    "device_files": "在已授权工作区内操作。简单读查用单项操作；按游标续读，截断结果只代表一页。复合任务使用明确的操作意图；启动后沿用同一任务 ID 核对进度、纠正或取消。已受理只表示提交，只有保存核验回执才能声称改动已保存。",
+    "web_preview": "用已授权工作区打开本地网页，后续沿用同一会话和新快照引用。截图后需要视觉检查时使用真实截图哈希。",
+}
+
 # One line per category: when to reach for it. Only categories that are actually
 # exposed this turn are rendered (see routing_hint()).
 ROUTES = {
@@ -64,9 +79,11 @@ class ToolDiscovery:
             if name in direct:
                 self.direct.append(deepcopy(schema))
                 continue
-            category = registry.get(name, {}).get("category")
+            spec = registry.get(name, {})
+            category = spec.get("category")
             if category in CATEGORIES and not name.startswith(PREFIX):
-                self.groups.setdefault(category, []).append(deepcopy(schema))
+                group = category if category == "mcp" else spec.get("discovery_group", category)
+                self.groups.setdefault(group if group in DISCOVERY_GROUPS else category, []).append(deepcopy(schema))
         self.loaded: set[str] = set()
 
     def _contents(self, category: str) -> str:
@@ -98,7 +115,7 @@ class ToolDiscovery:
 
     def schemas(self) -> list[dict]:
         result = list(self.direct)
-        for category, description in CATEGORIES.items():
+        for category, description in DISCOVERY_GROUPS.items():
             description = _pt(description)
             if category not in self.groups:
                 continue
@@ -124,4 +141,6 @@ class ToolDiscovery:
             receipt += _pt('既有交付文件先定位、读取，再修改并核对同一份文件。')
         elif category == "info":
             receipt += _pt('上传资料用文档工具；用户发过的长消息用长消息工具。')
+        if category in LOAD_GUIDANCE:
+            receipt += _pt(LOAD_GUIDANCE[category])
         return receipt, True

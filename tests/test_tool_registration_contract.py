@@ -43,11 +43,15 @@ async def test_activity_query_dispatches_with_trusted_scope(sandbox):
     assert payload['total'] == 1
 
 
-def test_pin_tools_are_available_before_loading_memory():
+def test_pin_tools_are_discoverable_and_load_with_memory():
     from core.tool_runtime.registry import get_loop_direct_tool_names
     names = {'pin_tool_result', 'unpin_tool_result', 'list_tool_result_pins'}
     schemas = [{'type': 'function', 'function': {'name': name, 'parameters': {}}} for name in names]
     discovery = ToolDiscovery(schemas, _TOOL_REGISTRY, direct=get_loop_direct_tool_names())
+    [entry] = discovery.schemas()
+    assert entry['function']['name'] == 'load_tools_memory'
+    assert all(name in entry['function']['description'] for name in names)
+    assert discovery.load('load_tools_memory', {})[1]
     assert {s['function']['name'] for s in discovery.schemas()} == names
 
 

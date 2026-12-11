@@ -79,28 +79,6 @@ def _principal_allowed(uid, char_id, autonomy=False):
     return bool(not autonomy and service.allowed(uid, char_id))
 
 
-def _loop_context_provider(context):
-    if not (set(context.get("tool_names") or ()) & NAMES):
-        return None
-    return {"role": "system", "_layer": "11.6_device_file_agent", "_loop_placement": "prepend", "content": (
-        "For local desktop files, device_workspace_list and device_file_* tools are directly available. "
-        "Use device_file_list_dir/stat/find_name/search_text/read for independent read-only operations. "
-        "Name search never reads contents; search_text requires content_search=true in options. "
-        "Follow next_cursor and truncated; incomplete results are not all files. "
-        "Use device_file_task_start for compound work and set operation_intent explicitly: inspect/search/read/edit/create. "
-        "Skip tool discovery and Computer Use for supported file primitives. "
-        "Pass the exact filename or path, location hints and requested change in the goal; the worker searches "
-        "within the selected grant. If no grant covers the target, ask the owner for its location or access. "
-        "Check the same task ID once after starting. For queued or running work, report that it is in progress. "
-        "On follow-up, use active_task, the known task ID or recent_task from the workspace tool. "
-        "Steer an active task when the owner corrects it. "
-        "Report a saved edit only if the receipt confirms saved_and_verified. Zero writes is valid for read-only intent. "
-        "request_status=accepted is submission only; task_status is the work result. "
-        "Tests/scripts use an authorized process executor or existing MCP, not the file planner; "
-        "GUI goals use Computer Use. Server copies are handled by chat artifact tools."
-    )}
-
-
 async def execute(name, uid, char_id, args):
     actor = TaskPrincipal.reality(uid, char_id)
     parameters = SPECS[name][1]
@@ -176,14 +154,14 @@ def register(registry):
             "echo_event_log": False,
             "private_receipt": True,
             "receipt_validity_mode": "required",
-            "loop_direct": True,
+            "loop_direct": name == "device_workspace_list",
+            "discovery_group": "web_preview" if name in BROWSER_SPECS else "device_files",
             "loop_owner_only": True,
             "allowed_origins": frozenset({"assistant_loop", "assistant_loop_relay"}),
             "allow_in_group": False,
             "principal_allowed": _principal_allowed,
             "admission_denial_message": "device_file_denied",
             "private_context_flag": "_private_device_file",
-            "loop_context_provider": _loop_context_provider,
         }
 
 

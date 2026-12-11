@@ -815,7 +815,7 @@ def register_tools(registry):
     registry["start_sandbox_task"] = {
         "func": _start_sandbox_task_wrapper,
         "is_enabled": _sandbox_start_enabled,
-        "loop_direct": True,
+        "discovery_group": "cloud_tasks",
         "description": (
             "把一个耗时的技术任务（跑脚本、批量处理文件、抓取与调试等）派给独立云沙盒子代理后台执行，并立即返回 task_id，不阻塞当前对话。"
             "子代理在隔离沙盒里多步执行，完成后会主动汇报。不要提供 shell 命令、绝对路径、凭据或身份字段；"
@@ -841,7 +841,7 @@ def register_tools(registry):
     registry["get_sandbox_task"] = {
         "func": _get_sandbox_task_wrapper,
         "is_enabled": _sandbox_enabled,
-        "loop_direct": True,
+        "discovery_group": "cloud_tasks",
         "description": "查询云沙盒任务的进度、脱敏步数流水（steps 分页）、结论摘要与产物引用。步数较多时用 step_offset/step_limit 翻页查看子代理具体跑了什么。",
         "dangerous": False, "category": "info", "effect": "read",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
@@ -857,7 +857,7 @@ def register_tools(registry):
     registry["list_sandbox_tasks"] = {
         "func": _list_sandbox_tasks_wrapper,
         "is_enabled": _sandbox_enabled,
-        "loop_direct": True,
+        "discovery_group": "cloud_tasks",
         "description": "列出当前角色近期的云沙盒任务摘要（状态、目标预览、步数、产物数），用于多任务并行或隔轮找回之前的任务 ID。",
         "dangerous": False, "category": "info", "effect": "read",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
@@ -871,7 +871,7 @@ def register_tools(registry):
     registry["cancel_sandbox_task"] = {
         "func": _cancel_sandbox_task_wrapper,
         "is_enabled": _sandbox_enabled,
-        "loop_direct": True,
+        "discovery_group": "cloud_tasks",
         "description": "取消正在执行的云沙盒任务；子代理会立即停止并销毁沙盒会话。",
         "dangerous": False, "category": "info", "effect": "write",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
@@ -884,7 +884,7 @@ def register_tools(registry):
     registry["reply_sandbox_task"] = {
         "func": _reply_sandbox_task_wrapper,
         "is_enabled": _sandbox_enabled,
-        "loop_direct": True,
+        "discovery_group": "cloud_tasks",
         "description": (
             "回复一个停在 waiting_input 的云沙盒任务：子代理提问后会话被冻结保留，"
             "用本工具把答复带回去，它会带着原上下文原地继续执行。任务不在等待状态、"
@@ -907,7 +907,7 @@ def register_tools(registry):
     registry["list_vault_credentials"] = {
         "func": _list_vault_credentials_wrapper,
         "is_enabled": _vault_enabled,
-        "loop_direct": True,
+        "discovery_group": "credential_vault",
         "description": (
             "列出密码保险箱里已保存凭据的元数据（名称、类型、站点、网址、账号、备注、是否启用），"
             "供派沙盒任务前核对可用的 credential_id。只返回元数据，绝不包含任何密码或密钥明文。"
@@ -922,7 +922,7 @@ def register_tools(registry):
     registry["request_credential_input"] = {
         "func": _request_credential_input_wrapper,
         "is_enabled": _vault_enabled,
-        "loop_direct": True,
+        "discovery_group": "credential_vault",
         "description": (
             "向主人弹出凭据填写窗口：当缺少某个站点的登录凭据、凭据已停用，或沙盒子代理提示需要新登录/密码时调用。"
             "调用后立即返回请求编号，不阻塞对话；主人提交后凭据会存入保险箱并生成 credential_id。"

@@ -378,7 +378,6 @@ def register_tools(registry):
         registry[_pin_name]={'func':getattr(_tool_result_pins,_pin_name),'category':'memory','dangerous':False,
             'description':_pin_description,'parameters':{'type':'object','additionalProperties':False,'properties':_pin_properties,'required':_pin_required},
             'examples':[_pin_description],'keywords':['临时驻留','复用','标记工具结果'],'trace_args':list(_pin_properties),'echo_event_log':False}
-        registry[_pin_name]["loop_direct"] = True
         registry[_pin_name]["allow_in_group"] = False
         registry[_pin_name]["failure_hint_fn"] = _tool_result_pins.failure_hint
 

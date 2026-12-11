@@ -1,4 +1,11 @@
 {
+  "本机授权目录与文件：查找、读取、编辑和跟进桌面文件任务": "Find, read or edit files in granted desktop workspaces and follow local file tasks",
+  "本机网页预览：打开、操作、截图和检查授权工作区内的页面": "Open, operate, capture and inspect local pages in an authorized desktop workspace",
+  "云沙盒后台任务：派单、查询、回复提问或停止": "Start or inspect cloud sandbox jobs, answer a waiting job or cancel it",
+  "密码保险箱：查已保存凭据的元数据或请求用户填写": "Look up saved credential metadata or request credential input from the owner",
+  "角色自己的长期目标和定时自唤醒：创建、调整或取消": "Create, revise or cancel character goals and scheduled self-wakeups",
+  "在已授权工作区内操作。简单读查用单项操作；按游标续读，截断结果只代表一页。复合任务使用明确的操作意图；启动后沿用同一任务 ID 核对进度、纠正或取消。已受理只表示提交，只有保存核验回执才能声称改动已保存。": "Use a granted workspace. For simple reads use individual operations and follow cursors on truncated results. Give compound jobs an explicit operation intent. After submission check progress, steer or cancel using the same task ID. Only a verified save receipt establishes that edits were saved.",
+  "用已授权工作区打开本地网页，后续沿用同一会话和新快照引用。截图后需要视觉检查时使用真实截图哈希。": "Open local pages in a granted workspace. Reuse the same session and fresh snapshot references. For visual review use the actual screenshot hash.",
   "已列出定义的工具可直接调用。折叠的工具先调用 load_tools_<分类>，下一轮按具体定义传参。加载分类不代表已执行。": "Call a tool directly if its definition is present. For folded tools, call load_tools_<category> first, then use the specific definition on the next step. Loading a category executes no action.",
   "闲聊直接回应。需要查询或办事时，用结构化调用做到有结果或遇到阻碍；对方纠正时按新目标继续。调用在系统内部静默完成，不是说给对方听的台词。用自己的口吻回应实际结果。仅在无法结构化调用时，才在末尾附「{true: 具体动作和参数}」；不需要再调用工具时什么都不加。": "Reply directly to casual conversation. For a lookup or action, use structured calls until you have a result or a concrete blocker. Follow the user's latest correction. Calls are silent and internal. Respond to the actual result in your own voice. Only if structured calls are unavailable, append {true: the action and its arguments}. Append nothing when no call is needed.",
   "既有交付文件先定位、读取，再修改并核对同一份文件。": "Locate and read the existing deliverable, then update and verify that same file.",

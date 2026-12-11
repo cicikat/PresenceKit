@@ -150,12 +150,13 @@ async def test_request_credential_input_tool_creates_pending_request(sandbox):
     assert FAKE_SECRET not in out
 
 
-def test_vault_tools_registered_loop_direct(sandbox):
+def test_vault_tools_share_credential_discovery_entry(sandbox):
     from core.tool_runtime.registry import _TOOL_REGISTRY
 
     for name in ("list_vault_credentials", "request_credential_input"):
         entry = _TOOL_REGISTRY[name]
-        assert entry["loop_direct"] is True
+        assert entry["discovery_group"] == "credential_vault"
+        assert not entry.get("loop_direct")
         assert entry["examples"] and entry["keywords"]
     start_entry = _TOOL_REGISTRY["start_sandbox_task"]
     assert "credential_ids" in start_entry["parameters"]["properties"]

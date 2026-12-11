@@ -138,7 +138,7 @@ def register_tools(registry):
     registry["pin_self_wakeup"] = {
         "func": _pin_self_wakeup_wrapper,
         "is_enabled": _self_wakeup_enabled,
-        "loop_direct": True,
+        "discovery_group": "character_plans",
         "description": (
             "给自己设一个未来的唤醒 Pin（自己的闹钟，不是给主人的提醒）：到点后你会以自己的名义"
             "醒来进入一段私人工作回合，静默优先——可以读写自己的 self/ 笔记、查看沙盒任务、看图、"
@@ -171,7 +171,7 @@ def register_tools(registry):
     registry["list_self_wakeups"] = {
         "func": _list_self_wakeups_wrapper,
         "is_enabled": _self_wakeup_enabled,
-        "loop_direct": True,
+        "discovery_group": "character_plans",
         "description": "列出你给自己设的唤醒 Pin（默认只看未完成的），含 pin_id、revision、到期时间与标题。",
         "dangerous": False, "category": "info", "effect": "read",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
@@ -185,7 +185,7 @@ def register_tools(registry):
     registry["update_self_wakeup"] = {
         "func": _update_self_wakeup_wrapper,
         "is_enabled": _self_wakeup_enabled,
-        "loop_direct": True,
+        "discovery_group": "character_plans",
         "description": (
             "修改一个尚未触发的唤醒 Pin（改标题、时间、周期、静默偏好或交接便签）。"
             "必须带上 list_self_wakeups 里看到的 expected_revision 做并发校验，版本对不上会返回 revision_conflict。"
@@ -208,7 +208,7 @@ def register_tools(registry):
     registry["cancel_self_wakeup"] = {
         "func": _cancel_self_wakeup_wrapper,
         "is_enabled": _self_wakeup_enabled,
-        "loop_direct": True,
+        "discovery_group": "character_plans",
         "description": "取消一个唤醒 Pin。必须带上当前 expected_revision 做并发校验。",
         "dangerous": False, "category": "info", "effect": "write",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
