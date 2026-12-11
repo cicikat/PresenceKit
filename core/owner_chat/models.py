@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import TYPE_CHECKING, Any, Sequence
 
 if TYPE_CHECKING:
@@ -12,6 +13,11 @@ if TYPE_CHECKING:
     from core.pretool_router import PreToolRouteResult
     from core.session_state import SessionState
     from core.write_envelope import WriteEnvelope
+
+
+class PromptLayoutRoute(Enum):
+    # Internal presentation metadata, not a principal or authorization signal.
+    AUTHENTICATED_DESKTOP = "authenticated_desktop"
 
 
 @dataclass(frozen=True)
@@ -50,6 +56,7 @@ class OwnerChatTurn:
     # ASR guards): rendered via the prompt builder's independent layer,
     # never persisted as user text.
     turn_context_texts: tuple[str, ...] = ()
+    prompt_layout_route: PromptLayoutRoute | None = None
 
 
 @dataclass(frozen=True)

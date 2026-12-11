@@ -199,6 +199,7 @@ class ToolTurnRunner:
         is_proactive: bool = False,
         exclude_tools: set[str] | None = None,
         tool_event_observer=None,
+        stable_owner_prompt_prefix: bool = False,
         tool_call_required: bool = False,
         required_tool_names: list[str] | set[str] | tuple[str, ...] = (),
         allowed_tool_categories: frozenset[str] | None = None,
@@ -497,6 +498,11 @@ class ToolTurnRunner:
             if context_message.get("_loop_placement") == "after_nudge":
                 message = {key: value for key, value in context_message.items() if key != "_loop_placement"}
                 loop_msgs.insert(max(0, len(loop_msgs) - 1), message)
+
+        if (stable_owner_prompt_prefix and not is_group and not is_proactive
+                and not _slim_cfg.get("enabled")):
+            from core.owner_chat.prompt_cache_layout import arrange_private_prefix
+            loop_msgs = arrange_private_prefix(loop_msgs)
 
         state = ToolLoopStepState(
             loop_msgs=loop_msgs, tools=tools, discovery=discovery,

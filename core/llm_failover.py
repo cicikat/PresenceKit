@@ -379,6 +379,7 @@ def _record_row(
     sdk_retry_policy: str = "",
     effective_preset: str = "",
     tool_history_present: bool = False,
+    prompt_cache: dict | None = None,
 ) -> None:
     from core.api_call_log import append
 
@@ -405,6 +406,7 @@ def _record_row(
         skip_reason=skip_reason,
         logical_final=logical_final,
         sdk_retry_policy=sdk_retry_policy,
+        prompt_cache=prompt_cache,
     )
 
 
@@ -425,10 +427,12 @@ def _row_from_mc(
     output_hint: str = "",
     failover: bool = False,
     tool_history_present: bool = False,
+    prompt_cache: dict | None = None,
 ) -> None:
     _record_row(
         effective_preset=str(getattr(mc, "name", "") or ""),
         tool_history_present=tool_history_present,
+        prompt_cache=prompt_cache,
         caller=caller,
         purpose=purpose,
         provider=str(getattr(mc, "provider_kind", "") or "unknown"),
@@ -508,6 +512,7 @@ async def execute_create(
 ) -> AttemptOutcome:
     """Retry inference only; tool dispatch and receipts remain owned by the loop."""
     from core.llm_protocol import create as create_protocol_response
+    from core.prompt_cache_metrics import actual_measurement
 
     purpose = purpose or call_category
     logical_id = new_logical_call_id()
@@ -690,6 +695,8 @@ async def execute_create(
             mc, tool_history_present=tool_history, caller=caller, purpose=purpose, duration_ms=duration_ms, ok=True,
             logical_call_id=logical_id, attempt_id=attempt_id, route_role=role,
             switch_reason=switch_reason, logical_final=True, failover=failover,
+            prompt_cache=actual_measurement(prepared.messages, prepared.tools, mode="create",
+                usage=getattr(value, "usage", None)) if call_category == "chat" else None,
         )
         return AttemptOutcome(
             ok=True, value=value, mc=mc, role=role, preset=mc.name,
@@ -801,6 +808,7 @@ async def execute_stream(
 ) -> AsyncIterator[str]:
     """Yield text deltas; switch only before any user-visible text is yielded."""
     from core.llm_protocol import stream_text
+    from core.prompt_cache_metrics import (actual_measurement, begin_stream_measurement, end_stream_measurement)
 
     purpose = purpose or call_category
     logical_id = new_logical_call_id()
@@ -858,6 +866,7 @@ async def execute_stream(
         gen_kwargs = dict(prepared.gen_kwargs)
         gen_kwargs["timeout"] = min(float(gen_kwargs.get("timeout") or category_timeout(call_category)), remaining)
         emitted = False
+        cache_token, cache_counts = begin_stream_measurement(call_category == "chat")
         try:
             async for piece in stream_text(mc, prepared.messages, gen_kwargs=gen_kwargs):
                 if piece:
@@ -888,12 +897,16 @@ async def execute_stream(
                      if category == UpstreamQuotaExhausted.code else exc)
             wrapped = StreamAttemptError(error, category=category, reason=reason, emitted=emitted, mc=mc)
             raise wrapped from exc
+        finally:
+            end_stream_measurement(cache_token)
         duration_ms = int((time.perf_counter() - started) * 1000)
         confirm_business_success(mc.name, call_category)
         _row_from_mc(
             mc, caller=caller, purpose=purpose, duration_ms=duration_ms, ok=True,
             logical_call_id=logical_id, attempt_id=attempt_id, route_role=role,
             switch_reason=switch_reason, logical_final=True, failover=failover,
+            prompt_cache=actual_measurement(prepared.messages, [], mode="stream_text",
+                counts=cache_counts) if cache_counts is not None else None,
         )
 
     switch_reason = ""
