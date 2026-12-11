@@ -8,7 +8,7 @@ _TEXT = frozenset({
     ".txt", ".json", ".yaml", ".yml", ".toml", ".csv", ".log", ".css",
     ".xml", ".ini", ".cfg", ".conf", ".py", ".js", ".ts", ".sh", ".c",
     ".h", ".cpp", ".hpp", ".rs", ".go", ".java", ".rb", ".php", ".sql",
-    ".r", ".lua",
+    ".r", ".lua", ".tsv", ".mjs", ".tsx", ".jsx", ".jsonl", ".ps1", ".rst",
 })
 
 
@@ -16,7 +16,7 @@ def preview_descriptor(filename: str, *, text_only: bool = False) -> dict[str, i
     ext = PurePosixPath(filename).suffix.lower()
     if ext in {".html", ".htm"}:
         kind = "html"
-    elif ext == ".md":
+    elif ext in {".md", ".markdown"}:
         kind = "markdown"
     elif ext in _TEXT:
         kind = "text"
