@@ -24,7 +24,7 @@
 （含角色卡 `presence_ext.tool_categories*`、`config.tool_exposure.*`、`tool_loop.categories`、owner_input 的
 `allowed_tool_categories`）；不含 `info` 的白名单不展开。autonomy 写工具资格（`_SANDBOXED_WRITE_CATEGORIES`）、
 危险模式闸等按 category 的判断，对新三类与原 `info` 同等对待。
-分类被选中后，下一次模型请求用该类完整具体 schema 替换入口，其他分类继续只显示入口。
+分类被选中后，下一次模型请求用该类完整具体 schema 替换入口，其他分类继续只显示入口。首轮目录每项只列一次名称，内置工具保留简短用途，MCP 只列名称。交付文件的读改核对和上传资料与长消息的区分，分别随 artifacts、info 加载回执下发。
 不截断工具数，不自动按关键词加载，不在日志层伪装缩减。
 
 2026-09-28：入口描述里列出该分类包含的工具名（工单287起全部保留，不再隐藏尾部工具），

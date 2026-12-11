@@ -76,6 +76,33 @@ async def test_first_request_only_categories_then_selected_schema(harness):
 
 
 @pytest.mark.asyncio
+async def test_small_talk_keeps_catalogue_searchable_and_defers_file_instructions(harness, monkeypatch):
+    """Casual chat can discover rare tools without carrying file workflows in the nudge."""
+    script, requests, executions, run = harness
+    _patch_tool_loop_config(monkeypatch, categories=["memory", "artifacts"], exclude_tools=[])
+    from core.tool_dispatcher import _TOOL_REGISTRY
+    names = ("read_hds_heart_rate", "update_artifact")
+    schemas = [{"type": "function", "function": {
+        "name": name, "description": _TOOL_REGISTRY[name]["description"],
+        "parameters": _TOOL_REGISTRY[name]["parameters"],
+    }} for name in names]
+    monkeypatch.setattr("core.tool_dispatcher.get_tools_schema", lambda **kwargs: schemas)
+    script.extend([turn(content="你好"), turn(call("load_tools_artifacts")), turn(content="好")])
+    await run("来跟你打个招呼。")
+    first = requests[0]
+    entries = {row["function"]["name"]: row["function"]["description"] for row in first["tools"]}
+    assert entries["load_tools_memory"].count("read_hds_heart_rate") == 1
+    assert "心率" in entries["load_tools_memory"]
+    assert "update_artifact" in entries["load_tools_artifacts"]
+    nudge = next(m["content"] for m in first["messages"] if m.get("_layer") == "11.5_tool_nudge")
+    assert len(nudge) <= 180
+    await run("接着改你上次交给我的那份文件。")
+    assert "update_artifact" in requests[-1]["names"]
+    assert any("核对同一份文件" in str(m["content"]) for m in requests[-1]["messages"] if m["role"] == "tool")
+    assert executions == []
+
+
+@pytest.mark.asyncio
 async def test_used_tool_stream_does_not_publish_loading_announcement(harness, monkeypatch):
     script, requests, executions, run = harness
     script.extend([turn(call("load_tools_info")), turn(call("web_search", {"query": "天气"})), turn(content="好了")])

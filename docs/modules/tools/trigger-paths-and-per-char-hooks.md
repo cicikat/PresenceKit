@@ -94,11 +94,10 @@ hello 字段或协商流程。
   不注入伪成功结果，Path C 仍可按正常 schema 重试，并在统一观测中标记
   `fast_failed_then_loop_retry=true`。
 
-  工具意愿软提示（`tool_loop.nudge_hint`，默认 true，Brief 29 · 5）：loop 首步在
-  279 更新：明确“工具是你的手脚”，受托操作应连续执行到真实结果；纠正目标后调整行动，区分自有笔记、交付工件、上传资料和用户长消息，不以角色台词代替操作。
-  messages 尾部、用户消息之前插入一条 system 提示"需要外部信息或操作时，直接调用可用
-  工具，不要凭记忆编造。"（`_layer: "11.5_tool_nudge"`），利用 recency 位置缓解弱代理
-  模型不主动调工具的问题。只在 loop 首次组装 messages 时注入一次，只存在于本轮
+  工具意愿软提示（`tool_loop.nudge_hint`，默认 true）在用户消息之前插入
+  `11.5_tool_nudge`。闲聊直接回应；受托查询或操作时跟进真实结果，用户纠正目标后随之调整。
+  分类入口保留获授权工具的名称与简短用途，文件操作细则随对应分类加载。
+  只在 loop 首次组装 messages 时注入一次，只存在于本轮
   `loop_msgs` 副本里，不进 short_term history，也不经过 prompt_builder 的层级消融机制
   （那套只覆盖 `build()` 组装出的 messages，与 loop 的一次性 messages 是两条链路）。
   有工具能力的步骤仍保留 `{true: 意图}` 二次调用协议；不需要再调用时不要输出内部标记。

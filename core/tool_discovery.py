@@ -76,18 +76,15 @@ class ToolDiscovery:
         say, a heart-rate reader lives behind ``memory`` — which made several
         exposed tools effectively unreachable.
         """
-        names = [(schema.get("function") or schema).get("name", "") for schema in self.groups[category]]
-        names = [name for name in names if name]
-        listed = "、".join(names)
-        if category != "mcp":
-            purposes = []
-            for schema in self.groups[category]:
-                function = schema.get("function") or schema
-                description = " ".join(str(function.get("description", "")).split())[:80]
-                if description:
-                    purposes.append(f"{function.get('name', '')}：{description}")
-            if purposes:
-                listed += _pt('。用途：') + "；".join(purposes)
+        entries = []
+        for schema in self.groups[category]:
+            function = schema.get("function") or schema
+            name = function.get("name")
+            if not name:
+                continue
+            description = " ".join(str(function.get("description") or "").split())[:80]
+            entries.append(f"{name}：{description}" if description and category != "mcp" else name)
+        listed = "；".join(entries)
         text = (_pt('含：') + f'{listed}' + '。') if listed else ""
         if category == "self":
             text += _pt('需要积累MCP用法时，可以在自己的空间维护笔记或能力表，记录真实用途、调用结果与限制；使用前重新核对当前连接和授权，旧笔记不证明能力仍可用。')
@@ -122,4 +119,9 @@ class ToolDiscovery:
         if category in self.loaded:
             return _pt('该分类已加载。请使用当前提供的具体工具。未执行任何业务操作。'), False
         self.loaded.add(category)
-        return (_pt('已加载 ') + f'{category}' + _pt(' 的工具定义，下一轮可调用具体工具。未执行任何业务操作。')), True
+        receipt = (_pt('已加载 ') + f'{category}' + _pt(' 的工具定义，下一轮可调用具体工具。未执行任何业务操作。'))
+        if category == "artifacts":
+            receipt += _pt('既有交付文件先定位、读取，再修改并核对同一份文件。')
+        elif category == "info":
+            receipt += _pt('上传资料用文档工具；用户发过的长消息用长消息工具。')
+        return receipt, True
