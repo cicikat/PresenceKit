@@ -2,7 +2,7 @@ function conversationFields() { return [
   [t('settings_center.chat_mode',"聊天模式"),'/chat-mode','PUT',[['mode',t('settings_center.mode',"模式"),['chat','roleplay'],[t('settings_center.everyday_companionship',"日常陪伴"),t('settings_center.roleplay',"角色扮演")]]]],
   [t('settings_center.conversation_style',"对话风格"),'/chat-style','PUT',[['style',t('settings_center.style',"风格"),['chat','roleplay'],[t('settings_center.dialogue_focused',"对白为主"),t('settings_center.first_person_immersion',"第一人称沉浸")]]]],
   [t('settings_center.split_replies',"分条发送"),'/chat-multi-message','PUT',[['enabled',t('settings_center.multiple_message_bubbles',"多消息气泡"),'boolean']]],
-  [t('settings_center.multi_step_tool_calls',"多步工具调用"),'/settings/tool-loop','POST',[['enabled',t('settings_center.enabled_by_default',"全局默认开启"),'boolean'],['max_steps',t('settings_center.maximum_steps',"最大步骤"),'number',1,8],['total_timeout_s',t('settings_center.total_timeout_seconds',"总超时（秒）"),'number',5,720],['nudge_hint',t('settings_center.continuation_hint',"继续执行提示"),'text']]],
+  [t('settings_center.multi_step_tool_calls',"多步工具调用"),'/settings/tool-loop','POST',[['enabled',t('settings_center.enabled_by_default',"全局默认开启"),'boolean'],['stable_owner_prompt_prefix',t('settings_center.stable_owner_prompt_prefix',"固定桌面私聊提示前缀（默认关，关闭恢复原顺序）"),'boolean'],['max_steps',t('settings_center.maximum_steps',"最大步骤"),'number',1,8],['total_timeout_s',t('settings_center.total_timeout_seconds',"总超时（秒）"),'number',5,720],['nudge_hint',t('settings_center.continuation_hint',"继续执行提示"),'text']]],
 ]; }
 function thinkingFieldSpecs() { return [
   ['enabled',t('settings_center.generate_reasoning',"生成思考"),'boolean'],

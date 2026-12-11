@@ -4,7 +4,7 @@ import logging
 import time
 
 from fastapi import HTTPException
-from core.owner_chat.models import OwnerChatTurn
+from core.owner_chat.models import OwnerChatTurn, PromptLayoutRoute
 
 logger = logging.getLogger("admin.routers.chat")
 
@@ -45,6 +45,7 @@ async def run_owner_chat_turn(
     ingress_event_id: str = "",
     ingress_dedupe_key: str = "",
     request_id: str = "",
+    prompt_layout_route: PromptLayoutRoute | None = None,
 ) -> dict:
     """
     手机/桌宠共用的 owner 对话入口。
@@ -155,6 +156,7 @@ async def run_owner_chat_turn(
                 message=message,
                 provenance_channel=provenance_channel,
                 live_origin_channel=live_origin_channel,
+                prompt_layout_route=prompt_layout_route,
                 durable_mobile_mirror=durable_mobile_mirror,
                 _probe_text=_probe_text,
                 allowed_tool_categories=allowed_tool_categories,

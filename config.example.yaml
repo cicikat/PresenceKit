@@ -658,6 +658,7 @@ hidden_state:
   min_confidence: 0.3
 
 tool_loop:
+  stable_owner_prompt_prefix: false  # 普通桌面主人私聊；关闭恢复原有提示顺序
   enabled: true            # 工具权限默认可用；外部服务和客户端仍需单独配置并启用
   max_steps: 5               # 单轮最多调用工具的步数，前端可调 1-8
   total_timeout_s: 720       # 整个 loop 墙钟超时，超时按步数耗尽处理

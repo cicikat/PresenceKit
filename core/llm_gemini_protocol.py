@@ -140,6 +140,8 @@ def _packet(mc, packet, capture):
         capture.usage = {"prompt_tokens": usage.get("promptTokenCount", 0),
                          "completion_tokens": usage.get("candidatesTokenCount", 0),
                          "total_tokens": usage.get("totalTokenCount", 0)}
+        if "cachedContentTokenCount" in usage:
+            capture.usage["cachedContentTokenCount"] = usage["cachedContentTokenCount"]
     candidates = packet.get("candidates") or []
     if not candidates:
         return [], None

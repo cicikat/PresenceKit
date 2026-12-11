@@ -97,6 +97,7 @@ def append(
     tool_history_present: bool = False,
     breaker_open: bool = False,
     trace_id: str = "",
+    prompt_cache: dict | None = None,
 ) -> bool:
     """Append one ledger row. Fail-open: returns False instead of raising."""
     try:
@@ -149,6 +150,8 @@ def append(
             row["logical_final"] = bool(logical_final)
         if sdk_retry_policy:
             row["sdk_retry_policy"] = str(sdk_retry_policy)[:16]
+        if prompt_cache is not None:
+            row["prompt_cache"] = prompt_cache
         written = safe_append_jsonl(path, row)
         _prune_daily_logs(get_paths().api_call_log(), now)
         return bool(written)

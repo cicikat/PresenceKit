@@ -302,6 +302,7 @@ async def desktop_chat(
     from core.owner_turn_service import legacy_desktop_context
     from core.audio_perception import current_voice_extras
     voice_extras = current_voice_extras()  # A3：有语音回执时打 input_modality / asr_low_confidence
+    from core.owner_chat.prompt_cache_layout import authenticated_desktop_layout_options
     context = legacy_desktop_context(getattr(_auth, "label", "legacy-admin"))
     try:
         async def _execute():
@@ -320,6 +321,7 @@ async def desktop_chat(
                     turn_context_texts = [observation_prefix(*consumed)]
             return await owner_chat_service.run_owner_chat_turn(
                 message, context.provenance_channel, reply_to=reply_to,
+                **authenticated_desktop_layout_options(),
                 turn_context_texts=turn_context_texts,
                 trusted_user_text=message, audit_extras=voice_extras,
                 frozen_scope=grant.memory_scope, request_id=rid or str(body.get("request_id") or ""),
@@ -421,6 +423,10 @@ async def upload_ingest(
     message_id?}），与普通聊天走同一套三态核验 + sidecar 落盘。
     """
     grant = session_requests.session_grant(x_presence_session, getattr(_auth, "label", "legacy-admin"))
+    from core.owner_chat.prompt_cache_layout import authenticated_desktop_layout_options
+    # This endpoint is shared; multipart channel alone is not a desktop identity.
+    layout_options = (authenticated_desktop_layout_options()
+                      if channel == "desktop" and getattr(_auth, "profile", None) == "desktop" else {})
     parsed_reply_to = _parse_reply_to_form(reply_to)
 
     upload_files = [file] if file else (files or [])
@@ -429,7 +435,7 @@ async def upload_ingest(
     rid = desktop_request_id if isinstance(desktop_request_id, str) else ""
     if not rid:
         return await _ingest_chat_upload(upload_files, message, channel, grant, request_id,
-                                         reply_to=parsed_reply_to)
+                                         reply_to=parsed_reply_to, **layout_options)
     if channel != "desktop" or request_id:
         raise HTTPException(422, "conflicting_chat_request_identity")
     if len(upload_files) > 10:
@@ -458,12 +464,12 @@ async def upload_ingest(
         payload={"kind": "desktop_upload", "message": message, "files": descriptors,
                  "reply_to": parsed_reply_to},
         execute=lambda: _ingest_chat_upload(snapshots, message, channel, grant, rid,
-                                            receipted=True, reply_to=parsed_reply_to),
+                                            receipted=True, reply_to=parsed_reply_to, **layout_options),
     )
 
 
 async def _ingest_chat_upload(upload_files, message, channel, grant, request_id, *,
-                              receipted=False, reply_to: dict | None = None):
+                              receipted=False, reply_to: dict | None = None, prompt_layout_route=None):
     from core import media_processor
     from core.config_loader import get_config as _cfg
 
@@ -471,6 +477,7 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
         async def _execute():
             return await owner_chat_service.run_owner_chat_turn(
                 text, channel, trusted_user_text=trusted, media_refs=refs,
+                **({"prompt_layout_route": prompt_layout_route} if prompt_layout_route is not None else {}),
                 reply_to=reply_to, turn_context_texts=turn_context_texts,
                 frozen_scope=grant.memory_scope,
                 request_id=request_id,

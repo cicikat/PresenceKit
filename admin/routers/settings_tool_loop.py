@@ -46,6 +46,7 @@ def _chat_preset_supports_fc() -> bool:
 
 class ToolLoopUpdate(BaseModel):
     enabled: Optional[bool] = None
+    stable_owner_prompt_prefix: Optional[bool] = None
     max_steps: Optional[int] = None
     categories: Optional[list[str]] = None
     exclude_tools: Optional[list[str]] = None
@@ -69,6 +70,7 @@ async def get_tool_loop(auth=Depends(require_scopes("persona"))):
     path_c = resolve("path_c")
     return {
         "enabled": bool(cfg.get("enabled", _DEFAULTS["enabled"])),
+        "stable_owner_prompt_prefix": cfg.get("stable_owner_prompt_prefix") is True,
         "max_steps": int(cfg.get("max_steps", _DEFAULTS["max_steps"])),
         "retry_max_steps": int(cfg.get("retry_max_steps", 2)),
         "read_max_steps": int(cfg.get("read_max_steps", cfg.get("max_steps", _DEFAULTS["max_steps"]))),
@@ -107,6 +109,8 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
     tl = full_cfg.setdefault("tool_loop", {})
     if body.enabled is not None:
         tl["enabled"] = body.enabled
+    if body.stable_owner_prompt_prefix is not None:
+        tl["stable_owner_prompt_prefix"] = body.stable_owner_prompt_prefix
     if body.max_steps is not None:
         tl["max_steps"] = max(_MAX_STEPS_MIN, min(_MAX_STEPS_MAX, body.max_steps))
     if body.categories is not None:

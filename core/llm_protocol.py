@@ -1482,6 +1482,8 @@ async def stream_text(mc, messages, *, gen_kwargs):
         try:
             await source.aclose()
         finally:
+            from core.prompt_cache_metrics import collect_stream_usage
+            collect_stream_usage(getattr(capture, "usage", None))
             _record_usage(capture, messages)
             await capture.save()
 
