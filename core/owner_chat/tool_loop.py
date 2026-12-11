@@ -297,8 +297,7 @@ class ToolTurnRunner:
         direct_tool_names = get_loop_direct_tool_names()
         if is_group or is_proactive:
             excluded_tool_names.update(
-                name for name in direct_tool_names
-                if _TOOL_REGISTRY.get(name, {}).get("loop_owner_only")
+                name for name, spec in _TOOL_REGISTRY.items() if spec.get("loop_owner_only")
             )
         if not _drinking_invited:
             excluded_tool_names.add("drink_with_user")

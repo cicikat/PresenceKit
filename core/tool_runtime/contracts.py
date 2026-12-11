@@ -91,6 +91,7 @@ class ToolSpec(TypedDict, total=False):
     probe_visible: ProbeVisibility
     expose_filter: ExposureFilter
     schema_mutator: SchemaMutator
+    discovery_group: str
     loop_direct: bool
     loop_owner_only: bool
     requires_image_refs: bool

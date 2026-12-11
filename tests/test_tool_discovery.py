@@ -103,6 +103,45 @@ async def test_small_talk_keeps_catalogue_searchable_and_defers_file_instruction
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("category, loader, name", [
+    ("artifacts", "device_files", "device_file_read"),
+    ("artifacts", "web_preview", "browser_snapshot"),
+    ("info", "cloud_tasks", "list_sandbox_tasks"),
+    ("info", "credential_vault", "list_vault_credentials"),
+    ("info", "character_plans", "list_self_wakeups"),
+    ("memory", "memory", "list_tool_result_pins"),
+    ("info", "info", "inspect_image"),
+])
+async def test_folded_tools_keep_permission_category_and_load_independently(
+    harness, monkeypatch, category, loader, name,
+):
+    script, requests, executions, run = harness
+    names = [name, "list_artifacts", "web_search"]
+    _patch_tool_loop_config(monkeypatch, categories=[category], exclude_tools=[])
+    _patch_tools_schema(monkeypatch, names)
+    entry = "load_tools_" + loader
+    script.extend([turn(call(entry)), turn(call(name)), turn(content="好了")])
+    await run(allowed_tool_names=frozenset({name}))
+    assert requests[0]["names"] == [entry]
+    assert name in requests[0]["tools"][0]["function"]["description"]
+    assert requests[1]["names"] == [name]
+    assert [item[0] for item in executions] == [name]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", [{"is_proactive": True}, {"is_group": True}])
+async def test_owner_only_device_tools_stay_hidden_even_behind_a_loader(harness, monkeypatch, scope):
+    script, requests, executions, run = harness
+    _patch_tool_loop_config(monkeypatch, categories=["artifacts"], exclude_tools=[])
+    _patch_tools_schema(monkeypatch, ["device_workspace_list", "device_file_read", "browser_snapshot", "list_artifacts"])
+    script.append(turn(content="好"))
+    await run(**scope)
+    assert requests[0]["names"] == ([] if scope.get("is_group") else ["load_tools_artifacts"])
+    assert all(name not in str(requests[0]["tools"]) for name in ("device_file_read", "browser_snapshot"))
+    assert executions == []
+
+
+@pytest.mark.asyncio
 async def test_used_tool_stream_does_not_publish_loading_announcement(harness, monkeypatch):
     script, requests, executions, run = harness
     script.extend([turn(call("load_tools_info")), turn(call("web_search", {"query": "天气"})), turn(content="好了")])

@@ -9,7 +9,7 @@
 | 注册能力 / 实现 | VPS 后端 | Windows 桌面 | macOS | Android | 聊天主链 / autonomy | I / W / E / T / G |
 |---|---|---|---|---|---|---|
 | `device_workspace_list`；`core/tools/device_file_tools.py`、`core/agent_runtime/device_file_agent.py` | 返回设备授予的工作区摘要，不列 VPS 目录 | Rust `device_file_agent/mod.rs` 上报 opaque grant，物理根留本机 | 同一 Rust 实现；not_verified | 可通过聊天请求在线桌面；无本机文件执行器 | owner Path C native/relay；autonomy 拒绝 | I/W=yes；E=`device_file_agent.enabled`、active owner/char、设备启用与 token；T=3 个真实 dispatcher/HTTP fixture；G=不是 list_dir |
-| `device_file_task_start/status/control/cancel`；同上 | Task Manager + 同角色 Work Session；启动只 queued | poll/result，经 epoch/revision/lease/nonce/ACK 执行 | 同一实现；not_verified | 不承担文件动作 | 主链直接暴露；autonomy 拒绝 | I/W=yes；E=同上；T=read→patch→verify、重复 ACK、错误 token、格式恢复；G=仅编辑，0 写入会失败 |
+| `device_file_task_start/status/control/cancel`；同上 | Task Manager + 同角色 Work Session；启动只 queued | poll/result，经 epoch/revision/lease/nonce/ACK 执行 | 同一实现；not_verified | 不承担文件动作 | 主链按需加载 device_files；autonomy 拒绝 | I/W=yes；E=同上；T=read→patch→verify、重复 ACK、错误 token、格式恢复；G=仅编辑，0 写入会失败 |
 | 设备 Action `find/read/patch/create/undo/verify`；桌面 `device_file_agent/files.rs` | 仅转发，不把 VPS 当本机 | cap-std nofollow、根 inode/device、hash、版本日志；UTF-8 ≤256KiB，单页 ≤8KiB/100行 | 有 Users/APFS 处理及测试源码；not_verified | 无对应执行器 | 只能经编辑规划器间接调用 | I/W=yes；E=工作区/read-write grant；T=Python 协议模拟；Rust 本轮尚未运行；G=find 混合名称/正文、无目录/stat/glob/grep 独立工具，分页缺 has_more |
 | `fs_list/fs_read`；`core/tools/fs_browse.py`、dispatcher | backend 只读可用，受脱敏/owner/char 边界 | 仅后端在本机且 external allow_roots 授权时访问本机 | 后端所在机器；not_verified | 不访问手机文件系统 | info 分类发现；autonomy 仍检查普通权限和上下文 | I/W=yes；E=backend/external 授权；T=源码核验；G=remote_server 禁 external，不能读取桌面磁盘 |
 | `workspace_list/read/create/update/delete/undo`；`core/agent_runtime/workspace.py` | remote_server 禁用 | 本机后端的工作区能力，不是远程桌面能力 | 本机后端；not_verified | 无执行器 | 主链/允许的自治工具共用 registry 与 grants | I/W=yes；E=workspace roots/operations/owner/char；T=workspace 定向回归通过；G=部署位置限制 |
@@ -26,7 +26,7 @@
 
 ## 路由与完成语义审计
 
-`file_path_hints.prompt_hint()` 当前把桌面文件引到 workspace_list/task_start；`pipeline` 11.6 层已有同 task_id 跟踪和排队提示。`device_file_tools.register()` 正确把 workspace/status 标为 read，把 start/control/cancel 标为 write；缺口在独立只读设备入口。`format_result()` 固定 `request_status=completed`，虽然 `task_status` 保留 queued/running，仍有混淆。dispatcher `tool_executed` 和 tool audit `success` 表示调用成功，不能用作任务完成凭据。
+`file_path_hints.prompt_hint()` 当前把桌面文件引到 workspace_list/task_start；device_files 分类加载回执说明沿用同一任务 ID 核对进度。`device_file_tools.register()` 正确把 workspace/status 标为 read，把 start/control/cancel 标为 write；缺口在独立只读设备入口。`format_result()` 固定 `request_status=completed`，虽然 `task_status` 保留 queued/running，仍有混淆。dispatcher `tool_executed` 和 tool audit `success` 表示调用成功，不能用作任务完成凭据。
 
 `start_agent_task` 与 `agent_session_start` 也是异步接单，必须查询原 task/session；不能因为仍在运行重建任务。现有 Task Manager 重启将 running 转 outcome_unknown，禁止不确定写入重放。设备写 journal/ACK 恢复路径必须保留。
 

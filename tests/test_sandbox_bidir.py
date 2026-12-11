@@ -5,7 +5,7 @@
 容器已回收时诚实落 failed + sandbox_session_not_found（outcome_unknown
 语义）、credential_ids 经 Vault 校验拒绝未知 ID（PR-3 更新）、format_live_status_hint
 三类任务覆盖 + 无任务空串 + reported_at 打标后不再出现、四个沙盒工具
-loop_direct 注册断言。
+云沙盒工具分类发现。
 """
 
 from __future__ import annotations
@@ -217,7 +217,7 @@ def test_live_status_hint_covers_three_kinds_and_reported(sandbox):
     assert "already reported" not in hint
 
 
-def test_sandbox_tools_are_loop_direct(sandbox, monkeypatch):
+def test_sandbox_tools_share_cloud_discovery_entry(sandbox, monkeypatch):
     _enable(monkeypatch)
     from core.tool_runtime.registry import build_registry, get_loop_direct_tool_names
     from core.tool_runtime.state import _TOOL_REGISTRY
@@ -226,10 +226,10 @@ def test_sandbox_tools_are_loop_direct(sandbox, monkeypatch):
     for name in ("start_sandbox_task", "get_sandbox_task",
                  "cancel_sandbox_task", "reply_sandbox_task"):
         assert name in _TOOL_REGISTRY, name
-        assert _TOOL_REGISTRY[name].get("loop_direct") is True, name
+        assert _TOOL_REGISTRY[name]["discovery_group"] == "cloud_tasks", name
         assert "invoke" in _TOOL_REGISTRY[name], name
         assert _TOOL_REGISTRY[name]["examples"] and _TOOL_REGISTRY[name]["keywords"], name
-        assert name in get_loop_direct_tool_names(), name
+        assert name not in get_loop_direct_tool_names(), name
     assert _TOOL_REGISTRY["reply_sandbox_task"]["is_enabled"]() is True
     # 子代理内部工具不进主注册表
     assert "sandbox_ask_supervisor" not in _TOOL_REGISTRY
