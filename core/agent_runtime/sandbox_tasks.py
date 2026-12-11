@@ -959,6 +959,7 @@ def observability_task_detail(
                         "mime": payload["mime"],
                         "size": payload["size"],
                         "previewable": bool(payload["previewable"]),
+                        "preview_v1": payload["preview_v1"],
                         "download_url": payload["download_url"],
                         "preview_url": payload.get("preview_url", ""),
                     })

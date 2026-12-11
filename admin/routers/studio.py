@@ -227,12 +227,13 @@ async def get_library(
 @router.get("/studio/self-item", summary="读取可展示的 self 空间条目正文")
 async def get_self_item(
     path: str = Query(min_length=1),
+    offset: int = Query(default=0, ge=0),
     char_id: Optional[str] = Query(default=None),
     auth=Depends(require_scopes("memory.read")),
 ):
     uid, cid = _scope(char_id)
     try:
-        return studio_library.read_self_item(path, user_id=uid, char_id=cid)
+        return studio_library.read_self_item(path, user_id=uid, char_id=cid, offset=offset)
     except SpaceError as exc:
         _raise_space_error(exc)
 

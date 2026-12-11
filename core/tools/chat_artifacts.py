@@ -94,6 +94,8 @@ def peek_turn_artifacts() -> list[dict]:
 
 
 def public_payload(record: dict) -> dict:
+    from core.artifact_preview import preview_descriptor
+
     artifact_id = str(record.get("id") or "")
     filename = str(record.get("filename") or "")
     ext = Path(filename).suffix.lower()
@@ -104,6 +106,7 @@ def public_payload(record: dict) -> dict:
         "mime": str(record.get("mime") or "application/octet-stream"),
         "size": int(record.get("size") or 0),
         "previewable": previewable,
+        "preview_v1": preview_descriptor(filename),
         "download_url": f"/chat/artifacts/{artifact_id}",
     }
     if previewable:

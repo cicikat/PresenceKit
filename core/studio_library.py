@@ -16,6 +16,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import Any
 
+from core.artifact_preview import preview_descriptor
 from core.studio_spaces import SpaceError, _require_scope
 from core.tools import chat_artifacts
 
@@ -63,11 +64,12 @@ def list_self_items(*, user_id: str, char_id: str) -> list[dict[str, Any]]:
             "kind": kind,
             "size": int(entry.get("size") or 0),
             "previewable": kind == "file" and PurePosixPath(path).suffix.lower() in _TEXT_SUFFIXES,
+            **({"preview_v1": preview_descriptor(path, text_only=True)} if kind == "file" else {}),
         })
     return items
 
 
-def read_self_item(path: str, *, user_id: str, char_id: str) -> dict[str, Any]:
+def read_self_item(path: str, *, user_id: str, char_id: str, offset: int = 0) -> dict[str, Any]:
     from core.character_self import SelfError, read_self
 
     uid, cid = _require_scope(user_id, char_id)
@@ -75,17 +77,22 @@ def read_self_item(path: str, *, user_id: str, char_id: str) -> dict[str, Any]:
     if not rel or not _displayable(rel):
         raise SpaceError("self_item_unavailable", "该 self 条目不在可展示范围内", status=404)
     try:
-        result = read_self(path=rel, user_id=uid, char_id=cid, origin="studio")
+        start = max(0, offset)
+        result = read_self(path=rel, offset=start, user_id=uid, char_id=cid, origin="studio")
     except SelfError as exc:
         raise SpaceError(str(exc.code or "self_read_denied"), "self 条目读取被拒绝", status=403) from exc
     if not isinstance(result, dict) or not result.get("ok"):
         code = str((result or {}).get("code") or "self_read_denied")
         status = 404 if code in {"path_not_found", "not_a_file"} else 403
         raise SpaceError(code, "self 条目读取被拒绝", status=status)
+    content = str(result.get("content") or "")
+    truncated = bool(result.get("truncated"))
     return {
         "path": rel,
-        "content": str(result.get("content") or ""),
-        "truncated": bool(result.get("truncated")),
+        "content": content,
+        "truncated": truncated,
+        "next_offset": start + len(content) if truncated else None,
+        "preview_v1": preview_descriptor(rel, text_only=True),
         "size": int(result.get("size") or 0),
         "revision": int(result.get("revision") or 0),
     }

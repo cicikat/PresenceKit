@@ -28,6 +28,7 @@ import time
 import uuid
 from typing import Any
 
+from core.artifact_preview import preview_descriptor
 from core.data_paths import DEFAULT_CHAR_ID, safe_character_id, safe_user_id
 from core.safe_write import safe_write_bytes, safe_write_json
 from core.sandbox import get_paths
@@ -191,6 +192,29 @@ def _hydrate_quote_item(uid: str, char_id: str, item: dict) -> dict:
     return out
 
 
+def _public_file_item(item: dict) -> dict:
+    return {**item, "data": {
+        **(item.get("data") or {}),
+        "preview_v1": preview_descriptor(str(item.get("ref") or ""), text_only=True),
+    }}
+
+
+def _public_artifact_ref(item: dict, records: dict[str, dict]) -> dict:
+    from core.tools.chat_artifacts import public_payload
+
+    # The stored canvas data is not authoritative for a referenced artifact.
+    data = {k: v for k, v in (item.get("data") or {}).items() if k not in {
+        "filename", "mime", "size", "previewable", "preview_v1", "download_url", "preview_url",
+    }}
+    record = records.get(str(item.get("ref") or "").lower())
+    if record:
+        payload = public_payload(record)
+        data.update({k: payload[k] for k in ("filename", "mime", "size", "previewable", "preview_v1")})
+    else:
+        data.update(previewable=False, preview_v1=preview_descriptor(""))
+    return {**item, "data": data}
+
+
 def _public_space(space: dict, *, with_items: bool, uid: str = "", char_id: str = "") -> dict:
     out = {
         "id": space["id"],
@@ -202,10 +226,25 @@ def _public_space(space: dict, *, with_items: bool, uid: str = "", char_id: str 
         "item_count": len(space.get("items") or []),
     }
     if with_items:
-        out["items"] = [
-            _hydrate_quote_item(uid, char_id, item) if uid and char_id else dict(item)
-            for item in space.get("items") or []
-        ]
+        items = space.get("items") or []
+        records: dict[str, dict] = {}
+        if uid and char_id and any(item.get("type") == "artifact_ref" for item in items):
+            from core.tools.chat_artifacts import MAX_FILES_PER_SCOPE, list_artifact_records
+
+            records = {
+                str(record["id"]).lower(): record
+                for record in list_artifact_records(uid=uid, char_id=char_id, limit=MAX_FILES_PER_SCOPE)
+                if record.get("id")
+            }
+        public_items = []
+        for item in items:
+            if item.get("type") == "file":
+                public_items.append(_public_file_item(item))
+            elif item.get("type") == "artifact_ref":
+                public_items.append(_public_artifact_ref(item, records))
+            else:
+                public_items.append(_hydrate_quote_item(uid, char_id, item) if uid and char_id else dict(item))
+        out["items"] = public_items
     return out
 
 
@@ -842,9 +881,10 @@ def read_file_item(
         start = 0
     page = content[start:start + MAX_SPACE_FILE_READ_CHARS]
     return {
-        "item": dict(item),
+        "item": _public_file_item(item),
         "content": page,
-        "truncated": len(content) > start + MAX_SPACE_FILE_READ_CHARS,
+        "truncated": len(content) > start + len(page),
+        "next_offset": start + len(page) if len(content) > start + len(page) else None,
         "size": len(content.encode("utf-8")),
         "chars": len(content),
     }
