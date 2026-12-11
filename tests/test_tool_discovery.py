@@ -110,7 +110,7 @@ async def test_small_talk_keeps_catalogue_searchable_and_defers_file_instruction
     ("info", "credential_vault", "list_vault_credentials"),
     ("info", "character_plans", "list_self_wakeups"),
     ("memory", "memory", "list_tool_result_pins"),
-    ("info", "info", "inspect_image"),
+    ("info", "image_inspection", "inspect_image"),
 ])
 async def test_folded_tools_keep_permission_category_and_load_independently(
     harness, monkeypatch, category, loader, name,

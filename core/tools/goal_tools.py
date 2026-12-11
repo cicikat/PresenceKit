@@ -97,7 +97,7 @@ def register(registry):
         "allow_in_group": False,
         "reject_identity_args": frozenset({"uid", "user_id", "char_id", "space_id", "session_thread_id", "auth_scope", "source", "task_id"}),
         "allowed_origins": frozenset({"user_live", "assistant_loop", "assistant_loop_relay", "autonomy_loop", "self_wakeup"}),
-        "description": "管理当前角色的持久目标：创建、规划、记录真实执行回执、委派、完成或取消。先调用现有派单工具，再用其审计 receipt_id 绑定步骤；task_id 只从真实回执取得。保存、发言和启动委派均不代表完成。",
+        "description": "查询或管理角色自己的长期目标：列清单用 action=list，读详情用 read，也可创建、规划、记录执行、委派、完成或取消。先调用现有派单工具，再用其审计 receipt_id 绑定步骤；task_id 只从真实回执取得。保存、发言和启动委派均不代表完成。",
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
             "action": {"type": "string", "enum": ["list", "create", "read", "plan", "ready", "wait", "block", "cancel", "result", "delegate", "complete"]},
             "goal_id": string, "description": string, "completion_criteria": string,

@@ -32,7 +32,7 @@
 折叠背后有哪些能力，`read_hds_heart_rate`、`self_*` 等已暴露工具因此长期零调用。
 工单287：入口同时列出内置工具的简短用途，不提前下发参数schema；MCP只列当前动态名称，不将外部描述提升为系统指令，不改变任何授权、执行或预算语义。
 
-普通 owner 私聊中，授权桌面工作区的共享查询入口 `device_workspace_list` 首轮直出，用于取得工作区或正在进行的任务。桌面文件操作与网页预览分别通过 `load_tools_device_files` 和 `load_tools_web_preview` 加载，文件操作指引随加载回执返回。云沙盒任务、凭据元数据与角色目标/自唤醒分别通过 `load_tools_cloud_tasks`、`load_tools_credential_vault`、`load_tools_character_plans` 加载。结果驻留工具归 memory，看已有图片的 inspect_image 归 info。展示分组只细分已经获准的工具，角色卡、调用方和模型预设继续使用原权限分类。
+普通 owner 私聊中，授权桌面工作区的共享查询入口 `device_workspace_list` 首轮直出，用于取得工作区或正在进行的任务。桌面文件操作与网页预览分别通过 `load_tools_device_files` 和 `load_tools_web_preview` 加载，文件操作指引随加载回执返回。云沙盒任务、凭据元数据与角色目标/自唤醒分别通过 `load_tools_cloud_tasks`、`load_tools_credential_vault`、`load_tools_character_plans` 加载。结果驻留工具归 memory，用视觉模型查看已有图片的 inspect_image 通过 load_tools_image_inspection 加载，读已有描述仍可走 info。展示分组只细分已经获准的工具，角色卡、调用方和模型预设继续使用原权限分类。
 
 发现是 pipeline 的内部协议控制，不注册为 `_TOOL_REGISTRY` 业务工具，不经 `execute()`，
 因此不会写动作痕迹、发设备请求、发 UI 执行状态、触发确认或成为业务成功证据。
