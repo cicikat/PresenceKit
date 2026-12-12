@@ -226,12 +226,19 @@ async function setFeatureFlagContext(select) {
     const names=rows.map(row=>row.querySelector('input').dataset.centerName);
     if (names.some(name=>!data.flags?.[name])) throw new Error(t('settings_center.could_not_load','读取失败'));
     const template=document.createElement('template');
-    template.innerHTML=names.map(name=>centerFlagRow(name,data.flags[name],char)).join('');
+    const visible=names.filter(name=>!data.flags[name].experimental);
+    template.innerHTML=visible.map(name=>centerFlagRow(name,data.flags[name],char)).join('')+centerLegacyExperiments(data.flags,char);
     const replacements=[...template.content.children];
     rows.forEach((row,index)=>{
-      row.replaceWith(replacements[index]);
-      bindPageActions(replacements[index]);
+      if (index<visible.length) {
+        row.replaceWith(replacements[index]);
+        bindPageActions(replacements[index]);
+      } else row.remove();
     });
+    for (const row of replacements.slice(visible.length)) {
+      root.querySelector('[data-legacy-flags]').append(row);
+      bindPageActions(row);
+    }
     featureFlagContextChar=char;
     bindCenterEditor(root,editor,data);
     queueCenterState();
@@ -247,6 +254,16 @@ async function setFeatureFlagContext(select) {
     toast(error.message,'err');
   }
 }
+function centerLegacyExperiments(flags, char) {
+  if (!char) return '';
+  return Object.entries(flags).filter(([,item])=>item.experimental && item.scope==='character' && !item.consumer_wired && item.override_value!=null)
+    .map(([name,item])=>centerFlagRow(name,item,char)).join('');
+}
+function centerCharacterNote(item) {
+  if (item.consumer_wired===true) return item.override_value==null?'继承全局默认':'角色覆盖（优先于全局默认）';
+  if (item.override_value==null) return t('editor.flag_global','仅支持全局设置');
+  return item.override_value?t('editor.flag_old_on','仅支持全局设置 · 旧覆盖为开，未生效'):t('editor.flag_old_off','仅支持全局设置 · 旧覆盖为关，未生效');
+}
 function centerFlagRow(name, item, char=featureFlagContextChar) {
   const label=centerFeatureNames()[name]||t('flag.' + name, item.label);
   if(!char) return centerSwitch(label,item.enabled,'flag',name,false,centerFlagNote(item,name));
@@ -254,9 +271,9 @@ function centerFlagRow(name, item, char=featureFlagContextChar) {
     return centerSwitch(label,item.enabled,'flag',name,true,'全局设置：所有角色共用，切回「全局默认」修改');
   }
   const overridden=item.override_value!==null&&item.override_value!==undefined;
-  const note=overridden?'角色覆盖（优先于全局默认）':'继承全局默认';
-  const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>恢复继承</button>`:'';
-  return centerSwitch(label,item.enabled,'flag',name,false,note,char,extra);
+  const note=centerCharacterNote(item);
+  const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>${escapeHtml(t('editor.inherit','恢复继承'))}</button>`:'';
+  return centerSwitch(label,item.enabled,'flag',name,item.consumer_wired!==true,note,char,extra);
 }
 function centerAutonomyControls(config) {
   const daily = Number(config.daily_evaluation_budget ?? 96);
@@ -327,7 +344,7 @@ async function loadFeatureCenter() {
     centerFlagSwitch(flags,'mcp_servers',t('settings_center.external_tool_services',"外部工具服务")),
     centerFlagSwitch(flags,'fs_external_read',t('flag.fs_external_read',"本机外部普通文件只读")),
   ].join(''));
-  html+=section(t('settings_center.feature_switches',"功能总开关"),remainingFlags);
+  html+=section(t('settings_center.feature_switches',"功能总开关"),remainingFlags+'<div data-legacy-flags>'+centerLegacyExperiments(flags.value?.flags||{},ctxChar)+'</div>');
   html+=section(t('settings_center.multi_step_tool_calls',"多步工具调用"),loop.status==='fulfilled'?centerSwitch(t('settings_center.global_default',"全局默认"),loop.value.enabled,'loop','enabled',false,t('settings_center.character_cards_can_override_this_ordinary_tool_calls_are_controlled_separately',"角色卡可覆盖；普通工具调用另行控制")):t('settings_center.could_not_load',"读取失败"));
   html+=section(t('settings_center.proactive_behavior_and_voice',"主动行为与语音"), [[t('settings_center.scheduler',"调度器"),scheduler,'scheduler'],[t('settings_center.autonomous_activity',"自主活动"),autonomy,'autonomy'],[t('settings_center.speech_synthesis',"语音合成"),tts,'tts']].map(([label,result,source])=>result.status==='fulfilled'?(source==='autonomy'?centerAutonomyControls(result.value):centerSwitch(label,result.value.enabled,source,'enabled',false,t('settings_center.global_configuration',"全局配置"))):label+t('settings_center.could_not_load',"：读取失败")).join(''));
   html+=section(t('settings_center.built_in_tool_permissions',"内置工具执行开关"),tools.status==='fulfilled'?(tools.value.tools||[]).filter(tool=>!tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,tool.frozen,tool.frozen?t('settings_center.currently_frozen',"当前冻结"):t('settings_center.global_permission_character_scope_and_execution_conditions_still_apply',"全局执行许可；仍需满足角色范围和执行条件"))).join(''):t('settings_center.could_not_load',"读取失败"));

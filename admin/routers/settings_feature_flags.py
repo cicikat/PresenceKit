@@ -393,6 +393,8 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             item["description"] = "默认关闭；开启主回复前的内部思考链（原生思考或前置独白）。关闭即直接回复。"
         else:
             item["effective_state"] = "enabled" if enabled else "disabled"
+        if context_char and item["scope"] == "character" and not item["consumer_wired"]:
+            item["apply_mode"] = "global_only"
         flags[name] = item
     characters: list[dict] = []
     try:
@@ -435,6 +437,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         # nothing in this branch can touch the global default or another
         # character, even if the active character changed mid-request.
         from core.feature_flag_scope import (
+            CONSUMER_WIRED,
             OVERRIDES_KEY,
             OVERRIDES_VERSION,
             OVERRIDES_VERSION_KEY,
@@ -451,6 +454,9 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
                 status_code=422,
                 detail=f"全局开关不能按角色保存: {global_scoped}",
             )
+        inactive = sorted(set(body.flags) - CONSUMER_WIRED)
+        if inactive:
+            raise HTTPException(422, detail=f"仅支持全局设置，可清除旧角色覆盖: {inactive}")
         full_cfg = read_config_file(CONFIG_FILE)
         overrides = full_cfg.setdefault(OVERRIDES_KEY, {})
         if not isinstance(overrides, dict):
@@ -478,7 +484,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         result.update({
             "reload_status": "reloaded",
             "restart_required": [],
-            "message": "角色覆盖已保存并热生效",
+            "message": "角色覆盖已保存" if body.flags else "已恢复继承",
         })
         return result
     full_cfg = read_config_file(CONFIG_FILE)
