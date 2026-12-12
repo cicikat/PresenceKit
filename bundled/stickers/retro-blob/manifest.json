@@ -1,0 +1,372 @@
+{
+  "version": 1,
+  "source": {
+    "project": "Google Noto Emoji",
+    "commit": "191f7be36407b2bc683f4fbfa17c2dfd60ad10f2",
+    "repository": "https://github.com/googlefonts/noto-emoji",
+    "license": "Apache-2.0",
+    "modified": false
+  },
+  "images": [
+    {
+      "id": "B01",
+      "emotion": "happy",
+      "file": "emoji_u1f600.png",
+      "source_path": "png/128/emoji_u1f600.png",
+      "git_blob_sha": "395875ea6ca50070f6867d03096dbb4eda29a7ef",
+      "tags": [
+        "开心",
+        "咧嘴"
+      ],
+      "description": "小团子咧嘴大笑"
+    },
+    {
+      "id": "B02",
+      "emotion": "happy",
+      "file": "emoji_u1f601.png",
+      "source_path": "png/128/emoji_u1f601.png",
+      "git_blob_sha": "810154d4fe220eda48d2cc6a539873da39e0b8b7",
+      "tags": [
+        "得意",
+        "笑眯眼"
+      ],
+      "description": "笑到眯眼露出一排牙"
+    },
+    {
+      "id": "B03",
+      "emotion": "happy",
+      "file": "emoji_u1f602.png",
+      "source_path": "png/128/emoji_u1f602.png",
+      "git_blob_sha": "c6cf633a20bb001a4c120cd3c2a0a44da6ef03be",
+      "tags": [
+        "好笑",
+        "笑出泪"
+      ],
+      "description": "笑到两边挂泪珠"
+    },
+    {
+      "id": "B04",
+      "emotion": "happy",
+      "file": "emoji_u1f603.png",
+      "source_path": "png/128/emoji_u1f603.png",
+      "git_blob_sha": "fef004307443717f67ba7a1d60d44d74f884b0b2",
+      "tags": [
+        "愉快",
+        "招呼"
+      ],
+      "description": "轻快地张嘴笑"
+    },
+    {
+      "id": "B05",
+      "emotion": "happy",
+      "file": "emoji_u1f609.png",
+      "source_path": "png/128/emoji_u1f609.png",
+      "git_blob_sha": "0f6f6121f9de2dfd24b935a615c67c9b1f86043a",
+      "tags": [
+        "俏皮",
+        "眨眼"
+      ],
+      "description": "侧着一只眼眨眼"
+    },
+    {
+      "id": "B06",
+      "emotion": "gentle",
+      "file": "emoji_u1f60a.png",
+      "source_path": "png/128/emoji_u1f60a.png",
+      "git_blob_sha": "9f968398aea4b97d63c12929c94f8781901f6f30",
+      "tags": [
+        "害羞",
+        "微笑"
+      ],
+      "description": "红着脸轻轻笑"
+    },
+    {
+      "id": "B07",
+      "emotion": "happy",
+      "file": "emoji_u1f60b.png",
+      "source_path": "png/128/emoji_u1f60b.png",
+      "git_blob_sha": "15ad36ffc844398f301f797486cad35983db1c85",
+      "tags": [
+        "馋嘴",
+        "满足"
+      ],
+      "description": "舔舔嘴角好满足"
+    },
+    {
+      "id": "B08",
+      "emotion": "gentle",
+      "file": "emoji_u1f60c.png",
+      "source_path": "png/128/emoji_u1f60c.png",
+      "git_blob_sha": "7903adb5f5ca67bda0fa1d9409bc6281ffcb68cf",
+      "tags": [
+        "松口气",
+        "安心"
+      ],
+      "description": "睁着眼带汗微微笑"
+    },
+    {
+      "id": "B09",
+      "emotion": "gentle",
+      "file": "emoji_u1f60d.png",
+      "source_path": "png/128/emoji_u1f60d.png",
+      "git_blob_sha": "f056af17725308a63cce8be0d9250ab00a9933cd",
+      "tags": [
+        "喜欢",
+        "心动"
+      ],
+      "description": "两眼冒出红心"
+    },
+    {
+      "id": "B10",
+      "emotion": "happy",
+      "file": "emoji_u1f60e.png",
+      "source_path": "png/128/emoji_u1f60e.png",
+      "git_blob_sha": "51735b252fa164d3723b7eead840e8dc58c00777",
+      "tags": [
+        "冷酷",
+        "耍帅"
+      ],
+      "description": "戴着墨镜偷偷笑"
+    },
+    {
+      "id": "B11",
+      "emotion": "angry",
+      "file": "emoji_u1f612.png",
+      "source_path": "png/128/emoji_u1f612.png",
+      "git_blob_sha": "8bf4b6ce550a3bed8835d74dd5b8b5627e77296a",
+      "tags": [
+        "不服",
+        "嫌弃"
+      ],
+      "description": "斜眼看过来不说话"
+    },
+    {
+      "id": "B12",
+      "emotion": "sad",
+      "file": "emoji_u1f613.png",
+      "source_path": "png/128/emoji_u1f613.png",
+      "git_blob_sha": "d8aa85a248ca75dea29b2777b7bcd3f17104914d",
+      "tags": [
+        "尴尬",
+        "冒汗"
+      ],
+      "description": "尴尬到流下一滴汗"
+    },
+    {
+      "id": "B13",
+      "emotion": "sad",
+      "file": "emoji_u1f614.png",
+      "source_path": "png/128/emoji_u1f614.png",
+      "git_blob_sha": "776064277a6f426ade012a623e8aacf6e0440760",
+      "tags": [
+        "低落",
+        "闷闷"
+      ],
+      "description": "低头闭眼有点失落"
+    },
+    {
+      "id": "B14",
+      "emotion": "sad",
+      "file": "emoji_u1f616.png",
+      "source_path": "png/128/emoji_u1f616.png",
+      "git_blob_sha": "8ed05a06db8e67653ccbce712f1ca133c729a43a",
+      "tags": [
+        "苦恼",
+        "皱脸"
+      ],
+      "description": "皱紧脸挤出痛苦表情"
+    },
+    {
+      "id": "B15",
+      "emotion": "gentle",
+      "file": "emoji_u1f618.png",
+      "source_path": "png/128/emoji_u1f618.png",
+      "git_blob_sha": "711c6286db62de4358b3fbc95e1b01c3da84b600",
+      "tags": [
+        "飞吻",
+        "贴贴"
+      ],
+      "description": "眨眼送出一颗心"
+    },
+    {
+      "id": "B16",
+      "emotion": "gentle",
+      "file": "emoji_u1f61a.png",
+      "source_path": "png/128/emoji_u1f61a.png",
+      "git_blob_sha": "b8228a371745fb588d7659d34d2a414428cd47bf",
+      "tags": [
+        "亲亲",
+        "害羞"
+      ],
+      "description": "闭眼噘嘴递个亲亲"
+    },
+    {
+      "id": "B17",
+      "emotion": "happy",
+      "file": "emoji_u1f61b.png",
+      "source_path": "png/128/emoji_u1f61b.png",
+      "git_blob_sha": "5bd232bb0575069a1e487da97e71d56ade3b1e70",
+      "tags": [
+        "吐舌",
+        "打趣"
+      ],
+      "description": "调皮地伸出舌头"
+    },
+    {
+      "id": "B18",
+      "emotion": "sad",
+      "file": "emoji_u1f61e.png",
+      "source_path": "png/128/emoji_u1f61e.png",
+      "git_blob_sha": "e29897ae36475cd74780c8ea1a97032f1eb6f664",
+      "tags": [
+        "失望",
+        "蔫掉"
+      ],
+      "description": "垂眼抿嘴没了精神"
+    },
+    {
+      "id": "B19",
+      "emotion": "angry",
+      "file": "emoji_u1f620.png",
+      "source_path": "png/128/emoji_u1f620.png",
+      "git_blob_sha": "a9a89e8e2e3da87b1c245a5266f5f088ca208c3c",
+      "tags": [
+        "生气",
+        "闹别扭"
+      ],
+      "description": "皱眉瞪眼闹别扭"
+    },
+    {
+      "id": "B20",
+      "emotion": "sad",
+      "file": "emoji_u1f622.png",
+      "source_path": "png/128/emoji_u1f622.png",
+      "git_blob_sha": "e90b4e1166b29fcec6342e39d9fa4ce92f948569",
+      "tags": [
+        "委屈",
+        "落泪"
+      ],
+      "description": "豆大的眼泪单边掉"
+    },
+    {
+      "id": "B21",
+      "emotion": "angry",
+      "file": "emoji_u1f624.png",
+      "source_path": "png/128/emoji_u1f624.png",
+      "git_blob_sha": "17ba03ff24c59a973bae376b4a1c859ad2e72366",
+      "tags": [
+        "赌气",
+        "不服气"
+      ],
+      "description": "皱脸从鼻子喷出两团气"
+    },
+    {
+      "id": "B22",
+      "emotion": "sad",
+      "file": "emoji_u1f625.png",
+      "source_path": "png/128/emoji_u1f625.png",
+      "git_blob_sha": "6d707211590ccf0104f6d631eb70439fd9950d4f",
+      "tags": [
+        "担心",
+        "松口气"
+      ],
+      "description": "带汗的小脸仍有点忧愁"
+    },
+    {
+      "id": "B23",
+      "emotion": "surprised",
+      "file": "emoji_u1f628.png",
+      "source_path": "png/128/emoji_u1f628.png",
+      "git_blob_sha": "889006d2c492b1f0197093fbfc45693859e12a5b",
+      "tags": [
+        "吃惊",
+        "慌张"
+      ],
+      "description": "脸顶发青张嘴惊呼"
+    },
+    {
+      "id": "B24",
+      "emotion": "calm",
+      "file": "emoji_u1f62a.png",
+      "source_path": "png/128/emoji_u1f62a.png",
+      "git_blob_sha": "f0dfe2056fb544c4a6028280cc79460561ee659b",
+      "tags": [
+        "犯困",
+        "打瞌睡"
+      ],
+      "description": "困得闭眼冒出鼻涕泡"
+    },
+    {
+      "id": "B25",
+      "emotion": "surprised",
+      "file": "emoji_u1f62e.png",
+      "source_path": "png/128/emoji_u1f62e.png",
+      "git_blob_sha": "9981bf02427b07dc9f6abc665a028fb3ec635f05",
+      "tags": [
+        "惊讶",
+        "张嘴"
+      ],
+      "description": "愣住张成圆圆小嘴"
+    },
+    {
+      "id": "B26",
+      "emotion": "surprised",
+      "file": "emoji_u1f62f.png",
+      "source_path": "png/128/emoji_u1f62f.png",
+      "git_blob_sha": "f8b0b7a7d1a668c763718de49120f3ec945b81fd",
+      "tags": [
+        "愣住",
+        "意外"
+      ],
+      "description": "安静地瞪大眼睛"
+    },
+    {
+      "id": "B27",
+      "emotion": "surprised",
+      "file": "emoji_u1f633.png",
+      "source_path": "png/128/emoji_u1f633.png",
+      "git_blob_sha": "146cd9af4cdaf868fbc0ded60c1649cabc8c3287",
+      "tags": [
+        "脸红",
+        "窘迫"
+      ],
+      "description": "脸颊红透睁着大眼"
+    },
+    {
+      "id": "B28",
+      "emotion": "calm",
+      "file": "emoji_u1f634.png",
+      "source_path": "png/128/emoji_u1f634.png",
+      "git_blob_sha": "e31849029ea1bb3239ce45aa0bd7996db5327741",
+      "tags": [
+        "睡觉",
+        "晚安"
+      ],
+      "description": "闭眼睡熟带着睡意符号"
+    },
+    {
+      "id": "B29",
+      "emotion": "calm",
+      "file": "emoji_u1f610.png",
+      "source_path": "png/128/emoji_u1f610.png",
+      "git_blob_sha": "5be072666ed1720bad2e7e46c1b82f6e33f72e46",
+      "tags": [
+        "无语",
+        "发呆"
+      ],
+      "description": "平眼平嘴安静地发呆"
+    },
+    {
+      "id": "B30",
+      "emotion": "calm",
+      "file": "emoji_u1f611.png",
+      "source_path": "png/128/emoji_u1f611.png",
+      "git_blob_sha": "4b3b9b1146b0275d7720c3cf27096ff3e57aa90e",
+      "tags": [
+        "面无表情",
+        "静默"
+      ],
+      "description": "闭着线条眼没有回应"
+    }
+  ]
+}

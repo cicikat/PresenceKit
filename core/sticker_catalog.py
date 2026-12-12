@@ -89,4 +89,3 @@ def read_sticker_metadata(path: Path) -> StickerMetadata | None:
         return _validate_metadata(short_id, tuple(tags), description)
     except (OSError, ValueError, RecursionError):
         return None
-
