@@ -48,7 +48,7 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
 
     result = await enter_dream(
         uid, entry_reason=entry_reason, char_id=char_id,
-        dream_mode=dream_mode, script_id=script_id,
+        dream_mode=dream_mode, script_id=script_id, view_guard=session_control.bind_view(read_character),
     )
     if not result.get("ok"):
         raise HTTPException(status_code=409, detail=result.get("error", "cannot enter dream"))
@@ -88,15 +88,37 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         )
 
     from core.conversation_gate import conversation_lock
-    from core.dream.dream_pipeline import dream_turn
+    from core.dream.dream_pipeline import dream_turn, HARD_EXIT_KEYWORD
 
-    async with conversation_lock(uid):
+    if not state_ok:
+        raise HTTPException(status_code=503, detail="dream_state_unavailable")
+    try:
+        session_control.check_request(current_state, body)
+    except session_control.DreamSessionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    ingress = session_control.DreamLease.bind(uid, current_state)
+    view_guard = session_control.bind_view(read_character)
+    hard = message.lower() == HARD_EXIT_KEYWORD
+    if hard:
         result = await dream_turn(uid, message)
+    else:
+        async with conversation_lock(uid):
+            if not ingress.current(view_guard):
+                raise HTTPException(status_code=409, detail="dream_session_mismatch")
+            result = await dream_turn(uid, message, view_guard=view_guard)
 
     scenario_reconcile_request = result.pop("scenario_reconcile_request", None)
 
     if err := result.get("error"):
         raise HTTPException(status_code=409, detail=err)
+
+    if hard:
+        return result
+    state, ok = read_state_checked(uid)
+    outgoing = session_control.DreamLease.bind(uid, state)
+    if (not ok or outgoing.char_id != ingress.char_id or outgoing.epoch != ingress.epoch
+            or outgoing.dream_id != result.get("dream_id") or not outgoing.current(view_guard)):
+        raise HTTPException(status_code=409, detail="dream_session_mismatch")
 
     # Brief 84: pseudo-stream typewriter replay for the dream reply. Generation
     # already finished above (dream_turn is fully isolated, zero WS side effects
@@ -104,21 +126,22 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     # fail-open: pseudo_stream_push never raises, msg_id lets the client dedup
     # against this HTTP response the same way owner chat's stream path does.
     reply = result.get("reply") or ""
-    _char_id = ""
+    _char_id = outgoing.char_id
     if reply:
         import uuid as _uuid
 
         from channels import ui_push as _ui_push
 
         _msg_id = _uuid.uuid4().hex
-        _pl = read_character()
-        _char_id = getattr(_pl, "active_character_id", None) or ""
         try:
             await _ui_push.pseudo_stream_push(
                 reply, msg_id=_msg_id, char_id=_char_id, profile="dream",
+                still_current=lambda: outgoing.current(view_guard),
             )
         except Exception:
             logger.debug("[dream_chat] pseudo_stream_push failed", exc_info=True)
+        if not outgoing.current(view_guard):
+            raise HTTPException(status_code=409, detail="dream_session_mismatch")
         result["msg_id"] = _msg_id
 
     if scenario_reconcile_request:
@@ -148,7 +171,7 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
 
 
 @router.post("/dream/exit", summary="强退梦境（硬出口，不可被拒）")
-async def dream_exit(_auth=Depends(require_scopes("activity"))):
+async def dream_exit(_auth=Depends(require_scopes("activity")), body: dict | None = None):
     """
     Hard exit — unconditional, immediate, penetrates all state.
     Cannot be disabled by config or role behavior (invariant D).
@@ -156,11 +179,21 @@ async def dream_exit(_auth=Depends(require_scopes("activity"))):
     uid = dream_common._owner_uid()
 
     from core.dream.dream_pipeline import force_exit_dream
+    if body:
+        from core.dream.dream_state import read_state_checked
+        state, ok = read_state_checked(uid)
+        if not ok:
+            raise HTTPException(status_code=503, detail="dream_state_unavailable")
+        try:
+            session_control.check_request(state, body)
+        except session_control.DreamSessionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     return await force_exit_dream(uid)
 
 
 @router.post("/dream/wake", summary="软挽留闸门（满足门控时角色挽留一次；否则直接硬退）")
-async def dream_wake(body: dict = Body(default={}), _auth=Depends(require_scopes("activity"))):
+async def dream_wake(body: dict = Body(default={}), _auth=Depends(require_scopes("activity")),
+                     *, read_character=Depends(require_character_reader)):
     """
     Soft retention gate called when user taps the WAKE button.
 
@@ -174,7 +207,8 @@ async def dream_wake(body: dict = Body(default={}), _auth=Depends(require_scopes
     Invariant D preserved: /dream/exit is untouched and always succeeds.
     """
     try:
-        return await session_control.wake(dream_common._owner_uid(), body)
+        return await session_control.wake(dream_common._owner_uid(), body,
+                                          read_character=read_character if callable(read_character) else None)
     except session_control.DreamSessionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 

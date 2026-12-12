@@ -52,6 +52,7 @@ BLOCK_REASONS = frozenset({
     HIGHER_PRIORITY_WINNER,
     AFTERGLOW_NOT_READY,
     SEND_FAILED,
+    "no_delivery_target", "outcome_unknown",
     CONTINUATION_QUEUED,
     NEW_USER_TURN,
     ALREADY_GREETED,
@@ -117,6 +118,9 @@ def _safe_row(row: dict[str, Any]) -> dict[str, Any]:
         "expires_at": row.get("expires_at"),
         "attempts": attempts,
         "last_error": str(row.get("last_error") or "")[:120],
+        "delivery_status": row.get("delivery_status") if row.get("delivery_status") in (
+            "accepted", "failed", "outcome_unknown") else None,
+        "written_to_memory": row.get("written_to_memory") if isinstance(row.get("written_to_memory"), bool) else None,
     }
 
 
@@ -131,6 +135,8 @@ def record(
     expires_at: float | None = None,
     last_error: str = "",
     owner_turn_seq: int | None = None,
+    delivery_status: str | None = None,
+    written_to_memory: bool | None = None,
 ) -> dict[str, Any]:
     """Upsert one bounded record and return the sanitized row."""
     rows = _load(char_id)
@@ -156,6 +162,8 @@ def record(
         "reason_code": reason_code,
         "expires_at": expires_at if expires_at is not None else previous.get("expires_at"),
         "last_error": last_error,
+        "delivery_status": delivery_status,
+        "written_to_memory": written_to_memory,
         "owner_turn_seq": owner_turn_seq if owner_turn_seq is not None else previous.get("owner_turn_seq"),
     })
     if lifecycle == READY and not row.get("ready_at"):
@@ -172,7 +180,8 @@ def record(
         rows.append(row)
     else:
         rows[index] = row
-    _save(char_id, rows)
+    if not _save(char_id, rows):
+        return {}
     return row
 
 

@@ -106,7 +106,8 @@ def get_reality_guard_status(user_id: str | int) -> DreamGuardStatus:
         logger.error("[dream_guard] unknown status uid=%s: %r", user_id, status)
         return DreamGuardStatus.BLOCK_UNCERTAIN
 
-    if status in (DreamStatus.DREAM_ACTIVE.value, DreamStatus.DREAM_CLOSING.value):
+    if status in (DreamStatus.DREAM_ACTIVE.value, DreamStatus.DREAM_CLOSING.value,
+                  DreamStatus.DREAM_EXIT_REQUESTED.value):
         return DreamGuardStatus.BLOCK_ACTIVE
 
     if _has_active_group_dream(user_id):

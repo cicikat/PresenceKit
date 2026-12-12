@@ -23,6 +23,7 @@ from dataclasses import replace
 from typing import Any
 
 from core.data_paths import DEFAULT_CHAR_ID
+from core.dream.session_control import DreamLease, new_dream_id
 
 logger = logging.getLogger(__name__)
 
@@ -351,6 +352,7 @@ def _state_char_id(state: dict, handler: str, uid: str = "", dream_id: str = "")
 async def dream_turn(
     uid: str,
     user_msg: str,
+    *, view_guard=None,
 ) -> dict[str, Any]:
     """
     Process one dream conversation turn.
@@ -389,6 +391,8 @@ async def dream_turn(
     # ── Hard exit pre-LLM intercept ───────────────────────────────────────────
     if user_msg.strip().lower() == HARD_EXIT_KEYWORD:
         close_result = await force_exit_dream(uid)
+        if not close_result.get("exited"):
+            return {**close_result, "reply": "", "force_exited": False, "exit_accepted": False}
         return {
             "reply": "（梦境已关闭）",
             "exit_accepted": False,
@@ -397,7 +401,12 @@ async def dream_turn(
             "already_closed": bool(close_result.get("already_closed")),
         }
 
+    if status != DreamStatus.DREAM_ACTIVE.value:
+        return {"error": "dream_not_active", "reply": ""}
     dream_id = state.get("dream_id") or _ensure_dream_id(uid, state)
+    lease = DreamLease.bind(uid, state)
+    if not lease.current(view_guard):
+        return {"error": "dream_session_mismatch", "reply": ""}
     char_id = _state_char_id(state, "dream_turn", uid, dream_id)
 
     from core.dream.dream_state import get_local_state
@@ -522,6 +531,10 @@ async def dream_turn(
     # Call LLM — zero reality side-effects
     from core import llm_client
     reply = await llm_client.chat(messages, call_category="chat", char_id=char_id)
+
+    # No suspension between this fence and the synchronous log/state commit.
+    if not lease.current(view_guard):
+        return {"error": "dream_session_mismatch", "reply": ""}
 
     # ── Dream prompt capture (admin panel observer) ───────────────────────────
     if _dream_capture_data:
@@ -802,9 +815,11 @@ async def dream_turn(
     if exit_accepted:
         state = read_state(uid)
         state["status"] = DreamStatus.DREAM_CLOSING.value
-        write_state(uid, state)
+        if not write_state(uid, state):
+            return {"error": "dream_state_unavailable", "reply": ""}
         close_result = await _do_close_dream(uid, dream_id, exit_type="soft")
-        # char_id is stored in dream_state; _do_close_dream reads it from there
+        if not close_result.get("exited"):
+            return {**close_result, "reply": "", "force_exited": False, "exit_accepted": False}
     else:
         close_result = {"already_closed": False, "closed_now": False}
 
@@ -891,7 +906,8 @@ async def force_exit_dream(
 
     if status != DreamStatus.DREAM_CLOSING.value:
         state["status"] = DreamStatus.DREAM_CLOSING.value
-        write_state(uid, state)
+        if not write_state(uid, state):
+            return {"ok": False, "error": "dream_state_unavailable", "exited": False}
 
     logger.info(f"[dream_pipeline] force_exit uid={uid} dream_id={dream_id}")
     return await _do_close_dream(
@@ -936,7 +952,7 @@ def _force_exit_rpg_dream(uid: str, state: dict[str, Any], dream_id: str) -> dic
 
 async def enter_dream(
     uid: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID,
-    dream_mode: str = "sandbox", script_id: str | None = None,
+    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None,
 ) -> dict[str, Any]:
     """
     Transition uid into DREAM_ACTIVE.
@@ -951,7 +967,7 @@ async def enter_dream(
     dream_mode: "sandbox" | "scenario" | "mirror" — frozen for session lifetime.
     script_id: required when dream_mode == "scenario"; the scenario script to load.
     """
-    from core.dream.dream_state import read_state, write_state, DreamStatus, VALID_DREAM_MODES
+    from core.dream.dream_state import write_state, DreamStatus, VALID_DREAM_MODES
     from core.dream.dream_context import build_snapshot
 
     if dream_mode not in VALID_DREAM_MODES:
@@ -969,16 +985,17 @@ async def enter_dream(
         logger.error("[dream_pipeline] group dream cross-check failed uid=%s: %s", uid, exc)
         return {"ok": False, "error": "无法确认群梦状态，暂不能入梦"}
 
-    state = read_state(uid)
+    from core.dream.dream_state import read_state_checked, write_state_if_version
+    import uuid
+    state, state_ok = read_state_checked(uid)
+    if not state_ok:
+        return {"ok": False, "error": "dream_state_unavailable"}
+    entry_version = state.get("state_version", 0)
+    state["dream_epoch"] = uuid.uuid4().hex
 
     # ── Phase A: dream_mode mid-session write guard ───────────────────────────
     # Fail-loud with a specific error before the generic status barrier, so callers
     # know whether the block is "wrong mode" or "session still open".
-    if dream_mode == "rpg":
-        from core.dream.dream_state import read_state_checked
-        state, state_ok = read_state_checked(uid)
-        if not state_ok:
-            return {"ok": False, "error": "dream_state_unavailable"}
 
     _ACTIVE_BARRIER = frozenset({
         DreamStatus.DREAM_ACTIVE.value,
@@ -1044,7 +1061,7 @@ async def enter_dream(
             load_script(script_id)
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"rpg scenario load failed: {exc}"}
-        dream_id = f"dream_{uid}_{int(time.time())}"
+        dream_id = new_dream_id(uid)
         now = time.time()
         core = RpgCore(dream_id=dream_id, script_id=script_id, owner_uid=str(uid), char_id=char_id, created_at=now, updated_at=now)
         if not create(core):
@@ -1064,10 +1081,13 @@ async def enter_dream(
             return {"ok": False, "error": "rpg_dream_state_write_failed"}
         return {"ok": True, "dream_id": dream_id, "dream_mode": "rpg", "script_id": script_id}
 
-    dream_id = f"dream_{uid}_{int(time.time())}"
+    dream_id = new_dream_id(uid)
     from core.character_name_provider import get_char_name
     char_name = get_char_name(char_id)
     snapshot = await build_snapshot(uid, entry_reason=entry_reason, char_id=char_id, char_name=char_name)
+
+    if view_guard and not view_guard():
+        return {"ok": False, "error": "dream_session_mismatch"}
 
     # Freeze world_layer and lucid_mode from settings for this dream session
     from core.dream.dream_settings import load as _load_settings_enter
@@ -1151,7 +1171,13 @@ async def enter_dream(
     from core.dream.dream_flow import clear_flow_entries, append_status_shift
     state = clear_flow_entries(state)
     state = append_status_shift(state, "enter")
-    write_state(uid, state)
+    try:
+        if has_active_group_dream_for_owner(uid):
+            return {"ok": False, "error": "本群正在进行群聊梦境，无法同时开始单人梦境"}
+    except Exception:
+        return {"ok": False, "error": "无法确认群梦状态，暂不能入梦"}
+    if not write_state_if_version(uid, state, expected_version=entry_version):
+        return {"ok": False, "error": "dream_session_changed"}
 
     # Clear any leftover HUD smooth state from a previous interrupted dream
     from core.dream.dream_hud import delete_hud_state
@@ -1304,19 +1330,6 @@ async def _do_close_dream(
         "dream_mode": dream_mode,
     }
 
-    if dream_id:
-        asyncio.create_task(
-            _generate_summary_bg(
-                uid,
-                dream_id,
-                exit_type,
-                char_id=char_id,
-                dream_mode=dream_mode,
-                world_id=world_id,
-                exit_metadata=exit_metadata,
-            )
-        )
-
     state = clear_local_state(state)  # clears body_state + emotional_tension + scene etc.
     state["status"] = DreamStatus.REALITY_AFTERGLOW.value
     # force_exit_dream() is documented idempotent ("safe to call from any state"),
@@ -1339,7 +1352,22 @@ async def _do_close_dream(
         state["last_scenario_injection_mode"] = scenario_injection_mode
     state["last_exited_at"] = time.time()
     state["forced_impression_rounds_left"] = configured_forced_impression_rounds()
-    write_state(uid, state)
+    if not write_state(uid, state):
+        return {"ok": False, "exited": False, "error": "dream_state_unavailable",
+                "dream_id": dream_id, "archive_ok": True}
+
+    if dream_id:
+        asyncio.create_task(
+            _generate_summary_bg(
+                uid,
+                dream_id,
+                exit_type,
+                char_id=char_id,
+                dream_mode=dream_mode,
+                world_id=world_id,
+                exit_metadata=exit_metadata,
+            )
+        )
 
     if dream_id:
         try:
@@ -1536,7 +1564,7 @@ async def _generate_retention_line(uid: str, state: dict) -> str | None:
 
 def _ensure_dream_id(uid: str, state: dict) -> str:
     from core.dream.dream_state import write_state
-    dream_id = f"dream_{uid}_{int(time.time())}"
+    dream_id = new_dream_id(uid)
     state["dream_id"] = dream_id
     write_state(uid, state)
     return dream_id

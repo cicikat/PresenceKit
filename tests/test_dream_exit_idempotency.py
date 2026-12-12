@@ -77,7 +77,8 @@ async def test_continuation_uses_reality_pipeline_and_marks_after_send(sandbox, 
         "char_id": "dreamer",
     })
     pipeline = SimpleNamespace(effects=object(), context=SimpleNamespace(fetch=AsyncMock(return_value={'history': [], 'profile': {}, 'relation': {}, 'group_context': '', 'user_identity_text': '', 'user_facts_text': '', 'event_search_result': '', 'lore_entries': []})), build_prompt=MagicMock(return_value=([{'role': 'user', 'content': 'safe'}], {})), generation=SimpleNamespace(run_llm=AsyncMock(return_value='现实侧的一句回应')), character_state=CharacterSession(None, None, 'dreamer'))
-    sent = AsyncMock(return_value=SimpleNamespace())
+    from core.turn_sink import TurnResult
+    sent = AsyncMock(return_value=TurnResult("turn", True, ["desktop"]))
     monkeypatch.setattr("core.pipeline_registry.get", lambda: pipeline)
     monkeypatch.setattr("core.turn_sink.record_assistant_turn", sent)
 

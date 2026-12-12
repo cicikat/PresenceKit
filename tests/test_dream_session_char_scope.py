@@ -115,7 +115,8 @@ def test_admin_dream_enter_passes_active_char_id(sandbox, chars_tree, monkeypatc
 
     captured_char_id: list[str] = []
 
-    async def _mock_enter(uid, entry_reason="", *, char_id=TEST_CHAR_ID, dream_mode="sandbox", script_id=None):
+    async def _mock_enter(uid, entry_reason="", *, char_id=TEST_CHAR_ID, dream_mode="sandbox", script_id=None, view_guard=None):
+        assert view_guard()
         captured_char_id.append(char_id)
         return {"ok": True, "dream_id": "mock_dream_id"}
 

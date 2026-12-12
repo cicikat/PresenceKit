@@ -150,6 +150,18 @@ def _build_frozen_relations(roster: tuple[str, ...]) -> dict:
     return frozen
 
 
+def _solo_busy(owner_uid):
+    from core.dream.dream_state import read_state_checked
+    state, ok = read_state_checked(owner_uid)
+    if not ok:
+        return "uncertain"
+    status = state["status"]
+    if status in (DreamStatus.DREAM_ACTIVE.value, DreamStatus.DREAM_CLOSING.value,
+                  DreamStatus.DREAM_EXIT_REQUESTED.value):
+        return status
+    return None
+
+
 @router.post("/{group_id}/dream/enter", summary="群聊入梦")
 async def group_dream_enter(group_id: str, body: dict | None = None, _auth=Depends(require_scopes("chat"))):
     body = body or {}
@@ -161,10 +173,8 @@ async def group_dream_enter(group_id: str, body: dict | None = None, _auth=Depen
         if is_group_dream_active(group_id):
             _audit(group_id, action="enter", result="rejected", code="GROUP_DREAM_ALREADY_ACTIVE")
             raise _conflict("GROUP_DREAM_ALREADY_ACTIVE")
-        from core.dream.dream_state import read_state as read_solo_state
-        solo_state = read_solo_state(stage.owner_uid)
-        if solo_state.get("status") in (DreamStatus.DREAM_ACTIVE.value, DreamStatus.DREAM_CLOSING.value):
-            _audit(group_id, action="enter", result="rejected", code="SOLO_DREAM_ACTIVE", solo_status=str(solo_state.get("status")))
+        if busy := _solo_busy(stage.owner_uid):
+            _audit(group_id, action="enter", result="rejected", code="SOLO_DREAM_ACTIVE", solo_status=busy)
             raise _conflict("SOLO_DREAM_ACTIVE")
         from core.conversation_gate import conversation_lock
         if conversation_lock(stage.owner_uid).locked():
@@ -186,7 +196,8 @@ async def group_dream_enter(group_id: str, body: dict | None = None, _auth=Depen
         _audit(group_id, action="enter", result="failed", code="GROUP_DREAM_STATE_UNCERTAIN")
         raise
 
-    dream_id = f"dream_group_{group_id}_{int(time.time())}"
+    from uuid import uuid4
+    dream_id = f"dream_group_{group_id}_{int(time.time())}_{uuid4().hex}"
     state = default_dream_group_state(group_id, owner_uid=stage.owner_uid)
     state["status"] = DreamStatus.DREAM_ACTIVE.value
     state["dream_id"] = dream_id
@@ -202,6 +213,9 @@ async def group_dream_enter(group_id: str, body: dict | None = None, _auth=Depen
     async with lock_for(group_id):
         if not owns_enter(group_id, token):
             raise _conflict("GROUP_DREAM_ENTERING")
+        if _solo_busy(stage.owner_uid):
+            release_enter(group_id, token)
+            raise _conflict("SOLO_DREAM_ACTIVE")
         write_dream_group_state(group_id, state)
         clear_dream_transcript(group_id)
         release_enter(group_id, token)

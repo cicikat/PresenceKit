@@ -9,9 +9,13 @@ import pytest
 async def test_dream_chat_wires_pseudo_stream_and_msg_id(sandbox, monkeypatch):
     from admin.routers import dream as dream_router
 
-    async def fake_dream_turn(uid, message):
+    from core.dream.dream_state import write_state
+    write_state("owner", {"char_id": TEST_CHAR_ID, "dream_id": "dream_legacy", "status": "DREAM_ACTIVE"})
+
+    async def fake_dream_turn(uid, message, *, view_guard):
+        assert view_guard()
         return {
-            "reply": "梦里的风很轻。",
+            "dream_id": "dream_legacy", "reply": "梦里的风很轻。",
             "exit_accepted": False,
             "force_exited": False,
             "segments": [],
@@ -28,7 +32,8 @@ async def test_dream_chat_wires_pseudo_stream_and_msg_id(sandbox, monkeypatch):
 
     calls = []
 
-    async def fake_pseudo_stream_push(text, *, msg_id, char_id="", round_id="", profile="default"):
+    async def fake_pseudo_stream_push(text, *, msg_id, char_id="", round_id="", profile="default", still_current=None):
+        assert still_current()
         calls.append((text, msg_id, char_id, profile))
 
     monkeypatch.setattr("channels.ui_push.pseudo_stream_push", fake_pseudo_stream_push)
@@ -45,8 +50,12 @@ async def test_dream_chat_wires_pseudo_stream_and_msg_id(sandbox, monkeypatch):
 async def test_dream_chat_no_msg_id_when_reply_empty(sandbox, monkeypatch):
     from admin.routers import dream as dream_router
 
-    async def fake_dream_turn(uid, message):
-        return {"reply": "", "exit_accepted": False, "force_exited": False}
+    from core.dream.dream_state import write_state
+    write_state("owner", {"char_id": TEST_CHAR_ID, "dream_id": "dream_legacy", "status": "DREAM_ACTIVE"})
+
+    async def fake_dream_turn(uid, message, *, view_guard):
+        assert view_guard()
+        return {"dream_id": "dream_legacy", "reply": "", "exit_accepted": False, "force_exited": False}
 
     monkeypatch.setattr("core.dream.dream_pipeline.dream_turn", fake_dream_turn)
 

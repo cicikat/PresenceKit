@@ -29,6 +29,8 @@ def _lifecycle_record(
     reason_code: str = "",
     last_error: str = "",
     owner_turn_seq: int | None = None,
+    delivery_status: str | None = None,
+    written_to_memory: bool | None = None,
 ) -> dict[str, Any]:
     from core.dream.exit_observability import DELIVERY_CONTINUATION, record
 
@@ -41,6 +43,8 @@ def _lifecycle_record(
         reason_code=reason_code,
         last_error=last_error,
         owner_turn_seq=owner_turn_seq,
+        delivery_status=delivery_status,
+        written_to_memory=written_to_memory,
     )
 
 
@@ -53,6 +57,12 @@ def _owner_turn_seq(uid: str) -> int | None:
         return None if value is None else max(0, int(value))
     except Exception:
         return None
+
+
+def _retryable(row):
+    return row.get("lifecycle") == "pending" or (
+        row.get("lifecycle") == "failed" and row.get("reason_code") in {"llm_empty", "pipeline_unavailable"}
+    )
 
 
 def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
@@ -70,13 +80,12 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
 
     from core.dream.exit_observability import (
         CONTINUATION_CANCELLED,
-        CONTINUATION_SENT,
         DELIVERY_CONTINUATION,
         get_record,
     )
 
     existing = get_record(dream_id, char_id=char_id, delivery_kind=DELIVERY_CONTINUATION)
-    if existing and existing.get("lifecycle") in {CONTINUATION_SENT, CONTINUATION_CANCELLED}:
+    if existing and (existing.get("uid") != uid or not _retryable(existing)):
         return False
     owner_turn_seq = _owner_turn_seq(uid)
     # The Dream close timestamp is the legacy race baseline. A user may have already
@@ -105,7 +114,7 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
     if current and not current.done():
         return False
 
-    _lifecycle_record(
+    queued = _lifecycle_record(
         uid,
         dream_id,
         char_id=char_id,
@@ -113,6 +122,8 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
         reason_code="continuation_queued",
         owner_turn_seq=owner_turn_seq,
     )
+    if not queued:
+        return False
     try:
         task = asyncio.create_task(_run_once(uid, dream_id, char_id=char_id))
     except RuntimeError:
@@ -159,7 +170,7 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
     )
 
     row = get_record(dream_id, char_id=char_id, delivery_kind=DELIVERY_CONTINUATION)
-    if not row:
+    if not row or row.get("uid") != uid or not _retryable(row):
         return
     created_at = float(row.get("created_at") or time.time())
 
@@ -202,6 +213,7 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
 
     from core.conversation_gate import conversation_lock
 
+    sending = False
     try:
         async with conversation_lock(uid):
             # Re-read all owner state after waiting for the gate. A real user
@@ -261,6 +273,25 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                     reason_code="pipeline_unavailable",
                 )
                 return
+            from core.dream.session_control import DreamLease
+            lease = DreamLease.bind(uid, state)
+
+            def guard():
+                if not lease.current() or pipeline.character_state.active_character_id != char_id:
+                    return "close_not_eligible"
+                if _new_user_turn(uid, created_at, row.get("owner_turn_seq")):
+                    return "new_user_turn"
+                return ""
+
+            def stopped():
+                if reason := guard():
+                    _lifecycle_record(uid, dream_id, char_id=char_id,
+                                      lifecycle=CONTINUATION_CANCELLED, reason_code=reason)
+                    return True
+                return False
+
+            if stopped():
+                return
             scope = MemoryScope.reality_scope(uid, char_id)
             context = await pipeline.context.fetch(
                 uid,
@@ -268,6 +299,8 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                 frozen_scope=scope,
                 recall_policy="none",
             )
+            if stopped():
+                return
             messages, _ = pipeline.build_prompt(
                 uid,
                 _CONTINUATION_PROMPT,
@@ -275,6 +308,8 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                 char_id=char_id,
             )
             reply = await pipeline.generation.run_llm(messages, is_proactive=True, char_id=char_id)
+            if stopped():
+                return
             if not str(reply or "").strip():
                 _lifecycle_record(
                     uid,
@@ -305,7 +340,16 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
             except Exception:
                 pass
 
+            # Persist a no-replay fence BEFORE the sink can write or fan out.
+            # A crash, cancellation or missing receipt leaves the outcome unknown.
+            if not _lifecycle_record(
+                uid, dream_id, char_id=char_id, lifecycle="deferred",
+                reason_code="outcome_unknown", delivery_status="outcome_unknown",
+            ):
+                return
+            sending = True
             turn_result = await record_assistant_turn(
+                delivery_guard=guard,
                 assistant_text=str(reply),
                 uid=uid,
                 source=TurnSource.TRIGGER,
@@ -322,14 +366,22 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                 char_id=char_id,
                 event_context=event_context,
             )
-            if turn_result is None:
-                raise RuntimeError("turn_sink_returned_none")
+            targets = getattr(turn_result, "fanout_targets", None)
+            if targets is None:
+                return
+            if not targets:
+                _lifecycle_record(
+                    uid, dream_id, char_id=char_id, lifecycle=CONTINUATION_FAILED,
+                    reason_code="no_delivery_target", delivery_status="failed",
+                    written_to_memory=turn_result.written_to_memory,
+                )
+                return
 
             # The marker is written only after the normal Reality send path has
             # returned. This is the durable exactly-once boundary for recovery.
             state = read_state(uid)
             if (
-                state.get("last_dream_id") == dream_id
+                lease.current() and state.get("last_dream_id") == dream_id
                 and state.get("status") in {
                     DreamStatus.REALITY_AFTERGLOW.value,
                     DreamStatus.REALITY_CHAT.value,
@@ -342,7 +394,8 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                 dream_id,
                 char_id=char_id,
                 lifecycle=CONTINUATION_SENT,
-                reason_code="",
+                reason_code="", delivery_status="accepted",
+                written_to_memory=turn_result.written_to_memory,
             )
     except Exception as exc:
         logger.warning(
@@ -351,29 +404,33 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
             dream_id,
             exc,
         )
+        if sending:
+            return  # durable outcome_unknown; a retry could duplicate memory or delivery
         _lifecycle_record(
             uid,
             dream_id,
             char_id=char_id,
             lifecycle=CONTINUATION_FAILED,
-            reason_code="send_failed",
-            last_error=str(exc),
+            reason_code="pipeline_unavailable",
+            last_error=type(exc).__name__,
         )
 
 
 async def recover_pending(*, limit: int = 200) -> int:
     """Schedule unsent durable continuations after process startup."""
     from core.dream.exit_observability import (
-        CONTINUATION_FAILED,
-        CONTINUATION_PENDING,
         DELIVERY_CONTINUATION,
         list_records,
     )
 
     scheduled = 0
-    rows = list_records(delivery_kind=DELIVERY_CONTINUATION, limit=limit)
+    from core.pipeline_registry import get as get_pipeline
+    pipeline = get_pipeline()
+    active = getattr(getattr(pipeline, "character_state", None), "active_character_id", None)
+    scope = {"char_id": active} if isinstance(active, str) and active else {}
+    rows = list_records(delivery_kind=DELIVERY_CONTINUATION, limit=limit, **scope)
     for row in rows:
-        if row.get("lifecycle") not in {CONTINUATION_PENDING, CONTINUATION_FAILED}:
+        if not _retryable(row):
             continue
         if enqueue(
             str(row.get("uid") or ""),

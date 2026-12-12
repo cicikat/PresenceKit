@@ -39,10 +39,10 @@ async def push_stream_start(msg_id, **kw):
         await device_ws.push_stream_start(msg_id, **kw)
 
 
-async def push_stream_delta(msg_id, delta):
+async def push_stream_delta(msg_id, delta, *, still_current=None):
     if desktop_ws.is_connected():
         await desktop_ws.push_stream_delta(msg_id, delta)
-    if device_ws.is_connected():
+    if device_ws.is_connected() and (not still_current or still_current()):
         await device_ws.push_stream_delta(msg_id, delta)
 
 
@@ -111,6 +111,7 @@ async def pseudo_stream_push(
     round_id: str = "",
     domain: str = "",
     profile: str = "default",
+    still_current=None,
 ) -> None:
     """服务器端伪流式打字机回放（Brief 84）。
 
@@ -161,11 +162,18 @@ async def pseudo_stream_push(
 
         started = False
         try:
+            if still_current and not still_current():
+                return
             await push_stream_start(msg_id, **kw)
             started = True
             for i in range(0, len(blocks), group_size):
+                if still_current and not still_current():
+                    return
                 chunk = "".join(blocks[i : i + group_size])
-                await push_stream_delta(msg_id, chunk)
+                if still_current:
+                    await push_stream_delta(msg_id, chunk, still_current=still_current)
+                else:
+                    await push_stream_delta(msg_id, chunk)
                 if interval_max > 0:
                     await asyncio.sleep(random.uniform(interval_min, interval_max) * group_size)
         finally:

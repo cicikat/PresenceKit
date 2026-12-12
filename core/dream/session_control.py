@@ -1,6 +1,11 @@
 """Dream wake/resume state transitions, independent of HTTP/router code."""
 
+from dataclasses import dataclass
 import logging
+import uuid
+
+from core.data_paths import DEFAULT_CHAR_ID
+from core.sandbox import safe_user_id
 import re
 import time
 
@@ -34,6 +39,55 @@ def _requested_dream_id(body: dict | None) -> str | None:
     return validated_dream_id(str(raw))
 
 
+def new_dream_id(uid: str) -> str:
+    # Existing validators and archive lookups accept this alphabet and ≤160 chars.
+    owner = re.sub(r"[^A-Za-z0-9_-]", "_", safe_user_id(uid))[:96]
+    return f"dream_{owner}_{int(time.time())}_{uuid.uuid4().hex}"
+
+
+@dataclass(frozen=True)
+class DreamLease:
+    uid: str
+    char_id: str
+    dream_id: str
+    epoch: str
+    status: str
+    version: int
+
+    @classmethod
+    def bind(cls, uid, state):
+        return cls(
+            str(uid), str(state.get("char_id") or DEFAULT_CHAR_ID),
+            str(state.get("dream_id") or state.get("last_dream_id") or ""),
+            str(state.get("dream_epoch") or ""), str(state.get("status") or ""),
+            int(state.get("state_version") or 0),
+        )
+
+    def current(self, view_guard=None):
+        from core.dream.dream_state import read_state_checked
+        state, ok = read_state_checked(self.uid)
+        if not ok or state.get("user_id") != safe_user_id(self.uid) or self != self.bind(self.uid, state):
+            return False
+        return view_guard is None or view_guard()
+
+
+def bind_view(read_character):
+    """Pin the current UI view, not the role playing the dream (which is frozen)."""
+    if not callable(read_character):
+        return None
+    selected = getattr(read_character(), "active_character_id", None)
+    return lambda: getattr(read_character(), "active_character_id", None) == selected
+
+
+def check_request(state, body):
+    requested = _requested_dream_id(body)
+    if requested and requested != (state.get("dream_id") or state.get("last_dream_id")):
+        raise DreamSessionError(409, "dream_session_mismatch")
+    if body and body.get("char_id") is not None and body["char_id"] != (state.get("char_id") or DEFAULT_CHAR_ID):
+        raise DreamSessionError(409, "dream_session_mismatch")
+    return requested
+
+
 def _set_wake_observation(
     state: dict,
     *,
@@ -53,7 +107,7 @@ def _set_wake_observation(
     return state
 
 
-async def wake(uid: str, body: dict | None = None):
+async def wake(uid: str, body: dict | None = None, *, read_character=None):
     """
     Soft retention gate called when user taps the WAKE button.
 
@@ -75,6 +129,7 @@ async def wake(uid: str, body: dict | None = None):
     state, state_ok = read_state_checked(uid)
     if not state_ok:
         raise DreamSessionError(status_code=503, detail="dream_state_unavailable")
+    requested_dream_id = check_request(state, body)
     status = state.get("status")
     if state.get("dream_mode") == "rpg":
         close_result = await force_exit_dream(
@@ -85,8 +140,6 @@ async def wake(uid: str, body: dict | None = None):
         )
         return {"retained": False, **close_result}
     dream_id = str(state.get("dream_id") or "").strip()
-    requested_dream_id = _requested_dream_id(body)
-
     # A supplied identity is never allowed to act on another live session.
     if requested_dream_id and requested_dream_id != dream_id:
         # A closed session may be queried idempotently with its last id.  A
@@ -170,10 +223,15 @@ async def wake(uid: str, body: dict | None = None):
     state = append_status_shift(state, "exit_requested")
     state["status"] = DreamStatus.DREAM_EXIT_REQUESTED.value
     state["retention_offered_dream_id"] = dream_id
-    write_state(uid, state)
+    if not write_state(uid, state):
+        raise DreamSessionError(503, "dream_state_unavailable")
+    lease = DreamLease.bind(uid, state)
 
     # Generate retention line — fail-open: LLM failure → hard exit
+    view_guard = bind_view(read_character)
     retention_text = await _generate_retention_line(uid, state)
+    if not lease.current(view_guard):
+        raise DreamSessionError(409, "dream_session_mismatch")
     if not retention_text:
         logger.warning("[dream_wake] retention LLM failed uid=%s, falling back to hard exit", uid)
         _set_wake_observation(
@@ -200,7 +258,8 @@ async def wake(uid: str, body: dict | None = None):
         confirmation="pending",
         retention_offered=True,
     )
-    write_state(uid, state)
+    if not write_state(uid, state):
+        raise DreamSessionError(503, "dream_state_unavailable")
     return {"retained": True, "retention_text": retention_text, "dream_id": dream_id}
 
 
@@ -218,7 +277,7 @@ async def resume(uid: str, body: dict | None = None):
     state, state_ok = read_state_checked(uid)
     if not state_ok:
         raise DreamSessionError(status_code=503, detail="dream_state_unavailable")
-    requested_dream_id = _requested_dream_id(body)
+    requested_dream_id = check_request(state, body)
     current_dream_id = str(state.get("dream_id") or "").strip()
     if requested_dream_id and requested_dream_id != current_dream_id:
         raise DreamSessionError(status_code=409, detail="dream_session_mismatch")
@@ -237,7 +296,8 @@ async def resume(uid: str, body: dict | None = None):
                 "confirmation": "stayed",
                 "resumed_at": time.time(),
             }
-        write_state(uid, state)
+        if not write_state(uid, state):
+            raise DreamSessionError(503, "dream_state_unavailable")
         logger.info("[dream_resume] resumed uid=%s dream_id=%s", uid, current_dream_id)
         return {"ok": True, "resumed": True, "dream_id": current_dream_id}
 
