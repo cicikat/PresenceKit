@@ -1,6 +1,7 @@
 """Per-close checkpoints in the existing, text-free exit ledger. No send path."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -10,6 +11,7 @@ from core.dream.session_control import validated_dream_id
 
 logger = logging.getLogger(__name__)
 _running: set[tuple[str, str, str]] = set()
+_startup_tasks: set[asyncio.Task] = set()
 
 
 def plan(mode: str) -> dict:
@@ -95,6 +97,22 @@ async def _invoke(step, uid, did, exit_type, char_id, mode, world_id, metadata):
         return await generate_postcard(uid, did, exit_type, char_id=char_id,
                                        completion=(metadata or {}).get("completion"), exit_metadata=metadata)
     raise ValueError("invalid closeout stage")
+
+
+def start_recovery_task() -> asyncio.Task | None:
+    """Own the one-shot startup pass until it completes; never schedule a retry."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.warning("Dream closeout recovery has no running loop")
+        return None
+    for task in _startup_tasks:
+        if not task.done():
+            return task
+    task = loop.create_task(recover_pending(), name="dream-closeout-recovery")
+    _startup_tasks.add(task)
+    task.add_done_callback(_startup_tasks.discard)
+    return task
 
 
 async def recover_pending():

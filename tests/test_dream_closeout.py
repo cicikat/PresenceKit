@@ -39,6 +39,27 @@ def progress():
     return obs.get_record(DID, char_id=CID, delivery_kind=obs.DELIVERY_SCHEDULED_GREETING)["closeout"]
 
 
+def test_startup_without_event_loop_does_not_start_recovery(monkeypatch):
+    recover = AsyncMock()
+    monkeypatch.setattr(closeout, "recover_pending", recover)
+    assert closeout.start_recovery_task() is None
+    recover.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_startup_owns_one_recovery_until_completion(mocks, monkeypatch):
+    await interrupted(monkeypatch)
+    task = closeout.start_recovery_task()
+    assert task is not None and task in closeout._startup_tasks
+    assert closeout.start_recovery_task() is task
+    assert await task
+    assert task not in closeout._startup_tasks
+    assert set(progress().values()) == {"done"}
+    assert not await closeout.start_recovery_task()
+    mocks["summary"].assert_awaited_once()
+    mocks["postcard"].assert_awaited_once()
+
+
 @pytest.mark.asyncio
 async def test_restart_recovers_only_safe_pending_steps(mocks, monkeypatch):
     """Recover an interrupted close, retry only generation and avoid duplicate hidden effects."""
