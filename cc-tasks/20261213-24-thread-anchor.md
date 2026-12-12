@@ -48,3 +48,16 @@
 - 小套件 42 passed，4 项 JS 架构测试因独立工作树不带 acorn 跳过。只在测试进程增加 NODE_PATH 指向本机已有开发依赖后，node tests/admin_architecture_gate.cjs 已通过（35 fragments / 72 scripts），node tests/admin_copy_i18n.cjs 通过。依赖方向、提示层消融与低信息闸门另 33 passed。测试套件有重叠，不相加。
 - 管理面后端 FastAPI 路由 + 静态检查已跑；未在真实浏览器手点或修改角色配置。桌面/手机只消费消息，本单不改客户端或传输协议。
 - 附带登记：mid_term.format_for_prompt 分段排列并非全局一次排序，第三人称口吻未抽查；5_profile 经 user_profile.select_for_prompt 投影，事实时效未核对；prompt_history_projection.history_messages 会保留原正文，不足以证明真实残留；prompt_persona 仅在 affect_line 非空时注入 affective_state，长期倾向未测。四项均未顺手改动。
+
+## 交付复核
+
+代码 009e9c7c；下列命令均在隔离工作树根执行（Windows 已有开发依赖，测试进程 PYTHONTZPATH 指向 tzdata/zoneinfo，NODE_PATH 指向包含 acorn 的 node_modules）。最终三组均无失败或跳过；彼此有重叠，不累加。
+
+    python -B -m pytest -q tests/test_pk24_anchor.py tests/test_session_working_memory_b01.py tests/test_memory_abcd_b07.py tests/test_abcd_closure.py tests/test_reality_clock_and_reply_delta.py tests/test_reality_date_projection.py tests/test_pk20_orchestration.py tests/test_pk20_wire.py tests/test_pk21_projection.py tests/test_pk24_cleanup.py tests/test_admin_onboarding_and_flags.py tests/test_p1_reply_window.py tests/test_p1_typed_recall.py tests/test_memory_abcd_b06.py tests/test_ar02_dependency_directions.py::test_large_backend_modules_do_not_grow tests/test_admin_i18n_assets.py tests/test_admin_architecture_gate.py --durations=5
+    # 213 passed, 103.94s。含 PK20 三种 wire、PK21、工作记忆、FastAPI 管理开关、清理、架构与 i18n。
+    python -B -m pytest -q tests/test_long_term_commitments.py tests/test_p1_reply_window.py
+    # 26 passed, 99.42s。工单 10 全套 + 三天前引用窗口。
+    python -B -m pytest -q tests/test_ar02_dependency_directions.py::test_domain_dependency_directions tests/test_prompt_ablation.py tests/test_fetch_context_lowinfo_gate.py
+    # 33 passed, 21.07s。
+
+过程记录：旧断言中依赖伪字段、无来源锚点或旧 JSON 的案例已改为验证真实证据与去重。三天前引用探针在首轮跨套组合一度缺 recall 诊断，独立复跑、综合套与上述工单 10 组合均已通过，未降断言；其 embedding mock 主动返回空向量的降级告警仍可见。不宣称已验证线上模型或实际账单。
