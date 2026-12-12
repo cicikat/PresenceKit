@@ -57,7 +57,7 @@ const RETIRED_SCRIPTS = new Set([
 ]);
 
 const MAX_HTML_ONCHANGE_INPUT = 39; // tightened to measured total after P1-E legacy domain deletions
-const MAX_TOTAL_INNER_HTML = 251; // measured after removing the two retired flag renderers
+const MAX_TOTAL_INNER_HTML = 248; // measured after removing the retired channel grid
 const LEGACY_HTML_ATTR_FILES = {
   'js/dream-settings.js': 2,
   'js/image-generation.js': 3,

@@ -154,7 +154,8 @@ def test_unchanged_qq_flag_does_not_claim_restart_is_needed(tmp_path, monkeypatc
 def test_admin_ui_consumes_feature_flag_restart_contract():
     from pathlib import Path
 
-    source = (Path(__file__).parent.parent / "admin" / "static" / "js" / "settings-auth-network.js").read_text(
+    # The live channel switches are now rendered by the consolidated center.
+    source = (Path(__file__).parent.parent / "admin" / "static" / "js" / "settings-feature-center.js").read_text(
         encoding="utf-8"
     )
     assert "item.restart_required" in source

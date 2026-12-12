@@ -170,49 +170,6 @@ function _atErrMsg(e) {
   try { return JSON.parse(m[1]).detail || m[1]; } catch { return m[1]; }
 }
 
-// ── 通道开关（Brief 93 §4；复用 /settings/feature-flags，读写 qq.enabled / mail.enabled）──
-const CHANNEL_TOGGLES = {
-  qq:   { label: 'QQ 通道' },
-  mail: { label: '邮件通道' },
-};
-
-async function loadChannelToggles() {
-  const el = document.getElementById('ch-toggle-body'); if (!el) return;
-  el.innerHTML = '<div class="loading">加载中…</div>';
-  try {
-    const d = await api('GET', '/settings/feature-flags');
-    const flags = d.flags || {};
-    el.innerHTML = Object.entries(CHANNEL_TOGGLES).map(([name, meta]) => {
-      const item = flags[name] || { enabled: false };
-      return `<label class="checkbox-row" style="gap:9px;padding:9px 10px;border:1px solid var(--border);border-radius:6px;display:inline-flex;margin-right:10px">
-        <input type="checkbox" data-channel-toggle="${name}" ${item.enabled ? 'checked' : ''} data-change-action="saveChannelToggleInput" data-action-args='["${name}"]'>
-        <span>${meta.label}${item.restart_required ? ' <small style="color:var(--muted)">（重启后生效）</small>' : ''}</span>
-      </label>`;
-    }).join('');
-    bindPageActions(el);
-  } catch (e) { el.innerHTML = `<div class="empty">加载失败: ${e.message}</div>`; }
-}
-
-function saveChannelToggleInput(input, name) {
-  return saveChannelToggle(name, Boolean(input?.checked));
-}
-
-async function saveChannelToggle(name, enabled) {
-  const meta = CHANNEL_TOGGLES[name];
-  try {
-    const result = await api('PUT', '/settings/feature-flags', { flags: { [name]: enabled } });
-    const restartRequired = (result.restart_required || []).includes(name);
-    toast(t('dynamic.channel.saved', '{label}已{state}{restart}', {
-      label: t('flag.' + name, meta.label),
-      state: t(enabled ? 'dynamic.channel.on' : 'dynamic.channel.off', enabled ? '开启' : '关闭'),
-      restart: restartRequired ? t('dynamic.channel.restart_suffix', '，重启后生效') : '',
-    }), 'ok');
-  } catch (e) {
-    toast(e.message, 'err');
-    loadChannelToggles();
-  }
-}
-
 async function loadAuthTokens() {
   const body = document.getElementById('at-table-body');
   body.innerHTML = '<div class="loading">加载中…</div>';

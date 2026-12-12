@@ -116,7 +116,7 @@ const AdminPageData = (() => {
   async function loadObservations(page) {
     const primary = {
       'feature-center': loadFeatureCenter,
-      'auth-tokens': () => Promise.all([loadAuthTokens(), loadChannelToggles()]),
+      'auth-tokens': loadAuthTokens,
       status: loadStatus,
       'observe-vector': loadVector,
       'observe-prompt': loadObservePromptUidList,

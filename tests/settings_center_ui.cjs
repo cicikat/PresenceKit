@@ -45,6 +45,15 @@ const plain = value => JSON.parse(JSON.stringify(value));
   for(const [value,expected] of [[true,true],[false,false],[[],false],[['qq'],true],[undefined,false]]) {
     assert.equal(context.centerRestartRequired(value),expected);
   }
+  // A reload-only receipt still requires a visible warning on the actual save path.
+  const notices = [];
+  context.toast = text => notices.push(text);
+  nodes['feature-center-list'] = {};
+  respond = async method => method === 'PUT' ? {reload_status:'restart_required'} : {};
+  await context.saveCenterSwitch({dataset:{centerSource:'flag',centerName:'qq'},checked:true,closest:()=>null});
+  assert.match(notices[0], /重启/);
+  assert.deepEqual(plain(writes[0]), {method:'PUT',path:'/settings/feature-flags',body:{flags:{qq:true}}});
+  writes.length=0;
   assert.deepEqual(plain(context.centerRecordRows({tasks:{entries:[{status:'failed'}]}})),[{status:'failed'}]);
   const recordRoot = nodes['unified-records'] = {};
   nodes['record-source'] = {value:'/first'};

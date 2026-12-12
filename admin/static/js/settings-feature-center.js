@@ -347,7 +347,8 @@ async function saveCenterSwitch(input) {
     else if(input.dataset.centerSource==='sticker') result=await api('PUT','/sticker-config',{enabled:value});
     else if(input.dataset.centerSource==='browser') result=await api('PUT','/settings/agent-runtime-browser',{enabled:value});
     else {const routes={scheduler:['PUT','/scheduler/config'],autonomy:['PATCH','/admin/autonomy/config'],tts:['PUT','/tts-config']};const [method,path]=routes[input.dataset.centerSource];result=await api(method,path,{enabled:value});}
-    toast(centerRestartRequired(result?.restart_required)?t('settings_center.saved_some_settings_require_a_restart',"已保存，部分设置需重启"):t('settings_center.saved',"已保存"),'ok'); await (input.closest('#frozen-features-list') ? loadFrozenFeatures() : loadFeatureCenter());
+    const restart = centerRestartRequired(result?.restart_required) || (result && result.reload_status === 'restart_required');
+    toast(restart?t('settings_center.saved_some_settings_require_a_restart',"已保存，部分设置需重启"):t('settings_center.saved',"已保存"),'ok'); await (input.closest('#frozen-features-list') ? loadFrozenFeatures() : loadFeatureCenter());
   } catch(error) { input.checked=!value; input.disabled=false; toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err'); }
 }
 let imeObservationCursor = null;
