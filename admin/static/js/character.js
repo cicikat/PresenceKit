@@ -45,19 +45,18 @@ function onTtsReferenceAudioChange() {
 async function _loadTtsCharacters() {
   const select = document.getElementById('tts-char-select');
   if (!select || select.dataset.loaded === 'true') return;
-  try {
-    const data = await api('GET', '/characters');
-    for (const char of (data.characters || [])) {
-      const option = document.createElement('option');
-      option.value = char.id || '';
-      option.textContent = char.label || char.id || '';
-      select.appendChild(option);
-    }
-    if (data.active_id && Array.from(select.options).some(option => option.value === data.active_id)) {
-      select.value = data.active_id;
-    }
-    select.dataset.loaded = 'true';
-  } catch (_error) { /* keep global-only mode */ }
+  const data = await api('GET', '/characters');
+  if (select.dataset.loaded === 'true') return;
+  for (const char of (data.characters || [])) {
+    const option = document.createElement('option');
+    option.value = char.id || '';
+    option.textContent = char.label || char.id || '';
+    select.appendChild(option);
+  }
+  if (data.active_id && Array.from(select.options).some(option => option.value === data.active_id)) {
+    select.value = data.active_id;
+  }
+  select.dataset.loaded = 'true';
 }
 
 function _renderTtsResourceSelect(id, rows, current) {
@@ -82,7 +81,7 @@ function _renderTtsResourceSelect(id, rows, current) {
 
 function _renderTtsProvider(provider) {
   const params = _ttsProviderParamsByProvider[provider] || {};
-  renderKeyValueEditor('tts-provider-params', params, { exclude: ['api_key', 'api_url', 'node_url', 'ref_audio', 'gpt_model_path', 'sovits_model_path', 'gsv_version', 'version_models', 'prompt_text', 'reference_texts', 'speed'] });
+  renderKeyValueEditor('tts-provider-params', params, { exclude: ['api_key', 'api_url', 'node_url', 'ref_audio', 'gpt_model_path', 'sovits_model_path', 'gsv_version', 'version_models', 'prompt_text', 'reference_texts', 'speed', 'emotions', 'emotion_enabled'] });
   document.getElementById('tts-api-url').value = params.api_url || '';
   document.getElementById('tts-gsv-node-url').value = params.node_url || '';
   document.getElementById('tts-ref-audio').value = params.ref_audio || '';
@@ -109,68 +108,62 @@ function onTtsProviderChange() {
 
 async function loadTtsConfig() {
   const generation = ++_ttsLoadGeneration;
+  voiceBeginRead();
   try {
     await _loadTtsCharacters();
     if (generation !== _ttsLoadGeneration) return;
-    const charId = document.getElementById('tts-char-select')?.value || '';
-    const d = await api('GET', `/tts-config${charId ? `?char_id=${encodeURIComponent(charId)}` : ''}`);
-    if (generation !== _ttsLoadGeneration || charId !== (document.getElementById('tts-char-select')?.value || '')) return;
-    document.getElementById('tts-enabled').checked = !!d.enabled;
-    document.getElementById('tts-emotion-enabled').checked = !!d.emotion_enabled;
-    document.getElementById('tts-desktop-enabled').checked = !!d.desktop_enabled;
-    document.getElementById('tts-provider').value = d.provider || 'gsv';
-    _ttsProviderParamsByProvider = d.provider_params_by_provider || {};
-    _ttsProviderParamsByProvider[d.provider || 'gsv'] = d.provider_params || {};
-    _ttsLoadedProvider = d.provider || 'gsv';
-    _renderTtsProvider(_ttsLoadedProvider);
-    const s = d.provider_status || {};
-    const providerStatus = s.ready
-      ? t('status.tts.ready', 'ready')
-      : (s.reason || t('status.tts.not_ready', 'not ready'));
-    const providerStatusEl = document.getElementById('tts-provider-status');
-    if (providerStatusEl) {
-      if ('value' in providerStatusEl) providerStatusEl.value = providerStatus;
-      else providerStatusEl.textContent = providerStatus;
-      providerStatusEl.className = `badge ${s.ready ? 'badge-success' : 'badge-danger'}`;
-    }
-    const binding = d.character_binding;
-    const bindingEl = document.getElementById('tts-character-binding');
-    if (bindingEl) bindingEl.value = binding ? `${binding.name || binding.char_id} · ${binding.tts_preset || t('status.tts.global', '全局默认')} · ${binding.preset_exists ? 'ok' : 'fallback'}` : t('status.tts.global', '全局默认');
-    const options = d.resource_options || {};
-    _ttsResourceOptions = options;
-    const params = d.provider_params || {};
-    _renderTtsResourceSelect('tts-ref-audio', options.reference_audio, params.ref_audio || d.ref_audio || '');
-    _ttsReferenceTexts = {...(d.reference_texts && typeof d.reference_texts === 'object' ? d.reference_texts : {})};
-    _ttsCurrentAudio = document.getElementById('tts-ref-audio').value;
-    if (_ttsCurrentAudio && !Object.keys(_ttsReferenceTexts).length && (params.prompt_text || d.prompt_text)) {
-      _ttsReferenceTexts[_ttsCurrentAudio] = params.prompt_text || d.prompt_text;
-    }
-    document.getElementById('tts-prompt-text').value = _ttsReferenceTexts[_ttsCurrentAudio] || '';
-    _ttsVersionModels = {...(params.version_models && typeof params.version_models === 'object' ? params.version_models : {})};
-    _ttsAutoModels = {gpt_model_path: params.gpt_model_path || '', sovits_model_path: params.sovits_model_path || ''};
-    _ttsCurrentVersion = params.gsv_version || 'auto';
-    document.getElementById('tts-gsv-version').value = _ttsCurrentVersion;
-    const pair = _ttsCurrentVersion === 'auto' ? params : (_ttsVersionModels[_ttsCurrentVersion] || {});
-    _renderTtsResourceSelect('tts-gpt-model-path', options.gpt_model, pair.gpt_model_path || '');
-    _renderTtsResourceSelect('tts-sovits-model-path', options.sovits_model, pair.sovits_model_path || '');
-    if (document.getElementById('tts-emotion-tiers')) {
-      renderKeyValueEditor('tts-emotion-tiers', d.emotions || {}, {labels: {
-        key: t('tts_config.emotion_key', '情绪'),
-        value: t('tts_config.emotion_value', '参数'),
-        type: t('common.type', '类型'),
-      }});
-    }
-  } catch (e) { toast(t('status.tts.load_error', '读取 TTS 配置失败: {error}', {error: e.message}), 'err'); }
+    const id = voiceScope();
+    const d = await api('GET', voiceEndpoint(id));
+    if (generation !== _ttsLoadGeneration || id !== voiceScope()) return;
+    renderVoiceConfig(d, id);
+  } catch (e) {
+    if (generation !== _ttsLoadGeneration) return;
+    voiceEl('character-binding').textContent = t('status.tts.load_error', '读取 TTS 配置失败: {error}', {error: e.message});
+    toast(voiceEl('character-binding').textContent, 'err');
+  }
 }
-async function saveTtsConfig() {
-  const charId = document.getElementById('tts-char-select')?.value || '';
+
+function renderVoiceConfig(d, charId) {
+  document.getElementById('tts-emotion-enabled').checked = !!d.emotion_enabled;
+  document.getElementById('tts-desktop-enabled').checked = !!d.desktop_enabled;
+  document.getElementById('tts-provider').value = d.provider || 'gsv';
+  _ttsProviderParamsByProvider = d.provider_params_by_provider || {};
+  _ttsProviderParamsByProvider[d.provider || 'gsv'] = d.provider_params || {};
+  _ttsLoadedProvider = d.provider || 'gsv';
+  _renderTtsProvider(_ttsLoadedProvider);
+  const options = d.resource_options || {};
+  _ttsResourceOptions = options;
+  const params = d.provider_params || {};
+  _renderTtsResourceSelect('tts-ref-audio', options.reference_audio, params.ref_audio ?? d.ref_audio ?? '');
+  _ttsReferenceTexts = {...(d.reference_texts && typeof d.reference_texts === 'object' ? d.reference_texts : {})};
+  _ttsCurrentAudio = document.getElementById('tts-ref-audio').value;
+  if (_ttsCurrentAudio && !Object.keys(_ttsReferenceTexts).length && (params.prompt_text || d.prompt_text)) {
+    _ttsReferenceTexts[_ttsCurrentAudio] = params.prompt_text || d.prompt_text;
+  }
+  document.getElementById('tts-prompt-text').value = _ttsReferenceTexts[_ttsCurrentAudio] || '';
+  _ttsVersionModels = {...(params.version_models && typeof params.version_models === 'object' ? params.version_models : {})};
+  _ttsAutoModels = {gpt_model_path: params.gpt_model_path || '', sovits_model_path: params.sovits_model_path || ''};
+  _ttsCurrentVersion = params.gsv_version || 'auto';
+  document.getElementById('tts-gsv-version').value = _ttsCurrentVersion;
+  const pair = _ttsCurrentVersion === 'auto' ? params : (_ttsVersionModels[_ttsCurrentVersion] || {});
+  _renderTtsResourceSelect('tts-gpt-model-path', options.gpt_model, pair.gpt_model_path || '');
+  _renderTtsResourceSelect('tts-sovits-model-path', options.sovits_model, pair.sovits_model_path || '');
+  if (document.getElementById('tts-emotion-tiers')) {
+    renderKeyValueEditor('tts-emotion-tiers', d.emotions || {}, {labels: {
+      key: t('tts_config.emotion_key', '情绪'),
+      value: t('tts_config.emotion_value', '参数'),
+      type: t('common.type', '类型'),
+    }});
+  }
+  voiceRender(d, charId);
+}
+
+function saveTtsConfig() { return persistVoice(); }
+function readVoiceForm(charId) {
   _storeTtsReferenceTextDraft();
   _storeTtsVersionDraft();
-  let providerParams;
-  try { providerParams = readKeyValueEditor('tts-provider-params'); }
-  catch (e) { toast(e.message, 'err'); return; }
+  const providerParams = readKeyValueEditor('tts-provider-params');
   const provider = document.getElementById('tts-provider').value;
-  if (provider === 'openai_compatible') { toast(t('status.tts.provider_unavailable', '该 TTS Provider 尚未实装，不能保存。'), 'err'); return; }
   providerParams.api_url = document.getElementById('tts-api-url').value.trim();
   providerParams.node_url = document.getElementById('tts-gsv-node-url').value.trim();
   providerParams.ref_audio = document.getElementById('tts-ref-audio').value.trim();
@@ -184,8 +177,7 @@ async function saveTtsConfig() {
   if (providerApiKey) providerParams.api_key = providerApiKey;
   let emotions = {};
   if (document.getElementById('tts-emotion-tiers')) {
-    try { emotions = readKeyValueEditor('tts-emotion-tiers'); }
-    catch (e) { toast(e.message, 'err'); return; }
+    emotions = readKeyValueEditor('tts-emotion-tiers');
   }
   const body = {
     char_id: charId || null,
@@ -201,11 +193,7 @@ async function saveTtsConfig() {
     provider,
     provider_params: providerParams,
   };
-  try {
-    await api('PUT', '/tts-config', body);
-    toast(t('status.tts.saved', 'TTS 配置已保存'), 'ok');
-    await loadTtsConfig();
-  } catch (e) { toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err'); }
+  return body;
 }
 function addTtsProviderParam() { addKeyValueRow('tts-provider-params'); }
 
@@ -237,9 +225,14 @@ async function saveStickerConfig() {
   } catch (e) { toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err'); }
 }
 async function testTtsConfig() {
+  const generation = _ttsLoadGeneration;
+  if (!voiceSnapshot?.decision?.available || voiceSnapshot.id !== voiceScope() || voiceSaving) return;
   try {
+    if (Object.keys(voicePatch(voiceScope())).length) throw Error(voiceText('请先保存改动', 'Save changes before testing'));
     const d = await api('POST', '/tts-config/test', { text: t('status.tts.test_text', '这是一段 TTS 配置试听。'), emotion: 'neutral', char_id: document.getElementById('tts-char-select')?.value || null });
-    const audio = new Audio(`data:${d.mime};base64,${d.audio_b64}`);
+    if (generation !== _ttsLoadGeneration || voiceSaving) return;
+    voiceAudio?.pause();
+    const audio = voiceAudio = new Audio(`data:${d.mime};base64,${d.audio_b64}`);
     await audio.play();
     toast(t('status.tts.test_success', '试听成功 ({provider})', { provider: d.provider }), 'ok');
   } catch (e) { toast(t('status.tts.test_failed', '试听失败: {error}', { error: e.message }), 'err'); }

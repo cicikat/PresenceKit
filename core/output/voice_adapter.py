@@ -322,37 +322,26 @@ def role_tts_generated_name(char_id: str) -> str:
     return "role_" + hashlib.sha256(char_id.encode("utf-8")).hexdigest()[:16]
 
 
-def resolve_tts_config(char_id: str | None = None) -> dict:
-    """把 ``tts.presets.<name>`` 命名预设叠加在全局 ``tts:`` 配置之上（角色资产路由）。
-
-    解析顺序：
-      1. char_id 为空 → 直接返回全局 tts 配置（未接线的旧调用点行为不变）。
-      2. 角色卡未声明 presence_ext.tts_preset → 回落全局配置。
-      3. 声明了但 tts.presets 里找不到同名预设 → 记 warning，回落全局配置（fail-soft，
-         不能因为一张卡填错预设名就让语音整体哑掉）。
-      4. 找到 → 预设字段覆盖全局同名字段（浅合并，预设可以只覆盖部分字段，如只换
-         provider/emotions，其余沿用全局默认）。
-
-    只做配置层合并，不改 get_provider_config() / synthesize() 已有的 provider 解析逻辑——
-    合并结果原样喂给它们，兼容 legacy 顶层 GSV 字段与 providers 块两种写法。
-    """
-    base = dict(get_config().get("tts", {}))
-    if not char_id:
-        return base
-    preset_name = role_tts_preset_name(char_id, base)
-    if not preset_name:
-        return base
-    presets = base.get("presets") if isinstance(base.get("presets"), dict) else {}
-    preset = presets.get(preset_name)
-    if not isinstance(preset, dict):
+def resolve_tts_config(char_id: str | None = None, *, base: dict | None = None) -> dict:
+    from core.output.voice_policy import resolve
+    base = get_config().get("tts", {}) if base is None else base
+    resolved, decision = resolve(base, char_id, _char_tts_preset_name(char_id) if char_id else None)
+    if decision["missing_preset"]:
         logger.warning(
             "[voice_adapter] char_id=%r 声明的 tts_preset=%r 未在 tts.presets 中找到，回落全局 tts 配置",
-            char_id, preset_name,
+            char_id, decision["missing_preset"],
         )
-        return base
-    merged = dict(base)
-    merged.update(preset)
-    return merged
+    return resolved
+
+
+def describe_tts(base: dict, char_id: str | None, card: str | None, *, inherit=False) -> tuple[dict, dict]:
+    from core.output.voice_policy import resolve
+    resolved, decision = resolve(base, char_id, card, inherit=inherit)
+    status = get_provider_status(resolved)
+    if not status["ready"] and not decision["blocked_by"]:
+        decision["blocked_by"] = "provider_incomplete"
+    decision.update(available=not decision["blocked_by"], provider=status["provider"])
+    return resolved, decision
 
 
 def get_provider_config(cfg: dict | None = None) -> tuple[str, dict]:
@@ -966,7 +955,10 @@ async def synthesize(text: str, emotion: str = "neutral", *, char_id: str | None
     model_switch_timeout_seconds）；等待队列上限 max_pending（默认 4），满则丢弃。
     """
     text = clean_tts_text(text)
-    provider, provider_cfg = get_provider_config(resolve_tts_config(char_id))
+    resolved = resolve_tts_config(char_id)
+    if resolved.get("enabled") is False:
+        return None
+    provider, provider_cfg = get_provider_config(resolved)
     if char_id:
         provider_cfg = dict(provider_cfg)
         provider_cfg["_presence_char_id"] = char_id

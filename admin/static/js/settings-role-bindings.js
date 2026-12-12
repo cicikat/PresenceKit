@@ -7,7 +7,7 @@ async function loadServiceCenter() {
     [t('settings_center.owner_profile',"所有者资料"),'/settings/setup-status','setup',d=>[d.owner?.configured,'']],
     [t('settings_center.image_recognition',"图片识别"),'/vision-params','model-routing',d=>[typeof d.model==='string'&&typeof d.base_url==='string'?Boolean(d.model&&d.base_url):undefined,d.model]],
     [t('settings_center.text_recognition_ocr',"文字识别（OCR）"),'/image-recognition','model-routing',d=>[d.ocr?.configured??d.configured, '生活记录账单固定使用 OCR；饮食与购物车使用视觉']],
-    [t('nav.page.tts-config',"语音合成与声音（TTS、STT）"),'/tts-config','tts-config',d=>[d.provider_status?.ready,d.provider]],
+    [t('nav.page.tts-config',"语音合成与声音（TTS、STT）"),'/tts-config','tts-config',d=>[d.voice_decision?.available ?? (d.enabled && d.provider_status?.ready),d.provider]],
     [t('settings_center.external_tool_services',"外部工具服务"),'/settings/mcp','mcp',d=>[Array.isArray(d.servers)?d.servers.length>0:undefined,Array.isArray(d.servers)?t('settings_center.server_count','{count} 个服务；连接状态见详情',{count:d.servers.length}):t('settings_center.service_status_not_returned',"服务状态未返回")]],
     [t('settings_center.mail',"邮件"),'/settings/mail','mail-config',d=>[d.configured,'']],
     [t('settings_center.diary_source',"日记数据源"),'/settings/diary','diary-config',d=>[d.configured,'']],
@@ -57,8 +57,18 @@ let roleBindingCharacters=[];
 async function loadRoleBindingVoice() {
   const select = document.getElementById('tts-char-select');
   if (!select) return;
-  await _loadTtsCharacters();
-  select.value = document.getElementById('binding-character').value;
+  try { await _loadTtsCharacters(); }
+  catch { return loadTtsConfig(); }
+  const id = document.getElementById('binding-character').value;
+  select.value = id;
+  if (select.value !== id) {
+    ++_ttsLoadGeneration;
+    voiceBeginRead();
+    select.dataset.loaded = '';
+    select.options.length = 1;
+    voiceEl('character-binding').textContent = voiceText('角色已变化，请刷新', 'Character changed. Refresh.');
+    return;
+  }
   await loadTtsConfig();
 }
 async function loadRoleBindings() {
@@ -77,6 +87,15 @@ async function loadRoleBindingDetail() {
     root.innerHTML=`<section class="card"><div class="cardhead"><h3>${t('settings_center.character_model_binding',"角色模型绑定")}</h3></div><div class="cardbody"><p>${escapeHtml(t('settings_center.routing_summary','当前方案：{profile} · 模型连接：{preset} · 当前模型：{model}',{profile:routing.effective_profile||'—',preset:routing.resolved_chat_preset||'—',model:routing.resolved_chat_model||t('settings_center.not_configured',"未配置")}))}</p><p>${routing.model_routing?t('settings_center.character_binding',"使用角色绑定"):t('settings_center.follow_global',"跟随全局")} · ${routing.chat_configured?t('common.configured',"已配置"):t('settings_center.incomplete_configuration',"配置不完整")}</p><label class="field">${t('settings_center.model_profile',"模型方案")}<select id="binding-profile"><option value="">${t('settings_center.follow_global',"跟随全局")}</option>${(profiles.profiles||[]).map(p=>`<option value="${escapeHtml(p.name)}" ${p.name===routing.model_routing?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></label><div class="admin-action-group"><button class="btn btn-primary" data-action="saveRoleBinding">${t('settings_center.save_binding',"保存绑定")}</button><button class="btn btn-ghost" data-action="resetRoleBinding">${t('settings_center.reset_to_global',"重置为跟随全局")}</button></div><p id="binding-save-status" role="status"></p></div></section><section class="card"><div class="cardhead"><h3>${t('settings_center.voice_and_appearance_bindings',"声音与形象绑定")}</h3></div><div class="cardbody">${[['tts_preset',t('settings_center.voice_preset',"语音预设")],['sticker_pack',t('settings_center.sticker_pack',"表情包池")],['live2d_model',t('settings_center.live2d_model',"Live2D 形象")],['model_3d',t('settings_center.3d_model',"3D 形象")]].map(([key,label])=>`<label class="field">${label}<input type="text" data-binding-asset="${key}" value="${escapeHtml(assets[key]||'')}" placeholder="${t('settings_center.leave_empty_to_use_defaults','留空跟随默认配置')}"></label>`).join('')}<button class="btn btn-primary" data-action="saveRoleAssets">${t('settings_center.save_asset_bindings',"保存资源绑定")}</button></div></section>`;
     if(!writable){root.querySelectorAll('input,select,button').forEach(el=>el.disabled=true);root.insertAdjacentHTML('afterbegin',`<p role=\"status\">${t('settings_center.plain_text_character_cards_do_not_support_persistent_bindings_use_a_json_card_in_creation_first',"纯文本角色卡不支持持久绑定，请先在创作中使用 JSON 角色卡。")}</p>`);}
     bindPageActions(root);
+    const preset = root.querySelector('[data-binding-asset="tts_preset"]');
+    if (preset) {
+      const preview = document.createElement('output');
+      preview.id = 'voice-card-preview';
+      preview.setAttribute('role', 'status');
+      preset.after(preview);
+      preset.addEventListener('input', refreshVoiceCardPreview);
+      refreshVoiceCardPreview();
+    }
     await voiceLoad;
   }catch(error){if(generation===roleBindingGeneration)centerError(root,error);}
 }
@@ -93,9 +112,218 @@ function resetRoleBinding(){return persistRoleBinding(true);}
 async function saveRoleAssets(){
   const select=document.getElementById('binding-character'), id=select.value, generation=roleBindingGeneration;
   const root=document.getElementById('role-binding-fields'), body={};
-  root.querySelectorAll('[data-binding-asset]').forEach(input=>body[input.dataset.bindingAsset]=input.value.trim()||null);
+  root.querySelectorAll('[data-binding-asset]').forEach(input=>{
+    if(input.defaultValue !== input.value) body[input.dataset.bindingAsset]=input.value.trim()||null;
+  });
+  if(!Object.keys(body).length)return;
   const controls=[...root.querySelectorAll('button,input,select')]; controls.forEach(el=>el.disabled=true); select.disabled=true;
-  try{await api('PATCH',`/character/${encodeURIComponent(id)}/asset-bindings`,body);if(generation===roleBindingGeneration&&select.value===id){toast(t('settings_center.asset_bindings_saved',"资源绑定已保存"),'ok');await loadRoleBindingDetail();}}
+  try {
+    const path = `/character/${encodeURIComponent(id)}/asset-bindings`;
+    await api('PATCH', path, body);
+    if(generation!==roleBindingGeneration || select.value!==id)return;
+    const saved = await api('GET', path);
+    if(generation!==roleBindingGeneration || select.value!==id)return;
+    if(Object.keys(body).some(key => (saved[key] || null) !== body[key])) {
+      throw Error(voiceText('资源绑定回读不一致，请刷新核对', 'Binding readback mismatch. Refresh to check.'));
+    }
+    root.querySelectorAll('[data-binding-asset]').forEach(input=>input.defaultValue=input.value);
+    if ('tts_preset' in body && voiceScope() === id) await loadTtsConfig();
+    refreshVoiceCardPreview();
+    toast(t('settings_center.asset_bindings_saved',"资源绑定已保存"),'ok');
+  }
   catch(error){toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err');}
   finally{select.disabled=false;if(generation===roleBindingGeneration)controls.forEach(el=>el.disabled=false);}
+}
+
+/* G2/10: snapshot the rendered controls, not defaults inferred from the raw YAML. */
+const voiceEl = name => document.getElementById('tts-' + name);
+const voiceText = (zh, en) => designText(zh, en);
+let voiceSnapshot = null, voiceSaving = false, voiceAudio = null;
+const voiceScope = () => voiceEl('char-select')?.value || '';
+const voiceEndpoint = id => '/tts-config' + (id ? '?char_id=' + encodeURIComponent(id) : '');
+
+function voiceStatus(d) {
+  return ({
+    global_off: voiceText('全局合成已关闭', 'Synthesis off globally'),
+    role_off: voiceText('角色合成已关闭', 'Off for this character'),
+    provider_incomplete: voiceText('配置不完整', 'Incomplete setup'),
+    character_unavailable: voiceText('角色不可用', 'Character unavailable'),
+  })[d?.blocked_by] || (d?.available ? voiceText('合成配置就绪', 'Synthesis configured') : voiceText('状态未知', 'Unknown'));
+}
+
+function voiceSource(d) {
+  if (!d) return '—';
+  const source = d.source === 'role' ? voiceText('角色独立方案', 'Character override')
+    : d.source === 'card' ? voiceText('角色卡', 'Character card') + ' · ' + d.card_preset
+    : voiceText('全局默认', 'Global default');
+  return d.missing_preset ? voiceText('未找到 ', 'Missing ') + d.missing_preset + ' → ' + source : source;
+}
+
+function voiceLock(loading) {
+  const region = voiceEl('char-select')?.closest('[data-layout-key="model-tts"]');
+  if (!region) return;
+  const locked = loading || voiceSaving;
+  region.setAttribute('aria-busy', String(locked));
+  for (const control of region.querySelectorAll('input,select,button,textarea')) {
+    if (control === voiceEl('char-select') || control.dataset.action === 'loadTtsConfig') {
+      control.disabled = voiceSaving;
+    } else if (control.dataset.action === 'testTtsConfig') {
+      control.disabled = locked || !voiceSnapshot?.decision?.available;
+    } else if (control === voiceEl('desktop-enabled')) {
+      control.disabled = locked || !!voiceScope();
+    } else if (locked && !control.disabled) {
+      control.dataset.voiceLock = '1';
+      control.disabled = true;
+    } else if (!locked && control.dataset.voiceLock) {
+      delete control.dataset.voiceLock;
+      control.disabled = false;
+    }
+  }
+}
+
+function voiceBeginRead() {
+  voiceAudio?.pause();
+  voiceAudio = null;
+  voiceSnapshot = null;
+  voiceLock(true);
+  voiceEl('character-binding').textContent = t('settings_center.loading', '读取中…');
+  voiceEl('provider-status').textContent = '—';
+  voiceEl('provider-status').className = 'badge';
+  voiceEl('inherit').hidden = true;
+  voiceEl('go-global').hidden = true;
+  voiceEl('provider-api-key').value = '';
+  for (const control of ['enabled', 'desktop-enabled', 'emotion-enabled']) voiceEl(control).checked = false;
+  for (const control of ['api-url', 'gsv-node-url', 'prompt-text']) voiceEl(control).value = '';
+  for (const control of ['ref-audio', 'gpt-model-path', 'sovits-model-path', 'provider-params', 'emotion-tiers'])
+    voiceEl(control).replaceChildren();
+  voiceEl('inherit-preview').textContent = '';
+  voiceEl('playback').textContent = '';
+  voiceEl('save-status').textContent = '';
+}
+
+function voiceRender(d, id) {
+  if ((Object.hasOwn(d, "char_id") && (d.char_id || "") !== id) || d.voice_decision?.blocked_by === 'character_unavailable')
+    throw Error(voiceText('角色已变化，请刷新', 'Character changed. Refresh.'));
+  const decision = d.voice_decision || {effective_enabled: d.enabled, available: d.enabled && d.provider_status?.ready};
+  voiceEl('enabled').checked = decision.configured_enabled ?? !!d.enabled;
+  voiceEl('enabled-label').textContent = id ? voiceText('角色合成', 'Character synthesis') : voiceText('全局合成', 'Global synthesis');
+  voiceEl('desktop-enabled').closest('label').hidden = !!id;
+  voiceEl('character-binding').textContent = voiceSource(decision);
+  const status = voiceEl('provider-status');
+  status.textContent = voiceStatus(decision);
+  status.className = 'badge ' + (decision.available ? 'badge-success' : 'badge-danger');
+  const goGlobal = voiceEl('go-global');
+  goGlobal.hidden = !id || decision.blocked_by !== 'global_off';
+  goGlobal.textContent = voiceText('前往全局合成开关', 'Go to global synthesis');
+  goGlobal.onclick = async () => {
+    voiceEl('char-select').value = '';
+    await loadTtsConfig();
+    voiceEl('enabled').focus();
+  };
+  const reset = voiceEl('inherit');
+  reset.hidden = !decision.role_route;
+  reset.textContent = voiceText('恢复继承', 'Use inherited voice');
+  reset.onclick = () => persistVoice(true);
+  voiceEl('inherit-preview').textContent = decision.role_route
+    ? voiceText('恢复后：', 'After reset: ') + voiceSource(d.inheritance) + ' · ' + voiceStatus(d.inheritance) : '';
+  const p = d.playback || {};
+  const labels = {chat: voiceText('聊天', 'Chat'), desktop_pet: voiceText('桌宠', 'Pet'),
+    dream: voiceText('梦境', 'Dream'), video_call: voiceText('通话', 'Call'), mobile: voiceText('手机（服务端）', 'Mobile (server)')};
+  const scenes = Object.keys(labels).filter(key => p[key]).map(key => labels[key]);
+  const bar = d.desktop_enabled ? voiceText('桌面语音条开', 'Voice bar on') : voiceText('桌面语音条关', 'Voice bar off');
+  voiceEl('playback').textContent = (id ? bar + ' · ' : '') + voiceText('自动播放偏好：', 'Auto-play preferences: ')
+    + (scenes.join(' / ') || voiceText('全关', 'None'));
+  voiceSnapshot = {id, decision, inheritance: d.inheritance, form: structuredClone(readVoiceForm(id))};
+  voiceLock(false);
+}
+
+function voiceDiff(form, previous) {
+  return Object.fromEntries(Object.entries(form).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(previous[k])));
+}
+
+function voicePatch(id) {
+  const current = readVoiceForm(id), previous = voiceSnapshot.form;
+  const patch = voiceDiff(current, previous);
+  if (patch.provider_params) {
+    const params = voiceDiff(current.provider_params, previous.provider_params);
+    if (Object.keys(params).length) patch.provider_params = params;
+    else delete patch.provider_params;
+  }
+  if (id) delete patch.desktop_enabled;
+  delete patch.char_id;
+  return patch;
+}
+
+function voiceVerified(data, patch, id) {
+  if (data.char_id !== (id || null)) return false;
+  if (patch.inherit) {
+    const saved = data.voice_decision, expected = voiceSnapshot.inheritance;
+    return saved && expected && !saved.role_route && saved.card_preset === expected.card_preset
+      && saved.source === expected.source && saved.available === expected.available;
+  }
+  if (id && !data.voice_decision?.role_route) return false;
+  const result = {...data, enabled: data.voice_decision?.configured_enabled ?? data.enabled};
+  const {provider_params: params, ...root} = patch;
+  if (Object.keys(voiceDiff(root, result)).length) return false;
+  if (!params) return true;
+  const {api_key, ...plain} = params;
+  if (api_key && !data.provider_status?.api_key_configured) return false;
+  return !Object.keys(voiceDiff(plain, data.provider_params || {})).length;
+}
+
+async function persistVoice(inherit = false) {
+  const id = voiceScope(), generation = _ttsLoadGeneration;
+  if (voiceSaving || voiceSnapshot?.id !== id || (inherit && !id)) return;
+  const current = () => generation === _ttsLoadGeneration && voiceScope() === id;
+  const message = voiceEl('save-status');
+  try {
+    const patch = inherit ? {inherit: true} : voicePatch(id);
+    if (!Object.keys(patch).length) {
+      message.textContent = voiceText('没有改动', 'No changes');
+      return;
+    }
+    voiceSaving = true;
+    voiceLock(true);
+    message.textContent = voiceText('正在保存…', 'Saving…');
+    await api('PUT', '/tts-config', id ? {char_id: id, ...patch} : patch);
+    const verified = await api('GET', voiceEndpoint(id));
+    if (!current()) return;
+    if (!voiceVerified(verified, patch, id)) throw Error(voiceText('TTS 回读不一致，请刷新核对', 'TTS readback mismatch. Refresh to check.'));
+    renderVoiceConfig(verified, id);
+    message.textContent = t('status.tts.saved', 'TTS 配置已保存');
+    toast(message.textContent, 'ok');
+    refreshVoiceCardPreview();
+  } catch (error) {
+    if (current()) {
+      message.textContent = error.configSaved ? error.message
+        : t('common.save_failed', '保存失败: {error}', {error: error.message});
+      toast(message.textContent, 'err');
+    }
+  } finally {
+    voiceSaving = false;
+    voiceLock(!voiceSnapshot);
+  }
+}
+
+let voiceCardRevision = 0, voiceCardTimer;
+function refreshVoiceCardPreview() {
+  const input = document.querySelector('[data-binding-asset="tts_preset"]');
+  const result = document.getElementById('voice-card-preview');
+  const id = document.getElementById('binding-character')?.value;
+  if (!id || !input || !result) return;
+  const revision = ++voiceCardRevision;
+  clearTimeout(voiceCardTimer);
+  result.textContent = t('settings_center.loading', '读取中…');
+  voiceCardTimer = setTimeout(async () => {
+    try {
+      const data = await api('GET', voiceEndpoint(id) + '&preview_card=' + encodeURIComponent(input.value.trim()));
+      if (revision !== voiceCardRevision || !result.isConnected) return;
+      const override = data.voice_decision?.role_route;
+      const next = data.inheritance;
+      result.textContent = (override ? voiceText('独立方案优先。恢复继承后：', 'Override active. After reset: ')
+        : voiceText('绑定预览：', 'Preview: ')) + voiceSource(next) + ' · ' + voiceStatus(next);
+    } catch {
+      if (revision === voiceCardRevision) result.textContent = voiceText('无法预览', 'Preview unavailable');
+    }
+  }, 200);
 }

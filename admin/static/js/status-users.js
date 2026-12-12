@@ -62,21 +62,21 @@ async function _loadStatusModel() {
 
 async function _loadStatusTts() {
   const [characters, config, calls] = await Promise.all([
-    api('GET', '/characters').catch(() => ({})),
+    api('GET', '/characters'),
     api('GET', '/tts-config'),
     api('GET', '/observability/api-calls?caller=tts&limit=1').catch(() => ({entries: []})),
   ]);
   const activeId = characters.active_id && characters.active_id !== 'default' ? characters.active_id : '';
-  const resolved = activeId ? await api('GET', `/tts-config?char_id=${encodeURIComponent(activeId)}`).catch(() => config) : config;
+  const resolved = activeId ? await api('GET', `/tts-config?char_id=${encodeURIComponent(activeId)}`) : config;
   const providerStatus = resolved.provider_status || config.provider_status || {};
   const options = resolved.resource_options || config.resource_options || {};
   const resourceCount = ['reference_audio', 'gpt_model', 'sovits_model'].reduce((sum, key) => sum + ((options[key] || []).length ? 1 : 0), 0);
   const binding = resolved.character_binding;
   _statusSet('s-tts-enabled', `${resolved.enabled ? t('common.enabled', '已启用') : t('common.disabled', '未启用')} · ${resolved.provider || '—'}`);
   _statusSet('s-tts-provider', t('status.tts.source_value', '来源：TTS 配置；角色绑定可覆盖 provider 参数'));
-  _statusSet('s-tts-binding', binding?.tts_preset ? binding.tts_preset : t('status.tts.global', '全局默认'));
+  _statusSet('s-tts-binding', resolved.voice_decision ? voiceSource(resolved.voice_decision) : (binding?.tts_preset || t('status.tts.global', '全局默认')));
   _statusSet('s-tts-resources', t('status.tts.resources_count', '已发现 {count}/3 类逻辑资源', {count: resourceCount}));
-  _statusSet('s-tts-provider-ready', _statusReadiness(providerStatus.ready, 'status.tts.ready', 'status.tts.not_ready'));
+  _statusSet('s-tts-provider-ready', _statusReadiness(resolved.voice_decision?.available ?? (resolved.enabled && providerStatus.ready), 'status.tts.ready', 'status.tts.not_ready'));
   _statusSet('s-tts-last-result', calls.entries?.[0]
     ? (calls.entries[0].ok ? t('status.tts.last_success', '最近合成：成功') : t('status.tts.last_failed', '最近合成：失败'))
     : t('status.tts.no_last_result', '暂无合成记录'));

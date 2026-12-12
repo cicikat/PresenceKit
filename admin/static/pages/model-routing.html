@@ -358,17 +358,22 @@
 <div class="card"><div class="cardhead"><h3 data-i18n="tts_config.scope_title">语音合成（TTS）作用域与开关</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsConfig" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
 
   <div class="form-row">
-    <label class="field" hidden><span data-i18n="status.tts.character">角色作用域</span><select id="tts-char-select" onchange="loadTtsConfig()"><option value="" data-i18n="status.tts.global">全局默认</option></select></label>
-    <label class="field"><span data-i18n="status.tts.binding">当前绑定</span><input type="text" id="tts-character-binding" readonly></label>
+    <label class="field"><span data-i18n="status.tts.character">角色作用域</span><select id="tts-char-select" onchange="loadTtsConfig()"><option value="" data-i18n="status.tts.global">全局默认</option></select></label>
+    <label class="field"><span data-i18n="status.tts.binding">当前绑定</span><output id="tts-character-binding" role="status"></output></label>
   </div>
   <div class="form-row config-switch-row">
-    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="pk-chk-md"><span data-i18n="tts_config.enabled">TTS 总开关</span></label>
+    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="pk-chk-md"><span id="tts-enabled-label">TTS</span></label>
     <label class="checkbox-row config-switch"><input type="checkbox" id="tts-emotion-enabled" class="pk-chk-md"><span data-i18n="status.tts.emotion">情绪分档</span></label>
     <label class="checkbox-row config-switch"><input type="checkbox" id="tts-desktop-enabled" class="pk-chk-md"><span data-i18n="status.tts.desktop">桌面语音条</span></label>
   </div>
-  <div class="config-item-meta"><span data-i18n="tts_config.scope_source">默认跟随当前角色；在此切换角色并保存独立 TTS 路由。全局默认供未单独配置的角色回退。</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
+  <div class="admin-action-group">
+    <button type="button" id="tts-go-global" class="btn btn-ghost btn-sm" hidden></button>
+    <output id="tts-inherit-preview"></output>
+    <button type="button" id="tts-inherit" class="btn btn-ghost btn-sm" hidden></button>
+  </div>
+  <p id="tts-playback"></p>
 </div></div>
-<div class="card"><div class="cardhead"><h3 data-i18n="tts_config.provider_title">Provider 与资源</h3><span id="tts-provider-status" class="badge" data-i18n="status.tts.not_ready">未就绪</span></div><div class="cardbody">
+<div class="card"><div class="cardhead"><h3 data-i18n="tts_config.provider_title">Provider 与资源</h3><span id="tts-provider-status" class="badge">—</span></div><div class="cardbody">
 
   <div class="form-row">
     <label class="field"><span data-i18n="status.tts.provider">TTS Provider</span><select id="tts-provider" onchange="onTtsProviderChange()"><option value="gsv" data-i18n="status.tts.provider_gsv">GPT-SoVITS / GSV</option><option value="openai_compatible" data-i18n="status.tts.provider_openai_compatible">OpenAI-compatible（自建/云端，POST /audio/speech）</option></select></label>
@@ -398,7 +403,7 @@
 </details>
 <div class="card"><div class="cardhead"><h3 data-i18n="tts_config.verify_title">试听与调用记录</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsCallLog" data-i18n="status.tts.call_log">最近合成记录</button></div><div class="cardbody">
 
-  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.verify_hint">保存声音配置，或生成试听音频。</p>
+  <output role="status" id="tts-save-status"></output>
   <button class="btn btn-primary btn-sm" data-action="saveTtsConfig" data-i18n="common.save">保存</button>
   <button class="btn btn-ghost btn-sm" data-action="testTtsConfig" data-i18n="status.tts.test">试听当前 Provider</button>
   <pre id="tts-call-log" class="pk-pre-compact"></pre>
