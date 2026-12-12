@@ -448,14 +448,19 @@ def test_self_note_is_dynamic_and_mcp_descriptions_are_not_promoted():
 
 
 @pytest.mark.asyncio
-async def test_image_request_exposes_generate_image_in_first_model_request(harness, monkeypatch):
+@pytest.mark.parametrize("with_search", [False, True])
+async def test_image_request_exposes_generate_image_in_first_model_request(harness, monkeypatch, with_search):
     script, requests, executions, run = harness
     _patch_tool_loop_config(monkeypatch, categories=["media", "info"], exclude_tools=[])
-    _patch_tools_schema(monkeypatch, ["generate_image", "web_search"])
+    _patch_tools_schema(monkeypatch, ["generate_image", "web_search"] if with_search else ["generate_image"])
     monkeypatch.setattr("core.image_gen.discovery_note", lambda _: "可选图像预设：fixture-pro。")
     script.extend([turn(call("generate_image", {"prompt": "a night scene"})), turn(content="完成")])
     await run("帮我画一张雨夜插画")
     assert "generate_image" in requests[0]["names"] and "load_tools_media" not in requests[0]["names"]
+    # A direct-only surface cannot satisfy any category loader request.
+    if not with_search:
+        assert requests[0]["names"] == ["generate_image"]
+        assert not any("load_tools_" in m.get("content", "") for m in requests[0]["messages"])
     assert "本轮已提供 generate_image" in str(requests[0]["messages"])
     assert "fixture-pro" in str(requests[0]["messages"])
     assert [entry[0] for entry in executions] == ["generate_image"]

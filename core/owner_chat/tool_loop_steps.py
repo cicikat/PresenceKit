@@ -215,10 +215,11 @@ async def run_tool_steps(
                 result="该类工具的执行预算已耗尽，本次未执行。")
         if name.startswith(discovery_prefix):
             result, loaded = state.discovery.load(name, call["arguments"])
+            next_schemas = state.discovery.schemas()
             record_discovery(
                 category="tool_loop_discovery", code="category_loaded" if loaded else "invalid_discovery",
                 status="ok" if loaded else "attention",
-                context={"loaded_count": len(state.discovery.loaded), "schema_count": len(state.discovery.schemas())},
+                context={"loaded_count": len(state.discovery.loaded), "schema_count": len(next_schemas)},
             )
             if not loaded:
                 from core.tool_runtime.outcome import rejected_call
@@ -226,7 +227,7 @@ async def run_tool_steps(
                                      offered_names=offered_names, code='arguments_invalid',
                                      reason_override='分类未加载。请使用当前分类入口及空对象参数，已加载分类无需重复加载。')
             if loaded:
-                note = format_mcp_opaque_params_note(state.discovery.schemas())
+                note = format_mcp_opaque_params_note(next_schemas)
                 if note:
                     result += "\n" + note
             return ToolExecutionOutcome(status="discovery", result=result)

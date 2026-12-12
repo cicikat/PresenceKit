@@ -1,38 +1,23 @@
 """Orchestrate a tool-enabled generation turn through existing model and tool adapters."""
 
 import asyncio
-import json
 import logging
 import time
 
 from core.prompt_language import text as _pt
-
-logger = logging.getLogger("core.pipeline")
-_TOOL_EPHEMERAL_WAITING_AFTER_S = 3.0
-
-
-def _drop_relay_nudge(messages: list[dict]) -> list[dict]:
-    """Closing, tool-free generation must not still ask for `{true}` / `{false}`."""
-    return [m for m in messages if m.get("_layer") != "11.5_tool_nudge"]
-
-
-def _voice_reanchor(char_id: str) -> str:
-    """Brief 28 · tool loop 收尾锚定：工具轮之后主生成容易滑进"报告腔"，
-    用这条静态 system 提示把声音收回角色本身。char_name 走 get_char_name()，
-    禁字面角色名（硬性规则8）。"""
-    from core.character_name_provider import get_char_name
-    char_name = get_char_name(char_id)
-    return (
-        f"工具用完了。接下来只以{char_name}的声音回复，"
-        "把查到的东西揉进你自己的话里，不要报告腔、不要罗列。"
-    )
-
-
+from core.owner_chat.slim_dispatch import slim_dispatch_attempt
+from core.owner_chat.tool_loop_prompt import (
+    _voice_reanchor, prepare_loop_messages, without_loop_instructions,
+)
 from core.tool_activity import display_chain
 from core.llm_turn_route import scoped_tool_turn
 from core.owner_chat.tool_loop_relay import resolve_relay_intent
 from core.owner_chat.tool_loop_status import execute_with_ephemeral_status
 from core.owner_chat.tool_loop_steps import LoopBudget, ToolLoopStepState, run_tool_steps, steps_deadline
+
+
+logger = logging.getLogger("core.pipeline")
+_TOOL_EPHEMERAL_WAITING_AFTER_S = 3.0
 
 
 class ToolTurnRunner:
@@ -57,133 +42,6 @@ class ToolTurnRunner:
         self._begin_turn_collection = begin_turn_collection
         self._bind_tool_turn = bind_tool_turn
         self._end_tool_turn = end_tool_turn
-
-    async def _slim_dispatch_attempt(
-        self, messages, *, uid, char_id, session_state, is_group, is_proactive,
-        stream, slim_cfg, run_llm, guard_tool_meta_leak, guard_unverified_claim,
-        anti_collapse_prefix_retry,
-    ):
-        """Gray slim-executor path (tool-loop slimming order, 2026-12-09).
-
-        One dispatch call: the main model either answers naturally / calls
-        tools directly (→ return None, legacy Path C loop runs unchanged) or
-        issues a ``dispatch_tool_task`` packet. A packet is executed by the
-        slim executor (packet + allowlisted schemas only); on success the
-        main model gets exactly one closing call with the structured result.
-        Any executor non-success (insufficient / escalate / failed) also
-        falls back to the legacy loop — the gray path can only ever *save*
-        tokens, never lose capability. Returns the final reply (str or
-        async generator) or None for fallback.
-        """
-        from core import llm_client
-        from core.owner_chat.dispatch_packet import (
-            DISPATCH_TOOL_NAME, DISPATCH_TOOL_SCHEMA, DispatchPacket,
-        )
-        from core.owner_chat.slim_executor import SlimExecutor
-        from core.tool_dispatcher import _TOOL_REGISTRY, execute_structured
-
-        try:
-            turn = await llm_client.chat_turn(
-                messages, [DISPATCH_TOOL_SCHEMA],
-                call_category="chat", char_id=char_id, is_proactive=is_proactive,
-            )
-        except Exception:
-            logger.warning("[slim_executor] dispatch call failed, falling back", exc_info=True)
-            return None
-        dispatch_calls = [
-            call for call in (turn.tool_calls or [])
-            if call.get("name") == DISPATCH_TOOL_NAME
-        ]
-        if not dispatch_calls:
-            return None
-        packet = DispatchPacket.from_arguments(dispatch_calls[0].get("arguments"))
-        gray_categories = {
-            str(item) for item in (slim_cfg.get("categories") or [])
-        }
-        if gray_categories:
-            packet_categories = {
-                _TOOL_REGISTRY.get(name, {}).get("category")
-                for name in packet.tool_allowlist
-            }
-            if not packet_categories <= gray_categories:
-                logger.info(
-                    "[slim_executor] packet categories %s outside gray set %s, falling back",
-                    packet_categories, gray_categories,
-                )
-                return None
-
-        allowed = frozenset(packet.tool_allowlist)
-
-        async def _execute(name, args):
-            return await execute_structured(
-                name, args, uid, uid, is_group, session_state,
-                origin="assistant_loop", char_id=char_id,
-                allowed_tool_names=allowed,
-            )
-
-        async def _executor_llm(msgs, tools):
-            return await llm_client.chat_turn(
-                msgs, tools, call_category="chat",
-                char_id=char_id, is_proactive=is_proactive,
-            )
-
-        executor = SlimExecutor(llm_turn=_executor_llm, execute_tool=_execute)
-        try:
-            outcome = await executor.run(packet, registry=_TOOL_REGISTRY)
-        except Exception:
-            logger.warning("[slim_executor] executor run failed, falling back", exc_info=True)
-            return None
-        try:
-            from core.observe.prompt_capture import record_call_detail
-            record_call_detail(uid, tools=outcome.tool_schemas, steps=[{
-                "kind": "slim_dispatch",
-                "packet": packet.to_dict(),
-                "executor_messages": outcome.messages,
-                "status": outcome.status,
-                "gaps": outcome.gaps,
-            }])
-        except Exception:
-            logger.warning("[slim_executor] prompt capture failed", exc_info=True)
-        if outcome.status != "success":
-            logger.info(
-                "[slim_executor] outcome=%s gaps=%s, falling back to legacy loop",
-                outcome.status, outcome.gaps,
-            )
-            return None
-
-        # Closing: exactly one main-model call. Its messages keep the
-        # original assembled prefix byte-identical (cache-friendly) and only
-        # append the structured result + voice reanchor.
-        closing_msgs = list(messages)
-        closing_msgs.append({
-            "role": "system",
-            "content": _pt(
-                "工具执行器已按你的派单完成，结果如下（结构化数据，不是台词）。"
-                "据此用你自己的话回复，不要复述结构化字段：\n"
-            ) + outcome.render_for_main(),
-            "_layer": "11_tool_grounding",
-        })
-        closing_msgs.append({"role": "system", "content": _voice_reanchor(char_id)})
-        final_text = await run_llm(
-            closing_msgs, is_proactive=is_proactive, char_id=char_id, require_complete=True,
-        )
-        final_text = await anti_collapse_prefix_retry(
-            closing_msgs, final_text, char_id=char_id, is_proactive=is_proactive,
-        )
-        from core.control_markers import strip_control_markers
-        final_text = await guard_unverified_claim(
-            closing_msgs, strip_control_markers(final_text),
-            successful_tool_call=True, char_id=char_id, is_proactive=is_proactive,
-        )
-        final_text = await guard_tool_meta_leak(
-            closing_msgs, final_text, char_id=char_id, is_proactive=is_proactive,
-        )
-
-        async def _single_chunk(text: str):
-            if text:
-                yield text
-
-        return _single_chunk(final_text) if stream else final_text
 
     @display_chain
     @scoped_tool_turn
@@ -236,7 +94,6 @@ class ToolTurnRunner:
             get_loop_direct_tool_names,
             get_loop_context,
         )
-        from core.tool_grounding import grounding_message, required_from_messages
 
         # Brief 82 · 决策 7：本轮最后一条用户消息命中显式重读短语时，放行本轮全部
         # persist 工具已读指纹（多步调用复用同一次探测结果，短语与工具目标同轮）。
@@ -268,7 +125,7 @@ class ToolTurnRunner:
         # finished reply; None means the legacy loop below runs untouched.
         _slim_cfg = cfg.get("slim_executor") or {}
         if _slim_cfg.get("enabled") and not is_group:
-            _slim_result = await self._slim_dispatch_attempt(
+            _slim_result = await slim_dispatch_attempt(
                 messages, uid=uid, char_id=char_id, session_state=session_state,
                 is_group=is_group, is_proactive=is_proactive, stream=stream,
                 slim_cfg=_slim_cfg, run_llm=run_llm,
@@ -415,89 +272,12 @@ class ToolTurnRunner:
                                    "image_surface": image_surface})
         mcp_opaque_params_note = format_mcp_opaque_params_note(tools)
 
-        loop_msgs = list(messages)
-        context_layers = {
-            message.get("_layer") for message in loop_context["messages"] if message.get("_layer")
-        }
-        if context_layers:
-            loop_msgs = [message for message in loop_msgs if message.get("_layer") not in context_layers]
-        for context_message in loop_context["messages"]:
-            placement = context_message.get("_loop_placement")
-            message = {key: value for key, value in context_message.items() if key != "_loop_placement"}
-            if placement == "prepend":
-                loop_msgs.insert(0, message)
-            elif placement != "after_nudge":
-                loop_msgs.insert(max(0, len(loop_msgs) - 1), message)
-        from core.tool_audit import is_recap_request, query as query_tool_audit
-        latest_user_text = next((item.get("content") for item in reversed(messages)
-                                 if item.get("role") == "user" and isinstance(item.get("content"), str)), "")
-        if is_recap_request(latest_user_text):
-            from core.self_management.store import query_audit
-            tool_receipts = query_tool_audit(uid, char_id, time_range="7d", limit=30)
-            self_receipts = query_audit(uid, char_id, time_range="7d")[:20]
-            recap = json.dumps({"tool_calls": tool_receipts, "self_changes": self_receipts}, ensure_ascii=False)
-            loop_msgs.insert(0, {"role": "system", "_layer": "11.4_tool_audit_grounding", "content": (
-                "Recorded actions for this owner and character follow. Use these receipts before claiming what you did. "
-                "The list is bounded; if a specific action is absent, say the available audit does not show it. "
-                "Do not invent capability names, outcomes, or parameters. " + recap[:6000]
-            )})
-        loop_msgs.insert(0, {"role": "system", "_layer": "11.6_tool_discovery", "content": (
-            discovery.guidance()
-            + ("\n" + image_hint if image_hint else "")
-        )})
-        image_refs = [
-            ref for ref in (media_refs or [])
-            if isinstance(ref, dict) and ref.get("kind") == "image" and ref.get("sha256")
-        ]
-        if image_refs:
-            loop_msgs.insert(0, {"role": "system", "content": (
-                _pt('本轮收到的图片可再次读取。需要更仔细查看时调用 reread_image；若本轮提供了固定角色形象参考图的工具，可根据对话判断图片是否用于今后生成自己的形象，合适时用下列指纹固定。不要猜测或编造指纹：\n') + "\n".join(
-                    f"- {ref.get('filename', 'image')}: {ref['sha256']}" for ref in image_refs[-8:]
-                )
-            ), "_layer": "11.3_image_references"})
-        if tool_call_required and not required_from_messages(loop_msgs):
-            _grounding = grounding_message(
-                required=True,
-                tool_names=required_tool_names,
-            )
-            if _grounding:
-                loop_msgs.insert(max(0, len(loop_msgs) - 1), _grounding)
-        if self_management_context is not None:
-            loop_msgs.insert(0, {"role": "system", "content": (_pt('可自主管理的功能状态：') + f'{json.dumps(self_management_context, ensure_ascii=False)}' + _pt('。需要时先加载self_management，再用manage_self_capability调整这些ID；携带当前revision和新的action_id，执行后读取有效状态确认结果。冻结、未授权或不在清单中的开关不能自行开启。')), "_layer": "11.4_self_management"})
-        if "read_self_action_history" in _final_tool_names:
-            loop_msgs.insert(0, {"role": "system", "content": (
-                "When asked what Self Capability changes you made or which failed, read_self_action_history first. "
-                "State only recorded capability IDs and outcomes; if the audit has no matching entry, say so. "
-                "A successful operation can leave current_value=false."
-            ), "_layer": "11.4_self_action_grounding"})
-        # 工具意愿软提示（Brief 29 · 5，Brief 28 补丁；Brief 120 补充尾部花括号约定，
-        # Brief 122 补充"调用过程本身不入台词"）：利用 recency 位置，插在用户消息
-        # 之前；只在 loop 首步注入一次，不进 short_term history（loop_msgs 本就是
-        # 一次性副本）。
-        #
-        # Brief 249：builder 的工具事实规则适用于后续每一步实际返回结果；
-        # 不再用整轮“无工具结果”的禁令，再依赖本软提示提供例外。
-        # nudge 只负责调用意愿/relay 表达，不授予能力，也不构成完成证据。
-        #
-        # Brief 122：用户说"去调用工具玩一下"这类话时，模型容易把"调用工具"本身
-        # 当成一个可以叙述的动作——尤其 roleplay 风格本来就鼓励把动作写进（）——
-        # 于是把工具名/参数/调用格式当台词或动作描写念出来，而不是真的走结构化
-        # tool_calls。工具的 description/参数说明是写给"决策该不该调、传什么参数"
-        # 用的内部资料，不是要转述给对方的台词，必须显式划清。
-        if cfg.get("nudge_hint", True) and loop_msgs:
-            loop_msgs.insert(len(loop_msgs) - 1, {
-                "role": "system",
-                "content": (
-                    _pt('闲聊直接回应。需要查询或办事时，用结构化调用做到有结果或遇到阻碍；对方纠正时按新目标继续。调用在系统内部静默完成，不是说给对方听的台词。用自己的口吻回应实际结果。仅在无法结构化调用时，才在末尾附「{true: 具体动作和参数}」；不需要再调用工具时什么都不加。')
-                    + ("\n\n" + mcp_opaque_params_note if mcp_opaque_params_note else "")
-                ),
-                "_layer": "11.5_tool_nudge",
-            })
-        for context_message in loop_context["messages"]:
-            if context_message.get("_loop_placement") == "after_nudge":
-                message = {key: value for key, value in context_message.items() if key != "_loop_placement"}
-                loop_msgs.insert(max(0, len(loop_msgs) - 1), message)
-
+        loop_msgs = prepare_loop_messages(
+            messages, loop_context=loop_context, uid=uid, char_id=char_id, discovery=discovery,
+            image_hint=image_hint, media_refs=media_refs, tool_call_required=tool_call_required,
+            required_tool_names=required_tool_names, self_management_context=self_management_context,
+            tool_names=_final_tool_names, cfg=cfg, mcp_opaque_params_note=mcp_opaque_params_note,
+        )
         if (stable_owner_prompt_prefix and not is_group and not is_proactive
                 and not _slim_cfg.get("enabled")):
             from core.owner_chat.prompt_cache_layout import arrange_private_prefix
@@ -621,7 +401,7 @@ class ToolTurnRunner:
 
         # natural（用过工具）或 exhausted：强制收尾，注入声音锚定，走不带 tools 的出口。
         # 工具已关闭，收尾生成不得再携带鼓励输出 relay 标记的专用指令。
-        loop_msgs[:] = _drop_relay_nudge(loop_msgs)
+        loop_msgs[:] = without_loop_instructions(loop_msgs)
         if kind == "exhausted":
             loop_msgs.append({"role": "system", "content": _pt(
                 "检索执行状态：本轮预算已耗尽。请围绕用户原始问题，基于已返回的证据回答；"

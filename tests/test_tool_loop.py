@@ -1425,6 +1425,9 @@ async def test_tool_used_closing_generation_strips_false_marker(monkeypatch, str
     closing_messages = closing_calls[-1]
     assert any(m.get("role") == "system" and "工具用完了" in m.get("content", "") for m in closing_messages)
     assert all(m.get("_layer") != "11.5_tool_nudge" for m in closing_messages)
+    # The tool-free model must not see stale loading advice, but must still see the receipt.
+    assert all(m.get("_layer") != "11.6_tool_discovery" for m in closing_messages)
+    assert any(m.get("role") == "tool" and "25度" in str(m.get("content")) for m in closing_messages)
 
 
 @pytest.mark.asyncio

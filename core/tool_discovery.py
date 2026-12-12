@@ -125,7 +125,7 @@ class ToolDiscovery:
 
     def routing_hint(self) -> str:
         """Direction table: which entry fits which kind of intent (exposed ones only)."""
-        parts = [f"{_pt(ROUTES[c])} → {c}" for c in ROUTES if c in self.groups]
+        parts = [f"{_pt(ROUTES[c])} → {c}" for c in ROUTES if c in self.groups and c not in self.loaded]
         return "；".join(parts) + "。" if parts else ""
 
     def guidance(self) -> str:
@@ -137,12 +137,12 @@ class ToolDiscovery:
     def schemas(self) -> list[dict]:
         result = list(self.direct)
         for category, description in DISCOVERY_GROUPS.items():
-            description = _pt(description)
             if category not in self.groups:
                 continue
             if category in self.loaded:
                 result.extend(self.groups[category])
             else:
+                description = _pt(description)
                 result.append({"type": "function", "function": {
                     "name": PREFIX + category,
                     "description": ((_pt('加载') + f'{description}' + _pt('的工具定义。') + f'{self._contents(category)}' + _pt('仅加载，参数固定为 {}。'))),
