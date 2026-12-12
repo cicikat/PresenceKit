@@ -1105,6 +1105,8 @@ async def _main_with_services():
         from core.dream.reality_continuation import start_recovery_task
 
         start_recovery_task()
+        from core.dream.closeout import recover_pending as recover_dream_closeouts
+        asyncio.create_task(recover_dream_closeouts())
     except Exception:
         logger.warning("Dream Reality continuation recovery failed to start", exc_info=True)
 

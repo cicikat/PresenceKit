@@ -43,7 +43,7 @@ async def generate_summary(
     *,
     char_id: str = DEFAULT_CHAR_ID,
     exit_metadata: dict[str, Any] | None = None,
-) -> None:
+) -> bool | str:
     """Generate and persist afterglow summary for a completed dream."""
     from core.sandbox import get_paths
     from core.safe_write import safe_write_json
@@ -53,10 +53,13 @@ async def generate_summary(
     turns = _load_archive(archive_path)
     if not turns:
         logger.info(f"[dream_summary] empty archive uid={uid} dream_id={dream_id}, skip")
-        return
+        return "skipped"
 
     dialogue = _format_dialogue(turns)
     data = await _llm_strip_scene(dialogue, llm_client, char_id=char_id)
+
+    if not data:
+        return False
 
     # Read frozen_world for depth-defense vocab strip
     try:
@@ -74,7 +77,7 @@ async def generate_summary(
         "created_at": time.time(),
         "exit_type": exit_type,
         **(exit_metadata or {}),
-        "world_id": _frozen_world,
+        "world_id": (exit_metadata or {}).get("world_id", _frozen_world),
         # Core afterglow content
         "title": str(data.get("title", "")),
         "summary": str(data.get("summary", "")),
@@ -96,8 +99,10 @@ async def generate_summary(
     summaries_dir = get_paths().dreams_summaries_dir(char_id=char_id)
     summaries_dir.mkdir(parents=True, exist_ok=True)
     dest = summaries_dir / f"dream_{dream_id}.summary.json"
-    safe_write_json(dest, summary_record)
+    if not safe_write_json(dest, summary_record):
+        return False
     logger.info(f"[dream_summary] saved uid={uid} char_id={char_id} -> {dest.name}")
+    return True
 
 
 def _load_archive(archive_path: Path) -> list[dict[str, Any]]:

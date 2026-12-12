@@ -96,8 +96,9 @@ def _strip_mirror_bucket_leak(text: str) -> str:
 
 
 async def distill_impression(
-    uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox"
-) -> None:
+    uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox",
+    world_id: str | None = None,
+) -> bool | None:
     """Top-level entry — failure is silently downgraded to a warning.
 
     mode: "sandbox" | "mirror" — stamped onto the entry (Brief 90 §1).
@@ -105,16 +106,18 @@ async def distill_impression(
     plot/vivid_lines, since Mirror write-back must stay feeling-level only.
     """
     try:
-        await _distill(uid, dream_id, exit_type, char_id=char_id, mode=mode)
+        return await _distill(uid, dream_id, exit_type, char_id=char_id, mode=mode, world_id=world_id)
     except Exception as e:
         logger.warning(
             f"[distill_impression] failed uid={uid} dream_id={dream_id}: {e}"
         )
+        return False
 
 
 async def _distill(
-    uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox"
-) -> None:
+    uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox",
+    world_id: str | None = None,
+) -> bool | None:
     from core.sandbox import get_paths
     from core import llm_client
     from core.dream.impression_store import append_impression
@@ -151,7 +154,7 @@ async def _distill(
     _strip_fn = lambda t: t  # noqa: E731
     try:
         from core.dream.dream_state import read_state as _read_ds
-        _world_id = _read_ds(uid).get("frozen_world", "reality_derived")
+        _world_id = world_id or _read_ds(uid).get("frozen_world", "reality_derived")
         from core.dream.world_loader import strip_vocab as _strip_vocab
         _strip_fn = lambda t: _strip_vocab(t, _world_id)  # noqa: E731
     except Exception:

@@ -1353,12 +1353,32 @@ async def _do_close_dream(
     if dream_mode == "scenario":
         state["last_scenario_injection_mode"] = scenario_injection_mode
     state["last_exited_at"] = time.time()
+    exit_metadata["world_id"] = world_id
+    state["last_closeout"] = {"dream_id": dream_id, "char_id": char_id, "world_id": world_id,
+                              "metadata": exit_metadata}
     state["forced_impression_rounds_left"] = configured_forced_impression_rounds()
+    queued = False
+    if dream_id:
+        try:
+            from core.dream.closeout import plan
+            from core.dream.exit_observability import record as _record_exit_lifecycle
+
+            queued = bool(_record_exit_lifecycle(
+                uid,
+                dream_id,
+                char_id=char_id,
+                lifecycle="waiting_afterglow",
+                reason_code="afterglow_not_ready",
+                closeout=plan(dream_mode),
+            ))
+        except Exception as exc:
+            logger.warning("[dream_pipeline] exit lifecycle seed failed uid=%s dream_id=%s: %s", uid, dream_id, exc)
+
     if not write_state(uid, state):
         return {"ok": False, "exited": False, "error": "dream_state_unavailable",
                 "dream_id": dream_id, "archive_ok": True}
 
-    if dream_id:
+    if queued:
         asyncio.create_task(
             _generate_summary_bg(
                 uid,
@@ -1370,20 +1390,6 @@ async def _do_close_dream(
                 exit_metadata=exit_metadata,
             )
         )
-
-    if dream_id:
-        try:
-            from core.dream.exit_observability import record as _record_exit_lifecycle
-
-            _record_exit_lifecycle(
-                uid,
-                dream_id,
-                char_id=char_id,
-                lifecycle="waiting_afterglow",
-                reason_code="afterglow_not_ready",
-            )
-        except Exception as exc:
-            logger.warning("[dream_pipeline] exit lifecycle seed failed uid=%s dream_id=%s: %s", uid, dream_id, exc)
 
     delete_hud_state(uid)
     logger.info(f"[dream_pipeline] closed dream uid={uid} exit_type={exit_type} char_id={char_id}")
@@ -1400,6 +1406,7 @@ async def _do_close_dream(
         "exit_reason": exit_reason,
         "assistant_turns": assistant_turns,
         "archive_ok": bool(archive_ok),
+        "closeout_queued": queued,
         "exited_at": state.get("last_exited_at"),
     }
 
@@ -1414,72 +1421,9 @@ async def _generate_summary_bg(
     world_id: str = "unknown",
     exit_metadata: dict[str, Any] | None = None,
 ) -> None:
-    try:
-        from core.dream.dream_summary import generate_summary
-        await generate_summary(
-            uid,
-            dream_id,
-            exit_type,
-            char_id=char_id,
-            exit_metadata=exit_metadata,
-        )
-    except Exception as e:
-        logger.error(f"[dream_pipeline] summary failed uid={uid}: {e}")
-
-    # Phase 6 / Brief 90 §3: Wire afterglow residue at Dream exit (Reality-side
-    # integrator, fail-closed). Scenario mode: scripted-story space must never
-    # write to User Hidden State. Mirror v0.2: gate open — mode="mirror" is
-    # threaded through to AfterglowResidueInput; integrate_afterglow_and_save()
-    # still only ever touches sensitivity.current / embodied_ease.
-    if dream_mode != "scenario":
-        try:
-            from core.dream.dream_exit_afterglow import wire_afterglow_from_summary
-            wire_afterglow_from_summary(uid, dream_id, exit_type, char_id=char_id, mode=dream_mode)
-        except Exception as e:
-            logger.warning(f"[dream_pipeline] afterglow wiring failed uid={uid}: {e}")
-    else:
-        logger.info(
-            "[dream_pipeline] %s mode — afterglow wiring skipped uid=%s dream_id=%s",
-            dream_mode, uid, dream_id,
-        )
-
-    # Distill impression after summary (failure is warning-only per C7)
-    # Scenario mode: must not write impression_store (feeds Reality 6g layer).
-    # Mirror v0.2 (Brief 90 §1): gate open — entries are stamped mode="mirror"
-    # and impression_loader gates their Reality read-back (contract ①②).
-    if dream_mode != "scenario":
-        try:
-            from core.dream.distill_impression import distill_impression
-            await distill_impression(uid, dream_id, exit_type, char_id=char_id, mode=dream_mode)
-        except Exception as e:
-            logger.warning(f"[dream_pipeline] distill_impression failed uid={uid}: {e}")
-    else:
-        logger.info(
-            "[dream_pipeline] %s mode — distill_impression skipped uid=%s dream_id=%s",
-            dream_mode, uid, dream_id,
-        )
-
-    # Cross-world invariant observation + postcard generation stay sandbox-only:
-    # neither is part of this brief's mirror write-back contract, and both are
-    # independent, never-prompt-facing archive readers unrelated to impression_loader.
-    if dream_mode == "sandbox":
-        try:
-            from core.dream.invariants import observe
-            await observe(uid, dream_id, world_id=world_id, char_id=char_id)
-        except Exception as e:
-            logger.warning(f"[dream_pipeline] invariant observation failed uid={uid}: {e}")
-        try:
-            from core.dream.postcard import generate_postcard
-            await generate_postcard(
-                uid,
-                dream_id,
-                exit_type,
-                char_id=char_id,
-                completion=(exit_metadata or {}).get("completion"),
-                exit_metadata=exit_metadata,
-            )
-        except Exception as e:
-            logger.warning(f"[dream_pipeline] postcard generation failed uid={uid}: {e}")
+    from core.dream.closeout import run
+    await run(uid, dream_id, exit_type, char_id=char_id, dream_mode=dream_mode,
+              world_id=world_id, exit_metadata=exit_metadata)
 
 
 def _should_retain(state: dict) -> bool:

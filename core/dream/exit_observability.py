@@ -83,6 +83,23 @@ def _save(char_id: str, rows: list[dict[str, Any]]) -> bool:
     return safe_write_json(_path(char_id), rows[-200:])
 
 
+def _finish_progress(value):
+    if not isinstance(value, dict):
+        return {}
+    return {key: value[key] for key in ("summary", "afterglow", "impression", "invariants", "postcard")
+            if value.get(key) in ("pending", "done", "failed", "outcome_unknown", "superseded", "skipped")}
+
+
+def checkpoint(uid: str, dream_id: str, char_id: str, steps: dict) -> bool:
+    rows = _load(char_id)
+    for item in rows:
+        if (item.get("uid") == uid and item.get("dream_id") == dream_id
+                and item.get("delivery_kind") == DELIVERY_SCHEDULED_GREETING):
+            item["closeout"] = _finish_progress(steps)
+            return _save(char_id, rows)
+    return False
+
+
 def _safe_row(row: dict[str, Any]) -> dict[str, Any]:
     lifecycle = str(row.get("lifecycle") or WAITING_AFTERGLOW)
     if lifecycle not in LIFECYCLES:
@@ -109,6 +126,7 @@ def _safe_row(row: dict[str, Any]) -> dict[str, Any]:
         "char_id": str(row.get("char_id") or DEFAULT_CHAR_ID)[:160],
         "delivery_kind": delivery_kind,
         "lifecycle": lifecycle,
+        "closeout": _finish_progress(row.get("closeout")),
         "reason_code": reason,
         "created_at": float(row.get("created_at") or time.time()),
         "owner_turn_seq": owner_turn_seq,
@@ -137,6 +155,7 @@ def record(
     owner_turn_seq: int | None = None,
     delivery_status: str | None = None,
     written_to_memory: bool | None = None,
+    closeout: dict | None = None,
 ) -> dict[str, Any]:
     """Upsert one bounded record and return the sanitized row."""
     rows = _load(char_id)
@@ -159,6 +178,7 @@ def record(
         "char_id": char_id,
         "delivery_kind": delivery_kind,
         "lifecycle": lifecycle,
+        "closeout": previous.get("closeout") if closeout is None else closeout,
         "reason_code": reason_code,
         "expires_at": expires_at if expires_at is not None else previous.get("expires_at"),
         "last_error": last_error,

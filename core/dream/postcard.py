@@ -119,11 +119,11 @@ async def generate_postcard(
     char_id: str = DEFAULT_CHAR_ID,
     completion: str | None = None,
     exit_metadata: dict[str, Any] | None = None,
-) -> None:
+) -> bool | str:
     """Freeze a qualifying sandbox dream as a scheduled postcard; fail open."""
     entries = _load_schedule(char_id)
     if any(str(item.get("dream_id")) == dream_id and item.get("generation_status") != "generation_failed" for item in entries):
-        return
+        return "skipped"
     archive = _archive_turns(dream_id, char_id)
     turns = archive.turns
     inferred = completion is None
@@ -143,11 +143,7 @@ async def generate_postcard(
         legacy_inferred=inferred,
     )
     if not eligibility.eligible:
-        return
-    failed_entry = next(
-        (item for item in entries if str(item.get("dream_id")) == dream_id and item.get("generation_status") == "generation_failed"),
-        None,
-    )
+        return "skipped"
     template_id = random.choice(_TEMPLATES)
     try:
         from core import llm_client
@@ -178,6 +174,11 @@ async def generate_postcard(
         letter = str(letter).strip()
         if not letter:
             raise ValueError("empty_letter")
+        # Other dreams may finish or deliver while the model is running.
+        entries = _load_schedule(char_id)
+        failed_entry = next((x for x in entries if str(x.get("dream_id")) == dream_id), None)
+        if failed_entry is not None and failed_entry.get("generation_status") != "generation_failed":
+            return "skipped"
         entry = {"dream_id": dream_id, "uid": str(uid), "dream_time_iso": dream_time,
                  "template_id": template_id, "letter_text": letter,
                  "scheduled_date": _due_date(entries, date.today()).isoformat(), "sent": False,
@@ -192,10 +193,13 @@ async def generate_postcard(
         else:
             failed_entry.clear()
             failed_entry.update(entry)
-        _save_schedule(char_id, entries)
+        return _save_schedule(char_id, entries)
     except Exception as exc:
         logger.warning("[postcard] generation failed uid=%s dream=%s: %s", uid, dream_id, exc)
+        entries = _load_schedule(char_id)
         failed = next((item for item in entries if str(item.get("dream_id")) == dream_id), None)
+        if failed is not None and failed.get("generation_status") != "generation_failed":
+            return "skipped"
         if failed is None:
             failed = {"dream_id": dream_id, "uid": str(uid), "sent": False, "attempts": 0}
             entries.append(failed)
@@ -206,6 +210,7 @@ async def generate_postcard(
             "last_error": "generation_failed",
         })
         _save_schedule(char_id, entries)
+        return False
 
 def _char_display_name(char_id: str) -> str:
     """Character name for the letter's voice; never fail generation over a name."""
@@ -224,19 +229,38 @@ def _template_text(template_id: str) -> str:
     path = bundled
     return path.read_text(encoding="utf-8") if path.exists() else "写一封克制的梦后短笺。"
 
+def is_due(entry: dict, today_text: str) -> bool:
+    if (entry.get("sent") or entry.get("generation_status") == "generation_failed"
+            or entry.get("delivery_status") in {"outcome_unknown", "not_scheduled", "sent"}):
+        return False
+    try:
+        return date.fromisoformat(str(entry.get("scheduled_date"))) <= date.fromisoformat(today_text)
+    except ValueError:
+        return False
+
+
 async def deliver_due_postcards(*, char_id: str = DEFAULT_CHAR_ID, today: date | None = None) -> int:
     """Retry due unsent entries unless delivery needs manual verification."""
     entries = _load_schedule(char_id)
     today_text = (today or date.today()).isoformat()
-    changed = sent_count = 0
+    sent_count = 0
     from core.config_loader import get_config
     from core.mail.mail_sender import send_letter, send_letter_detailed
 
     gmail_backend = get_config().get("mail", {}).get("backend") == "gmail_api"
-    for entry in entries:
-        if entry.get("sent") or entry.get("generation_status") == "generation_failed" or str(entry.get("scheduled_date", "")) > today_text:
+    for candidate in entries:
+        did = candidate.get("dream_id")
+        if not did or not is_due(candidate, today_text):
             continue
-        if entry.get("delivery_status") == "outcome_unknown":
+        # Persist ambiguity before network I/O, not after. Read the schedule
+        # again at both edges so generation cannot overwrite a delivery.
+        current = _load_schedule(char_id)
+        entry = next((x for x in current if x.get("dream_id") == did), None)
+        if not entry or not is_due(entry, today_text):
+            continue
+        entry["attempts"] = int(entry.get("attempts") or 0) + 1
+        entry["delivery_status"] = "outcome_unknown"
+        if not _save_schedule(char_id, current):
             continue
         subject = "一封从梦里寄出的明信片"
         body = str(entry.get("letter_text") or "")
@@ -252,12 +276,13 @@ async def deliver_due_postcards(*, char_id: str = DEFAULT_CHAR_ID, today: date |
             failure = "outcome_unknown" if result.failure_code == "outcome_unknown" else "gmail_failed"
         else:
             ok = await send_letter(subject, body)
-        entry["attempts"] = int(entry.get("attempts") or 0) + 1
+        current = _load_schedule(char_id)
+        entry = next((x for x in current if x.get("dream_id") == did), None)
+        if not entry or entry.get("delivery_status") != "outcome_unknown":
+            continue
         if ok:
             entry["sent"] = True; entry["last_error"] = ""; entry["delivery_status"] = "sent"; sent_count += 1
         else:
             entry["last_error"] = failure; entry["delivery_status"] = failure
-        changed = True
-    if changed:
-        _save_schedule(char_id, entries)
+        _save_schedule(char_id, current)
     return sent_count

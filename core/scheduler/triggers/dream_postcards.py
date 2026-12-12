@@ -7,9 +7,9 @@ def propose(ctx: dict | None = None):
     char_id = str(ctx.get("char_id") or _active_char_id_or_none() or "")
     if not char_id:
         return None
-    from core.dream.postcard import _load_schedule
+    from core.dream.postcard import _load_schedule, is_due
     from datetime import date
-    if not any(not x.get("sent") and str(x.get("scheduled_date", "")) <= date.today().isoformat() for x in _load_schedule(char_id)):
+    if not any(is_due(x, date.today().isoformat()) for x in _load_schedule(char_id)):
         return None
     from core.scheduler.gating import TriggerProposal
     from core.scheduler.state_machine import TriggerState

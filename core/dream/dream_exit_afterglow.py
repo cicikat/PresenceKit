@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 def wire_afterglow_from_summary(
     uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox"
-) -> None:
+) -> bool:
     """Save afterglow residue and integrate into hidden state at Dream exit.
 
     Called at Dream exit (Reality-side), AFTER generate_summary() has written
@@ -56,18 +56,19 @@ def wire_afterglow_from_summary(
       5. integrate_afterglow_and_save() with stamp_dream_afterglow().
     """
     try:
-        _do_wire(uid, dream_id, exit_type, char_id=char_id, mode=mode)
+        return _do_wire(uid, dream_id, exit_type, char_id=char_id, mode=mode)
     except Exception as exc:
         logger.warning(
             "[dream_exit_afterglow] wire_afterglow_from_summary failed "
             "uid=%s dream_id=%s: %s",
             uid, dream_id, exc,
         )
+        return False
 
 
 def _do_wire(
     uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox"
-) -> None:
+) -> bool:
     from core.memory.user_hidden_state import AfterglowResidueInput
     from core.memory.user_hidden_state_store import save_afterglow_residue
     from core.memory.user_hidden_state_integrator import integrate_afterglow_and_save
@@ -93,6 +94,7 @@ def _do_wire(
     now_str = datetime.now(timezone.utc).isoformat()
 
     # 4. Persist residue (atomic write, overwrites previous; TTL checked at read time)
+    ok = False
     try:
         ok = save_afterglow_residue(uid, residue, created_at=now_str, char_id=char_id)
         if not ok:
@@ -129,6 +131,8 @@ def _do_wire(
         logger.warning(
             "[dream_exit_afterglow] integrate_afterglow_and_save raised uid=%s: %s", uid, exc
         )
+        return False
+    return bool(ok)
 
 
 def _load_summary(path: Path) -> dict[str, Any]:
