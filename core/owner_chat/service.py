@@ -194,6 +194,9 @@ async def _execute_owner_chat_turn_locked(turn: OwnerChatTurn):
     from core.owner_chat.delivery import commit_and_deliver
 
     request_id = turn.request_id
+    from core import chat_timing
+    timing = chat_timing.begin(turn._t_start)
+    prepared = generated = None
     stage = "prepare"
     try:
         logger.debug("[owner_chat] stage=%s request_id=%s", stage, request_id)
@@ -202,8 +205,12 @@ async def _execute_owner_chat_turn_locked(turn: OwnerChatTurn):
         logger.debug("[owner_chat] stage=%s request_id=%s", stage, request_id)
         generated = await generate_turn(turn, prepared)
         stage = "commit/deliver"
-        return await commit_and_deliver(turn, prepared, generated)
+        result = await commit_and_deliver(turn, prepared, generated)
+        stage = "complete"
+        return result
     except BaseException as exc:
         logger.debug("[owner_chat] stage=%s request_id=%s status=failed kind=%s",
                      stage, request_id, type(exc).__name__)
         raise
+    finally:
+        chat_timing.finish(timing, turn.provenance_channel, stage, prepared, generated)

@@ -260,7 +260,7 @@ def test_reality_memory_copy_preserves_original_paragraph_shape(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("enabled", [True, False])
 @pytest.mark.parametrize("soft_wrap", [False, True])
-async def test_owner_chat_stream_enforces_visible_copy_only(monkeypatch, enabled, soft_wrap):
+async def test_owner_chat_stream_enforces_visible_copy_only(monkeypatch, enabled, soft_wrap, caplog):
     """Live deltas and canonical converge; memory always keeps raw shape."""
     from contextlib import asynccontextmanager
     from types import SimpleNamespace
@@ -356,7 +356,12 @@ async def test_owner_chat_stream_enforces_visible_copy_only(monkeypatch, enabled
     monkeypatch.setattr(desktop_ws, "push_segments", fake_push_segments)
     monkeypatch.setattr(perform_mapper, "enrich_say_segments", noop_async)
 
-    result = await run_owner_chat_turn("你好", "desktop")
+    # Only time visible streaming after the paragraph/protocol filters allow output.
+    from scripts.chat_baseline import summarize
+    with caplog.at_level("INFO", logger="core.chat_timing"):
+        result = await run_owner_chat_turn("你好", "desktop")
+    sample = summarize(caplog.messages)["desktop/ok"]
+    assert sample["wait_ms"]["p50"] <= sample["first_push_ms"]["p50"] <= sample["total_ms"]["p50"]
 
     streamed = "".join(stream_deltas)
     assert memory_messages == [raw_reply]

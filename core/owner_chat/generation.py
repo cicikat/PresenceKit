@@ -127,6 +127,8 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
                     domain="reality",
                     request_id=request_id or None,
                 )
+                from core.chat_timing import first_push
+                first_push()
         _chunks: list[str] = []
         protocol_filter = ToolProtocolStreamFilter()
         _t_stream_launch = time.monotonic()

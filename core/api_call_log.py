@@ -152,6 +152,9 @@ def append(
             row["sdk_retry_policy"] = str(sdk_retry_policy)[:16]
         if prompt_cache is not None:
             row["prompt_cache"] = prompt_cache
+        if logical_call_id and (not skip_reason or skip_reason == "cancelled"):
+            from core.chat_timing import record_attempt
+            record_attempt(row["duration_ms"], prompt_cache)
         written = safe_append_jsonl(path, row)
         _prune_daily_logs(get_paths().api_call_log(), now)
         return bool(written)
