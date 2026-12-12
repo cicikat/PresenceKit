@@ -6,8 +6,8 @@
 - [ ] S3 PARTIAL（合成双角色已验，真人未授权） 按角色清理工具、备份、回滚；真数据仅在审核范围与条数后执行。
 - [x] S4 覆盖历史、概要、召回和本轮的去重。
 - [x] S5 日期、句界、来源、自然文本与快照估算。
-- [ ] S6 新日常、真实承诺与角色隔离探针。
-- [ ] S7 管理面、文档与附带问题登记。
+- [x] S6 新日常、真实承诺与角色隔离探针。
+- [x] S7 管理面、文档与附带问题登记。
 
 ## S0 路径与边界
 
@@ -40,3 +40,11 @@
     python -m scripts.pk24_anchor_cleanup --root ROLE_DIR --owner OWNER --character CHARACTER
 
 只匹配 session_working_加 20 位十六进制摘要的 JSON，校验 owner/角色/session/space 组成的 scope 摘要。仅动 active/suspended/closed 下 goal、decisions、open_questions、commitments，并递增版本。审计输出文件数、线程数、各类条数、合计和计划指纹。先向用户核对两实例各自范围和条数；如获准再停写、同命令另加 --backup NEW_PRIVATE_DIR --apply AUDITED_DIGEST。备份在工作目录外，包含完整原文件，必须保密。锁定、逐文件核验字节及完整备份后原子替换。恢复同样停写，用 --backup SAME_PRIVATE_DIR --restore AUDITED_DIGEST；拒绝覆盖任何后续修改。多文件不是一个事务，途中失败时停止，核实备份与摘要，按同一计划恢复；不盲目重试。
+
+## 断点 B：S6/S7
+
+- 009e9c7c：读写端按角色解析工作记忆 / 历史话题开关，保持默认值与覆盖格式。此前管理页只写覆盖、不接运行时；在此版本中已有角色覆盖会真正生效。工作记忆关闭不新增线程，历史状态仍保留；仅关闭摘录不影响召回或工单 10。两处脚本资源版本刷新。未动其他功能页面。
+- S6：本地捕获旧倾诉并测试日常插话不带该锚点、继续旧话题只带有出处的引文、撤回后不再出现。两角色隔离、相同正文/同源改写去重、超长句、未知日期、重新载入、PK20/21 均有合成探针。PK10 真实 pretool 路由已用临时配置显式开/关测试，问约定只认已验证来源；真实部署开关未检查。回复内容和语气没有真实模型验收。
+- 小套件 42 passed，4 项 JS 架构测试因独立工作树不带 acorn 跳过。只在测试进程增加 NODE_PATH 指向本机已有开发依赖后，node tests/admin_architecture_gate.cjs 已通过（35 fragments / 72 scripts），node tests/admin_copy_i18n.cjs 通过。依赖方向、提示层消融与低信息闸门另 33 passed。测试套件有重叠，不相加。
+- 管理面后端 FastAPI 路由 + 静态检查已跑；未在真实浏览器手点或修改角色配置。桌面/手机只消费消息，本单不改客户端或传输协议。
+- 附带登记：mid_term.format_for_prompt 分段排列并非全局一次排序，第三人称口吻未抽查；5_profile 经 user_profile.select_for_prompt 投影，事实时效未核对；prompt_history_projection.history_messages 会保留原正文，不足以证明真实残留；prompt_persona 仅在 affect_line 非空时注入 affective_state，长期倾向未测。四项均未顺手改动。
