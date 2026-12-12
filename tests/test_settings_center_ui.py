@@ -58,8 +58,9 @@ def test_feature_center_groups_category_switches():
     assert "CENTER_GROUPED_FLAGS" in source
     assert "screen_peek" in source
     assert "/system/meta-mode" not in source
-    assert "PUT','/settings/agent-runtime-browser'" in source
-    assert "PUT','/sticker-config'" in source
+    routes = (ROOT / "admin/static/js/settings-feature-save.js").read_text(encoding="utf-8")
+    assert "PUT','/settings/agent-runtime-browser'" in routes
+    assert "PUT','/sticker-config'" in routes
     assert "settings_center.perception_and_computer_actions" in source
     assert "settings_center.output_and_interaction" in source
     assert "settings_center.external_capabilities" in source

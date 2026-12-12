@@ -33,9 +33,11 @@ from core.autonomy.tool_executor import (
     _append_intent_context, _execute_tool, set_tool_status_observer,
 )
 from core.autonomy.runner_cycle import tick
+from core.autonomy.routine_guard import refresh_routines, routines_current
 
 async def run_job(job: Job) -> Run:
     state = store.load(job.uid, job.char_id)
+    allowed = refresh_routines(job)
     opportunity = job.opportunity or {}
     run = Run(
         uid=job.uid,
@@ -46,6 +48,9 @@ async def run_job(job: Job) -> Run:
         signal_count=len(opportunity.get("signals") or []),
         evaluation_status="evaluating",
     )
+    if not allowed:
+        run.disposition = Disposition.SUPPRESSED_PROACTIVE_OFF.value
+        return _finish(run)
     if _camera_signal_closed(job):
         run.disposition = Disposition.EXPIRED.value
         return _finish(run)
@@ -160,7 +165,7 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
     _set_prompt_snapshot(run, messages)
     cfg = state["config"]
     max_steps = max(1, min(int(cfg.get("max_steps") or 4), 8))
-    max_tools = max(0, min(int(cfg.get("max_tools") or 4), 8))
+    max_tools = max(0, min(int(cfg.get("max_tools", store.DEFAULT_CONFIG["max_tools"])), 8))
     max_write_tools = max(0, min(int(cfg.get("max_write_tools") or 0), max_tools))
     session = _AutonomySession()
     saw_tool = False
@@ -181,6 +186,8 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
         begin_turn_collection()
         from core import llm_client
         for _ in range(max_steps):
+            if not routines_current(job):
+                run.disposition = Disposition.TALK_CANCELED.value; break
             if _user_became_active_for_job(job):
                 run.disposition = Disposition.CANCELED_BY_USER_ACTIVITY.value; break
             tools, self_context = _runtime_tools(job.uid, job.char_id, state)
@@ -217,6 +224,9 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                 break
             messages.extend(turn.continuation_items or [turn.assistant_message])
             for call in turn.tool_calls:
+                if not routines_current(job):
+                    run.disposition = Disposition.TALK_CANCELED.value
+                    return _finish(run)
                 ime_signals = [s for s in (job.opportunity or {}).get('signals', []) if isinstance(s, dict) and s.get('source') == 'ime']
                 if ime_signals:
                     from core.ime_awareness import effective_state
@@ -324,10 +334,10 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                         _mark_memory_recall_sent(job, run)
                     run.disposition = Disposition.TALK_SOFT_BLOCKED_THEN_SENT.value if ok else (reason if reason in Disposition._value2member_map_ else Disposition.TALK_SOFT_BLOCKED_THEN_CANCELED.value)
                     return _finish(run)
-                if len([tool for tool in run.tool_names if tool != "manage_self_capability"]) >= max_tools:
+                if len(run.tool_names) >= max_tools:
                     run.disposition = _completed_disposition(saw_tool, saw_self_change); return _finish(run)
                 from core.tools.character_intent_tools import NAMES as intent_tools
-                if name != "manage_self_capability" and _is_write_tool(name) and write_tool_count >= max_write_tools:
+                if _is_write_tool(name) and write_tool_count >= max_write_tools:
                     messages.append({"role": "tool", "tool_call_id": call["id"], "content": "write tool budget exhausted for this autonomy run"})
                     continue
                 cache_key = read_cache.key(name, args)
@@ -372,7 +382,7 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                         return _finish(run)
                 else:
                     saw_tool = True
-                if name != "manage_self_capability" and _is_write_tool(name):
+                if _is_write_tool(name):
                     write_tool_count += 1
                 generated_at = time.time()
                 from core.tools.tool_result import frame_tool_message, summary_limit, to_tool_result

@@ -93,7 +93,11 @@ function syncCenterFlag(input, item) {
     return;
   }
   const overridden=item.override_value!=null;
-  note.textContent=overridden?'角色覆盖（优先于全局默认）':'继承全局默认';
+  if (item.experimental && !overridden) {
+    row.remove();
+    return;
+  }
+  note.textContent=centerCharacterNote(item);
   const undo=row.querySelector('[data-action="clearFlagOverride"]');
   if (undo && !overridden) {
     if (document.activeElement===undo) input.focus({preventScroll:true});
@@ -103,7 +107,7 @@ function syncCenterFlag(input, item) {
     button.type='button'; button.className='btn btn-ghost btn-sm';
     button.dataset.action='clearFlagOverride';
     button.dataset.actionArgs=JSON.stringify([input.dataset.centerName]);
-    button.textContent='恢复继承';
+    button.textContent=t('editor.inherit','恢复继承');
     note.after(button);
     bindPageActions(button);
   }
@@ -117,7 +121,7 @@ async function saveCenterSwitch(input, undo=null) {
   const {centerSource:source,centerName:name,centerChar:char}=input.dataset;
   const value=input.checked;
   const previous=undo?value:!value;
-  if (input.closest?.('#feature-center-list') && (input.disabled || (featureFlagContextChar && char!==featureFlagContextChar))) {
+  if (input.closest?.('#feature-center-list') && ((input.disabled && !undo) || (featureFlagContextChar && char!==featureFlagContextChar))) {
     input.checked=previous;
     return;
   }

@@ -81,6 +81,9 @@ def _opportunity_context(job: Job) -> str:
             if camera_session(job.uid, job.char_id) is None:
                 continue
         evidence = signal.get("evidence") or []
+        if isinstance(evidence, list) and signal.get("source") in {"scheduler", "daily_journal"}:
+            evidence = [{k: v for k, v in fact.items() if k != "review_epoch"} if isinstance(fact, dict) else fact
+                        for fact in evidence[:8]]
         facts.append({
             "source": signal.get("source", ""),
             "evidence": evidence[:8] if isinstance(evidence, list) else str(evidence)[:800],

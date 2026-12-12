@@ -10,6 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core.config_loader import get_config, reload_config
+from core.autonomy.effective_state import (
+    DAILY_REVIEW_EPOCH, DEFAULT_PRESENCE_NAG_MINUTES, SCHEDULER_SWITCH_DEFAULTS,
+    daily_review_epoch, scheduler_source_enabled,
+)
 from core.owner_config import OWNER_ID_RE, valid_owner_birthday
 
 router = APIRouter()
@@ -74,12 +78,17 @@ async def get_sched_config(auth=Depends(require_scopes("state.read"))):
     与文件值 global_proactive_min_gap_seconds。A1 的 config 热加载落地后两者应恒
     一致——若不一致，说明热加载链路出了问题，需要手动 reload_config()。
     """
-    cfg = dict(_sched_cfg())
+    cfg = {**SCHEDULER_SWITCH_DEFAULTS, **_sched_cfg()}
+    cfg.pop(DAILY_REVIEW_EPOCH, None)
     seconds = cfg.get("global_proactive_min_gap_seconds")
     if seconds is not None:
         cfg["global_proactive_min_gap_hours"] = round(float(seconds) / 3600, 4)
     from core.scheduler.proactive_ledger import snapshot as _ledger_snapshot
-    effective = _ledger_snapshot()["effective_gap_seconds"]
+    ledger = _ledger_snapshot()
+    effective = ledger["effective_gap_seconds"]
+    cfg.setdefault("presence_nag_minutes", DEFAULT_PRESENCE_NAG_MINUTES)
+    cfg.setdefault("global_proactive_min_gap_hours", round(float(effective) / 3600, 4))
+    cfg.setdefault("max_daily_proactive", ledger["daily_budget"])
     cfg["effective_gap_seconds"] = effective
     cfg["effective_gap_reload_needed"] = (
         seconds is not None and float(effective) != float(seconds)
@@ -95,14 +104,14 @@ async def put_sched_config(body: dict, auth=Depends(require_scopes("admin"))):
     """
     cfg = dict(_sched_cfg())
 
-    bool_fields = [
-        "enabled", "morning_greeting", "night_reminder", "random_message",
-        "daily_journal", "period_reminder",
-        "presence_nag",
-    ]
-    for f in bool_fields:
+    was_active = scheduler_source_enabled("daily_journal", cfg)
+    for f in SCHEDULER_SWITCH_DEFAULTS:
         if f in body:
-            cfg[f] = bool(body[f])
+            if not isinstance(body[f], bool):
+                raise HTTPException(422, f"{f} 必须为布尔值")
+            cfg[f] = body[f]
+    if was_active and not scheduler_source_enabled("daily_journal", cfg):
+        cfg[DAILY_REVIEW_EPOCH] = daily_review_epoch(cfg) + 1
 
     if "owner_id" in body:
         owner_id = str(body["owner_id"] or "").strip()
@@ -157,7 +166,7 @@ async def put_sched_config(body: dict, auth=Depends(require_scopes("admin"))):
         display_name = str(body["user_display_name"] or "").strip()[:64]
 
     _save_sched_cfg(cfg, user_display_name=display_name)
-    return {"message": "调度器配置已保存", "config": cfg}
+    return {"message": "调度器配置已保存", "config": {k: v for k, v in cfg.items() if k != DAILY_REVIEW_EPOCH}}
 
 
 @router.delete("/scheduler/signatures", summary="删除一条签名")

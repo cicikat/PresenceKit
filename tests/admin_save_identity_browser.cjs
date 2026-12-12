@@ -12,7 +12,7 @@ async function exercise(browser, width) {
   const calls=[], errors=[];
   const chars = ['alpha','beta','gamma'].map(id => ({id,label:id.toUpperCase(),filename:id+'.json'}));
   const tools = Array.from({length:110},(_,i)=>({name:'fixture_'+i, category:'self',description:'工具 '+i, execution_enabled:false}));
-  const flags = {coplay:{label:'陪玩',scope:'character',enabled:false,override_value:null}};
+  const flags = {studio_spaces:{label:'共创空间',scope:'character',consumer_wired:true,enabled:false,override_value:null}};
   const autonomy = {enabled:true, daily_evaluation_budget:42, min_interval_seconds:900};
   let active='alpha', readMismatch=false, failSwitch=false, slowAvatar=false, failRole=false;
   const toolSel=i=>'[data-center-name="fixture_'+i+'"]';
@@ -46,8 +46,8 @@ async function exercise(browser, width) {
     }
     if(p==='/settings/feature-flags'){
       if(body){
-        flags.coplay.override_value=body.clear_overrides?null:body.flags.coplay;
-        flags.coplay.enabled=flags.coplay.override_value??false;
+        flags.studio_spaces.override_value=body.clear_overrides?null:body.flags.studio_spaces;
+        flags.studio_spaces.enabled=flags.studio_spaces.override_value??false;
       }
       return json({flags,characters:chars});
     }
@@ -130,7 +130,7 @@ async function exercise(browser, width) {
   assert.equal(await budget.inputValue(),'31');
   const picker=page.locator('#feature-flag-context');
   await picker.selectOption('beta');
-  const flag=page.locator('[data-center-name="coplay"][data-center-char="beta"]');
+  const flag=page.locator('[data-center-name="studio_spaces"][data-center-char="beta"]');
   await flag.click();
   assert.equal(await budget.inputValue(),'31','changing context only replaces flags');
   const undo=page.locator('[data-action="clearFlagOverride"]');

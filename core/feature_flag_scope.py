@@ -21,10 +21,8 @@ Scope contract (cross-repo authority: docs/contracts/three-repo/settings-scope-m
   source, it never fabricates availability for unconfigured externals.
 
 Only consumers listed in ``CONSUMER_WIRED`` read through this resolver
-today; the remaining character flags expose the override through the
-admin endpoint and are adopted per consumer in follow-up work (see the
-scope matrix, status ``open``). Do not claim a flag is character-isolated
-at runtime unless its consumer is wired here.
+today. Other character overrides are historical metadata only. Their
+values may be inspected or removed, never applied or newly written.
 """
 from __future__ import annotations
 
@@ -148,7 +146,7 @@ def resolve_flag(
     ``source`` refinement below.
     """
     override = character_override(cfg, char_id, name) if flag_scope(name) == "character" else None
-    if override is not None:
+    if override is not None and name in CONSUMER_WIRED:
         return {
             "effective_enabled": override,
             "source": "character_override",
@@ -158,7 +156,7 @@ def resolve_flag(
     return {
         "effective_enabled": bool(global_enabled),
         "source": "global_default" if char_id else "global",
-        "override_value": None,
+        "override_value": override,
         "configured_value": global_enabled,
     }
 

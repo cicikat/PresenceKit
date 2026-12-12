@@ -251,7 +251,14 @@ function _autonomyCardBody(card) {
   const weekdays = document.getElementById('autonomy-schedule-weekdays').value.split(',').map(x => x.trim()).filter(Boolean).map(Number);
   const start = document.getElementById('autonomy-window-start').value;
   const end = document.getElementById('autonomy-window-end').value;
-  return {schedule: {enabled: chk('autonomy-schedule-enabled'), time: document.getElementById('autonomy-schedule-time').value, timezone: document.getElementById('autonomy-schedule-timezone').value || 'local', weekdays, window: start && end ? [start, end] : [], restart_miss_policy: document.getElementById('autonomy-miss-policy').value}};
+  if (Boolean(start)!==Boolean(end)) {
+    const missing=document.getElementById(start?'autonomy-window-end':'autonomy-window-start');
+    const details=missing.closest('details');
+    if (details) details.open=true;
+    missing.focus();
+    throw new Error(t('autonomy.window_pair','请补全起止时间，或同时清空两项'));
+  }
+  return {schedule: {enabled: chk('autonomy-schedule-enabled'), time: document.getElementById('autonomy-schedule-time').value, timezone: document.getElementById('autonomy-schedule-timezone').value || 'local', weekdays, window: start ? [start, end] : [], restart_miss_policy: document.getElementById('autonomy-miss-policy').value}};
 }
 
 function _autonomyCheckLimits() {
