@@ -12,6 +12,8 @@ const base = process.env.ADMIN_TEST_URL;
     page.setDefaultTimeout(10000);
     const errors = [];
     const writes = [];
+    let sticker = {enabled: true, trigger_prob: 0.06};
+    const profile = {chat: 'main'};
     let needsSetup = false;
     let oauth = {configured:false, source:'none', client_secret_set:false};
     let language = 'zh';
@@ -42,6 +44,15 @@ const base = process.env.ADMIN_TEST_URL;
         data = {configured:oauth.configured, char_id:'fixture_character', connected:false,
           token_state:oauth.configured ? 'waiting_authorization' : 'not_configured', scopes:[],
           sync_enabled:false, sync_interval_seconds:300};
+      } else if (url.pathname === '/sticker-config') {
+        if (method === 'PUT') sticker = {...sticker, ...body};
+        data = sticker;
+      } else if (url.pathname === '/model-presets') {
+        data = {active_routing: 'basic', presets: {main:{model:'large'}, mini:{model:'small'}},
+                routing_profiles:{basic:profile}};
+      } else if (url.pathname === '/model-presets/routing-profiles/basic' && method === 'PUT') {
+        Object.assign(profile, body);
+        data = {ok:true};
       } else if (url.pathname === '/settings/base-model') {
         data = {configured:true};
       } else if (url.pathname === '/settings/optional-models') {
@@ -75,6 +86,27 @@ const base = process.env.ADMIN_TEST_URL;
     await page.reload({waitUntil:'networkidle'});
     await active('setup');
     needsSetup = false;
+    await page.evaluate(() => gotoSection('model-routing', 'model-text'));
+    await page.locator('#mr-profiles-body [data-action="openProfileModal"]').click();
+    const helper = page.locator('#mr-profile-cat-select-role_helper');
+    assert.equal(await helper.inputValue(), '');
+    assert.equal(await page.locator('#mr-profile-fallback-role_helper').isDisabled(), true);
+    await helper.selectOption('mini');
+    await page.locator('#mr-profile-modal [data-action="submitProfileModal"]').click();
+    await page.locator('#mr-profile-modal').waitFor({state:'hidden'});
+    assert.equal(profile.role_helper, 'mini');
+    assert.equal(profile.chat, 'main');
+    assert.equal(profile.fallback.role_helper, '');
+    await page.evaluate(() => gotoSection('character-behavior', 'output-settings'));
+    const smart = page.locator('#sticker-smart');
+    assert.equal(await smart.isChecked(), false);
+    await smart.check();
+    assert.equal(await page.locator('#sticker-trigger-prob').isDisabled(), true);
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/sticker-config') && r.request().method() === 'PUT'),
+      page.locator('[data-action="saveStickerConfig"]').click(),
+    ]);
+    assert.deepEqual(sticker, {enabled:true, trigger_prob:0.06, smart:true});
     // V3.5 IA: subpages are reached via landings/drawers; the Gmail OAuth
     // form lives in the mail-config section view of character-behavior.
     await page.evaluate(() => gotoSection('character-behavior', 'mail-config'));
