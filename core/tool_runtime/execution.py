@@ -270,7 +270,7 @@ async def _execute_structured_impl(
         # Tool implementations may return a ToolResult.  Keep raw_data inside
         # that object: all outward-facing execution paths consume only its
         # safe_summary, never the dataclass repr or its raw payload.
-        from core.tools.tool_result import ToolResult, to_tool_result
+        from core.tools.tool_result import DispatchedSummary, ToolResult, to_tool_result
         tool_result = to_tool_result(result, meta={"tool_name": tool_name})
         safe_summary = tool_result.safe_summary
         _trace_truncated = bool((tool_result.meta or {}).get("truncated"))
@@ -368,9 +368,7 @@ async def _execute_structured_impl(
                     )
             except Exception:
                 logger.warning('[tool_result_pins] candidate unavailable', exc_info=True)
-        if tool_result.meta.get('continuity_receipt'):
-            from core.context_continuity import ReceiptText
-            outward = ReceiptText(outward, tool_result.meta['continuity_receipt'])
+        outward = DispatchedSummary.wrap(outward, tool_name, tool_result)
         _final_outcome = _execution_outcome("tool_executed", outward)
         if _preflight_on and _idem_key:
             idempotency.record(user_id, char_id, tool_name, _idem_key, _final_outcome)

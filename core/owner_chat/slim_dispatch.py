@@ -44,15 +44,9 @@ class ReadPlan:
         return schema
 
 
-def prepare_reads(cfg, char_id, tools, registry, *, eligible, single=False):
-    """Use the complete filtered surface BEFORE folding, never the global catalogue."""
-    slim = cfg.get("slim_executor") or {}
-    if not slim.get("enabled"):
-        return None, "disabled"
-    if not eligible:
-        return None, "ineligible"
+def resolve_read_worker(char_id):
+    """Resolve a dedicated compatible route without constructing any client."""
     from core.model_registry import resolve_category_info, _get_preset_config
-    from core.tool_presets import resolve_tool_allowlist
     try:
         info = resolve_category_info("tool_executor", char_id=char_id)
         if info["source"] != "category":
@@ -62,6 +56,29 @@ def prepare_reads(cfg, char_id, tools, registry, *, eligible, single=False):
         if (not preset.get("model") or preset.get("api_protocol") == "systemone"
                 or preset.get("tool_call_mode", "function_calling") != "function_calling"):
             return None, "incompatible"
+        return (name, preset), "configured"
+    except Exception:
+        return None, "route_invalid"
+
+
+def read_categories(registry):
+    return sorted({registry[name]["category"] for name in _SINGLE if name in registry
+                   and registry[name].get("category") and _read(name, registry[name], single=True)})
+
+
+def prepare_reads(cfg, char_id, tools, registry, *, eligible, single=False):
+    """Use the complete filtered surface BEFORE folding, never the global catalogue."""
+    slim = cfg.get("slim_executor") or {}
+    if not slim.get("enabled"):
+        return None, "disabled"
+    if not eligible:
+        return None, "ineligible"
+    from core.tool_presets import resolve_tool_allowlist
+    try:
+        worker, reason = resolve_read_worker(char_id)
+        if not worker:
+            return None, reason
+        name, preset = worker
         worker_allow, _ = resolve_tool_allowlist(cfg, preset)
         categories = set(slim.get("categories") or ())
         selected = (cfg.get("prompt_orchestration") or {}).get("simple_reads") if single else None

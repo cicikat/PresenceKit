@@ -115,12 +115,16 @@ class LoopBudget:
         return self.last_kind
 
 
+def effective_reserve(total_timeout_s: float, cfg: dict) -> float:
+    reserve = float(cfg.get("closing_reserve_s", 30))
+    return reserve if total_timeout_s > reserve * 2 else total_timeout_s * 0.2
+
+
 def steps_deadline(total_timeout_s: float, cfg: dict) -> float:
     """Monotonic deadline for tool steps; the closing generation keeps the
     ``closing_reserve_s`` reserve (20% of the budget when the total is too
     small for the configured reserve to fit twice)."""
-    reserve = float(cfg.get("closing_reserve_s", 30))
-    keep = reserve if total_timeout_s > reserve * 2 else total_timeout_s * 0.2
+    keep = effective_reserve(total_timeout_s, cfg)
     return time.monotonic() + max(0.0, total_timeout_s - keep)
 
 
