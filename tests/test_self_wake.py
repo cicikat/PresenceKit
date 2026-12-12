@@ -196,6 +196,46 @@ async def test_due_run_talk_owner_sends_once(sandbox, _wake_seams):
     assert done[0]["last_run"]["talk_sent"] is True
 
 
+async def test_due_scan_rechecks_changed_pins_before_claim(sandbox, _wake_seams):
+    """Finishing one turn may reschedule or cancel the next items in the same scan."""
+    _pin()
+    later = _pin(title="later")
+    cancelled = _pin(title="cancel")
+    calls = []
+
+    async def model(messages, tools, *, char_id):
+        calls.append(char_id)
+        if len(calls) == 1:
+            self_wake.update_pin(UID, CHAR, later["pin_id"], expected_revision=later["revision"],
+                                 changes={"wake_at": NOW + 8000}, now=NOW + 3700)
+            self_wake.cancel_pin(UID, CHAR, cancelled["pin_id"],
+                                 expected_revision=cancelled["revision"], now=NOW + 3700)
+        return _turn(content="ok")
+
+    self_wake.set_chat_turn_override(model)
+    stats = await self_wake.run_due_self_wakeups(scopes=[(UID, CHAR)], now=NOW + 3700)
+    assert calls == [CHAR]
+    assert stats["ran"] == 1 and stats["skipped"] == 2
+    [pending] = self_wake.list_pins(UID, CHAR)
+    assert pending["wake_at"] == NOW + 8000 and pending["last_run"] is None
+    await self_wake.run_due_self_wakeups(scopes=[(UID, CHAR)], now=NOW + 8001)
+    assert calls == [CHAR, CHAR]
+
+
+async def test_character_can_opt_in_over_disabled_default(sandbox, monkeypatch, _wake_seams):
+    """The scheduler must use the same effective switch as pin creation."""
+    from core.config_loader import get_config
+    cfg = {**get_config(), "self_wakeup": {"enabled": False},
+           "feature_flag_overrides": {CHAR: {"self_wakeup": True}}}
+    monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
+    _pin()
+    model = _FakeLLM([_turn(content="ok")])
+    self_wake.set_chat_turn_override(model)
+    stats = await self_wake.run_due_self_wakeups(scopes=[(UID, CHAR), (UID, "peer")], now=NOW + 3700)
+    assert stats["ran"] == 1 and len(model.seen_messages) == 1
+    assert stats["skipped"] == 1 and not self_wake.list_pins(UID, CHAR)
+
+
 async def test_repeat_pin_advances_instead_of_completing(sandbox, _wake_seams):
     _pin(repeat_seconds=3600)
     self_wake.set_chat_turn_override(_FakeLLM([_turn(content="ok")]))

@@ -792,10 +792,8 @@ async def run_due_self_wakeups(
 ) -> dict[str, Any]:
     """Execute every due pin whose guards pass; defer (never drop) the rest."""
     stats = {"ran": 0, "deferred": 0, "skipped": 0}
-    if not self_wakeup_enabled():
-        return stats
     now_ts = time.time() if now is None else float(now)
-    for uid, char_id in (scopes if scopes is not None else _due_scopes()):
+    for uid, char_id in dict.fromkeys(scopes if scopes is not None else _due_scopes()):
         if not self_wakeup_enabled(char_id):
             stats["skipped"] += 1
             continue
@@ -819,19 +817,22 @@ async def run_due_self_wakeups(
             if _conversation_busy(uid):
                 stats["deferred"] += 1
                 continue
-            await _execute_pin(uid, char_id, pin_id, now=now_ts)
-            stats["ran"] += 1
+            ran = await _execute_pin(uid, char_id, pin_id, now=now_ts)
+            stats["ran" if ran else "skipped"] += 1
     return stats
 
 
-async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None = None) -> None:
+async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None = None) -> bool:
+    """Return whether a wake turn actually started."""
     now_ts = time.time() if now is None else float(now)
     path = _store_path(uid, char_id)
     with _lock_for(path):
         store = _load_store(uid, char_id)
         pin = _find_pin(store, pin_id)
-        if pin is None or pin.get("status") != "scheduled":
-            return
+        # Another turn may have postponed or cancelled this pin since the scan.
+        if (pin is None or pin.get("status") != "scheduled"
+                or float(pin["wake_at"]) > now_ts or not self_wakeup_enabled(char_id)):
+            return False
         pin["status"] = "in_flight"
         if pin.get("goal_link"):
             pin["attempts"] = int(pin.get("attempts") or 0) + 1
@@ -875,11 +876,12 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
                     if (not close and reason == "goal_state_unavailable" and
                             int(pin.get("attempts") or 0) >= int(goal_link.get("max_attempts") or 3)):
                         pin["status"] = "paused"
-                    pin["wake_at"] = time.time() + 300
+                    pin["wake_at"] = now_ts + 300
+                    pin["wake_at_local"] = _format_local(pin["wake_at"])
                     pin["last_run"] = {"ran_at": time.time(), "outcome": reason, "talk_sent": False}
                     pin["revision"] = int(pin.get("revision") or 0) + 1
                     _save_store(uid, char_id, store)
-            return
+            return False
     try:
         result = await _run_wake_turn(claimed)
     except Exception as exc:
@@ -892,7 +894,7 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         store = _load_store(uid, char_id)
         pin = _find_pin(store, pin_id)
         if pin is None:
-            return
+            return True
         pin["last_run"] = {
             "ran_at": finished_at,
             "outcome": result["outcome"],
@@ -965,6 +967,7 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         )
     except Exception:
         pass
+    return True
 
 
 def format_self_wake_hint(uid: str, char_id: str) -> str:

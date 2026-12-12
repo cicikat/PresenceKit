@@ -249,7 +249,11 @@ def test_rumination_self_wake_gate_and_daily_cap(sandbox, monkeypatch):
     monkeypatch.setattr("core.model_registry.resolve_category_info", lambda *_a, **_kw: {"model": "m", "effective_preset": "p"})
     monkeypatch.setattr("core.memory.consolidation_worker._identity_context", lambda _c: ('{"name":"c"}', "rev"))
     monkeypatch.setattr("core.memory.consolidation_worker._foreground_active", lambda *_a, **_kw: False)
-    monkeypatch.setattr("core.agent_runtime.self_wake.self_wakeup_enabled", lambda: True)
+    # Exercise the real effective switch when only this character opted in.
+    from core.config_loader import get_config
+    flags = {**get_config(), "self_wakeup": {"enabled": False},
+             "feature_flag_overrides": {TEST_CHAR_ID: {"self_wakeup": True}}}
+    monkeypatch.setattr("core.config_loader.get_config", lambda: flags)
 
     # Default flag False: zero self_wake pins
     cfg_off = dict(consolidation_worker._DEFAULTS, enabled=True, rumination_enabled=True, rumination_self_wake_enabled=False, rumination_self_wake_daily_cap=1)

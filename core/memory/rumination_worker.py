@@ -151,7 +151,7 @@ def _maybe_schedule_self_wake(
     from core.agent_runtime import self_wake
     from core.memory import rumination
 
-    if not self_wake.self_wakeup_enabled():
+    if not self_wake.self_wakeup_enabled(principal.char_id):
         return []
     cap = max(0, int(cfg.get("rumination_self_wake_daily_cap", 1)))
     if cap <= 0:

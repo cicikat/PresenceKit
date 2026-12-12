@@ -842,7 +842,7 @@ def schedule_goal_pin(
     """
     if not goal_loop_enabled():
         raise GoalError("goal_loop_disabled")
-    if not self_wake.self_wakeup_enabled():
+    if not self_wake.self_wakeup_enabled(char_id):
         raise GoalError("self_wakeup_disabled")
     now_ts = time.time() if now is None else float(now)
     goal = get_goal(uid, char_id, goal_id)  # raises goal_not_found
@@ -909,7 +909,7 @@ def drive_due_goals(uid: str, char_id: str, *, now: float | None = None, limit: 
     """Bounded scheduler adapter over the existing goal and self-wake store."""
     from core.scoped_file_lock import file_lock
     stats = {"scheduled": 0, "resumed": 0, "failed": 0}
-    if not goal_loop_enabled() or not self_wake.self_wakeup_enabled():
+    if not goal_loop_enabled() or not self_wake.self_wakeup_enabled(char_id):
         return stats
     now = time.time() if now is None else float(now)
     with file_lock(self_wake._store_path(uid, char_id).with_suffix(".driver.lock")):
@@ -922,15 +922,21 @@ def drive_due_goals(uid: str, char_id: str, *, now: float | None = None, limit: 
         stats["resumed"] = len(resume_due_goals(uid, char_id, now=now))
         pins = self_wake.list_pins(uid, char_id)
         linked = {(pin.get("goal_link") or {}).get("goal_id") for pin in pins}
-        for goal in list_goals(uid, char_id)[:max(0, limit)]:
-            if goal["status"] not in TERMINAL_STATUSES and goal.get("deadline_at") and float(goal["deadline_at"]) <= now:
+        # Already linked or blocked goals cannot consume every tick's budget.
+        remaining = limit
+        for goal in list_goals(uid, char_id):
+            if remaining <= 0:
+                break
+            if goal.get("deadline_at") and float(goal["deadline_at"]) <= now:
+                remaining -= 1
                 try:
                     fail_goal(uid, char_id, goal["goal_id"], retryable=False, reason="deadline_expired", now=now)
                 except GoalError:
                     stats["failed"] += 1
                 continue
-            if goal["goal_id"] in linked:
+            if goal["goal_id"] in linked or goal["status"] not in {PLANNED, OBSERVING, READY}:
                 continue
+            remaining -= 1
             try:
                 status = goal["status"]
                 if status == PLANNED:

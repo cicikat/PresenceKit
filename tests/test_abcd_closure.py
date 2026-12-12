@@ -108,7 +108,14 @@ def test_idempotency_atomic_claim_survives_restart_boundary(sandbox):
     assert idem.claim(*args).status == "outcome_unknown"
 
 
-def test_goal_driver_schedules_first_step_once(sandbox):
+@pytest.mark.parametrize("scoped", [False, True])
+def test_goal_driver_schedules_first_step_once(sandbox, monkeypatch, scoped):
+    """An explicitly enabled character can schedule exactly once even if the global default is off."""
+    if scoped:
+        from core.config_loader import get_config
+        cfg = {**get_config(), "self_wakeup": {"enabled": False},
+               "feature_flag_overrides": {"character": {"self_wakeup": True}}}
+        monkeypatch.setattr("core.config_loader.get_config", lambda: cfg)
     from core.agent_runtime import goal_loop as gl, self_wake as sw
     goal = gl.create_goal("owner", "character", description="Build project", source="user_request",
         auth_scope="existing_tool_permissions", completion_criteria="tests pass",
@@ -122,6 +129,19 @@ def test_goal_driver_schedules_first_step_once(sandbox):
     assert sw.list_pins("owner", "character") == []
 
 
+def test_linked_goals_do_not_starve_pending_goals(sandbox):
+    """A scan budget of one must still reach the second goal on the next tick."""
+    from core.agent_runtime import goal_loop as gl, self_wake as sw
+    goals = [gl.create_goal("owner", "character", description=title, source="user_request",
+             auth_scope="existing_tool_permissions", steps=[{"title": "implement"}])
+             for title in ("first", "second")]
+    for limit, count in ((0, 0), (1, 1), (1, 1), (1, 0)):
+        assert gl.drive_due_goals("owner", "character", limit=limit)["scheduled"] == count
+    pins = sw.list_pins("owner", "character")
+    assert len(pins) == 2
+    assert {pin["goal_link"]["goal_id"] for pin in pins} == {g["goal_id"] for g in goals}
+
+
 @pytest.mark.asyncio
 async def test_goal_store_failure_cannot_run_pin(sandbox, monkeypatch):
     from core.agent_runtime import goal_loop as gl, self_wake as sw
@@ -133,10 +153,13 @@ async def test_goal_store_failure_cannot_run_pin(sandbox, monkeypatch):
     runner = AsyncMock()
     monkeypatch.setattr(sw, "_run_wake_turn", runner)
     monkeypatch.setattr(gl, "get_goal", lambda *a: (_ for _ in ()).throw(OSError("storage unavailable")))
-    await sw._execute_pin("owner", "character", pin["pin_id"])
+    due = pin["wake_at"] + 1
+    stats = await sw.run_due_self_wakeups(scopes=[("owner", "character")], now=due)
+    assert stats["ran"] == 0 and stats["skipped"] == 1
     runner.assert_not_awaited()
     latest = sw.list_pins("owner", "character")[0]
     assert latest["status"] == "scheduled"
+    assert latest["wake_at"] == due + 300
     assert latest["last_run"]["outcome"] == "goal_state_unavailable"
 
 

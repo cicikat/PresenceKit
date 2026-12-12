@@ -106,9 +106,13 @@ def test_scheduler_config_endpoint_can_toggle_presence_nag(monkeypatch):
 
     saved = {}
     monkeypatch.setattr(scheduler, "_sched_cfg", lambda: {"enabled": True, "presence_nag": False})
-    monkeypatch.setattr(scheduler, "_save_sched_cfg", lambda cfg: saved.update(cfg))
+    # Updating a scheduler field must not clear the independent display name.
+    monkeypatch.setattr(scheduler, "read_config_file", lambda path: {"user": {"display_name": "fixture"}})
+    monkeypatch.setattr(scheduler, "write_config_file", lambda path, data: saved.update(data))
+    monkeypatch.setattr(scheduler, "reload_config", lambda: None)
 
     result = asyncio.run(scheduler.put_sched_config({"presence_nag": True}, auth=None))
 
-    assert saved["presence_nag"] is True
+    assert saved["user"]["display_name"] == "fixture"
+    assert saved["scheduler"]["presence_nag"] is True
     assert result["config"]["presence_nag"] is True
