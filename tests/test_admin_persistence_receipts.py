@@ -51,9 +51,9 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("mode", ["default", "specified"])
-@pytest.mark.parametrize("method,url,body,target,value", CASES, ids=[c[1] for c in CASES])
-def test_consumer_reads_the_committed_file(admin_client, tmp_path, monkeypatch, mode, method, url, body, target, value):
+@pytest.fixture(params=["default", "specified"])
+def target_files(admin_client, tmp_path, monkeypatch, request):
+    mode = request.param
     cwd = tmp_path / "config.yaml"
     primary = config_loader.get_config_path()
     cwd.write_bytes(primary.read_bytes())
@@ -62,10 +62,15 @@ def test_consumer_reads_the_committed_file(admin_client, tmp_path, monkeypatch, 
         monkeypatch.setattr(config_loader, "_CONFIG_PATH", cwd)
         primary = cwd
         config_loader.reload_config()
+    return primary, cwd if mode == "specified" else tmp_path / "instance.yaml", initial
+
+
+@pytest.mark.parametrize("method,url,body,target,value", CASES, ids=[c[1] for c in CASES])
+def test_consumer_reads_the_committed_file(admin_client, target_files, method, url, body, target, value):
+    primary, other, initial = target_files
     response = admin_client.request(method, url, json=body)
     assert response.status_code == 200
-    if mode == "specified":
-        assert cwd.read_bytes() == initial
+    assert other.read_bytes() == initial
     assert _at(yaml.safe_load(primary.read_bytes()), target) == value
     assert _at(config_loader.get_config(), target) == value
     current = admin_client.get(url).json()
@@ -76,39 +81,54 @@ def test_consumer_reads_the_committed_file(admin_client, tmp_path, monkeypatch, 
 
 
 def test_restart_only_flag_reports_restart(admin_client):
-    r = admin_client.put("/settings/feature-flags", json={"flags": {"logging_console_quiet": True}})
+    r = admin_client.put("/settings/feature-flags", json={"flags": {"logging_console_quiet": False}})
     assert r.status_code == 200
     assert r.json()["reload_status"] == "restart_required"
     assert r.json()["restart_required"] == ["logging_console_quiet"]
-    assert admin_client.get("/settings/feature-flags").json()["flags"]["logging_console_quiet"]["enabled"]
+    assert admin_client.get("/settings/feature-flags").json()["flags"]["logging_console_quiet"]["enabled"] is False
+    assert yaml.safe_load(config_loader.get_config_path().read_bytes())["logging"]["console_quiet"] is False
 
 
-def test_config_failed_write_does_not_reload(admin_client, monkeypatch):
-    primary = config_loader.get_config_path()
-    before = primary.read_bytes()
-    monkeypatch.setattr(config_control, "safe_write_text", lambda *_: False)
-    monkeypatch.setattr(config_loader, "reload_config", lambda: pytest.fail("unexpected reload"))
-    r = admin_client.post("/settings/tool-loop", json={"max_steps": 6})
-    assert r.status_code == 500
-    assert primary.read_bytes() == before
+@pytest.mark.parametrize("method,url,body,target,value", CASES, ids=[c[1] for c in CASES])
+@pytest.mark.parametrize("failure", ["write", "verify", "reload"])
+def test_config_failure_receipts(admin_client, monkeypatch, target_files, failure, method, url, body, target, value):
+    from admin.routers import scheduler
 
-
-@pytest.mark.parametrize("kind", ["configuration", "consumer"])
-def test_saved_but_reload_failed(admin_client, monkeypatch, kind):
-    from core import llm_client
+    primary, other, initial = target_files
+    attempts = []
 
     def unavailable():
+        attempts.append(1)
         raise RuntimeError("internal test context")
 
-    if kind == "configuration":
-        monkeypatch.setattr(config_loader, "reload_config", unavailable)
+    if failure != "reload":
+        monkeypatch.setattr(config_control, "safe_write_text", lambda *_: failure == "verify")
+    monkeypatch.setattr(config_loader, "reload_config", unavailable)
+    monkeypatch.setattr(scheduler, "reload_config", unavailable)
+    r = admin_client.request(method, url, json=body)
+    assert other.read_bytes() == initial
+    assert "internal test context" not in r.text
+    if failure == "reload":
+        assert r.status_code == 503 and attempts == [1]
+        assert r.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
+        assert _at(yaml.safe_load(primary.read_bytes()), target) == value
     else:
-        monkeypatch.setattr(llm_client, "reload_client", AsyncMock(side_effect=unavailable))
+        assert r.status_code == 500 and not attempts
+        assert "X-Presence-Config-Status" not in r.headers
+        assert primary.read_bytes() == initial
+
+
+def test_saved_but_consumer_failed(admin_client, monkeypatch, target_files):
+    from core import llm_client
+
+    primary, other, initial = target_files
+    monkeypatch.setattr(llm_client, "reload_client", AsyncMock(side_effect=RuntimeError("internal test context")))
     r = admin_client.put("/proxy", json={"model_connection_mode": "direct"})
     assert r.status_code == 503
     assert r.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
     assert "internal test context" not in r.text
-    assert yaml.safe_load(config_loader.get_config_path().read_bytes())["proxy"]["model_connection_mode"] == "direct"
+    assert yaml.safe_load(primary.read_bytes())["proxy"]["model_connection_mode"] == "direct"
+    assert other.read_bytes() == initial
 
 
 def _audit(sandbox):
@@ -163,10 +183,10 @@ def test_registry_commit_changes_next_authorization(admin_client):
     assert _identity(admin_client, second) == 401
 
 
-def test_unreadable_registry_is_not_overwritten(admin_client, sandbox):
+@pytest.mark.parametrize("malformed", [b"tokens: [", b"tokens: not-a-list", b"wrong: []", b"\xff"])
+def test_unreadable_registry_is_not_overwritten(admin_client, sandbox, malformed):
     path = sandbox.auth_tokens_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    malformed = b"tokens: ["
     path.write_bytes(malformed)
     r = admin_client.post("/auth/tokens", json={"label": "new", "scopes": ["state.read"]})
     assert r.status_code == 503

@@ -22,6 +22,13 @@ from admin.scopes import PROFILES
 router = APIRouter()
 
 
+def _unconfirmed(label: str, operation: str) -> HTTPException:
+    from admin.audit import log_event
+
+    log_event("token_write_failed", label=label, path=operation)
+    return HTTPException(status_code=503, detail="登录密钥变更未确认，请刷新核对后再操作。")
+
+
 def _hash_prefix(h: str) -> str:
     return h.split(":", 1)[-1][:8]
 
@@ -59,6 +66,8 @@ async def create_token(body: TokenCreate, _auth=Depends(require_scopes("admin"))
     raw_scopes = [f"profile:{body.profile}"] if body.profile else list(body.scopes)
     try:
         token = token_registry.create_token(body.label, scopes=raw_scopes, expires_at=body.expires_at)
+    except token_registry.TokenStorageError:
+        raise _unconfirmed(body.label, "create") from None
     except token_registry.TokenLabelError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except ValueError as e:
@@ -72,6 +81,8 @@ async def create_token(body: TokenCreate, _auth=Depends(require_scopes("admin"))
 async def rotate_token(label: str, _auth=Depends(require_scopes("admin"))):
     try:
         token = token_registry.rotate_token(label)
+    except token_registry.TokenStorageError:
+        raise _unconfirmed(label, "rotate") from None
     except token_registry.TokenLabelError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except KeyError:
@@ -85,6 +96,8 @@ async def rotate_token(label: str, _auth=Depends(require_scopes("admin"))):
 async def delete_token(label: str, _auth=Depends(require_scopes("admin"))):
     try:
         ok = token_registry.delete_token(label)
+    except token_registry.TokenStorageError:
+        raise _unconfirmed(label, "delete") from None
     except token_registry.TokenLabelError as e:
         raise HTTPException(status_code=422, detail=str(e))
     if not ok:
@@ -102,6 +115,8 @@ class TokenPatch(BaseModel):
 async def patch_token(label: str, body: TokenPatch, _auth=Depends(require_scopes("admin"))):
     try:
         ok = token_registry.set_disabled(label, body.disabled)
+    except token_registry.TokenStorageError:
+        raise _unconfirmed(label, "patch") from None
     except token_registry.TokenLabelError as e:
         raise HTTPException(status_code=422, detail=str(e))
     if not ok:

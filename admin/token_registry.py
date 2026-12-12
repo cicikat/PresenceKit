@@ -9,8 +9,10 @@ import hashlib
 import logging
 import re
 import secrets
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import wraps
 
 import yaml
 
@@ -23,6 +25,21 @@ logger = logging.getLogger(__name__)
 _LABEL_RE = re.compile(r"^[a-z0-9-]{1,32}$")
 RESERVED_LABEL = "legacy-admin"
 PLACEHOLDER_ADMIN_SECRET = "YOUR_ADMIN_SECRET"
+
+
+class TokenStorageError(RuntimeError):
+    """The registry cannot be read or the requested change cannot be confirmed."""
+
+
+_registry_lock = threading.RLock()
+
+
+def _serialized(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with _registry_lock:
+            return fn(*args, **kwargs)
+    return wrapped
 
 
 class TokenLabelError(ValueError):
@@ -52,30 +69,38 @@ def _generate_plaintext() -> str:
     return "emt_" + secrets.token_urlsafe(32)
 
 
-def _read_raw() -> list[dict]:
-    """读取 tokens.yaml 原始条目（scopes 字段未展开，保留 profile:* 记法）。"""
+def _read_raw(*, for_update: bool = False) -> list[dict]:
     path = get_paths().auth_tokens_file()
-    if not path.exists():
-        return []
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as e:
-        logger.error(f"[token_registry] tokens.yaml 读取失败，registry 视为空: {e}")
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        entries = data.get("tokens") if isinstance(data, dict) else None
+        if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
+            raise TokenStorageError()
+        return entries
+    except FileNotFoundError:
         return []
-    return list(data.get("tokens", []) or [])
+    except (OSError, UnicodeError, yaml.YAMLError, TokenStorageError):
+        if for_update:
+            raise TokenStorageError() from None
+        logger.error("[token_registry] tokens.yaml 读取失败，registry 视为空")
+        return []
 
 
 def _write_raw(entries: list[dict]) -> None:
-    path = get_paths().auth_tokens_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    content = yaml.safe_dump(
-        {"tokens": entries}, allow_unicode=True, default_flow_style=False, sort_keys=False,
-    )
-    safe_write_text(path, content)
-    # 强制下次 get_records() 重新读盘，不等 mtime 判定（同一秒内写两次时 mtime 可能不变）。
     global _records, _mtime
-    _records = None
-    _mtime = None
+    path = get_paths().auth_tokens_file()
+    try:
+        content = yaml.safe_dump(
+            {"tokens": entries}, allow_unicode=True, default_flow_style=False, sort_keys=False,
+        )
+        if not safe_write_text(path, content):
+            raise TokenStorageError()
+        # A replacement may have occurred, even if read-back fails and mtime is unchanged.
+        _records = _mtime = None
+        if path.read_text(encoding="utf-8") != content:
+            raise TokenStorageError()
+    except (OSError, UnicodeError, yaml.YAMLError):
+        raise TokenStorageError() from None
 
 
 def _load() -> list[TokenRecord]:
@@ -102,6 +127,7 @@ def _load() -> list[TokenRecord]:
     return records
 
 
+@_serialized
 def get_records() -> list[TokenRecord]:
     """返回当前 registry；tokens.yaml mtime 变化时自动重载。文件不存在时返回空表。"""
     global _records, _mtime
@@ -150,11 +176,12 @@ def _validate_label(label: str, *, allow_reserved: bool = False) -> None:
         raise TokenLabelError(f"label {RESERVED_LABEL!r} 是保留字，不可创建/吊销")
 
 
+@_serialized
 def create_token(label: str, *, scopes: list[str], expires_at: str | None = None) -> str:
     """新建一条 token 记录，返回明文（仅此一次，调用方负责展示后立即丢弃）。"""
     _validate_label(label)
     expand_scopes(scopes)  # 校验 scope/profile 名称合法，展开结果本身不需要
-    entries = _read_raw()
+    entries = _read_raw(for_update=True)
     if any(e.get("label") == label for e in entries):
         raise TokenLabelError(f"label {label!r} 已存在")
     raw = _generate_plaintext()
@@ -170,10 +197,11 @@ def create_token(label: str, *, scopes: list[str], expires_at: str | None = None
     return raw
 
 
+@_serialized
 def rotate_token(label: str) -> str:
     """给已有 label 换新 token 值，scope 不变，返回新明文（仅此一次）。旧值立即失效。"""
     _validate_label(label, allow_reserved=False)
-    entries = _read_raw()
+    entries = _read_raw(for_update=True)
     for entry in entries:
         if entry.get("label") == label:
             raw = _generate_plaintext()
@@ -183,10 +211,11 @@ def rotate_token(label: str) -> str:
     raise KeyError(label)
 
 
+@_serialized
 def set_disabled(label: str, disabled: bool) -> bool:
     """启用/停用 token（标记，不删除）。返回是否找到该 label。"""
     _validate_label(label, allow_reserved=False)
-    entries = _read_raw()
+    entries = _read_raw(for_update=True)
     found = False
     for entry in entries:
         if entry.get("label") == label:
@@ -198,10 +227,11 @@ def set_disabled(label: str, disabled: bool) -> bool:
     return found
 
 
+@_serialized
 def delete_token(label: str) -> bool:
     """吊销一条 token（物理删除）。返回是否真的删除了（label 不存在返回 False）。"""
     _validate_label(label, allow_reserved=False)
-    entries = _read_raw()
+    entries = _read_raw(for_update=True)
     remaining = [e for e in entries if e.get("label") != label]
     if len(remaining) == len(entries):
         return False
