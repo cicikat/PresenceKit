@@ -60,6 +60,7 @@ _COOLDOWNS: dict[str, int] = {
     "event_log_salvage":         24 * 3600,        # event_log 过期前抢救持久事实：24小时
     "memory_janitor":            24 * 3600,        # 闲时整合 pass：episodic 近似重复合并 + 向量库一致性核对：24小时
     "memory_consolidation":      60,
+    "character_db_review":      300,
     "event_edge_proposer":        60,               # per-scope persistent cooldown is enforced by the ledger
     "private_exchange":           2 * 3600,        # 角色间私聊：会话间隔下限（真正的每日总量闸是独立的 daily_limit 预算，Brief 86）
     "spend_monitor":             24 * 3600,
@@ -1085,6 +1086,7 @@ async def _loop(*, loaded_role_reader=None):
                 from core.scheduler.triggers.event_log_salvage import _check_event_log_salvage
                 from core.scheduler.triggers.memory_janitor import _check_memory_janitor
                 from core.scheduler.triggers.memory_consolidation import _check_memory_consolidation
+                from core.scheduler.triggers.character_db_review import check_character_db_review
                 from core.scheduler.triggers.event_edge_proposer import _check_event_edge_proposer
                 from core.scheduler.triggers.private_exchange import _check_private_exchange
                 from core.scheduler.triggers.storyline_weekly import _check_storyline_weekly
@@ -1198,7 +1200,7 @@ async def _loop(*, loaded_role_reader=None):
                     "event_log_salvage", "memory_janitor", "memory_consolidation", "private_exchange",
                     "event_edge_proposer",
                     "sensor_aware", "coplay_watch",
-                    "spend_monitor",
+                    "spend_monitor", "character_db_review",
                 ]
                 _trigger_results = await asyncio.gather(
                     _check_weather(),
@@ -1221,6 +1223,7 @@ async def _loop(*, loaded_role_reader=None):
                     _check_sensor_aware(),
                     _check_coplay_watch(loaded_role_reader=loaded_role_reader),
                     _check_spend_monitor(),
+                    check_character_db_review(oid),
                     check_gmail_poll(oid, _active_char_id_or_none()),
                     return_exceptions=True,
                 )

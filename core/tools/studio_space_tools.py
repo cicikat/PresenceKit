@@ -586,6 +586,7 @@ def register_tools(registry: dict) -> None:
             "直接在创作空间里新建一个属于这个空间的文本文件：给文件名和完整内容就行，不用先去别处写好再放进来。"
             "文件内容存在空间自己的存储里，可以用 space_read_file 读、space_edit_item 逐段改、space_append_item 追加、"
             "space_update_item 整段替换或改名。同一个空间里文件名不能重复；只支持文本类文件，单个不超过 256 KB。"
+            "需要按关键词回看时，文件名用 名称.recall.md，首行 keywords: 关键词一, 关键词二，下面写参考正文；只有私聊命中才使用。"
         ),
         "dangerous": False,
         "category": "self",

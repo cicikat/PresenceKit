@@ -129,6 +129,7 @@ class Pipeline:
             fact_text=context.get("fact_text", ""),
             event_search_result=context["event_search_result"],
             lore_entries=context["lore_entries"],
+            character_reference_notes=context.get("character_reference_notes"),
             tool_result=tool_result,
             perception_block=_perception,
             author_note_extra=scoped_author_note,

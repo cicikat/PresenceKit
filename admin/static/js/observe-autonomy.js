@@ -423,3 +423,55 @@ async function saveSelfWakeupSettings() {
     toast(t('common.save_failed', '保存失败：{error}', {error: error.message}), 'err');
   }
 }
+
+let dbReviewRequest = 0;
+
+async function loadCharacterDbReview() {
+  const role = document.getElementById('db-review-role');
+  const enabled = document.getElementById('db-review-enabled');
+  const interval = document.getElementById('db-review-interval');
+  const save = document.getElementById('db-review-save');
+  const status = document.getElementById('db-review-status');
+  if (!role) return;
+  const request = ++dbReviewRequest;
+  const char = role.value;
+  enabled.disabled = interval.disabled = save.disabled = true;
+  status.textContent = '';
+  if (!char) return;
+  try {
+    const data = await api('GET', '/settings/character-db-review/' + encodeURIComponent(char));
+    if (request !== dbReviewRequest || role.value !== char) return;
+    enabled.checked = data.enabled === true;
+    interval.value = data.interval_hours;
+    enabled.disabled = interval.disabled = save.disabled = false;
+  } catch (error) {
+    if (request === dbReviewRequest) status.textContent = error.message;
+  }
+}
+
+async function saveCharacterDbReview() {
+  const role = document.getElementById('db-review-role');
+  const enabled = document.getElementById('db-review-enabled');
+  const interval = document.getElementById('db-review-interval');
+  const save = document.getElementById('db-review-save');
+  const status = document.getElementById('db-review-status');
+  if (!role?.value || save.disabled) return;
+  if (!interval.checkValidity()) {
+    status.textContent = t('db_review.invalid', 'Enter a whole number between 8 and 168 hours.');
+    interval.reportValidity();
+    return;
+  }
+  const char = role.value;
+  const request = ++dbReviewRequest;
+  save.disabled = true;
+  try {
+    await api('PUT', '/settings/character-db-review/' + encodeURIComponent(char), {
+      enabled: enabled.checked, interval_hours: interval.valueAsNumber,
+    });
+    if (request === dbReviewRequest) status.textContent = t('common.saved', 'Saved');
+  } catch (error) {
+    if (request === dbReviewRequest) status.textContent = error.message;
+  } finally {
+    if (request === dbReviewRequest) save.disabled = false;
+  }
+}

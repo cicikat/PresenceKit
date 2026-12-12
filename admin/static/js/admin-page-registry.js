@@ -15,7 +15,7 @@ const AdminPageRegistry = (() => {
     'feature-center': () => AdminPageData.loadObservations('feature-center'),
     'character-behavior': () => AdminPageData.loadBehavior(),
     'autonomy-settings': async () => {
-      await Promise.all([loadSchedulerConfig(), loadAutonomySettings(), loadAutonomyTools(), loadSelfWakeupSettings()]);
+      await Promise.all([loadSchedulerConfig(), loadAutonomySettings(), loadAutonomyTools(), loadSelfWakeupSettings(), initObserveCharacters('db-review-role', loadCharacterDbReview)]);
     },
     mcp: () => loadMcpPage(),
     'model-routing': async () => { await loadModelRouting(); await AdminPageData.loadModels(); },

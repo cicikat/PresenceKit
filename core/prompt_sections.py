@@ -21,7 +21,7 @@ SECTIONS = (
         "9.5_episodic_top", "coplay_recall",
     }),
     ("参考资料", "", {
-        "web_recall",
+        "web_recall", "6i_character_reference_notes",
     }),
     ("工具结果", "保留各次返回的时间和状态；历史快照与动作痕迹不证明当前状态，失败或已受理不等于完成。", {
         "1.4_perception", "10_tool_result", "10.5_action_trace", "10.8_recent_tool_results",
