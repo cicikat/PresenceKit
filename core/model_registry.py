@@ -205,11 +205,11 @@ def _resolve_preset_name(call_category: str, char_id: str | None = None) -> str:
     # Old routing profiles predate sensor_judge.  Preserve their lightweight
     # intent route before falling back to chat; all other categories retain
     # the established category -> default_preset -> chat fallback.
-    if call_category == "tool_executor":
+    if call_category in {"tool_executor", "role_helper"}:
         # Never inherit chat/default for an unconfigured private read worker.
         name = (profiles.get(active) or {}).get(call_category)
         if not name or name not in mp.get("presets", {}):
-            raise ValueError("tool_executor_route_unconfigured")
+            raise ValueError(f"{call_category}_route_unconfigured")
         return name
     if call_category == "scenario_reconcile":
         name = profile.get("scenario_reconcile") or profile.get("intent") or profile.get("chat") or default_name
@@ -312,7 +312,7 @@ def resolve_category_info(
             source = "default_preset"
         else:
             preset_name = str(next(iter(mp.get("presets", {})), "legacy"))
-    if call_category == "tool_executor":
+    if call_category in {"tool_executor", "role_helper"}:
         preset_name = (profiles.get(active) or {}).get(call_category) or ""
         source = "category" if preset_name in mp.get("presets", {}) else "off"
         if source == "off":
@@ -404,7 +404,7 @@ def resolve_fallback_route(
     profiles = mp.get("routing_profiles", {}) or {}
     presets = mp.get("presets", {}) or {}
     active = _effective_profile_name(mp, char_id=char_id, profile_name=profile_name)
-    if call_category == "tool_executor":
+    if call_category in {"tool_executor", "role_helper"}:
         return {"preset": "", "source": "off", "profile": active, "refused_reason": ""}
     routes = _normalize_fallback_map(mp.get("fallback_routes"))
     mapping = routes.get(active) or {}
@@ -652,6 +652,9 @@ def get_model_client(
         policy: dict[str, float | int] | None = dict(_FAILOVER_POLICY)
         from core.llm_failover import category_timeout
         policy["timeout_s"] = category_timeout(call_category)
+    elif call_category == "role_helper":
+        policy_name = "role_helper"
+        policy = {"timeout_s": 20, "max_retries": 0}
     elif call_category == "minecraft_reaction":
         policy_name = "minecraft_reaction"
         policy = {"timeout_s": 3, "max_retries": 0}
