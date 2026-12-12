@@ -147,6 +147,9 @@ async def upsert_routing_profile(name: str, body: dict, auth=Depends(require_sco
     if unknown:
         raise HTTPException(status_code=422, detail=f"routing profile 引用了不存在的 preset: {unknown}")
 
+    helper = presets.get(categories.get("role_helper")) or {}
+    if helper.get("api_protocol") == "systemone" or (fallback_map or {}).get("role_helper"):
+        raise HTTPException(status_code=422, detail="角色用小模型需要独立文本预设，不接受决策协议或兜底模型")
     worker = presets.get(categories.get("tool_executor")) or {}
     if worker and (worker.get("tool_call_mode", "function_calling") != "function_calling"
                    or worker.get("api_protocol") == "systemone"):
