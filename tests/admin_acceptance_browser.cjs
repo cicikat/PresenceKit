@@ -39,7 +39,9 @@ const base = process.env.ADMIN_TEST_URL;
           client_id:body.client_id, redirect_uri:body.redirect_uri, client_secret_set:true, credential_revision:'fixture'};
         data = oauth;
       } else if (url.pathname === '/settings/gmail') {
-        data = {token_state:'waiting_authorization', scopes:[], poll:{enabled:false}};
+        data = {configured:oauth.configured, char_id:'fixture_character', connected:false,
+          token_state:oauth.configured ? 'waiting_authorization' : 'not_configured', scopes:[],
+          sync_enabled:false, sync_interval_seconds:300};
       } else if (url.pathname === '/settings/base-model') {
         data = {configured:true};
       } else if (url.pathname === '/settings/optional-models') {
@@ -77,8 +79,7 @@ const base = process.env.ADMIN_TEST_URL;
     // form lives in the mail-config section view of character-behavior.
     await page.evaluate(() => gotoSection('character-behavior', 'mail-config'));
     await active('character-behavior');
-    // Cardfix: settings cards render flat (no generated disclosure fold);
-    // the OAuth form is directly visible in the mail-config section view.
+    // First-time setup opens OAuth automatically; later visits keep it collapsed.
     await page.locator('#setup-gmail-client-id').waitFor();
     await page.locator('#setup-gmail-oauth-status').filter({hasText:'未配置'}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-secret').getAttribute('type'), 'password');
@@ -100,6 +101,8 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#setup-gmail-oauth-status').filter({hasText:/^Configured$/}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-id').inputValue(), oauth.client_id);
     assert.equal(await page.locator('#setup-gmail-client-secret').inputValue(), '');
+    const advanced = page.locator('#mail-oauth-card');
+    if (!await advanced.evaluate(el => el.open)) await advanced.locator('summary').click();
     await page.getByRole('button', {name:'Save', exact:true}).and(page.locator('#setup-gmail-oauth-save')).waitFor();
     await page.locator('#setup-gmail-client-id').fill('draft.apps.googleusercontent.com');
     await page.locator('nav a[data-page="guide"]').click();

@@ -36,7 +36,15 @@ class PrivateRoute(APIRoute):
 router = APIRouter(route_class=PrivateRoute)
 
 
-class Sync(BaseModel):
+class MailboxAction(BaseModel):
+    expected_char_id: str | None = Field(default=None, max_length=128)
+
+
+class Disconnect(MailboxAction):
+    expected_email: str | None = Field(default=None, max_length=254)
+
+
+class Sync(MailboxAction):
     enabled: bool
     interval_seconds: int = Field(ge=60, le=3600)
 
@@ -46,16 +54,17 @@ async def configure_sync(body: Sync, auth=Depends(admin)):
     from core.mail.gmail_poll import configure
 
     try:
-        uid, char_id = _principal()
+        uid, char_id = _checked_principal(body)
         await configure(uid, char_id, body.enabled, body.interval_seconds)
         return gmail.status(uid, char_id)
     except gmail.GmailError as exc:
         raise _problem(exc) from None
 
 
-class Start(BaseModel):
+class Start(MailboxAction):
     email: str = Field(max_length=254)
     model_processing_consent: Literal[True]
+    replace_existing: bool = False
 
 
 class OAuthConfig(BaseModel):
@@ -102,6 +111,13 @@ def _principal() -> tuple[str, str]:
     return gmail.owner(), character_context.configured_character_id()
 
 
+def _checked_principal(body: MailboxAction | None) -> tuple[str, str]:
+    uid, char_id = _principal()
+    if body and body.expected_char_id is not None and body.expected_char_id != char_id:
+        raise HTTPException(409, "gmail_character_changed", headers=HEADERS)
+    return uid, char_id
+
+
 def _admin_valid(token: str) -> bool:
     info = resolve_token(token)
     return bool(info and "admin" in info.scopes)
@@ -120,7 +136,7 @@ async def status(response: Response, auth=Depends(admin)):
         raise _problem(exc) from None
 
 
-class PendingUpdate(BaseModel):
+class PendingUpdate(MailboxAction):
     pending_id: str = Field(pattern=r"^[a-f0-9]{32}$")
     revision: int = Field(ge=1)
     handled: bool
@@ -140,7 +156,7 @@ async def update_pending(body: PendingUpdate, response: Response, auth=Depends(a
     response.headers.update(HEADERS)
     try:
         return await gmail_pending.set_handled(
-            *_principal(), body.pending_id, handled=body.handled, actor="manual", revision=body.revision,
+            *_checked_principal(body), body.pending_id, handled=body.handled, actor="manual", revision=body.revision,
         )
     except gmail.GmailError as exc:
         raise _problem(exc) from None
@@ -148,12 +164,13 @@ async def update_pending(body: PendingUpdate, response: Response, auth=Depends(a
 
 @router.post("/settings/gmail/oauth/start")
 async def start(body: Start, request: Request, auth=Depends(admin)):
-    uid, char_id = _principal()
+    uid, char_id = _checked_principal(body)
     if not uid or not char_id:
         raise HTTPException(409, "owner_or_character_missing")
     try:
         email = gmail.normalize_address(body.email or "").casefold()
-        url = gmail.start(uid, char_id, email, request.headers["authorization"].split(None, 1)[1])
+        url = gmail.start(uid, char_id, email, request.headers["authorization"].split(None, 1)[1],
+                          replace_existing=body.replace_existing)
         return {"authorization_url": url}
     except gmail.GmailError as exc:
         raise _problem(exc) from None
@@ -163,7 +180,9 @@ def _result(ok: bool, code: str = "") -> HTMLResponse:
     from html import escape
 
     if ok:
-        text = "Google 邮箱已连接，请回邮件连接页面刷新。Gmail connected; return to Mail connections and refresh."
+        text = "Google 邮箱已连接。关闭此窗口返回设置。 Gmail connected; close this window to return."
+        if code == "replacement_upstream_unconfirmed":
+            text += " 旧账号已在本地断开，但 Google 未确认撤销。请在旧账号的第三方连接中撤销。 Revoke the old connection in Google Account."
     elif code == "disabled_client":
         text = ("Google OAuth 客户端已被禁用，请在 Google Cloud 恢复或更换客户端配置。"
                 "Google OAuth client disabled. Restore it in Google Cloud or replace the client configuration.")
@@ -190,12 +209,13 @@ async def authorize(request: Request):
 @router.get(gmail.CALLBACK, include_in_schema=False)
 async def callback(request: Request):
     try:
-        await gmail.complete(request.query_params.get("state", "")[:128],
+        result = await gmail.complete(request.query_params.get("state", "")[:128],
                              request.cookies.get(gmail.COOKIE, "")[:128],
                              request.query_params.get("code", "")[:4096],
                              *_principal(), _admin_valid,
-                             error=request.query_params.get("error", "")[:128])
-        response = _result(True)
+                             error=request.query_params.get("error", "")[:128],
+                             current_principal=_principal)
+        response = _result(True, result)
         response.delete_cookie(gmail.COOKIE, path=gmail.CALLBACK, secure=True, httponly=True)
         return response
     except gmail.GmailError as exc:
@@ -203,9 +223,9 @@ async def callback(request: Request):
 
 
 @router.post("/settings/gmail/test")
-async def test(auth=Depends(admin)):
+async def test(body: MailboxAction | None = None, auth=Depends(admin)):
     try:
-        uid, char_id = _principal()
+        uid, char_id = _checked_principal(body)
         result = await gmail.api(uid, char_id, "GET", "profile")
         if str(result.get("emailAddress", "")).casefold() != gmail.status(uid, char_id)["email"]:
             raise gmail.GmailError("google_account_mismatch")
@@ -215,8 +235,9 @@ async def test(auth=Depends(admin)):
 
 
 @router.post("/settings/gmail/disconnect")
-async def disconnect(auth=Depends(admin)):
+async def disconnect(body: Disconnect | None = None, auth=Depends(admin)):
     try:
-        return {"result": await gmail.disconnect(*_principal())}
+        return {"result": await gmail.disconnect(*_checked_principal(body),
+                                                  expected_email=body.expected_email if body else None)}
     except gmail.GmailError as exc:
         raise _problem(exc) from None
