@@ -344,8 +344,8 @@ async function loadOverviewV3() {
     _ovText('ov-kpi-tasks-foot', runningTasks ? t('overview.v3.foot.tasks_running', '{count} 项正在执行', {count: runningTasks}) : t('overview.v3.foot.tasks_idle', '暂无正在执行'));
     _ovDot(document.getElementById('ov-kpi-tasks-dot'), runningTasks ? '' : 'off');
     const ready = Boolean(sandbox.enabled && sandbox.configured);
-    _ovText('ov-kpi-sandbox', ready ? 'Ready' : sandbox.enabled ? t('overview.v3.sandbox_unconfigured', '未配置') : t('overview.v3.sandbox_disabled', '未启用'));
-    _ovText('ov-kpi-sandbox-foot', ready ? t('overview.v3.foot.sandbox_ready', 'Worker 已连接') : t('overview.v3.foot.sandbox_off', 'Worker 未就绪'));
+    _ovText('ov-kpi-sandbox', ready ? t('p14.configured', '已配置') : sandbox.enabled ? t('overview.v3.sandbox_unconfigured', '未配置') : t('overview.v3.sandbox_disabled', '未启用'));
+    _ovText('ov-kpi-sandbox-foot', ready ? t('p14.unverified', '连接未验证') : t('overview.v3.foot.sandbox_off', 'Worker 未就绪'));
     _ovDot(document.getElementById('ov-kpi-sandbox-dot'), ready ? '' : 'amber');
   }
   const callEntries = callsR.status === 'fulfilled' ? (callsR.value?.entries || []) : null;

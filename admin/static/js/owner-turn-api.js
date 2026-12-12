@@ -120,14 +120,49 @@ function ownerTurnDeploymentRows(data) {
   return Object.entries(data || {}).filter(([key]) => !['credentials'].includes(key)).map(([key, value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')]);
 }
 
-async function loadOwnerTurnDeployment() {
-  const targets = [
-    ['owner-turn-deployment-capabilities', '/observability/deployment-capabilities'],
-    ['owner-turn-deployment-preflight', '/system/deployment-preflight'],
+let _deploymentRevision = 0;
+
+function _deploymentError(error) {
+  if (/^HTTP (401|403):/.test(error.message)) return t('p14.rejected', '接口拒绝访问 · 检查登录权限');
+  if (/^网关返回/.test(error.message)) return t('p14.proxy', '未收到接口数据 · 检查网关或路径');
+  return t('p14.unavailable', '状态未知 · 刷新重试');
+}
+
+function _deploymentReadiness(data) {
+  const word = key => t('p14.' + key, t('p14.unknown', '未知'));
+  const permission = flag => word(flag === true ? 'enabled' : flag === false ? 'disabled' : 'unknown');
+  const missing = data.sandbox?.missing;
+  const connection = !Array.isArray(missing) ? word('unknown') : missing.length
+    ? word('missing') + ' · ' + missing.join(', ') : word('configured') + ' · ' + word('unverified');
+  return [
+    [word('weekly'), word(data.weekly)],
+    [word('backup'), word(data.backup)],
+    [word('video'), word(data.video?.route)],
+    [word('device'), word(data.video?.device)],
+    [word('sandbox'), permission(data.sandbox?.tool_permission)],
+    [word('connector'), connection],
+    [word('quotas'), word('managed')],
+    [word('permission'), permission(data.vault?.tool_permission)],
+    [word('key_restart'), word(data.vault?.key_service)],
+    [word('gateway'), word('gateway_reload')],
   ];
-  await Promise.all(targets.map(async ([id, path]) => {
-    try { ownerTurnRenderPanel(id, ownerTurnDeploymentRows(await api('GET', path))); }
-    catch (error) { ownerTurnRenderPanel(id, [['error', error.message]]); }
+}
+
+async function loadOwnerTurnDeployment() {
+  const revision = ++_deploymentRevision;
+  const targets = [
+    ['owner-turn-readiness', '/system/deployment-readiness', _deploymentReadiness],
+    ['owner-turn-deployment-capabilities', '/observability/deployment-capabilities', ownerTurnDeploymentRows],
+    ['owner-turn-deployment-preflight', '/system/deployment-preflight', ownerTurnDeploymentRows],
+  ];
+  await Promise.all(targets.map(async ([id, path, render]) => {
+    ownerTurnSetText(id, t('common.loading', '加载中…'));
+    try {
+      const data = await api('GET', path);
+      if (revision === _deploymentRevision) ownerTurnRenderPanel(id, render(data));
+    } catch (error) {
+      if (revision === _deploymentRevision) ownerTurnSetText(id, _deploymentError(error));
+    }
   }));
 }
 

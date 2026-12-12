@@ -781,7 +781,11 @@ def runtime_snapshot(*, uid: str | None = None, char_id: str | None = None) -> d
         "wall_limit": cfg["daily_wall_seconds"]}, "backoff_until": float(state.get("backoff_until") or 0),
         "last_error": str(state.get("last_error") or ""), "global_worker_limit": 1,
         "limits": {"batch_size": cfg["batch_size"], "max_input_chars": cfg["max_input_chars"],
-                   "max_tokens_per_call": cfg["max_tokens_per_call"]},
+                   "max_tokens_per_call": cfg["max_tokens_per_call"],
+                   "per_scope_daily_calls": cfg["per_scope_daily_calls"],
+                   "per_scope_daily_tokens": cfg["per_scope_daily_tokens"],
+                   "call_timeout_seconds": cfg["call_timeout_seconds"],
+                   "retry_backoff_seconds": cfg["retry_backoff_seconds"]},
         "incremental_digest": {
             "enabled": cfg["incremental_digest_enabled"],
             "min_turns": cfg["incremental_min_turns"],

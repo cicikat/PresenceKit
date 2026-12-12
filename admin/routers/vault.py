@@ -92,7 +92,7 @@ async def list_vault_credentials(_auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
     items = credential_vault.list_credentials(include_presence=True)
-    return {"credentials": [_masked_view(item) for item in items]}
+    return {"credentials": [_masked_view(item) for item in items], "readiness": credential_vault.readiness()}
 
 
 @router.post("/vault/credentials/{credential_id}/reveal", summary="显式解密查看一次凭据明文")

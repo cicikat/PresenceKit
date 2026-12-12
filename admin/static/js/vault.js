@@ -23,7 +23,17 @@ function _vaultSetBusy(busy) {
     .forEach(button => { button.disabled = busy; });
 }
 
+function _vaultReadiness(state) {
+  const gate = document.getElementById('vault-permission');
+  const key = document.getElementById('vault-key-service');
+  const unknown = t('p14.unknown', '未知');
+  if (gate) gate.textContent = state?.tool_permission === true ? t('p14.enabled', '已开启')
+    : state?.tool_permission === false ? t('p14.disabled', '已关闭') : unknown;
+  if (key) key.textContent = state?.key_service === 'initialized' ? t('p14.initialized', '本进程已初始化') : unknown;
+}
+
 function _vaultForget() {
+  _vaultReadiness(null);
   _vaultSession?.abort();
   _vaultSession = null;
   _vaultFormTrigger = null;
@@ -131,6 +141,7 @@ async function loadVaultPage() {
       api('GET', '/vault/requests/pending', undefined, {signal}),
     ]);
     if (signal.aborted || !_vaultActive()) return;
+    _vaultReadiness(creds.readiness);
     _vaultCredentials = Array.isArray(creds.credentials) ? creds.credentials : [];
     _vaultPendingRequests = Array.isArray(pending.requests) ? pending.requests : [];
     _vaultRenderTable();

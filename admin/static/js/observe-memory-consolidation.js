@@ -12,46 +12,63 @@ function _memoryConsolidationQueryPath(path) {
   return `${path}${joiner}uid=${encodeURIComponent(uid)}&char_id=${encodeURIComponent(charId)}`;
 }
 
+const _consolidationFields = [
+  ['memory-consolidation-enabled', 'configured', 'enabled'],
+  ['memory-consolidation-start', 'night_window.start_hour', 'night_start_hour'],
+  ['memory-consolidation-end', 'night_window.end_hour', 'night_end_hour'],
+  ['memory-consolidation-idle', 'idle_seconds', 'idle_seconds'],
+  ['memory-consolidation-batch', 'limits.batch_size', 'batch_size'],
+  ['memory-consolidation-tokens', 'limits.max_tokens_per_call', 'max_tokens_per_call'],
+  ['memory-consolidation-calls', 'budgets.call_limit', 'daily_call_budget'],
+  ['memory-consolidation-daily-tokens', 'budgets.token_limit', 'daily_token_budget'],
+  ['memory-consolidation-wall', 'budgets.wall_limit', 'daily_wall_seconds'],
+  ['memory-consolidation-preset', 'background_preset', 'background_preset'],
+  ['memory-consolidation-incremental', 'incremental_digest.enabled', 'incremental_digest_enabled'],
+  ['memory-consolidation-incremental-turns', 'incremental_digest.min_turns', 'incremental_min_turns'],
+  ['memory-consolidation-incremental-events', 'incremental_digest.min_events', 'incremental_min_events'],
+  ['memory-consolidation-rumination', 'rumination.enabled', 'rumination_enabled'],
+  ['memory-consolidation-rumination-wake', 'rumination.self_wake_enabled', 'rumination_self_wake_enabled'],
+  ['memory-consolidation-rumination-cap', 'rumination.self_wake_daily_cap', 'rumination_self_wake_daily_cap'],
+  ['memory-consolidation-rumination-idle', 'rumination.idle_seconds', 'rumination_idle_seconds'],
+  ['memory-consolidation-rumination-tokens', 'rumination.max_tokens_per_call', 'rumination_max_tokens_per_call'],
+  ['memory-consolidation-input-chars', 'limits.max_input_chars', 'max_input_chars'],
+  ['memory-consolidation-scope-calls', 'limits.per_scope_daily_calls', 'per_scope_daily_calls'],
+  ['memory-consolidation-scope-tokens', 'limits.per_scope_daily_tokens', 'per_scope_daily_tokens'],
+  ['memory-consolidation-timeout', 'limits.call_timeout_seconds', 'call_timeout_seconds'],
+  ['memory-consolidation-retry', 'limits.retry_backoff_seconds', 'retry_backoff_seconds'],
+];
+let _consolidationRead = 0;
+let _consolidationSaving = false;
+
+function _consolidationDraft(input) {
+  if (input.type === 'checkbox') return input.checked;
+  if (input.type === 'number') return input.value === '' ? null : Number(input.value);
+  return input.value.trim();
+}
+
 function _setMemoryConsolidationSettings(data) {
-  const map = {
-    'memory-consolidation-enabled': ['configured', Boolean],
-    'memory-consolidation-start': ['night_window.start_hour', Number],
-    'memory-consolidation-end': ['night_window.end_hour', Number],
-    'memory-consolidation-idle': ['idle_seconds', Number],
-    'memory-consolidation-batch': ['limits.batch_size', Number],
-    'memory-consolidation-tokens': ['limits.max_tokens_per_call', Number],
-    'memory-consolidation-calls': ['budgets.call_limit', Number],
-    'memory-consolidation-daily-tokens': ['budgets.token_limit', Number],
-    'memory-consolidation-wall': ['budgets.wall_limit', Number],
-    'memory-consolidation-preset': ['background_preset', String],
-    'memory-consolidation-incremental': ['incremental_digest.enabled', Boolean],
-    'memory-consolidation-incremental-turns': ['incremental_digest.min_turns', Number],
-    'memory-consolidation-incremental-events': ['incremental_digest.min_events', Number],
-    'memory-consolidation-rumination': ['rumination.enabled', Boolean],
-    'memory-consolidation-rumination-wake': ['rumination.self_wake_enabled', Boolean],
-    'memory-consolidation-rumination-cap': ['rumination.self_wake_daily_cap', Number],
-    'memory-consolidation-rumination-idle': ['rumination.idle_seconds', Number],
-    'memory-consolidation-rumination-tokens': ['rumination.max_tokens_per_call', Number],
-  };
-  const read = path => path.split('.').reduce((value, key) => value?.[key], data);
-  Object.entries(map).forEach(([id, [path, cast]]) => {
-    const element = document.getElementById(id);
-    if (!element) return;
-    const value = read(path);
-    if (element.type === 'checkbox') element.checked = Boolean(value);
-    else element.value = value == null ? '' : cast(value);
-  });
+  for (const [id, path] of _consolidationFields) {
+    const input = document.getElementById(id);
+    const value = path.split('.').reduce((v, k) => v?.[k], data);
+    if (!input || value == null) continue;
+    if (input.dataset.saved !== undefined && input.dataset.saved !== JSON.stringify(_consolidationDraft(input))) continue;
+    if (input.type === 'checkbox') input.checked = Boolean(value);
+    else input.value = value;
+    input.dataset.saved = JSON.stringify(_consolidationDraft(input));
+  }
 }
 
 async function loadMemoryConsolidationStatus() {
   const host = document.getElementById('memory-consolidation-status');
   if (!host) return;
+  const revision = ++_consolidationRead;
   host.className = 'loading';
   host.textContent = '加载中…';
   try {
     const {uid, charId} = _memoryConsolidationScope();
     const suffix = uid && charId ? `?uid=${encodeURIComponent(uid)}&char_id=${encodeURIComponent(charId)}` : '';
     const data = await api('GET', `/observability/memory-consolidation${suffix}`);
+    if (revision !== _consolidationRead) return;
     _setMemoryConsolidationSettings(data);
     const budget = data.budgets || {};
     const scope = data.scope_status || {};
@@ -72,37 +89,47 @@ async function loadMemoryConsolidationStatus() {
       `<tr><td>${escapeHtml(run.status || '')}</td><td>${Number(run.input_count || 0)} 条 / ${Number(run.input_chars || 0)} 字符</td><td>${escapeHtml(run.model || '-')} / ${escapeHtml(run.preset || '-')}</td><td>${Number(run.wall_seconds || 0).toFixed(2)}s</td><td>${escapeHtml(run.error_code || '-')}</td></tr>`
     ).join('')}</tbody></table></div>` : ''}`;
   } catch (error) {
+    if (revision !== _consolidationRead) return;
     host.className = 'empty';
     host.textContent = `加载失败：${error.message}`;
   }
 }
 
 async function saveMemoryConsolidationSettings() {
-  const number = id => Number(document.getElementById(id).value);
+  if (_consolidationSaving) return;
+  const changes = {};
+  for (const [id, , key] of _consolidationFields) {
+    const input = document.getElementById(id);
+    if (!input || input.dataset.saved === undefined) continue;
+    const value = _consolidationDraft(input);
+    if (JSON.stringify(value) === input.dataset.saved) continue;
+    if (value == null || !input.checkValidity()) {
+      const panel = input.closest('details');
+      if (panel) panel.open = true;
+      input.focus();
+      input.reportValidity();
+      return;
+    }
+    changes[key] = value;
+  }
+  if (!Object.keys(changes).length) return;
+  _consolidationSaving = true;
+  ++_consolidationRead;
   try {
-    await api('PATCH', '/settings/memory-consolidation', {
-      enabled: document.getElementById('memory-consolidation-enabled').checked,
-      night_start_hour: number('memory-consolidation-start'),
-      night_end_hour: number('memory-consolidation-end'),
-      idle_seconds: number('memory-consolidation-idle'),
-      batch_size: number('memory-consolidation-batch'),
-      max_tokens_per_call: number('memory-consolidation-tokens'),
-      daily_call_budget: number('memory-consolidation-calls'),
-      daily_token_budget: number('memory-consolidation-daily-tokens'),
-      daily_wall_seconds: number('memory-consolidation-wall'),
-      background_preset: document.getElementById('memory-consolidation-preset').value.trim(),
-      incremental_digest_enabled: document.getElementById('memory-consolidation-incremental')?.checked,
-      incremental_min_turns: number('memory-consolidation-incremental-turns'),
-      incremental_min_events: number('memory-consolidation-incremental-events'),
-      rumination_enabled: document.getElementById('memory-consolidation-rumination')?.checked,
-      rumination_self_wake_enabled: document.getElementById('memory-consolidation-rumination-wake')?.checked,
-      rumination_self_wake_daily_cap: number('memory-consolidation-rumination-cap'),
-      rumination_idle_seconds: number('memory-consolidation-rumination-idle'),
-      rumination_max_tokens_per_call: number('memory-consolidation-rumination-tokens'),
-    });
+    const result = await api('PATCH', '/settings/memory-consolidation', changes);
+    if (!Object.keys(changes).every(k => result?.settings?.[k] === changes[k])) {
+      toast(t('p14.check', '结果未确认，请刷新核对'), 'err');
+      return;
+    }
+    for (const [id, , key] of _consolidationFields) {
+      const input = document.getElementById(id);
+      if (input && Object.hasOwn(changes, key)) input.dataset.saved = JSON.stringify(changes[key]);
+    }
     toast('配置已保存', 'ok');
     await loadMemoryConsolidationStatus();
-  } catch (error) { toast(`保存失败：${error.message}`, 'err'); }
+  } catch (error) {
+    toast(error.configSaved ? error.message : '保存失败：' + error.message, 'err');
+  } finally { _consolidationSaving = false; }
 }
 
 async function controlMemoryConsolidation(action) {

@@ -172,6 +172,14 @@ def key_source() -> str:
     return _FERNET_SOURCE
 
 
+def readiness(config: dict[str, Any] | None = None) -> dict:
+    """Observe the active process only. key_source() would create a seed."""
+    with _LOCK:
+        initialized = _FERNET is not None
+    return {"tool_permission": vault_enabled(config),
+            "key_service": "initialized" if initialized else "unknown"}
+
+
 def reset_key_cache_for_tests() -> None:
     global _FERNET, _FERNET_SOURCE
     with _LOCK:
