@@ -78,7 +78,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def _private_gmail_context(messages: list[dict]) -> bool:
-    return any(message.get("_private_gmail_result") or message.get("_private_character_intent") or message.get("_private_device_file") or message.get("_private_executor")
+    return any(message.get("_private_gmail_result") or message.get("_private_character_intent") or message.get("_private_device_file") or message.get("_private_executor") or message.get("_private_phone_usage")
                for message in messages)
 
 

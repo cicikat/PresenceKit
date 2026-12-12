@@ -127,6 +127,19 @@ def source_active(uid, char_id, signals):
     active_char = pipeline.character_state.current_character_id() if pipeline is not None else None
     if active_char and active_char != char_id:
         return False
+    # Consent for usage summaries is independent of the old light/motion switch.
+    from core.perception.phone_usage_signals import source_active as usage_active
+    legacy = []
+    for row in relevant:
+        evidence = row.get("evidence") or []
+        if any(isinstance(item, dict) and item.get("kind") == "usage_activity" for item in evidence):
+            if len(evidence) != 1 or not usage_active(uid, char_id, evidence[0]):
+                return False
+        else:
+            legacy.append(row)
+    if not legacy:
+        return True
+    relevant = legacy
     config, state = policy(uid, char_id)
     from core.autonomy.effective_state import autonomy_enabled, scheduler_enabled
     if not config["enabled"] or not scheduler_enabled() or not autonomy_enabled(uid, char_id, state):

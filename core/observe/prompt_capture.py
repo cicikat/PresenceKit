@@ -90,6 +90,10 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
 
     layers = []
     for i, msg in enumerate(messages):
+        if msg.get("_private_phone_usage") or (
+            msg.get("_layer") == "10_tool_result" and "read_phone_usage" in str(msg.get("content"))
+        ):
+            continue
         layer = msg.get("_layer", "unknown")
         chars = len(msg.get("content", ""))
         prov = msg.get("_provenance")

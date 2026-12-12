@@ -4,6 +4,7 @@ Domain implementations and trusted invocation bindings have one owner.
 """
 
 from core.perception.ambient_state import read_tool as _get_ambient_state
+from core.perception import phone_usage
 from core.tools import devices_definitions
 from core import config_loader
 from core.tools.garden_tools import water_garden
@@ -385,7 +386,23 @@ def register_tools(registry):
         "keywords": ["环境光", "房间光线", "房间声音", "手机亮度"],
     }
 
-    for _name in ("read_life_records", "reread_image", "get_ambient_state", "inspect_image"):
+    registry["read_phone_usage"] = {
+        "func": phone_usage.read_tool, "reject_identity_args": True,
+        "trace_result": False, "echo_event_log": False, "loop_owner_only": True, "private_receipt": True,
+        "private_context_flag": "_private_phone_usage",
+        "principal_allowed": lambda uid, char, autonomy: not autonomy and phone_usage.can_read(uid, char),
+        "permission_check": phone_usage.permission_check,
+        "schema_mutator": phone_usage.period_schema,
+        "description": "按授权查手机近期应用切换、持续时长或本周、本月概览。按采样时间回答，不推断人在做什么。",
+        "dangerous": False, "category": "life", "effect": "read",
+        "parameters": {"type": "object", "additionalProperties": False, "properties": {
+            "period": {"type": "string", "enum": ["recent", "week", "month"],
+                       "description": "Recent sample by default. Week/month are local calendar summaries."},
+        }, "required": []},
+        "examples": ["我刚切到什么软件？", "这周我手机用了多久？"],
+        "keywords": ["手机使用", "切屏", "亮屏", "应用时长"],
+    }
+    for _name in ("read_life_records", "reread_image", "get_ambient_state", "inspect_image", "read_phone_usage"):
         registry[_name]["allow_in_group"] = False
 
 

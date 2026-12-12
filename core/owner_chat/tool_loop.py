@@ -362,7 +362,7 @@ class ToolTurnRunner:
                 "messages": [
                     {"role": m.get("role", ""), "layer": m.get("_layer", ""),
                      "content": m.get("content", "")}
-                    for m in loop_msgs if not m.get("_private_executor")
+                    for m in loop_msgs if not m.get("_private_executor") and not m.get("_private_phone_usage")
                 ],
             }])
         except Exception:

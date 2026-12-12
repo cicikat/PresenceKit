@@ -28,7 +28,10 @@ def enqueue_phone_ambient_signal(uid: str, char_id: str, evidence: dict) -> bool
     from core.autonomy import store
     now = time.time()
     signal = ProactiveSignal(source="phone_ambient",
-        reason="The device reported a sustained change. Orientation is phone posture only; light is a sensor reading; usage is an anonymous window aggregate. Do not infer the owner's body posture, sleep or location.",
+        reason=("A recent anonymous phone usage segment was reported. It may already have ended; "
+                "do not infer current activity, app identity or mood. Silence is appropriate."
+                if evidence["kind"] == "usage_activity" else
+                "The device reported a sustained change. Orientation is phone posture only; light is a sensor reading; usage is an anonymous window aggregate. Do not infer the owner's body posture, sleep or location."),
         evidence=[evidence], created_at=now, expires_at=evidence["expires_at"],
         confidence=evidence["confidence"], priority=.2, action_mode=ActionMode.REFLECT.value,
         suggested_action="silent")

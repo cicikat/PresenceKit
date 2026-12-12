@@ -23,12 +23,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
 from admin.auth import require_scopes
+from admin.routers.phone_usage import router as usage_router
 from core.config_loader import get_config
 from core.memory import realtime_state
 from core.perception import ambient_state
 from core.sandbox import get_paths
 
 router = APIRouter()
+router.include_router(usage_router)
 
 
 @router.post("/sensor/ambient", summary="更新已授权设备的短期环境观测")

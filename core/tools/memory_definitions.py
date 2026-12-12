@@ -838,7 +838,7 @@ INVOCATION_ADAPTERS = {
     **dict.fromkeys(('update_memory_dossier', 'request_memory_consolidation'), _invoke_update_memory_dossier),
     **dict.fromkeys(('backfill_diary',), _invoke_backfill_diary),
     **dict.fromkeys(('read_diary', 'search_diary'), _invoke_read_diary),
-    **dict.fromkeys(('get_listening_state', 'get_listening_queue', 'get_listening_history', 'get_track_note', 'write_track_note', 'choose_next_track', 'get_ambient_state'), _invoke_get_listening_state),
+    **dict.fromkeys(('get_listening_state', 'get_listening_queue', 'get_listening_history', 'get_track_note', 'write_track_note', 'choose_next_track', 'get_ambient_state', 'read_phone_usage'), _invoke_get_listening_state),
     **dict.fromkeys(('pin_character_image_reference',), _invoke_pin_character_image_reference),
     **dict.fromkeys(('read_hds_heart_rate',), _invoke_read_hds_heart_rate),
     **dict.fromkeys(('read_watch',), _invoke_read_watch),
