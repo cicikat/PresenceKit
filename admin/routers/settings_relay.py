@@ -11,14 +11,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core import mobile_relay
 from core.config_loader import get_config
 from admin.routers import settings_mobile_relay
 
 router = APIRouter()
 router.include_router(settings_mobile_relay.router)
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 
 def _mask_token(token: str) -> str:
@@ -60,7 +60,7 @@ async def update_relay_settings(body: RelaySettingsUpdate, auth=Depends(require_
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
 
     return {
         "message": "中继唤醒配置已更新",

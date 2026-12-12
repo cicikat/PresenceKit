@@ -14,11 +14,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core.config_loader import get_config
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 _VALID_MODES = ("auto", "native", "monologue")
 
@@ -121,7 +121,7 @@ async def update_thinking(body: ThinkingUpdate, auth=Depends(require_scopes("per
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
 
     payload = _thinking_read_payload(th)
     return {

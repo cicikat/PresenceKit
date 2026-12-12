@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core.config_loader import get_config
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 _COOLDOWN_MIN = 5
 _COOLDOWN_MAX = 240
@@ -48,7 +48,7 @@ async def update_screen_peek(body: ScreenPeekUpdate, auth=Depends(require_scopes
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
 
     return {
         "message": "屏幕内容查看配置已更新",

@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StrictBool, conint
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write, applying_saved_config
 from core.config_loader import get_config
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 FLAGS = {
     "affective_engine": ("affective_engine", "enabled", "事件驱动的混合情绪与认知重评"),
@@ -448,10 +448,11 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         full_cfg[OVERRIDES_VERSION_KEY] = OVERRIDES_VERSION
         write_config_file(CONFIG_FILE, full_cfg)
         from core import config_loader
-        config_loader.reload_config()
-        if "long_term_commitments" in body.flags or "long_term_commitments" in body.clear_overrides:
-            from core.chat_delivery_receipts import invalidate
-            invalidate(cid)
+        reload_after_write(config_loader.reload_config)
+        with applying_saved_config():
+            if "long_term_commitments" in body.flags or "long_term_commitments" in body.clear_overrides:
+                from core.chat_delivery_receipts import invalidate
+                invalidate(cid)
         result = await get_feature_flags(char_id=cid, auth=auth)
         result.update({
             "reload_status": "reloaded",
@@ -468,26 +469,27 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         _sync_legacy_image_slot(full_cfg, "general")
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
-    config_loader.reload_config()
-    if "long_term_commitments" in body.flags:
-        from core.chat_delivery_receipts import invalidate
-        invalidate()
-    if "vision" in body.flags:
-        from core import llm_client
-        await llm_client.reload_client()
-    if "qq" in body.flags:
-        from core.qq_service import get_service
-        service = get_service()
-        if service:
-            await service.apply()
-    if "wechat" in body.flags:
-        from core.wechat_service import get_service
-        service = get_service()
-        if service:
-            await service.apply()
-    if "mcp_servers" in body.flags:
-        from core import mcp_client
-        await mcp_client.sync_mcp_servers()
+    reload_after_write(config_loader.reload_config)
+    with applying_saved_config():
+        if "long_term_commitments" in body.flags:
+            from core.chat_delivery_receipts import invalidate
+            invalidate()
+        if "vision" in body.flags:
+            from core import llm_client
+            await llm_client.reload_client()
+        if "qq" in body.flags:
+            from core.qq_service import get_service
+            service = get_service()
+            if service:
+                await service.apply()
+        if "wechat" in body.flags:
+            from core.wechat_service import get_service
+            service = get_service()
+            if service:
+                await service.apply()
+        if "mcp_servers" in body.flags:
+            from core import mcp_client
+            await mcp_client.sync_mcp_servers()
     restart_required = [name for name in body.flags if name in _RESTART_REQUIRED_FLAGS]
     result = await get_feature_flags(auth=auth)
     result.update({
@@ -597,7 +599,7 @@ async def update_state_authority_settings(
         full_cfg.setdefault("recall", {})["semantic_min_similarity"] = float(body.recall_semantic_min_similarity)
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
     return {**_state_authority_settings(), "reload_status": "reloaded"}
 
 
@@ -635,7 +637,7 @@ async def update_event_context_observer_settings(
     full_cfg.setdefault("event_context_observer", {})["mode"] = mode
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
     return {**_event_context_observer_settings(), "reload_status": "reloaded"}
 
 
@@ -680,7 +682,7 @@ async def update_self_wakeup_settings(
         section["total_timeout_s"] = int(body.total_timeout_s)
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
     return {**_self_wakeup_settings(), "reload_status": "reloaded"}
 
 

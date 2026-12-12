@@ -159,7 +159,11 @@ def test_admin_ui_consumes_feature_flag_restart_contract():
         encoding="utf-8"
     )
     assert "item.restart_required" in source
-    assert "result.reload_status === 'restart_required'" in source
+    js_root = Path(__file__).parent.parent / "admin" / "static" / "js"
+    save = (js_root / "settings-feature-save.js").read_text(encoding="utf-8")
+    assert "result?.reload_status === 'restart_required'" in save
+    assert "centerSaved(result)" in save
+    assert "settings-feature-save.js?v=" in (js_root.parent / "index.html").read_text(encoding="utf-8")
 
 
 def test_memory_event_flags_report_desired_and_effective_state(monkeypatch):

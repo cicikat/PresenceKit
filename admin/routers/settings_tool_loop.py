@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core.config_loader import get_config
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 _MAX_STEPS_MIN = 1
 _MAX_STEPS_MAX = 8
@@ -144,7 +144,7 @@ async def update_tool_loop(body: ToolLoopUpdate, auth=Depends(require_scopes("pe
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
-    config_loader.reload_config()
+    reload_after_write(config_loader.reload_config)
 
     from core.tool_exposure import resolve
     path_a = resolve("path_a")

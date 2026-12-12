@@ -8,12 +8,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write
 from core.config_loader import get_config, reload_config
 from core.owner_config import OWNER_ID_RE, valid_owner_birthday
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 # owner_id 合法字符集：与 config.example.yaml 注释、面板校验口径一致（Brief 95 §1）
 
@@ -33,7 +33,7 @@ def _save_sched_cfg(new_sched: dict, *, user_display_name: str | None = None):
     if user_display_name is not None:
         full.setdefault("user", {})["display_name"] = user_display_name
     write_config_file(CONFIG_FILE, full)
-    reload_config()
+    reload_after_write(reload_config)
 
 
 # ── 状态 ──────────────────────────────────────────────────────────────────────

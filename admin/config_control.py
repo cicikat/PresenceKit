@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 from copy import deepcopy
 from collections.abc import Mapping
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from core.config_loader import get_config_path
 from core.safe_write import safe_write_text
 from core.config_yaml import ConfigMappingError, dump_config_yaml, load_config_mapping
 
@@ -35,8 +37,31 @@ def _load_mapping(path: Path) -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=f"读取配置文件失败: {exc}") from exc
 
 
-def read_config_file(path: Path) -> ConfigDocument:
-    return ConfigDocument(_load_mapping(Path(path)))
+def _target(path: Path | None) -> Path:
+    """None selects the running instance; explicit targets are never redirected."""
+    return get_config_path() if path is None else Path(path)
+
+
+def read_config_file(path: Path | None) -> ConfigDocument:
+    return ConfigDocument(_load_mapping(_target(path)))
+
+
+@contextmanager
+def applying_saved_config():
+    """Only use after a verified write. A failed refresh is not a failed save."""
+    try:
+        yield
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="配置已保存，但重载未完成。请刷新核对生效状态。",
+            headers={"X-Presence-Config-Status": "saved-reload-failed"},
+        ) from exc
+
+
+def reload_after_write(callback):
+    with applying_saved_config():
+        return callback()
 
 
 def _changed_paths(before: object, after: object, prefix: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
@@ -82,12 +107,12 @@ def _apply_path(target: dict[str, Any], source: Mapping[str, Any], path: tuple[s
         parent[path[-1]] = deepcopy(value)
 
 
-def write_config_file(path: Path, updated: dict[str, Any]) -> None:
+def write_config_file(path: Path | None, updated: dict[str, Any]) -> None:
     """Atomically persist an admin edit to the single runtime config."""
     if not isinstance(updated, dict):
         raise HTTPException(status_code=500, detail="待写入配置顶层必须是 mapping")
 
-    path = Path(path)
+    path = _target(path)
     with _WRITE_LOCK:
         current = _load_mapping(path)
         baseline = updated.original if isinstance(updated, ConfigDocument) else current

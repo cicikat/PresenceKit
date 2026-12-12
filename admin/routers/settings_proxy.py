@@ -12,12 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, reload_after_write, applying_saved_config
 from core.config_loader import get_config
 from core.model_network import normalize_model_connection_mode
 
 router = APIRouter()
-CONFIG_FILE = Path("config.yaml")
+CONFIG_FILE: Path | None = None
 
 
 class ProxyUpdate(BaseModel):
@@ -67,7 +67,8 @@ async def update_proxy(body: ProxyUpdate, auth=Depends(require_scopes("admin")))
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
+    reload_after_write(config_loader.reload_config)
+    with applying_saved_config():
+        await llm_client.reload_client()
 
     return {"message": "代理配置已更新并热重载", "proxy": proxy_cfg}
