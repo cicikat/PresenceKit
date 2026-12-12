@@ -101,6 +101,8 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#setup-gmail-oauth-status').filter({hasText:/^Configured$/}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-id').inputValue(), oauth.client_id);
     assert.equal(await page.locator('#setup-gmail-client-secret').inputValue(), '');
+    const advanced = page.locator('#mail-oauth-card');
+    if (!await advanced.evaluate(el => el.open)) await advanced.locator('summary').click();
     await page.getByRole('button', {name:'Save', exact:true}).and(page.locator('#setup-gmail-oauth-save')).waitFor();
     await page.locator('#setup-gmail-client-id').fill('draft.apps.googleusercontent.com');
     await page.locator('nav a[data-page="guide"]').click();
