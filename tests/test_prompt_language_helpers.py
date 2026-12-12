@@ -36,9 +36,13 @@ def test_coplay_context_and_recall_keep_evidence(language, monkeypatch):
 def test_result_projection_failure_keeps_evidence(language):
     from core.context_continuity import _readable_content
     assert _readable_content("fixture", '{"ok":false,"error":"原始错误"}') == "Failed: 原始错误"
-    assert _readable_content("fixture", '{"ok":') == "The result is incomplete; call the tool to read it again."
+    # A partial result is evidence of a response, never an invitation to repeat a write.
+    partial = _readable_content("fixture", '{"ok":')
+    assert "result arrived" in partial and "truncated" in partial and "do not guess or repeat" in partial.lower()
     language["prompt_language"] = "zh"
     assert _readable_content("fixture", '{"ok":false,"error":"原始错误"}') == "失败：原始错误"
+    partial = _readable_content("fixture", '{"ok":')
+    assert "已收到结果" in partial and "截断" in partial and "不要猜测" in partial and "重复执行" in partial
 
 
 @pytest.mark.asyncio

@@ -36,7 +36,9 @@
 
 ## 扩展核查
 
-- [ ] R 处理 CI 发现的自主依赖方向和双语截断说明回归。与 a440057 的失败清单对照，禁止扩大架构豁免。
+- [x] R 处理 CI 发现的自主依赖方向和双语截断说明回归。与 a440057 的失败清单对照，禁止扩大架构豁免。
 - [ ] H 对齐表情包上传、发送与资源自检。验证英文情绪、默认目录、WebP、角色优先级、空池诊断。保留空素材状态，不替用户选择图片。
 
 **G 验证** 桌面 8764b8fab6478f52429c07c48c2e382010e3ad66 定向 76 通过、Rust 114 通过 4 忽略、浏览器历史图/重试/放大通过（模拟 IPC）。后端原图类型修前 WebP 错报 JPEG，修后 chat_media、char_name_provider、media_reread_modes、media_ingest_errors、desktop_chat_receipts、chat_log_chronology、image_failopen_workorder_b 共 46 通过，清理重复导入再验 10 通过。手机 29a0284037a46e1830addf6e82c1a615acad1d1b 已有会话读图，未改协议，原生组合 not_verified。
+
+**R 验证** 812e9ab 的全量报告比 a440057 新增两项失败。在线判断改用既有 AutonomyRuntimePorts 和实际投递接收端集合，截断提示双语验证改为防止重复提交。test_domain_dependency_directions、prompt_language_helpers 及自主回归合计 46 通过。

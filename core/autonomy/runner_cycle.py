@@ -27,16 +27,16 @@ def _interval_due(uid: str, char_id: str, state: dict, now: float) -> int | None
     idle_seconds = max(seconds, min(4 * seconds, 24 * 3600))
     if not previous or elapsed >= idle_seconds:
         return seconds
-    from channels import desktop_ws, registry
+    from core.autonomy.runtime_ports import runtime_ports
     from core.conversation_activity import last_user_message_time
 
-    # Desktop file fallback remains writable after the client disconnects.
-    # Only its live socket proves presence.
+    # Use the actual delivery audience (a writable desktop fallback alone
+    # is not a live receiver). Missing observation cannot prove inactivity.
+    reader = runtime_ports().delivery_channel_reader
+    if reader is None:
+        return seconds
     try:
-        online = any(
-            channel.name != "desktop" or desktop_ws.is_connected()
-            for channel in registry.get_active()
-        )
+        online = reader() > 0
     except Exception:
         logger.debug("Channel activity unavailable, keeping configured interval", exc_info=True)
         return seconds

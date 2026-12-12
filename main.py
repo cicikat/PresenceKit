@@ -228,7 +228,7 @@ def _init_modules():
     configure_autonomy_runtime_ports(
         loaded_role_reader=_pipeline_registry.get,
         scheduler_runtime_reader=_scheduler_runtime_status,
-        delivery_channel_reader=lambda: len(_get_active_channels()),
+        delivery_channel_reader=lambda: len(_autonomy_receivers()),
         delivery_operation=_deliver_autonomy,
     )
     configure_tool_runtime_ports(

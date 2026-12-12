@@ -74,15 +74,16 @@ def test_idle_interval_backs_off_and_rechecks_activity(sandbox, monkeypatch):
     from core import conversation_activity, presence
     from core.autonomy import runner, store
     from core.autonomy.models import Run
-    from channels import registry
+    from core.autonomy import runtime_ports
 
     clock = [runner.time.time() - 10000]
     monkeypatch.setattr("core.self_management.policy.autonomy_enabled", lambda *_: True)
     live = []
     monkeypatch.setattr(runner.time, "time", lambda: clock[0])
     monkeypatch.setattr(conversation_activity, "_last_user_message_time", 0.0)
-    monkeypatch.setattr(registry, "get_active", lambda: live)
-    monkeypatch.setattr("channels.desktop_ws.is_connected", lambda: False)
+    monkeypatch.setattr(runtime_ports, "_ports", runtime_ports.AutonomyRuntimePorts(
+        delivery_channel_reader=lambda: len(live),
+    ))
     state = store.load("owner", "char")
     state["config"].update(enabled=True, interval={"enabled": True, "seconds": 1800})
     state["sources"]["interval"] = {"last_evaluated_at": clock[0] - 1800}
@@ -101,11 +102,9 @@ def test_idle_interval_backs_off_and_rechecks_activity(sandbox, monkeypatch):
         enabled=True, time=datetime.fromtimestamp(clock[0]).strftime("%H:%M")
     )
     assert store.save("owner", "char", state)
-    live.append(SimpleNamespace(name="desktop"))
     asyncio.run(runner.tick("owner", "char"))
     assert seen == [["schedule"]]
     seen.clear()
-    live.clear()
     presence.update_last_message("owner")
     asyncio.run(runner.tick("owner", "char"))
     assert seen == [["interval"]]
