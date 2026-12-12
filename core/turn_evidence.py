@@ -20,6 +20,7 @@ class References:
         self.lookup = {}
         self.reverse = {}
         self.closed = False
+        self.pk21 = False
 
     def issue(self, ids):
         keys = tuple(dict.fromkeys(i for i in ids if isinstance(i, str) and 0 < len(i) <= 256))
@@ -65,8 +66,20 @@ def begin(uid, char_id, config, *, eligible):
             or not char_id or char_id not in opts["character_ids"]):
         return None
     refs = References(uid, char_id)
+    refs.pk21 = opts.get("pk21_enabled") is True
     _scope.set(refs)
     return refs
+
+
+def diagnostic(config, char_id, eligible, refs, forced):
+    opts = config.get("prompt_orchestration")
+    opts = opts if isinstance(opts, dict) else {}
+    ids = opts.get("character_ids")
+    return {"projection_enabled": opts.get("enabled") is True,
+            "projection_character": isinstance(ids, list) and char_id in ids,
+            "admitted_private_owner": bool(eligible), "required_surface": bool(forced),
+            "projection_version": 21 if refs and refs.pk21 else 20 if refs else 0,
+            "directory": "compact" if refs and not forced else "legacy"}
 
 
 def resolve(uid, char_id, value):

@@ -12,7 +12,9 @@ def authenticated_desktop_layout_options():
     # Called after token/session validation on a desktop-specific HTTP route
     # (on shared upload, only for a server-authenticated desktop profile).
     from core.config_loader import get_config
-    if (get_config().get("tool_loop") or {}).get("stable_owner_prompt_prefix") is True:
+    cfg = get_config().get("tool_loop") or {}
+    opts = cfg.get("prompt_orchestration")
+    if cfg.get("stable_owner_prompt_prefix") is True or (isinstance(opts, dict) and opts.get("enabled") is True):
         return {"prompt_layout_route": PromptLayoutRoute.AUTHENTICATED_DESKTOP}
     return {}
 
@@ -20,8 +22,25 @@ def authenticated_desktop_layout_options():
 def enabled_for_turn(turn, context):
     from core.config_loader import get_config
     cfg = get_config()
-    if (cfg.get("tool_loop") or {}).get("stable_owner_prompt_prefix") is not True:
-        return False
+    return bool((cfg.get("tool_loop") or {}).get("stable_owner_prompt_prefix") is True
+                and _admitted(turn, context, cfg))
+
+
+def layout_options(turn, context):
+    """A verified transport marker is independent of the cache optimization."""
+    from core.config_loader import get_config
+    cfg = get_config()
+    if not _admitted(turn, context, cfg):
+        return {}
+    loop = cfg.get("tool_loop") or {}
+    result = {"stable_owner_prompt_prefix": True} if loop.get("stable_owner_prompt_prefix") is True else {}
+    opts = loop.get("prompt_orchestration")
+    if isinstance(opts, dict) and opts.get("enabled") is True:
+        result["authenticated_owner_desktop"] = True
+    return result
+
+
+def _admitted(turn, context, cfg):
     ingress = current()
     # A missing provenance in the legacy HTTP path stays "unknown" in the
     # prompt. Only the private enum from the admitted HTTP route makes that

@@ -61,6 +61,7 @@ class ToolTurnRunner:
         exclude_tools: set[str] | None = None,
         tool_event_observer=None,
         stable_owner_prompt_prefix: bool = False,
+        authenticated_owner_desktop: bool = False,
         tool_call_required: bool = False,
         required_tool_names: list[str] | set[str] | tuple[str, ...] = (),
         allowed_tool_categories: frozenset[str] | None = None,
@@ -118,12 +119,13 @@ class ToolTurnRunner:
         owner_id = str((config.get("scheduler") or {}).get("owner_id") or "")
         from core.input_provenance import current as current_ingress
         ingress = current_ingress()
-        admitted = (ingress.source == "owner_channel" if ingress else stable_owner_prompt_prefix)
-        refs = turn_evidence.begin(uid, char_id, cfg, eligible=(
-            admitted and
-            bool(owner_id) and str(uid) == owner_id and not (is_group or is_proactive or owner_trigger)
-            and bool(messages) and messages[-1].get("_layer") == "12_user_message"
-            and messages[-1].get("role") == "user"))
+        admitted = (ingress.source == "owner_channel" if ingress
+                    else authenticated_owner_desktop or stable_owner_prompt_prefix)
+        eligible = bool(admitted and owner_id and str(uid) == owner_id
+                        and not (is_group or is_proactive or owner_trigger)
+                        and messages and messages[-1].get("_layer") == "12_user_message"
+                        and messages[-1].get("role") == "user")
+        refs = turn_evidence.begin(uid, char_id, cfg, eligible=eligible)
         if refs:
             from core.owner_chat.prompt_projection import project
             messages, projection = project(messages, refs)
@@ -278,8 +280,9 @@ class ToolTurnRunner:
             # 全文挂到 prompt 快照上（fail-open，观测不得影响生成）。
             from core.observe.prompt_capture import record_call_detail as _record_call_detail
             _record_call_detail(uid, tools=[*tools, plan.control()] if plan and refs else tools, steps=([projection] if refs else []) + [{
-                "kind": "legacy_loop_surface",
-                "schema_count": len(tools),
+                "kind": "owner_loop_surface" if refs else "legacy_loop_surface",
+                **turn_evidence.diagnostic(cfg, char_id, eligible, refs, tool_call_required or required_tool_names),
+                "schema_count": len(tools) + int(bool(plan)),
                 "categories": sorted(discovery.groups),
                 "loaded_categories": sorted(discovery.loaded),
             }])
