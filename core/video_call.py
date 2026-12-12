@@ -94,6 +94,7 @@ VISION_LOCK_WAIT_SECONDS = 3.0
 # (expiry, uid, char_id, token_label, description, captured_at) — all monotonic.
 _receipts: OrderedDict[str, tuple[float, str, str, str, str, float]] = OrderedDict()
 _counts = {"accepted": 0, "busy": 0, "failed": 0, "unavailable": 0,
+           "turn_context_attached": 0, "turn_context_missing": 0,
            "vision_lock_waited": 0, "vision_lock_timeout": 0,
            "signal_from_stale_description": 0,
            "frame_diff_no_change": 0, "frame_diff_minor": 0,
@@ -115,13 +116,14 @@ def camera_session(uid: str, char_id: str) -> dict[str, Any] | None:
         return None
     scope_is_current = row.get("scope_is_current")
     if scope_is_current is not None and not scope_is_current():
+        row.pop("periodic_snapshot", None)
         return None
     return row
 
 
-def close_camera(uid: str, char_id: str, token_label: str) -> None:
+def close_camera(uid: str, char_id: str, token_label: str, *, grant_id: str | None = None) -> None:
     row = _camera_sessions.get((uid, char_id))
-    if row is not None and row["token_label"] == token_label:
+    if row is not None and row["token_label"] == token_label and (grant_id is None or row.get("grant_id") == grant_id):
         _camera_sessions.pop((uid, char_id), None)
         inference = row.get("inference")
         if inference is not None:
@@ -265,16 +267,16 @@ def camera_status() -> dict[str, Any]:
             "pending_camera_requests": sum(bool(row.get("pending")) for row in _camera_sessions.values())}
 
 
-def poll_camera(uid: str, char_id: str, token_label: str) -> dict[str, Any]:
-    row = _camera_sessions.get((uid, char_id))
-    if row is not None and row["token_label"] != token_label:
+def poll_camera(uid: str, char_id: str, token_label: str, *, grant_id: str | None = None, scope_is_current=None) -> dict[str, Any]:
+    row = camera_session(uid, char_id)
+    if row is not None and (row["token_label"] != token_label or row.get("grant_id") != grant_id):
         return {"request": None}
     if row is None:
         # 工单 A：桌面主聊天窗的常驻 poller 靠心跳建立会话，在线即设备可用，
         # 不再要求先有视频通话周期帧创建 session。
         opened = time.monotonic()
         row = {"seen_at": opened, "opened_at": opened,
-               "token_label": token_label, "description": ""}
+               "token_label": token_label, "description": "", "grant_id": grant_id, "scope_is_current": scope_is_current}
         _camera_sessions[(uid, char_id)] = row
         return {"request": None}
     row["seen_at"] = time.monotonic()
@@ -287,9 +289,9 @@ def poll_camera(uid: str, char_id: str, token_label: str) -> dict[str, Any]:
 
 
 def accept_camera_frame(uid: str, char_id: str, token_label: str,
-                        request_id: str, frame: bytes | None) -> bool:
+                        request_id: str, frame: bytes | None, *, grant_id: str | None = None) -> bool:
     row = camera_session(uid, char_id)
-    if row is None or row["token_label"] != token_label:
+    if row is None or row["token_label"] != token_label or row.get("grant_id") != grant_id:
         return False
     pending = row.get("pending")
     if not pending or pending["id"] != request_id or not pending["claimed"]:
@@ -298,6 +300,7 @@ def accept_camera_frame(uid: str, char_id: str, token_label: str,
         return False
     if frame is not None:
         validate_frame(frame)
+    pending["frame_at"] = time.monotonic()
     pending["future"].set_result(frame)
     return True
 
@@ -310,7 +313,7 @@ async def observe_fresh_camera(uid: str, char_id: str) -> dict[str, Any]:
     if row.get("pending"):
         _counts["busy"] += 1
         _note_busy_reason("pending_exists")
-        return {"status": "busy", "code": "resource.node_busy", "detail": "pending_exists"}
+        return _priority_busy("pending_exists")
     future = asyncio.get_running_loop().create_future()
     pending = {"id": secrets.token_urlsafe(18), "claimed": False,
                "deadline": time.monotonic() + CAMERA_REQUEST_TTL_SECONDS,
@@ -322,7 +325,8 @@ async def observe_fresh_camera(uid: str, char_id: str) -> dict[str, Any]:
             return {"status": "camera_unavailable"}
         result = await observe(frame, uid=uid, char_id=char_id,
                                token_label=row["token_label"], emit_signal=False,
-                               wait_for_resource=True, purpose=TOOL_PURPOSE)
+                               wait_for_resource=True, purpose=TOOL_PURPOSE, grant_id=row.get("grant_id"),
+                               deadline=pending["deadline"], frame_at=pending.get("frame_at"))
         if result.get("status") != "ready":
             failure = {"status": result.get("status", "failed")}
             if result.get("code"):
@@ -332,6 +336,7 @@ async def observe_fresh_camera(uid: str, char_id: str) -> dict[str, Any]:
                 _note_busy_reason(result["detail"])
             elif result.get("reason"):
                 failure["reason"] = result["reason"]
+            failure.update({k: result[k] for k in ("stage", "retry_after_seconds") if k in result})
             return failure
         consumed = consume(result["observation_id"], uid=uid, char_id=char_id,
                            token_label=row["token_label"])
@@ -341,7 +346,7 @@ async def observe_fresh_camera(uid: str, char_id: str) -> dict[str, Any]:
         return {"status": "ok", "description": description,
                 "captured": "刚拉取的新帧", "age_seconds": round(age)}
     except asyncio.TimeoutError:
-        return {"status": "timeout"}
+        return {"status": "timeout", "stage": "camera_frame", "reason": "frame_deadline"}
     finally:
         if row.get("pending") is pending:
             row.pop("pending", None)
@@ -352,7 +357,7 @@ def local_resource() -> asyncio.Lock:
     return _local_resource
 
 
-async def _acquire_vision_lock(wait_for_resource: bool) -> bool:
+async def _acquire_vision_lock(wait_for_resource: bool, deadline: float | None = None) -> bool:
     """Take the shared local-model lock, waiting a bounded time for local TTS."""
     if not _local_resource.locked():
         await _local_resource.acquire()
@@ -360,7 +365,8 @@ async def _acquire_vision_lock(wait_for_resource: bool) -> bool:
     _counts["vision_lock_waited"] += 1
     try:
         await asyncio.wait_for(_local_resource.acquire(),
-                               CAMERA_REQUEST_TTL_SECONDS if wait_for_resource else VISION_LOCK_WAIT_SECONDS)
+                               max(0, deadline - time.monotonic()) if deadline is not None else
+                               (CAMERA_REQUEST_TTL_SECONDS if wait_for_resource else VISION_LOCK_WAIT_SECONDS))
     except asyncio.TimeoutError:
         return False
     return True
@@ -440,9 +446,34 @@ def _prune(now: float) -> None:
         _receipts.popitem(last=False)
 
 
+def _priority_busy(reason):
+    return {"status": "busy", "code": "resource.node_busy", "detail": reason,
+            "stage": "vision_admission", "retry_after_seconds": 2}
+
+
+def note_turn_camera_context(*, attached: bool) -> None:
+    """Count context passed to owner-turn invocation, not model delivery or output."""
+    _counts["turn_context_attached" if attached else "turn_context_missing"] += 1
+
+
+def current_camera_context(uid, char_id, token_label, grant_id):
+    row = camera_session(uid, char_id)
+    if not grant_id or not row or (row["token_label"], row.get("grant_id")) != (token_label, grant_id):
+        return None
+    snapshot = row.get("periodic_snapshot")
+    if snapshot:
+        description, frame_at = snapshot
+        age = time.monotonic() - frame_at
+        if 0 <= age < OBSERVATION_TTL_SECONDS:
+            return description, age
+    return None
+
+
 async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
                   emit_signal: bool = True, wait_for_resource: bool = False,
-                  purpose: str = "video_call", scope_is_current: Callable[[], bool] | None = None) -> dict[str, Any]:
+                  purpose: str = "video_call", scope_is_current: Callable[[], bool] | None = None,
+                  grant_id: str | None = None, deadline: float | None = None,
+                  frame_at: float | None = None) -> dict[str, Any]:
     from core.config_loader import get_config
     from core.image_presets import resolve_purpose
     from core.inference_resources import GpuResourceBusy
@@ -454,12 +485,17 @@ async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
     validate_frame(frame)
     route = resolve_purpose(purpose)
     started = time.monotonic()
+    frame_at = started if frame_at is None else frame_at
     key = (uid, char_id)
     session = camera_session(uid, char_id)
+    if scope_is_current is not None and not scope_is_current():
+        return {"status": "closed"}
+    if session is not None and session["token_label"] == token_label and session.get("grant_id") != grant_id:
+        return {"status": "closed"}
     if session is None or session["token_label"] != token_label:
         opened = time.monotonic()
         session = {"seen_at": opened, "opened_at": opened,
-                   "token_label": token_label, "description": ""}
+                   "token_label": token_label, "description": "", "grant_id": grant_id, "scope_is_current": scope_is_current}
         _camera_sessions[key] = session
     else:
         session["seen_at"] = time.monotonic()
@@ -485,22 +521,32 @@ async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
         return {"status": "unavailable", "reason": state["blocking_reason"],
                 "retry_after_seconds": state["retry_after_seconds"]}
     local = state["endpoint_type"] == "loopback"
+    def reserved():
+        rows = _camera_sessions.values() if local else (session,)
+        return periodic and any(row.get("pending") and row["pending"]["deadline"] > time.monotonic()
+                                for row in rows)
+    if reserved():
+        return _priority_busy("foreground_pending")
+    if purpose == TOOL_PURPOSE and deadline is None:
+        deadline = started + CAMERA_REQUEST_TTL_SECONDS
     if purpose == TOOL_PURPOSE and session.get("observing"):
         # 工单 A：工具帧优先于周期帧。周期观察在途时工具先等它收尾，
         # 等不到才回 busy，而不是一撞就丢。
-        wait_deadline = time.monotonic() + CAMERA_REQUEST_TTL_SECONDS
+        wait_deadline = deadline
         while session.get("observing") and time.monotonic() < wait_deadline:
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(min(0.1, max(0, wait_deadline - time.monotonic())))
+    if deadline is not None and time.monotonic() >= deadline:
+        return _priority_busy("priority_deadline")
     if not local and session.get("observing"):
         _counts["busy"] += 1
-        return {"status": "busy", "code": "resource.node_busy", "detail": "periodic_observing"}
-    if local and not await _acquire_vision_lock(wait_for_resource):
+        return _priority_busy("periodic_observing")
+    if local and not await _acquire_vision_lock(wait_for_resource, deadline):
         _counts["busy"] += 1
         _counts["vision_lock_timeout"] += 1
         if emit_signal and not diff_mode:
             # Heartbeat signals are replaced by change signals in diff mode.
             _signal_from_last_description(uid, char_id, session)
-        return {"status": "busy", "code": "resource.node_busy", "detail": _busy_detail_for_lock()}
+        return _priority_busy(_busy_detail_for_lock())
     if local:
         note_local_resource_holder("vision")
     memory = None
@@ -508,9 +554,13 @@ async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
     owns_frame = False
     local_inference = None
     try:
+        if reserved():
+            return _priority_busy("foreground_pending")
+        if deadline is not None and time.monotonic() >= deadline:
+            return _priority_busy("priority_deadline")
         if session.get("observing"):
             _counts["busy"] += 1
-            return {"status": "busy", "code": "resource.node_busy", "detail": "periodic_observing"}
+            return _priority_busy("periodic_observing")
         if not observation_is_current():
             return {"status": "closed"}
         session["observing"] = True
@@ -544,7 +594,7 @@ async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
             raise
         except GpuResourceBusy:
             _counts["busy"] += 1
-            return {"status": "busy", "code": "resource.node_busy", "detail": "gpu_resource_busy"}
+            return _priority_busy("gpu_resource_busy")
         except (APITimeoutError, asyncio.TimeoutError):
             _counts["failed"] += 1
             return {"status": "timeout"}
@@ -617,9 +667,11 @@ async def observe(frame: bytes, *, uid: str, char_id: str, token_label: str,
             pass
     if not observation_is_current():
         return {"status": "closed"}
+    if periodic and grant_id and scope_is_current is not None and time.monotonic() - frame_at < OBSERVATION_TTL_SECONDS:
+        session["periodic_snapshot"] = (description, frame_at)
     _prune(now)
     receipt = secrets.token_urlsafe(24)
-    _receipts[receipt] = (now + OBSERVATION_TTL_SECONDS, uid, char_id, token_label, description, now)
+    _receipts[receipt] = (now + OBSERVATION_TTL_SECONDS, uid, char_id, token_label, description, frame_at)
     _counts["accepted"] += 1
     return {"status": "ready", "observation_id": receipt, "expires_in_seconds": OBSERVATION_TTL_SECONDS}
 

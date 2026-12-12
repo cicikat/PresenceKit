@@ -49,7 +49,7 @@
   `POST /video-call/observe`（chat，multipart JPEG）返回 `ready` 时的一次性
   `observation_id`，`busy` 时丢帧，不返回或持久化图像描述。
   `POST /desktop/chat` 可带 `video_observation_id`，凭据绑定 owner、角色和 token 标签，
-  45 秒有效。`GET /observability/video-call`（state.read）只读计数和状态。
+  45 秒有效。桌面在摄像头开启时可发布尔字段 `video_call_camera_context=true`，此时忽略单次 ID，只读取同 owner、角色、token 标签及会话授权下不足 45 秒的最新周期观察，没有合格快照就跳过。该提示不触发新拍摄，省略或 false 保留原行为。`GET /observability/video-call`（state.read）只读计数和状态。
 - `current`（DIST-03/04）：桌面及手机使用既有 `/tts/synthesize` 和 `/transcribe` 请求主后端。私网 GPT-SoVITS 资源映射、命名 STT 的直连和备用策略归后端管理员配置，两端继续消费 WAV/语音凭据。实际异机摄像头、合成及转写仍为 `observe`，见 [验证矩阵](distributed-inference.md#实际-http-验证)。
 - `current`（DIST-08）：GPU 并发组由主后端管理，客户端沿用现有 `busy` 和语音降级合同。隔离 VPS/Windows 的语音推理与同卡限额已实测，真实桌面摄像头到角色回复及生产语音切换为 `observe`。见 [设备验证](distributed-inference.md#两台设备验证)。
 - `current`（工单 265）：桌面视频电话开着摄像头时，周期观察按 60 秒节流进入既有 autonomy signal；静止画面也可产生候选，候选保留 10 分钟；最近 120 秒无用户发言的通话可进入主动评估，Dream/DND/预算与发言门控仍有效。`POST /video-call/camera/poll` 领取角色按需查看摄像头的新帧请求，`POST /video-call/camera/result` 回传新 JPEG；请求 10 秒过期、只领一次并绑定现有 chat 身份。`POST /video-call/close` 撤销会话和未消费观察。按需工具 `observe_video_call_camera` 使用独立的 `image_presets.routes.video_call_tool`（未配置时沿用 `video_call`），且已与视频通话解耦（工单 A，2026-12-10）；`observe_user_screen` 保留原独立屏幕识别链。实验性 `/perception/visual` 影子上传已于 2026-12-10 工单 C 删除。用户已确认真实 Windows 摄像头与本地视觉模型通过；静默主动通知仍为 `observe`。

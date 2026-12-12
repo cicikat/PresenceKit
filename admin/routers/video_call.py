@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import time
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
@@ -12,12 +13,12 @@ from core import video_call
 router = APIRouter()
 
 
-def _camera_scope(session_header: str | None, auth) -> tuple[str, str, str]:
+def _camera_scope(session_header: str | None, auth) -> tuple[str, str, str, str]:
     from admin.session_requests import session_grant
     label = getattr(auth, "label", "legacy-admin")
     grant = session_grant(session_header, label)
     uid, char_id = grant.owner_id, grant.char_id
-    return uid, char_id, label
+    return uid, char_id, label, grant.session_id
 
 
 @router.get("/video-call/state", summary="视频电话视觉路由有效状态")
@@ -80,7 +81,7 @@ async def respond_video_call_invite(
     auth=Depends(require_scopes("chat")),
 ):
     from core.video_call_invite import respond
-    uid, char_id, _label = _camera_scope(x_presence_session, auth)
+    uid, char_id, _label, _grant_id = _camera_scope(x_presence_session, auth)
     if not respond(uid, char_id, body.invite_id, body.status):
         raise HTTPException(status_code=409, detail="invite_unavailable")
     return {"accepted": True}
@@ -93,7 +94,7 @@ async def hangup_video_call_invite(
     auth=Depends(require_scopes("chat")),
 ):
     from core.video_call_invite import hangup
-    uid, char_id, _label = _camera_scope(x_presence_session, auth)
+    uid, char_id, _label, _grant_id = _camera_scope(x_presence_session, auth)
     if not hangup(uid, char_id, body.invite_id):
         raise HTTPException(status_code=409, detail="call_unavailable")
     return {"accepted": True}
@@ -104,8 +105,8 @@ async def close_camera(
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     auth=Depends(require_scopes("chat")),
 ):
-    uid, char_id, label = _camera_scope(x_presence_session, auth)
-    video_call.close_camera(uid, char_id, label)
+    uid, char_id, label, grant_id = _camera_scope(x_presence_session, auth)
+    video_call.close_camera(uid, char_id, label, grant_id=grant_id)
     return {"closed": True}
 
 
@@ -114,8 +115,13 @@ async def poll_camera(
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     auth=Depends(require_scopes("chat")),
 ):
-    uid, char_id, label = _camera_scope(x_presence_session, auth)
-    return video_call.poll_camera(uid, char_id, label)
+    uid, char_id, label, grant_id = _camera_scope(x_presence_session, auth)
+    def current():
+        try:
+            return _camera_scope(x_presence_session, auth) == (uid, char_id, label, grant_id)
+        except HTTPException:
+            return False
+    return video_call.poll_camera(uid, char_id, label, grant_id=grant_id, scope_is_current=current)
 
 
 class CameraResult(BaseModel):
@@ -129,12 +135,12 @@ async def camera_result(
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     auth=Depends(require_scopes("chat")),
 ):
-    uid, char_id, label = _camera_scope(x_presence_session, auth)
+    uid, char_id, label, grant_id = _camera_scope(x_presence_session, auth)
     if body.frame_base64 and len(body.frame_base64) > video_call.MAX_FRAME_BYTES * 2:
         raise HTTPException(status_code=422, detail="frame_size_invalid")
     try:
         frame = base64.b64decode(body.frame_base64, validate=True) if body.frame_base64 else None
-        accepted = video_call.accept_camera_frame(uid, char_id, label, body.request_id, frame)
+        accepted = video_call.accept_camera_frame(uid, char_id, label, body.request_id, frame, grant_id=grant_id)
     except (binascii.Error, ValueError) as exc:
         raise HTTPException(status_code=422, detail="invalid_camera_frame") from exc
     if not accepted:
@@ -148,17 +154,18 @@ async def observe_camera_frame(
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     auth=Depends(require_scopes("chat")),
 ):
-    uid, char_id, label = _camera_scope(x_presence_session, auth)
+    uid, char_id, label, grant_id = _camera_scope(x_presence_session, auth)
+    frame_at = time.monotonic()
     frame = await file.read(video_call.MAX_FRAME_BYTES + 1)
 
     def scope_is_current() -> bool:
         try:
-            return _camera_scope(x_presence_session, auth) == (uid, char_id, label)
+            return _camera_scope(x_presence_session, auth) == (uid, char_id, label, grant_id)
         except HTTPException:
             return False
 
     try:
         return await video_call.observe(frame, uid=uid, char_id=char_id, token_label=label,
-                                        scope_is_current=scope_is_current)
+                                        scope_is_current=scope_is_current, grant_id=grant_id, frame_at=frame_at)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

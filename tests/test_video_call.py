@@ -102,7 +102,8 @@ async def test_remote_camera_bypasses_local_gpu_and_hangup_cancels_request(monke
         task = asyncio.create_task(video_call.observe(_jpeg(), uid="remote", char_id="fixture", token_label="desktop"))
         await asyncio.wait_for(started.wait(), 1)
         second = await video_call.observe(_jpeg(), uid="remote", char_id="fixture", token_label="desktop")
-        assert second == {"status": "busy", "code": "resource.node_busy", "detail": "periodic_observing"}
+        assert second == {"status": "busy", "code": "resource.node_busy", "detail": "periodic_observing",
+                          "stage": "vision_admission", "retry_after_seconds": 2}
         video_call.close_camera("remote", "fixture", "desktop")
         assert await asyncio.wait_for(task, 1) == {"status": "closed"}
         assert cancelled.is_set()

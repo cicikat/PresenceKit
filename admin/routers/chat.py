@@ -295,6 +295,9 @@ async def desktop_chat(
     if not rid:
         reality_admission.require_reality_turn(_uid)
 
+    camera_hint = body.get("video_call_camera_context", False)
+    if not isinstance(camera_hint, bool):
+        raise HTTPException(422, "invalid_video_call_camera_context")
     video_observation_id = body.get("video_observation_id")
     if video_observation_id is not None and (not isinstance(video_observation_id, str) or len(video_observation_id) > 128):
         raise HTTPException(status_code=422, detail="invalid_video_observation_id")
@@ -309,7 +312,7 @@ async def desktop_chat(
             # 摄像头观察是模型上下文而非用户正文：走 turn 上下文层，
             # message 保持纯净 user_text（trusted_user_text 本就如此）。
             turn_context_texts = None
-            if video_observation_id:
+            if video_observation_id and not camera_hint:
                 from core.video_call import consume
                 char_id = grant.char_id
                 consumed = consume(
@@ -319,6 +322,12 @@ async def desktop_chat(
                 if consumed:
                     from core.video_call import observation_prefix
                     turn_context_texts = [observation_prefix(*consumed)]
+            if camera_hint:
+                from core.video_call import current_camera_context, note_turn_camera_context, observation_prefix
+                observation = current_camera_context(_uid, grant.char_id, getattr(_auth, "label", "legacy-admin"), grant.session_id)
+                note_turn_camera_context(attached=observation is not None)
+                if observation:
+                    turn_context_texts = [observation_prefix(*observation)]
             return await owner_chat_service.run_owner_chat_turn(
                 message, context.provenance_channel, reply_to=reply_to,
                 **authenticated_desktop_layout_options(),
@@ -337,7 +346,7 @@ async def desktop_chat(
                 grant=grant,
                 request_id=body.get("request_id"),
                 payload={"kind": "desktop_chat", "message": message, "reply_to": reply_to,
-                         "video_observation_id": video_observation_id},
+                         "video_observation_id": video_observation_id, **({"video_call_camera_context": True} if camera_hint else {})},
                 executor=_execute,
             )
     except Exception as exc:
