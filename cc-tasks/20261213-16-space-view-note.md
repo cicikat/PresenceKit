@@ -17,3 +17,18 @@ A 验收：Python 3.12.13；先复现 3 例失败（正常回复仍入队、旧�
 3. 交互只在有隔离和进程硬截止、无网络、无凭据、无文件及宿主桥的合规运行器内；优先实证离线 Three.js 首帧与交互。未达到条件不运行任何角色脚本，不把出图或工作台预检称为客户端支持，保持原生版/静态后备。
 4. 合成样板与回归：信封点开读到末尾；保存→校验→发布→双端详情→冲突/回滚，失效引用、撤权、私稿与跨角色拒绝；离线 Three.js 首帧/交互及语法错、缺文件、超时降级。分别记录真实路由、组件、浏览器、真机范围。
 5. 回滚：优先当前接口恢复原版，不改内容或权限；旧客户端忽略扩展。若回退代码，保留 PK15 私稿门控，避免回到未识别 private_draft 的旧读路径。
+
+## 本地验收与边界
+
+- 后端 A：1cc25d0576c006a2868b5ac7dc78fb867c67bc7e；B：391f807e30c46bd6f6b3d23af21c9282382f4290。草稿经过结构/引用/权限检查并返回分页预览，发布要传同一修订的回执。只接受文档中的三层模板和四种 CSS 声明，编译到原生组件；不是通用网页或脚本运行器。详情移除引用、撤销 self 授权或改版后重新判定。模板标题隐藏正文是呈现方式，并不收回已有原版空间访问权。
+- 补测发现大版面回执被 2000 字符上限切断、非法草稿被工具层记录为成功；预览和 ID 索引改分页，失败进入 tool_failed 且活动不带设计正文。另修正 PK15 既有 attach_web_image 缺少两条管理端翻译，不改其行为。
+- Python 3.12.13，最终组合 224 passed / 0 skipped：角色真实 dispatcher、临时目录、FastAPI desktop/mobile 令牌、私稿与越权、失效绑定、回滚、设计开关、双语、手机工具回执及原文件契约。可单跑 `python -m pytest -q tests/test_studio_views.py`。完整命令：
+
+~~~powershell
+python -m pytest -q tests/test_studio_views.py tests/test_studio_space_crud_tools.py tests/test_studio_space_files.py tests/test_studio_space_flag.py tests/test_studio_space_tools.py tests/test_studio_spaces.py tests/test_studio_library_moments.py tests/test_tool_activity_display.py tests/test_tool_discovery.py tests/test_tool_exposure.py tests/test_tool_schema_descriptions.py tests/test_tool_schema_portable.py tests/test_chat_artifacts.py tests/test_artifact_preview_contract.py tests/test_character_self.py tests/test_role_helper_stickers.py --tb=short tests/test_retired_surfaces.py tests/test_character_reference_and_review.py tests/test_admin_i18n_assets.py -rs
+~~~
+
+- 桌面 de2f5c9d99b5b058d2a7b2faed69d41db56a997a。Edge `node scripts/studio-view-browser.mjs` 从 StudioWindow 到合成 Tauri IPC：三列跨栏转单列、信封、原生编辑、无标题首行/产物 ID 隐藏、全部内容、撤权、回退。cf54bcc 版 Vitest 920 passed/10 skipped，TypeScript/Vite 通过；de2f5c9 修复后重跑 Edge 与 tsc 通过。旧组合预览脚本缺历史 previewChatMedia mock，仅在临时副本补齐后复跑通过。
+- 手机 e12cdc0eedb23d9582d05430893e5d602347159d。Flutter 定向 20 passed 和 analyze 清洁；`flutter test --no-pub test/studio_designed_space_test.dart` 可复跑 320px 从 StudioHub/详情页经 Dart transport 到合成回环 HTTP 的单列、阅读、原版回退和切角色。
+- Three.js：桌面 bd19594，依照 browser-sidecar/PK16-THREE-FIXTURE.md 运行离线可信样例自检。首帧 5468 前景像素，点击后 5397 像素变化；拦截外网/内部接口/本地文件，坏依赖、抛错和死循环回退，6.02 秒硬终止无残余进程。仅开发样例，未给双端开放 JS/Three.js；实际用户代码、硬件 GPU、真机、已安装桌面窗口、生产及线上模型均未验证。没有推送、部署或安装。
+- 管理端：node tests/admin_architecture_gate.cjs、node tests/admin_copy_i18n.cjs、python tests/run_admin_browser.py 通过（最终版 10 个浏览器脚本，含 93 个二三级页面和 17 个抽屉的 1440/480 宽度回归）。
