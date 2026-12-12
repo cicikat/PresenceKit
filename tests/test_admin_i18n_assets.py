@@ -265,13 +265,22 @@ def test_setup_page_and_common_empty_state_are_localized():
         "setup.owner.description",
         "setup.embedding.title",
         "setup.optional_models.title",
-        "setup.mail.title",
+        "gmail.title",
+        "gmail.oauth.title",
+        "gmail.outbound.title",
         "setup.anniversaries.title",
         "setup.diary.title",
         "setup.coplay.title",
     ):
         assert f'data-i18n="{key}"' in page
         assert runtime.count(f"'{key}'") == 2
+
+    assert '<details class="card" id="mail-outbound-card">' in page
+    assert 'id="setup-mail-backend"' in page
+    for option in ('value="smtp"', 'value="gmail_api"'):
+        assert option in page
+    for field in ("host", "port", "user", "password", "from-addr", "to-addr"):
+        assert f'id="setup-mail-{field}"' in page
 
     class SaveButtons(HTMLParser):
         def __init__(self):

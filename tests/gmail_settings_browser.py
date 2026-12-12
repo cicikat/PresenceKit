@@ -18,7 +18,8 @@ def main(tmp_path):
     page_markup = (root / "admin/static/pages/character-behavior.html").read_text(encoding="utf-8")
     start = page_markup.index('<div class="card" id="mail-gmail-card">')
     end = page_markup.index('<section class="card behavior-section" data-layout-key="diary-config">', start)
-    scripts = (root / "admin/static/js/setup.js").read_text(encoding="utf-8")
+    scripts = {f"/{name}": (root / "admin/static/js" / name).read_text(encoding="utf-8")
+               for name in ("setup.js", "settings-gmail.js")}
     app = FastAPI()
     app.include_router(settings_gmail.router)
     current = ["owner", "character"]
@@ -67,7 +68,7 @@ def main(tmp_path):
         if (!r.ok) throw new Error('HTTP ' + r.status + ': ' + await r.text());
         return r.json();
       }
-      </script><script src="/setup.js"></script>
+      </script><script src="/setup.js"></script><script src="/settings-gmail.js"></script>
       <script>
         document.addEventListener('click', e => {
           const action = e.target.closest('[data-action]');
@@ -91,8 +92,8 @@ def main(tmp_path):
                 return r.abort()
             if url.path == "/":
                 return r.fulfill(content_type="text/html; charset=utf-8", body=body)
-            if url.path == "/setup.js":
-                return r.fulfill(content_type="text/javascript; charset=utf-8", body=scripts)
+            if url.path in scripts:
+                return r.fulfill(content_type="text/javascript; charset=utf-8", body=scripts[url.path])
             response = client.request(r.request.method, url.path + ("?" + url.query if url.query else ""),
                                       content=r.request.post_data or "", headers={"Content-Type": "application/json"})
             if url.path == "/settings/gmail" and len(stale) == 1:
