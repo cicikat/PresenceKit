@@ -7,6 +7,10 @@ from tests.admin_p0_mount import mounted
 
 
 def allowed(method, path):
+    if method in {"PATCH", "DELETE"}:
+        return path.startswith("/vault/credentials/")
+    if method == "POST" and path.startswith("/vault/requests/"):
+        return path.endswith("/cancel")
     return method == "POST" and (path == "/vault/credentials" or (
         path.startswith("/vault/credentials/") and path.endswith("/reveal")))
 
@@ -118,14 +122,65 @@ def check(m):
     assert 400 <= status < 500
     delta = len(vault.list_credentials()) - before
     checks["expired_no_add"] = delta == 0
+    page.locator("#vault-form-status:not(:empty)").wait_for()
+    checks["failed_draft"] = is_clear() and page.locator("#vault-f-label").input_value() == "Expiring fixture"
     print(json.dumps({"expiry_status": status, "added": delta, "submitted_fields": m.writes[-1][3]}))
     page.close()
+    return checks
+
+
+def responsive(m, width):
+    from core import credential_vault as vault
+
+    checks = {}
+    page = m.page()
+    page.set_viewport_size({"width": width, "height": 820})
+    assert m.login(page)
+    if width != 1440:
+        page.locator("#admin-theme-toggle").click()
+    page.keyboard.press("Control+k")
+    page.locator("#admin-command-input").fill("保险箱")
+    page.keyboard.press("Enter")
+    page.locator("#page-vault.active").wait_for()
+    action = lambda name: page.locator('[data-action="vault' + name + '"]').first
+    reveal = action("RevealCredential")
+    reveal.wait_for()
+    checks["theme"] = page.evaluate("document.body.dataset.adminTheme") == ("day" if width == 1440 else "night")
+    checks["layout"] = page.evaluate("""() => [document.documentElement, document.querySelector('main'),
+        document.querySelector('#page-vault')].every(n => n.scrollWidth <= n.clientWidth + 1)""")
+    reveal.press("Enter")
+    page.locator("#vault-reveal-box").wait_for()
+    checks["hide_focus"] = action("HideReveal").evaluate("el => el === document.activeElement")
+    page.keyboard.press("Enter")
+    checks["hide_return"] = reveal.evaluate("el => el === document.activeElement")
+    checks["cleared"] = page.locator("#vault-reveal-text").evaluate("el => !el.textContent")
+    action("EditCredential").press("Enter")
+    checks["edit_focus"] = page.locator("#vault-f-label").evaluate("el => el === document.activeElement")
+    page.locator("#vault-f-secret").fill(secrets.token_hex(16))
+    action("CancelEdit").press("Enter")
+    checks["cancel_clear"] = page.locator("#vault-f-secret").evaluate("el => !el.value")
+    checks["cancel_return"] = action("EditCredential").evaluate("el => el === document.activeElement")
+    page.clock.install()
+    action("EditCredential").click()
+    page.locator("#vault-f-secret").fill(secrets.token_hex(16))
+    page.clock.fast_forward(301000)
+    checks["draft_timeout"] = page.locator("#vault-f-secret").evaluate("el => !el.value")
+    page.locator("#vault-f-notes").fill("Fixture note " + str(width))
+    with page.expect_response(lambda r: r.url.endswith("/vault/credentials") and r.request.method == "GET"):
+        action("SaveCredential").press("Enter")
+    reveal.wait_for()
+    checks["changed_only"] = m.writes[-1][0] == "PATCH" and m.writes[-1][3] == ["notes"]
+    checks["reread"] = vault.list_credentials()[0]["notes"] == "Fixture note " + str(width)
+    page.close()
+    print(json.dumps({"width": width, "checks": len(checks), "failed": [k for k, v in checks.items() if not v]}), flush=True)
     return checks
 
 
 if __name__ == "__main__":
     with mounted(allowed) as m:
         results = check(m)
+        for width in (1440, 480, 360):
+            results.update({f"{width}.{k}": v for k, v in responsive(m, width).items()})
         failed = [name for name, passed in results.items() if not passed]
         print(json.dumps({"checks": len(results), "failed": failed, "js_errors": m.errors}))
         assert not failed and not m.errors
