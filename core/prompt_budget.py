@@ -5,9 +5,15 @@ from itertools import groupby
 
 from core.prompt_sections import arrange_sections
 
-SOFT_LIMIT = 15_000
-HARD_LIMIT = 30_000
-TRIM_TARGET = 28_000
+# Match the message estimator used in prompt snapshots. Keep the comparison
+# in characters so rounding for display cannot move a boundary.
+CHARS_PER_TOKEN = 1.7
+SOFT_TOKENS = 45_000
+HARD_TOKENS = 50_000
+TARGET_TOKENS = 48_000
+SOFT_LIMIT = round(SOFT_TOKENS * CHARS_PER_TOKEN)
+HARD_LIMIT = round(HARD_TOKENS * CHARS_PER_TOKEN)
+TRIM_TARGET = round(TARGET_TOKENS * CHARS_PER_TOKEN)
 
 
 @dataclass(frozen=True)

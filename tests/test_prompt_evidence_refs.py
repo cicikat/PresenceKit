@@ -44,16 +44,16 @@ def test_materials_expose_queryable_ids_without_transport_hashes():
     assert "record_id=record_fixture" in life and "read_life_records" in life
 
 
-def test_top_episodic_keeps_source_id_and_30k_pruning_boundary(sandbox, monkeypatch):
+def test_top_episodic_keeps_source_id_and_50k_token_pruning_boundary(sandbox, monkeypatch):
     from tests.test_prompt_ablation import _apply_build_stubs, _base_build_kwargs
     from core.prompt_builder import build
     _apply_build_stubs(monkeypatch)
     episodic = episodic_memory.format_for_prompt([{"timestamp": time.time(), "summary": "memory",
         "source_event_ids": ["exact-source"]}], char_name="Companion")
     messages, debug = build(**_base_build_kwargs(episodic_result=episodic, episodic_top_bucket="long",
-        lore_entries=["x" * 25000]))
+        lore_entries=["x" * 80000]))
     top = next(m for m in messages if m["_layer"] == "9.5_episodic_top")
     assert "exact-source" in top["content"]
-    assert debug["char_estimate"] > 20000 and not debug["removed_layers"]
-    _, debug = build(**_base_build_kwargs(lore_entries=["x" * 35000]))
+    assert debug["char_estimate"] > 79000 and not debug["removed_layers"]
+    _, debug = build(**_base_build_kwargs(lore_entries=["x" * 90000]))
     assert "5.5_lore" in debug["removed_layers"] and debug["char_estimate"] <= 28000

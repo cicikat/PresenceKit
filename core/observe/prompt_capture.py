@@ -27,6 +27,11 @@ from datetime import datetime, timezone
 from itertools import count
 from typing import Any
 
+from core.prompt_budget import (
+    CHARS_PER_TOKEN, HARD_LIMIT, HARD_TOKENS, SOFT_LIMIT, SOFT_TOKENS,
+    TARGET_TOKENS, TRIM_TARGET,
+)
+
 # Per-async-task origin metadata for the current build_prompt() call.
 # Each caller sets this before invoking build_prompt(); capture() reads it.
 # Default = user-originated turn so existing call sites need no changes.
@@ -46,9 +51,7 @@ def set_capture_origin(info: dict) -> None:
     _capture_origin.set(info)
 
 RING_SIZE = 10
-SOFT_WARN = 15000
-HARD_TRIGGER = 20000
-PRUNE_TARGET = 18000
+
 
 # Tool-definition JSON is billed as input tokens but does not travel inside
 # messages; the audit (2026-12-09) measured mixed CN/EN JSON at roughly
@@ -104,7 +107,7 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
             "layer": layer,
             "position": i,
             "chars": chars,
-            "est_tokens": msg.get("_estimated_tokens", round(chars / 1.7, 1)),
+            "est_tokens": msg.get("_estimated_tokens", round(chars / CHARS_PER_TOKEN, 1)),
             "budget_chars": msg.get("_budget_chars"),
             "budget_items": msg.get("_budget_items"),
             "over_char_budget": (
@@ -121,7 +124,7 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
     # a character estimate.  New fields make the unit explicit.
     char_estimate = meta.get("char_estimate", sum(m["chars"] for m in layers))
     token_estimate = meta.get("token_estimate", char_estimate)
-    estimated_tokens = meta.get("estimated_tokens", round(char_estimate / 1.7, 1))
+    estimated_tokens = meta.get("estimated_tokens", round(char_estimate / CHARS_PER_TOKEN, 1))
     removed = meta.get("removed_layers", [])
 
     # Mark which layers were pruned
@@ -161,14 +164,15 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
                 estimated_tokens + tools_accounting["tools_est_tokens"], 1
             ),
         },
-        "soft_warn_threshold": SOFT_WARN,
-        "hard_trigger_threshold": HARD_TRIGGER,
-        "prune_target": PRUNE_TARGET,
+        "soft_warn_threshold": SOFT_LIMIT,
+        "hard_trigger_threshold": HARD_LIMIT,
+        "prune_target": TRIM_TARGET,
+        "budget_tokens": {"soft": SOFT_TOKENS, "hard": HARD_TOKENS, "target": TARGET_TOKENS},
         "active_tags": meta.get("tags", []),
         "layers_activated": meta.get("layers_activated", []),
         "removed_layers": removed,
         "ablated_layers": meta.get("ablated_layers", []),
-        "pruning_triggered": token_estimate > HARD_TRIGGER or bool(removed),
+        "pruning_triggered": char_estimate > HARD_LIMIT or bool(removed),
         "layers": layers,
         "llm_output": None,  # filled by update_llm_output after run_llm
     }

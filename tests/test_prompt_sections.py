@@ -61,7 +61,7 @@ def test_builder_pruning_ablation_and_final_budget(sandbox, monkeypatch):
     from core.prompt_ablation import set_state
     set_state(["6g_dream_impression"], False)
     result, debug = build(**_base_build_kwargs(
-        event_search_result="past" * 10000, episodic_result="retained memory",
+        event_search_result="past" * 23000, episodic_result="retained memory",
         dream_impression_text="dream", tool_result="screen summary"))
     text = "\n".join(m["content"] for m in result)
     assert "6b_event_search" in debug["removed_layers"]
@@ -82,7 +82,7 @@ def test_prompt_budget_preserves_protected_sections_and_drops_whole_priority_bat
     quoted_history = "原话 {user_name} <quote>fixture</quote>"
     messages, debug = build(**_base_build_kwargs(
         user_facts_text="记录的事实",
-        event_search_result="较弱证据" * 8000,
+        event_search_result="较弱证据" * 23000,
         web_recall_result="外部资料原文",
         episodic_result="可追溯片段",
         tool_result="本轮工具回执",

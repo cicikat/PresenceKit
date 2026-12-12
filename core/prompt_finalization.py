@@ -3,7 +3,7 @@
 import logging
 from core.prompt_language import text as _pt
 from core.prompt_ablation import ALWAYS_ON
-from core.prompt_budget import HARD_LIMIT, SOFT_LIMIT, TRIM_TARGET, apply_budget
+from core.prompt_budget import CHARS_PER_TOKEN, HARD_LIMIT, SOFT_LIMIT, TRIM_TARGET, apply_budget
 from core.prompt_context import PromptBuildResult
 
 _prompt_logger = logging.getLogger("prompt_builder.token")
@@ -131,12 +131,12 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     for _meta_message in messages:
         _meta_message.setdefault("_provenance", {"mode": "always"})
         _meta_message["_estimated_tokens"] = round(
-            len(_meta_message.get("content", "")) / 1.7, 1
+            len(_meta_message.get("content", "")) / CHARS_PER_TOKEN, 1
         )
 
     budget = budget_messages(messages)
     if budget.original_chars > HARD_LIMIT:
-        _prompt_logger.warning(f"[prompt] token估算超硬上限: {budget.original_chars}，触发层裁剪")
+        _prompt_logger.warning(f"[prompt] 输入字符数超硬上限: {budget.original_chars}，触发层裁剪")
         if budget.removed_layers:
             _prompt_logger.info(f"[prompt] 裁剪层：{budget.removed_layers}，裁剪后估算：{budget.final_chars}")
         if budget.final_chars > TRIM_TARGET:
@@ -145,12 +145,12 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
                 budget.final_chars,
             )
     elif budget.original_chars > SOFT_LIMIT:
-        _prompt_logger.warning(f"[prompt] token估算超软警戒: {budget.original_chars}")
+        _prompt_logger.warning(f"[prompt] 输入字符数超软警戒: {budget.original_chars}")
 
     from core.prompt_assembly import isolate_context_data
     messages = isolate_context_data(budget.messages)
     for _meta_message in messages:
-        _meta_message["_estimated_tokens"] = round(len(_meta_message["content"]) / 1.7, 1)
+        _meta_message["_estimated_tokens"] = round(len(_meta_message["content"]) / CHARS_PER_TOKEN, 1)
 
     import logging
     _tlog = logging.getLogger("prompt_builder.debug")
@@ -170,7 +170,7 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
         # trimmer thresholds.  Keep it compatible, and expose unambiguous
         # character/token estimates for the observability surface.
         "char_estimate": budget.final_chars,
-        "estimated_tokens": round(budget.final_chars / 1.7, 1),
+        "estimated_tokens": round(budget.final_chars / CHARS_PER_TOKEN, 1),
         "tags": list(_tags),
         "removed_layers": budget.removed_layers,
         "ablated_layers": _ablated_layers,

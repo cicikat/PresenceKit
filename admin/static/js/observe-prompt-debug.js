@@ -30,9 +30,10 @@ async function loadObservePrompt() {
     }
     const snap = d.snapshot;
     _obsPromptCurrent = { snap, uid };
-    const SOFT = snap.soft_warn_threshold || 15000;
-    const HARD = snap.hard_trigger_threshold || 20000;
-    const est  = snap.token_estimate || 0;
+    const {soft: SOFT, hard: HARD, target: TARGET} = snap.budget_tokens || {
+      soft: 45000, hard: 50000, target: 48000,
+    };
+    const est = snap.estimated_tokens ?? Math.round((snap.char_estimate ?? snap.token_estimate ?? 0) / 1.7);
 
     // ── 总览卡 ──
     summaryCard.style.display = 'block';
@@ -58,8 +59,8 @@ async function loadObservePrompt() {
     const toolsTok = totals.tools_est_tokens ?? snap.tools_est_tokens ?? 0;
     const totalTok = totals.total_est_tokens ?? ((snap.estimated_tokens || est) + toolsTok);
     let summaryHtml =
-      `<div>字符估算：<strong style="color:${statusColor}">${est.toLocaleString()}</strong>` +
-      ` &nbsp;软警戒 ${SOFT.toLocaleString()} &nbsp;触发裁剪 ${HARD.toLocaleString()}</div>` +
+      `<div>消息输入估算（token，工具定义另计）：<strong style="color:${statusColor}">${est.toLocaleString()}</strong>` +
+      ` &nbsp;软警戒 ${SOFT.toLocaleString()} &nbsp;触发裁剪 ${HARD.toLocaleString()} &nbsp;目标 ${TARGET.toLocaleString()}</div>` +
       `<div style="margin-top:4px">全量总账：messages ${(totals.messages_chars ?? snap.char_estimate ?? 0).toLocaleString()} 字 / ~${Math.round(totals.messages_est_tokens ?? snap.estimated_tokens ?? est).toLocaleString()} tok` +
       ` ＋ 工具 JSON ${(totals.tools_chars ?? snap.tools_chars ?? 0).toLocaleString()} 字 / ~${Math.round(toolsTok).toLocaleString()} tok` +
       ` ＝ <strong>~${Math.round(totalTok).toLocaleString()} tok</strong>（工具 JSON 按 ${snap.tools_chars_per_token || 2.5} 字/tok 估算）</div>` +
@@ -341,9 +342,10 @@ function exportSnapshotMd(kind) {
       : (origin.origin || 'user');
     const filename = `prompt_${safeSlug(uid)}_${safeSlug(originTag)}_${fmtTs()}.md`;
 
-    const SOFT = snap.soft_warn_threshold || 15000;
-    const HARD = snap.hard_trigger_threshold || 20000;
-    const est  = snap.token_estimate || 0;
+    const {soft: SOFT, hard: HARD, target: TARGET} = snap.budget_tokens || {
+      soft: 45000, hard: 50000, target: 48000,
+    };
+    const est = snap.estimated_tokens ?? Math.round((snap.char_estimate ?? snap.token_estimate ?? 0) / 1.7);
     const layers = snap.layers || [];
     const totalChars = layers.reduce((s,l) => s + (l.chars||0), 0) || 1;
 
@@ -355,7 +357,7 @@ function exportSnapshotMd(kind) {
     md += '\n';
     if ((origin.seed_prompt||'').trim()) md += `- 种子 prompt: ${origin.seed_prompt}\n`;
     if ((origin.search_query||'').trim()) md += `- 召回锚 search_query: ${origin.search_query}\n`;
-    md += `- token 估算: ${est}（软警戒 ${SOFT} / 触发裁剪 ${HARD} / 目标 18000）\n`;
+    md += `- token 估算: ${est}（软警戒 ${SOFT} / 触发裁剪 ${HARD} / 目标 ${TARGET}）\n`;
     md += `- 激活 tags: ${(snap.active_tags||[]).join(', ') || '(无)'}\n`;
     md += `- 被裁层: ${(snap.removed_layers||[]).join(', ') || '(无)'}\n`;
     md += '\n## 层级（按 position）\n\n';

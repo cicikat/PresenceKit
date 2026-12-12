@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'gmail-mailbox-20261212';
+const ADMIN_UI_FRAGMENT_VERSION = 'prompt-budget-20261212';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

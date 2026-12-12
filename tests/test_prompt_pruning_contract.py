@@ -729,7 +729,7 @@ class TestOverBudgetWarning:
         from core.prompt_finalization import finalize_prompt
 
         state = SimpleNamespace(
-            ctx=SimpleNamespace(continuity_messages=[], user_message="hi",
+            ctx=SimpleNamespace(continuity_messages=[], user_message="hi", history=[],
                                 reply_context=None, turn_context_texts=[]),
             messages=[_make_msg("1_system_prompt", "X" * (HARD_LIMIT + 1)),
                       _make_msg("5.5_lore", "L" * 2000, drop_priority=80)],

@@ -27,6 +27,24 @@ def _tools():
     }]
 
 
+def test_budget_and_capture_agree_at_fifty_thousand_estimated_tokens():
+    """A 50k-token prompt fits exactly. The next character can only evict optional data."""
+    from core.prompt_budget import apply_budget
+    for extra in (0, 1):
+        messages = [
+            {"role": "system", "_layer": "optional", "_drop_priority": 1, "content": "x" * (84998 + extra)},
+            {"role": "system", "_layer": "12_turn_context", "content": "图"},
+            {"role": "user", "_layer": "12_user_message", "content": "?"},
+        ]
+        budget = apply_budget(messages)
+        assert budget.removed_layers == (["optional"] if extra else [])
+        assert [m["content"] for m in budget.messages[-2:]] == ["图", "?"]
+        prompt_capture.capture("u-boundary", budget.messages, {"removed_layers": budget.removed_layers})
+        snap = prompt_capture.get_snapshots("u-boundary")[-1]
+        assert snap["pruning_triggered"] is bool(extra)
+        assert snap["budget_tokens"]["hard"] == 50000
+
+
 def test_capture_stores_tools_in_full_and_totals_reconcile():
     prompt_capture._rings.clear()
     tools = _tools()

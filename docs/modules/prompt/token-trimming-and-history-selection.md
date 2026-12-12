@@ -13,14 +13,14 @@ token_estimate = sum(len(m["content"]) for m in messages)
 ```
 
 为兼容既有裁剪阈值，`token_estimate` 暂仍保留这个历史字符计数语义。prompt 快照新增
-`char_estimate`（明确字符数）与 `estimated_tokens`（`chars / 1.7` 的展示估算），不改变全局裁剪算法。
+`char_estimate`（明确字符数）与 `estimated_tokens`（`chars / 1.7`，与裁剪使用同一估算）。预算覆盖已组装的消息，工具定义和后续工具循环单独统计。供应商分词结果会有差异。
 
 ### 阈值
 
-| 字符数 | 行为 |
+| 输入 token 估算 | 行为 |
 |---|---|
-| > 15000 | warning 日志 |
-| > 30000 | 强制裁剪，目标降到 ≤28000（字符估算，非精确token） |
+| > 45,000 | warning 日志 |
+| > 50,000 | 超过 85,000 字符时触发分层裁剪，目标为 48,000 token。受保护内容仍保留。 |
 
 ### _drop_priority 裁剪元数据（R4-B）
 
@@ -60,7 +60,7 @@ token_estimate = sum(len(m["content"]) for m in messages)
 
 1. 收集所有 `_drop_priority is not None` 的消息，按 priority 升序排列，同 priority 按原始顺序（稳定排序）。
 2. 按 priority 分组，整批原子性丢弃，丢完后检查预算是否达标。
-3. 预算已满（≤28000）即停止，更高 priority 的层保留。
+3. 达到目标（≤81,600 字符）即停止，更高 priority 的层保留。
 4. 无 `_drop_priority` 的层永不被裁剪器触碰。
 5. 裁剪结果写入 `debug_info["removed_layers"]`，与实际删除严格一致。
 
