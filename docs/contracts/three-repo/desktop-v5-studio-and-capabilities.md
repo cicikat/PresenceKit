@@ -62,7 +62,7 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
   **不接受裸 HTML 正文**（`widget_kind_invalid`），HTML 只能以 artifact 引用进入，
   桌面端必须在隔离沙盒中渲染（见桌面工单 Phase 3B 安全规则）。
 - `file`：空间自有文本文件，由角色经 `space_write_file` 创建；`ref` 为文件名，
-  `data` 仅存 `{size, chars}` 元数据（`GET /spaces/{space_id}` 不含正文），
+  `data` 仅存 `{size, chars}` 元数据（`GET /spaces/{space_id}` 默认不含正文，显式请求离线项目时见 3.2），
   正文通过 `GET /spaces/{space_id}/items/{item_id}/file` 分页读取，修改需带 `expected_revision`。
 
 并发保护：带结构化数据的元素（`note`、`widget/structured`）PATCH 必须携带
@@ -94,6 +94,17 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
 ~~~json
 {"action":"draft","html":"<main title='雨夜书桌' data-theme='night'><section title='来信'><article data-item='ITEM_ID' data-preview='title' data-span='2'></article></section></main>","css":"main { column-count:2; background-color:#182539; color:#FDFDFD; accent-color:#B4CCEE; }"}
 ~~~
+
+### 3.2 Windows 离线自由项目（PK16C）
+
+与 3.1 的原生设计独立保存，可以共存。没有设计仍显示原空间。先用空间文件工具新建或选取 **已经放入本空间** 的文件，取得当前 `revision`、HTML 入口及各文件的元素 ID。新建空间文件本身会让这些文件在空间中可见；项目未发布不代表这些源文件私有。
+
+1. 同一轮授权必须包含 `space_get`、`space_update`、`space_read_file`，且角色的空间功能及对应权限均打开。通过已授权的 self 工具调用 `space_update(space_id,expected_revision,view)`，只提交 view。用当前项目文件的真实元素 ID 替换下例中的占位。
+2. `{"action":"project_draft","entry_id":"HTML_ITEM_ID","item_ids":["HTML_ITEM_ID","CSS_ITEM_ID","JS_ITEM_ID"]}`。预检同空间归属、白名单、数量、大小、修订和内容摘要；返回 `manifest_checked:true, executed:false, revision, receipt`。草稿只记录绑定，不复制内容，不在服务端执行代码。可用 `{"action":"project_inspect"}` 重新核对当前草稿。
+3. 使用最新 revision 和 `{"action":"project_publish","receipt":"RECEIPT"}` 发布；如有并发改动，重新读空间后再起草。用 `project_reset` 回到原生设计或储物格，`project_rollback` 切回上一份仍然有效的项目绑定；都需最新 revision。不会覆盖或还原文件内容。如要保留可回滚版本，请用新文件制作下一版，不要改写原文件。
+4. 只有显式请求 `GET /spaces/{space_id}?include_view_project=true` 且授权、当前绑定均有效，才附加 `view_project_v1:{version:1,revision,entry,files:{"文件名":"全文"}}`。空间索引、默认详情和角色 `space_get` 不返回该正文；客户端也检查文件名都在当前可见 file 元素中。草稿、过期、撤权或文件内容变化均不附带对应项目。保留窗口重新进入先等新授权结果，不用旧版缓存启动。
+5. 限同目录平铺文本文件（HTML/HTM、CSS、JS/MJS、JSON，最多 32 个，单文件 ≤256 KiB，含文件名总计 ≤1 MiB）。用相对脚本、模块及样式引用，例如 `<script type="module" src="./星空.mjs"></script>`；模块可写 `import * as THREE from "three"`，普通脚本有 `window.THREE`，均为本地固定 Three r185 核心。不要使用外网、CDN、fetch、额外插件、GLB 或磁盘路径。聊天、普通单文件预览只有自身，不能隐式读取同目录其他文件。
+6. 桌面 Windows 构建带隔离 worker 时，宿主只绘制 JPEG 并转发点击、滚动和有限按键；不是任意浏览器控制器或高帧率游戏引擎。单项目 180 秒上限，单次交互 4 秒、启动 20 秒、空闲 35 秒，Windows Job 限进程及内存。缺运行器、无 WebGL、错误、超时或撤权回到原生设计或安全阅读，不在宿主放开脚本。移动端不执行自由项目或 JS。沙箱静态 iframe 内有焦点时用 X 或遮罩关闭，宿主与交互画布可用 Esc。
 
 ## 4. 作品库 /studio（Phase 3A-2）
 

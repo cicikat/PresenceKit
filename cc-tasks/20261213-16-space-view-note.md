@@ -45,3 +45,12 @@ python -m pytest -q tests/test_studio_views.py tests/test_studio_space_crud_tool
 ### 追加：桌面角色头像
 
 只改桌面角色头像，不碰网页和个人头像。优先真图；缺失、加载中、坏图时显示角色名首个完整字素，无角色为 A。独立提交；验证角色栏、聊天和切换，以及中文、拉丁和组合字素。
+
+## PK16C 本地验收记录
+
+- 后端 64d4685，工具与 HTTP 合成身份测试 tests/test_studio_projects.py、tests/test_studio_views.py 共 12 项通过；连同退役、角色授权、国际化、工具发现、角色自身文件和空间等 227 项通过。契约见 docs/contracts/three-repo/desktop-v5-studio-and-capabilities.md §3.2。项目回执是清单核验，不声称服务器运行了作品。
+- 桌面 1e39d72（含头像 eeb095e）。TypeScript、Vite、结构检查通过；Vite 仍有大包提示。Vitest 935 通过、10 跳过（PRESENCEKIT_PROTOCOL_FIXTURES 指向同线后端 tests/protocol_fixtures/v1）。独立 ESLint 检查缺本地 eslint 包，未执行成功。没有 GitHub CI 结果。
+- Edge 合成数据入口：node scripts/character-avatar-browser.mjs；node scripts/studio-view-browser.mjs；node scripts/file-preview-contract-browser.mjs。覆盖头像、长信折叠/全文、长文滚动、图标下载、焦点恢复与原生降级。静态 HTML 仍为不透明无脚本 iframe，焦点进入正文后 Esc 不会跨域传出，X/遮罩可退出。
+- 离线交互：node scripts/space-preview-real-entry.mjs 仅替换 Tauri 传输，实际 React 窗口→打包 Windows worker，Studio 首帧 6310 模型像素，点击后 4565 像素变化，中文相对 JS/CSS、离线 Three r185、切回等待撤权、聊天点击、坏脚本退回长文末尾和宿主无外部请求通过。python scripts/check-space-preview.py --packaged 严格模式通过，独立场景 5591 模型像素，点击改变 4021，长信末尾及 7 项异常降级通过。构建方式见桌面 browser-sidecar/PK16-SPACE-PREVIEW.md。
+- Windows 原生层另验：cargo check --offline 通过；PK_SPACE_PREVIEW_RESOURCE 指向含 browser-workbench 的隔离资源目录，在编译后的应用库测试二进制运行 offline_preview:: --include-ignored --test-threads=1，4 项全过（实际 Job + Chromium 沙箱，含越窗/过期令牌拒绝、挂死回收）。这两套是分别验证的实际渲染器与原生层，非真实 Tauri 安装包端到端。
+- 手机 5f2a1b1，Flutter 22 项通过，analyze 无问题。两入口均为安全阅读，不执行 JS；未测 Android 真机、未构建 APK。未验证 macOS、实际安装窗口、真实角色和线上服务。全程仅本地，未推送、部署、安装或发布。
