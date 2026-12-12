@@ -113,6 +113,8 @@ def public_payload(record: dict) -> dict:
         payload["preview_url"] = f"/chat/artifacts/{artifact_id}/preview"
     if record.get("kind") == "image":
         payload["kind"] = "image"
+    if record.get("source_host"):
+        payload["source_host"] = record["source_host"]
     return payload
 
 
@@ -341,7 +343,20 @@ def store_generated_image(
     user_id: str | None = None,
     char_id: str | None = None,
 ) -> dict:
-    """Store a binary image outside the text-artifact contract and collect it."""
+    return _store_image(data, ext=ext, user_id=user_id, char_id=char_id)
+
+
+def store_web_image(data: bytes, *, ext: str, source_host: str, source_session: str,
+                    user_id: str, char_id: str) -> dict:
+    if (_turn_artifacts.get() is None or not re.fullmatch(r"[a-z0-9.-]{1,253}", source_host, re.I)
+            or not re.fullmatch(r"[a-f0-9]{64}", source_session)):
+        raise ArtifactError("当前私聊没有可用的图片附件范围。")
+    return _store_image(data, ext=ext, user_id=user_id, char_id=char_id,
+                        source_host=source_host, source_session=source_session)
+
+
+def _store_image(data: bytes, *, ext: str, user_id: str | None, char_id: str | None,
+                 source_host: str = "", source_session: str = "") -> dict:
     if not isinstance(data, bytes) or not data:
         raise ArtifactError("生成图为空。")
     if len(data) > MAX_IMAGE_BYTES:
@@ -354,7 +369,7 @@ def store_generated_image(
     paths = get_paths()
     root = paths.chat_artifacts_dir(uid, char_id=cid)
     index_path = paths.chat_artifacts_index(uid, char_id=cid)
-    filename = f"generated{ext}"
+    filename = f"{'web-image' if source_host else 'generated'}{ext}"
     target = _file_path(root, artifact_id, filename)
     with _lock_for(uid, cid):
         root.mkdir(parents=True, exist_ok=True)
@@ -376,6 +391,9 @@ def store_generated_image(
             "uid": uid,
             "char_id": cid,
         }
+        if source_host:
+            record["source_host"] = source_host
+            record["source_session"] = source_session
         items.append(record)
         overflow = items[:-MAX_FILES_PER_SCOPE] if len(items) > MAX_FILES_PER_SCOPE else []
         kept = items[-MAX_FILES_PER_SCOPE:]
@@ -566,7 +584,7 @@ def list_artifact_records(
 ) -> list[dict]:
     uid, char_id = _require_scope(uid, char_id)
     index_path = get_paths().chat_artifacts_index(uid, char_id=char_id)
-    items = _load_index(index_path)
+    items = [item for item in _load_index(index_path) if _session_allows(item)]
     items.reverse()
     return items[: max(1, min(int(limit), MAX_FILES_PER_SCOPE))]
 
@@ -575,6 +593,8 @@ def artifact_visibility(record: dict, refs: dict, linked: set[str]) -> dict:
     artifact_id = str(record.get("id") or "").lower()
     spaces = refs.get(("artifact_ref", artifact_id), [])
     in_chat = artifact_id in linked and record.get("private_draft") is not True
+    if record.get("source_host"):
+        return {"visibility": "current_chat_only", "space_ids": [], "in_chat_history": in_chat}
     visible = bool(spaces) or in_chat or record.get("private_draft") is not True
     return {
         "visibility": ("in_space" if spaces else "chat_history" if in_chat else
@@ -602,11 +622,22 @@ def list_owner_visible_records(*, uid: str, char_id: str, limit: int) -> list[di
     return [record for record in records if is_owner_visible(record, refs=refs)][:limit]
 
 
-def get_artifact_record(artifact_id: str, *, uid: str, char_id: str) -> dict | None:
+def _session_allows(record: dict, credential: str | None = None) -> bool:
+    if not record.get("source_host"):
+        return True
+    from core.tools.web_image_attachment import active_session_digest, session_digest
+
+    bound = str(record.get("source_session") or "")
+    current = session_digest(credential) if credential is not None else active_session_digest()
+    return bool(bound and current == bound)
+
+
+def get_artifact_record(artifact_id: str, *, uid: str, char_id: str,
+                        credential: str | None = None) -> dict | None:
     artifact_id = _validate_artifact_id(artifact_id)
     uid, char_id = _require_scope(uid, char_id)
     for item in _load_index(get_paths().chat_artifacts_index(uid, char_id=char_id)):
-        if str(item.get("id") or "").lower() == artifact_id:
+        if str(item.get("id") or "").lower() == artifact_id and _session_allows(item, credential):
             return item
     return None
 
@@ -687,14 +718,27 @@ def link_turn_artifacts(
         return False
 
 
-def artifacts_for_turns(turn_ids, *, uid: str, char_id: str) -> dict[str, list[dict]]:
+def scoped_chat_cards(items, *, uid, char_id, credential=None):
+    return [
+        card for card in items or []
+        if not card.get("source_host") or get_artifact_record(
+            card["id"], uid=uid, char_id=char_id, credential=credential)
+    ]
+
+
+def artifacts_for_turns(turn_ids, *, uid: str, char_id: str,
+                        credential: str | None = None) -> dict[str, list[dict]]:
     """Return {turn_id: [public payload]} for turns that have linked artifacts."""
     try:
         uid, char_id = _require_scope(uid, char_id)
     except ArtifactError:
         return {}
     links = _load_turn_links(_turn_links_path(uid, char_id))
-    return {t: links[t] for t in turn_ids if t in links}
+    return {
+        t: scoped
+        for t in turn_ids if t in links
+        if (scoped := scoped_chat_cards(links[t], uid=uid, char_id=char_id, credential=credential))
+    }
 
 
 def observability_snapshot(*, uid: str = "", char_id: str = "", limit: int = 50) -> dict:

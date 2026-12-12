@@ -321,6 +321,7 @@ async def record_assistant_turn(
     behavior = payload.get("behavior") if payload else None
     from core.tools.chat_artifacts import drain_turn_artifacts
     artifacts = drain_turn_artifacts()
+    mirror_artifacts = [card for card in artifacts if not card.get("source_host")]
 
     # Reality inlet pre-scrub (defense-in-depth): strip render markup then
     # action/narration content before passing to post_process.  This covers all
@@ -434,7 +435,7 @@ async def record_assistant_turn(
             projected = remember_final(
                 uid=uid, char_id=char_id, turn_id=_persisted_turn_id,
                 content=strip_render_tags(visible_text), display_text=visible_text,
-                request_id=request_id, artifacts=artifacts,
+                request_id=request_id, artifacts=mirror_artifacts,
             )
             if projected is not None:
                 publish(projected)
@@ -452,7 +453,7 @@ async def record_assistant_turn(
         turn_id=_persisted_turn_id or None,
         char_id=char_id,
         source=source,
-        artifacts=artifacts or None,
+        artifacts=mirror_artifacts or None,
         request_id=request_id or None,
         delivery_guard=delivery_guard,
         delivery_channel=delivery_channel,

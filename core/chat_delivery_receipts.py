@@ -113,8 +113,23 @@ def _offer(grant, result, channel):
     return {**result, "char_id": char_id, "domain": "reality", "delivery_receipt": receipt}
 
 
-async def final_response(grant, result, channel):
+async def final_response(grant, result, channel, *, recover_artifacts=False):
     """Optional additive projection after commit and execution completion."""
+    if recover_artifacts and isinstance(result, dict) and not result.get("artifacts"):
+        from core.tools.chat_artifacts import artifacts_for_turns
+        links = artifacts_for_turns(
+            (result.get("msg_id"), result.get("turn_id")), uid=grant.owner_id,
+            char_id=grant.char_id, credential=grant.token_label,
+        )
+        recovered = next(iter(links.values()), [])
+        if recovered:
+            result = {**result, "artifacts": recovered}
+    if isinstance(result, dict) and result.get("artifacts"):
+        from core.tools.chat_artifacts import scoped_chat_cards
+        result = {**result, "artifacts": scoped_chat_cards(
+            result["artifacts"], uid=grant.owner_id, char_id=grant.char_id,
+            credential=grant.token_label,
+        )}
     if (channel not in ("desktop", "mobile") or not isinstance(result, dict)
             or result.get("critical_written") is not True or result.get("incomplete")
             or result.get("state", "completed") != "completed"

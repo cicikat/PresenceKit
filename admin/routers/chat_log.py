@@ -525,7 +525,7 @@ async def get_day(
         from core.tools.chat_artifacts import artifacts_for_turns
         linked = artifacts_for_turns(
             [e["turn_id"] for e in entries if e.get("turn_id")],
-            uid=grant.owner_id, char_id=resolved,
+            uid=grant.owner_id, char_id=resolved, credential=grant.token_label,
         )
         for entry in entries:
             if entry.get("turn_id") in linked:

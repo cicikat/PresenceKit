@@ -115,7 +115,7 @@ async def commit_and_deliver(turn: OwnerChatTurn, prepared: PreparedTurn,
     # record_assistant_turn 已通过 exclude_origin_channel="desktop" 跳过 desktop fanout，
     # 此处是唯一一次向 desktop WS 推送 canonical channel_message，不会重复。
     logger.debug("[owner_chat] stage=deliver request_id=%s", request_id)
-    if _stream_msg_id and reply:
+    if _stream_msg_id and reply and not any(card.get("source_host") for card in turn_result.artifacts):
         await _dws.push_message(
             visible_reply,
             msg_id=_stream_msg_id,
