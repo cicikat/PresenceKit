@@ -22,18 +22,22 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
+import math
 import logging
 import os
 import re
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from core.safe_write import safe_append_jsonl, safe_write_json
 from core.sandbox import get_paths
+from core.scoped_file_lock import file_lock
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +201,16 @@ def _vault_path() -> Path:
     return get_paths().credential_vault_file()
 
 
+@contextmanager
+def _transaction():
+    # The ledger and store share one lock, including across admin workers.
+    try:
+        with _LOCK, file_lock(_vault_path().with_suffix(".lock")):
+            yield
+    except OSError as exc:
+        raise VaultError("vault_store_write_failed") from exc
+
+
 def _load_store() -> dict[str, Any]:
     path = _vault_path()
     if not path.is_file():
@@ -205,7 +219,8 @@ def _load_store() -> dict[str, Any]:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise VaultError("vault_store_corrupt") from exc
-    if not isinstance(raw, dict) or not isinstance(raw.get("credentials"), list):
+    if (not isinstance(raw, dict) or not isinstance(raw.get("credentials"), list)
+            or not isinstance(raw.get("request_bindings", {}), dict)):
         raise VaultError("vault_store_corrupt")
     return raw
 
@@ -213,7 +228,7 @@ def _load_store() -> dict[str, Any]:
 def _save_store(store: dict[str, Any]) -> None:
     path = _vault_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not safe_write_json(path, store):
+    if not safe_write_json(path, store, keep_bak=False):
         raise VaultError("vault_store_write_failed")
     try:
         os.chmod(path, 0o600)
@@ -254,7 +269,7 @@ def _validate_kind(kind: str) -> str:
 
 # ── CRUD (internal API; plaintext only leaves via reveal/injection) ─────────
 
-def create_credential(
+def _new_record(
     *,
     label: str,
     secret_value: str,
@@ -286,18 +301,23 @@ def create_credential(
         "created_at": now,
         "updated_at": now,
     }
-    with _LOCK:
+    return item
+
+
+def create_credential(**fields: Any) -> dict[str, Any]:
+    with _transaction():
+        item = _new_record(**fields)
         store = _load_store()
         store["credentials"].append(item)
         _save_store(store)
     return _metadata(item)
 
 
-def list_credentials() -> list[dict[str, Any]]:
+def list_credentials(*, include_presence: bool = False) -> list[dict[str, Any]]:
     """Metadata-only list: no plaintext, no ciphertext, ever."""
     store = _load_store()
     return [
-        _metadata(item)
+        dict(_metadata(item), secret_set=bool(item.get("secret_ciphertext"))) if include_presence else _metadata(item)
         for item in store.get("credentials") or []
         if isinstance(item, dict)
     ]
@@ -317,7 +337,7 @@ def reveal_secret(credential_id: str) -> str:
 
 
 def update_credential(credential_id: str, **fields: Any) -> dict[str, Any]:
-    with _LOCK:
+    with _transaction():
         store = _load_store()
         item = _find(store, str(credential_id or ""))
         if item is None:
@@ -337,7 +357,7 @@ def update_credential(credential_id: str, **fields: Any) -> dict[str, Any]:
 
 
 def delete_credential(credential_id: str) -> bool:
-    with _LOCK:
+    with _transaction():
         store = _load_store()
         before = len(store.get("credentials") or [])
         store["credentials"] = [
@@ -352,18 +372,23 @@ def delete_credential(credential_id: str) -> bool:
 
 # ── Audit (metadata only; mirrors admin.audit's jsonl convention) ───────────
 
-def record_audit(event: str, *, credential_id: str = "", source: str = "") -> None:
+def record_audit(
+    event: str, *, credential_id: str = "", request_id: str = "",
+    source: str = "", result: str = "ok",
+) -> None:
     record = {
         "ts": time.time(),
         "event": str(event),
         "label": "credential-vault",
-        "credential_id": str(credential_id or ""),
+        "credential_id": credential_id if re.fullmatch(r"cred_[0-9a-f]{12}", credential_id) else "",
+        "request_id": request_id if re.fullmatch(r"creq_[0-9a-f]{16}", request_id) else "",
+        "result": result,
         "source": str(source or ""),
     }
     try:
         safe_append_jsonl(get_paths().auth_audit_log(), record)
     except Exception:
-        logger.warning("vault audit append failed", exc_info=True)
+        logger.warning("vault audit append failed")
 
 
 # ── Last-hop injection material ─────────────────────────────────────────────
@@ -451,13 +476,26 @@ def _load_requests() -> dict[str, Any]:
         raise VaultError("vault_requests_corrupt") from exc
     if not isinstance(raw, dict) or not isinstance(raw.get("requests"), list):
         raise VaultError("vault_requests_corrupt")
+    # Recover an interrupted submit. Only the encrypted store's atomic
+    # replacement commits a binding. Its private receipt survives deletion.
+    staged = [r for r in raw["requests"] if isinstance(r, dict) and "_binding" in r]
+    if staged:
+        receipts = _load_store().get("request_bindings", {})
+        for item in staged:
+            candidate = item.pop("_binding")
+            if candidate and receipts.get(item.get("credential_request_id")) == candidate:
+                item.update(status="submitted", submitted_credential_id=candidate)
+            else:
+                item.update(status="pending", submitted_credential_id="")
+        # Persist on the next write. Even during a ledger outage a committed
+        # receipt must remain visible for reads and idempotent retries.
     return raw
 
 
 def _save_requests(ledger: dict[str, Any]) -> None:
     path = _requests_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not safe_write_json(path, ledger):
+    if not safe_write_json(path, ledger, keep_bak=False):
         raise VaultError("vault_store_write_failed")
 
 
@@ -478,6 +516,14 @@ def _request_public(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _expired(item: dict[str, Any], now: float) -> bool:
+    try:
+        expiry = float(item.get("expires_at") or 0)
+    except (TypeError, ValueError, OverflowError):
+        return True
+    return not math.isfinite(expiry) or expiry <= now
+
+
 def _expire_stale(ledger: dict[str, Any]) -> bool:
     now = time.time()
     changed = False
@@ -485,7 +531,7 @@ def _expire_stale(ledger: dict[str, Any]) -> bool:
         if (
             isinstance(item, dict)
             and item.get("status") == "pending"
-            and float(item.get("expires_at") or 0) < now
+            and _expired(item, now)
         ):
             item["status"] = "expired"
             changed = True
@@ -521,7 +567,7 @@ def create_request(
         "expires_at": now + REQUEST_TTL_S,
         "submitted_credential_id": "",
     }
-    with _LOCK:
+    with _transaction():
         ledger = _load_requests()
         _expire_stale(ledger)
         ledger["requests"].append(item)
@@ -537,7 +583,7 @@ def _find_request(ledger: dict[str, Any], request_id: str) -> dict[str, Any] | N
 
 
 def get_request(request_id: str) -> dict[str, Any] | None:
-    with _LOCK:
+    with _transaction():
         ledger = _load_requests()
         if _expire_stale(ledger):
             _save_requests(ledger)
@@ -546,7 +592,7 @@ def get_request(request_id: str) -> dict[str, Any] | None:
 
 
 def list_pending_requests() -> list[dict[str, Any]]:
-    with _LOCK:
+    with _transaction():
         ledger = _load_requests()
         if _expire_stale(ledger):
             _save_requests(ledger)
@@ -559,20 +605,7 @@ def list_pending_requests() -> list[dict[str, Any]]:
 
 
 def cancel_request(request_id: str) -> dict[str, Any]:
-    with _LOCK:
-        ledger = _load_requests()
-        _expire_stale(ledger)
-        item = _find_request(ledger, str(request_id or ""))
-        if item is None:
-            raise VaultError("credential_request_not_found")
-        if item.get("status") == "pending":
-            item["status"] = "cancelled"
-            _save_requests(ledger)
-    return _request_public(item)
-
-
-def mark_request_submitted(request_id: str, credential_id: str) -> dict[str, Any]:
-    with _LOCK:
+    with _transaction():
         ledger = _load_requests()
         _expire_stale(ledger)
         item = _find_request(ledger, str(request_id or ""))
@@ -580,10 +613,66 @@ def mark_request_submitted(request_id: str, credential_id: str) -> dict[str, Any
             raise VaultError("credential_request_not_found")
         if item.get("status") != "pending":
             raise VaultError("credential_request_not_pending")
-        item["status"] = "submitted"
-        item["submitted_credential_id"] = str(credential_id or "")
+        item["status"] = "cancelled"
         _save_requests(ledger)
     return _request_public(item)
+
+
+def _check_target(request: dict[str, Any], fields: dict[str, Any]) -> None:
+    # Omitted prefilled data is supported by older clients. A caller may
+    # complete missing fields, not re-target a submitted task.
+    for key in ("label", "kind", "url", "site_name", "username"):
+        expected = str(request.get(key) or "")
+        if expected and fields.setdefault(key, expected) != expected:
+            raise VaultError("request_conflict")
+    fields.setdefault("notes", request.get("notes") or "")
+
+
+def submit_request(
+    request_id: str, **fields: Any,
+) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """Return (metadata, public request, newly committed) under one lock."""
+    with _transaction():
+        ledger = _load_requests()
+        request = _find_request(ledger, request_id)
+        if request is None:
+            raise VaultError("credential_request_not_found")
+        if _expire_stale(ledger):
+            _save_requests(ledger)
+        if request.get("status") not in ("pending", "submitted"):
+            raise VaultError("credential_request_not_pending")
+        _check_target(request, fields)
+        store = _load_store()
+        if request["status"] == "submitted":
+            item = _find(store, request.get("submitted_credential_id"))
+            if not item or any(item.get(k) != v for k, v in fields.items() if k != "secret_value"):
+                raise VaultError("request_conflict")
+            if not hmac.compare_digest(
+                _decrypt(item["secret_ciphertext"]).encode(), fields["secret_value"].encode()
+            ):
+                raise VaultError("request_conflict")
+            return _metadata(item), _request_public(request), False
+
+        receipts = store.setdefault("request_bindings", {})
+        if request_id in receipts:
+            raise VaultError("request_conflict")
+        item = _new_record(**fields)
+        credential_id = item["credential_id"]
+        request.update(status="submitting", _binding=credential_id)
+        _save_requests(ledger)
+        if _expired(request, time.time()):
+            raise VaultError("credential_request_not_pending")
+        receipts[request_id] = credential_id
+        store["credentials"].append(item)
+        _save_store(store)
+        request.pop("_binding")
+        request.update(status="submitted", submitted_credential_id=credential_id)
+        try:
+            _save_requests(ledger)
+        except (VaultError, OSError):
+            # Acknowledgement failed after commit; _load_requests repairs it.
+            logger.warning("vault request acknowledgement deferred")
+        return _metadata(item), _request_public(request), True
 
 
 # ── Owner notifications (signals + channel broadcast; metadata only) ────────

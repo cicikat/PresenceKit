@@ -9,12 +9,41 @@ only through the explicit reveal endpoint, which writes a metadata-only
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
 
-router = APIRouter()
+
+class _VaultRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def respond(request: Request):
+            from core import credential_vault
+
+            try:
+                response = await handle(request)
+            except RequestValidationError:
+                # Do not reflect invalid input (including nested secrets).
+                credential_vault.record_audit("vault_validation_failed", source="admin_api", result="failed")
+                raise HTTPException(status_code=422, detail="validation.invalid_request") from None
+            except credential_vault.VaultError as exc:
+                credential_vault.record_audit(
+                    "vault_" + self.endpoint.__name__ + "_failed", source="admin_api", result="failed",
+                    credential_id=request.path_params.get("credential_id", ""),
+                    request_id=request.path_params.get("request_id", ""),
+                )
+                raise _vault_error(exc) from None
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        return respond
+
+
+router = APIRouter(route_class=_VaultRoute)
 
 _MASK = "••••••••"
 
@@ -23,23 +52,16 @@ def _vault_error(exc: Exception) -> HTTPException:
     code = getattr(exc, "code", "vault_error")
     if code in {"credential_not_found", "credential_request_not_found"}:
         return HTTPException(status_code=404, detail=code)
-    if code == "vault_key_unavailable":
+    if code == "request_conflict":
+        return HTTPException(status_code=409, detail=code)
+    if code in {"vault_key_unavailable", "vault_store_write_failed"}:
         return HTTPException(status_code=503, detail=code)
     return HTTPException(status_code=400, detail=code)
 
 
 def _masked_view(item: dict) -> dict:
-    """Metadata + full mask + a bounded tail preview; never the plaintext."""
-    from core import credential_vault
-
-    view = dict(item)
-    try:
-        secret = credential_vault.reveal_secret(str(item.get("credential_id") or ""))
-        view["secret_preview"] = ("••••" + secret[-2:]) if len(secret) >= 4 else _MASK
-    except credential_vault.VaultError:
-        view["secret_preview"] = _MASK
-    view["secret_value"] = _MASK
-    return view
+    # Older clients expect both mask fields. Neither depends on plaintext.
+    return dict(item, secret_set=item.get("secret_set", True), secret_preview=_MASK, secret_value=_MASK)
 
 
 class CredentialCreateBody(BaseModel):
@@ -69,10 +91,7 @@ class CredentialPatchBody(BaseModel):
 async def list_vault_credentials(_auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
-    try:
-        items = credential_vault.list_credentials()
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
+    items = credential_vault.list_credentials(include_presence=True)
     return {"credentials": [_masked_view(item) for item in items]}
 
 
@@ -80,10 +99,7 @@ async def list_vault_credentials(_auth=Depends(require_scopes("admin"))):
 async def reveal_vault_credential(credential_id: str, _auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
-    try:
-        secret = credential_vault.reveal_secret(credential_id)
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
+    secret = credential_vault.reveal_secret(credential_id)
     # Audit carries credential_id/time/source only — never the plaintext.
     credential_vault.record_audit(
         "vault_revealed", credential_id=credential_id, source="admin_api")
@@ -94,32 +110,21 @@ async def reveal_vault_credential(credential_id: str, _auth=Depends(require_scop
 async def create_vault_credential(body: CredentialCreateBody, _auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
-    try:
-        item = credential_vault.create_credential(
-            label=body.label,
-            secret_value=body.secret_value,
-            kind=body.kind,
-            site_name=body.site_name,
-            url=body.url,
-            username=body.username,
-            notes=body.notes,
-            enabled=body.enabled,
-        )
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
-    result = {"credential": _masked_view(item)}
-    if body.credential_request_id:
-        try:
-            request = credential_vault.mark_request_submitted(
-                body.credential_request_id, str(item["credential_id"]))
-        except credential_vault.VaultError as exc:
-            raise _vault_error(exc) from exc
-        result["credential_request"] = request
-        # Linked sandbox task: wake the main brain via the Autonomy signal
-        # queue; it resumes the task with reply_sandbox_task(credential_ids).
-        if request.get("sandbox_task_id"):
-            credential_vault.emit_request_signal(request, "submitted")
-    return result
+    fields = body.model_dump(exclude_unset=True, exclude={"credential_request_id"})
+    request_id = body.credential_request_id
+    if not request_id:
+        item = credential_vault.create_credential(**fields)
+        credential_vault.record_audit("vault_created", credential_id=item["credential_id"], source="admin_api")
+        return {"credential": _masked_view(item)}
+
+    item, request, created = credential_vault.submit_request(request_id, **fields)
+    credential_vault.record_audit(
+        "vault_submitted" if created else "vault_replayed", credential_id=item["credential_id"],
+        request_id=request_id, source="admin_api",
+    )
+    if created and request.get("sandbox_task_id"):
+        credential_vault.emit_request_signal(request, "submitted")
+    return {"credential": _masked_view(item), "credential_request": request}
 
 
 @router.patch("/vault/credentials/{credential_id}", summary="修改凭据元数据/秘密/启用开关")
@@ -130,10 +135,8 @@ async def patch_vault_credential(
     from core import credential_vault
 
     fields = {key: value for key, value in body.model_dump().items() if value is not None}
-    try:
-        item = credential_vault.update_credential(credential_id, **fields)
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
+    item = credential_vault.update_credential(credential_id, **fields)
+    credential_vault.record_audit("vault_updated", credential_id=credential_id, source="admin_api")
     return {"credential": _masked_view(item)}
 
 
@@ -142,7 +145,8 @@ async def delete_vault_credential(credential_id: str, _auth=Depends(require_scop
     from core import credential_vault
 
     if not credential_vault.delete_credential(credential_id):
-        raise HTTPException(status_code=404, detail="credential_not_found")
+        raise credential_vault.VaultError("credential_not_found")
+    credential_vault.record_audit("vault_deleted", credential_id=credential_id, source="admin_api")
     return {"deleted": True, "credential_id": credential_id}
 
 
@@ -150,20 +154,15 @@ async def delete_vault_credential(credential_id: str, _auth=Depends(require_scop
 async def list_pending_vault_requests(_auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
-    try:
-        return {"requests": credential_vault.list_pending_requests()}
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
+    return {"requests": credential_vault.list_pending_requests()}
 
 
 @router.post("/vault/requests/{request_id}/cancel", summary="取消凭据填写请求单")
 async def cancel_vault_request(request_id: str, _auth=Depends(require_scopes("admin"))):
     from core import credential_vault
 
-    try:
-        request = credential_vault.cancel_request(request_id)
-    except credential_vault.VaultError as exc:
-        raise _vault_error(exc) from exc
+    request = credential_vault.cancel_request(request_id)
+    credential_vault.record_audit("vault_request_cancelled", request_id=request_id, source="admin_api")
     if request.get("sandbox_task_id"):
         # Notify the main brain so it can stop or re-dispatch the linked task.
         credential_vault.emit_request_signal(request, "cancelled")

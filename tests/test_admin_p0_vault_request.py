@@ -124,3 +124,121 @@ def test_vault_write_and_reveal_audits_contain_no_secret(panel, sandbox):
     actions = {x["event"] for x in events if x.get("credential_id") == credential}
     assert "vault_revealed" in actions
     assert actions - {"vault_revealed"}
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_restart_on_either_side_of_commit(panel, monkeypatch, committed):
+    class PowerLoss(BaseException):
+        pass
+
+    save = vault._save_store
+
+    def stop(store):
+        if committed:
+            save(store)
+        raise PowerLoss
+
+    fields = pending()
+    request_id = fields.pop("credential_request_id")
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "_save_store", stop)
+        with pytest.raises(PowerLoss):
+            vault.submit_request(request_id, **fields)
+    vault.reset_key_cache_for_tests()
+    assert count(panel) == int(committed)
+    assert vault.get_request(request_id)["status"] == ("submitted" if committed else "pending")
+    response = panel.post("/vault/credentials", json=dict(fields, credential_request_id=request_id))
+    assert response.status_code == 200
+    assert count(panel) == 1
+
+
+def test_repair_after_lost_ack_then_delete_does_not_resurrect(panel, monkeypatch):
+    fields = pending()
+    request_id = fields["credential_request_id"]
+    save = vault._save_requests
+
+    def miss_ack(ledger):
+        if any(x.get("status") == "submitted" for x in ledger["requests"]):
+            raise vault.VaultError("vault_store_write_failed")
+        save(ledger)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "_save_requests", miss_ack)
+        assert panel.post("/vault/credentials", json=fields).status_code == 200
+        assert panel.post("/vault/credentials", json=fields).status_code == 200
+    item = vault.get_request(request_id)
+    assert item["status"] == "submitted"
+    path = "/vault/credentials/" + item["submitted_credential_id"]
+    assert panel.delete(path).status_code == 200
+    assert panel.post("/vault/credentials", json=fields).status_code == 409
+    assert vault.get_request(request_id)["status"] == "submitted"
+    assert count(panel) == 0
+
+
+def test_target_conflict_and_consumer_and_signal_once(panel, monkeypatch):
+    calls = []
+    monkeypatch.setattr(vault, "emit_request_signal", lambda req, event: calls.append(event))
+    req = vault.create_request(label="Fixture", url="https://fixture.invalid/", kind="token",
+                               sandbox_task_id="synthetic")
+    body = dict(label="Fixture", secret_value=secrets.token_hex(16),
+                credential_request_id=req["credential_request_id"])
+    for edits in ({"url": "https://other.invalid/"}, {"kind": "other"}, {"label": "Other"}):
+        assert panel.post("/vault/credentials", json=dict(body, **edits)).status_code == 409
+    assert count(panel) == 0 and not calls
+    response = panel.post("/vault/credentials", json=body)
+    assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store"
+    assert panel.post("/vault/credentials", json=body).status_code == 200
+    changed = dict(body, secret_value=secrets.token_hex(16))
+    assert panel.post("/vault/credentials", json=changed).status_code == 409
+    assert calls == ["submitted"]
+    assert count(panel) == 1
+    item = response.json()["credential"]
+    assert item["url"] == req["url"] and item["kind"] == req["kind"]
+    cid = item["credential_id"]
+    materials = vault.build_injection([cid])
+    consumed = materials["secrets"] == [body["secret_value"]]
+    assert consumed
+    assert panel.patch("/vault/credentials/" + cid, json={"enabled": False}).status_code == 200
+    with pytest.raises(vault.VaultError, match="credential_disabled_or_missing"):
+        vault.build_injection([cid])
+
+
+def test_write_rejection_and_no_key_and_validation_privacy(panel, monkeypatch, sandbox):
+    fields = pending()
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "_save_store", lambda _: (_ for _ in ()).throw(OSError()))
+        assert panel.post("/vault/credentials", json=fields).status_code == 503
+    with monkeypatch.context() as patch:
+        patch.setattr(vault, "_fernet", lambda: (_ for _ in ()).throw(vault.VaultError("vault_key_unavailable")))
+        assert panel.post("/vault/credentials", json=fields).status_code == 503
+    assert count(panel) == 0
+    invalid = panel.post("/vault/credentials", json=dict(fields, secret_value=[fields["secret_value"]]))
+    assert invalid.status_code == 422
+    audit = sandbox.auth_audit_log().read_text(encoding="utf-8")
+    private = fields["secret_value"] not in invalid.text + audit
+    assert private
+    results = [json.loads(line) for line in audit.splitlines()]
+    assert sum(row.get("result") == "failed" for row in results) >= 3
+    assert not any(row.get("event") == "vault_submitted" for row in results)
+
+
+def test_cancel_submit_race_has_one_winner(panel, monkeypatch):
+    req = vault.create_request(label="Fixture", sandbox_task_id="synthetic")
+    body = dict(label="Fixture", secret_value=secrets.token_hex(16),
+                credential_request_id=req["credential_request_id"])
+    calls = []
+    monkeypatch.setattr(vault, "emit_request_signal", lambda req, event: calls.append(event))
+    barrier = Barrier(2)
+
+    def action(route, data):
+        barrier.wait(timeout=5)
+        return panel.post(route, json=data).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        cancel = pool.submit(action, f"/vault/requests/{req['credential_request_id']}/cancel", {})
+        submit = pool.submit(action, "/vault/credentials", body)
+        assert sorted([cancel.result(timeout=15), submit.result(timeout=15)]) == [200, 400]
+    state = vault.get_request(req["credential_request_id"])["status"]
+    assert calls == [state]
+    assert count(panel) == int(state == "submitted")
