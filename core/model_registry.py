@@ -164,71 +164,65 @@ def _char_model_routing(char_id: str) -> str | None:
         return None
 
 
-def _resolve_preset_name(call_category: str, char_id: str | None = None) -> str:
-    """Map a call_category to a preset name via the active routing profile.
-
-    Routing profile selection:
-      1. 显式 char_id 给定（Brief 30）→ 读该角色卡 presence_ext.model_routing；
-         否则活跃角色卡 presence_ext.model_routing（Brief 29 · 3.2）
-      2. 若该 profile 存在于 routing_profiles → 用它，否则回落全局 active_routing
-         （profile 不存在时记 warning）
-
-    Fallback chain within the chosen profile:
-      1. profile → call_category key
-      2. → model_presets.default_preset (if that name still exists)
-      3. → "chat" key in same profile
-      4. → first preset name in presets dict
-    Compatibility chains (sensor_judge / ime_judge / scenario_reconcile) keep
-    their intent/chat hops before default_preset, so old profiles without the
-    new field still behave the same.
-    """
-    mp = _get_preset_config()
-    profiles = mp.get("routing_profiles", {})
+def _effective_profile_name(
+    mp: dict,
+    *,
+    call_category: str,
+    char_id: str | None = None,
+    profile_name: str | None = None,
+) -> str:
+    """Choose the same scope for primary, fallback, and UI, including explicit previews."""
     active = mp.get("active_routing", "default")
-
-    char_routing = _char_model_routing(char_id) if char_id else _active_char_model_routing()
     if call_category == "sandbox_worker":
-        # 云沙盒子代理与角色卡解耦：不吃角色卡 model_routing 覆盖，只走全局
-        # profile 的 sandbox_worker 分类 → default_preset → chat 回退链。
-        char_routing = None
-    if char_routing:
-        if char_routing in profiles:
-            active = char_routing
-        else:
-            logger.warning(
-                "[model_registry] 角色卡 model_routing=%r 不是已知 routing profile，回落全局 active_routing=%r",
-                char_routing, active,
-            )
+        return active
+    if profile_name:
+        return profile_name
+    bound = _char_model_routing(char_id) if char_id else _active_char_model_routing()
+    if bound:
+        if bound in (mp.get("routing_profiles") or {}):
+            return bound
+        logger.warning(
+            "[model_registry] 角色卡 model_routing=%r 不是已知 routing profile，回落全局 active_routing=%r",
+            bound, active,
+        )
+    return active
+
+
+def _category_choice(mp: dict, active: str, category: str) -> tuple[str, str]:
+    """Resolve one configured category; the source is part of the admin projection."""
+    profiles = mp.get("routing_profiles", {})
+    presets = mp.get("presets", {})
+    if category in {"tool_executor", "role_helper"}:
+        name = (profiles.get(active) or {}).get(category)
+        return (name, "category") if name and name in presets else ("", "off")
 
     profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
-    default_name = _default_preset_name(mp)
-    # Old routing profiles predate sensor_judge.  Preserve their lightweight
-    # intent route before falling back to chat; all other categories retain
-    # the established category -> default_preset -> chat fallback.
-    if call_category in {"tool_executor", "role_helper"}:
-        # Never inherit chat/default for an unconfigured private read worker.
-        name = (profiles.get(active) or {}).get(call_category)
-        if not name or name not in mp.get("presets", {}):
-            raise ValueError(f"{call_category}_route_unconfigured")
-        return name
-    if call_category == "scenario_reconcile":
-        name = profile.get("scenario_reconcile") or profile.get("intent") or profile.get("chat") or default_name
-    elif call_category == "invariants_relation":
-        name = profile.get(call_category) or profile.get("summary") or default_name or profile.get("chat")
-    elif call_category in {"ime_judge", "minecraft_reaction"}:
-        name = (
-            profile.get(call_category)
-            or profile.get("sensor_judge")
-            or profile.get("intent")
-            or profile.get("chat")
-            or default_name
-        )
-    elif call_category == "sensor_judge":
-        name = profile.get("sensor_judge") or profile.get("intent") or profile.get("chat") or default_name
+    if profile.get(category):
+        return profile[category], "category"
+
+    default = (_default_preset_name(mp), "default_preset")
+    chat = (profile.get("chat"), "chat_fallback")
+    intent = (profile.get("intent"), "intent_fallback")
+    if category == "invariants_relation":
+        choices = ((profile.get("summary"), "summary_fallback"), default, chat)
+    elif category in {"scenario_reconcile", "sensor_judge"}:
+        choices = (intent, chat, default)
+    elif category in {"ime_judge", "minecraft_reaction"}:
+        choices = ((profile.get("sensor_judge"), "sensor_fallback"), intent, chat, default)
     else:
-        name = profile.get(call_category) or default_name or profile.get("chat")
-    if not name:
-        name = next(iter(mp.get("presets", {})), "legacy")
+        choices = (default, chat)
+    for name, source in choices:
+        if name:
+            return name, source
+    return next(iter(presets), "legacy"), "first_preset"
+
+
+def _resolve_preset_name(call_category: str, char_id: str | None = None) -> str:
+    mp = _get_preset_config()
+    active = _effective_profile_name(mp, call_category=call_category, char_id=char_id)
+    name, source = _category_choice(mp, active, call_category)
+    if source == "off":
+        raise ValueError(f"{call_category}_route_unconfigured")
     return name
 
 
@@ -273,50 +267,10 @@ def resolve_category_info(
 ) -> dict[str, Any]:
     """Return safe effective preset and fallback source for admin/telemetry."""
     mp = _get_preset_config()
-    profiles = mp.get("routing_profiles", {})
-    active = profile_name or mp.get("active_routing", "default")
-    if not profile_name:
-        char_routing = _char_model_routing(char_id) if char_id else _active_char_model_routing()
-        if call_category != "sandbox_worker" and char_routing in profiles:
-            active = char_routing
-    profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
-    if call_category == "scenario_reconcile":
-        candidates = (("scenario_reconcile", "category"), ("intent", "intent_fallback"), ("chat", "chat_fallback"))
-    elif call_category == "invariants_relation":
-        candidates = ((call_category, "category"), ("summary", "summary_fallback"), ("chat", "chat_fallback"))
-    elif call_category in {"ime_judge", "minecraft_reaction"}:
-        candidates = ((call_category, "category"), ("sensor_judge", "sensor_fallback"), ("intent", "intent_fallback"), ("chat", "chat_fallback"))
-    elif call_category == "sensor_judge":
-        candidates = (("sensor_judge", "category"), ("intent", "intent_fallback"), ("chat", "chat_fallback"))
-    else:
-        candidates = ((call_category, "category"), ("chat", "chat_fallback"))
-    preset_name = ""
-    source = "first_preset"
-    default_name = _default_preset_name(mp)
-    for key, candidate_source in candidates:
-        if profile.get(key):
-            preset_name = str(profile[key])
-            source = candidate_source
-            break
-        if (
-            key == call_category
-            and call_category not in ("scenario_reconcile", "ime_judge", "sensor_judge", "minecraft_reaction", "invariants_relation")
-            and default_name
-        ):
-            preset_name = default_name
-            source = "default_preset"
-            break
-    if not preset_name:
-        if default_name:
-            preset_name = default_name
-            source = "default_preset"
-        else:
-            preset_name = str(next(iter(mp.get("presets", {})), "legacy"))
-    if call_category in {"tool_executor", "role_helper"}:
-        preset_name = (profiles.get(active) or {}).get(call_category) or ""
-        source = "category" if preset_name in mp.get("presets", {}) else "off"
-        if source == "off":
-            preset_name = ""
+    active = _effective_profile_name(
+        mp, call_category=call_category, char_id=char_id, profile_name=profile_name,
+    )
+    preset_name, source = _category_choice(mp, active, call_category)
     preset = mp.get("presets", {}).get(preset_name, {})
     fallback = resolve_fallback_route(
         call_category,
@@ -371,21 +325,6 @@ def normalize_fallback_routes(mp: dict | None) -> dict[str, dict[str, str]]:
     return _normalize_fallback_map(mp.get("fallback_routes"))
 
 
-def _effective_profile_name(
-    mp: dict,
-    *,
-    char_id: str | None = None,
-    profile_name: str | None = None,
-) -> str:
-    profiles = mp.get("routing_profiles", {})
-    active = profile_name or mp.get("active_routing", "default")
-    if not profile_name:
-        char_routing = _char_model_routing(char_id) if char_id else _active_char_model_routing()
-        if char_routing in profiles:
-            active = char_routing
-    return active if isinstance(active, str) else "default"
-
-
 def resolve_fallback_route(
     call_category: str,
     *,
@@ -403,7 +342,7 @@ def resolve_fallback_route(
     mp = mp if mp is not None else _get_preset_config()
     profiles = mp.get("routing_profiles", {}) or {}
     presets = mp.get("presets", {}) or {}
-    active = _effective_profile_name(mp, char_id=char_id, profile_name=profile_name)
+    active = _effective_profile_name(mp, call_category=call_category, char_id=char_id, profile_name=profile_name)
     if call_category in {"tool_executor", "role_helper"}:
         return {"preset": "", "source": "off", "profile": active, "refused_reason": ""}
     routes = _normalize_fallback_map(mp.get("fallback_routes"))
