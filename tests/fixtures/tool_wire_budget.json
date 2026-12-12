@@ -1,0 +1,178 @@
+{
+  "baseline_sha": "a440057c81b7cbdc1944d7ec1c5a52b160694280",
+  "names": {
+    "chat": ["device_workspace_list", "load_tools_artifacts", "load_tools_info", "load_tools_life", "load_tools_mcp", "load_tools_memory", "load_tools_media", "load_tools_device_files", "load_tools_character_plans"],
+    "recent": ["device_workspace_list", "load_tools_artifacts", "load_tools_info", "get_ambient_state", "load_tools_mcp", "load_tools_memory", "load_tools_media", "load_tools_device_files", "load_tools_character_plans"],
+    "file": ["device_workspace_list", "load_tools_artifacts", "load_tools_info", "load_tools_life", "load_tools_mcp", "load_tools_memory", "load_tools_media", "device_file_read", "load_tools_character_plans"],
+    "wake": ["device_workspace_list", "load_tools_artifacts", "load_tools_info", "load_tools_life", "load_tools_mcp", "load_tools_memory", "load_tools_media", "load_tools_device_files", "list_self_wakeups"],
+    "image": ["device_workspace_list", "load_tools_artifacts", "load_tools_info", "load_tools_life", "load_tools_mcp", "load_tools_memory", "generate_image", "load_tools_device_files", "load_tools_character_plans"]
+  },
+  "layers": {
+    "zh": {
+      "default": {
+        "11.6_tool_discovery": [398, 828],
+        "11.5_tool_nudge": [130, 374]
+      },
+      "image": {
+        "11.6_tool_discovery": [385, 839],
+        "11.5_tool_nudge": [130, 374]
+      }
+    },
+    "en": {
+      "default": {
+        "11.6_tool_discovery": [803, 855],
+        "11.5_tool_nudge": [372, 372]
+      },
+      "image": {
+        "11.6_tool_discovery": [877, 905],
+        "11.5_tool_nudge": [372, 372]
+      }
+    }
+  },
+  "wire": {
+    "chat_completions/zh": {
+      "tools": {
+        "chat": [2293, 3607],
+        "recent": [2464, 3790],
+        "file": [3064, 4380],
+        "wake": [2408, 3760],
+        "image": [3089, 4945]
+      },
+      "per_tool": {
+        "device_workspace_list": 385,
+        "load_tools_artifacts": 222,
+        "load_tools_info": 249,
+        "load_tools_life": 232,
+        "load_tools_mcp": 174,
+        "load_tools_memory": 232,
+        "load_tools_media": 263,
+        "load_tools_device_files": 277,
+        "load_tools_character_plans": 249,
+        "get_ambient_state": 403,
+        "device_file_read": 1048,
+        "list_self_wakeups": 364,
+        "generate_image": 1059
+      }
+    },
+    "chat_completions/en": {
+      "tools": {
+        "chat": [3207, 3359],
+        "recent": [3363, 3611],
+        "file": [3880, 4128],
+        "wake": [3262, 3510],
+        "image": [4655, 4881]
+      },
+      "per_tool": {
+        "device_workspace_list": 385,
+        "load_tools_artifacts": 406,
+        "load_tools_info": 425,
+        "load_tools_life": 353,
+        "load_tools_mcp": 236,
+        "load_tools_memory": 357,
+        "load_tools_media": 306,
+        "load_tools_device_files": 375,
+        "load_tools_character_plans": 354,
+        "get_ambient_state": 509,
+        "device_file_read": 1048,
+        "list_self_wakeups": 409,
+        "generate_image": 1754
+      }
+    },
+    "responses/zh": {
+      "tools": {
+        "chat": [2176, 3490],
+        "recent": [2347, 3673],
+        "file": [2947, 4263],
+        "wake": [2291, 3643],
+        "image": [2972, 4828]
+      },
+      "per_tool": {
+        "device_workspace_list": 372,
+        "load_tools_artifacts": 209,
+        "load_tools_info": 236,
+        "load_tools_life": 219,
+        "load_tools_mcp": 161,
+        "load_tools_memory": 219,
+        "load_tools_media": 250,
+        "load_tools_device_files": 264,
+        "load_tools_character_plans": 236,
+        "get_ambient_state": 390,
+        "device_file_read": 1035,
+        "list_self_wakeups": 351,
+        "generate_image": 1046
+      }
+    },
+    "responses/en": {
+      "tools": {
+        "chat": [3090, 3242],
+        "recent": [3246, 3494],
+        "file": [3763, 4011],
+        "wake": [3145, 3393],
+        "image": [4538, 4764]
+      },
+      "per_tool": {
+        "device_workspace_list": 372,
+        "load_tools_artifacts": 393,
+        "load_tools_info": 412,
+        "load_tools_life": 340,
+        "load_tools_mcp": 223,
+        "load_tools_memory": 344,
+        "load_tools_media": 293,
+        "load_tools_device_files": 362,
+        "load_tools_character_plans": 341,
+        "get_ambient_state": 496,
+        "device_file_read": 1035,
+        "list_self_wakeups": 396,
+        "generate_image": 1741
+      }
+    },
+    "anthropic_messages/zh": {
+      "tools": {
+        "chat": [2032, 3346],
+        "recent": [2203, 3529],
+        "file": [2803, 4119],
+        "wake": [2147, 3499],
+        "image": [2828, 4684]
+      },
+      "per_tool": {
+        "device_workspace_list": 356,
+        "load_tools_artifacts": 193,
+        "load_tools_info": 220,
+        "load_tools_life": 203,
+        "load_tools_mcp": 145,
+        "load_tools_memory": 203,
+        "load_tools_media": 234,
+        "load_tools_device_files": 248,
+        "load_tools_character_plans": 220,
+        "get_ambient_state": 374,
+        "device_file_read": 1019,
+        "list_self_wakeups": 335,
+        "generate_image": 1030
+      }
+    },
+    "anthropic_messages/en": {
+      "tools": {
+        "chat": [2946, 3098],
+        "recent": [3102, 3350],
+        "file": [3619, 3867],
+        "wake": [3001, 3249],
+        "image": [4394, 4620]
+      },
+      "per_tool": {
+        "device_workspace_list": 356,
+        "load_tools_artifacts": 377,
+        "load_tools_info": 396,
+        "load_tools_life": 324,
+        "load_tools_mcp": 207,
+        "load_tools_memory": 328,
+        "load_tools_media": 277,
+        "load_tools_device_files": 346,
+        "load_tools_character_plans": 325,
+        "get_ambient_state": 480,
+        "device_file_read": 1019,
+        "list_self_wakeups": 380,
+        "generate_image": 1725
+      }
+    }
+  }
+}
