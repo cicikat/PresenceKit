@@ -146,7 +146,7 @@ class RealityContextReader:
                     owner_id=uid, character_id=char_id,
                     session_id=_wm_session_id, space_id=space_id,
                     message=_WMRecord(message_id=current_message_id or "",
-                                      text=content),
+                                      text=content, ts=_time.time()),
                     reply_context=reply_context,
                     recent=[],
                 )
@@ -372,7 +372,8 @@ class RealityContextReader:
                 _wm_diag["fact_route"] = _fact_route
                 _wm_anchor = _wm.build_thread_anchor(
                     owner_id=uid, character_id=char_id,
-                    session_id=_wm_session_id, space_id=space_id)
+                    session_id=_wm_session_id, space_id=space_id,
+                    covered=[content, *(h.get("content") for h in history if h.get("role") == "user")])
                 if (not space_id and not group_id and scope.domain == "reality"
                         and _wm_session_id == f"reality:{uid}:{char_id}"):
                     from core.agent_runtime.commitment_dialogue import READING, topic_anchor

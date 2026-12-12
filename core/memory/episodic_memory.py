@@ -10,7 +10,6 @@ import math
 import re
 import time
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 from core.memory.scope import MemoryScope, require_character_id
@@ -942,7 +941,10 @@ def format_for_prompt(
     if not memories:
         return ""
 
+    from core.reality_clock import chat_time, evidence_time
+
     now = time.time()
+    local_now = chat_time(now)
     lines = [f"{char_name}脑海里浮现的片段："]
 
     for mem in memories:
@@ -958,14 +960,17 @@ def format_for_prompt(
         # P0-3: 用 occurred_at（事件真实时刻）渲染时间锚；旧数据回退 timestamp
         anchor_ts = mem.get("occurred_at")
         if not isinstance(anchor_ts, (int, float)):
-            anchor_ts = mem.get("timestamp", now)
-        elapsed = max(0.0, now - anchor_ts)
+            anchor_ts = mem.get("timestamp")
+        local_then = evidence_time(anchor_ts)
+        elapsed = now - anchor_ts if local_then else 0
         days = elapsed / 86400
-        local_now = datetime.fromtimestamp(now)
-        local_then = datetime.fromtimestamp(anchor_ts)
         is_past = mem.get("temporal_ref") == "past"
 
-        if is_past:
+        if not local_then or elapsed < 0:
+            time_str = "时间不详"
+        elif (local_now.date() - local_then.date()).days == 1:
+            time_str = f"昨天({local_then:%m-%d})"
+        elif is_past:
             # 回顾型：禁用刚刚/几小时前/今天，只给粗粒度（跨天附月日，保留明确时间锚）
             if days < 1:
                 time_str = "之前"

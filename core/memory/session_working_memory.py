@@ -149,6 +149,79 @@ def _scope_key(owner_id, character_id, session_id, space_id=None) -> str:
                         str(space_id or "")])
 
 
+def _excerpt_ends(thread: dict) -> list:
+    """Older writers can replace the summary without maintaining offsets."""
+    length = len(thread.get("summary", ""))
+    spans = thread.get("excerpt_ends")
+    last = 0
+    if isinstance(spans, list) and spans:
+        for pair in spans:
+            if not (isinstance(pair, list) and len(pair) == 2 and
+                    type(pair[0]) is int and last < pair[0] <= length):
+                break
+            last = pair[0]
+        else:
+            if last == length:
+                return spans
+    return [[length, None]] if length else []
+
+
+def _append_excerpt(thread: dict, message: MessageRecord, *, created: bool) -> None:
+    """Keep offsets into the existing bounded summary; never store a second quote."""
+    text = _clip(message.text, MAX_ITEM_CHARS)
+    summary = thread.get("summary", "")
+    if created:
+        thread["topic_ts"] = message.ts
+        if summary:
+            thread["excerpt_ends"] = [[len(summary), message.ts]]
+    if not text or text in summary:
+        return
+    ends = _excerpt_ends(thread)
+    joined = f"{summary}；{text}" if summary else text
+    cut = max(0, len(joined) - MAX_SUMMARY_CHARS)
+    thread["summary"] = joined[cut:]
+    thread["excerpt_ends"] = [[end - cut, ts] for end, ts in [*ends, [len(joined), message.ts]] if end > cut]
+
+
+def _anchor_excerpts(thread: dict, covered) -> list[str]:
+    from core.reality_clock import evidence_time
+
+    summary = thread.get("summary", "")
+    topic = thread.get("topic", "")
+    excluded = {str(c or "").strip() for c in covered}
+    fields = [thread.get("goal"), *thread.get("decisions", []),
+              *thread.get("open_questions", []), *thread.get("commitments", [])]
+    excluded.update(fields)
+    start, chunks, topics, stamps = 0, [], set(), {}
+    # Older stores have no per-quote timestamps. last_active_at is NOT evidence.
+    for end, ts in _excerpt_ends(thread):
+        raw = summary[start:end]
+        quote = raw.removeprefix("；") if start else raw
+        start = end
+        if not quote:
+            continue
+        topics.add(_extract_topic(quote))
+        when = evidence_time(ts)
+        stamp = when.strftime("%Y-%m-%d") if when else "日期不详"
+        stamps[quote] = stamp
+        if quote in excluded:
+            continue
+        if not chunks or chunks[-1][0] != stamp:
+            chunks.append((stamp, []))
+        chunks[-1][1].append(quote)
+    lines = []
+    if topic and topic not in topics and topic not in excluded:
+        when = evidence_time(thread.get("topic_ts"))
+        lines.append(f"主题：[{when.date() if when else '日期不详'}]{topic}")
+    if chunks:
+        lines.append("话题摘录：" + "；".join(f"[{date}]{'；'.join(quotes)}" for date, quotes in chunks))
+    for label, entries in (("目标", [thread.get("goal")]), ("已确认决定", thread.get("decisions", [])),
+                           ("未完成问题", thread.get("open_questions", [])), ("待办承诺", thread.get("commitments", []))):
+        if any(entries):
+            lines.append(label + "：" + "；".join(f"[{stamps.get(item, '日期不详')}]{item}" for item in entries if item))
+    return lines
+
+
 def _new_thread(*, topic, goal="", summary="", decisions=None,
                 open_questions=None, commitments=None, evidence_refs=None,
                 parent_thread_id=None, parent_topic=None) -> dict:
@@ -696,9 +769,8 @@ class SessionWorkingMemory:
         resulting = new_state.get("active_thread")
         if resulting and transition in {"CONTINUE", "RESUME", "BRANCH", "SWITCH"}:
             text = _clip(message.text, MAX_ITEM_CHARS)
-            # Bounded incremental working state; never a permanent user fact.
-            if text and text not in resulting.get("summary", ""):
-                resulting["summary"] = (resulting.get("summary", "") + "；" + text)[-MAX_SUMMARY_CHARS:]
+            _append_excerpt(resulting, message, created=transition in {"BRANCH", "SWITCH"} or
+                            (transition == "CONTINUE" and active is None))
             if re.search(r"决定|确定|就用|改为|取消|撤销", text):
                 resulting["decisions"] = _clip_list(resulting.get("decisions", []) + [text])
             if re.search(r"待办|还没|尚未|[？?]", text):
@@ -735,7 +807,7 @@ class SessionWorkingMemory:
     # -- Thread Anchor（§2.4/§2.5） --------------------------------------
 
     def build_thread_anchor(self, *, owner_id, character_id, session_id,
-                            space_id=None) -> str:
+                            space_id=None, covered=()) -> str:
         """只渲染 active thread 的短锚点；suspended/closed 默认不注入。"""
         if not self._settings.get("anchor_enabled", True):
             return ""
@@ -744,18 +816,7 @@ class SessionWorkingMemory:
         thread = state.get("active_thread")
         if not thread:
             return ""
-        lines = [f"主题：{thread.get('topic', '')}"]
-        if thread.get("goal"):
-            lines.append(f"目标：{thread['goal']}")
-        if thread.get("summary"):
-            lines.append(f"话题摘录：{thread['summary']}")
-        if thread.get("decisions"):
-            lines.append("已确认决定：" + "；".join(thread["decisions"]))
-        if thread.get("open_questions"):
-            lines.append("未完成问题：" + "；".join(thread["open_questions"]))
-        if thread.get("commitments"):
-            lines.append("待办承诺：" + "；".join(thread["commitments"]))
-        return "\n".join(lines)
+        return "\n".join(_anchor_excerpts(thread, covered))
 
     # -- 多通道召回（§2.3） ----------------------------------------------
 

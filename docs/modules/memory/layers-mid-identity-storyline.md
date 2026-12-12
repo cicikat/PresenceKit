@@ -15,7 +15,7 @@
 文件根对象：`{"events": [...]}`。
 每条事件字段：
 - `ts`：写入时的 unix 时间戳（recorded_at；过期判定动态算 `now - ts > 12h`）
-- `occurred_at`：**事件真实发生时刻**（P1-2）；由 `summarize_to_midterm` 从 turn_id 解析写入；旧数据缺失时回退 `ts`。`reflect_to_episodic` 读此字段填充 episodic.occurred_at，不再末端解析。
+- `occurred_at`：**事件真实发生时刻**（P1-2）；优先由真实入站的 source_at 传递给异步任务，旧任务尝试从 turn_id 解析，旧记录缺字段再回退 ts。不能用队列消费日替换已知入站日。`reflect_to_episodic` 读此字段填充 episodic.occurred_at，不再末端解析。
 - `summary`：LLM 压缩或 fallback 兜底产出的一句话摘要
 - `tags`：`tag_rules.get_tags(content)` 命中的标签列表，未命中为空
 - `mid_id`：形如 `mt_{uid}_{ts_ms}`，由 `fixation_pipeline.summarize_to_midterm` 写入（旧数据缺失按 None 处理）

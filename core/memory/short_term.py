@@ -519,6 +519,7 @@ def append(
     input_modality: str | None = None,
     asr_low_confidence: bool = False,
     reply_to: dict | None = None,
+    occurred_at: float | None = None,
 ) -> bool:
     """
     追加一条消息到历史记录，并裁剪到最大轮数
@@ -551,7 +552,7 @@ def append(
         "role": role,
         "speaker_id": resolved_speaker_id,
         "content": content,
-        "timestamp": time.time(),
+        "timestamp": time.time() if occurred_at is None else occurred_at,
     }
     if turn_id:
         entry["_turn_id"] = turn_id

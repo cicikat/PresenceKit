@@ -57,6 +57,7 @@ async def summarize_to_midterm(
     input_modality: str = "",
     asr_low_confidence: bool = False,
     source_refs: list[str] | None = None,
+    source_at: float | None = None,
 ) -> str | None:
     """
     LLM 压缩单轮对话到 mid_term，写入血缘字段。
@@ -126,7 +127,7 @@ async def summarize_to_midterm(
             mid_id=mid_id,
             source_turn_id=turn_id,
             source_event_ids=event_ids_for_turn(turn_id, is_trigger_turn=bool(trigger_name)),
-            occurred_at=_facade._parse_turn_ms(turn_id),
+            occurred_at=source_at or _facade._parse_turn_ms(turn_id),
             **append_kwargs,
         )
         if not any(e.get("mid_id")==mid_id for e in _mt.load(uid,char_id=char_id)):
@@ -345,6 +346,8 @@ async def handler_summarize_to_midterm(payload: dict) -> None:
         kwargs["source"] = payload["source"]
     if payload.get("source_refs"):
         kwargs["source_refs"] = payload["source_refs"]
+    if payload.get("source_at"):
+        kwargs["source_at"] = payload["source_at"]
     if "memory_strength" in payload:
         kwargs["memory_strength"] = payload["memory_strength"]
     if payload.get("force_reflect"):

@@ -167,7 +167,7 @@ def _append_event_ledger(
                         SessionWorkingMemory(store_for_scope(scope)).apply_turn(
                             owner_id=uid, character_id=char_id,
                             session_id=f"reality:{uid}:{char_id}",
-                            message=MessageRecord(result.event_id, user_msg),
+                            message=MessageRecord(result.event_id, user_msg, ts=record["occurred_at"]),
                             reply_context=reply_sidecar)
                     except Exception:
                         logger.warning("working memory evidence update failed", exc_info=True)
@@ -406,13 +406,15 @@ def capture_turn(
                 short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id, char_id=char_id)
             )
     else:
+        user_ts = event_context.occurred_at if event_context is not None and event_context.occurred_at > 0 else ts
         writes = [
             short_term.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id,
+                              occurred_at=user_ts,
                               **({"reply_to": _reply_sidecar} if _reply_sidecar else {}),
                               **_voice_kw),
-            short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id, char_id=char_id)
+            short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id, char_id=char_id, occurred_at=ts)
             if _scrubbed_reply is not None else True,
-            event_log.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, source=source, occurred_at=ts, **_voice_kw),
+            event_log.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, source=source, occurred_at=user_ts, **_voice_kw),
             event_log.append(uid, "assistant", _scrubbed_reply, emotion=emotion, turn_id=turn_id, char_id=char_id, source=source, occurred_at=ts)
             if _scrubbed_reply is not None else True,
         ]

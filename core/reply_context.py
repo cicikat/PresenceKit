@@ -231,10 +231,9 @@ def reply_sidecar(context: dict | None) -> dict | None:
 
 
 def _iso_from_ts(ts) -> str:
-    try:
-        return datetime.fromtimestamp(float(ts)).astimezone().isoformat(timespec="seconds")
-    except (TypeError, ValueError, OverflowError, OSError):
-        return ""
+    from core.reality_clock import evidence_time
+    value = evidence_time(ts)
+    return value.isoformat(timespec="seconds") if value else ""
 
 
 def render_reply_context(context: dict | None, *, in_recent_history: bool = False) -> str:
@@ -253,17 +252,13 @@ def render_reply_context(context: dict | None, *, in_recent_history: bool = Fals
         focus = sidecar.get('focus_text')
         message_id = sidecar.get('message_id', '')
         read_hint = f'如需完整上下文，可调用 read_message_context(message_id="{message_id}") 或 expand_event_window 回读原文。' if message_id else ''
+        when = _iso_from_ts(sidecar.get("ts")) or "时间不详"
         if focus and in_recent_history:
-            return f'用户针对已在当前对话历史中的回复（message_id={message_id}）重点回应这一句：「{focus}」'
+            return f'用户针对已在当前对话历史中的回复（message_id={message_id}，{when}）重点回应这一句：「{focus}」'
         if focus:
-            return (f'用户引用了更早一条回复（时间={_iso_from_ts(sidecar.get("ts"))}，message_id={message_id}），'
+            return (f'用户引用了更早一条回复（时间={when}，message_id={message_id}），'
                     f'重点回应其中这句：「{focus}」（原条短预览「{sidecar["text"]}」）。{read_hint}')
         author = "用户" if sidecar.get("author") == "user" else "角色"
-        when = ""
-        if isinstance(context, dict) and isinstance(context.get("datetime"), str) and context["datetime"]:
-            when = context["datetime"]
-        elif sidecar.get("ts") is not None:
-            when = _iso_from_ts(sidecar["ts"])
         head = f"用户引用回复：作者={author}"
         if when:
             head += f"，时间={when}"

@@ -6,6 +6,7 @@
 
 import json
 import logging
+import math
 import time
 import re
 from pathlib import Path
@@ -298,9 +299,16 @@ def format_for_prompt(
     # Exact textual containment only: do not guess semantic equivalence.
     history_texts = [re.sub(r"\s+", "", str(m.get("content", ""))) for m in history]
 
+    from core.reality_clock import evidence_time
+
     def event_time(event):
         occurred = event.get("occurred_at")
-        return occurred if isinstance(occurred, (int, float)) and occurred > 0 else event["ts"]
+        ts = occurred if occurred is not None else event.get("ts")
+        return ts if type(ts) in (int, float) and math.isfinite(ts) and ts > 0 else 0
+
+    def event_stamp(event):
+        local = evidence_time(event_time(event))
+        return local.strftime("%Y-%m-%d %H:%M") if local else "时间不详"
 
     candidates = []
     seen = set()
@@ -312,7 +320,7 @@ def format_for_prompt(
         if normalized in seen or any(normalized in text for text in history_texts if text):
             continue
         seen.add(normalized)
-        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(event_time(event)))
+        stamp = event_stamp(event)
         from core.memory.prompt_sources import evidence_hint, activity_hint
         refs = evidence_hint(event.get("source_event_ids"), uid=uid, char_id=char_id,
                              turn_id=event.get("source_turn_id") or "")
@@ -344,7 +352,7 @@ def format_for_prompt(
         if normalized in seen or any(normalized in text for text in history_texts if text):
             continue
         seen.add(normalized)
-        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(event_time(event)))
+        stamp = event_stamp(event)
         from core.memory.prompt_sources import evidence_hint, activity_hint
         refs = evidence_hint(event.get("source_event_ids"), uid=uid, char_id=char_id,
                              turn_id=event.get("source_turn_id") or "")

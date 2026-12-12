@@ -12,13 +12,13 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def current_time() -> str:
+def _localized(instant: datetime) -> tuple[datetime, str]:
     from core.config_loader import get_config
 
     chat = get_config().get("chat")
     configured = chat.get("timezone") if isinstance(chat, dict) else None
     name = configured.strip() if isinstance(configured, str) else ""
-    now = _utc_now()
+    now = instant
     source = choose("服务器本地", "server local")
     if not name or name.lower() == "local":
         now = now.astimezone()
@@ -39,6 +39,26 @@ def current_time() -> str:
         except (ValueError, OSError, ZoneInfoNotFoundError):
             now = now.astimezone()
             source = choose("时区不可用，服务器本地", "zone unavailable; server local")
+    return now, source
+
+
+def chat_time(ts: float | None = None) -> datetime:
+    """Localize the instant itself, not today's offset (DST)."""
+    instant = _utc_now() if ts is None else datetime.fromtimestamp(ts, timezone.utc)
+    return _localized(instant)[0]
+
+
+def evidence_time(ts) -> datetime | None:
+    if isinstance(ts, bool) or not isinstance(ts, (float, int)) or not ts > 0:
+        return None
+    try:
+        return chat_time(ts)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def current_time() -> str:
+    now, source = _localized(_utc_now())
     offset = now.strftime("%z")
     stamp = choose(now.strftime("%Y年%m月%d日 %H:%M 星期") + "一二三四五六日"[now.weekday()],
                    now.strftime("%Y-%m-%d %H:%M ") + ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[now.weekday()])

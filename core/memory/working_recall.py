@@ -107,8 +107,15 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         else:
             body = str(row.get("memory_text") or row.get("visible_text") or "")
         identity = f"event_id={key} " if kind == "event" else ""
-        header = (f"[{identity}source_type={kind} source_id={key} "
-                  f"rrf={candidate['rrf_score']} channels={','.join(candidate['channels'])} visibility=allowed] ")
+        # Rank and query channels describe retrieval, not when the event happened.
+        provenance = ""
+        if kind == "event":
+            from core.reality_clock import evidence_time
+            when = evidence_time(ts)
+            actor = {"user": "用户", "assistant": "角色"}.get(row.get("actor"), "来源不详")
+            stamp = when.strftime("%Y-%m-%d %H:%M") if when else "时间不详"
+            provenance = f" {actor} {stamp}"
+        header = f"[{identity}source_type={kind} source_id={key}{provenance}] "
         budget_left = (max_chars - used - 1) if kind == "fact" else min(max_chars - used - 1, non_fact_limit - non_fact_used - 1)
         if not body or budget_left <= len(header):
             continue

@@ -490,6 +490,8 @@ class TurnEffects:
                 "char_id": char_id,
                 "scope": scope_payload,
             }
+            if critical_result.get("source_at"):
+                _mt_payload["source_at"] = critical_result["source_at"]
             if trigger_name:
                 _mt_payload["trigger_name"] = trigger_name
             if _dream_echo:

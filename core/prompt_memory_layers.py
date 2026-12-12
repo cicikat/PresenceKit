@@ -467,6 +467,8 @@ def build_history_layers(state) -> None:
         except Exception:
             _history_for_prompt = history
 
+    from core.reality_clock import chat_time, evidence_time
+    _day = chat_time().date()
     for _hm in _history_for_prompt:
         # 防御性：trigger_stub（系统触发锚点，含内部 trigger_name 明文）绝不投影进 prompt。
         # 主过滤在 short_term.load_for_prompt，此处为第二道闸，挡住其他历史来源。
@@ -488,6 +490,11 @@ def build_history_layers(state) -> None:
                     _hm_content = _reply_rendered + "\n" + _hm_content
             except Exception:
                 pass
+        # Mark day boundaries in the projection only. No turn-by-turn time boilerplate.
+        moment = evidence_time(_hm.get("timestamp"))
+        if moment and moment.date() != _day:
+            _day = moment.date()
+            _hm_content = f"[{_day}] " + _hm_content
         _hm_out = {"role": _hm.get("role", "user"), "content": _hm_content, "_layer": "9_history"}
         if "_raw_content" in _hm:
             _hm_out["_raw_content"] = _hm["_raw_content"]

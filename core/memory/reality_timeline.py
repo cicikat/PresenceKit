@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from core.memory.scope import MemoryScope
+from core.reality_clock import chat_time
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +145,7 @@ def _life_event_timeline_items(scope: MemoryScope, *, now_ts: float) -> list[tup
             ts = float(row.get("occurred_at") or 0)
             if ts <= 0:
                 continue
-            md = _fmt_md_wd(datetime.fromtimestamp(ts))
+            md = _fmt_md_wd(chat_time(ts))
             summary = str(row.get("summary") or "").strip()[:48]
             if summary:
                 items.append((ts, f"{md} {summary}"))
@@ -192,7 +193,7 @@ def _episodic_timeline_items(scope: MemoryScope, *, now_ts: float) -> list[tuple
                 continue
             summary = str(mem.get("narrative_summary") or mem.get("summary") or "").strip()[:48]
             if summary:
-                md = _fmt_md_wd(datetime.fromtimestamp(ts))
+                md = _fmt_md_wd(chat_time(ts))
                 items.append((ts, f"{md} {summary}"))
     except Exception:
         pass
@@ -210,7 +211,7 @@ def build_reality_timeline(
     if not isinstance(scope, MemoryScope) or scope.domain != "reality" or not scope.character_id:
         return ""
     now_ts = time.time() if now is None else float(now)
-    cur_today = today or datetime.fromtimestamp(now_ts).date()
+    cur_today = today or chat_time(now_ts).date()
     max_chars = min(600, max(100, int(max_chars)))
 
     raw_items: list[tuple[float, str]] = []
