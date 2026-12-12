@@ -296,7 +296,9 @@ def _artifact_exists(uid: str, char_id: str, artifact_id: Any, *, visible_refs: 
 
     try:
         record = get_artifact_record(str(artifact_id or ""), uid=uid, char_id=char_id)
-        return record is not None and (visible_refs is None or is_owner_visible(record, refs=visible_refs))
+        # A web-image request authorizes the originating chat, not a shared-space publication.
+        return (record is not None and not record.get("source_host")
+                and (visible_refs is None or is_owner_visible(record, refs=visible_refs)))
     except ArtifactError:
         return False
 

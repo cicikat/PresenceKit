@@ -880,6 +880,7 @@ async def test_turn_and_document_summaries_reject_template_speaker_preserving_ra
 @pytest.mark.parametrize("category, receives_helper_rule", [
     ("chat", False), ("summary", True), ("consolidation", True),
     ("role_helper", True), ("tool_executor", True), ("probe", True),
+    ("dream_seed_distill", True), ("activity_dream_seed", False),
 ])
 async def test_auxiliary_route_adds_only_scoped_naming_rule(monkeypatch, category, receives_helper_rule):
     from core.helper_prose import PROSE_NAMING_RULE

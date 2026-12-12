@@ -116,6 +116,16 @@ async def test_reencoded_web_card_stays_out_of_durable_mirror_and_recovers_in_sc
         {"turn_id": outcome.turn_id}, "mobile", recover_artifacts=True,
     )
     assert recovered["artifacts"] == [web_card, generated]
+    from core import studio_spaces
+
+    scope = {"user_id": "owner", "char_id": TEST_CHAR_ID}
+    space = studio_spaces.create_space(name="shared", **scope)
+    with web.bind_session("mobile"):
+        with pytest.raises(studio_spaces.SpaceError) as denied:
+            studio_spaces.add_item(space["id"], item_type="artifact_ref", ref=web_card["id"], **scope)
+        assert denied.value.status == 404
+        item = studio_spaces.add_item(space["id"], item_type="artifact_ref", ref=generated["id"], **scope)
+        assert item["ref"] == generated["id"]
 
 
 @pytest.mark.parametrize(("route", "command"), [

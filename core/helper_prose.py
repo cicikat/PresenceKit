@@ -10,7 +10,7 @@ HELPER_PROSE_CATEGORIES = frozenset({
     "probe", "ime_judge", "sensor_judge", "vision", "detect_emotion",
     "scenario_reconcile", "letter_eval", "invariants_relation",
     "event_edge_proposer", "perform", "minecraft_reaction", "sandbox_worker",
-    "monologue", "rpg_kp", "computer_use",
+    "monologue", "rpg_kp", "computer_use", "dream_seed_distill",
 })
 
 PROSE_NAMING_RULE = (
