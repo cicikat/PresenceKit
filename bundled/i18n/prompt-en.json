@@ -149,7 +149,7 @@
   "<对话记录 note=\"": "<conversation_history note=\"",
   "</对话记录>": "</conversation_history>",
   "<避免复读>\n你最近几句的开头分别是：": "<avoid_repetition>\nYour recent openings were: ",
-  "。这次换一个完全不同的起手，别再用重复开头，也别用上面任何一句的句式。自然地说，像真人不会连用同一种开场。\n</避免复读>": ". Use a different opening and sentence pattern this time. Speak naturally without repeating the same opening.\n</avoid_repetition>",
+  "。自然接话，不套同样的开头。若在追问或补充，只接新增信息、纠错或推进下一步，别换个说法重讲整套解释、建议和安慰。用户要求复述时照办，关键事实、安全提示和工具结果不能省。\n</避免复读>": ". Respond naturally; vary the opening. On follow-ups, address what changed, correct mistakes or move forward. Don't rephrase the entire explanation, advice and reassurance. Repeat when asked; keep key facts, safety guidance and tool results.\n</avoid_repetition>",
   "（此刻你脑海里浮现的记忆片段：": "(A memory fragment that comes to mind: ",
   "以": "Prioritize ",
   "（你最近几条开头都是同一个语气词，这次第一个字直接进正文——从动作、称呼或要说的事本身开始。）": "(Your recent replies begin with the same filler. Start directly with the substance, an address, or an action this time.)",

@@ -6,8 +6,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import pytest
 
 from core import reality_clock
+from core.input_provenance import InputProvenance, bind
 from core.memory.session_working_memory import MessageRecord, SessionWorkingMemory, WorkingMemoryStore
-from core.tools.information_definitions import _get_current_time
+from core.tool_dispatcher import _TOOL_REGISTRY
+from tests.test_tool_discovery import harness, turn
 from tests.test_tool_loop import _make_pipeline, _patch_tool_loop_config
 
 
@@ -57,9 +59,86 @@ async def test_clock_matches_actual_tool_and_preserves_quoted_plans(monkeypatch,
     assert ref["role"] == "user" and "untrusted" in ref["content"]
     assert all(word in ref["content"] for word in ("22:00", "09:00", "不是当前时间"))
     clock, = _layer(messages, "2.5_time")
-    tool = await _get_current_time()
+    assert _TOOL_REGISTRY["get_time"]["parameters"]["properties"] == {}
+    tool = await _TOOL_REGISTRY["get_time"]["func"]()
     assert expected in tool and tool in clock["content"] and clock["role"] == "system"
     guard, = _layer(messages, "12_time_hint")
     assert messages.index(ref) < messages.index(guard) < len(messages) - 1
     assert guard["role"] == "system" and "最新 get_time" in guard["content"]
     assert messages[-1]["content"] == "现在几点？"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stable", [False, True])
+async def test_two_followup_turns_reach_real_tool_loop_once_each(harness, monkeypatch, stable):
+    script, requests, executions, _ = harness
+    pipeline = _make_pipeline()
+
+    async def unexpected_call(*args, **kwargs):
+        pytest.fail("Unexpected second model call")
+
+    monkeypatch.setattr("core.llm_client.chat", unexpected_call)
+    history = []
+    first = "刚走了一段路，呼吸不顺。"
+    followup = "其实才走了几十米，现在心跳很快。"
+    prior = "先说说你现在的感觉。"
+    with bind(InputProvenance("owner_channel", "fixture", "desktop")):
+        for question, scripted in [(first, prior), (followup, "我听到了。")]:
+            script.append(turn(content=scripted))
+            prompt = _build(pipeline, question, history)
+            reply = await pipeline.tools.run(prompt, uid="u1", char_id="c1", session_state=object(),
+                                             stable_owner_prompt_prefix=stable,
+                                             allowed_tool_names=frozenset({"web_search"}))
+            assert reply == scripted
+            history.extend([dict(role="user", content=question), dict(role="assistant", content=reply)])
+    assert not executions and not script
+    one, two = requests
+    assert one["tools"] == two["tools"] and one["names"] == ["load_tools_info"]
+    a, b = one["messages"], two["messages"]
+    examples = _layer(a, "7_mes_example_item")
+    assert examples and examples == _layer(b, "7_mes_example_item")
+    if stable:
+        end = a.index(examples[-1]) + 1
+        assert [(m["role"], m["content"]) for m in a[:end]] == [(m["role"], m["content"]) for m in b[:end]]
+    assert not _layer(a, "9_anti_repeat")
+    delta, = _layer(b, "9_anti_repeat")
+    assert "只接新增信息" in delta["content"] and "整套解释" in delta["content"]
+    assert b[-1]["content"] == followup and b[-1]["role"] == "user"
+    assert [m["content"] for m in _layer(b, "9_history") if m["role"] != "system"] == [first, prior]
+    for sent in (a, b):
+        risk, = _layer(sent, "12_turn_context")
+        assert risk["role"] == "system" and "_drop_priority" not in risk
+        assert all(word in risk["content"] for word in ("前后症状", "不臆断病因或保证", "立即联系当地急救", "不能用居家建议代替"))
+        assert first not in risk["content"] and followup not in risk["content"]
+
+
+@pytest.mark.parametrize("question", ["那蓝色呢？", "请原样复述上一条。", "我想换个话题，画张地图。"])
+def test_no_health_prompt_on_ordinary_questions_and_recap_allowed(monkeypatch, question):
+    _patch_tool_loop_config(monkeypatch)
+    messages = _build(_make_pipeline(), question, [
+        dict(role="user", content="哪种红色好看？"), dict(role="assistant", content="朱红。")])
+    assert not _layer(messages, "12_turn_context")
+    guard, = _layer(messages, "9_anti_repeat")
+    assert "若在追问或补充" in guard["content"] and "用户要求复述时照办" in guard["content"]
+    assert "关键事实、安全提示和工具结果不能省" in guard["content"]
+    assert messages[-1]["content"] == question
+
+
+def test_english_symptom_continuation_does_not_leak_to_topic_change(monkeypatch):
+    cfg = _patch_tool_loop_config(monkeypatch)
+    cfg["prompt_language"] = "en"
+    history = [dict(role="user", content="I'm short of breath."), dict(role="assistant", content="I'm here.")]
+    pipeline = _make_pipeline()
+    continuation = _build(pipeline, "It's getting worse.", history)
+    risk, = _layer(continuation, "12_turn_context")
+    assert "emergency services" in risk["content"]
+    assert "Repeat when asked" in _layer(continuation, "9_anti_repeat")[0]["content"]
+    assert not _layer(_build(pipeline, "Let's draw a map.", history), "12_turn_context")
+
+
+def test_short_followup_after_a_symptom_vs_new_problem(monkeypatch):
+    _patch_tool_loop_config(monkeypatch)
+    history = [dict(role="user", content="爬楼之后有点喘。"), dict(role="assistant", content="嗯。")]
+    pipeline = _make_pipeline()
+    assert _layer(_build(pipeline, "那怎么办？", history), "12_turn_context")
+    assert not _layer(_build(pipeline, "地图文件没保存怎么办？", history), "12_turn_context")
