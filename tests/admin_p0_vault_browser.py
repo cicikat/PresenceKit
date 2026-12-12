@@ -1,0 +1,131 @@
+"""Card 03: real login, settings navigation, form, reveal and role exit boundaries."""
+import json
+import secrets
+from unittest.mock import patch
+
+from tests.admin_p0_mount import mounted
+
+
+def allowed(method, path):
+    return method == "POST" and (path == "/vault/credentials" or (
+        path.startswith("/vault/credentials/") and path.endswith("/reveal")))
+
+
+def open_vault(page, *, search=False):
+    if search:
+        page.locator("#admin-search-btn").click()
+        page.locator("#admin-command-input").fill("保险箱")
+        page.locator("#admin-command-results button").filter(has_text="保险箱").first.click()
+    else:
+        page.locator('a[data-page="module-security"]').click()
+        page.locator('#page-module-security .quietlink[data-action-args*=vault]').first.click()
+        page.locator(".ia-drawer-row").filter(has_text="已保存凭据").click()
+    page.locator("#page-vault.active").wait_for()
+
+
+def check(m):
+    from core import credential_vault as vault
+    checks = {}
+    page = m.page()
+    assert m.login(page)
+    open_vault(page)
+    page.locator('[data-action="vaultNewCredential"]').click()
+    page.locator("#vault-f-label").fill("Fixture")
+    page.locator("#vault-f-secret").fill(secrets.token_hex(24))
+    page.locator('[data-action="vaultSaveCredential"]').click()
+    reveal = page.locator('[data-action="vaultRevealCredential"]').first
+    reveal.wait_for()
+    assert len(vault.list_credentials()) == 1
+
+    def is_clear():
+        return page.evaluate("""() => {
+          const box = document.getElementById('vault-reveal-box');
+          return (!box || box.hidden) && !document.getElementById('vault-reveal-text')?.textContent
+            && !document.getElementById('vault-f-secret')?.value;
+        }""")
+
+    def show():
+        reveal.click()
+        page.locator("#vault-reveal-box").wait_for()
+        assert page.locator("#vault-reveal-text").evaluate("el => Boolean(el.textContent)")
+
+    def hide_if_needed():
+        if not is_clear():
+            page.locator('[data-action="vaultHideReveal"]').click()
+
+    show()
+    with page.expect_response(lambda r: r.url.endswith("/vault/credentials")):
+        page.locator('[data-action="loadVaultPage"]').click()
+    page.wait_for_timeout(150)
+    checks["refresh"] = is_clear()
+    hide_if_needed()
+    show()
+    page.locator('a[data-page="overview"]').click()
+    page.locator("#page-overview.active").wait_for()
+    checks["navigate_away"] = is_clear()
+    open_vault(page, search=True)
+    checks["reenter"] = is_clear()
+    hide_if_needed()
+    show()
+    page.reload()
+    page.locator("#auth-overlay").wait_for(state="hidden")
+    open_vault(page, search=True)
+    reveal.wait_for()
+    checks["document_reload"] = is_clear()
+    page.clock.install()
+    show()
+    page.clock.fast_forward(5 * 60 * 1000)
+    checks["reveal_timeout_5min"] = is_clear()
+    hide_if_needed()
+    m.hold_reveal = True
+    with page.expect_request(lambda r: r.url.endswith("/reveal")):
+        reveal.click()
+    page.locator('[data-action="logout"]').click()
+    page.locator("#auth-overlay").wait_for()
+    assert len(m.delayed) == 1
+    route, kwargs = m.delayed.pop()
+    route.fulfill(**kwargs)
+    m.hold_reveal = False
+    page.wait_for_timeout(250)
+    checks["late_after_logout"] = is_clear()
+    page.locator("#key-input").fill(m.key)
+    page.locator("[data-action=doLogin]").click()
+    page.locator("#auth-overlay").wait_for(state="hidden")
+    open_vault(page)
+    checks["fresh_login"] = is_clear()
+    hide_if_needed()
+    show()
+    page.locator('[data-action="logout"]').click()
+    page.locator("#auth-overlay").wait_for()
+    checks["explicit_logout"] = is_clear()
+    print(json.dumps(checks), flush=True)
+    page.close()
+
+    # Request expires while the owner is filling the original form.
+    with patch.object(vault, "REQUEST_TTL_S", 60):
+        req = vault.create_request(label="Expiring fixture")
+    page = m.page()
+    assert m.login(page)
+    open_vault(page)
+    page.locator('[data-action="vaultFillFromRequest"]').click()
+    page.locator("#vault-f-secret").fill(secrets.token_hex(24))
+    before = len(vault.list_credentials())
+    with patch.object(vault, "time") as clock:
+        clock.time.return_value = req["expires_at"] + 1
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/vault/credentials")) as reply:
+            page.locator('[data-action="vaultSaveCredential"]').click()
+        status = reply.value.status
+    assert 400 <= status < 500
+    delta = len(vault.list_credentials()) - before
+    checks["expired_no_add"] = delta == 0
+    print(json.dumps({"expiry_status": status, "added": delta, "submitted_fields": m.writes[-1][3]}))
+    page.close()
+    return checks
+
+
+if __name__ == "__main__":
+    with mounted(allowed) as m:
+        results = check(m)
+        failed = [name for name, passed in results.items() if not passed]
+        print(json.dumps({"checks": len(results), "failed": failed, "js_errors": m.errors}))
+        assert not failed and not m.errors
