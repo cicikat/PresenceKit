@@ -1,36 +1,80 @@
+const _samplingFields = {
+  max_tokens: ['llm-max-tokens', 'llm-max-tokens-val'],
+  temperature: ['llm-temperature', 'llm-temp-val'],
+  top_p: ['llm-top-p', 'llm-topp-val'],
+  frequency_penalty: ['llm-frequency-penalty', 'llm-fp-val'],
+};
+let _samplingRead = 0;
+
 async function loadLlmParams() {
+  const read = ++_samplingRead;
+  const target = document.getElementById('llm-sampling-target');
+  const save = document.querySelector('[data-action="saveLlmParams"]');
+  if (!save || !target) return;
+  save.disabled = true;
   try {
     const data = await api('GET', '/llm-params');
-    const temp = parseFloat(data.temperature) || 0.7;
-    const topp = parseFloat(data.top_p)       || 0.9;
-    const fp   = parseFloat(data.frequency_penalty) || 0.0;
-    const mt   = parseInt(data.max_tokens)    || 1500;
-    document.getElementById('llm-temperature').value         = temp;
-    document.getElementById('llm-temp-val').textContent      = temp.toFixed(2);
-    document.getElementById('llm-top-p').value               = topp;
-    document.getElementById('llm-topp-val').textContent      = topp.toFixed(2);
-    document.getElementById('llm-max-tokens').value          = mt;
-    document.getElementById('llm-max-tokens-val').textContent = mt;
-    document.getElementById('llm-frequency-penalty').value   = fp;
-    document.getElementById('llm-frequency-penalty').disabled = data.frequency_penalty_supported === false;
-    document.getElementById('llm-fp-val').textContent        = fp.toFixed(2);
-  } catch(e) {
-    toast(t('status.llm.load_error', '加载 LLM 参数失败'), 'err');
+    if (read !== _samplingRead || !target.isConnected) return;
+    if (!data.target_preset) {
+      target.textContent = t('g2.08.no_target', '尚未配置文本模型');
+      return;
+    }
+    const names = {profile:data.target_profile, preset:data.target_preset};
+    target.dataset.profile = data.target_profile;
+    target.dataset.preset = data.target_preset;
+    target.textContent = t('g2.08.target', '编辑全局：{profile} / {preset}', names);
+    if (data.effective_preset && (data.effective_profile !== names.profile || data.effective_preset !== names.preset)) {
+      target.textContent += t('g2.08.active', ' · 角色使用：{profile} / {preset}', {
+        profile:data.effective_profile, preset:data.effective_preset,
+      });
+    }
+    for (const [key, [id, label]] of Object.entries(_samplingFields)) {
+      const field = document.getElementById(id);
+      const output = document.getElementById(label);
+      const [min,max] = data.limits[key];
+      field.min = min;
+      field.max = max;
+      field.step = key === 'max_tokens' ? '1' : 'any';
+      field.value = data[key];
+      field.dataset.initial = field.value;
+      field.disabled = key === 'frequency_penalty' && data.frequency_penalty_supported === false;
+      output.textContent = field.disabled ? '—' : String(data[key]);
+      field.oninput = () => { output.textContent = field.value; };
+    }
+    save.disabled = false;
+  } catch (e) {
+    if (read === _samplingRead) toast(t('status.llm.load_error', '加载 LLM 参数失败'), 'err');
   }
 }
 
 async function saveLlmParams() {
-  const temperature       = parseFloat(document.getElementById('llm-temperature').value);
-  const top_p             = parseFloat(document.getElementById('llm-top-p').value);
-  const max_tokens        = parseInt(document.getElementById('llm-max-tokens').value);
-  const frequency_penalty = parseFloat(document.getElementById('llm-frequency-penalty').value);
+  const save = document.querySelector('[data-action="saveLlmParams"]');
+  const target = document.getElementById('llm-sampling-target');
+  if (save.disabled || !target.dataset.preset) return;
+  const changes = {};
+  for (const [key, [id]] of Object.entries(_samplingFields)) {
+    const field = document.getElementById(id);
+    if (!field.disabled && field.value !== field.dataset.initial) changes[key] = Number(field.value);
+  }
+  if (!Object.keys(changes).length) return;
+  const read = _samplingRead;
+  save.disabled = true;
   try {
-    const body = { temperature, top_p, max_tokens };
-    if (!document.getElementById('llm-frequency-penalty').disabled) body.frequency_penalty = frequency_penalty;
-    await api('PUT', '/llm-params', body);
+    const result = await api('PUT', '/llm-params', {
+      ...changes, target_profile:target.dataset.profile, target_preset:target.dataset.preset,
+    });
+    if (read !== _samplingRead || !target.isConnected) return;
+    if (!Object.entries(changes).every(([key, value]) => result.params?.[key] === value)) {
+      throw new Error(t('g2.08.unconfirmed', '未能确认保存结果，请刷新核对'));
+    }
+    for (const [key, value] of Object.entries(changes)) {
+      document.getElementById(_samplingFields[key][0]).dataset.initial = String(value);
+    }
     toast(t('status.llm.saved', 'LLM 参数已保存'), 'ok');
-  } catch(e) {
-    toast(t('common.save_failed', '保存失败: {error}', {error: e.message || e}), 'err');
+  } catch (e) {
+    toast(e.message, e.configSaved ? 'warn' : 'err');
+  } finally {
+    if (read === _samplingRead) save.disabled = false;
   }
 }
 

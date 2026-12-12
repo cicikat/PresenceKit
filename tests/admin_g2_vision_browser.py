@@ -87,6 +87,33 @@ def sampling_workflow(m, page, checks):
     )
     params = m.disk()["model_presets"]["presets"]["primary"]["params"]
     checks["untouched"] = params == {"temperature": 0, "top_p": 0, "max_tokens": 4000}
+    save = page.locator('[data-action="saveLlmParams"]')
+    temperature = page.locator("#llm-temperature")
+    for key, value in (("End", 2), ("Home", 0)):
+        expect(save).to_be_enabled()
+        temperature.press(key)
+        with page.expect_response(lambda r: r.url.endswith(PARAMS) and r.request.method == "PUT") as sent:
+            save.click()
+        checks["temperature_" + key] = (
+            sent.value.status == 200 and sent.value.json()["params"] == {"temperature": value}
+            and m.disk()["model_presets"]["presets"]["primary"]["params"]["temperature"] == value
+        )
+
+    from core import config_loader
+
+    expect(save).to_be_enabled()
+    cfg = m.disk()
+    cfg["model_presets"]["routing_profiles"]["default"]["chat"] = "helper-a"
+    m.file.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    config_loader.reload_config()
+    before = m.file.read_bytes()
+    target.press("Home")
+    with page.expect_response(lambda r: r.url.endswith(PARAMS) and r.request.method == "PUT") as stale:
+        save.click()
+    expect(page.locator("#toast")).to_have_class("show err")
+    checks["stale_draft"] = (
+        stale.value.status == 409 and m.file.read_bytes() == before and target.input_value() == "100"
+    )
 
 
 def main():
