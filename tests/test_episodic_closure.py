@@ -227,6 +227,8 @@ async def test_reflect_state_change_closes_open_episode_older_than_72_hours(sand
 
     stored = episodic_memory._load_memories(UID, char_id=CHAR_ID)
     old = next(mem for mem in stored if mem["id"] == "ep_old_job")
+    # A lasting change carries new information even when it closes an old episode.
+    assert any("新公司" in row.get("narrative_summary", "") for row in stored if row["id"] != "ep_old_job")
     assert old["status"] == "resolved", "is_state_change=True 应越过 72 小时窗口关闭旧记忆"
     assert old["strength"] <= 0.2
 

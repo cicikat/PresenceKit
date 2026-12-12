@@ -84,7 +84,8 @@ prompt 格式：单轮 user 消息，客观分析器视角，要求 LLM 输出�
 晋升时，`reflect_to_episodic()`：
 - 用 LLM 把一批 mid_term 摘要反思成一条记忆（JSON 格式）
 - 若 LLM 标记 `is_closure=true`，先用 `closure_keywords` 关闭近 72 小时内匹配的非核心 open 记忆
-- `emotion_peak == "neutral"` 且 `strength < 0.4` → 跳过，不写入（避免平淡对话噪声）
+- 中性且强度低于 0.4 时，普通完结已成功关闭旧事件就不重复建档。持久状态改变仍按新信息评估。已有生活事件覆盖、摘要为空或强度低于 0.15 时跳过，冲突修复与群聊来源沿用各自的豁免。
+- 检索时每路只给不同命中分配排名，多路命中仍可共同加权。按角色、空间校验后，同一类型和 ID 的候选只读取并渲染一次。事件、事实、情景即使使用相同 ID 也各自保留。
 - 写入后规则校正 strength（见下）；LLM 另输出 `emotional_intensity`（当时情绪多激烈，仅记录，不参与留存/召回排序；旧数据缺失按 `None`）
 - 回写 mid_term 的 `promoted_to_episodic_id`
 - 更新 `fixation_state`，达阈值后入队当前主链路 `consolidate_to_identity`

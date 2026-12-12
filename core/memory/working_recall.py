@@ -31,12 +31,18 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
                         occurred_after=None, occurred_before=None,
                         task_category=None, space_id=None, fallback_ids=(), history=()):
     admitted = []
+    seen = set()
     for candidate in candidates:
         bound = candidate.get("scope")
         if bound is not None and bound != {
                 "uid": scope.uid, "char_id": scope.character_id,
                 "space_id": str(space_id or "")}:
             continue
+        # Only an in-scope hit may claim a typed identity or consume its budget.
+        identity = (candidate["source_type"], candidate["source_id"])
+        if identity in seen:
+            continue
+        seen.add(identity)
         admitted.append(candidate)
     rows = {}
     for kind in ("event", "fact", "episode", "life_event"):

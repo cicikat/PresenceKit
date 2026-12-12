@@ -293,8 +293,9 @@ async def reflect_to_episodic(
             raise RuntimeError("reflection_synthesis_invalid")
 
         ep_id = f"ep_{int(time.time() * 1000)}"
+        closed_ids = []
         if data.get("is_closure"):
-            _facade._resolve_matching_open_episodes(
+            closed_ids = _facade._resolve_matching_open_episodes(
                 uid,
                 data.get("closure_keywords", []),
                 ep_id,
@@ -327,9 +328,13 @@ async def reflect_to_episodic(
                     except Exception:
                         _covered_by_le = False
                 _has_concrete_summary = bool(str(data.get("narrative_summary") or "").strip()) and float(data.get("strength", 0) or 0) >= 0.15
-                if _covered_by_le or not _has_concrete_summary:
+                # A routine completion updates the old episode. A lasting change
+                # can also carry a new fact, so keep the normal summary rules.
+                closure_only = bool(closed_ids) and not data.get("is_state_change")
+                if closure_only or _covered_by_le or not _has_concrete_summary:
                     _facade._log_fixation("reflect_to_episodic", uid, {
                         "mid_ids": mid_ids, "trigger": trigger, "covered_by_life_events": _covered_by_le,
+                        "closed_count": len(closed_ids),
                     }, "ok", "neutral skip")
                     return None
 

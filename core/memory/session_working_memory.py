@@ -362,14 +362,15 @@ def fuse_channels(channel_ids: dict[str, list[str]], *,
         source_type = ("fact" if channel in {"Q6_user_facts", "Q6_facts"}
                        else "episode" if channel == "Q7_long_term" else "event")
         seen = set()
-        for rank, item_id in enumerate(ids or []):
+        for item_id in ids or []:
             if not item_id:
                 continue
             key = (source_type, str(item_id))
             if key in seen:
                 continue
             seen.add(key)
-            scores[key] = scores.get(key, 0.0) + weight / (RRF_K + rank + 1)
+            # Only distinct hits take a rank within a channel. Other channels still vote.
+            scores[key] = scores.get(key, 0.0) + weight / (RRF_K + len(seen))
             provenance.setdefault(key, []).append(channel)
     fused = [{"id": key[1], "source_id": key[1], "source_type": key[0],
               "rrf_score": round(score, 6), "channels": provenance[key],

@@ -67,3 +67,20 @@ def test_final_assembly_trace_excludes_budget_removed_evidence(sandbox):
     assert report["entries"][0]["typed_refs"] == rendered["typed_refs"]
     message["content"] = "budget removed evidence"
     assert explain_assembly([message])["entries"][0]["typed_refs"] == []
+
+
+def test_duplicates_do_not_consume_ranks():
+    """Retrieval duplicates must not demote distinct hits or spend the prompt budget twice."""
+    clean = {"Q1_current": ["a", "b"], "Q2_reply": ["b"]}
+    noisy = {**clean, "Q1_current": ["a", "a", "", "b"]}
+    assert fuse_channels(noisy) == fuse_channels(clean)
+
+
+def test_hydration_deduplicates_after_scope_filtering(sandbox):
+    """A foreign candidate cannot shadow the local hit. Different evidence types survive."""
+    scope, fid, candidates = seed()
+    foreign = {**candidates[0], "scope": {"uid": scope.uid, "char_id": "peer", "space_id": ""}}
+    expected = render_fused_events(scope, candidates, task_category="code")
+    actual = render_fused_events(scope, [foreign, *candidates, *candidates], task_category="code")
+    assert len(expected["typed_refs"]) == 3
+    assert actual == expected
