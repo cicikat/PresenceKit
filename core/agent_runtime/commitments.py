@@ -176,7 +176,7 @@ def stage(uid, char_id, turn_id, channel, actor):
 
 
 def accept(uid, char_id, ids, proof):
-    if proof != "verified_reply" or not eligible(uid, char_id):
+    if proof not in {"verified_reply", "scoped_client_receipt"} or not eligible(uid, char_id):
         return
     waiting = self_wake._load_store(uid, char_id).get("commitment_pending", {})
     for turn_id in set(ids) & waiting.keys():

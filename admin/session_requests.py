@@ -29,6 +29,13 @@ async def run_session_request(*, grant, request_id, payload, executor):
         from core.conversation_recovery import hidden
         if hidden(grant.memory_scope, result.get("turn_id")):
             raise HTTPException(410, "turn_deleted")
+        kind = payload.get("kind") if isinstance(payload, dict) else None
+        channel = {"mobile_chat": "mobile", "desktop_chat": "desktop"}.get(kind)
+        if kind == "upload":
+            channel = payload.get("channel")
+        if channel:
+            from core.chat_delivery_receipts import final_response
+            return await final_response(grant, result, channel)
         return result
     except SessionScopeError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.code) from None

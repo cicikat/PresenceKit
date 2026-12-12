@@ -89,6 +89,22 @@ async def create_scoped_session(body: dict, _auth=Depends(require_scopes("chat")
     return grant.projection()
 
 
+@router.post("/v1/chat/delivery-receipts", summary="确认当前会话已接纳正式回复")
+async def acknowledge_chat_delivery(
+    body: dict, x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
+    _auth=Depends(require_scopes("chat")),
+):
+    from core.chat_delivery_receipts import acknowledge
+    grant = session_requests.session_grant(x_presence_session, getattr(_auth, "label", "legacy-admin"))
+    try:
+        accepted = await asyncio.to_thread(acknowledge, grant, body)
+    except Exception:
+        raise HTTPException(503, "delivery_receipt_unavailable") from None
+    if not accepted:
+        raise HTTPException(409, "delivery_receipt_rejected")
+    return {"ok": True}
+
+
 @router.get("/chat/media/{sha256}", summary="下载聊天原图或原文件")
 async def download_chat_media(
     sha256: str,
@@ -231,7 +247,8 @@ async def _execute_desktop_request(request_id, *, auth, grant, payload, execute)
             raise HTTPException(410, "turn_deleted")
         if tool_protocol_offset(reply.get("reply") or "") is not None:
             raise HTTPException(502, "invalid_assistant_tool_protocol")
-        return {**reply, "request_id": request_id}
+        from core.chat_delivery_receipts import final_response
+        return await final_response(grant, {**reply, "request_id": request_id}, "desktop")
     headers = {"X-Presence-Chat-Rejected": "1"} if status == "not_executed" else None
     raise HTTPException(409, status, headers=headers)
 
@@ -263,7 +280,8 @@ async def desktop_chat_request(request_id: str, response: Response, x_presence_s
         reply = project_receipted_reply(row)
         result.update(turn_id=row["canonical_turn_id"], msg_id=row.get("transport_msg_id"))
         if reply and tool_protocol_offset(reply["reply"]) is None:
-            result["result"] = {**reply, "request_id": request_id}
+            from core.chat_delivery_receipts import final_response
+            result["result"] = await final_response(grant, {**reply, "request_id": request_id}, "desktop")
     return result
 
 
