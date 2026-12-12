@@ -33,6 +33,11 @@ function authHeaders(extra) {
 async function api(method, path, body, options = {}) {
   const opts = { method, headers: authHeaders(), ...(options.signal ? {signal: options.signal} : {}) };
   if (body !== undefined) opts.body = JSON.stringify(body);
+  if (method !== 'GET' && options.editor) {
+    if (options.editor.required && !options.editor.tag) throw new Error(t('editor.refresh','请刷新后重新选择编辑角色'));
+    if (options.editor.tag) opts.headers['If-Match'] = options.editor.tag;
+    if (options.historyTag) opts.headers['X-Presence-History-Match'] = options.historyTag;
+  }
   // Bound reads, including body consumption. Writes keep their existing result
   // semantics: a timeout must not imply that an uncertain save was rejected.
   return withAdminDeadline(async signal => {
@@ -48,9 +53,15 @@ async function api(method, path, body, options = {}) {
       error.configSaved = true;
       throw error;
     }
+    if (options.editor && [409, 412, 428].includes(r.status)) {
+      const error = new Error(t('editor.conflict','未保存，已保留草稿。请重新打开设置核对最新值。'));
+      error.editorConflict = true;
+      throw error;
+    }
     if (!r.ok) {
       throw new Error(`HTTP ${r.status}: ${text}`);
     }
+    if (options.editor) options.editor.tag = r.headers.get('ETag');
     if (!text) return {};
     try { return JSON.parse(text); }
     catch { throw new Error(`网关返回非 JSON 响应 ${r.status}（疑似反代拦截或路径未命中，非后端 JSON 响应）`); }

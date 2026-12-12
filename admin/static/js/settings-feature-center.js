@@ -214,11 +214,14 @@ function centerContextHint(char) {
 async function setFeatureFlagContext(select) {
   const char=select.value;
   const request=++featureFlagContextRequest;
+  const editor={};
   const root=select.closest('#feature-center-list');
   const rows=[...root.querySelectorAll('[data-center-source="flag"]')].map(el=>el.closest('[data-feature-row]'));
+  lockSharedControls(root, true);
+  ++centerStateVersion;
   rows.forEach(row=>row.inert=true);
   try {
-    const data=await api('GET','/settings/feature-flags'+(char?'?char_id='+encodeURIComponent(char):''));
+    const data=await api('GET','/settings/feature-flags'+(char?'?char_id='+encodeURIComponent(char):''),undefined,{editor});
     if (request!==featureFlagContextRequest || !select.isConnected) return;
     const names=rows.map(row=>row.querySelector('input').dataset.centerName);
     if (names.some(name=>!data.flags?.[name])) throw new Error(t('settings_center.could_not_load','读取失败'));
@@ -230,12 +233,16 @@ async function setFeatureFlagContext(select) {
       bindPageActions(replacements[index]);
     });
     featureFlagContextChar=char;
+    bindCenterEditor(root,editor,data);
+    queueCenterState();
     select.closest('.admin-toolbar').querySelector('.admin-source-hint').textContent=centerContextHint(char);
     const filter=root.closest('#page-feature-center').querySelector('input[type="search"]');
     if (filter?.value) filterCenterFeatures(filter.value);
   } catch(error) {
     if (request!==featureFlagContextRequest || !select.isConnected) return;
     select.value=featureFlagContextChar;
+    lockSharedControls(root,!!featureFlagContextChar);
+    queueCenterState();
     rows.forEach(row=>row.inert=false);
     toast(error.message,'err');
   }
@@ -285,11 +292,12 @@ function centerSettledSwitch(result, label, source, enabled, note) {
 }
 async function loadFeatureCenter() {
   const root=document.getElementById('feature-center-list'); root.textContent=t('settings_center.loading',"读取中…");
+  const editor={};
   const ctxChar=featureFlagContextChar;
   const request=++featureFlagContextRequest;
   const flagsPath='/settings/feature-flags'+(ctxChar?`?char_id=${encodeURIComponent(ctxChar)}`:'');
   const results=await Promise.allSettled([
-    api('GET',flagsPath),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
+    api('GET',flagsPath,undefined,{editor}),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
     api('GET','/scheduler/config'),api('GET','/admin/autonomy/config'),
     api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),
   ]);
@@ -302,7 +310,7 @@ async function loadFeatureCenter() {
   const grouped=new Set(Object.values(CENTER_GROUPED_FLAGS).flat());
   const remainingFlags=flags.status==='fulfilled'?Object.entries(flags.value.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental).map(([name,item])=>centerFlagRow(name,item)).join(''):t('settings_center.could_not_load_refresh_to_retry',"读取失败，请刷新重试");
   const characters=flags.status==='fulfilled'?(flags.value.characters||[]):[];
-  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${centerContextHint(ctxChar)}</span></div>`);
+  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${centerContextHint(ctxChar)}</span><span data-running-role></span><button type="button" class="btn btn-ghost btn-sm" data-action="editCenterGlobal" hidden>${escapeHtml(t('editor.global','编辑全局默认'))}</button></div>`);
   let html=contextBar;
   html+=section(t('settings_center.perception_and_computer_actions',"感知与电脑操作"), [
     centerFlagSwitch(flags,'visual_perception',t('settings_center.screen_perception',"视觉感知")),
@@ -325,6 +333,7 @@ async function loadFeatureCenter() {
   html+=section(t('settings_center.built_in_tool_permissions',"内置工具执行开关"),tools.status==='fulfilled'?(tools.value.tools||[]).filter(tool=>!tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,tool.frozen,tool.frozen?t('settings_center.currently_frozen',"当前冻结"):t('settings_center.global_permission_character_scope_and_execution_conditions_still_apply',"全局执行许可；仍需满足角色范围和执行条件"))).join(''):t('settings_center.could_not_load',"读取失败"));
   html+=section(t('settings_center.effective_state',"当前生效状态"),'<div id="center-effective-state">'+t('settings_center.loading','读取中…')+'</div>');
   root.innerHTML=html; bindPageActions(root);
+  bindCenterEditor(root,editor,flags.value);
   const filter=root.closest?.('#page-feature-center')?.querySelector('input[type="search"]');
   if(filter?.value) filterCenterFeatures(filter.value);
   queueCenterState();

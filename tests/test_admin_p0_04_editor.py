@@ -237,3 +237,12 @@ def test_cleanup_needs_matching_role_and_both_revisions_without_touching_data(ed
     monkeypatch.setattr(short_term, "load", lambda *args, **kwargs: [{"content": "changed"}])
     assert client.delete(path, params=query, headers=headers).status_code == 412
     assert calls == [A, A, A]
+
+
+def test_role_bound_flag_form_missing_target_cannot_change_global(editor):
+    client = editor.client
+    tag = client.get(FLAGS, params={"char_id": A}).headers["ETag"]
+    response = client.put(FLAGS, headers={"If-Match": tag}, json={"flags": {FLAG: False}})
+    assert response.status_code == 412
+    assert _flags(editor) == (True, True, True)
+    assert client.put(FLAGS, json={"clear_overrides": [FLAG]}).status_code == 422

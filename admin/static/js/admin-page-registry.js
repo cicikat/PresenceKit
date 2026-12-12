@@ -58,7 +58,7 @@ const AdminPageRegistry = (() => {
     'client-settings': {fragment: 'pages/client-settings.html', owners: ['js/client-settings.js', 'js/settings-role-bindings.js', 'js/runtime-config.js', 'js/scheduler.js'], retention: 'keep-draft'},
     character: {fragment: 'pages/character.html', owners: ['js/character.js', 'js/core.js', 'js/active-character.js'], retention: 'keep-draft'},
     lorebook: {fragment: 'pages/lorebook.html', owners: ['js/lorebook.js'], retention: 'keep-draft'},
-    'dream-settings': {fragment: 'pages/dream-settings.html', owners: ['js/dream-settings.js'], retention: 'keep-draft'},
+    'dream-settings': {fragment: 'pages/dream-settings.html', owners: ['js/dream-settings.js', 'js/dream-editor.js'], retention: 'keep-draft'},
     'data-management': {fragment: 'pages/data-management.html', owners: ['js/settings-feature-center.js', 'js/user-data.js', 'js/observe-memory-consolidation.js'], retention: 'keep-draft'},
     'observe-prompt': {fragment: 'pages/observe-prompt.html', owners: ['js/observe-prompt-debug.js', 'js/observe-dream-probe.js', 'js/observe-memory.js', 'js/observe-autonomy.js', 'js/mcp.js'], retention: 'keep-draft'},
     status: {fragment: 'pages/status.html', owners: ['js/status-users.js', 'js/overview.js', 'js/scheduler.js', 'js/observe-runtime.js', 'js/observe-autonomy.js'], retention: 'keep-draft'},

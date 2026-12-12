@@ -6,20 +6,58 @@ const centerRoutes = {
   scheduler:['PUT','/scheduler/config'], autonomy:['PATCH','/admin/autonomy/config'], tts:['PUT','/tts-config'],
 };
 const centerPending = new WeakMap();
+let centerEditor = {};
+function lockSharedControls(root, locked) {
+  const controls = root.querySelectorAll?.('[data-center-source]:not([data-center-source="flag"]),[data-autonomy-field],[data-action="saveCenterAutonomy"]') || [];
+  for (const control of controls) {
+    if (locked && !control.disabled) {
+      control.disabled = true;
+      control.dataset.sharedLock = '1';
+    } else if (!locked && control.dataset.sharedLock) {
+      control.disabled = false;
+      delete control.dataset.sharedLock;
+    }
+  }
+  const shared = document.getElementById('center-tools-global');
+  if (shared) shared.disabled = locked;
+}
+function bindCenterEditor(root, editor, data) {
+  centerEditor = editor;
+  editor.required = !!data?.context;
+  lockSharedControls(root, !!featureFlagContextChar);
+  const running = data?.context?.running_char_id;
+  const name = data?.characters?.find(c => c.id === running)?.label || running || '—';
+  const label = root.querySelector?.('[data-running-role]');
+  if (label) label.textContent = t('editor.running','运行角色：{name}',{name});
+  for (const button of document.querySelectorAll('[data-action="editCenterGlobal"]')) {
+    button.hidden = !featureFlagContextChar;
+  }
+}
+function editCenterGlobal() {
+  const picker = document.getElementById('feature-flag-context');
+  picker.value = '';
+  return setFeatureFlagContext(picker);
+}
 let centerStateVersion = 0;
 let centerStateTimer;
 function queueCenterState() {
   const host = document.getElementById('center-effective-state');
   if (!host) return;
   const version = ++centerStateVersion;
+  const char = featureFlagContextChar;
+  if (host.dataset && host.dataset.editRole !== char) {
+    host.dataset.editRole = char;
+    host.textContent = t('settings_center.loading','读取中…');
+  }
   clearTimeout(centerStateTimer);
   centerStateTimer = setTimeout(async () => {
     try {
-      const data = await api('GET','/admin/control-center/effective-state');
+      const data = await api('GET','/admin/control-center/effective-state'+(char?'?char_id='+encodeURIComponent(char):''));
       if (!host.isConnected || version !== centerStateVersion) return;
-      if (!Array.isArray(data.features)) throw new Error('missing state');
+      if ((char && data.char_id && data.char_id!==char) || !Array.isArray(data.features)) throw new Error('missing state');
       const scroll = host.querySelector('.tbl-wrap')?.scrollLeft || 0;
       host.innerHTML = renderChainTable(data.features);
+      if (host.dataset) host.dataset.renderedRole = data.char_id || '';
       bindPageActions(host);
       const table = host.querySelector('.tbl-wrap');
       if (table) table.scrollLeft = scroll;
@@ -79,6 +117,10 @@ async function saveCenterSwitch(input, undo=null) {
   const {centerSource:source,centerName:name,centerChar:char}=input.dataset;
   const value=input.checked;
   const previous=undo?value:!value;
+  if (input.closest?.('#feature-center-list') && (input.disabled || (featureFlagContextChar && char!==featureFlagContextChar))) {
+    input.checked=previous;
+    return;
+  }
   const [method,path]=centerRoutes[source];
   let body={enabled:value};
   if (source==='flag') {
@@ -91,7 +133,7 @@ async function saveCenterSwitch(input, undo=null) {
   if (undo) centerBusy(undo,true);
   let saved=false;
   try {
-    const result=await api(method,path,body);
+    const result=await api(method,path,body,source==='flag' && !input.closest?.('#frozen-features-list') ? {editor:centerEditor} : {});
     saved=true;
     if (input.isConnected===false) return;
     const frozen=input.closest('#frozen-features-list');
@@ -119,7 +161,7 @@ async function saveCenterSwitch(input, undo=null) {
       toast(t('settings_center.server_value','状态与提交值不同，已显示服务器返回值'),'warn');
     else centerSaved(result);
   } catch(error) {
-    if (!saved && !error.configSaved) input.checked=previous;
+    if (!saved && !error.configSaved && !error.editorConflict) input.checked=previous;
     if (input.isConnected!==false) centerSaveError(error,saved);
   } finally {
     centerPending.delete(input);
@@ -128,7 +170,7 @@ async function saveCenterSwitch(input, undo=null) {
   }
 }
 async function saveCenterAutonomy(button) {
-  if (centerPending.has(button)) return;
+  if (centerPending.has(button) || button.disabled || featureFlagContextChar) return;
   const inputs=[...button.closest('[data-autonomy-controls]').querySelectorAll('[data-autonomy-field]')];
   if (inputs.some(input=>!input.reportValidity())) return;
   const submitted=Object.fromEntries(inputs.map(input=>[input.dataset.autonomyField,Number(input.value)]));

@@ -7,7 +7,9 @@
 </section>
 <section class="card behavior-section" data-layout-key="tools">
 
-  <div class="cardhead"><h2 data-i18n="nav.page.tools">角色能使用哪些工具</h2></div><div class="behavior-section-body cardbody">
+  <div class="cardhead"><h2 data-i18n="nav.page.tools">角色能使用哪些工具</h2>
+  <button type="button" class="btn btn-ghost btn-sm" data-action="editCenterGlobal" data-i18n="editor.global" hidden>编辑全局默认</button></div>
+  <fieldset class="behavior-section-body cardbody" id="center-tools-global">
 <div class="card pk-detail-primary"><div class="cardhead"><h3 data-i18n="tools.path_title">路径工具类别</h3><button class="btn btn-primary btn-sm" data-action="savePathExposure" data-i18n="tools.save_path">保存类别</button></div><div class="cardbody">
 
   <p class="tools-status-note" data-i18n="tools.path_hint">Path A 对 QQ、desktop、mobile 统一生效；Path C 仅控制工具循环。角色卡可进一步覆盖这两个全局默认值。</p>
@@ -20,6 +22,6 @@
 </div></div>
 
 
-  </div>
+  </fieldset>
 </section>
 

@@ -1,3 +1,4 @@
+<div id="dream-edit-role" class="admin-toolbar" role="status"></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="admin_editor.authoring_mode">创作模式</h3></div><div class="cardbody">
 
         <div class="pk-row-center-lg">
@@ -46,7 +47,7 @@
           <p data-i18n="dream.preset.independent_hint" class="pk-muted-sm-mb-10">Presets are independent assets. Select one or more for the next dream; a world and its lorebook are optional.</p>
           <div class="pk-row-start-wrap">
             <select id="dream-preset-select" multiple size="5" onchange="onStandaloneDreamPresetChange()" aria-label="Dream jailbreak presets" class="pk-input-min-260"></select>
-            <button class="btn btn-ghost btn-sm" data-i18n="dream.preset.save_selection" data-action="saveStandaloneDreamPresetSelection">Save selected presets</button>
+            <button class="btn btn-ghost btn-sm" data-i18n="dream.preset.save_selection" disabled data-action="saveStandaloneDreamPresetSelection">Save selected presets</button>
           </div>
           <label for="dream-preset-text" class="field-label" data-i18n="pk.detail.preset_markdown">预设正文（Markdown）</label>
           <textarea id="dream-preset-text" data-i18n-placeholder="dream.preset.placeholder" placeholder="Jailbreak preset Markdown…" class="pk-code-editor"></textarea>
@@ -104,10 +105,10 @@
       <div class="card"><div class="cardhead"><h3 data-i18n="dream.scenario_injection.title">剧本注入模式</h3></div><div class="cardbody">
 
         <label class="pk-row-center-lg">
-          <input id="dream-full-script-toggle" type="checkbox" onchange="saveDreamScenarioInjectionMode(this.checked)">
+          <input disabled id="dream-full-script-toggle" type="checkbox" onchange="saveDreamScenarioInjectionMode(this.checked)">
           <span data-i18n="dream.scenario_injection.full_script">入梦时注入完整剧本</span>
         </label>
-        <div id="dream-scenario-injection-status" class="pk-muted-sm" data-i18n="dream.scenario_injection.hint">默认只注入当前阶段；完整剧本仅影响下一场 scenario 梦。</div>
+        <div id="dream-scenario-injection-status" role="status"></div>
       </div></div>
         </div>
 <div id="dream-authoring-mirror" class="is-hidden">
