@@ -9,23 +9,24 @@
 <link rel="stylesheet" href="/static/admin-tokens.css?v=admin-topbar-font-v2">
 <link rel="stylesheet" href="/static/admin-proto.css?v=admin-topbar-font-v2">
 <link rel="stylesheet" href="/static/admin-theme.css?v=admin-topbar-font-v2">
-<link rel="stylesheet" href="/static/onboarding.css?v=p0-02-auth">
+<link rel="stylesheet" href="/static/onboarding.css?v=p0-02-preview">
 <script defer src="/static/js/admin-theme.js?v=feature-center-onboarding-20261206"></script>
-<script defer src="/static/js/onboarding.js?v=p0-02-auth"></script>
+<link rel="stylesheet" href="/static/permission-preview.css?v=p0-02-preview">
+<script defer src="/static/js/shared/permission-preview.js?v=p0-02-preview"></script>
+<script defer src="/static/js/onboarding.js?v=p0-02-preview"></script>
 </head>
 <body class="pk-admin pk-onboarding">
   <div class="ob-shell">
     <header class="ob-header">
       <div class="eyebrow">PRESENCEKIT · ONBOARDING</div>
       <h1>新用户快速配置问卷</h1>
-      <p class="ob-sub">按顺序回答下列问题并同步配置到后端 <code>config.yaml</code>，保存后立即热生效，无需手动改配置文件。</p>
     </header>
 
     <section class="ob-card" id="ob-auth-card">
       <h2 class="ob-q-title"><span class="ob-q-num">🔑</span> 验证管理密钥</h2>
-      <p class="ob-sub">请输入 <code>config.yaml</code> 中的 <code>admin.secret_key</code>，通过后会自动读取并回显当前已保存配置。</p>
+      <p class="ob-sub">请使用具有管理权限的登录密钥。</p>
       <div class="ob-actions">
-        <input type="password" id="ob-secret-input" placeholder="输入 admin secret_key" autocomplete="current-password">
+        <input type="password" id="ob-secret-input" placeholder="输入管理密钥" autocomplete="current-password">
         <button type="button" class="btn btn-primary" id="ob-login-btn">验证并加载配置</button>
         <span id="ob-auth-status" class="ob-status" role="status"></span>
       </div>
@@ -109,9 +110,11 @@
           <h2 class="ob-q-title"><span class="ob-q-num">Q4</span> 是否需要多路由模型（辅助小模型分流）？</h2>
           <p class="ob-sub">开启后可为摘要、情绪识别、意图判断等后台轻量任务单独指定更便宜/更快的模型，节省主聊天模型费用。</p>
           <div class="ob-radio-row">
-            <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="no" checked> 否，全部共用聊天模型</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="keep" checked> 保持当前路由</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="no"> 否，全部共用聊天模型</label>
             <label class="ob-radio-pill"><input type="radio" name="ob-multi-routing" value="yes"> 是，单独配置辅助模型</label>
           </div>
+          <p id="ob-route-summary"></p>
           <div class="ob-conditional" id="ob-multi-routing-panel" hidden>
             <div class="ob-grid">
               <label class="field">
@@ -288,14 +291,14 @@
           <h2 class="ob-q-title"><span class="ob-q-num">Q8</span> 是否需要一键开启所有内置工具开关（除外部）？</h2>
           <p class="ob-sub">开启多步工具循环、工具前置检查、行为痕迹、创作空间及时间/天气/联网搜索/提醒/日记/桌面控制/记忆查询等所有内置工具；不会自动开启外部 MCP、本机外部文件、小红书或冻结硬件。</p>
           <div class="ob-radio-row">
-            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="no"> 否，保持现状</label>
-            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="yes" checked> 是，一键开启所有内置工具（除外部）</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="no" checked> 否，保持现状</label>
+            <label class="ob-radio-pill"><input type="radio" name="ob-tools" value="yes"> 是，一键开启所有内置工具（除外部）</label>
           </div>
         </section>
 
         <section class="ob-card">
           <div class="ob-actions">
-            <button type="submit" class="btn btn-primary" id="ob-submit-btn">同步并保存全部配置</button>
+            <button type="submit" class="btn btn-primary" id="ob-submit-btn">保存变更</button>
             <button type="button" class="btn btn-ghost" id="ob-test-chat-btn">测试基础聊天模型</button>
             <span id="ob-submit-status" class="ob-status" role="status"></span>
           </div>

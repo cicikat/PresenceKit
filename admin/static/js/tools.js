@@ -232,13 +232,16 @@ async function saveWeatherProxy() {
 async function enableAllInternalTools(button) {
   if (button) button.disabled = true;
   try {
-    const result = await api('POST', '/settings/tools/enable-all-internal');
+    const path = '/settings/tools/enable-all-internal';
+    const approval = await reviewPermissionChanges(await api('POST', path + '/preview'));
+    if (!approval) return;
+    const result = await api('POST', path, approval);
+    if (!result?.ok) throw new Error('未确认授权结果，请刷新核对');
     _toolsControl = result;
     if (document.getElementById('tools-registry-list')) _renderToolsPage();
-    const count = (result.enabled_tools || []).length;
-    toast(t('mod.workbench.enable_internal_tools_done', '已一键开启 {count} 项内置工具权限（不含外部工具）', { count }), 'ok');
+    toast(approval.include_role ? '全局和角色权限已保存' : '全局已保存，角色自主权限未变', 'ok');
   } catch (error) {
-    toast(t('settings_center.save_error', '保存失败：{error}', { error: error.message }), 'err');
+    toast(error.configSaved ? error.message : t('settings_center.save_error', '保存失败：{error}', { error: error.message }), 'err');
   } finally {
     if (button) button.disabled = false;
   }

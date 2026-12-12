@@ -187,7 +187,7 @@ async function loadAuthTokens() {
     _renderAuthCapabilitySummary(whoami);
     _renderAuthTokensTable(tokensResp.tokens || [], tokensResp.bootstrap_configured);
   } catch (e) {
-    body.innerHTML = `<div class="empty">加载失败: ${_atErrMsg(e)}</div>`;
+    body.innerHTML = `<div class="empty">加载失败: ${escapeHtml(_atErrMsg(e))}</div>`;
     const summary = document.getElementById('at-capability-summary');
     if (summary) summary.innerHTML = `<div class="admin-error-panel">身份与 scope 读取失败：${escapeHtml(_atErrMsg(e))}</div>`;
   }

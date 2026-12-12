@@ -8,10 +8,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import read_config_file, write_config_file, applying_saved_config
+from admin.permission_preview import Confirmation, Plan
 from admin.routers.settings_llm_chat import _resolve_base_chat_preset_name
 from admin.routers.settings_llm_shared import _sync_legacy_image_slot, looks_placeholder, mask_key
-from admin.routers.settings_tools import apply_enable_all_internal_tools, _sync_autonomy_internal_tools
+from admin.routers.settings_tools import apply_enable_all_internal_tools
 from core.config_loader import get_config, get_config_path
 from core.owner_config import OWNER_ID_RE, owner_status, valid_owner_birthday
 
@@ -94,6 +95,7 @@ class OnboardingUpdate(BaseModel):
     vision: Optional[VisionOnboardingInput] = None
     embedding: Optional[EmbeddingOnboardingInput] = None
     enable_all_internal_tools: Optional[bool] = None
+    confirmation: Optional[Confirmation] = None
 
 
 def _preset_summary(preset: dict, name: str | None) -> dict:
@@ -152,6 +154,7 @@ def _snapshot(cfg: dict) -> dict:
         "chat_model": _preset_summary(chat_preset, chat_name),
         "multi_routing": {
             "enabled": multi_enabled,
+            "bindings": {k: profile.get(k) or chat_name for k in _AUXILIARY_CATEGORIES},
             **_preset_summary(aux_preset, aux_name or "helper-fast"),
         },
         "tts": {
@@ -237,6 +240,8 @@ def _apply_multi_routing(full_cfg: dict, body: MultiRoutingInput, chat_preset_na
         return
 
     aux_name = body.preset_name.strip()
+    if not aux_name or aux_name == chat_preset_name:
+        raise HTTPException(422, "辅助模型预设名须与聊天模型不同")
     existing = presets.get(aux_name) or {}
     base_url = (body.base_url or "").strip() or str(existing.get("base_url") or "")
     model = (body.model or "").strip() or str(existing.get("model") or "")
@@ -324,8 +329,7 @@ def _apply_embedding(full_cfg: dict, body: EmbeddingOnboardingInput, applied: li
     applied.append("embedding")
 
 
-@router.put("/settings/onboarding", summary="保存并同步新用户问卷配置")
-async def update_onboarding(body: OnboardingUpdate, auth=Depends(require_scopes("admin"))):
+def _prepare_onboarding(body: OnboardingUpdate, auth):
     full_cfg = read_config_file(_cfg_path())
     applied: list[str] = []
 
@@ -368,17 +372,44 @@ async def update_onboarding(body: OnboardingUpdate, auth=Depends(require_scopes(
         tools_summary = apply_enable_all_internal_tools(full_cfg)
         applied.append("internal_tools")
 
-    write_config_file(_cfg_path(), full_cfg)
+    plan = None
+    if tools_summary or body.multi_routing is not None:
+        def bindings(cfg):
+            mp = cfg.get("model_presets") or {}
+            profile = (mp.get("routing_profiles") or {}).get(mp.get("active_routing", "default")) or {}
+            return {k: profile.get(k) or _resolve_base_chat_preset_name(cfg) for k in _AUXILIARY_CATEGORIES}
+        before, after = bindings(full_cfg.original), bindings(full_cfg)
+        routes = [{"task": k, "before": before[k], "after": after[k]} for k in before if body.multi_routing]
+        plan = Plan(full_cfg, auth, "onboarding", tools=tools_summary, routing=routes)
+    return full_cfg, applied, tools_summary, plan
+
+
+@router.post("/settings/onboarding/preview", summary="预览问卷权限与路由变更")
+async def preview_onboarding(body: OnboardingUpdate, auth=Depends(require_scopes("admin"))):
+    plan = _prepare_onboarding(body, auth)[-1]
+    if not plan:
+        raise HTTPException(422, "没有待预览的权限或路由变更")
+    return plan.preview()
+
+
+@router.put("/settings/onboarding", summary="保存并同步新用户问卷配置")
+async def update_onboarding(body: OnboardingUpdate, auth=Depends(require_scopes("admin"))):
+    from admin.audit import log_event
     from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
 
-    if body.enable_all_internal_tools is True:
-        _sync_autonomy_internal_tools(full_cfg)
-
-    return {
-        "ok": True,
-        "applied": applied,
-        "tools_summary": tools_summary,
-        "onboarding": _snapshot(get_config()),
-    }
+    full_cfg, applied, tools_summary, plan = _prepare_onboarding(body, auth)
+    if plan:
+        plan.verify(body.confirmation)
+    if not applied:
+        return {"ok": True, "applied": [], "tools_summary": None, "onboarding": _snapshot(get_config())}
+    write_config_file(_cfg_path(), full_cfg)
+    log_event("onboarding_saved", label=auth.label, path="onboarding")
+    with applying_saved_config():
+        config_loader.reload_config()
+        role = plan.apply_role(body.confirmation) if plan else []
+        if role:
+            log_event("admin_role_tools_saved", label=auth.label, path="onboarding")
+        if body.chat_model or body.multi_routing or body.embedding or body.vision or body.tts:
+            await llm_client.reload_client()
+        return {"ok": True, "applied": applied, "tools_summary": tools_summary,
+                "autonomy_changed": role, "onboarding": _snapshot(get_config())}

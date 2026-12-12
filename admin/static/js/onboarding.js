@@ -1,6 +1,7 @@
 'use strict';
 (function () {
   let token = '';
+  let baseline = null;
   try { token = localStorage.getItem('qq_admin_key') || ''; } catch (_) {}
 
   const byId = (id) => document.getElementById(id);
@@ -23,7 +24,9 @@
     try { parsed = text ? JSON.parse(text) : {}; } catch (_) { parsed = { detail: text }; }
     if (!res.ok) {
       const detail = parsed?.detail || text || `HTTP ${res.status}`;
-      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      const error = new Error(typeof detail === 'string' ? detail : '请检查输入内容');
+      error.configSaved = res.headers.get('X-Presence-Config-Status') === 'saved-reload-failed';
+      throw error;
     }
     return parsed || {};
   }
@@ -59,7 +62,14 @@
     byId('ob-chat-key-state').textContent = chat.api_key_set ? `（已配置 ${chat.api_key_masked}）` : '（未配置）';
 
     const multi = data.multi_routing || {};
-    setRadio('ob-multi-routing', multi.enabled ? 'yes' : 'no');
+    setRadio('ob-multi-routing', 'keep');
+    const groups = new Map();
+    for (const [task, name] of Object.entries(multi.bindings || {})) {
+      const preset = name || '聊天模型';
+      if (!groups.has(preset)) groups.set(preset, []);
+      groups.get(preset).push(task);
+    }
+    byId('ob-route-summary').textContent = [...groups].map(([key, tasks]) => key + '：' + tasks.join('、')).join(' · ');
     byId('ob-aux-name').value = multi.preset_name || 'helper-fast';
     byId('ob-aux-provider').value = multi.provider_kind || 'openai';
     byId('ob-aux-protocol').value = multi.api_protocol || 'chat_completions';
@@ -98,8 +108,9 @@
     byId('ob-embed-key').value = '';
     byId('ob-embed-key-state').textContent = emb.api_key_set ? `（已配置 ${emb.api_key_masked}）` : '（未配置）';
 
-    setRadio('ob-tools', data.internal_tools_enabled ? 'yes' : 'yes');
+    setRadio('ob-tools', 'no');
     syncConditionalPanels();
+    baseline = collectForm();
   }
 
   async function authenticate(secretKey, silent = false) {
@@ -165,26 +176,10 @@
     }
   }
 
-  async function submitForm(event) {
-    event.preventDefault();
-    const statusEl = byId('ob-submit-status');
-    const resultList = byId('ob-result-list');
-    const submitBtn = byId('ob-submit-btn');
-
+  function collectForm() {
     const ownerId = byId('ob-owner-id').value.trim();
-    if (!ownerId || !/^[A-Za-z0-9_-]+$/.test(ownerId)) {
-      setStatus(statusEl, '请填写合法的用户 QQ 号（仅字母、数字、下划线、短横线）', 'err');
-      byId('ob-owner-id').focus();
-      return;
-    }
     const birthday = byId('ob-owner-birthday').value.trim();
-    if (birthday && !/^\d{2}-\d{2}$/.test(birthday)) {
-      setStatus(statusEl, '生日格式应为 MM-DD，例如 04-24', 'err');
-      byId('ob-owner-birthday').focus();
-      return;
-    }
-
-    const payload = {
+    return {
       user_display_name: byId('ob-display-name').value.trim(),
       owner_id: ownerId,
       owner_birthday: birthday,
@@ -195,7 +190,7 @@
         api_key: byId('ob-chat-key').value.trim() || undefined,
         model: byId('ob-chat-model').value.trim(),
       },
-      multi_routing: radioValue('ob-multi-routing') === 'yes'
+      multi_routing: radioValue('ob-multi-routing') === 'keep' ? undefined : radioValue('ob-multi-routing') === 'yes'
         ? {
             enabled: true,
             preset_name: byId('ob-aux-name').value.trim() || 'helper-fast',
@@ -242,12 +237,64 @@
       enable_all_internal_tools: radioValue('ob-tools') === 'yes',
     };
 
+  }
+
+  function changedFields(form) {
+    const payload = {};
+    for (const [key, value] of Object.entries(form)) {
+      const prior = baseline[key];
+      if (JSON.stringify(value) === JSON.stringify(prior)) continue;
+      if (value && prior && typeof value === 'object' && value.enabled === prior.enabled) {
+        payload[key] = Object.fromEntries(Object.entries(value).filter(([k, v]) =>
+          v !== prior[k] || k === 'enabled' || (key === 'tts' && k === 'provider')));
+      } else payload[key] = value;
+    }
+    return payload;
+  }
+
+  async function submitForm(event) {
+    event.preventDefault();
+    const statusEl = byId('ob-submit-status');
+    const resultList = byId('ob-result-list');
+    const submitBtn = byId('ob-submit-btn');
+    if (!baseline || submitBtn.disabled) return;
+    resultList.hidden = true;
+
+    const ownerId = byId('ob-owner-id').value.trim();
+    if (!ownerId || !/^[A-Za-z0-9_-]+$/.test(ownerId)) {
+      setStatus(statusEl, '请填写合法的用户 QQ 号（仅字母、数字、下划线、短横线）', 'err');
+      byId('ob-owner-id').focus();
+      return;
+    }
+    const birthday = byId('ob-owner-birthday').value.trim();
+    if (birthday && !/^\d{2}-\d{2}$/.test(birthday)) {
+      setStatus(statusEl, '生日格式应为 MM-DD，例如 04-24', 'err');
+      byId('ob-owner-birthday').focus();
+      return;
+    }
+
+    const payload = changedFields(collectForm());
+    if (!Object.keys(payload).length) {
+      setStatus(statusEl, '没有变更');
+      return;
+    }
+    byId('ob-form').inert = true;
     submitBtn.disabled = true;
     setStatus(statusEl, '正在同步配置…');
     try {
+      if (payload.enable_all_internal_tools || payload.multi_routing) {
+        const plan = await request('POST', '/settings/onboarding/preview', payload);
+        const approval = await reviewPermissionChanges(plan);
+        if (!approval) {
+          setStatus(statusEl, '已取消，未写入');
+          return;
+        }
+        payload.confirmation = approval;
+      }
       const res = await request('PUT', '/settings/onboarding', payload);
-      if (res.onboarding) populateSnapshot(res.onboarding);
-      setStatus(statusEl, '全部配置已同步写入 config.yaml 并热生效', 'ok');
+      if (!res.ok || !res.onboarding) throw new Error('未能确认结果，请重新读取');
+      populateSnapshot(res.onboarding);
+      setStatus(statusEl, '变更已保存', 'ok');
       resultList.replaceChildren();
       const lines = [
         `已完成同步项：${(res.applied || []).join('、') || '无'}`,
@@ -262,8 +309,9 @@
       }
       resultList.hidden = false;
     } catch (err) {
-      setStatus(statusEl, `同步失败：${err.message}`, 'err');
+      setStatus(statusEl, err.configSaved ? '配置已写入，应用未完成，请重新读取后核对' : '保存失败：' + err.message, 'err');
     } finally {
+      byId('ob-form').inert = false;
       submitBtn.disabled = false;
     }
   }

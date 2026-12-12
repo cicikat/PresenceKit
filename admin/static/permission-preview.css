@@ -1,0 +1,8 @@
+.pk-admin dialog.pk-permission-preview {color:var(--pk-text);margin:auto;width:min(560px,94vw);max-height:90dvh;overflow:hidden}
+.pk-admin dialog.pk-permission-preview[open] {display:flex;flex-direction:column}
+.pk-permission-preview::backdrop {background:rgb(10 16 28 / 45%)}
+.pk-permission-preview .pk-preview-body {overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;line-height:1.7}
+.pk-permission-preview .pk-preview-body h4:not(:first-child) {margin-top:1rem}
+.pk-permission-preview .pk-preview-body details {margin:.5rem 0}
+.pk-permission-preview .pk-preview-body details > div {color:var(--pk-muted);font-size:14px}
+.pk-permission-preview .pk-preview-body summary {cursor:pointer}

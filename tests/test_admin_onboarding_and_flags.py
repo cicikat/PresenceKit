@@ -164,7 +164,13 @@ def test_enable_all_internal_tools_skips_external_and_frozen(tmp_path, monkeypat
     headers = {"Authorization": "Bearer admin"}
 
     with TestClient(app) as client:
-        res = client.post("/settings/tools/enable-all-internal", headers=headers)
+        endpoint = "/settings/tools/enable-all-internal"
+        original = path.read_bytes()
+        assert client.post(endpoint, headers=headers).status_code == 422
+        plan = client.post(endpoint + "/preview", headers=headers).json()
+        assert "get_time" in plan["global"]["enabled"]
+        assert path.read_bytes() == original
+        res = client.post(endpoint, headers=headers, json={"receipt": plan["receipt"]})
         assert res.status_code == 200
         data = res.json()
         assert data["ok"] is True
@@ -207,57 +213,61 @@ def test_onboarding_roundtrip_writes_owner_models_and_internal_tools(tmp_path, m
         )
         assert bad.status_code == 422
 
-        res = client.put(
-            "/settings/onboarding",
-            json={
-                "user_display_name": "小安",
-                "owner_id": "1008611",
-                "owner_birthday": "04-24",
-                "chat_model": {
-                    "provider_kind": "deepseek",
-                    "api_protocol": "chat_completions",
-                    "base_url": "https://api.deepseek.com",
-                    "api_key": "sk-chat-secret-1234",
-                    "model": "deepseek-chat",
-                },
-                "multi_routing": {
-                    "enabled": True,
-                    "preset_name": "helper-fast",
-                    "provider_kind": "openai",
-                    "api_protocol": "chat_completions",
-                    "base_url": "https://fast.example.invalid/v1",
-                    "api_key": "sk-fast-secret-5678",
-                    "model": "gpt-4o-mini",
-                },
-                "tts": {
-                    "enabled": True,
-                    "desktop_enabled": True,
-                    "provider": "openai_compatible",
-                    "api_url": "https://tts.example.invalid/v1",
-                    "api_key": "sk-tts-secret-9012",
-                    "model": "tts-1",
-                    "voice": "alloy",
-                },
-                "vision": {
-                    "enabled": True,
-                    "provider": "glm",
-                    "api_protocol": "chat_completions",
-                    "base_url": "https://open.bigmodel.cn/api/paas/v4/",
-                    "api_key": "sk-vision-secret-3456",
-                    "model": "glm-4v-flash",
-                    "is_local": False,
-                },
-                "embedding": {
-                    "enabled": True,
-                    "base_url": "https://embed.example.invalid/v1",
-                    "api_key": "sk-embed-secret-7890",
-                    "model": "BAAI/bge-m3",
-                    "dim": 1024,
-                },
-                "enable_all_internal_tools": True,
+        payload = {
+            "user_display_name": "小安",
+            "owner_id": "1008611",
+            "owner_birthday": "04-24",
+            "chat_model": {
+                "provider_kind": "deepseek",
+                "api_protocol": "chat_completions",
+                "base_url": "https://api.deepseek.com",
+                "api_key": "sk-chat-secret-1234",
+                "model": "deepseek-chat",
             },
-            headers=headers,
-        )
+            "multi_routing": {
+                "enabled": True,
+                "preset_name": "helper-fast",
+                "provider_kind": "openai",
+                "api_protocol": "chat_completions",
+                "base_url": "https://fast.example.invalid/v1",
+                "api_key": "sk-fast-secret-5678",
+                "model": "gpt-4o-mini",
+            },
+            "tts": {
+                "enabled": True,
+                "desktop_enabled": True,
+                "provider": "openai_compatible",
+                "api_url": "https://tts.example.invalid/v1",
+                "api_key": "sk-tts-secret-9012",
+                "model": "tts-1",
+                "voice": "alloy",
+            },
+            "vision": {
+                "enabled": True,
+                "provider": "glm",
+                "api_protocol": "chat_completions",
+                "base_url": "https://open.bigmodel.cn/api/paas/v4/",
+                "api_key": "sk-vision-secret-3456",
+                "model": "glm-4v-flash",
+                "is_local": False,
+            },
+            "embedding": {
+                "enabled": True,
+                "base_url": "https://embed.example.invalid/v1",
+                "api_key": "sk-embed-secret-7890",
+                "model": "BAAI/bge-m3",
+                "dim": 1024,
+            },
+            "enable_all_internal_tools": True,
+        }
+        original = path.read_bytes()
+        plan = client.post("/settings/onboarding/preview", headers=headers, json=payload).json()
+        assert len(plan["routing"]) == 10
+        assert all(route["after"] == "helper-fast" for route in plan["routing"])
+        assert client.put("/settings/onboarding", headers=headers, json=payload).status_code == 409
+        assert path.read_bytes() == original
+        payload["confirmation"] = {"receipt": plan["receipt"]}
+        res = client.put("/settings/onboarding", json=payload, headers=headers)
         assert res.status_code == 200
         body = res.json()
         assert body["ok"] is True
