@@ -1,5 +1,6 @@
 async function loadObserveAutonomy() {
-  void loadAutonomyDeliveryReceipts();
+  const valid = StatusPanel.begin('records');
+  void loadAutonomyDeliveryReceipts(valid);
   const overviewEl = document.getElementById('autonomy-overview');
   const runsEl = document.getElementById('autonomy-runs');
   if (!overviewEl) return;
@@ -10,20 +11,28 @@ async function loadObserveAutonomy() {
       api('GET', '/admin/autonomy/runs'), api('GET', '/admin/autonomy/tools'),
       api('GET', '/observability/autonomy-opportunities?limit=100'),
     ]);
+    if (!valid()) return;
     _renderAutonomyOverview(overviewEl, status, config, effectiveState);
     _renderAutonomyRuns(runsEl, runs.runs || []);
     _renderAutonomyFunnel(document.getElementById('autonomy-funnel'), opportunities.funnel || {});
     const host = document.getElementById('autonomy-tools');
     _renderAutonomyTools(host, tools.tools || []);
 
-  } catch (e) { overviewEl.innerHTML = `<div class="empty">读取唤醒状态失败：${escapeHtml(e.message)}</div>`; }
+  } catch {
+    if (!valid()) return;
+    for (const id of ['autonomy-funnel', 'autonomy-tools', 'autonomy-runs'])
+      document.getElementById(id)?.replaceChildren();
+    overviewEl.textContent = StatusPanel.word('repeat');
+  }
 }
 
-async function loadAutonomyDeliveryReceipts() {
+async function loadAutonomyDeliveryReceipts(valid = StatusPanel.begin('receipts')) {
+
   const host=document.getElementById('autonomy-delivery-receipts');
   if(!host)return;
   try {
     const data=await api('GET','/observability/autonomy-deliveries');
+    if (!valid()) return;
     const rows=(data.receipts||[]).slice(-100).reverse();
     const cell=value=>escapeHtml(String(value??'-'));
     const label=value=>t('autonomy.delivery.'+value,value);
@@ -37,7 +46,7 @@ async function loadAutonomyDeliveryReceipts() {
         <td>${cell(label(row.status))}</td><td>${cell(persisted)}</td><td>${channels}</td><td><code>${cell(row.reason_code)}</code></td></tr>`;
     }).join('');
     host.innerHTML=rows.length ? `<table style="table-layout:fixed;width:min(100%,1000px);min-width:900px;overflow-wrap:anywhere"><thead><tr>${headers.map(key=>`<th>${cell(t('autonomy.delivery.'+key,key))}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>` : `<div class="empty">${cell(t('autonomy.delivery.empty','暂无投递记录'))}</div>`;
-  }catch(error){host.textContent=t('common.load_failed','读取失败');}
+  }catch(error){if(valid())host.textContent=StatusPanel.word('repeat');}
 }
 
 function _renderAutonomyFunnel(host, funnel) {
@@ -56,7 +65,7 @@ function _renderAutonomyFunnel(host, funnel) {
     const totals = data.totals || {};
     const rows = Object.entries(data.by_source || {});
     const totalLine = keys.filter(name => totals[name]).map(name => `${labels[name]} ${totals[name]}`).join('；') || '暂无可用记录';
-    const sourceTable = rows.length ? `<table><thead><tr><th>来源</th>${keys.map(name => `<th>${escapeHtml(labels[name])}</th>`).join('')}</tr></thead><tbody>${rows.map(([source, counts]) => `<tr><td>${escapeHtml(source)}</td>${keys.map(name => `<td>${Number(counts[name] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+    const sourceTable = rows.length ? `<div class="tbl-wrap" tabindex="0" role="region" aria-label="${escapeHtml(title)}"><table><thead><tr><th>来源</th>${keys.map(name => `<th>${escapeHtml(labels[name])}</th>`).join('')}</tr></thead><tbody>${rows.map(([source, counts]) => `<tr><td>${escapeHtml(source)}</td>${keys.map(name => `<td>${Number(counts[name] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
     return `<section class="autonomy-funnel-window"><strong>${escapeHtml(title)}</strong><p class="autonomy-hint">${escapeHtml(totalLine)}</p>${sourceTable}</section>`;
   }).join('');
 }
@@ -145,31 +154,19 @@ function _autonomyStateLabel(status) {
   return { '空闲': '空闲', '排队': '已有活动等待处理', '运行': '正在进行自主活动', '冷却': '等待下一次可评估时间', '熔断': '连续失败后暂时暂停' }[status] || status || '未知';
 }
 
-function _autonomyTalkLabel(talk) {
-  const reasons = {
-    suppressed_unanswered_cap: '等待用户回复后再试', suppressed_dnd: '勿扰时段',
-    suppressed_proactive_off: '主动发言已关闭', suppressed_daily_budget: '今日主动发言预算已用完',
-    blocked_dream: '梦境中', blocked_dream_uncertain: '梦境状态未确认',
-    gap_not_elapsed: '距离上次主动消息太近', daily_budget_exceeded: '今日主动发言预算已用完',
-  };
-  if (!talk?.available) return `暂不可用${talk?.reason ? `：${reasons[talk.reason] || '当前条件不允许'}` : ''}`;
-  return '可主动发言';
-}
-
 function _renderAutonomyOverview(host, status, config, effectiveState) {
   const daily = status.daily || {};
-  const talk = status.talk || {};
   const last = status.last_run || {};
   const effective = effectiveState?.proactive || {};
-  const state = effective.reason ? `${effective.state}（${effective.reason}）` : _autonomyStateLabel(status.runtime_state);
+  const state = _autonomyStateLabel(status.runtime_state);
   const stateClass = ['disabled', 'blocked', 'unavailable'].includes(effective.state) ? 'autonomy-state-off' : ['cooled_down', 'queued'].includes(effective.state) ? 'autonomy-state-attention' : 'autonomy-state-running';
   const cards = [
-    ['内置唤醒', effective.state || (config.enabled ? 'enabled' : 'disabled'), effective.reason || '统一生效状态'],
+    [StatusPanel.word('current'), effectiveState?.char_id || StatusPanel.word('unknown'), ''],
     ['当前状态', state, status.current_run_id ? `当前运行：${String(status.current_run_id).slice(0, 8)}` : '没有正在进行的活动'],
     ['下一次间隔检查', _autonomyTime(status.next_due_at), config.interval?.enabled ? '按上一次完成评估计算' : '间隔唤醒未启用'],
     [autonomyText('preview'), _autonomyTime(effectiveState?.schedule_preview?.next_at), effectiveState?.schedule_preview?.next_at ? '' : autonomyText(effectiveState?.schedule_preview?.reason)],
     ['今日评估', `${Number(effectiveState?.daily_evaluation_budget?.used ?? daily.evaluations ?? 0)} / ${Number(effectiveState?.daily_evaluation_budget?.effective_value ?? config.daily_evaluation_budget ?? 0)}`, `工具 ${Number(daily.tools || 0)} 次；Talk ${Number(daily.talks || 0)} 次`],
-    ['Talk 状态', effectiveState?.talk?.effective_value ? '可主动发言' : (effectiveState?.talk?.reason ? autonomyText(effectiveState.talk.reason) : _autonomyTalkLabel(talk)), `gate=${effectiveState?.talk?.gate_mode || talk.mode || 'unknown'}`],
+    [StatusPanel.word('gate'), StatusPanel.talk(effectiveState), ''],
     ['最近一次运行', _autonomyRunLabel(last), last.finished_at ? _autonomyTime(last.finished_at) : '尚无记录'],
   ];
   host.innerHTML = `<div class="autonomy-overview-grid">${cards.map(([label, value, detail], index) => `<div class="stat"><div class="val ${index === 1 ? stateClass : ''}">${escapeHtml(value)}</div><div class="lbl">${escapeHtml(label)}</div><div class="detail">${escapeHtml(detail)}</div></div>`).join('')}</div>`;

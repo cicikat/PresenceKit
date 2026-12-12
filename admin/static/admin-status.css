@@ -1,0 +1,36 @@
+/* Allow the existing table scrollers to own the table's intrinsic width. */
+#page-status :is([data-layout-key="status-base"], [data-layout-key="observe-autonomy"]) > .behavior-section-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+#page-status .status-summary-grid-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+}
+#page-status .status-summary-footer > *,
+#page-status .cardhead > *,
+#page-status .autonomy-page {
+  min-width: 0;
+  max-width: 100%;
+}
+#page-status .cardhead,
+#page-status .admin-toolbar {
+  flex-wrap: wrap;
+}
+#page-status .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+#page-status .tbl-wrap {
+  overflow-wrap: normal;
+}
+#page-status .tbl-wrap:focus-visible {
+  outline: 2px solid var(--pk-accent, currentColor);
+  outline-offset: 2px;
+}
+
+#page-status .status-questions .status-summary-footer {
+  justify-content: flex-start;
+}
+#page-status .status-questions .btn {
+  margin-left: 0;
+}

@@ -114,10 +114,22 @@ const AdminPageData = (() => {
   }
 
   async function loadObservations(page) {
+    if (page === 'status') {
+      // A hidden status section can be slow and may belong to a previous character.
+      const key = document.querySelector('#page-status > [data-layout-key]:not(.ia-hidden)')?.dataset.layoutKey;
+      const read = {
+        'status-base': loadStatus,
+        'observe-resource-completeness': loadResourceCompleteness,
+        scheduler: loadScheduler,
+        'observe-char-permissions': () => initObserveCharacters('obs-charperm-char', loadCharPermissions),
+        'observe-autonomy': loadObserveAutonomy,
+        'observe-system-diagnosis': loadSystemDiagnosis,
+      };
+      return (read[key] || loadStatus)();
+    }
     const primary = {
       'feature-center': loadFeatureCenter,
       'auth-tokens': loadAuthTokens,
-      status: loadStatus,
       'observe-vector': loadVector,
       'observe-prompt': loadObservePromptUidList,
       'observe-dream': () => Promise.all([loadObserveDream(), loadObserveDrinking()]),
@@ -131,13 +143,6 @@ const AdminPageData = (() => {
       'auth-tokens': {
         'observe-runtime-signals': loadRuntimeSignals,
         'observe-api-contract': loadApiContractCheck,
-      },
-      status: {
-        'observe-resource-completeness': loadResourceCompleteness,
-        scheduler: loadScheduler,
-        'observe-char-permissions': () => initObserveCharacters('obs-charperm-char', loadCharPermissions),
-        'observe-autonomy': loadObserveAutonomy,
-        'observe-system-diagnosis': loadSystemDiagnosis,
       },
       'observe-prompt': {
         'observe-dream-prompt': loadObserveDreamPromptUidList,

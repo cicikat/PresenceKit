@@ -3,13 +3,14 @@ function _statusSet(id, value) {
   if (el) el.textContent = value == null || value === '' ? '—' : String(value);
 }
 
-function _statusOutcome(id, ok, detail = '') {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.textContent = ok
-    ? t('status.refresh_ok', '已刷新')
-    : t('status.refresh_error', '读取失败：{error}', {error: detail});
-  el.className = `status-result ${ok ? 'status-result-ok' : 'status-result-error'}`;
+function _statusFailure(key) {
+  const host = document.getElementById(key === 'runtime' ? 'data-safety-card' : 'status-' + key + '-card');
+  StatusPanel.clear(host);
+  const field = host?.querySelector('.status-result, .status-summary-item[id], strong[id]');
+  if (key === 'runtime') StatusPanel.clear(document.getElementById('stat-row'));
+  if (key === 'tts') StatusPanel.action('status-voice-action', '', 'settings');
+  if (key === 'scheduler') StatusPanel.action('status-speech-action', 'proactive', 'config');
+  if (field) field.textContent = StatusPanel.word('repeat');
 }
 
 function _statusLogicalLocation(mode, sessionId) {
@@ -25,12 +26,9 @@ function _statusSessionLabel(mode, sessionId) {
   return safe ? `${t('status.data_environment.session_id', 'ID')} ${safe}…` : t('status.data_environment.session_active', '测试会话已启用');
 }
 
-function _statusReadiness(ready, okLabel, notReadyLabel) {
-  return ready ? t(okLabel, '已就绪') : t(notReadyLabel, '未就绪');
-}
-
-async function _loadStatusRuntime() {
+async function _loadStatusRuntime(valid) {
   const d = await api('GET', '/status');
+  if (!valid()) return;
   const mode = d.data_mode || 'unknown';
   const modeEl = document.getElementById('s-data-mode');
   if (modeEl) {
@@ -50,41 +48,47 @@ async function _loadStatusRuntime() {
   return d;
 }
 
-async function _loadStatusModel() {
+async function _loadStatusModel(valid) {
   const d = await api('GET', '/model-presets');
+  if (!valid()) return;
   const profile = d.routing_profiles?.[d.active_routing] || {};
   const chatPreset = profile.chat || d.active_chat_preset || '—';
   _statusSet('s-model-current', chatPreset);
   _statusSet('s-model-routing', d.active_routing || 'default');
-  _statusSet('s-model-source', t('status.model.source_value', '来源：模型路由 / 当前 chat preset'));
-  _statusSet('s-model-result', t('status.read_only_effective', '已读取；未执行外部连通性测试'));
+  const active = d.active_character_routing;
+  const result = document.getElementById('s-model-result');
+  if (result) result.textContent = active?.model_routing
+    ? [active.label || active.char_id, active.effective_profile, active.resolved_chat_preset].filter(Boolean).join(' · ') : '';
 }
 
-async function _loadStatusTts() {
-  const [characters, config, calls] = await Promise.all([
-    api('GET', '/characters'),
-    api('GET', '/tts-config'),
-    api('GET', '/observability/api-calls?caller=tts&limit=1').catch(() => ({entries: []})),
+async function _loadStatusTts(valid, identity) {
+  const [characters, calls] = await Promise.all([
+    identity, api('GET', '/observability/api-calls?caller=tts&limit=1').catch(() => null),
   ]);
-  const activeId = characters.active_id && characters.active_id !== 'default' ? characters.active_id : '';
-  const resolved = activeId ? await api('GET', `/tts-config?char_id=${encodeURIComponent(activeId)}`) : config;
-  const providerStatus = resolved.provider_status || config.provider_status || {};
-  const options = resolved.resource_options || config.resource_options || {};
-  const resourceCount = ['reference_audio', 'gpt_model', 'sovits_model'].reduce((sum, key) => sum + ((options[key] || []).length ? 1 : 0), 0);
-  const binding = resolved.character_binding;
-  _statusSet('s-tts-enabled', `${resolved.enabled ? t('common.enabled', '已启用') : t('common.disabled', '未启用')} · ${resolved.provider || '—'}`);
-  _statusSet('s-tts-provider', t('status.tts.source_value', '来源：TTS 配置；角色绑定可覆盖 provider 参数'));
-  _statusSet('s-tts-binding', resolved.voice_decision ? voiceSource(resolved.voice_decision) : (binding?.tts_preset || t('status.tts.global', '全局默认')));
-  _statusSet('s-tts-resources', t('status.tts.resources_count', '已发现 {count}/3 类逻辑资源', {count: resourceCount}));
-  _statusSet('s-tts-provider-ready', _statusReadiness(resolved.voice_decision?.available ?? (resolved.enabled && providerStatus.ready), 'status.tts.ready', 'status.tts.not_ready'));
-  _statusSet('s-tts-last-result', calls.entries?.[0]
-    ? (calls.entries[0].ok ? t('status.tts.last_success', '最近合成：成功') : t('status.tts.last_failed', '最近合成：失败'))
-    : t('status.tts.no_last_result', '暂无合成记录'));
-  _statusSet('s-tts-refresh-state', t('status.read_only_effective', '已读取；就绪不等于外部服务健康'));
+  if (!valid()) return;
+  const id = characters.active_id && characters.active_id !== 'default' ? characters.active_id : '';
+  const resolved = await api('GET', voiceEndpoint(id));
+  if (!valid()) return;
+  if (resolved.char_id != null && (resolved.char_id || '') !== id) throw new Error('scope changed');
+  const decision = resolved.voice_decision;
+  const conflict = id && decision?.configured_enabled && decision?.blocked_by === 'global_off';
+  const {word, describe} = StatusPanel;
+  const role = characters.characters?.find(c => c.id === id)?.label || id;
+  describe(document.getElementById('s-tts-enabled'), role || t('status.tts.global', '全局默认'),
+    conflict ? word('voice') : voiceStatus(decision));
+  describe(document.getElementById('s-tts-binding'), word('source'),
+    [voiceSource(decision), decision?.provider || resolved.provider].filter(Boolean).join(' · '));
+  const recent = calls?.entries?.[0];
+  describe(document.getElementById('s-tts-last-result'), word('all'),
+    !calls ? word('unknown') : !recent ? t('status.tts.no_last_result', '暂无合成记录')
+      : recent.ok ? t('status.tts.last_success', '最近合成：成功') : t('status.tts.last_failed', '最近合成：失败'));
+  StatusPanel.action('status-voice-action', decision?.blocked_by === 'global_off' ? 'voice-global' : '',
+    decision?.blocked_by === 'global_off' ? 'openVoice' : 'settings');
 }
 
-async function _loadStatusProxy() {
+async function _loadStatusProxy(valid) {
   const d = await api('GET', '/proxy');
+  if (!valid()) return;
   const modeLabels = {
     follow_global: t('status.proxy.model_follow', '跟随全局代理开关'),
     auto: t('status.proxy.model_auto', '自动按 DNS 选路'),
@@ -95,57 +99,44 @@ async function _loadStatusProxy() {
   _statusSet('s-proxy-status', d.enabled ? t('common.enabled', '已启用') : t('common.disabled', '未启用'));
   _statusSet('s-proxy-scope', t('status.proxy.scope_value', '后端出站请求'));
   _statusSet('s-proxy-model-mode', modeLabels[mode] || modeLabels.follow_global);
-  _statusSet('s-proxy-result', t('status.read_only_effective', '已读取；未探测外部目标'));
 }
 
-function _loadStatusRelay() { return MobileWake.status(); }
-
-async function _loadStatusScheduler() {
-  const [scheduler, flags] = await Promise.all([
-    api('GET', '/scheduler/status'),
-    api('GET', '/settings/feature-flags'),
-  ]);
-  _statusSet('s-scheduler-status', scheduler.enabled ? t('status.scheduler.enabled', '已启用') : t('status.scheduler.disabled', '未启用'));
-  const channelFlags = ['qq', 'mail'].map(name => flags.flags?.[name]).filter(Boolean);
-  const enabled = channelFlags.filter(item => item.enabled).length;
-  _statusSet('s-channel-status', t('status.scheduler.channel_count', '{count} 个通道已启用', {count: enabled}));
-  _statusSet('s-scheduler-result', t('status.read_only_effective', '已读取；逐项生效方式见配置页'));
+async function _loadStatusScheduler(valid, identity) {
+  const [view, roles] = await Promise.all([api('GET', '/admin/autonomy/effective-state'), identity]);
+  if (!valid()) return;
+  const {talk, char_id: id, daily_evaluation_budget: budget} = view;
+  if (!id || roles.active_id !== id) throw new Error('scope changed');
+  const role = roles.characters?.find(c => c.id === id)?.label || id;
+  const {word, describe} = StatusPanel;
+  const used = budget?.used != null && budget?.effective_value != null
+    ? budget.used + '/' + budget.effective_value : word('unknown');
+  const channels = talk?.delivery_observed === true ? talk.delivery_channel_count ?? word('unknown') : word('unknown');
+  const disabled = talk?.reason === 'talk_disabled' && !view.proactive?.evaluation_reason;
+  StatusPanel.action('status-speech-action', disabled ? 'role-talk' : 'proactive', disabled ? 'openTalk' : 'config');
+  describe(document.getElementById('s-scheduler-status'), role + ' · ' + word('gate'), StatusPanel.talk(view));
+  describe(document.getElementById('s-channel-status'), word('evaluate') + ' · ' + word('observed'),
+    used + ' · ' + channels);
 }
 
-async function _loadStatusAttention() {
+async function _loadStatusAttention(valid) {
   const d = await api('GET', '/logs?lines=20');
+  if (!valid()) return;
   const lines = String(d.logs || '').split(/\r?\n/).filter(Boolean);
   _statusSet('s-recent-errors', lines.length ? t('status.attention.has_errors', '{count} 行最近日志', {count: lines.length}) : t('status.attention.none', '暂无最近错误'));
-  _statusSet('s-recent-errors-detail', lines.length ? t('status.attention.open_detail', '请打开错误日志查看详情') : t('status.attention.no_error_detail', '最近刷新未发现错误日志'));
-  _statusSet('s-attention-result', t('status.read_only_effective', '已读取'));
 }
 
 async function loadStatus() {
-  await loadOverview();
-  const jobs = [
-    ['runtime', _loadStatusRuntime()],
-    ['model', _loadStatusModel()],
-    ['tts', _loadStatusTts()],
-    ['proxy', _loadStatusProxy()],
-    ['relay', _loadStatusRelay()],
-    ['scheduler', _loadStatusScheduler()],
-    ['attention', _loadStatusAttention()],
-  ];
-  const results = await Promise.allSettled(jobs.map(([, job]) => job));
-  const ids = ['runtime', 'model', 'tts', 'proxy', 'relay', 'scheduler', 'attention'];
-  const outcomeIds = {
-    model: 's-model-result',
-    tts: 's-tts-refresh-state',
-    proxy: 's-proxy-result',
-    scheduler: 's-scheduler-result',
-    attention: 's-attention-result',
-  };
-  results.forEach((result, index) => {
-    const id = ids[index];
-    if (outcomeIds[id]) _statusOutcome(outcomeIds[id], result.status === 'fulfilled', result.reason?.message || 'unknown');
-  });
-  const failed = results.find(result => result.status === 'rejected');
-  if (failed) console.warn('[admin] status summary partial failure', failed.reason);
+  const valid = StatusPanel.begin('base');
+  const host = document.querySelector('#page-status [data-layout-key="status-base"]');
+  StatusPanel.connect(host);
+  host?.querySelectorAll('.status-result').forEach(el => el.textContent = '');
+  const identity = api('GET', '/characters');
+  const loaders = {runtime: _loadStatusRuntime, model: _loadStatusModel, tts: _loadStatusTts,
+    proxy: _loadStatusProxy, relay: MobileWake.status, scheduler: _loadStatusScheduler, attention: _loadStatusAttention};
+  await Promise.all([loadOverview(), ...Object.entries(loaders).map(async ([key, load]) => {
+    try { await load(valid, identity); }
+    catch { if (valid()) _statusFailure(key); }
+  })]);
 }
 
 async function reloadConfig() {

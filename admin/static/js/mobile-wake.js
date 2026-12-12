@@ -65,16 +65,21 @@ const MobileWake = (() => {
     }
   }
   let epoch = 0;
-  async function status() {
+  async function status(valid = () => true) {
     const id = ++epoch;
     let data;
     try {data = await api('GET','/settings/relay/diagnostics');}
     catch {data = {};}
-    if (id !== epoch) return;
-    _statusSet('s-relay-status',label(data.relay));
-    _statusSet('s-relay-scope',label(data.source));
-    _statusSet('s-relay-result','FCM · '+label(data.fcm)+' / '+label(data.registration)+' · ACK · '+label(data.recent?.ack));
+    if (id !== epoch || !valid()) return;
+    const {describe, word} = StatusPanel;
+    const recent = data.recent || {};
+    describe(document.getElementById('s-relay-status'), label(data.source) + ' · ' + label(data.relay),
+      'FCM · ' + label(data.fcm) + ' / ' + word('current') + ' · ' + label(data.registration));
+    describe(document.getElementById('s-relay-result'), word('recent'),
+      recent.queue === 'queued' ? delivery(recent).slice(1).map(([name,value]) =>
+        name + '：' + label(value)).join(' · ') : data.recent ? word('noQueue') : word('unknown'));
   }
+
   return {load,status};
 })();
 

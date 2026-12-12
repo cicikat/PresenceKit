@@ -25,7 +25,8 @@ function onVisionProviderChange() {
   address.readOnly = false;
   const list = document.getElementById('vision-model-options');
   if (list) list.innerHTML = info.models.map(m => `<option value="${escapeHtml(m)}"></option>`).join('');
-  discoverVisionModels().catch(() => {});
+  const section = address.closest('[data-layout-key="model-vision"]');
+  if (section?.getClientRects().length) discoverVisionModels().catch(() => {});
 }
 
 async function discoverVisionModels() {

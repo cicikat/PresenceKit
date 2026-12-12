@@ -2,6 +2,28 @@
 
   <div class="cardhead"><h2 data-i18n="status.runtime_state">运行状态</h2></div><div class="behavior-section-body cardbody">
 <div class="admin-toolbar"><button class="btn btn-primary btn-sm" data-action="loadStatus" data-i18n="pk.detail.diag.refresh_runtime">刷新运行状态</button></div>
+<div class="status-summary-grid status-summary-grid-wide status-questions">
+  <div class="card status-summary-card" id="status-scheduler-card">
+    <div class="cardhead"><h3 data-i18n="g3.status.role">为什么角色没发</h3></div>
+    <div class="cardbody">
+      <div class="status-summary-item" id="s-scheduler-status" role="status">-</div>
+      <div class="status-summary-item" id="s-channel-status">-</div>
+      <div class="status-summary-footer">
+        <button id="status-speech-action" class="btn btn-primary btn-sm" data-status-target="proactive" data-action="gotoSection" data-action-args='["autonomy-settings","autonomy-main"]' data-i18n="g3.status.config">检查发言设置</button>
+        <button class="btn btn-ghost btn-sm" data-status-target="autonomy-records" data-action="gotoSection" data-action-args='["status","observe-autonomy"]' data-i18n="g3.status.records">查看活动与投递记录</button>
+        <button class="btn btn-ghost btn-sm" data-status-target="deployment" data-action="openStatusWeekly" data-i18n="g3.status.weekly">查看周信状态</button>
+      </div>
+    </div>
+  </div>
+  <div class="card status-summary-card" id="status-relay-card">
+    <div class="cardhead"><h3 data-i18n="g3.status.mobile">为什么手机没收到</h3></div>
+    <div class="cardbody">
+      <div class="status-summary-item" id="s-relay-status">-</div>
+      <div class="status-summary-item" id="s-relay-result" role="status">-</div>
+      <div class="status-summary-footer"><button class="btn btn-primary btn-sm" data-status-target="relay" data-action="gotoSection" data-action-args='["client-settings","client-mobile"]' data-i18n="g3.status.delivery">查看手机通知诊断</button></div>
+    </div>
+  </div>
+</div>
   <section class="control-center-section" aria-labelledby="overview-effective-title">
     <div class="cardhead">
       <div>
@@ -10,7 +32,7 @@
       </div>
       <button class="btn btn-ghost btn-sm" type="button" data-action="loadOverview" data-i18n="common.refresh">Refresh</button>
     </div>
-    <div id="overview-effective-state" class="tbl-wrap">
+    <div id="overview-effective-state" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="overview-effective-title">
       <div class="loading" data-i18n="common.loading">Loading...</div>
     </div>
   </section>
@@ -37,17 +59,17 @@
 <div class="status-summary-grid status-summary-grid-wide">
   <div class="card status-summary-card" id="status-model-card"><div class="cardhead"><h3 data-i18n="status.model.title">模型与路由</h3></div><div class="cardbody">
 
-    <div class="status-summary-item"><span data-i18n="status.model.current">当前聊天模型</span><strong id="s-model-current">-</strong><small id="s-model-source" data-i18n="status.model.source">来源：当前生效路由</small></div>
-    <div class="status-summary-item"><span data-i18n="status.model.routing">活动路由</span><strong id="s-model-routing">-</strong><small id="s-model-effective" data-i18n="status.model.effective">生效：后续请求；不代表上游服务已连通</small></div>
-    <div class="status-summary-footer"><span id="s-model-result" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["model-routing"]' data-i18n="status.open_model_config">打开模型路由</button></div>
+    <div class="status-summary-item"><span data-i18n="g3.status.models">全局聊天模型</span><strong id="s-model-current">-</strong></div>
+    <div class="status-summary-item"><span data-i18n="status.model.routing">活动路由</span><strong id="s-model-routing">-</strong></div>
+    <div class="status-summary-footer"><span id="s-model-result" class="status-result"></span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["model-routing"]' data-i18n="status.open_model_config">打开模型路由</button></div>
   </div></div>
 
   <div class="card status-summary-card" id="status-tts-card"><div class="cardhead"><h3 data-i18n="status.tts.summary_title">TTS 状态</h3></div><div class="cardbody">
 
-    <div class="status-summary-item"><span data-i18n="status.tts.enabled_summary">总开关 / Provider</span><strong id="s-tts-enabled">-</strong><small id="s-tts-provider">-</small></div>
-    <div class="status-summary-item"><span data-i18n="status.tts.binding_summary">角色绑定 / 全局回退</span><strong id="s-tts-binding">-</strong><small id="s-tts-resources">-</small></div>
-    <div class="status-summary-item"><span data-i18n="status.tts.provider_summary">Provider 与资源</span><strong id="s-tts-provider-ready">-</strong><small id="s-tts-last-result">-</small></div>
-    <div class="status-summary-footer"><span id="s-tts-refresh-state" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["tts-config"]' data-i18n="status.tts.open_config">打开 TTS 配置</button></div>
+    <div class="status-summary-item" id="s-tts-enabled">-</div>
+    <div class="status-summary-item" id="s-tts-binding">-</div>
+    <div class="status-summary-item" id="s-tts-last-result">-</div>
+    <div class="status-summary-footer"><span id="s-tts-refresh-state" class="status-result"></span><button id="status-voice-action" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["tts-config"]' data-i18n="g3.status.settings">打开语音设置</button></div>
   </div></div>
 </div>
 
@@ -55,31 +77,17 @@
   <div class="card status-summary-card" id="status-proxy-card"><div class="cardhead"><h3 data-i18n="status.proxy.title">代理摘要</h3></div><div class="cardbody">
 
     <div class="status-summary-item"><span data-i18n="status.proxy.enable">状态</span><strong id="s-proxy-status">-</strong></div>
-    <div class="status-summary-item"><span data-i18n="status.proxy.effective">生效范围</span><strong id="s-proxy-scope">-</strong><small data-i18n="status.proxy.health_note">仅表示配置生效，不表示外部目标可达</small></div>
+    <div class="status-summary-item"><span data-i18n="status.proxy.effective">生效范围</span><strong id="s-proxy-scope">-</strong></div>
     <div class="status-summary-item"><span data-i18n="status.proxy.model_mode">模型请求连接方式</span><strong id="s-proxy-model-mode">-</strong></div>
-    <div class="status-summary-footer"><span id="s-proxy-result" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["network-config"]' data-i18n="status.open_network_config">打开代理与中继</button></div>
+    <div class="status-summary-footer"><span id="s-proxy-result" class="status-result"></span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["network-config"]' data-i18n="status.open_network_config">打开代理与中继</button></div>
   </div></div>
-
-  <div class="card status-summary-card" id="status-relay-card"><div class="cardhead"><h3 data-i18n="status.relay.title">中继唤醒摘要</h3></div><div class="cardbody">
-
-    <div class="status-summary-item"><span data-i18n="status.relay.summary_status">配置状态</span><strong id="s-relay-status">-</strong></div>
-    <div class="status-summary-item"><span data-i18n="status.relay.summary_scope">生效范围</span><strong id="s-relay-scope">-</strong><small data-i18n="status.relay.health_note">仅表示本地配置状态，不承诺中继服务健康</small></div>
-    <div class="status-summary-footer"><span id="s-relay-result" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="gotoSection" data-action-args='["client-settings","client-mobile"]' data-i18n="mobile_relay.title">手机通知中继</button></div>
-  </div></div>
-
-  <div class="card status-summary-card" id="status-scheduler-card"><div class="cardhead"><h3 data-i18n="status.scheduler.title">调度器与通道</h3></div><div class="cardbody">
-
-    <div class="status-summary-item"><span data-i18n="status.scheduler.status">调度器</span><strong id="s-scheduler-status">-</strong></div>
-    <div class="status-summary-item"><span data-i18n="status.scheduler.channels">通道总闸</span><strong id="s-channel-status">-</strong><small data-i18n="status.scheduler.effective">生效：后续触发；需要重启的项会单独标注</small></div>
-    <div class="status-summary-footer"><span id="s-scheduler-result" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["scheduler"]' data-i18n="status.open_scheduler">打开调度器</button></div>
-  </div></div>
-</div>
 
 <div class="card status-summary-card" id="status-attention-card"><div class="cardhead"><h3 data-i18n="status.attention.title">最近错误与待关注</h3></div><div class="cardbody">
 
-  <div class="status-summary-item"><span data-i18n="status.attention.recent_errors">错误日志</span><strong id="s-recent-errors">-</strong><small id="s-recent-errors-detail" data-i18n="status.attention.errors_note">只读摘要；需要详细排查时打开错误日志</small></div>
-  <div class="status-summary-footer"><span id="s-attention-result" class="status-result">-</span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["logs"]' data-i18n="status.open_logs">打开错误日志</button></div>
+  <div class="status-summary-item"><span data-i18n="status.attention.recent_errors">错误日志</span><strong id="s-recent-errors">-</strong></div>
+  <div class="status-summary-footer"><span id="s-attention-result" class="status-result"></span><button class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["logs"]' data-i18n="status.open_logs">打开错误日志</button></div>
 </div></div>
+</div>
   </div>
 </section>
 <section class="card behavior-section" data-layout-key="observe-resource-completeness">
@@ -130,24 +138,24 @@
 
   <div id="autonomy-overview" class="autonomy-overview"><div class="loading" data-i18n="autonomy.loading">正在读取当前唤醒状态…</div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.delivery.title">主动消息投递回执</h3><p class="autonomy-hint" data-i18n="autonomy.delivery.hint">通道接受不代表客户端收到。手机 ACK 仅表示已持久收件，不代表用户已读；桌面暂无正文收件确认。未知结果不会自动重发。</p></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-delivery-label" data-i18n="autonomy.delivery.title">主动消息投递回执</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-delivery-receipts" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-delivery-receipts" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-delivery-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
   <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.funnel.title">主动交付漏斗</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-funnel" class="tbl-wrap"><div class="loading" data-i18n="autonomy.funnel.loading">正在读取漏斗…</div></div>
+    <div id="autonomy-funnel"><div class="loading" data-i18n="autonomy.funnel.loading">正在读取漏斗…</div></div>
   </div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.tools.title">当前自主工具</h3></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-tools-label" data-i18n="autonomy.tools.title">当前自主工具</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-tools" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-tools" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-tools-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.runs.title">最近运行</h3></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-runs-label" data-i18n="autonomy.runs.title">最近运行</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-runs" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-runs" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-runs-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
 </div>
