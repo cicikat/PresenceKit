@@ -7,16 +7,17 @@ const SC_TRIGGER_LABELS = {
   sleep_end: 'dynamic.scheduler.sleep_ended',
   weather_alert: 'dynamic.scheduler.weather',
   period_reminder: 'dynamic.scheduler.period',
-  diary_reminder: 'dynamic.scheduler.diary_missing',
   diary_inject: 'dynamic.scheduler.diary_injection',
-  daily_journal: 'dynamic.scheduler.daily_journal',
+  daily_journal: 'p12.daily',
   diary_share_reminder: 'dynamic.scheduler.diary_share',
 };
 
 const SC_FIELD_LABELS = {
   enabled: 'scheduler.field.enabled', morning_greeting: 'dynamic.scheduler.morning', night_reminder: 'scheduler.field.bedtime',
-  random_message: 'dynamic.scheduler.daytime', daily_journal: 'dynamic.scheduler.daily_journal', period_reminder: 'dynamic.scheduler.period',
+  random_message: 'dynamic.scheduler.daytime', daily_journal: 'p12.daily', period_reminder: 'dynamic.scheduler.period',
   presence_nag: 'scheduler.field.presence_nag',
+  timenode:'p12.timenode', festival:'p12.festival', holiday_boost:'p12.holiday_boost',
+  overflow_trigger:'p12.overflow_trigger', sensor_aware:'p12.sensor_aware',
 };
 
 function _scText(key, fallback, params) { return t(key, fallback, params); }
@@ -28,7 +29,7 @@ function _scTriggerLabel(key) {
 const SC_BOOL_FIELDS = [
   'enabled', 'morning_greeting', 'night_reminder', 'random_message',
   'daily_journal', 'period_reminder',
-  'presence_nag',
+  'presence_nag','timenode','festival','holiday_boost','overflow_trigger','sensor_aware',
 ];
 
 async function loadProactiveLedger() {
@@ -93,15 +94,25 @@ let _scRequest = 0;
 let _scSaving = false;
 async function loadSchedulerConfig() {
   const request=++_scRequest;
-  _scConfig=null;
+  const previous=_scConfig;
   try {
     const cfg=await api('GET','/scheduler/config');
     if (request!==_scRequest) return;
+    if (_scSaving) return;
+    cfg.sensor_aware=cfg.sensor_aware?.enabled;
     const fields=SC_BOOL_FIELDS.filter(k=>typeof cfg[k]==='boolean');
+    const pending={};
+    if(previous) {
+      for(const el of document.querySelectorAll('[data-sc-bool]')) {
+        if(previous[el.dataset.scBool]!==el.checked) pending[el.dataset.scBool]=el.checked;
+      }
+    }
+    const hint=k=>k==='sensor_aware'?autonomyText('sensor_hint'):SC_FIELD_HINTS[k];
     document.getElementById('sc-config-switches').innerHTML=fields.map(k =>
-      `<label class="admin-setting-row"><span><strong>${_scText(SC_FIELD_LABELS[k], k)}</strong><small>${escapeHtml(SC_FIELD_HINTS[k])}</small></span><input type="checkbox" data-sc-bool="${k}" ${cfg[k]?'checked':''}></label>`).join('');
+      `<label class="admin-setting-row"><span><strong>${_scText(SC_FIELD_LABELS[k], k)}</strong>${hint(k)?`<small>${escapeHtml(hint(k))}</small>`:''}</span><input type="checkbox" data-sc-bool="${k}" ${(pending[k]??cfg[k])?'checked':''}></label>`).join('');
     for (const [k,id] of Object.entries(SC_NUMBERS)) {
-      document.getElementById(id).value=cfg[k]??'';
+      const input=document.getElementById(id);
+      if(!previous || input.value===String(previous[k]??'')) input.value=cfg[k]??'';
     }
     _scConfig=cfg;
   } catch(e) {
@@ -128,9 +139,20 @@ async function saveSchedulerConfig() {
   if (!Object.keys(body).length) return;
   _scSaving=true;
   try {
-    await api('PUT','/scheduler/config',body);
+    const patch={...body};
+    if('sensor_aware' in patch) patch.sensor_aware={enabled:patch.sensor_aware};
+    const result=await api('PUT','/scheduler/config',patch);
+    const actual=result?.config;
+    const check={...patch};
+    if('global_proactive_min_gap_hours' in check){
+      check.global_proactive_min_gap_seconds=Math.round(3600*check.global_proactive_min_gap_hours);
+      delete check.global_proactive_min_gap_hours;
+    }
+    if(!autonomyReceipt(actual,check)) throw new Error(autonomyText('unverified'));
+    ++_scRequest;
     Object.assign(before,body);
-    toast(_scText('dynamic.scheduler.saved','调度配置已保存'),'ok');
+    if(autonomyScope) await refreshAutonomyState(autonomyScope,true);
+    else toast(autonomyText('read_failed'),'warn');
   } catch(e) {
     if (e.configSaved) return toast(e.message,'warn');
     toast(_scText('common.save_failed','保存失败: {error}',{error:e.message}),'err');

@@ -1,6 +1,7 @@
 """Admin 12: actual mounted app and original browser cards, no live jobs."""
 from datetime import datetime
 
+import re
 import pytest
 import yaml
 
@@ -130,3 +131,149 @@ def test_cross_card_talk_and_interval(panel, scheduler_page):
     expect(control.locator(".autonomy-dirty")).to_be_hidden()
     assert writes[-1][2] == {"talk_enabled": False}
     assert not panel.get(AUTONOMY).json()["talk_enabled"]
+
+@pytest.mark.browser
+def test_slow_save_retry_and_reload_do_not_move_or_drop_drafts(panel, scheduler_page, monkeypatch):
+    from playwright.sync_api import expect
+    page, writes = scheduler_page
+    control = page.locator("[data-autonomy-card=control]")
+    interval = page.locator("[data-autonomy-card=interval]")
+    save_interval = interval.locator("[data-action=saveAutonomyCard]")
+    save_control = control.locator("[data-action=saveAutonomyCard]")
+    talk = page.locator("#autonomy-talk")
+    seconds = page.locator("#autonomy-interval")
+    limits = page.locator("#autonomy-daily")
+    talk.click()
+    seconds.fill("650")
+    held = []
+
+    def delay_once(route):
+        req = route.request
+        assert req.method == "PATCH" and req.post_data_json == {"interval": {"seconds": 650}}
+        res = panel.patch(AUTONOMY, json=req.post_data_json, headers={"If-Match": req.headers["if-match"]})
+        assert res.status_code == 200
+        held.append((route, res))
+
+    page.route("**" + AUTONOMY, delay_once, times=1)
+    with page.expect_request(lambda r: r.url.endswith(AUTONOMY) and r.method == "PATCH"):
+        save_interval.click()
+    seconds.fill("701")
+    expect(save_interval).to_have_attribute("aria-busy", "true")
+    assert len(held) == 1
+    with monkeypatch.context() as mp:
+        mp.setattr(store, "replace_config", lambda *a, **kw: False)
+        with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.status == 503):
+            save_control.click()
+    assert panel.get(AUTONOMY).json()["talk_enabled"]
+    expect(control.locator(".autonomy-dirty")).to_be_visible()
+    limits.fill("48")
+    with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.request.method == "PATCH"):
+        save_control.click()
+    expect(control.locator(".autonomy-dirty")).to_be_hidden()
+    assert writes[-1][2] == {"daily_evaluation_budget": 48, "talk_enabled": False}
+    held[0][0].fulfill(status=200, json=held[0][1].json(), headers={"etag": held[0][1].headers["etag"]})
+    expect(save_interval).not_to_have_attribute("aria-busy", "true")
+    expect(talk).not_to_be_checked()
+    expect(seconds).to_have_value("701")
+    expect(interval.locator(".autonomy-dirty")).to_be_visible()
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    if not page.locator("#page-autonomy-settings").is_visible():
+        page.keyboard.press("Control+k")
+        page.locator("#admin-command-input").fill("autonomy-settings")
+        page.locator("#admin-command-results button").first.click()
+    expect(page.locator("#autonomy-live-status")).to_contain_text(ROLE)
+    expect(seconds).to_have_value("701")
+    expect(talk).not_to_be_checked()
+    expect(interval.locator(".autonomy-dirty")).to_be_visible()
+    assert panel.get(AUTONOMY).json()["interval"]["seconds"] == 650
+    with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.request.method == "PATCH"):
+        save_interval.click()
+    expect(interval.locator(".autonomy-dirty")).to_be_hidden()
+    assert panel.get(AUTONOMY).json()["interval"]["seconds"] == 701
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.browser
+def test_source_entry_calendar_and_role_change(panel, scheduler_page, monkeypatch):
+    from playwright.sync_api import expect
+    page, writes = scheduler_page
+    expect(page.locator("#autonomy-live-status")).to_contain_text(ROLE)
+    expect(page.locator("#autonomy-next-slot")).to_contain_text("未开启定时唤醒")
+    assert not page.locator("[data-sc-bool=sensor_aware]").is_checked()
+    assert not page.locator("[data-sc-bool=diary_reminder]").count()
+    page.locator("[data-sc-bool=festival]").click()
+    with page.expect_response(lambda r: r.url.endswith(ROUTINES) and r.request.method == "PUT"):
+        page.locator("[data-action=saveSchedulerConfig]").click()
+    assert writes[-1][2] == {"festival": False}
+    assert not effective_state.scheduler_source_enabled("festival")
+    page.locator("#autonomy-schedule-enabled").click()
+    with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.request.method == "PATCH"):
+        page.locator("[data-autonomy-card=schedule] [data-action=saveAutonomyCard]").click()
+    expect(page.locator("#autonomy-next-slot")).to_contain_text("自主活动已关闭")
+    page.locator("#autonomy-enabled").click()
+    with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.request.method == "PATCH"):
+        page.locator("[data-autonomy-card=control] [data-action=saveAutonomyCard]").click()
+    expect(page.locator("#autonomy-next-slot")).to_have_text(re.compile(r".*\d{4}.*"))
+    no_target = store.load(UID, "another")["config"]
+    page.locator("#autonomy-talk").click()
+    monkeypatch.setattr("core.character_context.selected_character_id_or_none", lambda: "another")
+    with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.status == 412):
+        page.locator("[data-autonomy-card=control] [data-action=saveAutonomyCard]").click()
+    expect(page.locator("[data-autonomy-card=control] .autonomy-dirty")).to_be_visible()
+    assert no_target == store.load(UID, "another")["config"]
+    assert store.load(UID, ROLE)["config"]["talk_enabled"]
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    if not page.locator("#page-autonomy-settings").is_visible():
+        page.keyboard.press("Control+k")
+        page.locator("#admin-command-input").fill("autonomy-settings")
+        page.locator("#admin-command-results button").first.click()
+    expect(page.locator("#autonomy-live-status")).to_contain_text("another")
+    expect(page.locator("#autonomy-talk")).to_be_checked()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+@pytest.mark.parametrize("talk,channels,blocked,expected", [
+    (True, 1, False, "ok"), (True, 0, False, "no_delivery_channel"),
+    (False, 1, False, "talk_disabled"), (True, 1, True, "suppressed_proactive_off"),
+])
+def test_role_gates_and_status_are_consistent(panel, monkeypatch, talk, channels, blocked, expected):
+    from core.autonomy import runtime_ports
+    from tests.test_scheduler_autonomy_effective_state import _admission_ready
+
+    _admission_ready(monkeypatch)
+    monkeypatch.setattr("core.character_loader.is_proactive_disabled", lambda: blocked)
+    monkeypatch.setattr("core.autonomy.talk_gate.check", lambda _uid: ("allow", "ok"))
+    monkeypatch.setattr(runtime_ports, "_ports", runtime_ports.AutonomyRuntimePorts(
+        scheduler_runtime_reader=lambda: {"available": True, "task_state": "running"},
+        loaded_role_reader=lambda: ROLE,
+        delivery_channel_reader=lambda: channels,
+    ))
+    assert panel.patch(AUTONOMY, json={"enabled": True, "talk_enabled": talk}).status_code == 200
+    state = panel.get(STATE).json()
+    assert state["proactive"]["can_evaluate"] is (not blocked)
+    assert state["talk"]["reason"] == expected
+    assert state["talk"]["effective_value"] is (expected == "ok")
+    status = panel.get("/admin/autonomy/status").json()
+    assert status["talk"]["available"] is state["talk"]["effective_value"]
+    assert status["talk"]["reason"] == expected
+    assert status["next_due_at"] is None
+    assert not store.load(UID, ROLE)["jobs"]
+
+
+@pytest.mark.parametrize("policy,weekdays,expected", [
+    ("catch_up_once", [0], "scheduled"), ("skip", [0], "outside_window"), ("skip", [], "no_weekdays"),
+])
+def test_preview_reuses_calendar_window_and_miss_policy(policy, weekdays, expected):
+    from core.autonomy.schedule_preview import next_slot
+
+    now = datetime(2026, 12, 14, 10, 30).timestamp()
+    cfg = {"enabled": True, "time": "12:00", "weekdays": weekdays, "timezone": "local",
+           "window": ["12:40", "13:00"], "restart_miss_policy": policy}
+    slot = next_slot(cfg, now=now, last=0, scheduler_enabled=True, autonomy_enabled=True)
+    assert slot["reason"] == expected
+    if expected == "scheduled":
+        assert slot["next_at"] == datetime(2026, 12, 14, 12, 40).timestamp()
+        assert runner._schedule_due(cfg, slot["next_at"], 0)
+    else:
+        assert slot["next_at"] is None

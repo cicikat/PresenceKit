@@ -81,7 +81,9 @@ async def get_sched_config(auth=Depends(require_scopes("state.read"))):
     cfg = {**SCHEDULER_SWITCH_DEFAULTS, **_sched_cfg()}
     cfg.pop(DAILY_REVIEW_EPOCH, None)
     cfg.pop("diary_reminder", None)
-    cfg["sensor_aware"] = {"enabled": scheduler_source_configured("sensor_aware", cfg)}
+    sensor = cfg.get("sensor_aware")
+    cfg["sensor_aware"] = {**(sensor if isinstance(sensor, dict) else {}),
+                           "enabled": scheduler_source_configured("sensor_aware", cfg)}
     seconds = cfg.get("global_proactive_min_gap_seconds")
     if seconds is not None:
         cfg["global_proactive_min_gap_hours"] = round(float(seconds) / 3600, 4)

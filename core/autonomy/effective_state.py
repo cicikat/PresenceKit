@@ -235,7 +235,7 @@ def _trigger_rows(scheduler_cfg: dict, autonomy_cfg: dict, scheduler_effective: 
     return rows
 
 
-def build_effective_state(uid: str, char_id: str) -> dict:
+def build_effective_state(uid: str, char_id: str, *, state: dict | None = None) -> dict:
     """Build the one safe, read-only scheduler/autonomy control-plane view."""
     from core.autonomy import store, talk_gate
     from core.autonomy.runtime_ports import runtime_ports
@@ -246,7 +246,8 @@ def build_effective_state(uid: str, char_id: str) -> dict:
     now = time.time()
     global_cfg = get_config()
     scheduler_cfg = global_cfg.get("scheduler") or {}
-    state = store.load(uid, char_id)
+    if state is None:
+        state = store.load(uid, char_id)
     autonomy_cfg = state.get("config") or {}
     scheduler_configured = bool(scheduler_cfg.get("enabled", True))
     scheduler_effective = scheduler_enabled(scheduler_cfg)
@@ -306,12 +307,8 @@ def build_effective_state(uid: str, char_id: str) -> dict:
         proactive_state, reason = "running", "autonomy_job_processing"
     elif pending:
         proactive_state, reason = "queued", "autonomy_job_pending"
-    elif circuit_until > now:
-        proactive_state, reason = "blocked", "circuit_open"
-    elif budget_blocks:
-        proactive_state, reason = "blocked", "daily_evaluation_budget_exhausted"
-    elif cooldown["blocked"]:
-        proactive_state, reason = "cooled_down", "minimum_interval_not_elapsed"
+    elif evaluation_reason == "minimum_interval_not_elapsed":
+        proactive_state, reason = "cooled_down", evaluation_reason
     elif evaluation_reason:
         proactive_state, reason = "blocked", evaluation_reason
     elif not talk_configured:

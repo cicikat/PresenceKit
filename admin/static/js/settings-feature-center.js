@@ -275,6 +275,7 @@ function centerFlagRow(name, item, char=featureFlagContextChar) {
   const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>${escapeHtml(t('editor.inherit','恢复继承'))}</button>`:'';
   return centerSwitch(label,item.enabled,'flag',name,item.consumer_wired!==true,note,char,extra);
 }
+let centerAutonomyTarget={};
 function centerAutonomyControls(config) {
   const daily = Number(config.daily_evaluation_budget ?? 96);
   const interval = Number(config.min_interval_seconds ?? 900);
@@ -309,13 +310,13 @@ function centerSettledSwitch(result, label, source, enabled, note) {
 }
 async function loadFeatureCenter() {
   const root=document.getElementById('feature-center-list'); root.textContent=t('settings_center.loading',"读取中…");
-  const editor={};
+  const editor={}, autonomyEditor={};
   const ctxChar=featureFlagContextChar;
   const request=++featureFlagContextRequest;
   const flagsPath='/settings/feature-flags'+(ctxChar?`?char_id=${encodeURIComponent(ctxChar)}`:'');
   const results=await Promise.allSettled([
     api('GET',flagsPath,undefined,{editor}),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
-    api('GET','/scheduler/config'),api('GET','/admin/autonomy/config'),
+    api('GET','/scheduler/config'),api('GET','/admin/autonomy/config',undefined,{editor:autonomyEditor}),
     api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),
   ]);
   // Stale-response guard: a late response for a previous context must not
@@ -350,6 +351,7 @@ async function loadFeatureCenter() {
   html+=section(t('settings_center.built_in_tool_permissions',"内置工具执行开关"),tools.status==='fulfilled'?(tools.value.tools||[]).filter(tool=>!tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,tool.frozen,tool.frozen?t('settings_center.currently_frozen',"当前冻结"):t('settings_center.global_permission_character_scope_and_execution_conditions_still_apply',"全局执行许可；仍需满足角色范围和执行条件"))).join(''):t('settings_center.could_not_load',"读取失败"));
   html+=section(t('settings_center.effective_state',"当前生效状态"),'<div id="center-effective-state">'+t('settings_center.loading','读取中…')+'</div>');
   root.innerHTML=html; bindPageActions(root);
+  centerAutonomyTarget=autonomyEditor;
   bindCenterEditor(root,editor,flags.value);
   const filter=root.closest?.('#page-feature-center')?.querySelector('input[type="search"]');
   if(filter?.value) filterCenterFeatures(filter.value);
