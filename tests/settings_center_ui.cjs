@@ -11,6 +11,7 @@ const context = vm.createContext({
   escapeHtml: value => String(value ?? '').replaceAll('<', '&lt;'),
   bindPageActions: () => {}, toast: () => {},
   refreshToolExecutionStates: () => {},
+  ActiveCharacter: {refresh(){}},
   renderChainTable: () => 'chain',
   api: async (method, path, body) => { writes.push({method,path,body}); return respond(method,path,body); },
   loadOutputSegmentEnforce: () => {}, loadContextConfig: () => {}, loadLlmParams: () => {},
@@ -18,6 +19,7 @@ const context = vm.createContext({
 for (const file of [
   'admin/static/js/shared/form-editors.js',
   'admin/static/js/settings-feature-center.js',
+  'admin/static/js/settings-feature-save.js',
   'admin/static/js/settings-role-bindings.js',
   'admin/static/js/settings-conversation-thinking.js',
 ]) {
@@ -49,8 +51,8 @@ const plain = value => JSON.parse(JSON.stringify(value));
   const notices = [];
   context.toast = text => notices.push(text);
   nodes['feature-center-list'] = {};
-  respond = async method => method === 'PUT' ? {reload_status:'restart_required'} : {};
-  await context.saveCenterSwitch({dataset:{centerSource:'flag',centerName:'qq'},checked:true,closest:()=>null});
+  respond = async method => method === 'PUT' ? {reload_status:'restart_required',flags:{qq:{enabled:true}}} : {};
+  await context.saveCenterSwitch({dataset:{centerSource:'flag',centerName:'qq'},checked:true,closest:q=>q==='[data-feature-row]'?{querySelector:()=>null}:null});
   assert.match(notices[0], /重启/);
   assert.deepEqual(plain(writes[0]), {method:'PUT',path:'/settings/feature-flags',body:{flags:{qq:true}}});
   writes.length=0;

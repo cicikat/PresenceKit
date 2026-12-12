@@ -55,18 +55,19 @@ function _renderToolsRegistry() {
 }
 
 function refreshToolExecutionStates(tools) {
-  for (const tool of tools || []) {
-    const current=_toolsControl?.tools?.find(row=>row.name===tool.name);
-    if(current) current.execution_enabled=tool.execution_enabled;
-    document.querySelectorAll('[data-tool-state]').forEach(node=>{
-      if(node.dataset.toolState!==tool.name) return;
-      node.dataset.enabled=String(tool.execution_enabled);
-      node.textContent=tool.execution_enabled?t('common.enabled','已开启'):t('common.disabled','已关闭');
-    });
+  const states=new Map((tools || []).map(tool=>[tool.name,tool.execution_enabled]));
+  for (const tool of _toolsControl?.tools || []) {
+    if (states.has(tool.name)) tool.execution_enabled=states.get(tool.name);
   }
+  document.querySelectorAll('[data-tool-state]').forEach(node=>{
+    if (!states.has(node.dataset.toolState)) return;
+    const enabled=states.get(node.dataset.toolState);
+    node.dataset.enabled=String(enabled);
+    node.textContent=enabled?t('common.enabled','已开启'):t('common.disabled','已关闭');
+  });
 }
 
-function _renderToolsPage() {
+function _renderWeatherProxy() {
   if (!_toolsControl) return;
   const weatherProxy = document.getElementById('tools-weather-use-proxy');
   if (weatherProxy) weatherProxy.checked = _toolsControl.weather?.use_proxy === true;
@@ -74,16 +75,20 @@ function _renderToolsPage() {
   if (weatherStatus) weatherStatus.textContent = _toolsControl.weather?.use_proxy
     ? t('tools.weather_proxy_on', '当前天气请求走全局代理')
     : t('tools.weather_proxy_off', '当前天气请求直连，不走全局代理');
+}
+
+function _renderToolsPage() {
+  _renderWeatherProxy();
   _renderPathExposure();
   _renderToolsRegistry();
 }
 
-async function loadToolsPage() {
+async function loadToolsPage(initial) {
   if (document.getElementById('xhs-enabled')) loadXiaohongshuSettings();
   const root = document.getElementById('tools-registry-list');
-  if (root) root.innerHTML = `<div class="loading">${escapeHtml(t('common.loading', '加载中…'))}</div>`;
-  try { _toolsControl = await api('GET', '/settings/tools'); _renderToolsPage(); }
-  catch (error) { if (root) root.innerHTML = `<div class="empty">${escapeHtml(t('common.load_failed', '加载失败: {error}', { error: error.message }))}</div>`; }
+  if (root && !root.childNodes.length) root.textContent=t('common.loading','加载中…');
+  try { _toolsControl = Array.isArray(initial?.tools)?initial:await api('GET', '/settings/tools'); _renderToolsPage(); }
+  catch (error) { if (root) root.textContent=t('common.load_failed','加载失败: {error}',{error:error.message}); }
 }
 
 function showXiaohongshuSettings(data) {
@@ -170,7 +175,8 @@ async function saveXiaohongshuSettings() {
   } catch (e) { document.getElementById('xhs-settings-status').textContent = `保存失败：${e.message || e}`; }
 }
 
-async function savePathExposure() {
+async function savePathExposure(button) {
+  if (!_toolsControl || button?.hasAttribute('aria-busy')) return;
   const exposure = {};
   for (const path of ['path_a', 'path_c']) {
     exposure[path] = {
@@ -178,11 +184,22 @@ async function savePathExposure() {
         .map(input => input.dataset.toolCategory),
     };
   }
+  button?.setAttribute('aria-busy','true');
   try {
-    _toolsControl = await api('PUT', '/settings/tools', { exposure });
+    const result = await api('PUT', '/settings/tools', { exposure });
+    if (button?.isConnected===false) return;
+    if (result.path_exposure) {
+      _toolsControl.path_exposure=result.path_exposure;
+      document.querySelectorAll('[data-tool-path-category]').forEach(input=>{
+        const {toolPathCategory:path,toolCategory:category}=input.dataset;
+        const actual=result.path_exposure[path]?.categories;
+        if (actual && input.checked===exposure[path].categories.includes(category))
+          input.checked=actual.includes(category);
+      });
+    }
     toast(t('tools.path_saved', 'Path A/Path C categories saved; QQ, desktop, and mobile share the same Path A settings.'), 'ok');
-    _renderToolsPage();
   } catch (error) { toast(error.message, 'err'); }
+  finally {button?.removeAttribute('aria-busy');}
 }
 
 async function saveToolExecution(name) {
@@ -197,15 +214,19 @@ async function saveToolExecution(name) {
 
 async function saveWeatherProxy() {
   const input = document.getElementById('tools-weather-use-proxy');
-  if (!input) return;
+  if (!input || !_toolsControl) return;
+  if (input.hasAttribute('aria-busy')) {input.checked=!input.checked;return;}
+  input.setAttribute('aria-busy','true');
+  const value=input.checked;
   try {
-    _toolsControl = await api('PUT', '/settings/tools', { weather: { use_proxy: input.checked } });
-    toast(t('tools.weather_saved', '天气直连设置已热更新'), 'ok');
-    _renderToolsPage();
+    const result=await api('PUT','/settings/tools',{weather:{use_proxy:value}});
+    _toolsControl.weather=result.weather ?? {use_proxy:value};
+    _renderWeatherProxy();
+    toast(t('tools.weather_saved','天气直连设置已热更新'),'ok');
   } catch (error) {
-    toast(error.message, 'err');
-    await loadToolsPage();
-  }
+    input.checked=!value;
+    toast(error.message,'err');
+  } finally { input.removeAttribute('aria-busy'); }
 }
 
 async function enableAllInternalTools(button) {

@@ -34,7 +34,7 @@ async function ensureAdminUsersLoaded(options = {}) {
   }
 }
 const ACTIVE_PAGE_SESSION_KEY = 'admin_active_page';
-window._charName = '叶瑄';  // fallback; overwritten after login by _initCharName()
+window._charName = '';
 
 let _promptLanguageReady = false;
 let _promptLanguageSaving = false;
@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'prompt-budget-20261212';
+const ADMIN_UI_FRAGMENT_VERSION = 'pk17';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

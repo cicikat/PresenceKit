@@ -39,7 +39,8 @@ async function loadCreationAssets() {
     });
   } catch(error){centerError(root,error);}
 }
-async function withCreationSave(save) {
+async function withCreationSave(write) {
+  const save=async()=>{await write();ActiveCharacter.refresh(true);};
   const statusEl = document.getElementById('creation-result');
   if (typeof withFormSave === 'function') {
     try { await withFormSave('creation-assets', save, {statusEl, savedText: t('settings_center.saved', '已保存')}); }
@@ -207,25 +208,39 @@ function centerSwitch(label, checked, source, name, disabled=false, note='', cha
 // that character only; global-scope flags render read-only there.
 let featureFlagContextChar='';
 let featureFlagContextRequest=0;
-function setFeatureFlagContext(select) {
-  featureFlagContextChar=select.value||'';
-  return loadFeatureCenter();
+function centerContextHint(char) {
+  return char?'角色开关保存为该角色覆盖，不改全局默认；全局开关在此只读':'全局开关保存为全局默认；切到某个角色可单独覆盖其角色开关';
 }
-async function clearFlagOverride(name, button) {
-  const char=featureFlagContextChar;
-  if(!char)return;
-  button.disabled=true;
+async function setFeatureFlagContext(select) {
+  const char=select.value;
+  const request=++featureFlagContextRequest;
+  const root=select.closest('#feature-center-list');
+  const rows=[...root.querySelectorAll('[data-center-source="flag"]')].map(el=>el.closest('[data-feature-row]'));
+  rows.forEach(row=>row.inert=true);
   try {
-    await api('PUT','/settings/feature-flags',{flags:{},char_id:char,clear_overrides:[name]});
-    toast(t('settings_center.saved',"已保存"),'ok');
-    if(featureFlagContextChar===char) await loadFeatureCenter();
+    const data=await api('GET','/settings/feature-flags'+(char?'?char_id='+encodeURIComponent(char):''));
+    if (request!==featureFlagContextRequest || !select.isConnected) return;
+    const names=rows.map(row=>row.querySelector('input').dataset.centerName);
+    if (names.some(name=>!data.flags?.[name])) throw new Error(t('settings_center.could_not_load','读取失败'));
+    const template=document.createElement('template');
+    template.innerHTML=names.map(name=>centerFlagRow(name,data.flags[name],char)).join('');
+    const replacements=[...template.content.children];
+    rows.forEach((row,index)=>{
+      row.replaceWith(replacements[index]);
+      bindPageActions(replacements[index]);
+    });
+    featureFlagContextChar=char;
+    select.closest('.admin-toolbar').querySelector('.admin-source-hint').textContent=centerContextHint(char);
+    const filter=root.closest('#page-feature-center').querySelector('input[type="search"]');
+    if (filter?.value) filterCenterFeatures(filter.value);
   } catch(error) {
-    toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err');
-    button.disabled=false;
+    if (request!==featureFlagContextRequest || !select.isConnected) return;
+    select.value=featureFlagContextChar;
+    rows.forEach(row=>row.inert=false);
+    toast(error.message,'err');
   }
 }
-function centerFlagRow(name, item) {
-  const char=featureFlagContextChar;
+function centerFlagRow(name, item, char=featureFlagContextChar) {
   const label=centerFeatureNames()[name]||t('flag.' + name, item.label);
   if(!char) return centerSwitch(label,item.enabled,'flag',name,false,centerFlagNote(item,name));
   if(item.scope!=='character') {
@@ -275,21 +290,19 @@ async function loadFeatureCenter() {
   const flagsPath='/settings/feature-flags'+(ctxChar?`?char_id=${encodeURIComponent(ctxChar)}`:'');
   const results=await Promise.allSettled([
     api('GET',flagsPath),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
-    api('GET','/admin/control-center/effective-state'),api('GET','/scheduler/config'),api('GET','/admin/autonomy/config'),
-    api('GET','/tts-config'),api('GET','/settings/screen-peek'),Promise.resolve(null),
-    api('GET','/sticker-config'),api('GET','/settings/agent-runtime-browser'),
+    api('GET','/scheduler/config'),api('GET','/admin/autonomy/config'),
+    api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),
   ]);
   // Stale-response guard: a late response for a previous context must not
   // repaint the newly selected character's page.
   if(request!==featureFlagContextRequest) return;
   const section=(title,body)=>`<section class="card"><h3>${title}</h3>${body}</section>`;
-  const flags=results[0], tools=results[1], loop=results[2], state=results[3];
+  const [flags,tools,loop,scheduler,autonomy,tts,peek,sticker]=results;
   if(tools.status==='fulfilled') refreshToolExecutionStates(tools.value.tools);
   const grouped=new Set(Object.values(CENTER_GROUPED_FLAGS).flat());
   const remainingFlags=flags.status==='fulfilled'?Object.entries(flags.value.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental).map(([name,item])=>centerFlagRow(name,item)).join(''):t('settings_center.could_not_load_refresh_to_retry',"读取失败，请刷新重试");
   const characters=flags.status==='fulfilled'?(flags.value.characters||[]):[];
-  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${ctxChar?'角色开关保存为该角色覆盖，不改全局默认；全局开关在此只读':'全局开关保存为全局默认；切到某个角色可单独覆盖其角色开关'}</span></div>`);
-  const peek=results[7], meta=results[8], sticker=results[9], browser=results[10];
+  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${centerContextHint(ctxChar)}</span></div>`);
   let html=contextBar;
   html+=section(t('settings_center.perception_and_computer_actions',"感知与电脑操作"), [
     centerFlagSwitch(flags,'visual_perception',t('settings_center.screen_perception',"视觉感知")),
@@ -308,48 +321,14 @@ async function loadFeatureCenter() {
   ].join(''));
   html+=section(t('settings_center.feature_switches',"功能总开关"),remainingFlags);
   html+=section(t('settings_center.multi_step_tool_calls',"多步工具调用"),loop.status==='fulfilled'?centerSwitch(t('settings_center.global_default',"全局默认"),loop.value.enabled,'loop','enabled',false,t('settings_center.character_cards_can_override_this_ordinary_tool_calls_are_controlled_separately',"角色卡可覆盖；普通工具调用另行控制")):t('settings_center.could_not_load',"读取失败"));
-  html+=section(t('settings_center.proactive_behavior_and_voice',"主动行为与语音"), [[t('settings_center.scheduler',"调度器"),4,'scheduler'],[t('settings_center.autonomous_activity',"自主活动"),5,'autonomy'],[t('settings_center.speech_synthesis',"语音合成"),6,'tts']].map(([label,i,source])=>results[i].status==='fulfilled'?(source==='autonomy'?centerAutonomyControls(results[i].value):centerSwitch(label,results[i].value.enabled,source,'enabled',false,t('settings_center.global_configuration',"全局配置"))):label+t('settings_center.could_not_load',"：读取失败")).join(''));
+  html+=section(t('settings_center.proactive_behavior_and_voice',"主动行为与语音"), [[t('settings_center.scheduler',"调度器"),scheduler,'scheduler'],[t('settings_center.autonomous_activity',"自主活动"),autonomy,'autonomy'],[t('settings_center.speech_synthesis',"语音合成"),tts,'tts']].map(([label,result,source])=>result.status==='fulfilled'?(source==='autonomy'?centerAutonomyControls(result.value):centerSwitch(label,result.value.enabled,source,'enabled',false,t('settings_center.global_configuration',"全局配置"))):label+t('settings_center.could_not_load',"：读取失败")).join(''));
   html+=section(t('settings_center.built_in_tool_permissions',"内置工具执行开关"),tools.status==='fulfilled'?(tools.value.tools||[]).filter(tool=>!tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,tool.frozen,tool.frozen?t('settings_center.currently_frozen',"当前冻结"):t('settings_center.global_permission_character_scope_and_execution_conditions_still_apply',"全局执行许可；仍需满足角色范围和执行条件"))).join(''):t('settings_center.could_not_load',"读取失败"));
-  html+=section(t('settings_center.effective_state',"当前生效状态"),state.status==='fulfilled'?renderChainTable(state.value.features||[]):t('settings_center.status_unavailable_this_does_not_mean_the_feature_is_disabled',"状态读取失败；不代表功能关闭"));
+  html+=section(t('settings_center.effective_state',"当前生效状态"),'<div id="center-effective-state">'+t('settings_center.loading','读取中…')+'</div>');
   root.innerHTML=html; bindPageActions(root);
-}
-async function saveCenterAutonomy(button) {
-  const row=button.closest('[data-autonomy-controls]');
-  const inputs=[...row.querySelectorAll('[data-autonomy-field]')];
-  if(inputs.some(input=>!input.reportValidity()))return;
-  button.disabled=true;
-  try {
-    await api('PATCH','/admin/autonomy/config',Object.fromEntries(inputs.map(input=>[input.dataset.autonomyField,Number(input.value)])));
-    toast(t('settings_center.saved','已保存'),'ok');
-    await loadFeatureCenter();
-  } catch(error) {
-    toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err');
-    button.disabled=false;
-  }
-}
-async function saveCenterSwitch(input) {
-  const value=input.checked; input.disabled=true;
-  try {
-    let result;
-    if(input.dataset.centerSource==='flag') {
-      const boundChar=input.dataset.centerChar||'';
-      result=boundChar
-        ? await api('PUT','/settings/feature-flags',{flags:{[input.dataset.centerName]:value},char_id:boundChar})
-        : await api('PUT','/settings/feature-flags',{flags:{[input.dataset.centerName]:value}});
-      // If the operator switched context while this save was in flight,
-      // the save still landed on the bound character (or global), but the
-      // repaint for the old context must not overwrite the new one.
-      if(boundChar!==featureFlagContextChar) { input.disabled=false; return; }
-    }
-    else if(input.dataset.centerSource==='tool') result=await api('PUT','/settings/tools',{execution_enabled:{[input.dataset.centerName]:value}});
-    else if(input.dataset.centerSource==='loop') result=await api('POST','/settings/tool-loop',{enabled:value});
-    else if(input.dataset.centerSource==='screen_peek') result=await api('POST','/settings/screen-peek',{enabled:value});
-    else if(input.dataset.centerSource==='sticker') result=await api('PUT','/sticker-config',{enabled:value});
-    else if(input.dataset.centerSource==='browser') result=await api('PUT','/settings/agent-runtime-browser',{enabled:value});
-    else {const routes={scheduler:['PUT','/scheduler/config'],autonomy:['PATCH','/admin/autonomy/config'],tts:['PUT','/tts-config']};const [method,path]=routes[input.dataset.centerSource];result=await api(method,path,{enabled:value});}
-    const restart = centerRestartRequired(result?.restart_required) || (result && result.reload_status === 'restart_required');
-    toast(restart?t('settings_center.saved_some_settings_require_a_restart',"已保存，部分设置需重启"):t('settings_center.saved',"已保存"),'ok'); await (input.closest('#frozen-features-list') ? loadFrozenFeatures() : loadFeatureCenter());
-  } catch(error) { input.checked=!value; input.disabled=false; toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err'); }
+  const filter=root.closest?.('#page-feature-center')?.querySelector('input[type="search"]');
+  if(filter?.value) filterCenterFeatures(filter.value);
+  queueCenterState();
+  return tools.status==='fulfilled'?tools.value:null;
 }
 let imeObservationCursor = null;
 let imeObservationDevice = '';

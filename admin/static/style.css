@@ -779,6 +779,11 @@ textarea { resize: vertical; min-height: 72px; }
 
 .settings-url { overflow-wrap: anywhere; }
 #feature-center-list [data-feature-row] { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 2fr) auto auto; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); align-items: center; }
+[data-active-avatar] { position:relative; overflow:hidden; }
+[data-active-avatar] img { position:absolute; inset:0; height:100%; width:100%; object-fit:cover; border-radius:inherit; }
+[data-active-avatar]:has(img) svg { visibility:hidden; }
+[data-active-name] { overflow-wrap:anywhere; }
+[data-feature-row] [aria-busy="true"] { opacity: .62; cursor: progress; }
 #feature-center-list [data-feature-row][hidden] { display: none; }
 @media (max-width: 760px) { #feature-center-list [data-feature-row] { grid-template-columns: 1fr 1fr; } }
 
