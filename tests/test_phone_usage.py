@@ -121,3 +121,30 @@ def test_history_needs_separate_read(device):
     d.post(1, 422, recent=recent(d, alias="bad\nname"))
     d.post(1, recent=recent(d, alias="Reader"))
     assert "Reader" in execute({}).result
+
+
+def test_superseded_session_cannot_restore_cleared_snapshot(device):
+    from core.session_scope import create_session
+    d = device
+    revision = d.configure()
+    d.post(1, recent=recent(d))
+    d.clock[0] += 10
+    grant = create_session(token_label="synthetic-mobile", char_id=CHAR)
+    headers = {**d.phone.headers, "X-Presence-Session": grant.session_id}
+    d.send("post", headers=headers, revision=revision, sequence=2, recent=recent(d))
+    d.send("post", headers=headers, revision=revision, sequence=3, paused=True)
+    d.post(4, 409, recent=recent(d))
+    assert "paused" in execute({}).result
+
+
+def test_private_results_do_not_enter_diagnostics_or_memory(device):
+    from core import llm_client
+    from core.observe import prompt_capture
+    from core.owner_chat.tool_loop_steps import private_context_fields
+    private = private_context_fields(dispatcher._TOOL_REGISTRY, "read_phone_usage")
+    messages = [{"role":"tool", "content":"private-alias", **private}]
+    assert llm_client._private_gmail_context(messages)
+    prompt_capture.capture("private-phone-test", messages, {})
+    assert "private-alias" not in str(prompt_capture.get_snapshots("private-phone-test"))
+    spec = dispatcher._TOOL_REGISTRY["read_phone_usage"]
+    assert spec["private_receipt"] and not spec["trace_result"] and not spec["echo_event_log"]

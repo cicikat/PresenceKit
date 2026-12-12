@@ -395,6 +395,7 @@ def build_tool_layers(state) -> None:
                 validity=_result_validity,
             ),
             "_layer": "10_tool_result",
+            **({"_private_phone_usage": True} if "read_phone_usage" in _tr.safe_summary else {}),
             "_continuity_receipt": getattr(tool_result, 'continuity_receipt', None),
         })
 

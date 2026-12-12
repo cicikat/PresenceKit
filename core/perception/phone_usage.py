@@ -23,6 +23,7 @@ class Lease:
     digest: str
     label: str
     session: str
+    issued: float
     revision: int
     policy: Policy
     sequence: int = 0
@@ -68,10 +69,12 @@ def view(grant, digest, body=None):
             row = None
         if body is not None and body.revision != (row.revision if row else 0):
             raise LookupError("revision_conflict")
+        if row and body is not None and grant.session_id != row.session and grant.created_at < row.issued:
+            raise LookupError("superseded_session")
         if isinstance(body, Change):
             if row is None and body.policy == OFF:
                 return _response(grant.char_id, None)
-            row = Lease(*key, digest, grant.token_label, grant.session_id,
+            row = Lease(*key, digest, grant.token_label, grant.session_id, grant.created_at,
                         secrets.randbelow(2**51) + 1, body.policy)
             _leases[key] = row
             _leases.move_to_end(key)
@@ -94,6 +97,7 @@ def view(grant, digest, body=None):
                 if row.session != grant.session_id:
                     row.invalidate("unavailable")
                 row.session = grant.session_id
+                row.issued = grant.created_at
                 row.sequence = body.sequence
                 row.received = int(now)
                 row.status = periods["recent"]["status"]

@@ -264,6 +264,10 @@ The implemented registry does so; an unregistered label cannot enter the compati
 
 `get_ambient_state` reads recent authorized desktop and mobile ambient observations as a same-character read capability.
 
+`read_phone_usage` is a separate life-category read for authorized private owner turns only. The
+[phone usage v1 contract](phone-usage-v1.md) keeps history, alias and anonymous candidate permissions
+independent; pausing or revoking access invalidates the short lease. It does not grant phone control.
+
 Current tools remain in `_TOOL_REGISTRY` and use `execute(origin=...)`; future adapters intersect all
 existing origin, role, danger, confirmation, deployment, MCP, and enablement gates. A tool living on
 a durable 副链 does not by itself mean the foreground 主链 cannot use that capability.
