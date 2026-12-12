@@ -93,6 +93,8 @@ class Mount:
             self.writes.append((req.method, path, response.status_code, sorted(body), body.get("enable_all_internal_tools")))
         kwargs = {"status": response.status_code, "body": response.content,
                   "content_type": response.headers.get("content-type", "application/json")}
+        if "x-presence-config-status" in response.headers:
+            kwargs["headers"] = {"x-presence-config-status": response.headers["x-presence-config-status"]}
         if self.hold_reveal and path.endswith("/reveal"):
             self.delayed.append((route, kwargs))
             return
