@@ -32,3 +32,12 @@ python -m pytest -q tests/test_studio_views.py tests/test_studio_space_crud_tool
 - 手机 e12cdc0eedb23d9582d05430893e5d602347159d。Flutter 定向 20 passed 和 analyze 清洁；`flutter test --no-pub test/studio_designed_space_test.dart` 可复跑 320px 从 StudioHub/详情页经 Dart transport 到合成回环 HTTP 的单列、阅读、原版回退和切角色。
 - Three.js：桌面 bd19594，依照 browser-sidecar/PK16-THREE-FIXTURE.md 运行离线可信样例自检。首帧 5468 前景像素，点击后 5397 像素变化；拦截外网/内部接口/本地文件，坏依赖、抛错和死循环回退，6.02 秒硬终止无残余进程。仅开发样例，未给双端开放 JS/Three.js；实际用户代码、硬件 GPU、真机、已安装桌面窗口、生产及线上模型均未验证。没有推送、部署或安装。
 - 管理端：node tests/admin_architecture_gate.cjs、node tests/admin_copy_i18n.cjs、python tests/run_admin_browser.py 通过（最终版 10 个浏览器脚本，含 93 个二三级页面和 17 个抽屉的 1440/480 宽度回归）。
+
+## PK16C 自由项目与文件预览（追加，先写后建）
+
+基线 25dfbb5 / de2f5c9 / e12cdc0。不推送、部署、发版或访问真实内容。
+
+- 复用角色空间和 revision，增加可选自由项目模式。只能从本空间明确指定的文本文件构造快照，入口 HTML、相对文件和离线 Three 核心；单文件聊天和空间预览自动按单文件处理。脚本错误、绑定变化和无能力保留静态/原版，不把普通无设计空间改成网页。
+- 不让不可信脚本在宿主执行。Windows 单独 Chromium 临时沙箱、固定资源清单、无宿主 API/网络、硬截止与内存上限。宿主只接像素，转发有限的页面交互。隔离失败、缺依赖与崩溃必须明确降级；不绕过 CSP，不增加任意命令能力。未具备隔离能力的平台只做安全阅读。
+- Studio、聊天共用大预览、标题栏小下载图标、遮罩/X/Esc 关闭、焦点与可滚动末尾、细滚动条。去除大按钮堆、源码切换与常驻脚本说明。手机对应改善预览。
+- 合成篇章/组件自测：空间和聊天两入口打开非真实长信，读末行并退出；离线相对依赖、DOM 交互与 Three 首帧变化；拒绝越权引用、外部请求/宿主协议和缺资源，异常/超限/超时可退回。分别报告客户端、IPC、浏览器运行器、真机实测边界。回退时回到上一份有效 PK16 版面/静态阅读，不改原件。
