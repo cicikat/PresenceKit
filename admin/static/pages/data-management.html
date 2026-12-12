@@ -59,11 +59,20 @@
     <label class="field"><span data-i18n="memory_dossiers.output_tokens">单次输出 token</span><input id="memory-consolidation-tokens" type="number" min="64" max="4000"></label>
   </div>
   <div class="form-row">
-    <label class="field"><span data-i18n="memory_dossiers.daily_calls">每日调用</span><input id="memory-consolidation-calls" type="number" min="1" max="100"></label>
-    <label class="field"><span data-i18n="memory_dossiers.daily_tokens">每日 token</span><input id="memory-consolidation-daily-tokens" type="number" min="64" max="100000"></label>
-    <label class="field"><span data-i18n="memory_dossiers.daily_wall">每日墙钟秒数</span><input id="memory-consolidation-wall" type="number" min="1" max="86400"></label>
+    <label class="field"><span data-i18n="p14.daily_calls">全局每日调用</span><input id="memory-consolidation-calls" type="number" min="1" max="100"></label>
+    <label class="field"><span data-i18n="p14.daily_tokens">全局每日 token</span><input id="memory-consolidation-daily-tokens" type="number" min="64" max="100000"></label>
+    <label class="field"><span data-i18n="p14.daily_wall">全局每日墙钟秒数</span><input id="memory-consolidation-wall" type="number" min="1" max="86400"></label>
     <label class="field"><span data-i18n="memory_dossiers.background_preset">后台 preset</span><input id="memory-consolidation-preset" type="text" maxlength="128"></label>
   </div>
+    <details class="pk-box-top" id="memory-consolidation-advanced"><summary class="pk-clickable-label" data-i18n="p14.advanced">高级 · 整理限制</summary>
+      <div class="form-row">
+        <label class="field"><span data-i18n="p14.max_input_chars">单次输入字符</span><input id="memory-consolidation-input-chars" type="number" min="1000" max="48000" required></label>
+        <label class="field"><span data-i18n="p14.per_scope_daily_calls">每用户与角色组合 · 每日调用</span><input id="memory-consolidation-scope-calls" type="number" min="1" max="50" required></label>
+        <label class="field"><span data-i18n="p14.per_scope_daily_tokens">每用户与角色组合 · 每日 token</span><input id="memory-consolidation-scope-tokens" type="number" min="64" max="50000" required></label>
+        <label class="field"><span data-i18n="p14.call_timeout_seconds">单次超时（秒）</span><input id="memory-consolidation-timeout" type="number" min="1" max="600" required></label>
+        <label class="field"><span data-i18n="p14.retry_backoff_seconds">重试退避（秒）</span><input id="memory-consolidation-retry" type="number" min="1" max="86400" required></label>
+      </div>
+    </details>
   <div class="form-row">
     <label class="checkbox-row"><input id="memory-consolidation-incremental" type="checkbox"><span data-i18n="memory_dossiers.incremental_enable">启用增量对话摘要</span></label>
     <label class="field"><span data-i18n="memory_dossiers.incremental_turns">增量最小轮数</span><input id="memory-consolidation-incremental-turns" type="number" min="1" max="500"></label>

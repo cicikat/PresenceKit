@@ -62,7 +62,7 @@
   </section>
 
   <section id="owner-turn-tab-deployment" class="owner-turn-tab" role="tabpanel" hidden>
-    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.title">部署与同步状态</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnDeployment" data-i18n="owner_turn.deploy.refresh">刷新</button></div><div class="cardbody"><p class="admin-source-note" data-i18n="owner_turn.deploy.hint">configured、online、last success 与 E2E verified 是不同信号；本页不把预检或 ping 当作真实设备验收。</p></div></div>
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.title">部署与同步状态</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnDeployment" data-i18n="owner_turn.deploy.refresh">刷新</button></div><div class="cardbody"><div id="owner-turn-readiness" role="status" class="admin-result-panel"></div></div></div>
     <div class="owner-turn-deployment-grid">
       <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.capabilities">部署能力</h3></div><div class="cardbody"><div id="owner-turn-deployment-capabilities" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
       <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.deploy.preflight">部署预检</h3></div><div class="cardbody"><div id="owner-turn-deployment-preflight" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div></div></div>
