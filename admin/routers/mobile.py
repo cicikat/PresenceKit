@@ -32,6 +32,46 @@ def _push_credential(request: Request, auth) -> str:
     return hash_token(request.headers["Authorization"].split(None, 1)[1])
 
 
+@router.get("/mobile/relay/config", summary="当前手机会话的中继订阅租约")
+async def relay_config(
+    request: Request,
+    auth=Depends(require_scopes("chat", strict=True)),
+):
+    import asyncio
+    from admin.auth import resolve_token
+    from fastapi.responses import JSONResponse
+    from admin.session_requests import session_grant
+    from core import mobile_relay
+
+    if auth.profile != "mobile":
+        raise HTTPException(403, "mobile_profile_required")
+    session_id = request.headers.get("X-Presence-Session")
+    grant = session_grant(session_id, auth.label)
+    headers = {"Cache-Control": "private, no-store", "Vary": "Authorization, X-Presence-Session",
+               "Pragma": "no-cache", "X-Content-Type-Options": "nosniff"}
+    mode, relay = "disabled", None
+    if request.url.scheme == "https" and grant.domain == "reality":
+        if not mobile_relay.managed():
+            mode = "legacy"
+        else:
+            lease = mobile_relay.resolve(grant.owner_id, grant.char_id)
+            if (lease and resolve_token(lease.read_token) is None
+                    and resolve_token(lease.publish_token) is None):
+                try:
+                    safe = await mobile_relay.public_addresses(lease.base_url)
+                except (OSError, ValueError, asyncio.TimeoutError):
+                    safe = False
+                # DNS may have yielded across a revocation or rotation.
+                raw = request.headers["Authorization"].split(None, 1)[1]
+                if (safe and raw not in (lease.read_token, lease.publish_token)
+                        and resolve_token(raw) == auth and session_grant(session_id, auth.label) == grant
+                        and lease == mobile_relay.resolve(grant.owner_id, grant.char_id)):
+                    relay = lease.subscription(grant)
+                    if relay:
+                        mode = "managed"
+    return JSONResponse({"mode": mode, "relay": relay}, headers=headers)
+
+
 @router.put("/mobile/push/devices/self")
 async def register_push_device(
     request: Request,

@@ -1,12 +1,14 @@
 """Signal-only publisher for waking mobile relay subscribers."""
 
 import asyncio
+from contextlib import nullcontext
 import logging
 from collections.abc import Mapping
 
 import httpx
 
 from core.config_loader import get_config
+from core import mobile_relay
 from core.mobile_delivery_trace import mark
 
 logger = logging.getLogger(__name__)
@@ -23,11 +25,13 @@ def _on_publish_done(task: asyncio.Task) -> None:
         task.result()
     except asyncio.CancelledError:
         pass
-    except Exception as exc:
-        logger.warning("[relay_publisher] background publish failed: %s", exc)
+    except Exception:
+        logger.warning("[relay_publisher] background publish failed")
 
 
-def _relay_config() -> tuple[str, str, str] | None:
+def _relay_config(item: Mapping) -> tuple[str, str, str] | mobile_relay.Lease | None:
+    if mobile_relay.managed():
+        return mobile_relay.resolve(item.get("user_id"), item.get("char_id"))
     # token 可选：无鉴权的自建 ntfy 不需要（手机端订阅侧同样按可选处理）。
     config = get_config()
     base_url = str(config.get("relay_base_url") or "").strip().rstrip("/")
@@ -41,12 +45,14 @@ def _relay_config() -> tuple[str, str, str] | None:
 def schedule_signal_publish(queue_item: Mapping) -> None:
     """Publish after queue persistence without delaying the enqueue caller."""
     try:
-        relay_config = _relay_config()
-    except Exception as exc:
-        logger.warning("[relay_publisher] relay config unavailable: %s", exc)
+        relay_config = _relay_config(queue_item)
+    except Exception:
+        logger.warning("[relay_publisher] relay config unavailable")
         return
     if relay_config is None:
         mark(queue_item['id'], 'publish_skipped', outcome='unconfigured')
+        if mobile_relay.managed():
+            return
         global _warned_unconfigured
         if not _warned_unconfigured:
             _warned_unconfigured = True
@@ -65,18 +71,22 @@ def schedule_signal_publish(queue_item: Mapping) -> None:
 async def publish_signal(
     queue_item: Mapping,
     *,
-    relay_config: tuple[str, str, str] | None = None,
+    relay_config: tuple[str, str, str] | mobile_relay.Lease | None = None,
 ) -> None:
     """POST a wake signal. Message content and behavior never leave the backend."""
     try:
-        config = relay_config or _relay_config()
-    except Exception as exc:
-        logger.warning("[relay_publisher] relay config unavailable: %s", exc)
+        config = relay_config or _relay_config(queue_item)
+    except Exception:
+        logger.warning("[relay_publisher] relay config unavailable")
         return
     if config is None:
         return
 
-    base_url, topic, token = config
+    scoped = isinstance(config, mobile_relay.Lease)
+    if scoped != mobile_relay.managed():
+        return
+    if not scoped:
+        base_url, topic, token = config
     signal = {
         "id": queue_item["id"],
         "seq": queue_item["seq"],
@@ -84,20 +94,21 @@ async def publish_signal(
         "timestamp": queue_item["timestamp"],
         "signal": "new_message",
     }
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-
-    async with httpx.AsyncClient(
-        trust_env=False,
-        timeout=_REQUEST_TIMEOUT_SECONDS,
-    ) as client:
+    transport = nullcontext() if scoped else httpx.AsyncClient(
+        trust_env=False, timeout=_REQUEST_TIMEOUT_SECONDS,
+    )
+    async with transport as client:
         for attempt in range(1, _MAX_ATTEMPTS + 1):
             mark(queue_item['id'], 'publish_started', attempt=attempt)
             try:
-                response = await client.post(
-                    f"{base_url}/{topic}",
-                    json=signal,
-                    headers=headers,
-                )
+                if scoped:
+                    from channels.managed_relay import send
+                    response = httpx.Response(await send(config, queue_item, signal, _REQUEST_TIMEOUT_SECONDS))
+                else:
+                    response = await client.post(
+                        f"{base_url}/{topic}", json=signal,
+                        headers={"Authorization": f"Bearer {token}"} if token else {},
+                    )
             except httpx.RequestError:
                 mark(queue_item['id'], 'publish_finished', attempt=attempt, outcome='network_error')
                 if attempt == _MAX_ATTEMPTS:

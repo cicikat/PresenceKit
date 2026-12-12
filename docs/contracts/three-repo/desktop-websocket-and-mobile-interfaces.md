@@ -97,6 +97,8 @@ WebView 只能通过 Tauri command 触发后端请求；token 不进入 React st
 
 ### 6.3 Relay signal-only
 
+手机专用 GET /mobile/relay/config 见[通知中继引导合同](mobile-relay-bootstrap.md)。
+
 后端向 `<relay-base-url>/<topic>` 发布：
 
 ```json

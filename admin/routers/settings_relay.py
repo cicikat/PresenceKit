@@ -12,9 +12,12 @@ from pydantic import BaseModel
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
+from core import mobile_relay
 from core.config_loader import get_config
+from admin.routers import settings_mobile_relay
 
 router = APIRouter()
+router.include_router(settings_mobile_relay.router)
 CONFIG_FILE = Path("config.yaml")
 
 
@@ -30,6 +33,7 @@ def _mask_token(token: str) -> str:
 async def get_relay_settings(auth=Depends(require_scopes("admin"))):
     cfg = get_config()
     return {
+        **({"managed": True} if mobile_relay.managed() else {}),
         "relay_base_url": cfg.get("relay_base_url") or "",
         "relay_topic": cfg.get("relay_topic") or "",
         "relay_token": _mask_token(cfg.get("relay_token") or ""),

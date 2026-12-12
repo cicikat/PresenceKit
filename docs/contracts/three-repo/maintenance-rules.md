@@ -2,6 +2,8 @@
 
 ## 9. 维护规则
 
+通知栏托管配置及安全回退以 [mobile-relay-bootstrap.md](mobile-relay-bootstrap.md) 为准。
+
 1. 后端先改 router/contract，再更新本文件、`docs/contracts/api-reference.md` 和对应客户端文档。
 2. 改桌面 HTTP、WS 或 IPC 时，至少同步 PresenceKit-desktop 仓的 `docs/backend-integration.md`、
    `docs/protocol-v0.md`（若涉及消息）和本文件。

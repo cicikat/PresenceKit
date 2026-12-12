@@ -37,6 +37,7 @@ async function saveClientWechatSettings() {
 }
 
 async function loadClientSettings() {
+  const relay = loadMobileRelaySettings();
   try {
     const [clients, features] = await Promise.all([
       api('GET', '/settings/clients'), api('GET', '/settings/feature-flags'),
@@ -61,7 +62,7 @@ async function loadClientSettings() {
     document.getElementById('client-state').textContent =
       `电脑：${clients.clients.desktop.effective_state} · 手机：${clients.clients.mobile.effective_state} · 微信：${_clientFlags.wechat?.effective_state} · QQ：${clients.clients.qq?.effective_state || _clientFlags.qq?.effective_state || '状态未知'}（开关及连接保存后热生效）`;
     document.getElementById('client-address').textContent = `当前管理面地址：${location.origin}（客户端使用可达地址；服务监听端口 ${clients.admin_port}，修改 config.yaml 的 admin.port 后重启）`;
-    await Promise.all([loadClientWechatSettings(), loadRelaySettings(), loadQzoneSettings()]);
+    await Promise.all([loadClientWechatSettings(), relay, loadQzoneSettings()]);
   } catch (error) {
     document.getElementById('client-state').textContent = error.message;
   }
@@ -166,4 +167,117 @@ async function syncQzoneNapcatCookie() {
     toast(result.code, result.ok ? 'ok' : 'err');
     await loadQzoneSettings();
   } catch (error) { toast(error.message, 'err'); }
+}
+
+// This form never reads back credentials. Rotation is staged against a new topic.
+function loadMobileRelaySettings() {
+  const root = document.getElementById('mobile-relay');
+  if (!root) return;
+  if (root._relayRefresh) return root._relayRefresh();
+  const field = name => document.getElementById('mr-' + name);
+  const button = name => root.querySelector('[data-mr="' + name + '"]');
+  const msg = name => t('mobile_relay.' + name);
+  const clear = () => { field('read').value = ''; field('publish').value = ''; };
+  const notice = text => { field('result').textContent = text; };
+  let state, busy = false;
+  function render(data) {
+    state = data;
+    clear();
+    const draft = Boolean(data.editable && data.pending_topic);
+    const current = Boolean(data.topic);
+    const legacy = data.source === 'legacy';
+    field('legacy').hidden = !legacy;
+    field('state').textContent = [
+      data.character, data.source === 'operator' ? msg('operator') : '', msg(data.state)
+    ].filter(Boolean).join(' · ');
+    field('current').hidden = !current;
+    field('origin').value = data.base_url || '';
+    field('topic').value = data.topic || '';
+    field('draft').hidden = !draft;
+    field('pending').value = data.pending_topic || '';
+    field('base').value = data.base_url || '';
+    field('time').hidden = !draft && !current;
+    field('expiry').readOnly = !data.editable;
+    const end = new Date(data.expires_at * 1000);
+    field('expiry').value = current && !draft && Number.isFinite(+end)
+      ? new Date(+end - end.getTimezoneOffset()*60000).toISOString().slice(0,19) : '';
+    button('prepare').textContent = msg(current ? 'rotate' : 'prepare');
+    button('prepare').hidden = !data.editable || draft;
+    button('renew').hidden = !data.editable || draft || !current;
+    button('revoke').hidden = !data.editable || !current;
+    button('save').hidden = button('cancel').hidden = !draft;
+    if (legacy) return loadRelaySettings();
+  }
+  async function update(data) {
+    // Neither the bearer nor the write-only form may follow a redirect.
+    const response = await fetch('/settings/relay/mobile', {
+      method:'PUT', mode:'same-origin', redirect:'error', cache:'no-store',
+      headers:authHeaders(), body:JSON.stringify(data)
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error('HTTP ' + response.status + (error.detail === 'invalid_expiry' ? ' invalid_expiry' : ''));
+    }
+    return response.json();
+  }
+  async function run(action) {
+    if (busy) return;
+    const refresh = action === 'refresh';
+    if (!refresh && (!state?.editable || button(action).hidden)) return;
+    notice('');
+    if (location.protocol !== 'https:' || BASE !== location.origin) {
+      clear();
+      field('state').textContent = msg('secure');
+      if (refresh && BASE === location.origin) {
+        try {
+          const legacy = await api('GET', '/settings/relay');
+          field('legacy').hidden = Boolean(legacy.managed);
+          if (!legacy.managed) await loadRelaySettings();
+        } catch (_) { field('legacy').hidden = true; }
+      }
+      return;
+    }
+    const data = {action, version:state?.version};
+    if (action === 'save' || action === 'renew') {
+      if (action === 'save') {
+        for (const id of ['base','read','publish']) if (!field(id).reportValidity()) return;
+        data.base_url = field('base').value.trim();
+        data.read_token = field('read').value;
+        data.publish_token = field('publish').value;
+      }
+      if (!field('expiry').reportValidity()) return;
+      data.expires_at = Math.floor(new Date(field('expiry').value).getTime()/1000);
+      if (!(data.expires_at > Date.now()/1000)) return notice(msg('date'));
+      if (action === 'save' && state.topic && !window.confirm(msg('replacement'))) return;
+    }
+    if (action === 'revoke' && !window.confirm(msg('confirm'))) return;
+    busy = true;
+    clear();
+    const controls = root.querySelectorAll('button,input');
+    controls.forEach(el => { el.disabled = true; });
+    if (refresh) field('state').textContent = msg('loading');
+    try {
+      const result = refresh ? await api('GET', '/settings/relay/mobile') : await update(data);
+      await render(result);
+      if (['save','renew','revoke'].includes(action)) notice(msg('saved'));
+    } catch (err) {
+      if (refresh) await render({state:'error'});
+      else if (err.message.startsWith('HTTP 409')) notice(msg('denied'));
+      else if (err.message.startsWith('HTTP 422')) notice(msg(err.message.includes('invalid_expiry') ? 'date' : 'bad'));
+      else notice(msg('failed'));
+    } finally {
+      busy = false;
+      controls.forEach(el => { el.disabled = false; });
+      if (!refresh) field(action === 'prepare' ? 'pending' : 'state').focus({preventScroll:true});
+    }
+  }
+  root.addEventListener('click', event => {
+    const control = event.target.closest('[data-mr]');
+    if (control) run(control.dataset.mr);
+  });
+  root.addEventListener('focusin', event => {
+    if (event.target.readOnly && event.target.type === 'text') event.target.select();
+  });
+  root._relayRefresh = () => run('refresh');
+  return root._relayRefresh();
 }
