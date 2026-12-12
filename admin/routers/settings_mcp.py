@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import applying_saved_config, read_config_file, write_config_file
 from core.config_loader import get_config, get_config_path
 
 router = APIRouter()
@@ -222,14 +222,52 @@ def _normalize_tool_presets(raw: object) -> list[dict[str, object]]:
     return normalized
 
 
+def _active_preset(server: dict, *, strict: bool) -> str:
+    """A preset is a label for an explicitly selected, still matching allowlist."""
+    name = str(server.get("active_tool_preset") or "")
+    if not name:
+        return ""
+    allowed = set(server.get("allow_tools") or [])
+    if not allowed and not strict:
+        return ""  # In legacy mode an empty allowlist allows everything.
+    if strict:
+        from core.mcp_client import validate_local_tool_policy
+
+        try:
+            policy = validate_local_tool_policy(server, required=True)
+        except ValueError:
+            return ""
+        if not allowed.issubset(policy or {}):
+            return ""
+    for item in _normalize_tool_presets(server.get("tool_presets")):
+        if item["name"] == name and set(item["tools"]) == allowed:
+            return name
+    return ""
+
+
+async def _commit_server_change(full_cfg: dict, server: dict):
+    from core import config_loader, mcp_client
+
+    strict = bool(full_cfg["mcp_servers"].get("require_local_policy", False))
+    if not _active_preset(server, strict=strict):
+        server.pop("active_tool_preset", None)
+    _write_config(full_cfg)
+    with applying_saved_config():
+        config_loader.reload_config()
+        return await mcp_client.reload_server_from_config(server["name"])
+
+
 def _prune_tool_policy(server: dict) -> None:
-    """Keep persisted policy entries only for currently allowlisted tools."""
+    """Keep explicit confirmation requirements dormant across preset switches."""
     policy = server.get("tool_policy")
     if not isinstance(policy, dict):
         server.pop("tool_policy", None)
         return
     allowed = set(server.get("allow_tools") or [])
-    filtered = {name: value for name, value in policy.items() if name in allowed}
+    filtered = {
+        name: value for name, value in policy.items()
+        if name in allowed or (isinstance(value, dict) and value.get("require_confirm") is True)
+    }
     if filtered:
         server["tool_policy"] = filtered
     else:
@@ -545,7 +583,7 @@ def _server_view(
         "require_local_policy": bool(require_local_policy),
         "tool_states": tool_states,
         "tool_presets": _normalize_tool_presets(server_cfg.get("tool_presets")),
-        "active_tool_preset": str(server_cfg.get("active_tool_preset") or ""),
+        "active_tool_preset": _active_preset(server_cfg, strict=require_local_policy),
         "runtime": runtime,
     }
 
@@ -690,8 +728,9 @@ async def update_mcp_settings(body: McpSettingsUpdate, _auth=Depends(require_sco
     full_cfg.setdefault("mcp_servers", {})["enabled"] = body.enabled
     _write_config(full_cfg)
     from core import config_loader, mcp_client
-    config_loader.reload_config()
-    await mcp_client.sync_mcp_servers(wait=False)
+    with applying_saved_config():
+        config_loader.reload_config()
+        await mcp_client.sync_mcp_servers(wait=False)
     result = await get_mcp_settings(_auth, read_character=read_character)
     result["message"] = "MCP 总开关已更新并热同步"
     return result
@@ -713,7 +752,7 @@ async def test_mcp_server(body: McpServerDraft, _auth=Depends(require_scopes("ad
 async def import_mcp_server(body: McpServerDraft, _auth=Depends(require_scopes("admin")),
     *, read_character=Depends(require_character_reader),
 ):
-    from core import config_loader, mcp_client
+    from core import mcp_client
 
     server_cfg = _validate_draft(body)
     full_cfg = _read_config()
@@ -760,12 +799,7 @@ async def import_mcp_server(body: McpServerDraft, _auth=Depends(require_scopes("
     servers = [item for item in (mcp_cfg.get("servers") or []) if item.get("name") != server_cfg["name"]]
     servers.append(server_cfg)
     mcp_cfg["servers"] = servers
-    _write_config(full_cfg)
-    config_loader.reload_config()
-    # Brief 115 根治：热重载已恢复，走 reload_server_from_config 的信号队列，由该
-    # server 专属常驻 task 自己 aclose()/重连，不跨 task。测试探测（test_server_config）
-    # 用的是独立、当次即开即关的 stack，本来就不受这条根因影响。
-    reload_ok = await mcp_client.reload_server_from_config(server_cfg["name"])
+    reload_ok = await _commit_server_change(full_cfg, server_cfg)
     payload = _mcp_reload_result(
         server_cfg["name"],
         reload_ok,
@@ -798,7 +832,7 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
     server = next((item for item in servers if item.get("name") == name), None)
     if server is None:
         raise HTTPException(status_code=404, detail="MCP server 不存在")
-    from core import config_loader, mcp_client
+    from core import mcp_client
 
     if body.bulk_authorize is not None:
         other_fields = (
@@ -825,9 +859,7 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
             }
         _prune_tool_policy(server)
         _validate_local_policy_before_write(server, mcp_cfg, mcp_client)
-        _write_config(full_cfg)
-        config_loader.reload_config()
-        reload_ok = await mcp_client.reload_server_from_config(name)
+        reload_ok = await _commit_server_change(full_cfg, server)
         payload = _mcp_reload_result(
             name,
             reload_ok,
@@ -863,9 +895,6 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
         server["tool_timeouts_s"] = _normalize_tool_timeouts(body.tool_timeouts_s)
     if body.tool_presets is not None:
         server["tool_presets"] = _normalize_tool_presets(body.tool_presets)
-        current = str(server.get("active_tool_preset") or "")
-        if current and current not in {item["name"] for item in server["tool_presets"]}:
-            server.pop("active_tool_preset", None)
     if body.active_tool_preset is not None:
         selected = body.active_tool_preset.strip()
         if not selected:
@@ -875,6 +904,8 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
             preset = next((item for item in presets if item["name"] == selected), None)
             if preset is None:
                 raise HTTPException(status_code=422, detail=f"工具预设不存在: {selected}")
+            if not preset["tools"] and not mcp_cfg.get("require_local_policy", False):
+                raise HTTPException(status_code=422, detail="旧模式下空清单代表允许全部，不能应用空预设")
             server["active_tool_preset"] = selected
             server["allow_tools"] = list(preset["tools"])
     if body.headers is not None:
@@ -914,18 +945,20 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
                 )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    _prune_tool_policy(server)
-    if bool(mcp_cfg.get("require_local_policy", False)) and bool(server.get("enabled", True)):
-        runtime = mcp_client.server_runtime(name)
-        runtime_tools = runtime.get("tools") if bool(runtime.get("connected", False)) else []
-        if isinstance(runtime_tools, list):
-            _fill_missing_tool_policy_defaults(server, runtime_tools)
-            _prune_tool_policy(server)
-    await _ensure_local_policy_before_write(server, mcp_cfg, mcp_client)
-    _write_config(full_cfg)
-    config_loader.reload_config()
-    # Brief 115 根治：同上，走信号队列热重载，由 server 专属常驻 task 自己关闭/重连。
-    reload_ok = await mcp_client.reload_server_from_config(name)
+    # Editing a definition alone must not backfill any missing grants.
+    definition_only = body.model_fields_set <= {"tool_presets", "active_tool_preset"} and not (
+        body.active_tool_preset or ""
+    ).strip()
+    if not definition_only:
+        _prune_tool_policy(server)
+        if bool(mcp_cfg.get("require_local_policy", False)) and bool(server.get("enabled", True)):
+            runtime = mcp_client.server_runtime(name)
+            runtime_tools = runtime.get("tools") if bool(runtime.get("connected", False)) else []
+            if isinstance(runtime_tools, list):
+                _fill_missing_tool_policy_defaults(server, runtime_tools)
+                _prune_tool_policy(server)
+        await _ensure_local_policy_before_write(server, mcp_cfg, mcp_client)
+    reload_ok = await _commit_server_change(full_cfg, server)
     payload = _mcp_reload_result(
         name,
         reload_ok,
@@ -988,7 +1021,7 @@ async def delete_mcp_server(name: str, _auth=Depends(require_scopes("admin"))):
 
     from core import config_loader, mcp_client
 
-    config_loader.reload_config()
-    # sync 会向已被删除的 server owner 发 shutdown，摘除动态工具并关闭连接。
-    await mcp_client.sync_mcp_servers()
+    with applying_saved_config():
+        config_loader.reload_config()
+        await mcp_client.sync_mcp_servers()
     return {"message": "MCP server 已删除并断开", "deleted": name}

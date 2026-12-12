@@ -245,3 +245,44 @@ def test_persisted_runtime_failure_is_not_an_unconfirmed_write(panel, cards, mon
     assert response.status_code == 503
     assert response.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
     assert "synthetic consumer" not in response.text
+
+
+def test_mcp_edit_does_not_complete_a_pending_grant(panel):
+    settings = _disk()
+    cfg = settings["mcp_servers"]["servers"][0]
+    cfg["tool_policy"] = {}
+    config_loader.get_config_path().write_text(yaml.safe_dump(settings), encoding="utf-8")
+    config_loader.reload_config()
+    current = panel.get(MCP).json()["servers"][0]
+    assert not current["active_tool_preset"] and not any(t["authorized"] for t in current["tool_states"])
+    for change in ({"tool_presets": PRESETS[:1]}, {"active_tool_preset": ""}):
+        response = panel.patch(SERVER, json=change)
+        assert response.status_code == 200
+        assert not any(t["authorized"] for t in response.json()["server"]["tool_states"])
+        assert not _disk()["mcp_servers"]["servers"][0].get("tool_policy")
+
+
+def test_mcp_switching_temporary_subset_does_not_remove_user_confirmation(panel):
+    change = {
+        "tool_presets": PRESETS + [{"name": "other", "tools": ["notes"]}],
+        "active_tool_preset": "other",
+    }
+    response = panel.patch(SERVER, json=change)
+    assert response.status_code == 200
+    view = response.json()["server"]
+    assert {t["name"] for t in view["tool_states"] if t["authorized"]} == {"notes"}
+    response = panel.patch(SERVER, json={"active_tool_preset": "first"})
+    assert response.status_code == 200
+    assert response.json()["server"]["tool_policy"]["lookup"] == GUARD
+
+
+def test_mcp_legacy_empty_list_is_not_an_empty_grant(panel):
+    settings = _disk()
+    settings["mcp_servers"]["require_local_policy"] = False
+    settings["mcp_servers"]["servers"][0]["tool_presets"].append({"name": "none", "tools": []})
+    path = config_loader.get_config_path()
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    config_loader.reload_config()
+    before = path.read_bytes()
+    assert panel.patch(SERVER, json={"active_tool_preset": "none"}).status_code == 422
+    assert path.read_bytes() == before
