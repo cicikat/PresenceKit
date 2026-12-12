@@ -355,3 +355,56 @@ def test_delete_impact_tracks_destination_and_rejects_changed_bindings(panel, ca
     response = panel.delete(PROFILES + "main", params={"revision": view["revision"]})
     assert response.status_code == 409
     assert _snapshot(cards) == current
+
+
+@pytest.mark.parametrize("case", ["invalid", "write_failure", "reload_failure", "ok"])
+def test_model_preset_form_changes_and_references_have_one_receipt(panel, monkeypatch, case):
+    from core import llm_client
+
+    path = config_loader.get_config_path()
+    cfg = _disk()
+    mp = cfg["model_presets"]
+    mp["default_preset"] = "beta"
+    token = secrets.token_hex(16)
+    mp["presets"]["beta"]["api_key"] = token
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    config_loader.reload_config()
+    before = path.read_bytes()
+    original = config_control.safe_write_text
+    writes = []
+
+    def save(dest, text):
+        writes.append(dest)
+        return case != "write_failure" and original(dest, text)
+
+    monkeypatch.setattr(config_control, "safe_write_text", save)
+    if case == "reload_failure":
+        llm_client.reload_client.side_effect = RuntimeError("synthetic consumer unavailable")
+    changes = {"model": "next-model"}
+    if case == "invalid":
+        changes.update(api_protocol="responses", force_stream=True)
+    response = panel.post("/model-presets/presets/beta/rename", json={
+        "new_name": "next", "changes": changes,
+    })
+    assert token not in response.text
+    assert writes == ([] if case == "invalid" else [path])
+    if case in {"invalid", "write_failure"}:
+        assert response.status_code == (422 if case == "invalid" else 500)
+        assert "X-Presence-Config-Status" not in response.headers
+        assert path.read_bytes() == before
+        llm_client.reload_client.assert_not_awaited()
+        return
+    llm_client.reload_client.assert_awaited_once()
+    if case == "reload_failure":
+        assert response.status_code == 503
+        assert response.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
+    else:
+        assert response.status_code == 200
+        assert response.json()["preset"]["model"] == "next-model"
+    for model_block in (_disk()["model_presets"], config_loader.get_config()["model_presets"]):
+        assert model_block["default_preset"] == "next"
+        assert "beta" not in model_block["presets"]
+        assert model_block["presets"]["next"]["model"] == "next-model"
+        assert model_block["presets"]["next"]["api_key"] == token
+        assert model_block["routing_profiles"]["default"]["chat"] == "next"
+        assert model_block["fallback_routes"]["main"]["chat"] == "next"

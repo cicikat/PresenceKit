@@ -173,17 +173,26 @@ async function submitPresetModal() {
   }
   body.provider_kind = document.getElementById('mr-preset-kind').value;
 
+  const button = document.querySelector('[data-action="submitPresetModal"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     if (previousName && previousName !== name) {
-      await api('POST', `/model-presets/presets/${encodeURIComponent(previousName)}/rename`, { new_name: name });
+      await api('POST', '/model-presets/presets/' + encodeURIComponent(previousName) + '/rename', {
+        new_name: name, changes: body,
+      });
+    } else {
+      await api('PUT', '/model-presets/presets/' + encodeURIComponent(name), body);
     }
-    await api('PUT', `/model-presets/presets/${encodeURIComponent(name)}`, body);
-    toast(`preset '${name}' 已保存`, 'ok');
-    closePresetModal();
-    loadModelRouting();
+    toast(t('common.saved','已保存'), 'ok');
   } catch (e) {
-    errEl.textContent = e.message;
+    if (!e.configSaved) { errEl.textContent = e.message; return; }
+    toast(e.message, 'warn');
+  } finally {
+    if (button) button.disabled = false;
   }
+  closePresetModal();
+  loadModelRouting();
 }
 
 function addPresetParam() { addKeyValueRow('mr-preset-params'); }
