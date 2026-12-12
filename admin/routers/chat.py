@@ -58,7 +58,8 @@ def _artifact_record_or_404(artifact_id: str, grant):
     )
 
     try:
-        record = get_artifact_record(artifact_id, uid=grant.owner_id, char_id=grant.char_id)
+        record = get_artifact_record(artifact_id, uid=grant.owner_id, char_id=grant.char_id,
+                                     credential=grant.token_label)
     except ArtifactError:
         raise HTTPException(status_code=404, detail="产物不存在") from None
     if record is None:
@@ -248,7 +249,8 @@ async def _execute_desktop_request(request_id, *, auth, grant, payload, execute)
         if tool_protocol_offset(reply.get("reply") or "") is not None:
             raise HTTPException(502, "invalid_assistant_tool_protocol")
         from core.chat_delivery_receipts import final_response
-        return await final_response(grant, {**reply, "request_id": request_id}, "desktop")
+        return await final_response(grant, {**reply, "request_id": request_id}, "desktop",
+                                    recover_artifacts=status == "completed_replay")
     headers = {"X-Presence-Chat-Rejected": "1"} if status == "not_executed" else None
     raise HTTPException(409, status, headers=headers)
 
@@ -281,7 +283,8 @@ async def desktop_chat_request(request_id: str, response: Response, x_presence_s
         result.update(turn_id=row["canonical_turn_id"], msg_id=row.get("transport_msg_id"))
         if reply and tool_protocol_offset(reply["reply"]) is None:
             from core.chat_delivery_receipts import final_response
-            result["result"] = await final_response(grant, {**reply, "request_id": request_id}, "desktop")
+            result["result"] = await final_response(grant, {**reply, "request_id": request_id}, "desktop",
+                                                    recover_artifacts=True)
     return result
 
 

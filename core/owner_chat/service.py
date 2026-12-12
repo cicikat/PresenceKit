@@ -150,9 +150,10 @@ async def run_owner_chat_turn(
         from core.conversation_execution import started
         started()
         from core.tools.chat_artifacts import begin_turn_collection, drain_turn_artifacts
+        from core.tools.web_image_attachment import owner_turn as bind_web_image_request
         begin_turn_collection()
         try:
-            return await _execute_owner_chat_turn_locked(OwnerChatTurn(
+            turn = OwnerChatTurn(
                 message=message,
                 provenance_channel=provenance_channel,
                 live_origin_channel=live_origin_channel,
@@ -183,7 +184,13 @@ async def run_owner_chat_turn(
                 request_id=request_id,
                 reply_context=_reply_context,
                 turn_context_texts=tuple(turn_context_texts or ()),
-            ))
+            )
+            with bind_web_image_request(
+                raw_text=_probe_text, scope=_frozen_scope, provenance=provenance_channel,
+                live_channel=live_origin_channel, event_context=event_context,
+                enabled=_loop_active and turn_source == "user_chat",
+            ):
+                return await _execute_owner_chat_turn_locked(turn)
         finally:
             drain_turn_artifacts()
 

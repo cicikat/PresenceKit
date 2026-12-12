@@ -72,6 +72,8 @@ async def _invoke_web_search(call):
 
 
 def register_tools(registry):
+    from core.tools import web_image_attachment
+    web_image_attachment.register_tools(registry)
     registry["get_time"] = {
         "func": _get_current_time,
         "description": "获取当前本地日期、时间和星期。用户询问现在几点、今天日期或星期时调用；不要猜测时间。",

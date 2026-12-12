@@ -125,9 +125,11 @@ async def execute(*, grant, request_id, payload, executor, allow_retry=False):
         raise control.ControlError('execution_' + row['state'])
     key = _key(scope, row['execution_id'])
     async def run():
+        from core.tools.web_image_attachment import bind_session
         token = control.CURRENT.set((scope, row['execution_id']))
         try:
-            return await executor()
+            with bind_session(grant.token_label):
+                return await executor()
         finally:
             control.CURRENT.reset(token)
     task = asyncio.create_task(run())

@@ -15,7 +15,8 @@ async def send_turn_images(
     if is_expected_disabled():
         logger.debug('[image_delivery] QQ disabled; skipped')
         return
-    images = [a for a in (artifacts or []) if isinstance(a, dict) and a.get("kind") == "image"]
+    images = [a for a in (artifacts or []) if isinstance(a, dict) and a.get("kind") == "image"
+              and not a.get("source_host")]
     if not images or not target_id:
         return
     from core.qq_adapter import send_image
