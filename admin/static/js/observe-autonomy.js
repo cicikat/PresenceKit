@@ -4,6 +4,7 @@ async function loadObserveAutonomy() {
   const overviewEl = document.getElementById('autonomy-overview');
   const runsEl = document.getElementById('autonomy-runs');
   if (!overviewEl) return;
+  overviewEl.setAttribute('aria-busy', 'true');
   try {
     const [status, effectiveState, config, runs, tools, opportunities] = await Promise.all([
       api('GET', '/admin/autonomy/status'), api('GET', '/admin/autonomy/effective-state'),
@@ -23,6 +24,8 @@ async function loadObserveAutonomy() {
     for (const id of ['autonomy-funnel', 'autonomy-tools', 'autonomy-runs'])
       document.getElementById(id)?.replaceChildren();
     overviewEl.textContent = StatusPanel.word('repeat');
+  } finally {
+    if (valid()) overviewEl.removeAttribute('aria-busy');
   }
 }
 

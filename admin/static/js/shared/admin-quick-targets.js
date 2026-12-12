@@ -83,7 +83,9 @@
     const deadline = Date.now() + 10500;
     while (active()) {
       let target = root.querySelector(entry.selector);
-      if (target && (id !== 'proactive' || target.value !== '') &&
+      // The overview above the receipts expands after a separate async read.
+      const waiting = id === 'autonomy-records' && root.querySelector('#autonomy-overview[aria-busy=true], #autonomy-overview .loading');
+      if (!waiting && target && (id !== 'proactive' || target.value !== '') &&
           (id !== 'routing' || target.options.length) && (id !== 'relay' || (target.textContent.trim() && root.querySelector('#mobile-wake-summary')?.textContent.trim()))) {
         if (id === 'tool-loop') {
           const advanced = root.querySelector('#tool-loop-advanced');
@@ -96,7 +98,8 @@
           await new Promise(resolve => requestAnimationFrame(resolve));
           if (!active()) return false;
           if (!target.isConnected || !target.getClientRects().length) continue;
-          target.scrollIntoView({behavior:'instant',block:'center',inline:'nearest'});
+          const heading = id === 'autonomy-records' && root.querySelector('#status-delivery-label');
+          (heading || target).scrollIntoView({behavior:'instant',block:'center',inline:'nearest'});
           target.focus({preventScroll:true});
           const node = target.closest('label') || target;
           node.classList.add('command-target-flash');
