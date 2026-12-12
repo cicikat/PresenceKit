@@ -19,6 +19,14 @@ PROSE_NAMING_RULE = (
     "不改协议字段、代码、专有名词或逐字引用；封闭枚举和结构化结果仍严格按原契约。"
 )
 
+PROSE_NAMING_RULE_EN = (
+    "For readable descriptions, overviews, summaries, and tool explanations: do not call the person "
+    "speaking with the character the user, owner, or master. Use a name or pronouns only when "
+    "established by the supplied material; otherwise omit the address. Do not infer gender from a name, "
+    "appearance, or voice. Preserve protocol fields, code, proper names, and verbatim quotes. "
+    "Follow the original contract for enumerated or structured output."
+)
+
 _LITERAL = re.compile(r"```[\s\S]*?```|`[^`\n]+`|「[^」\n]+」|『[^』\n]+』|“[^”\n]+”|《[^》\n]+》|\"[^\"\n]+\"")
 _GENERIC = re.compile(
     r"主人(?!公|翁)|用户(?!名|态|端|组|表|界面|体验|画像|行为|管理|协议|手册|数据|属性|权限|认证|账号|账户|自定义)"
@@ -52,16 +60,19 @@ def guarded_vision_caption(text: str) -> str:
 def with_helper_naming(messages: list[dict], category: str, *, style: str = "narrative") -> list[dict]:
     if category not in HELPER_PROSE_CATEGORIES:
         return messages
-    rule = f"<helper_prose>{PROSE_NAMING_RULE}</helper_prose>" if style == "xml" else PROSE_NAMING_RULE
+    from core.prompt_language import choose
+
+    rule = choose(PROSE_NAMING_RULE, PROSE_NAMING_RULE_EN)
+    rendered = f"<helper_prose>{rule}</helper_prose>" if style == "xml" else rule
     for idx, message in enumerate(messages):
         if message.get("role") != "system" or not isinstance(message.get("content"), str):
             continue
         content = message["content"]
-        if PROSE_NAMING_RULE in content:
+        if rule in content:
             return messages
         return [
             *messages[:idx],
-            {**message, "content": f"{content}\n\n{rule}"},
+            {**message, "content": f"{content}\n\n{rendered}"},
             *messages[idx + 1:],
         ]
-    return [{"role": "system", "content": rule}, *messages]
+    return [{"role": "system", "content": rendered}, *messages]
