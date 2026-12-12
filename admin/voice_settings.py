@@ -13,7 +13,9 @@ def validate_role(char_id: str):
     from core.data_paths import safe_character_id
     try:
         safe_character_id(char_id)
-        get_registry().resolve(char_id, "character")
+        entry = get_registry().resolve(char_id, "character")
+        if getattr(entry, "hidden", False):
+            raise ValueError("hidden character")
     except ValueError as exc:
         raise HTTPException(422, "未知角色 ID") from exc
 
@@ -26,12 +28,16 @@ def voice_target(char_id: str | None, session: str | None, label: str) -> str | 
         if char_id is not None and grant.char_id != char_id:
             raise HTTPException(409, "session_character_mismatch")
         return grant.char_id
-    if char_id is not None:
-        validate_role(char_id)
-        return char_id
     try:
-        return configured_character_id() or None
-    except ValueError as error:
+        from core.character_loader import load
+        target = (configured_character_id() or None) if char_id is None else char_id
+        if target is not None:
+            validate_role(target)
+            load(target)
+        return target
+    except HTTPException:
+        raise
+    except Exception as error:
         raise HTTPException(409, "active_character_unavailable") from error
 
 

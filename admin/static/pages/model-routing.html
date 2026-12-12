@@ -362,11 +362,12 @@
     <label class="field"><span data-i18n="status.tts.binding">当前绑定</span><output id="tts-character-binding" role="status"></output></label>
   </div>
   <div class="form-row config-switch-row">
-    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="pk-chk-md"><span id="tts-enabled-label"></span></label>
+    <label class="checkbox-row config-switch"><input type="checkbox" id="tts-enabled" class="pk-chk-md"><span id="tts-enabled-label">TTS</span></label>
     <label class="checkbox-row config-switch"><input type="checkbox" id="tts-emotion-enabled" class="pk-chk-md"><span data-i18n="status.tts.emotion">情绪分档</span></label>
     <label class="checkbox-row config-switch"><input type="checkbox" id="tts-desktop-enabled" class="pk-chk-md"><span data-i18n="status.tts.desktop">桌面语音条</span></label>
   </div>
   <div class="admin-action-group">
+    <button type="button" id="tts-go-global" class="btn btn-ghost btn-sm" hidden></button>
     <output id="tts-inherit-preview"></output>
     <button type="button" id="tts-inherit" class="btn btn-ghost btn-sm" hidden></button>
   </div>

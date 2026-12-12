@@ -190,13 +190,19 @@ function voiceBeginRead() {
   voiceEl('provider-status').textContent = '—';
   voiceEl('provider-status').className = 'badge';
   voiceEl('inherit').hidden = true;
+  voiceEl('go-global').hidden = true;
+  voiceEl('provider-api-key').value = '';
+  for (const control of ['enabled', 'desktop-enabled', 'emotion-enabled']) voiceEl(control).checked = false;
+  for (const control of ['api-url', 'gsv-node-url', 'prompt-text']) voiceEl(control).value = '';
+  for (const control of ['ref-audio', 'gpt-model-path', 'sovits-model-path', 'provider-params', 'emotion-tiers'])
+    voiceEl(control).replaceChildren();
   voiceEl('inherit-preview').textContent = '';
   voiceEl('playback').textContent = '';
   voiceEl('save-status').textContent = '';
 }
 
 function voiceRender(d, id) {
-  if ((d.char_id ?? id) !== id || d.voice_decision?.blocked_by === 'character_unavailable')
+  if ((Object.hasOwn(d, "char_id") && (d.char_id || "") !== id) || d.voice_decision?.blocked_by === 'character_unavailable')
     throw Error(voiceText('角色已变化，请刷新', 'Character changed. Refresh.'));
   const decision = d.voice_decision || {effective_enabled: d.enabled, available: d.enabled && d.provider_status?.ready};
   voiceEl('enabled').checked = decision.configured_enabled ?? !!d.enabled;
@@ -206,6 +212,14 @@ function voiceRender(d, id) {
   const status = voiceEl('provider-status');
   status.textContent = voiceStatus(decision);
   status.className = 'badge ' + (decision.available ? 'badge-success' : 'badge-danger');
+  const goGlobal = voiceEl('go-global');
+  goGlobal.hidden = !id || decision.blocked_by !== 'global_off';
+  goGlobal.textContent = voiceText('前往全局合成开关', 'Go to global synthesis');
+  goGlobal.onclick = async () => {
+    voiceEl('char-select').value = '';
+    await loadTtsConfig();
+    voiceEl('enabled').focus();
+  };
   const reset = voiceEl('inherit');
   reset.hidden = !decision.role_route;
   reset.textContent = voiceText('恢复继承', 'Use inherited voice');
@@ -281,7 +295,8 @@ async function persistVoice(inherit = false) {
     refreshVoiceCardPreview();
   } catch (error) {
     if (current()) {
-      message.textContent = t('common.save_failed', '保存失败: {error}', {error: error.message});
+      message.textContent = error.configSaved ? error.message
+        : t('common.save_failed', '保存失败: {error}', {error: error.message});
       toast(message.textContent, 'err');
     }
   } finally {

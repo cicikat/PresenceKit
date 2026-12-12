@@ -78,7 +78,7 @@ def exercise(m, width, theme):
     assert m.writes[-1][3] == ["char_id", "enabled"]
     assert preview.is_disabled() and "全局" in status.text_content()
     assert not resolve_tts_config(A)["enabled"]
-    select.select_option("")
+    page.locator("#tts-go-global").click()
     loaded("")
     page.locator("#tts-enabled").check()
     save_changes()
@@ -98,6 +98,13 @@ def exercise(m, width, theme):
     assert pending
     m.serve(pending.pop())
     assert select.input_value() == B
+    page.route("**/tts-config?char_id=fixture_a",
+               lambda r: r.fulfill(status=503, json={"detail": "scope read failed"}), times=1)
+    select.select_option(A)
+    page.wait_for_function("document.querySelector('#tts-character-binding').textContent.includes('503')")
+    assert save.is_disabled() and preview.is_disabled() and url.input_value() == ""
+    select.select_option(B)
+    loaded(B)
     page.route("**/tts-config", lambda r: r.fulfill(status=503, json={"detail": "fixture rejection"}), times=1)
     url.fill("https://rejected.invalid")
     save.click()

@@ -398,8 +398,10 @@ async def synthesize_desktop_tts(body: DesktopTtsSynthesize, request: Request, a
     audio = await synthesize(text, body.emotion, char_id=char_id)
     if char_id != voice_settings.voice_target(body.char_id, session, auth.label):
         raise HTTPException(409, "voice_target_changed")
-    if not resolve_tts_config(char_id, base=get_config().get("tts", {})).get("enabled"):
-        raise HTTPException(409, "语音合成已关闭")
+    current = resolve_tts_config(char_id, base=get_config().get("tts", {}))
+    from core.output.voice_adapter import get_provider_config
+    if not current.get("enabled") or get_provider_config(current) != get_provider_config(cfg):
+        raise HTTPException(409, "voice_config_changed")
     if not audio:
         raise HTTPException(status_code=502, detail="TTS 未返回音频，请检查 API 与参考音频配置")
     return {"audio_b64": base64.b64encode(audio).decode("ascii"), "mime": "audio/wav"}

@@ -165,3 +165,43 @@ def test_provider_fields_follow_card_and_do_not_cross_roles(voice):
     assert voice.resolved(A)["top_p"] == 0
     assert "api_key" not in voice.resolved(A)
     assert "example-only" not in client.get(CONFIG, params={"char_id": B}).text
+
+
+def test_unknown_role_or_other_bearer_never_downgrades_to_global(voice, monkeypatch):
+    from core import character_context
+    from core.session_scope import create_session
+    session = create_session(token_label="somebody_else", char_id=B)
+    body = {"text": "fixture", "scene": "mobile"}
+    assert voice.client.post(PLAY, headers={"X-Presence-Session": session.session_id}, json=body).is_client_error
+    for bad in ("unregistered", ""):
+        assert voice.client.post(PLAY, json=dict(body, char_id=bad)).is_client_error
+    monkeypatch.setattr(character_context, "configured_character_id", lambda: "unregistered")
+    assert voice.client.post(PLAY, json=body).is_client_error
+    voice.mock.assert_not_awaited()
+
+
+def test_valid_session_pins_disabled_role_when_active_is_enabled(voice):
+    from core.session_scope import create_session
+    session = create_session(token_label="fixture", char_id=A)
+    assert voice.client.put(CONFIG, json={"char_id": A, "enabled": False}).is_success
+    voice.activate(B)
+    for scene in ("chat", "mobile"):
+        response = voice.client.post(PLAY, headers={"X-Presence-Session": session.session_id},
+                                     json={"text": "fixture", "scene": scene})
+        assert response.status_code == 409
+    voice.mock.assert_not_awaited()
+
+
+def test_retuned_during_generation_does_not_return_old_audio(voice):
+    from core import config_loader
+
+    async def change_voice(*args, **kwargs):
+        cfg = voice.read()
+        cfg["tts"]["presets"]["card"]["ref_audio"] = "new.wav"
+        config_loader.get_config_path().write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        config_loader.reload_config()
+        return b"stale"
+
+    voice.mock.side_effect = change_voice
+    response = voice.client.post(PLAY, json={"text": "fixture", "scene": "chat"})
+    assert response.status_code == 409 and "audio_b64" not in response.json()

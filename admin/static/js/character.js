@@ -124,38 +124,38 @@ async function loadTtsConfig() {
 }
 
 function renderVoiceConfig(d, charId) {
-    document.getElementById('tts-emotion-enabled').checked = !!d.emotion_enabled;
-    document.getElementById('tts-desktop-enabled').checked = !!d.desktop_enabled;
-    document.getElementById('tts-provider').value = d.provider || 'gsv';
-    _ttsProviderParamsByProvider = d.provider_params_by_provider || {};
-    _ttsProviderParamsByProvider[d.provider || 'gsv'] = d.provider_params || {};
-    _ttsLoadedProvider = d.provider || 'gsv';
-    _renderTtsProvider(_ttsLoadedProvider);
-    const options = d.resource_options || {};
-    _ttsResourceOptions = options;
-    const params = d.provider_params || {};
-    _renderTtsResourceSelect('tts-ref-audio', options.reference_audio, params.ref_audio ?? d.ref_audio ?? '');
-    _ttsReferenceTexts = {...(d.reference_texts && typeof d.reference_texts === 'object' ? d.reference_texts : {})};
-    _ttsCurrentAudio = document.getElementById('tts-ref-audio').value;
-    if (_ttsCurrentAudio && !Object.keys(_ttsReferenceTexts).length && (params.prompt_text || d.prompt_text)) {
-      _ttsReferenceTexts[_ttsCurrentAudio] = params.prompt_text || d.prompt_text;
-    }
-    document.getElementById('tts-prompt-text').value = _ttsReferenceTexts[_ttsCurrentAudio] || '';
-    _ttsVersionModels = {...(params.version_models && typeof params.version_models === 'object' ? params.version_models : {})};
-    _ttsAutoModels = {gpt_model_path: params.gpt_model_path || '', sovits_model_path: params.sovits_model_path || ''};
-    _ttsCurrentVersion = params.gsv_version || 'auto';
-    document.getElementById('tts-gsv-version').value = _ttsCurrentVersion;
-    const pair = _ttsCurrentVersion === 'auto' ? params : (_ttsVersionModels[_ttsCurrentVersion] || {});
-    _renderTtsResourceSelect('tts-gpt-model-path', options.gpt_model, pair.gpt_model_path || '');
-    _renderTtsResourceSelect('tts-sovits-model-path', options.sovits_model, pair.sovits_model_path || '');
-    if (document.getElementById('tts-emotion-tiers')) {
-      renderKeyValueEditor('tts-emotion-tiers', d.emotions || {}, {labels: {
-        key: t('tts_config.emotion_key', '情绪'),
-        value: t('tts_config.emotion_value', '参数'),
-        type: t('common.type', '类型'),
-      }});
-    }
-    voiceRender(d, charId);
+  document.getElementById('tts-emotion-enabled').checked = !!d.emotion_enabled;
+  document.getElementById('tts-desktop-enabled').checked = !!d.desktop_enabled;
+  document.getElementById('tts-provider').value = d.provider || 'gsv';
+  _ttsProviderParamsByProvider = d.provider_params_by_provider || {};
+  _ttsProviderParamsByProvider[d.provider || 'gsv'] = d.provider_params || {};
+  _ttsLoadedProvider = d.provider || 'gsv';
+  _renderTtsProvider(_ttsLoadedProvider);
+  const options = d.resource_options || {};
+  _ttsResourceOptions = options;
+  const params = d.provider_params || {};
+  _renderTtsResourceSelect('tts-ref-audio', options.reference_audio, params.ref_audio ?? d.ref_audio ?? '');
+  _ttsReferenceTexts = {...(d.reference_texts && typeof d.reference_texts === 'object' ? d.reference_texts : {})};
+  _ttsCurrentAudio = document.getElementById('tts-ref-audio').value;
+  if (_ttsCurrentAudio && !Object.keys(_ttsReferenceTexts).length && (params.prompt_text || d.prompt_text)) {
+    _ttsReferenceTexts[_ttsCurrentAudio] = params.prompt_text || d.prompt_text;
+  }
+  document.getElementById('tts-prompt-text').value = _ttsReferenceTexts[_ttsCurrentAudio] || '';
+  _ttsVersionModels = {...(params.version_models && typeof params.version_models === 'object' ? params.version_models : {})};
+  _ttsAutoModels = {gpt_model_path: params.gpt_model_path || '', sovits_model_path: params.sovits_model_path || ''};
+  _ttsCurrentVersion = params.gsv_version || 'auto';
+  document.getElementById('tts-gsv-version').value = _ttsCurrentVersion;
+  const pair = _ttsCurrentVersion === 'auto' ? params : (_ttsVersionModels[_ttsCurrentVersion] || {});
+  _renderTtsResourceSelect('tts-gpt-model-path', options.gpt_model, pair.gpt_model_path || '');
+  _renderTtsResourceSelect('tts-sovits-model-path', options.sovits_model, pair.sovits_model_path || '');
+  if (document.getElementById('tts-emotion-tiers')) {
+    renderKeyValueEditor('tts-emotion-tiers', d.emotions || {}, {labels: {
+      key: t('tts_config.emotion_key', '情绪'),
+      value: t('tts_config.emotion_value', '参数'),
+      type: t('common.type', '类型'),
+    }});
+  }
+  voiceRender(d, charId);
 }
 
 function saveTtsConfig() { return persistVoice(); }
