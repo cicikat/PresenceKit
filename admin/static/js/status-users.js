@@ -100,6 +100,14 @@ async function _loadStatusProxy() {
 
 async function _loadStatusRelay() {
   const d = await api('GET', '/settings/relay');
+  if (d.managed) {
+    const r = location.protocol === 'https:' && BASE === location.origin
+      ? await api('GET', '/settings/relay/mobile') : {state:'secure'};
+    _statusSet('s-relay-status', t('mobile_relay.' + r.state));
+    _statusSet('s-relay-scope', t('mobile_relay.title'));
+    _statusSet('s-relay-result', r.character || '—');
+    return;
+  }
   const configured = Boolean(d.relay_base_url || d.relay_topic || d.relay_token);
   _statusSet('s-relay-status', configured ? t('status.relay.configured_short', '已配置') : t('status.relay.unconfigured', '未配置'));
   _statusSet('s-relay-scope', t('status.relay.scope_value', '仅中继唤醒'));

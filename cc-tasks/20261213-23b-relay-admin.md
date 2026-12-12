@@ -16,3 +16,10 @@
 
 - 真实 FastAPI：鉴权与同源、密钥隔离、错误脱敏、角色切换/版本冲突、配置优先级、旧值保留、过期、原子失败、撤销、手机授权下发及发布路径。仅用临时目录和合成凭据。
 - 清缓存浏览器走现有面板和真实新路由，检查 320/480/1440 宽、键盘、状态变化、无额外外呼；跑导航、i18n、架构和相关回归。未验收真实外部中继、手机/厂商后台或部署端 ACL。
+
+## 本地验收 · Windows，Python 3.12
+
+- 基线新路由的两条定向业务断言皆收到 404，修复后通过。
+- `python -B -m pytest -q -p no:cacheprovider tests/test_pk23b_relay_admin.py tests/test_pk23b_mobile_relay.py tests/test_relay_publisher.py tests/test_fcm_mobile_push.py tests/test_settings_relay.py tests/test_admin_navigation_ui.py tests/test_admin_i18n_assets.py tests/test_admin_architecture_gate.py`：45 通过，浏览器类别 2 未选。独立 `node tests/admin_architecture_gate.cjs` 通过。
+- `python -B -m pytest -q -m browser tests/test_pk23b_relay_admin.py`：Chromium 和 Edge 各 1 通过（Edge 首次受环境限制，独立临时浏览器重跑通过）。各自清缓存后测试 320 中文、480 英文、1440 中文，键盘生成和焦点、实际保存和刷新、改日期、取消轮换、切换新密钥、撤销、检查移动端真实引导响应。各 24 次管理 PUT；测试浏览器仅同源，真实静态资源和中继路由接 FastAPI TestClient，周边接口夹具。非真实 TLS 反代、无外网或上游测试。
+- 附加 `tests/test_admin_ui_route_coverage.py tests/test_admin_static_split.py`：12 通过、2 已知失败。用 1335a0fe 独立归档复现相同 8 条非中继写接口缺口和 tools.weather 静态断言。未放宽门禁。未跑全库、全管理面导航浏览器组或真实设备，不作上线结论。

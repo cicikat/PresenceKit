@@ -1,4 +1,4 @@
-"""PK-23B: an optional pre-provisioned, single-scope subscription, never admin config."""
+"""PK-23B: an optional pre-provisioned, single-scope subscription, separate from global credentials."""
 from __future__ import annotations
 
 import asyncio
@@ -8,24 +8,23 @@ import hmac
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
 import socket
-import stat
 import time
 from urllib.parse import urlsplit
 
+from core import mobile_relay_store as store
 from core.config_loader import get_config
 from core.no_outbound import assert_outbound_allowed
 
-FILE_ENV = "PRESENCEKIT_MOBILE_RELAY_FILE"
-INSTANCE_ENV = "PRESENCEKIT_INSTANCE_ID"
+FILE_ENV = store.FILE_ENV
+INSTANCE_ENV = store.INSTANCE_ENV
 _TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{16,512}")
 _ORIGIN = re.compile(r"https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(?::([1-9][0-9]{0,4}))?/?", re.ASCII)
 
 
 def managed() -> bool:
-    return FILE_ENV in os.environ  # Empty/missing file means revoked, not legacy.
+    return store.source() != "legacy"  # Empty/missing file means revoked, not legacy.
 
 
 def topic_for(seed: str, instance: str, owner: str, character: str) -> str:
@@ -66,17 +65,13 @@ def resolve(owner, character) -> Lease | None:
     if not managed() or not owner or not character:
         return None
     try:
-        path = Path(os.environ[FILE_ENV])
-        if not path.is_absolute() or path.is_symlink() or not path.is_file():
-            return None
-        with path.open("rb") as f:
-            info = os.fstat(f.fileno())
-            if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077):
-                return None
-            data = f.read(8193)
-        if len(data) > 8192:
-            return None
-        doc = json.loads(data)
+        return validate(store.active(), owner, character)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, RuntimeError, AttributeError):
+        return None
+
+
+def validate(doc: dict, owner: str, character: str, *, allow_expired=False) -> Lease | None:
+    try:
         instance = os.environ.get(INSTANCE_ENV)
         config = get_config()
         configured_owner = str((config.get("scheduler") or {}).get("owner_id") or "").strip()
@@ -85,9 +80,10 @@ def resolve(owner, character) -> Lease | None:
             return None
         origin = _origin(doc["base_url"])
         seed, read, publish, end = (doc[k] for k in ("topic_seed", "read_token", "publish_token", "expires_at"))
-        if (not origin or not re.fullmatch(r"[0-9a-f]{64}", seed) or type(end) is not int or end <= time.time()
+        if (not origin or not re.fullmatch(r"[0-9a-f]{64}", seed) or type(end) is not int
+                or (not allow_expired and end <= time.time())
                 or not _TOKEN.fullmatch(read) or not _TOKEN.fullmatch(publish)
-                or len({read, publish, seed}) != 3 or config.get("relay_token") in (read, publish)):
+                or len({read, publish, seed}) != 3 or str(config.get("relay_token") or "").strip() in (read, publish)):
             return None
         return Lease(origin, topic_for(seed, instance, owner, character), read, publish, end)
     except (OSError, ValueError, TypeError, KeyError, RecursionError, RuntimeError, AttributeError):

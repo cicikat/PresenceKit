@@ -74,10 +74,38 @@
 <p>电脑前端直接连接本后端，无需额外 IM 桥。前端连接设置填写本后端地址和 desktop token，WebSocket 使用同一地址的 /ws/desktop。远程部署应填写实际 HTTPS 地址。</p>
 </details>
 </div></section>
-<section class="card" data-layout-key="client-mobile"><div class="cardhead"><h3>手机前端 · 连接与后台唤醒</h3></div><div class="cardbody"><p>手机填写本后端可达的地址和 mobile token；手机上的 127.0.0.1 指手机自己。前台聊天及轮询直接访问后端，后台唤醒可选配置以下中继，App 端填写相同连接。</p>
-<section>
-  <div class="cardhead"><h3 data-i18n="status.relay.title">中继唤醒</h3><button class="btn btn-ghost btn-sm" data-action="loadRelaySettings" data-i18n="common.refresh">刷新</button></div>
-  <p class="pk-muted-sm-mb-12" data-i18n="static.status.relay_hint">只影响中继唤醒通道，不改变调度器本地触发。</p>
+<section class="card" data-layout-key="client-mobile"><div class="cardhead"><h3 data-i18n="ia.sec.client_mobile">手机前端 · 连接与后台唤醒</h3></div><div class="cardbody">
+<p data-i18n="mobile_relay.connecting">手机端填写后端地址和手机令牌；开启通知栏后自动获取中继。</p>
+<section id="mobile-relay" class="pk-detail-fields" aria-labelledby="mr-title">
+  <div class="cardhead"><h3 id="mr-title" data-i18n="mobile_relay.title">手机通知中继</h3>
+    <button type="button" class="btn btn-ghost btn-sm" data-mr="refresh" data-i18n="mobile_relay.refresh">刷新</button>
+  </div>
+  <div id="mr-state" role="status" tabindex="-1"></div>
+  <div id="mr-current" class="form-row" hidden>
+    <label class="field"><span data-i18n="mobile_relay.base">中继地址（HTTPS）</span><input type="text" id="mr-origin" readonly></label>
+    <label class="field"><span data-i18n="mobile_relay.topic">当前主题</span><input type="text" id="mr-topic" readonly></label>
+  </div>
+  <div id="mr-draft" hidden>
+    <label class="field"><span data-i18n="mobile_relay.pending">新主题 · 先在中继端为它分配读写权限</span><input type="text" id="mr-pending" readonly></label>
+    <label class="field"><span data-i18n="mobile_relay.base">中继地址（HTTPS）</span><input type="url" id="mr-base" required placeholder="https://push.example.org" autocomplete="off" maxlength="270"></label>
+    <div class="form-row">
+      <label class="field"><span data-i18n="mobile_relay.read">手机只读密钥</span><input type="password" id="mr-read" required autocomplete="new-password" minlength="16" maxlength="512"></label>
+      <label class="field"><span data-i18n="mobile_relay.publish">后端只发密钥</span><input type="password" id="mr-publish" required autocomplete="new-password" minlength="16" maxlength="512"></label>
+    </div>
+  </div>
+  <label class="field" id="mr-time" hidden><span data-i18n="mobile_relay.expiry">到期时间（本地）</span><input type="datetime-local" id="mr-expiry" step="1" required></label>
+  <div class="pk-detail-actions">
+    <button hidden type="button" data-mr="prepare" class="btn btn-primary btn-sm" >生成主题</button>
+    <button hidden type="button" data-mr="save" class="btn btn-primary btn-sm" data-i18n="mobile_relay.save">保存并启用</button>
+    <button hidden type="button" data-mr="renew" class="btn btn-primary btn-sm" data-i18n="mobile_relay.renew">仅更新有效期</button>
+    <button hidden type="button" data-mr="cancel" class="btn btn-ghost btn-sm" data-i18n="mobile_relay.cancel">取消</button>
+    <button hidden type="button" data-mr="revoke" class="btn btn-danger btn-sm" data-i18n="mobile_relay.revoke">撤销</button>
+  </div>
+  <div id="mr-result" role="alert"></div>
+</section>
+<details id="mr-legacy" class="pk-detail-support" hidden>
+  <summary><span data-i18n="status.relay.title">中继唤醒</span> · <span data-i18n="mobile_relay.legacy">旧版全局中继</span></summary>
+  <div class="pk-detail-actions"><button class="btn btn-ghost btn-sm" data-action="loadRelaySettings" data-i18n="common.refresh">刷新</button></div>
   <div class="form-row">
     <label class="field"><span data-i18n="runtime_config.relay_base_url">Base URL</span><input type="url" id="relay-base-url"></label>
     <label class="field"><span data-i18n="runtime_config.relay_topic">Topic</span><input type="text" id="relay-topic"></label>
@@ -85,7 +113,7 @@
   <label class="field"><span data-i18n="status.relay.token">Token（留空保留已有值）</span><input type="password" id="relay-token" autocomplete="off"></label>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局 relay 设置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveRelaySettings" data-i18n="common.save">保存</button>
-</section></div></section>
+</details></div></section>
 <section class="card" data-layout-key="client-deploy"><div class="cardhead"><h3>部署与兼容</h3></div><div class="cardbody"><p>桥程序可安装在任意目录，后端按网络地址连接。QQ 和微信各有独立协议适配；桌面和手机使用后端 HTTP/WS 协议。选择设备不会自动转换其他协议。</p><p>从仓库首次部署：复制 config.example.yaml 为本地 config.yaml，配置模型与 owner，生成客户端 Token；只启用所需通道。QQ 启动 OneBot 桥，微信按桥部署说明登录并配置本机桥密钥。</p></div></section>
 <section class="card behavior-section" data-layout-key="service-center">
   
