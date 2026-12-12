@@ -29,6 +29,7 @@
   全部 space_* 工具闸门）、`self_wakeup`（`core/agent_runtime/self_wake`
   的工具发现、执行、建 Pin 及到期领取）、`goal_loop`（目标工具、建项、回执、调度、关联 Pin 和观测）。
   工具或工具组的显式禁用和用户授权仍独立生效。无角色上下文时沿用全局默认。
+- 会话工作记忆与历史话题摘录已按角色解析，前者关闭时后者不生效。
 - 其余 character 开关：覆盖已可经管理面读写并在端点返回 effective/source，
   运行时消费者仍读全局值，逐项接线为 `open` 后续项，不得宣称已隔离。
 - tool loop 的全局默认与角色卡 `presence_ext.tool_loop` 覆盖是既有独立链
@@ -96,7 +97,7 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 | `performance_mapping` | 表演标注映射 | `performance_mapping.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `private_exchange` | 角色私下往来 | `private_exchange.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `event_edge_proposer` | Memory Event 候选关联边 | `event_edge_proposer.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
-| `session_working_memory` | 会话工作记忆（多通道召回协调） | `session_working_memory.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
+| `session_working_memory` | 会话工作记忆（多通道召回协调） | `session_working_memory.enabled` | character | 开（内置默认） | 无 | 已接线 |
 | `tool_preflight` | 工具执行 Preflight（前置检查与写后验证） | `tool_preflight.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
 | `long_term_commitments` | 长期承诺与未完事项 | `long_term_commitments.enabled` | character | 关（内置默认） | 无 | 已接线 |
 | `goal_loop` | 目标闭环（Goal 生命周期与 Pin 关联纪律） | `goal_loop.enabled` | character | 开（内置默认） | 无 | 已接线 |
@@ -116,7 +117,7 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 | `fs_external_read` | 本机外部普通文件只读 | `fs_access.external_read` | global | 关（内置默认） | 无 | — |
 | `pseudo_stream` | 伪流式打字机回放（群聊/梦境/陪玩） | `pseudo_stream.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
 | `episodic_two_hop` | 情景记忆二跳关联召回 | `episodic.two_hop_enabled` | character | 关（内置默认） | 无 | 未接线（open） |
-| `session_working_memory_anchor` | 会话工作记忆 Thread Anchor 注入 | `session_working_memory.anchor_enabled` | character | 开（内置默认） | 无 | 未接线（open） |
+| `session_working_memory_anchor` | 历史话题摘录 | `session_working_memory.anchor_enabled` | character | 开（内置默认） | 无 | 已接线 |
 | `embodiment_heart` | 回复爱意探针与设备画爱心 | `embodiment.heart.enabled` | global | 关（内置默认） | 已连接硬件设备 | — |
 | `character_doc_retain_raw` | 角色文档库保留原始上传文件 | `character_document_library.retain_raw_uploads` | character | 关（内置默认） | 无 | 未接线（open） |
 | `dream_impression_recall` | 出梦后印象话题召回 | `dream.impression.recall_enabled` | character | 开（内置默认） | 无 | 未接线（open） |

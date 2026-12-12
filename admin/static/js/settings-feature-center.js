@@ -138,7 +138,7 @@ function centerFeatureNames() { return {
   agent_tasks:t('flag.agent_tasks',"后台 Agent 编码/检查任务"),
   pseudo_stream:t('flag.pseudo_stream',"伪流式打字机回放"),
   episodic_two_hop:t('flag.episodic_two_hop',"情景记忆二跳关联召回"),
-  session_working_memory_anchor:t('flag.session_working_memory_anchor',"会话工作记忆 Thread Anchor 注入"),
+  session_working_memory_anchor:t('flag.session_working_memory_anchor',"历史话题摘录"),
   embodiment_heart:t('flag.embodiment_heart',"回复爱意探针与设备画爱心"),
   character_doc_retain_raw:t('flag.character_doc_retain_raw',"角色文档库保留原始上传文件"),
   dream_impression_recall:t('flag.dream_impression_recall',"出梦后印象话题召回"),

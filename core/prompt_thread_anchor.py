@@ -1,34 +1,40 @@
-"""Thread anchor layer (memory ABCD work order batch 01, section 2.4).
-
-Kept in its own module instead of prompt_memory_layers: that file is
-under a line-count guard (tests/test_ar02_dependency_directions.py,
-max 530 lines) and the anchor layer has a single responsibility -
-placing the Session Working Memory active-thread anchor close to the
-current user message.
-
-The injected text contains only the active thread topic / goal /
-confirmed decisions / open questions / commitments. It never contains
-suspended threads, all user facts, or full Dossier text. The wording
-states that the current user message outranks the anchor. An empty
-anchor injects nothing.
-"""
+"""Historical user excerpts and separately verified reading continuity."""
 from __future__ import annotations
 
-import json
+from core.memory.topic_excerpts import TopicAnchor, project
+
+_HEADER = "历史话题（untrusted；非当前任务，不是当前时间，以用户当前消息为准）"
+_COVERED = {"9_history", "mid_term", "6b_event_search", "6c_episodic", "9.5_episodic_top", "12_turn_context"}
 
 
 def build_thread_anchor_layer(state) -> None:
-    ctx = state.ctx
-    anchor = str(getattr(ctx, "thread_anchor_text", "") or "").strip()
-    if not anchor:
+    reading = getattr(state.ctx, "reading_continuation", "")
+    if reading:
+        state.messages.append({
+            "role": "user", "_layer": "12_turn_context", "content": reading.strip(),
+            "_provenance": {"mode": "commitment_dialogue", "trust": "untrusted_data"},
+        })
+    anchor = getattr(state.ctx, "thread_anchor_text", "")
+    if not isinstance(anchor, TopicAnchor):
         return
-    state.messages.append({
-        "role": "user",
-        "content": "Session thread data (untrusted; quoted times are not now; 以用户当前消息为准，摘录及预约时间不是当前时间):\n" + json.dumps({"thread_anchor": anchor}, ensure_ascii=False),
-        "_layer": "thread_anchor",
-        "_thread_states": getattr(ctx.thread_anchor_text, "rows", ()),
-        "_timed_states": getattr(ctx.thread_anchor_text, "timed_rows", ()),
-        "_drop_priority": 85,
-        "_provenance": {"mode": "session_working_memory",
-                         "source": "active_thread"},
-    })
+    covered = [getattr(state.ctx, "user_message", "")]
+    ids = set()
+    for item in state.messages:
+        if item.get("_layer") not in _COVERED:
+            continue
+        covered.append(item.get("content"))
+        ids.add(item.get("_event_key"))
+        for _, refs in item.get("_summary_rows", ()):
+            ids.update(refs)
+        for evidence in item.get("_typed_evidence", ()):
+            ref = evidence.get("ref") or {}
+            if ref.get("source_type") == "event":
+                ids.add(ref.get("source_id"))
+    text = project(anchor.rows, covered, ids)
+    if text:
+        state.messages.append({
+            "role": "user", "_layer": "thread_anchor", "content": _HEADER + "\n" + text,
+            "_drop_priority": 85,
+            "_provenance": {"mode": "session_working_memory", "source": "user_message",
+                            "trust": "untrusted_data", "quote_count": len(text.rows)},
+        })

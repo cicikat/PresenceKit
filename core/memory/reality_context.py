@@ -102,7 +102,7 @@ class RealityContextReader:
         # C: recall_policy="none" 跳过主召回与 web_recall 检索层（RC6）。
         _skip_recall = _low_info or recall_policy == "none"
         # ── 批次 01：Session Working Memory 协调（工单 §2）────────────
-        # 先做话题状态迁移再定闸门：带有效引用 / 主线承接 / 未完成事项
+        # 先做话题状态迁移再定闸门：带有效引用 / 主线承接
         # 的短句不得被 low-information 跳过（§5.2）。整段 fail-open：
         # 协调层任何异常都回退上面的原闸门行为，绝不阻塞回复。
         # _wm 在多通道召回段继续使用，故在 try 外先置 None。
@@ -110,6 +110,7 @@ class RealityContextReader:
         _wm_session_id = session_id or f"reality:{uid}:{char_id}"
         _wm_diag: dict = {}
         _wm_anchor = ""
+        _reading_continuation = ""
         _wm_merged_tags: list = []
         _wm_merged_tag_sources: dict = {}
         try:
@@ -119,7 +120,7 @@ class RealityContextReader:
                 session_working_memory_settings as _wm_settings,
                 store_for_scope as _wm_store_for_scope,
             )
-            if _wm_settings().get("enabled", True):
+            if _wm_settings(char_id=char_id)["enabled"]:
                 _wm = _WorkingMemory(store=_wm_store_for_scope(scope))
                 _wm_state_before = _wm.load_state(
                     owner_id=uid, character_id=char_id,
@@ -131,9 +132,7 @@ class RealityContextReader:
                     has_reply_context=bool(
                         reply_context and reply_context.get("message_id")),
                     has_active_thread=bool(_wm_active_before),
-                    has_open_items=bool(
-                        _wm_active_before.get("open_questions")
-                        or _wm_active_before.get("commitments")),
+                    has_open_items=False,
                     recall_policy=recall_policy,
                 )
                 from core.memory.session_working_memory import WorkingMemoryStore
@@ -189,7 +188,8 @@ class RealityContextReader:
                     logger.debug("[task_routing] hint skip: %s", _hint_exc)
                 _wm = _preview
                 _wm_state_now = _wm_turn.get("state") or {}
-                _wm_active_now = _wm_state_now.get("active_thread") or {}
+                _wm_active_now = ({} if _wm_diag.get("transition") == "SIDE_TURN"
+                                  else _wm_state_now.get("active_thread") or {})
                 from core.memory.session_working_memory import (
                     get_merged_tags as _wm_merged,
                 )
@@ -288,7 +288,7 @@ class RealityContextReader:
 
         # ── 批次 01：多通道召回合并（工单 §2.3）──────────────────────
         # 七通道独立检索后 RRF 合并：Q1/Q7 复用本轮 event_recall 既有
-        # 候选（不重复 embedding），Q2 引用 / Q3 主线 / Q5 未完成事项
+        # 候选（不重复 embedding），Q2 引用 / Q3 主线
         # 由协调层按状态生成，Q4 近期窗口。合并结果是独立候选集，
         # 不经 dossier suppression 清空；被 Dossier 明确覆盖的 ID
         # 只按 overlap 抑制并记录原因（底层 suppression 本身已在
@@ -370,17 +370,17 @@ class RealityContextReader:
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
                 _wm_diag["fact_route"] = _fact_route
-                _wm_anchor = _wm.build_thread_anchor(
-                    owner_id=uid, character_id=char_id,
-                    session_id=_wm_session_id, space_id=space_id,
-                    covered=[content, *(h.get("content") for h in history if h.get("role") == "user")])
                 if (not space_id and not group_id and scope.domain == "reality"
                         and _wm_session_id == f"reality:{uid}:{char_id}"):
                     from core.agent_runtime.commitment_dialogue import READING, topic_anchor
                     if READING.search(content):
-                        _wm_anchor += await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
-                _wm_diag["anchor_chars"] = len(_wm_anchor)
-                _wm_diag["anchor_estimated_tokens"] = len(_wm_anchor) // 2
+                        _reading_continuation = await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
+                if _wm_diag.get("transition") not in {"SIDE_TURN", "SWITCH", "CLOSE", "BRANCH"}:
+                    _wm_anchor = _wm.build_thread_anchor(
+                        owner_id=uid, character_id=char_id,
+                        session_id=_wm_session_id, space_id=space_id,
+                        covered=[content, event_search_result, episodic_result, *(h.get("content") for h in history)],
+                        covered_ids=_er_event_ids, scope=scope)
             except Exception as _wm_recall_exc:
                 logger.debug("[working_memory] recall merge skip: %s",
                              _wm_recall_exc)
@@ -402,6 +402,13 @@ class RealityContextReader:
 
         profile              = await profile_future
         mid_term_text        = await mid_term_future
+        if _wm_anchor:
+            from core.memory.topic_excerpts import project
+            _wm_anchor = project(_wm_anchor.rows, [mid_term_text],
+                                 {ref for _, ids in getattr(mid_term_text, "rows", ()) for ref in ids})
+        if _wm_diag:
+            _wm_diag["anchor_chars"] = len(_wm_anchor)
+            _wm_diag["anchor_estimated_tokens"] = round(len(_wm_anchor) / 1.7, 1)
         user_identity_text   = await user_identity.format_for_prompt(uid, char_id=char_id)
         # Character-owned user facts; no cross-character fallback
         user_facts_text      = user_facts.format_for_prompt(uid, char_id=char_id)
@@ -750,6 +757,7 @@ class RealityContextReader:
             "turn_interpretation": _turn_interp,
             # 批次 01：Thread Anchor 文本（§2.4）与合并标签（§5.4）
             "thread_anchor_text": _wm_anchor,
+            "reading_continuation": _reading_continuation,
             # 批次 06：组装未入选候选（pipeline 透传进 PromptContext）
             "assembly_rejected": _assembly_rejected,
             "typed_evidence": _typed_evidence,

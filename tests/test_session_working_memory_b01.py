@@ -40,15 +40,12 @@ def make_memory(tmp_path=None, **kw):
 
 
 def seed_architecture_thread(mem, scope_kw=None):
-    """主线 A：架构讨论，已确认决定 + 未完成问题 + 承诺，证据带真实 message_id。"""
+    """主线 A：架构讨论，证据带真实 message_id。"""
     kw = scope_kw or {}
     mem.open_thread(
         owner_id="u1", character_id="c1", session_id="s1",
-        topic="记忆系统架构", goal="解决召回漂移",
+        topic="记忆系统架构",
         summary="正在讨论 Session Working Memory 设计",
-        decisions=["采用多通道召回"],
-        open_questions=["RRF 权重如何定"],
-        commitments=["今晚给出批次01测试结果"],
         evidence_refs=["m-arch-1", "m-arch-2"],
         **kw,
     )
@@ -57,7 +54,7 @@ def seed_architecture_thread(mem, scope_kw=None):
 
 # ── 场景 1：A→B→A ─────────────────────────────────────────────────────
 
-def test_a_b_a_resume_restores_decisions_and_open_questions():
+def test_a_b_a_resume_restores_topic_and_evidence_only():
     mem = seed_architecture_thread(make_memory())
     # B：明确切到天气
     out = mem.apply_turn(
@@ -77,9 +74,7 @@ def test_a_b_a_resume_restores_decisions_and_open_questions():
     assert out2["transition"] == "RESUME"
     active = out2["state"]["active_thread"]
     assert active["topic"] == "记忆系统架构"
-    assert "采用多通道召回" in active["decisions"]
-    assert "RRF 权重如何定" in active["open_questions"]
-    assert "今晚给出批次01测试结果" in active["commitments"]
+    assert not set(active) & {"goal", "open_questions", "commitments", "decisions"}
     assert "m-arch-1" in active["evidence_refs"]
 
 
@@ -104,8 +99,7 @@ def test_long_smalltalk_keeps_task_anchor():
     assert out["state"]["active_thread"]["topic"] == "记忆系统架构"
     anchor = mem.build_thread_anchor(
         owner_id="u1", character_id="c1", session_id="s1")
-    assert "记忆系统架构" in anchor
-    assert "RRF 权重如何定" in anchor
+    assert not anchor  # No dated source in the fixture.
 
 
 # ── 场景 3：短句追问不被 low-information gate 跳过 ────────────────────
@@ -164,8 +158,8 @@ def test_explicit_close_removes_active_thread():
 def test_resume_named_suspended_thread_not_most_recent():
     mem = make_memory()
     mem.open_thread(owner_id="u1", character_id="c1", session_id="s1",
-                    topic="食材管理", goal="整理冰箱库存",
-                    open_questions=["鸡蛋还剩几个"], evidence_refs=["m-food-1"])
+                    topic="食材管理",
+                    evidence_refs=["m-food-1"])
     mem.apply_turn(owner_id="u1", character_id="c1", session_id="s1",
                    message=rec("m-t1", "换个话题，聊聊项目排期"),
                    recent=[rec("m-t1", "换个话题，聊聊项目排期")])
@@ -178,7 +172,7 @@ def test_resume_named_suspended_thread_not_most_recent():
         recent=[rec("m-back", "我们回到食材管理")])
     assert out["transition"] == "RESUME"
     assert out["state"]["active_thread"]["topic"] == "食材管理"
-    assert "鸡蛋还剩几个" in out["state"]["active_thread"]["open_questions"]
+    assert "m-food-1" in out["state"]["active_thread"]["evidence_refs"]
 
 
 # ── 场景 6：引用三天前旧消息，只回「这个呢」 ──────────────────────────
@@ -186,7 +180,7 @@ def test_resume_named_suspended_thread_not_most_recent():
 def test_reply_to_old_message_recovers_its_thread():
     mem = make_memory()
     mem.open_thread(owner_id="u1", character_id="c1", session_id="s1",
-                    topic="食材管理", goal="整理冰箱库存",
+                    topic="食材管理",
                     evidence_refs=["m-old-3d"])
     mem.apply_turn(owner_id="u1", character_id="c1", session_id="s1",
                    message=rec("m-t1", "换个话题，聊聊项目排期"),
@@ -231,12 +225,10 @@ def _fixture_searcher(channel, query_text, *, scope_key, limit):
 
 def test_parallel_threads_do_not_cross_contaminate():
     mem = make_memory()
-    mem.open_thread(owner_id="u1", character_id="c1", session_id="s-proj",
-                    topic="项目排期", decisions=["周五交付"],
-                    evidence_refs=["m-proj-1"])
-    mem.open_thread(owner_id="u1", character_id="c1", session_id="s-life",
-                    topic="晚饭菜单", decisions=["吃火锅"],
-                    evidence_refs=["m-life-1"])
+    mem.apply_turn(owner_id="u1", character_id="c1", session_id="s-proj",
+                   message=rec("m-proj-1", "周五交付。", ts=1797062400))
+    mem.apply_turn(owner_id="u1", character_id="c1", session_id="s-life",
+                   message=rec("m-life-1", "吃火锅。", ts=1797062400))
     a = mem.build_thread_anchor(owner_id="u1", character_id="c1", session_id="s-proj")
     b = mem.build_thread_anchor(owner_id="u1", character_id="c1", session_id="s-life")
     assert "周五交付" in a and "吃火锅" not in a
@@ -335,9 +327,9 @@ def test_channels_are_independent_and_fused_with_rrf():
         recent=[rec("m-r0", "刚说到架构权重"), rec("m-r", "架构的权重怎么定")],
         searcher=_fixture_searcher, transition="CONTINUE")
     diag = res["diagnostics"]
-    # 七通道各自独立检索、有独立 ID 清单，不是拼成长字符串一次检索
+    # 六通道各自独立检索、有独立 ID 清单，不是拼成长字符串一次检索
     assert set(diag["channels"]) == {"Q1_current", "Q2_reply", "Q3_thread",
-                                     "Q4_recent", "Q5_open_items",
+                                     "Q4_recent",
                                      "Q6_user_facts", "Q7_long_term"}
     assert diag["channels"]["Q1_current"]["ids"] == ["m-arch-1", "m-arch-2"]
     assert diag["channels"]["Q3_thread"]["ids"]  # 主线证据独立成道
@@ -434,10 +426,11 @@ def test_thread_anchor_layer_injected_next_to_current_message():
 
     from core.prompt_thread_anchor import build_thread_anchor_layer
 
-    state = SimpleNamespace(
-        ctx=SimpleNamespace(
-            thread_anchor_text="主题：记忆系统架构\n未完成问题：RRF 权重如何定"),
-        messages=[])
+    mem = make_memory(config={})
+    scope = dict(owner_id="u1", character_id="c1", session_id="sample")
+    mem.apply_turn(**scope, message=rec("one", "记忆系统架构。", ts=1797062400))
+    state = SimpleNamespace(ctx=SimpleNamespace(thread_anchor_text=mem.build_thread_anchor(**scope)),
+                            messages=[])
     build_thread_anchor_layer(state)
     assert len(state.messages) == 1
     layer = state.messages[0]

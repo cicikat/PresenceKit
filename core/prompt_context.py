@@ -17,7 +17,6 @@ from core.data_paths import DEFAULT_CHAR_ID
 if TYPE_CHECKING:
     from core.character_loader import Character
 
-
 class PromptLayer(NamedTuple):
     """一个已注册 prompt 层条目；NamedTuple 与历史 (层名, 说明) tuple 完全等价。"""
 
@@ -100,7 +99,6 @@ KNOWN_LAYERS: list[PromptLayer] = [
     PromptLayer('12_user_message', '用户当前消息（不可消融）'),
 ]
 
-
 @dataclass(frozen=True)
 class PromptContext:
     """build() 的全部输入，按语义分段；字段名/默认值与原 build() 签名一一对应。
@@ -149,6 +147,7 @@ class PromptContext:
     # 批次 01：Session Working Memory 的 Thread Anchor 文本（§2.4），
     # 由 reality_context 产出、pipeline 透传，空串 = 不注入。
     thread_anchor_text: str = ""
+    reading_continuation: str = ""
     tags: set[str] | None = None
     dream_impression_text: str = ""
     char_id: str = DEFAULT_CHAR_ID
@@ -189,7 +188,6 @@ class PromptBuildResult:
     def __iter__(self):
         yield self.messages
         yield self.debug_info
-
 
 @dataclass
 class PromptAssembly:

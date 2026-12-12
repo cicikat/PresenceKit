@@ -47,7 +47,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "goal_loop": {"scope": "character", "external_prerequisite": None, "note": "目标闭环纪律"},
     "tool_preflight": {"scope": "character", "external_prerequisite": None, "note": "工具执行前置检查"},
     "session_working_memory": {"scope": "character", "external_prerequisite": None, "note": "会话工作记忆召回协调"},
-    "session_working_memory_anchor": {"scope": "character", "external_prerequisite": None, "note": "Thread Anchor 注入"},
+    "session_working_memory_anchor": {"scope": "character", "external_prerequisite": None, "note": "历史话题摘录"},
     "prompt_speaker_boundary": {"scope": "character", "external_prerequisite": None, "note": "说话人边界提示层"},
     "affective_engine": {"scope": "character", "external_prerequisite": None, "note": "情绪与认知重评（按角色回合运行）"},
     "web_autosearch": {"scope": "character", "external_prerequisite": "联网搜索服务", "note": "自主联网搜索"},
@@ -110,7 +110,8 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
 }
 
 # Character flags whose runtime consumers resolve through this module today.
-CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup", "goal_loop", "long_term_commitments"})
+CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup", "goal_loop", "long_term_commitments",
+                                               "session_working_memory", "session_working_memory_anchor"})
 
 
 def flag_scope(name: str) -> str:

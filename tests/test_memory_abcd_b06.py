@@ -220,11 +220,15 @@ def test_prompt_snapshot_explainable_via_real_build(sandbox, monkeypatch):
     from tests.test_prompt_ablation import _apply_build_stubs, _base_build_kwargs
     _apply_build_stubs(monkeypatch)
     from core import prompt_builder as pb
+    from core.memory.session_working_memory import MessageRecord, SessionWorkingMemory, WorkingMemoryStore
+    mem = SessionWorkingMemory(WorkingMemoryStore(), config={})
+    scope = dict(owner_id="u1", character_id="c1", session_id="sample")
+    mem.apply_turn(**scope, message=MessageRecord("fixture", "继续讨论记忆系统。", ts=1797062400))
     messages, debug = pb.build(**_base_build_kwargs(
         user_message="真的吗？",
         user_facts_text="用户没有冰箱",
         episodic_result="- 她记得一起看过日落",
-        thread_anchor_text="主题：记忆系统\n未完成：RRF 权重",
+        thread_anchor_text=mem.build_thread_anchor(**scope),
         assembly_rejected=[{"id": "ev-x", "reason": "dossier_overlap_suppressed"}],
     ))
     assembly = debug["assembly"]

@@ -106,7 +106,7 @@ def test_wm_legacy_state_missing_version_and_thread_fields_survives_turn():
     assert isinstance(state["message_thread_index"], dict)
     anchor = mem.build_thread_anchor(owner_id="u1", character_id="c1",
                                      session_id="s-old2")
-    assert "旧话题" in anchor
+    assert not anchor  # legacy thread and new message both lack a source timestamp
 
 
 def test_wm_no_prior_state_behaves_as_fresh_session():

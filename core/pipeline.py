@@ -143,6 +143,7 @@ class Pipeline:
             memory_dossier_context=context.get("memory_dossier_context", ""),
             mid_term_context=context.get("mid_term", ""),
             thread_anchor_text=context.get("thread_anchor_text", ""),
+            reading_continuation=context.get("reading_continuation", ""),
             turn_interpretation=context.get("turn_interpretation"),
             assembly_rejected=context.get("assembly_rejected"),
             typed_evidence=context.get("typed_evidence"),

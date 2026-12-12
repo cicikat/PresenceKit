@@ -114,7 +114,7 @@ def test_history_clock_budget_and_no_loss(active):
     result, info = project(rows, active)
     s = str(result)
     assert "昨天 23:57" in s and "今天 01:02" in s and body in s
-    assert "昨天 23:00" in s and "[无日期]" in s and "冗余" not in s
+    assert "重读" not in s and "[无日期]" not in s and "冗余" not in s
     assert all(x in s for x in ("首句。", "决定改期。", "尾句。", "备注", "报时只以本轮系统时钟"))
     assert "9_anti_repeat" not in s and "12_time_hint" not in s
     assert len(result[1]["content"]) < 900 and info["recall_chars"] <= 640

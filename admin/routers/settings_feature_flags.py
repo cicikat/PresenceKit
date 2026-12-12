@@ -64,7 +64,7 @@ FLAGS = {
     "fs_external_read": ("fs_access", "external_read", "本机外部普通文件只读"),
     "pseudo_stream": ("pseudo_stream", "enabled", "伪流式打字机回放（群聊/梦境/陪玩）"),
     "episodic_two_hop": ("episodic", "two_hop_enabled", "情景记忆二跳关联召回"),
-    "session_working_memory_anchor": ("session_working_memory", "anchor_enabled", "会话工作记忆 Thread Anchor 注入"),
+    "session_working_memory_anchor": ("session_working_memory", "anchor_enabled", "历史话题摘录"),
     "embodiment_heart": ("embodiment.heart", "enabled", "回复爱意探针与设备画爱心"),
     "character_doc_retain_raw": ("character_document_library", "retain_raw_uploads", "角色文档库保留原始上传文件"),
     "dream_impression_recall": ("dream.impression", "recall_enabled", "出梦后印象话题召回"),
@@ -241,7 +241,7 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = (
                 "默认开启；每轮先做话题状态迁移（延续/插话/切换/恢复/分支/关闭）"
-                "再多通道召回，Thread Anchor 只注入当前主线。关闭即回退原 "
+                "再多通道召回，历史摘录只补当前话题。关闭即回退原 "
                 "Reality Context 召回与 low-information 闸门，已写入的线程"
                 "状态保留不删除。通道权重在 config 的 "
                 "session_working_memory.channel_weights 调整。"
@@ -327,9 +327,10 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认关闭；按主题关键词扩展第二跳相关情景记忆。关闭即回到单跳召回。"
         elif name == "session_working_memory_anchor":
-            swm_on = bool(cfg.get("session_working_memory", {}).get("enabled", True))
+            from core.memory.session_working_memory import session_working_memory_settings
+            swm_on = session_working_memory_settings(cfg, char_id=context_char)["enabled"]
             item["effective_state"] = "disabled" if not enabled else ("swm-disabled" if not swm_on else "enabled")
-            item["description"] = "默认开启；多通道召回时注入当前主线 Thread Anchor。关闭即仅运行状态机与召回，不注锚点。"
+            item["description"] = "仅补充当前话题的带日期历史原话，最多两条。关闭不影响承诺与提醒。"
         elif name == "embodiment_heart":
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认关闭；回复后触发爱意探针并在已连接硬件画爱心。关闭即跳过探针与动作。"
