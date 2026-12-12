@@ -43,7 +43,7 @@ def rows():
     return list(self_wake._load_store(UID, CHAR).get("commitments", {}).values())
 
 
-async def test_accept_only_after_same_scope_ack(cfg):
+async def test_accept_only_after_same_scope_verified_reply(cfg):
     from channels.mobile import MobileChannel
     text = PROMISE + "。我会帮你整理作品集发给你。"
     await chat(text=text)
@@ -55,12 +55,15 @@ async def test_accept_only_after_same_scope_ack(cfg):
     await mobile.send(text, UID, msg_id="t1", char_id=CHAR)
     assert not rows()
     await mobile.ack(100)
+    assert not rows()  # Legacy cursor is not scoped to a character or device.
+    from core.reply_context import resolve_reply_context
+    reply = resolve_reply_context({"message_id": "t1:assistant"}, user_id=UID, char_id=CHAR)
     for _ in range(3):
         c.stage(UID, CHAR, "t1", "desktop", "assistant")
-        c.accept(UID, CHAR, ["t1"], "mobile_inbox_ack")
+        c.accept_reply(UID, CHAR, reply)
     assert len(rows()) == 2
     assert {r["kind"] for r in rows()} == {"followup", "work"}
-    assert all(r["source_proof"] == "mobile_inbox_ack" for r in rows())
+    assert all(r["source_proof"] == "verified_reply" for r in rows())
     assert "作品集" not in self_wake._store_path(UID, CHAR).read_text(encoding="utf-8")
     assert not self_wake.list_pins(UID, CHAR)
 
@@ -73,7 +76,7 @@ async def test_no_history_or_untrusted_sources(cfg):
     await chat("dream", provenance_source="dream_echo")
     await chat("failed")
     c.accept(UID, CHAR, ["failed"], "transport_accepted")
-    c.accept(UID, CHAR, ["group", "dream"] + [str(x) for x in range(6)], "mobile_inbox_ack")
+    c.accept(UID, CHAR, ["group", "dream"] + [str(x) for x in range(6)], "verified_reply")
     assert not rows()
     await chat("topic", user=TOPIC, text="好。", channel="qq")
     assert [item["kind"] for item in rows()] == ["topic"]
@@ -91,5 +94,60 @@ async def test_verified_reply_and_rollback(cfg):
     cfg[c.FLAG]["enabled"] = False
     await chat("t3", text=PROMISE, user=TOPIC)
     cfg[c.FLAG]["enabled"] = True
-    c.accept(UID, CHAR, ["t3"], "mobile_inbox_ack")
+    c.accept(UID, CHAR, ["t3"], "verified_reply")
     assert len(rows()) == 1
+
+
+async def route(text, channel="mobile", user=UID, role=CHAR, **kwargs):
+    from core.pretool_router import route_pretool
+    from core.session_state import SessionState
+    result = await route_pretool(text, user, role, channel, user,
+        kwargs.pop("group", False), SessionState(), tool_loop_enabled=True, **kwargs)
+    return result.direct_response or ""
+
+
+async def promise(text=PROMISE, key="t1"):
+    from core.reply_context import resolve_reply_context
+    await chat(key, text)
+    reply = resolve_reply_context({"message_id": key + ":assistant"}, user_id=UID, char_id=CHAR)
+    await chat(key + "_reply", text="嗯", channel="mobile", reply_context=reply)
+
+
+async def test_desktop_mobile_qq_cas_and_isolation(cfg):
+    from core.agent_runtime.commitment_dialogue import change
+    await promise()
+    item, = rows()
+    assert item["status"] == "waiting"
+    ask = "你上次答应了我什么？"
+    assert PROMISE in await route(ask)
+    for scope in (dict(user="other"), dict(role="fixture_peer"), dict(group=True),
+                  dict(allowed_tool_names=frozenset()), dict(channel="dream")):
+        assert PROMISE not in await route(ask, **scope)
+        await route("不用问了", **scope)
+        assert rows()[0]["revision"] == 1
+    assert "具体" in await route("面试改到以后")
+    assert "已改到" in await route("面试推迟到下周三")
+    assert "已变" in change(UID, CHAR, item["id"], 1, "cancel")
+    assert rows()[0]["revision"] == 2
+    assert not self_wake.list_pins(UID, CHAR)
+    assert "已取消" in await route("不用问了", "qq")
+    assert "已取消" in await route(ask, "desktop")
+    assert rows()[0]["revision"] == 3
+
+
+async def test_clarification_withdrawal_and_topic_resume(cfg):
+    from core.memory.event_store import tombstone_event
+    from core.agent_runtime.commitment_dialogue import topic_anchor
+    await promise()
+    await chat("book", text="好", user=TOPIC, channel="mobile")
+    assert "你指哪一件" in await route("那个不用了")
+    assert "第三章" in topic_anchor(UID, CHAR, "继续读这本书", {})
+    assert not topic_anchor(UID, CHAR, "天气如何", {})
+    assert not topic_anchor(UID, CHAR, "继续读《另一本书》", {})
+    assert rows()[1]["revision"] == 1
+    tombstone_event(c.MemoryScope.reality_scope(UID, CHAR), "book:user")
+    assert not topic_anchor(UID, CHAR, "继续读这本书", {})
+    assert TOPIC not in await route("查看约定")
+    item = rows()[0]
+    assert "已取消" in await route("取消约定 #" + item["id"][:8] + "v1")
+    assert rows()[0]["status"] == "cancelled"

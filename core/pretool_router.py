@@ -392,6 +392,14 @@ async def route_pretool(
         _capture(uid, result, trusted_user_text)
         return result
 
+    if (not is_group and target_id == uid and effective_channel in {"desktop", "mobile", "qq"}
+            and categories is None and allowed_tool_names is None):
+        from core.agent_runtime import commitment_dialogue
+        response = await commitment_dialogue.route(uid, char_id, trusted_user_text)
+        if response:
+            result.direct_response = response
+            return result
+
     available_set = set(available)
     matched = fast_path_match(
         trusted_user_text, available_tool_names=available_set,

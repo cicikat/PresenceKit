@@ -66,7 +66,11 @@ def classify(actor, text):
 
 def source_event(uid, char_id, event_id):
     from core.memory.event_query import get_event
-    row = get_event(MemoryScope.reality_scope(uid, char_id), event_id)
+    from core.conversation_recovery import hidden
+    scope = MemoryScope.reality_scope(uid, char_id)
+    if hidden(scope, event_id.rsplit(":", 1)[0]):
+        return None
+    row = get_event(scope, event_id)
     if not row or row["tombstoned"] or row.get("truncated_fields") or row.get("asr_low_confidence"):
         return None
     actor = row["actor"]
@@ -149,7 +153,7 @@ def stage(uid, char_id, turn_id, channel, actor):
 
 
 def accept(uid, char_id, ids, proof):
-    if proof not in {"mobile_inbox_ack", "verified_reply"} or not eligible(uid, char_id):
+    if proof != "verified_reply" or not eligible(uid, char_id):
         return
     waiting = self_wake._load_store(uid, char_id).get("commitment_pending", {})
     for turn_id in set(ids) & waiting.keys():
@@ -164,7 +168,7 @@ def accept(uid, char_id, ids, proof):
             del pending[turn_id]
 
 
-def on_turn(uid, char_id, turn_id, channel, user_text, assistant_text, reply_context):
+def accept_reply(uid, char_id, reply_context):
     if not eligible(uid, char_id):
         return
     from core.reply_context import VERIFIED
@@ -173,6 +177,11 @@ def on_turn(uid, char_id, turn_id, channel, user_text, assistant_text, reply_con
         previous = ctx.get("_source_turn_id")
         if previous and ctx.get("message_id") == f"{previous}:assistant":
             accept(uid, char_id, [previous], "verified_reply")
+
+
+def on_turn(uid, char_id, turn_id, channel, user_text, assistant_text, reply_context):
+    if reply_context:
+        accept_reply(uid, char_id, reply_context)
     for actor, text in (("user", user_text), ("assistant", assistant_text)):
         if classify(actor, text):
             stage(uid, char_id, turn_id, channel, actor)

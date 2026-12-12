@@ -51,6 +51,13 @@ async def prepare_turn(turn: OwnerChatTurn, *, probe=None) -> PreparedTurn:
         _t_ctx = time.monotonic() - _t0
         return result
 
+    if (turn.reply_context and turn_source == "user_chat" and tool_execution_enabled
+            and provenance_channel in {"desktop", "mobile"} and frozen_scope.domain == "reality"
+            and not turn.provenance_source and allowed_tool_categories is None and allowed_tool_names is None):
+        from core.agent_runtime import commitments
+        if commitments.eligible(user_id, frozen_scope.character_id):
+            await commitments.observe(commitments.accept_reply, user_id, frozen_scope.character_id, turn.reply_context)
+
     if tool_execution_enabled:
         probe_task = asyncio.create_task(_timed_probe())
         context_task = asyncio.create_task(_timed_ctx())

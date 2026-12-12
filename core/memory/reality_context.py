@@ -372,6 +372,11 @@ class RealityContextReader:
                 _wm_anchor = _wm.build_thread_anchor(
                     owner_id=uid, character_id=char_id,
                     session_id=_wm_session_id, space_id=space_id)
+                if (not space_id and not group_id and scope.domain == "reality"
+                        and _wm_session_id == f"reality:{uid}:{char_id}"):
+                    from core.agent_runtime.commitment_dialogue import READING, topic_anchor
+                    if READING.search(content):
+                        _wm_anchor += await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
                 _wm_diag["anchor_chars"] = len(_wm_anchor)
                 _wm_diag["anchor_estimated_tokens"] = len(_wm_anchor) // 2
             except Exception as _wm_recall_exc:

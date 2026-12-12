@@ -234,11 +234,7 @@ class MobileChannel(BaseChannel):
             for item in queue:
                 if int(item.get('seq', 0)) <= up_to_seq:
                     mark(str(item.get('id') or ''), 'acked')
-        from core.agent_runtime import commitments
-        for (uid, char_id), message_ids in acknowledged_scopes.items():
-            if commitments.eligible(uid, char_id):
-                await commitments.observe(commitments.accept, uid, char_id, message_ids, "mobile_inbox_ack")
-        return len(remaining)
+            return len(remaining)
 
     async def _write_to_queue(
         self,
