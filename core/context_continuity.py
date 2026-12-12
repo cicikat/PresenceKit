@@ -247,7 +247,8 @@ def retain_result(uid, char_id, tool, result):
         return
     if tool in {'peek_screen_content', 'read_life_records'} or (info.get('trace_result') is False and tool != 'observe_user_screen'):
         return
-    safe = to_tool_result(result).safe_summary[:2000]
+    from core.tools.tool_result import summary_limit
+    safe = to_tool_result(result, meta={"tool_name": tool}).safe_summary[:summary_limit(tool)]
     payload = None
     try:
         payload = json.loads(safe)
@@ -296,12 +297,15 @@ def _device_phrase(device, pronoun):
 
 def _readable_content(tool, content):
     """只投影结果内容，不把工程元数据或调用参数带入跨轮提示。"""
+    from core.tools.tool_result import summary_limit
+    limit = summary_limit(tool, 1400)
     try:
         payload = json.loads(content)
     except (ValueError, TypeError):
-        return choose('结果内容不完整，可调用工具回读。', 'The result is incomplete; call the tool to read it again.') if content.lstrip().startswith(('{', '[')) else content[:1400]
-    if not isinstance(payload, dict):
-        return '；'.join(str(item) for item in payload if not isinstance(item, (dict, list)))[:1400] if isinstance(payload, list) else str(payload)[:1400]
+        if content.lstrip().startswith(('{', '[')):
+            return choose('已收到结果，结构不完整或已截断。不要猜测缺失内容或重复执行动作。',
+                          'A result arrived but is incomplete or truncated. Do not guess or repeat actions.')
+        return content[:limit]
     def readable(value):
         if isinstance(value, dict):
             return '；'.join(f'{key}：{readable(item)}' for key, item in value.items()
@@ -313,8 +317,10 @@ def _readable_content(tool, content):
         if isinstance(value, list):
             return '；'.join(readable(item) for item in value)
         return str(value)
+    if not isinstance(payload, dict):
+        return readable(payload)[:limit]
     if payload.get('ok') is False or payload.get('status') in {'error', 'failed'}:
-        return (choose('失败：', 'Failed: ') + readable(payload.get('error') or payload.get('message') or choose('操作未完成', 'operation not completed')))[:1400]
+        return (choose('失败：', 'Failed: ') + readable(payload.get('error') or payload.get('message') or choose('操作未完成', 'operation not completed')))[:limit]
     text = payload.get('观察') or payload.get('caption') or payload.get('safe_summary') or payload.get('summary')
     if not text:
         text = readable(payload)
@@ -322,7 +328,7 @@ def _readable_content(tool, content):
         text = readable(text)
     if tool.startswith('self_') and isinstance(payload.get('result'), str) and payload['result'] in {'updated', 'created', 'deleted'}:
         text = {'updated': choose('文件已更新', 'File updated'), 'created': choose('文件已创建', 'File created'), 'deleted': choose('文件已删除', 'File deleted')}[payload['result']]
-    return str(text or (choose('操作成功', 'Operation succeeded') if payload.get('ok') is True else choose('未提供结果内容', 'No result content provided')))[:1400]
+    return str(text or (choose('操作成功', 'Operation succeeded') if payload.get('ok') is True else choose('未提供结果内容', 'No result content provided')))[:limit]
 
 
 def _tool_result_projection(row, pronoun):

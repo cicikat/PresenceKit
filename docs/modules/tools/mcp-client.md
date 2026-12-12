@@ -126,7 +126,7 @@ override。删除 mapping、override 或 selector 后立即回到普通 MCP 行�
   可重连重试一次，`write` 必须显式 `idempotent: true`，`actuate` 不重试；`emergency` 仅
   显式幂等的 `hardware_stop` 可带同一 request_id 受控重试；`unrestricted` 仅显式幂等且管理员
   本地选定时带同一 request_id 重连重试三次。动作类在超时或断连后返回结构化 `outcome_unknown`，
-  提示动作可能已送达且禁止自动重放。结果取 content 里的文本项拼接、截断 2000 字，作为本轮
+  提示动作可能已送达且禁止自动重放。结果取 content 里的文本项拼接、超过 4000 字后明确标记截断，普通聊天、主动评估和跨轮摘要保留这段有界结果，作为本轮
   bounded ToolResult。**不做后台心跳**，只在调用时才发现断线。
 - **结果边界**：普通单次路径将 bounded `ToolResult.safe_summary` 通过现有
   `10_tool_result` prompt layer framing 注入；Path C 保持在当前 loop 的 bounded `role=tool`

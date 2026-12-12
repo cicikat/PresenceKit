@@ -46,7 +46,6 @@ from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
-_RESULT_CHAR_CAP = 2000
 _ENV_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _SUPPORTED_TRANSPORTS = ("stdio", "sse", "streamable-http")
 _TRANSPORT_ALIASES = {"http": "streamable-http"}
@@ -1140,8 +1139,8 @@ def _format_result(result) -> str:
         if text:
             parts.append(text)
     text = "\n".join(parts) if parts else "(无文本结果)"
-    if len(text) > _RESULT_CHAR_CAP:
-        text = text[:_RESULT_CHAR_CAP] + "…"
+    from core.tools.tool_result import MCP_TEXT_CHARS, sanitize_for_prompt
+    text = sanitize_for_prompt(text, limit=MCP_TEXT_CHARS)
     if getattr(result, "isError", False):
         raise RuntimeError(f"MCP 工具返回错误: {text}")
     return text

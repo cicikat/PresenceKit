@@ -9,7 +9,7 @@ import math
 import sqlite3
 import logging
 from core.context_continuity import _db, _owner
-from core.tools.tool_result import ToolResult, sanitize_for_prompt
+from core.tools.tool_result import ToolResult, sanitize_for_prompt, summary_limit
 from core.prompt_language import choose
 
 _projection = ContextVar('tool_pin_projection', default=None)
@@ -58,7 +58,7 @@ def retain(uid,char_id,tool,result):
         generated=now
     with _db(uid,char_id,True) as db:
         db.execute('INSERT INTO pin_candidates VALUES(?,?,?,?,?,?,?)',(identifier,tool,now,generated,expires,
-            str(meta.get('validity') or 'current_turn'),sanitize_for_prompt(result.safe_summary)[:2000]))
+            str(meta.get('validity') or 'current_turn'),result.safe_summary[:summary_limit(tool)]))
         db.execute('DELETE FROM pin_candidates WHERE id NOT IN (SELECT id FROM pin_candidates ORDER BY captured_at DESC LIMIT 30) AND id NOT IN (SELECT id FROM result_pins WHERE remaining>0)')
     return identifier
 

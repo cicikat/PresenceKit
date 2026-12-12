@@ -124,6 +124,20 @@ def test_tool_results_survive_silence_are_bounded_and_do_not_leak_raw(configured
     assert continuity.messages('owner-test', 'char-test') == []
 
 
+def test_long_mcp_list_retains_safe_names_and_omits_private_fields(configured, monkeypatch):
+    """A multi-item JSON result must survive the trip to the next prompt."""
+    from core import tool_dispatcher
+    from core.tools.tool_result import ToolResult
+    name = "mcp__fixture__list"
+    monkeypatch.setitem(tool_dispatcher._TOOL_REGISTRY, name, {"category": "mcp"})
+    data = [{"title": "first", "arguments": "private"}, {"title": "x" * 2600}, {"title": "last"}]
+    continuity.retain_result("owner-test", "char-test", name, ToolResult(
+        raw_data="raw-secret", safe_summary=json.dumps(data)))
+    content = continuity.result_messages("owner-test", "char-test")[0]["content"]
+    assert "first" in content and "last" in content
+    assert "raw-secret" not in content and "private" not in content
+
+
 def test_screen_success_only_and_revocation(configured, monkeypatch):
     from core.perception import screen_observation
     monkeypatch.setattr(screen_observation, 'enabled', lambda: True)

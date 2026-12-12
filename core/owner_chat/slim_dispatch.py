@@ -107,7 +107,7 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
         )
         if result.status != "tool_executed" or result.confirmation_request:
             raise _StopReads("unknown" if result.status == "outcome_unknown" else "read_failed")
-        summary = to_tool_result(result.result).safe_summary
+        summary = to_tool_result(result.result, meta={"tool_name": name}).safe_summary
         evidence.append({"tool": name, "result": summary})
         return {"status": result.status, "result": frame_tool_message(summary)}
 

@@ -375,18 +375,19 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                 if name != "manage_self_capability" and _is_write_tool(name):
                     write_tool_count += 1
                 generated_at = time.time()
-                from core.tools.tool_result import frame_tool_message, to_tool_result
+                from core.tools.tool_result import frame_tool_message, summary_limit, to_tool_result
+                fact_limit = summary_limit(name, _CONTEXT_BUDGETS["tool_fact_chars"])
                 from core.tools.gmail_tools import NAMES as gmail_tools
                 safe_result = to_tool_result(result, meta={"tool_name": name, "generated_at": generated_at, "validity": "current_turn" if outcome == "ok" else "outcome_unknown" if outcome == "outcome_unknown" else "execution_failed"})
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call["id"],
-                    "content": frame_tool_message(safe_result.safe_summary[:_CONTEXT_BUDGETS["tool_fact_chars"]], generated_at=generated_at, validity="current_turn" if outcome == "ok" else "outcome_unknown" if outcome == "outcome_unknown" else "execution_failed"),
+                    "content": frame_tool_message(safe_result.safe_summary[:fact_limit], generated_at=generated_at, validity="current_turn" if outcome == "ok" else "outcome_unknown" if outcome == "outcome_unknown" else "execution_failed"),
                     "_layer": "autonomy_tool_result",
                     "_private_gmail_result": name in gmail_tools,
                     "_private_character_intent": name in intent_tools,
                     "_continuity_receipt": getattr(result, 'continuity_receipt', None),
-                    "_budget_chars": _CONTEXT_BUDGETS["tool_fact_chars"],
+                    "_budget_chars": fact_limit,
                     "_provenance": {"source": "tool_result", "tool_name": name, "generated_at": generated_at, "validity": "current_turn" if outcome == "ok" else "execution_failed"},
                 })
                 if name not in gmail_tools | intent_tools:

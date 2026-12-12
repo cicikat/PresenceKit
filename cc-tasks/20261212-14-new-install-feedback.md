@@ -17,7 +17,7 @@
 - [x] C 默认输入在估算 50,000 token 以上触发分层裁剪。核对运行时、快照、面板和导出，保护本轮媒体及时间。
 - [x] D 验证 Token 页首次加载、刷新和权限显示，核查同类空节点。
 - [x] E 无在线通道且无新消息时降低 interval 频率，验证恢复和其他主动来源不受影响。
-- [ ] F 核查工具长摘要，保留真实结果和明确的截断说明，避免自动重放。
+- [x] F 核查工具长摘要，保留真实结果和明确的截断说明，避免自动重放。
 - [ ] G 桌面发送及历史图片按会话验证，核查同类文件。原生与跨端实测单列。
 
 删除候选为过期的模板兼容分支，待旧配置迁移后另行评估。
@@ -31,3 +31,5 @@
 **D 验证** 755a29c 已保护移除的 at-whoami。新增 python tests/admin_tokens_prompt_browser.py 在本地 Chromium 验证清缓存重载、列表刷新、身份、新建弹窗及 Prompt 下载，使用合成 API，无页面异常。已核对桌面 v2.0.2 公开发布，两处会话入口均带角色。
 
 **E 验证** 修前离线且无消息仍入队。pytest tests/test_brief148_autonomy_dedupe.py tests/test_scheduler_autonomy_effective_state.py tests/test_desktop_wake_autonomy.py tests/test_autonomy_dream_retry_split.py 共 37 通过。验证无连接时仅放缓 interval，桌面文件回退不计在线，定点、新消息、移动恢复和长时间闲置均覆盖。
+
+**F 验证** 原链路复现 3,000 字被截和列表跨轮丢失。pytest tests/test_mcp_client.py tests/test_context_continuity.py tests/test_tool_result_pins.py tests/test_autonomy_context_grounding.py tests/test_autonomy.py tests/test_tool_schema_portable.py 共 118 通过。普通工具限额保持，MCP 上限 4,000 字，超长标注且不自动重试。

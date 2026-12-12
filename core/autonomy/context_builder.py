@@ -426,7 +426,8 @@ def _hardware_job_message(*, now: float) -> dict | None:
     }
 
 def _tool_fact_message(name: str, result, outcome: str, *, now: float) -> dict:
-    from core.tools.tool_result import to_tool_result
+    from core.tools.tool_result import summary_limit, to_tool_result
+    limit = summary_limit(name, _CONTEXT_BUDGETS["tool_fact_chars"])
     validity = "current_turn" if outcome == "ok" else "outcome_unknown" if outcome == "outcome_unknown" else "execution_failed"
     tool_result = to_tool_result(result, meta={"tool_name": name, "generated_at": now, "validity": validity})
     payload = {
@@ -434,14 +435,14 @@ def _tool_fact_message(name: str, result, outcome: str, *, now: float) -> dict:
         "status": outcome,
         "generated_at": now,
         "validity": validity,
-        "safe_summary": tool_result.safe_summary[:_CONTEXT_BUDGETS["tool_fact_chars"]],
+        "safe_summary": tool_result.safe_summary[:limit],
         "grounding_rule": "A successful tool result is a fact about the tool boundary only; it is not proof that a user-facing message is needed.",
     }
     return {
         "role": "system",
         "content": "Completed autonomy tool fact: " + json.dumps(payload, ensure_ascii=False),
         "_layer": "autonomy_tool_fact",
-        "_budget_chars": _CONTEXT_BUDGETS["tool_fact_chars"],
+        "_budget_chars": limit,
         "_provenance": {"source": "tool_result", "tool_name": name, "generated_at": now, "validity": validity},
     }
 

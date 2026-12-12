@@ -30,10 +30,18 @@ class ToolResult:
     meta: dict = field(default_factory=dict)
 
 
-def sanitize_for_prompt(s: str) -> str:
-    if len(s) <= TOOL_RESULT_CHAR_CAP:
+# Leave room for the dispatcher's receipt and truncation message.
+MCP_TEXT_CHARS = 4000
+
+
+def summary_limit(name: str, default: int = TOOL_RESULT_CHAR_CAP) -> int:
+    return MCP_TEXT_CHARS + 512 if str(name).startswith("mcp__") else default
+
+
+def sanitize_for_prompt(s: str, *, limit: int = TOOL_RESULT_CHAR_CAP) -> str:
+    if len(s) <= limit:
         return s
-    return s[:TOOL_RESULT_CHAR_CAP] + _pt('…（工具结果已截断）')
+    return s[:limit] + _pt('…（工具结果已截断）')
 
 
 def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
@@ -45,7 +53,7 @@ def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
     merged = {"generated_at": time.time(), "validity": "current_turn"}
     if meta:
         merged.update(meta)
-    return ToolResult(raw_data=x, safe_summary=sanitize_for_prompt(x), meta=merged)
+    return ToolResult(raw_data=x, safe_summary=sanitize_for_prompt(x, limit=summary_limit(merged.get('tool_name', ''))), meta=merged)
 
 
 def frame_tool_result(

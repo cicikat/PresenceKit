@@ -271,7 +271,7 @@ async def _execute_structured_impl(
         # that object: all outward-facing execution paths consume only its
         # safe_summary, never the dataclass repr or its raw payload.
         from core.tools.tool_result import ToolResult, to_tool_result
-        tool_result = to_tool_result(result)
+        tool_result = to_tool_result(result, meta={"tool_name": tool_name})
         safe_summary = tool_result.safe_summary
         _trace_truncated = bool((tool_result.meta or {}).get("truncated"))
         _trace_failure_reason = str((tool_result.meta or {}).get("failure_reason") or "")[:128]

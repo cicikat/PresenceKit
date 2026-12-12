@@ -469,16 +469,20 @@ class TestCallTool:
         mc._servers[name] = handle
         return handle
 
-    async def test_success_joins_and_truncates_at_2000(self):
+    async def test_success_preserves_guides_and_labels_larger_truncation(self):
+        """Ordinary guides arrive whole, oversized replies carry an explicit marker."""
         long_text = "x" * 3000
         session = _FakeSession(call_results=[
             SimpleNamespace(content=[SimpleNamespace(text=long_text)], isError=False),
+            SimpleNamespace(content=[SimpleNamespace(text=long_text * 4)], isError=False),
         ])
         self._install_handle("srv1", session)
 
         result = await mc._call_tool("srv1", "toolA", {}, 5, effect="read")
-        assert len(result) == 2001
-        assert result.endswith("…")
+        assert result == long_text
+        result = await mc._call_tool("srv1", "toolA", {}, 5, effect="read")
+        assert result.startswith("x" * 4000) and len(result) < 4100
+        assert "截断" in result or "truncated" in result.lower()
 
     async def test_multi_content_items_joined_with_newline(self):
         session = _FakeSession(call_results=[
