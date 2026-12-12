@@ -245,6 +245,11 @@ def _public_space(space: dict, *, with_items: bool, uid: str = "", char_id: str 
             else:
                 public_items.append(_hydrate_quote_item(uid, char_id, item) if uid and char_id else dict(item))
         out["items"] = public_items
+        if "_presentation" in space:
+            from core.studio_views import published
+            view = published(space, uid, char_id)
+            if view:
+                out["view_v1"] = view
     return out
 
 

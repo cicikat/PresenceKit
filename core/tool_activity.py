@@ -82,6 +82,8 @@ def extract_summary(tool_args):
 def _private_artifact_summary(tool_name, args, uid, char_id):
     if not isinstance(args, dict):
         return False
+    if tool_name == "space_update" and "view" in args:
+        return True
     if tool_name == "write_artifact":
         return args.get("private_draft") is True
     if tool_name in {"read_artifact", "update_artifact"}:

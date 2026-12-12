@@ -89,14 +89,30 @@ async def space_create_tool(name: str, layout: str = "canvas", *, user_id=None, 
     return dumps({"ok": True, "space": space})
 
 
-async def space_get_tool(space_id: str, *, user_id=None, char_id=None) -> str:
+async def space_get_tool(space_id: str, view_offset: int | None = None, *, user_id=None, char_id=None) -> str:
     if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
         space = studio_spaces.get_space(space_id, user_id=user_id, char_id=char_id)
     except SpaceError as exc:
         return _error(exc)
-    return dumps({"ok": True, "space": space})
+    from core.studio_views import can_design
+    payload = {"ok": True}
+    if can_design(user_id, char_id):
+        from core.prompt_language import choose
+        payload["view_hint"] = choose(
+            "可以用 space_update 的 view 设计整个空间：先 draft 预览，再按回执 publish；只排已有元素。长列表可按 view_offset=0 分页取 ID。",
+            "Design the whole space with space_update.view. Preview with draft, then publish using the receipt. Use existing items; view_offset=0 pages through IDs.",
+        )
+    if view_offset is None:
+        return dumps({**payload, "space": space})
+    if type(view_offset) is not int or not 0 <= view_offset <= len(space["items"]):
+        return _error(SpaceError("view_offset", "请传入有效的元素序号"))
+    batch = [{"id": row["id"], "type": row["type"], "title": "".join(c for c in str(row.get("title") or "")[:36] if c.isprintable())}
+             for row in space["items"][view_offset:view_offset + 7]]
+    end = view_offset + len(batch)
+    return dumps({**payload, "revision": space["revision"], "items": batch,
+                  "next_offset": end if end < len(space["items"]) else None})
 
 
 async def space_add_item_tool(
@@ -131,11 +147,21 @@ async def space_add_item_tool(
     return dumps({"ok": True, "item": item})
 
 
+def _classify_update(result, _tool_result):
+    import json
+    from core.tool_runtime.outcome import ResultDisposition
+
+    if json.loads(result).get("ok") is not True:
+        return ResultDisposition("tool_failed", "failed", "failed")
+    return None
+
+
 async def space_update_tool(
     space_id: str,
     name: str | None = None,
     layout: str | None = None,
     expected_revision: int | None = None,
+    view: dict | None = None,
     *,
     user_id=None,
     char_id=None,
@@ -143,6 +169,12 @@ async def space_update_tool(
     if not _spaces_enabled(char_id):
         return _SPACES_DISABLED
     try:
+        if view is not None:
+            from core.studio_views import change_view
+            if name is not None or layout is not None:
+                raise SpaceError("view_invalid", "设计版面时请单独提交 view")
+            result = change_view(space_id, view, expected_revision, user_id=user_id, char_id=char_id)
+            return dumps({"ok": True, **result})
         space = studio_spaces.update_space(
             space_id, user_id=user_id, char_id=char_id,
             name=name, layout=layout, expected_revision=expected_revision,
@@ -361,6 +393,7 @@ def register_tools(registry: dict) -> None:
             "type": "object",
             "properties": {
                 "space_id": {"type": "string", "description": _SPACE_ID_DESC},
+                "view_offset": {"type": "integer", "description": "仅取元素 ID 和标题索引，0 起按 next_offset 翻页。"},
             },
             "required": ["space_id"],
         },
@@ -411,9 +444,9 @@ def register_tools(registry: dict) -> None:
     }
     registry["space_update"] = {
         "func": space_update_tool,
+        "classify_result": _classify_update,
         "description": (
-            "修改一个创作空间本身：改名或换布局（canvas/grid/list），只改给出的字段。"
-            "先用 space_get 看当前 revision，改结构化内容冲突时带 expected_revision。"
+            "修改空间名称或基础布局；也能用 view 美化整个空间。先用 space_get 读取当前 revision。"
         ),
         "dangerous": False,
         "category": "self",
@@ -428,12 +461,20 @@ def register_tools(registry: dict) -> None:
                     "enum": ["canvas", "grid", "list"],
                     "description": "新布局：canvas 画布、grid 网格、list 列表；省略时不改。",
                 },
-                "expected_revision": {"type": "integer", "description": "空间当前 revision，取自 space_get；省略时不校验。"},
+                "expected_revision": {"type": "integer", "description": "当前空间 revision。设计时必填，取最新版回执。"},
+                "view": {"type": "object", "description": (
+                    "整页设计，单独传 view。action=draft 自动预检，传 page:{title,theme:paper/night/forest/rose,"
+                    "columns:1-3,sections:[{title,items:[{item_id,preview:title/excerpt/full,span}]}]}。"
+                    "或传 html:闭合 main[title,data-theme]>section[title]>article[data-item,data-preview,data-span]，"
+                    "css:main{column-count:2;color:#112233;background-color:#ffffff;accent-color:#225577}。"
+                    "仅已有元素，不支持脚本。inspect 看草稿；publish 带 receipt；rollback 回上一版；reset 恢复原版。"
+                )},
             },
             "required": ["space_id"],
         },
         "examples": ["给这个空间改个名字", "把空间换成列表布局"],
-        "keywords": ["改空间名", "重命名空间", "换布局"],
+        "keywords": ["改空间名", "重命名空间", "换布局", "美化空间", "设计首页"],
+        "private_receipt": True,
         "trace_args": ["space_id"],
     }
     registry["space_delete"] = {

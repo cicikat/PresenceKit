@@ -700,8 +700,8 @@
     "en": "List existing long-term character goals with action=list or inspect a goal with read. Manage durable goals: create, plan, record real execution receipts, delegate, complete or cancel. Call the existing task tool first, then bind a step using its audit receipt_id; task_id comes only from that verified receipt. Saving, speaking, or starting delegation does not complete work."
   },
   "space_update": {
-    "source": "修改一个创作空间本身：改名或换布局（canvas/grid/list），只改给出的字段。先用 space_get 看当前 revision，改结构化内容冲突时带 expected_revision。",
-    "en": "Update a creation space itself: rename it or change its layout (canvas/grid/list); only the fields you pass are changed. Read the current revision with space_get first, and pass expected_revision when guarding against conflicts."
+    "source": "修改空间名称或基础布局；也能用 view 美化整个空间。先用 space_get 读取当前 revision。",
+    "en": "Rename or change the base layout, or use view to design the entire space. First get the current revision with space_get."
   },
   "space_delete": {
     "source": "删除一整个创作空间及其全部元素，删了不可恢复。只删你名下的空间；拿不准时先用 space_get 看清里面有什么再删。只想去掉空间里的某一张便签或某个元素，用 space_delete_item，不要删整个空间。",

@@ -34,14 +34,7 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
 
 产品入口归属：空间由角色创建/发布，桌面用户整理和修改已有空间；桌面不提供新建按钮、
 创建弹窗或 `create_studio_space` IPC。下表 `POST /spaces` 是现有后端 REST，接口存在
-不代表用户端应暴露创建入口，也不代表角色工具已经接入。
-
-- `current`：REST、作品与 self 引用读取及已有空间条目修改已落地。
-- `open`：当前 main 的工具注册尚无调用 `core.studio_spaces` 创建/发布的专用角色工具。
-  `self_create` 操作角色 self 文件，`workspace_create` 操作授权工作区文本文件，均不创建
-  Muse 空间或将引用发布到其编排文件；不能据此宣称角色创建/发布已联调完成。
-- 后续角色工具需复用相同 owner/char/realm、引用存在性校验与 revision 冲突语义；
-  手机当前无这份空间的创建入口，无移动端或 relay 变更。
+不代表用户端应暴露创建入口。角色以 space_create 建空间、space_add_item 显式添加条目，self_create/workspace_create 均不自动将内容放入空间。
 
 | 操作 | 路径 | 说明 |
 |---|---|---|
@@ -81,6 +74,26 @@ scope：`chat`。存储：`data/runtime/studio_spaces/{char_id}/{uid}/spaces.jso
 `layout_invalid`(422)、`name_required`(422)、`space_limit`(422)、`item_limit`(422)。
 
 桌面消费点：Phase 3B `src/windows/studio/`（空间栏、画布、PickExisting、作品库视图）。
+
+### 3.1 角色版面与预览
+
+未设计时沿用原列表/画布。GET 单个空间在有有效发布版时附加 `view_v1`；不下发草稿、回执、历史、模板源码或新文件正文。桌面和移动均保留原生阅读及原版入口；不认识的版本、无效配置/引用、禁用状态回退原布局。未编排的元素仍在空间中。标题/摘要仅是展示策略，不是访问控制；原来 API 可读的内容仍可读。
+
+- 角色只有在空间功能及对应工具获准时才能用 `space_get`、`space_update` 设计，沿用 self 分类按需发现。先取空间 `revision` 和现有条目 ID；长结果额外传 `view_offset:0`，按 `next_offset` 分页取索引。
+- `space_update(space_id,expected_revision,view)` 中 `view` 单独提交，不与 name/layout 混用。先 `action=draft` 传 page，或者 html 和 css；校验完成后存规范化草稿，返回新 revision、检查结果、分页结构预览和 receipt。查看后续片段用 `{action:"inspect",offset:next_offset}`。这是结构预检，非屏幕截图或真机执行。
+- 使用刚返回的 revision 和 `{action:"publish",receipt:…}` 发布，任何并发改动需重读、重做草稿；未发布不替换线上视图。保留上一版，`rollback` 切回前版（重新校验），`reset` 直接恢复原布局。所有写操作要求最新 revision。随时一次仅存当前、上一版和一个草稿。
+- page 与输出共享字段（仅输出加 version=1、revision=发布时空间版本）。title 和分区 title 1–80 字符，theme 可选 paper/night/forest/rose，columns 1–3，紧凑移动端按顺序单列。1–12 个 sections，全页 1–60 个唯一元素；span 不大于 columns。preview 为 title（默认，点开）、excerpt（可用的文本节选）或 full（原生卡；文件等仍走原读取通道）。前景 foreground 与背景 background 必须成对、对比度至少 4.5，accent 可选，均为 #RRGGBB。
+- 仅放置已在本空间的 item_id，不能传私稿 ID 或路径完成分享。设计不改底层内容；元素编辑、移除、授权或引用修订变化导致绑定校验失败时，重新起草后再发布。应用程序仍按原有鉴权与读取路径打开条目，不将凭据或文件系统交给模板。
+
+草稿示例：把 ITEM_ID 替换为本空间现有元素 ID。两种输入等价；模板只接受下面三层的闭合标签与给出的属性、单条 main 声明及四种 CSS 属性，编译后使用原生组件，不支持任意网页、脚本、资源与导航。
+
+~~~json
+{"action":"draft","page":{"title":"雨夜书桌","theme":"night","columns":2,"background":"#182539","foreground":"#FDFDFD","accent":"#B4CCEE","sections":[{"title":"来信","items":[{"item_id":"ITEM_ID","preview":"title","span":2}]}]}}
+~~~
+
+~~~json
+{"action":"draft","html":"<main title='雨夜书桌' data-theme='night'><section title='来信'><article data-item='ITEM_ID' data-preview='title' data-span='2'></article></section></main>","css":"main { column-count:2; background-color:#182539; color:#FDFDFD; accent-color:#B4CCEE; }"}
+~~~
 
 ## 4. 作品库 /studio（Phase 3A-2）
 
