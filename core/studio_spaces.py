@@ -677,8 +677,12 @@ def _remove_space_files(uid: str, char_id: str, space_id: str) -> None:
 
 def self_work_key(path: str) -> str:
     from os.path import normcase
+    from core.character_self import SelfError, _normalize_rel
 
-    return normcase(path).replace("\\", "/")
+    try:
+        return normcase(_normalize_rel(path)).replace("\\", "/")
+    except SelfError:
+        return ""
 
 
 def _work_refs(spaces: list[dict]) -> dict[tuple[str, str], list[str]]:
