@@ -498,6 +498,7 @@ async def test_openai_compatible_synthesize_without_base_url_returns_none():
 
 @pytest.mark.asyncio
 async def test_synthesize_dispatches_to_selected_provider_and_records_result(monkeypatch):
+    monkeypatch.setattr(voice_adapter, "get_config", lambda: {"tts": {"enabled": True}})
     captured = {}
 
     class FakeProvider:
@@ -520,6 +521,7 @@ async def test_synthesize_dispatches_to_selected_provider_and_records_result(mon
 
 @pytest.mark.asyncio
 async def test_unknown_provider_is_recorded_as_failed_call(monkeypatch):
+    monkeypatch.setattr(voice_adapter, "get_config", lambda: {"tts": {"enabled": True}})
     captured = {}
     monkeypatch.setattr(voice_adapter, "get_provider_config", lambda cfg=None: ("unknown", {}))
     monkeypatch.setattr("core.api_call_log.append", lambda **kwargs: captured.update(kwargs))

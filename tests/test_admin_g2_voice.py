@@ -140,3 +140,28 @@ def test_invalid_or_ambiguous_update_has_no_side_effect(voice):
                  {"char_id": "", "enabled": False}, {"char_id": A, "desktop_enabled": False}):
         assert voice.client.put(CONFIG, json=body).is_client_error
         assert voice.read() == before
+
+
+async def test_disabled_never_reaches_provider(monkeypatch):
+    from core.output import voice_adapter
+    provider = AsyncMock()
+    monkeypatch.setitem(voice_adapter._PROVIDERS, "gsv", provider)
+    monkeypatch.setattr(voice_adapter, "get_config", lambda: {"tts": {"enabled": False}})
+    assert await voice_adapter.synthesize("fixture") is None
+    provider.synthesize.assert_not_awaited()
+
+
+def test_provider_fields_follow_card_and_do_not_cross_roles(voice):
+    client = voice.client
+    assert client.put(CONFIG, json={"provider_params": {
+        "ref_audio": "block.wav", "api_key": "example-only", "top_k": 22,
+    }}).is_success
+    assert voice.resolved(A)["ref_audio"] == "card.wav"
+    assert voice.resolved(B)["ref_audio"] == "block.wav"
+    assert client.put(CONFIG, json={"char_id": A, "provider_params": {
+        "node_url": "http://127.0.0.1:8050", "top_p": 0,
+    }}).is_success
+    assert voice.resolved(A)["top_k"] == 22
+    assert voice.resolved(A)["top_p"] == 0
+    assert "api_key" not in voice.resolved(A)
+    assert "example-only" not in client.get(CONFIG, params={"char_id": B}).text

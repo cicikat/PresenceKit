@@ -7,7 +7,9 @@ import base64
 from typing import Literal, Optional
 
 import yaml
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+
+from admin import voice_settings
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
@@ -63,6 +65,7 @@ async def update_context_config(body: ContextConfigUpdate, auth=Depends(require_
 # ─── TTS 配置 ──────────────────────────────────────────────────────────────────
 
 class TtsConfigUpdate(BaseModel):
+    inherit:        bool = False
     char_id:        Optional[str]   = None
     enabled:         Optional[bool]  = None
     desktop_enabled: Optional[bool]  = None
@@ -127,19 +130,33 @@ async def update_sticker_config(body: StickerConfigUpdate, auth=Depends(require_
 
 
 @router.get("/tts-config", summary="获取 TTS 配置")
-async def get_tts_config(char_id: Optional[str] = None, auth=Depends(require_scopes("admin"))):
+async def get_tts_config(char_id: Optional[str] = None, auth=Depends(require_scopes("admin")),
+                         preview_card: Optional[str] = None):
     cfg = get_config().get("tts", {})
-    from core.output.voice_adapter import get_provider_status, get_safe_provider_params, get_tts_runtime_status, resolve_tts_config
-    resolved_cfg = resolve_tts_config(char_id) if char_id else cfg
+    from core.output.voice_adapter import get_provider_status, get_safe_provider_params, get_tts_runtime_status, describe_tts
+    from core.output.voice_policy import playback
+    binding = _tts_character_binding(char_id) if char_id else None
+    card = (binding or {}).get("card_tts_preset")
+    resolved_cfg, decision = describe_tts(cfg, char_id, card)
+    candidate = card if preview_card is None else (preview_card.strip() or None)
+    inheritance = describe_tts(cfg, char_id, candidate, inherit=True)[1] if char_id else None
+    if char_id and not binding:
+        decision.update(available=False, blocked_by="character_unavailable")
+    params = get_safe_provider_params(resolved_cfg)
     provider_blocks = resolved_cfg.get("providers") if isinstance(resolved_cfg.get("providers"), dict) else {}
     safe_provider_blocks = {
         str(name): {key: value for key, value in dict(params or {}).items() if key != "api_key"}
         for name, params in provider_blocks.items()
         if isinstance(params, dict)
     }
+    if decision["provider"] == "gsv":
+        resolved_cfg = {**resolved_cfg, **{k: params[k] for k in voice_settings.GSV_CONTROLS if k in params}}
     return {
         "enabled":         resolved_cfg.get("enabled",         False),
-        "desktop_enabled": resolved_cfg.get("desktop_enabled", False),
+        "desktop_enabled": cfg.get("desktop_enabled", False),
+        "voice_decision": decision,
+        "inheritance": inheritance,
+        "playback": playback(cfg),
         "api_url":         resolved_cfg.get("api_url",         "http://127.0.0.1:9880"),
         "ref_audio":       resolved_cfg.get("ref_audio",       ""),
         "prompt_text":     resolved_cfg.get("prompt_text",     ""),
@@ -148,12 +165,12 @@ async def get_tts_config(char_id: Optional[str] = None, auth=Depends(require_sco
         "emotion_enabled": resolved_cfg.get("emotion_enabled", False),
         "emotions":        resolved_cfg.get("emotions",        {}),
         "provider":        get_provider_status(resolved_cfg)["provider"],
-        "provider_params": get_safe_provider_params(resolved_cfg),
+        "provider_params": params,
         "provider_params_by_provider": safe_provider_blocks,
         "provider_status": get_provider_status(resolved_cfg),
         "runtime_status": get_tts_runtime_status(),
         "char_id": char_id,
-        "character_binding": _tts_character_binding(char_id) if char_id else None,
+        "character_binding": binding,
         "resource_options": _tts_resource_options(char_id or _current_tts_character_id()),
         "available_providers": [
             {"id": "gsv", "label": "GPT-SoVITS / GSV", "active": True},
@@ -248,22 +265,11 @@ async def update_tts_config(body: TtsConfigUpdate, auth=Depends(require_scopes("
     full_cfg = read_config_file(CONFIG_FILE)
 
     tts_root = full_cfg.setdefault("tts", {})
-    if body.char_id:
-        from core.asset_registry import get_registry
-        from core.output.voice_adapter import role_tts_generated_name
-        try:
-            get_registry().resolve(body.char_id, "character")
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="未知角色 ID") from exc
-        preset_name = role_tts_generated_name(body.char_id)
-        tts_cfg = tts_root.setdefault("presets", {}).setdefault(preset_name, {})
-        tts_root.setdefault("role_routes", {})[body.char_id] = preset_name
-    else:
-        tts_cfg = tts_root
+    tts_cfg = voice_settings.update_target(tts_root, body)
     if body.enabled is not None:
         tts_cfg["enabled"] = body.enabled
-    if body.desktop_enabled is not None:
-        tts_cfg["desktop_enabled"] = body.desktop_enabled
+    if body.desktop_enabled is not None and not body.char_id:
+        voice_settings.set_bar(tts_cfg, body.desktop_enabled)
     if body.api_url is not None:
         tts_cfg["api_url"] = body.api_url
     if body.ref_audio is not None:
@@ -285,8 +291,9 @@ async def update_tts_config(body: TtsConfigUpdate, auth=Depends(require_scopes("
         if normalized_provider not in {"gsv", "openai_compatible"}:
             raise HTTPException(status_code=422, detail="不支持的 TTS provider")
         tts_cfg["provider"] = normalized_provider
+    voice_settings.sync_legacy_controls(tts_cfg, body)
     if body.provider_params is not None:
-        provider = str(tts_cfg.get("provider") or "gsv")
+        provider = str(tts_cfg.get("provider") or tts_root.get("provider") or "gsv")
         provider_blocks = tts_cfg.setdefault("providers", {})
         current = dict(provider_blocks.get(provider) or {})
         for key, value in body.provider_params.items():
@@ -300,7 +307,8 @@ async def update_tts_config(body: TtsConfigUpdate, auth=Depends(require_scopes("
 
     from core import config_loader
     config_loader.reload_config()
-    from core.output.voice_adapter import get_provider_status, get_safe_provider_params
+    from core.output.voice_adapter import get_provider_status, get_safe_provider_params, resolve_tts_config
+    tts_cfg = resolve_tts_config(body.char_id, base=tts_root)
     return {
         "message": "TTS 配置已更新",
         "tts": {
@@ -319,7 +327,12 @@ async def test_tts_config(body: TtsTestRequest, auth=Depends(require_scopes("adm
     if len(text) > 500:
         raise HTTPException(status_code=422, detail="试听文本不能超过 500 字")
     from core.output.voice_adapter import get_provider_status, synthesize, resolve_tts_config
-    status = get_provider_status(resolve_tts_config(body.char_id))
+    if body.char_id is not None:
+        voice_settings.validate_role(body.char_id)
+    resolved = resolve_tts_config(body.char_id, base=get_config().get("tts", {}))
+    if not resolved.get("enabled"):
+        raise HTTPException(status_code=409, detail="语音合成未开启")
+    status = get_provider_status(resolved)
     if not status["ready"]:
         raise HTTPException(status_code=409, detail=status["reason"])
     if status["transport"] == "private_node":
@@ -361,11 +374,7 @@ async def get_desktop_tts(auth=Depends(require_scopes("persona"))):
 async def update_desktop_tts(body: DesktopTtsUpdate, auth=Depends(require_scopes("persona"))):
     full_cfg = read_config_file(CONFIG_FILE)
     tts_cfg = full_cfg.setdefault("tts", {})
-    tts_cfg["desktop_enabled"] = body.enabled
-    # Keep the legacy endpoint and the per-scene control plane bidirectionally
-    # compatible. Otherwise an old desktop client can silently desynchronise
-    # the new desktop-pet setting.
-    tts_cfg.setdefault("auto_play", {})["desktop_pet"] = body.enabled
+    voice_settings.set_bar(tts_cfg, body.enabled)
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
     config_loader.reload_config()
@@ -373,8 +382,11 @@ async def update_desktop_tts(body: DesktopTtsUpdate, auth=Depends(require_scopes
 
 
 @router.post("/tts/synthesize", summary="为客户端消息按需合成语音")
-async def synthesize_desktop_tts(body: DesktopTtsSynthesize, auth=Depends(require_scopes("persona"))):
-    cfg = get_config().get("tts", {})
+async def synthesize_desktop_tts(body: DesktopTtsSynthesize, request: Request, auth=Depends(require_scopes("persona"))):
+    from core.output.voice_adapter import resolve_tts_config
+    session = request.headers.get("X-Presence-Session")
+    char_id = voice_settings.voice_target(body.char_id, session, auth.label)
+    cfg = resolve_tts_config(char_id, base=get_config().get("tts", {}))
     if not cfg.get("enabled", False):
         raise HTTPException(status_code=409, detail="TTS 服务未开启")
     from core.output.voice_adapter import clean_tts_text, synthesize
@@ -383,13 +395,17 @@ async def synthesize_desktop_tts(body: DesktopTtsSynthesize, auth=Depends(requir
         raise HTTPException(status_code=422, detail="text 不能为空")
     if len(text) > 4000:
         raise HTTPException(status_code=422, detail="单条语音文本不能超过 4000 字")
-    audio = await synthesize(text, body.emotion, char_id=body.char_id)
+    audio = await synthesize(text, body.emotion, char_id=char_id)
+    if char_id != voice_settings.voice_target(body.char_id, session, auth.label):
+        raise HTTPException(409, "voice_target_changed")
+    if not resolve_tts_config(char_id, base=get_config().get("tts", {})).get("enabled"):
+        raise HTTPException(409, "语音合成已关闭")
     if not audio:
         raise HTTPException(status_code=502, detail="TTS 未返回音频，请检查 API 与参考音频配置")
     return {"audio_b64": base64.b64encode(audio).decode("ascii"), "mime": "audio/wav"}
 
 
-# ─── 自动播放语音开关（四场景） ────────────────────────────────────────────────
+# ─── 自动播放语音开关（五场景） ────────────────────────────────────────────────
 
 class TtsAutoPlayUpdate(BaseModel):
     chat: Optional[bool] = None
@@ -399,29 +415,13 @@ class TtsAutoPlayUpdate(BaseModel):
     mobile: Optional[bool] = None
 
 
-@router.get("/settings/tts-auto-play", summary="读取四个场景的自动播放语音开关")
+@router.get("/settings/tts-auto-play", summary="读取五个场景的自动播放语音开关")
 async def get_tts_auto_play(auth=Depends(require_scopes("persona"))):
-    cfg = get_config().get("tts", {}).get("auto_play", {})
-    # 降级兼容：若 auto_play 未配置，用 desktop_enabled 映射到 desktop_pet
-    if not cfg:
-        legacy_enabled = get_config().get("tts", {}).get("desktop_enabled", False)
-        cfg = {
-            "chat": False,
-            "dream": False,
-            "video_call": False,
-            "desktop_pet": legacy_enabled,
-            "mobile": False,
-        }
-    return {
-        "chat": bool(cfg.get("chat", False)),
-        "dream": bool(cfg.get("dream", False)),
-        "video_call": bool(cfg.get("video_call", False)),
-        "desktop_pet": bool(cfg.get("desktop_pet", False)),
-        "mobile": bool(cfg.get("mobile", False)),
-    }
+    from core.output.voice_policy import playback
+    return playback(get_config().get("tts", {}))
 
 
-@router.post("/settings/tts-auto-play", summary="修改四个场景的自动播放语音开关")
+@router.post("/settings/tts-auto-play", summary="修改五个场景的自动播放语音开关")
 async def update_tts_auto_play(body: TtsAutoPlayUpdate, auth=Depends(require_scopes("persona"))):
     full_cfg = read_config_file(CONFIG_FILE)
 
@@ -431,24 +431,13 @@ async def update_tts_auto_play(body: TtsAutoPlayUpdate, auth=Depends(require_sco
     updates = body.model_dump(exclude_none=True)
     auto_play_cfg.update(updates)
 
-    # 为向后兼容，同时更新 desktop_enabled（映射到 desktop_pet）
-    if "desktop_pet" in updates:
-        tts_cfg["desktop_enabled"] = updates["desktop_pet"]
-
     write_config_file(CONFIG_FILE, full_cfg)
 
     from core import config_loader
     config_loader.reload_config()
 
-    updated_cfg = get_config().get("tts", {}).get("auto_play", {})
-    return {
-        "message": "自动播放语音开关已更新",
-        "chat": bool(updated_cfg.get("chat", False)),
-        "dream": bool(updated_cfg.get("dream", False)),
-        "video_call": bool(updated_cfg.get("video_call", False)),
-        "desktop_pet": bool(updated_cfg.get("desktop_pet", False)),
-        "mobile": bool(updated_cfg.get("mobile", False)),
-    }
+    from core.output.voice_policy import playback
+    return {"message": "自动播放语音开关已更新", **playback(get_config().get("tts", {}))}
 
 
 # ─── 聊天模式 ──────────────────────────────────────────────────────────────────

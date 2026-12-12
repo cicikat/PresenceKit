@@ -27,13 +27,13 @@ _QUEUE_MAX_ITEMS = 500
 _QUEUE_MAX_AGE_SECONDS = 24 * 60 * 60
 
 
-def _is_tts_available() -> bool:
+def _is_tts_available(char_id: str | None = None) -> bool:
     """Whether a client may request audio without putting audio in the queue."""
     try:
-        from core.config_loader import get_config
-        from core.output.voice_adapter import get_provider_status
+        from core.character_context import configured_character_id
+        from core.output.voice_adapter import get_provider_status, resolve_tts_config
 
-        cfg = get_config().get("tts", {})
+        cfg = resolve_tts_config(char_id or configured_character_id())
         return bool(cfg.get("enabled", False) and get_provider_status(cfg).get("ready", False))
     except Exception:
         # Queue delivery must never depend on optional TTS configuration.
@@ -285,7 +285,7 @@ class MobileChannel(BaseChannel):
                 # durable polling queue and is synthesized only if the mobile
                 # client elected to play it.
                 if content.strip():
-                    item["voice_available"] = _is_tts_available()
+                    item["voice_available"] = _is_tts_available(char_id) if char_id else _is_tts_available()
                 queue.append(item)
                 queue = self._prune_queue(queue)
                 if not safe_write_json(q_file, queue):
