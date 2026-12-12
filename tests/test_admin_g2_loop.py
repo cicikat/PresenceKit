@@ -156,3 +156,57 @@ def test_oversized_structured_pagination_keeps_only_existing_cursor(sandbox):
     safe = json.loads(wrapped.safe_summary)
     assert safe["truncated"] and safe["next_cursor"] == "fixture-next"
     assert len(wrapped.safe_summary) <= 2040
+
+
+@pytest.mark.parametrize("route,configured", [("dedicated", True), ("wrong_mode", False), ("inherit", False)])
+def test_role_effective_route_agrees_with_prepare_reads(panel, monkeypatch, route, configured):
+    from core.owner_chat.slim_dispatch import prepare_reads
+    from core.tool_runtime.registry import _TOOL_REGISTRY
+
+    api, read, seed = panel
+    seed(enabled=True, stable_owner_prompt_prefix=False,
+         slim_executor={"enabled": True, "categories": ["memory"]},
+         prompt_orchestration={"enabled": True, "character_ids": ["fixture_a"]})
+    mp = {"active_routing": "other", "routing_profiles": {
+        "other": {"chat": "general"},
+        "fixture": {"chat": "general", **({} if route == "inherit" else {"tool_executor": "mini"})},
+    }, "presets": {"general": {"model": "general"},
+                   "mini": {"model": "test", "tool_call_mode": "text" if route == "wrong_mode" else "function_calling"}}}
+    monkeypatch.setattr("core.character_context.routing_character_id", lambda: "fixture_a")
+    monkeypatch.setattr("core.model_registry._get_preset_config", lambda: mp)
+    monkeypatch.setattr("core.model_registry._char_model_routing", lambda char_id: "fixture" if char_id == "fixture_a" else "other")
+    monkeypatch.setattr("core.model_registry.get_model_client", lambda *_a, **_kw: pytest.fail("not a model call"))
+    monkeypatch.setitem(_TOOL_REGISTRY, "search_events", {"category": "memory", "effect": "read"})
+    monkeypatch.setitem(_TOOL_REGISTRY, "space_get", {"category": "self", "effect": "read"})
+    data = api.get(PATH).json()["effective"]
+    assert data["orchestration_character"] and data["category_filter"] == ["memory"]
+    assert data["executor_configured"] is configured
+    tools = [{"name": "search_events"}, {"name": "space_get"}, {"name": "space_add_item"}]
+    plan, _ = prepare_reads(read()["tool_loop"], "fixture_a", tools, _TOOL_REGISTRY, eligible=True, single=True)
+    assert bool(plan) is configured
+    if plan:
+        assert list(plan.schemas) == ["search_events"]
+    assert prepare_reads(read()["tool_loop"], "fixture_a", [], _TOOL_REGISTRY, eligible=True)[0] is None
+
+
+def test_legacy_false_string_retains_truth_semantics_and_null_restores_limit(panel):
+    api, read, seed = panel
+    seed(nudge_hint="false", read_max_steps=1, max_steps=4)
+    assert api.get(PATH).json()["nudge_enabled"] is True
+    assert api.post(PATH, json={"read_max_steps": None}).status_code == 200
+    assert read()["tool_loop"] == {"max_steps": 4, "nudge_hint": "false"}
+    assert api.get(PATH).json()["effective"]["read_steps"] == 4
+
+
+def test_bounded_receipt_keeps_metadata_without_using_raw_data(sandbox):
+    from core.tools.tool_result import DispatchedSummary
+    marker = {"kind": "test"}
+    body = "X" * 2000 + "not-in-budget"
+    result = ToolResult("private-raw", body, meta={"continuity_receipt": marker})
+    value = DispatchedSummary.wrap("receipt:" + body, "get_time", result)
+    prompt = layer10(value)
+    assert value.continuity_receipt == marker
+    assert "receipt:" + "X"*2000 in prompt
+    assert "not-in-budget" not in prompt and "private-raw" not in prompt
+    assert prompt.count("已截断") == 1
+    assert "next_cursor" not in prompt
