@@ -147,6 +147,9 @@ class ImageGenPresetUpsert(BaseModel):
 @router.get("/image-gen-presets", summary="图像生成预设快照")
 async def get_image_gen_presets(auth=Depends(require_scopes("admin"))):
     from core import image_gen
+    from core import character_context
+    from core.image_protocol.routes import capabilities
+    char_id = character_context.configured_character_id()
     cat = image_gen.catalog(get_config())
     presets = {}
     for name, preset in cat["presets"].items():
@@ -154,6 +157,7 @@ async def get_image_gen_presets(auth=Depends(require_scopes("admin"))):
         key = view.pop("api_key", "")
         view["has_api_key"] = bool(key)
         view["ready"] = image_gen.connection_ready(preset)
+        view["capabilities"] = capabilities({"name": name, **preset}, char_id)
         presets[name] = view
     return {"enabled": cat["enabled"], "presets": presets, "default_preset": cat["default_preset"],
             "prompt_constraints": cat["prompt_constraints"]}
@@ -187,8 +191,9 @@ async def upsert_image_gen_preset(name: str, body: ImageGenPresetUpsert, auth=De
         raise HTTPException(422, "请填写模型 ID")
     if existing.get("api_key") and existing.get("base_url", "").rstrip("/") != merged["base_url"].rstrip("/") and not str(body.api_key or "").strip():
         raise HTTPException(422, "更换服务地址时请重新输入密钥")
-    if merged.get("provider_kind", "openai_compatible") not in {"openai_compatible", "runware", "venice"}:
-        raise HTTPException(422, "生图支持 OpenAI Images、Runware 或 Venice 原生协议")
+    from core.image_protocol.routes import KINDS
+    if merged.setdefault("provider_kind", "auto") not in KINDS:
+        raise HTTPException(422, "不支持的生图协议")
     presets[name] = merged
     write_config_file(config_file(), full_cfg)
     from core import config_loader

@@ -343,7 +343,7 @@ def store_generated_image(
     user_id: str | None = None,
     char_id: str | None = None,
 ) -> dict:
-    return _store_image(data, ext=ext, user_id=user_id, char_id=char_id)
+    return store_generated_images([(data, ext)], user_id=user_id, char_id=char_id)[0]
 
 
 def store_web_image(data: bytes, *, ext: str, source_host: str, source_session: str,
@@ -351,52 +351,54 @@ def store_web_image(data: bytes, *, ext: str, source_host: str, source_session: 
     if (_turn_artifacts.get() is None or not re.fullmatch(r"[a-z0-9.-]{1,253}", source_host, re.I)
             or not re.fullmatch(r"[a-f0-9]{64}", source_session)):
         raise ArtifactError("当前私聊没有可用的图片附件范围。")
-    return _store_image(data, ext=ext, user_id=user_id, char_id=char_id,
-                        source_host=source_host, source_session=source_session)
+    return store_generated_images([(data, ext)], user_id=user_id, char_id=char_id,
+                                  source_host=source_host, source_session=source_session)[0]
 
 
-def _store_image(data: bytes, *, ext: str, user_id: str | None, char_id: str | None,
-                 source_host: str = "", source_session: str = "") -> dict:
-    if not isinstance(data, bytes) or not data:
-        raise ArtifactError("生成图为空。")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise ArtifactError(f"生成的图片超过 {MAX_IMAGE_BYTES} 字节。")
-    ext = str(ext or "").lower()
-    if ext not in IMAGE_EXTENSIONS:
-        raise ArtifactError("不支持的生成图格式。")
+def store_generated_images(images, *, user_id, char_id, source_host="", source_session=""):
+    """Publish one whole image batch or none to the scope index and turn."""
     uid, cid = _require_scope(user_id, char_id)
-    artifact_id = uuid.uuid4().hex
     paths = get_paths()
     root = paths.chat_artifacts_dir(uid, char_id=cid)
     index_path = paths.chat_artifacts_index(uid, char_id=cid)
-    filename = f"{'web-image' if source_host else 'generated'}{ext}"
-    target = _file_path(root, artifact_id, filename)
     with _lock_for(uid, cid):
-        root.mkdir(parents=True, exist_ok=True)
-        items = _load_index(index_path)
-        pending = _turn_artifacts.get()
-        if pending is not None and len(pending) >= MAX_FILES_PER_TURN:
+        pending = _turn_artifacts.get() or []
+        if not images or len(pending) + len(images) > MAX_FILES_PER_TURN:
             raise ArtifactError(f"这一轮最多写 {MAX_FILES_PER_TURN} 个文件")
-        if not safe_write_bytes(target, data):
-            raise OSError("生成图写入失败")
-        record = {
-            "id": artifact_id,
-            "filename": filename,
-            "mime": IMAGE_EXTENSIONS[ext],
-            "size": len(data),
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "kind": "image",
-            "created_at": time.time(),
-            "revision": 1,
-            "uid": uid,
-            "char_id": cid,
-        }
-        if source_host:
-            record["source_host"] = source_host
-            record["source_session"] = source_session
-        items.append(record)
-        overflow = items[:-MAX_FILES_PER_SCOPE] if len(items) > MAX_FILES_PER_SCOPE else []
-        kept = items[-MAX_FILES_PER_SCOPE:]
+        items = _load_index(index_path)
+        records, written = [], []
+        try:
+            for data, ext in images:
+                ext = str(ext or "").lower()
+                if not isinstance(data, bytes) or not data or len(data) > MAX_IMAGE_BYTES:
+                    raise ArtifactError("生成图为空或超过大小限制。")
+                if ext not in IMAGE_EXTENSIONS:
+                    raise ArtifactError("不支持的生成图格式。")
+                artifact_id = uuid.uuid4().hex
+                filename = f"{'web-image' if source_host else 'generated'}{ext}"
+                target = _file_path(root, artifact_id, filename)
+                lookup = _lookup_path(artifact_id)
+                if target.exists() or lookup.exists() or not safe_write_bytes(target, data):
+                    raise OSError("生成图写入失败")
+                written.append(target)
+                _record_lookup(artifact_id, uid, cid)
+                written.append(lookup)
+                record = {
+                    "id": artifact_id, "filename": filename, "mime": IMAGE_EXTENSIONS[ext],
+                    "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                    "kind": "image", "created_at": time.time(), "revision": 1,
+                    "uid": uid, "char_id": cid,
+                }
+                if source_host:
+                    record.update(source_host=source_host, source_session=source_session)
+                records.append(record)
+            items.extend(records)
+            overflow, kept = items[:-MAX_FILES_PER_SCOPE], items[-MAX_FILES_PER_SCOPE:]
+            _store_index(index_path, kept)
+        except Exception:
+            for path in written:
+                path.unlink(missing_ok=True)
+            raise
         for old in overflow:
             try:
                 old_id = str(old.get("id") or "")
@@ -412,10 +414,9 @@ def _store_image(data: bytes, *, ext: str, user_id: str | None, char_id: str | N
                     lookup.unlink()
             except Exception:
                 pass
-        _store_index(index_path, kept)
-        _record_lookup(artifact_id, uid, cid)
-        _collect(record)
-    return public_payload(record)
+        for record in records:
+            _collect(record)
+    return [public_payload(record) for record in records]
 
 
 def _is_image_record(record: dict) -> bool:

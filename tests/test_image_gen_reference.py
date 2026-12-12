@@ -38,7 +38,7 @@ class FakeResp:
         pass
 
     def json(self):
-        return {"data": [{"b64_json": base64.b64encode(b"\x89PNGout").decode()}]}
+        return {"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}
 
 
 class FakeClient:

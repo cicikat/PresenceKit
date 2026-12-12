@@ -7,7 +7,9 @@ from pydantic import BaseModel
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
-from core import config_loader, image_gen
+from core import config_loader, image_gen, character_context
+from core.image_protocol.errors import GenerationError
+from core.image_protocol.routes import capabilities
 
 router = APIRouter(dependencies=[Depends(require_scopes("admin"))])
 
@@ -16,7 +18,7 @@ class Discovery(BaseModel):
     base_url: str
     api_key: str = ""
     preset_name: str | None = None
-    provider_kind: str = "openai_compatible"
+    provider_kind: str = "auto"
     search: str = "FLUX"
 
 
@@ -30,10 +32,19 @@ async def discover_image_models(body: Discovery):
         if body.provider_kind == "venice":
             from core.venice_images import api_root
             body.base_url = api_root(body.base_url)
-        url = catalogue_url(body.base_url)
+        from urllib.parse import urlsplit
+        if body.provider_kind == "async" or urlsplit(body.base_url).hostname == "queue.fal.run":
+            return {"status": "unsupported", "models": []}
+        native = body.provider_kind == "gemini" or (
+            body.provider_kind == "auto" and urlsplit(body.base_url).hostname == "generativelanguage.googleapis.com"
+            and not body.base_url.rstrip("/").endswith("/openai"))
+        def root(value):
+            return value.rstrip("/") + "/v1beta" if native and not urlsplit(value).path.rstrip("/") else value
+        protocol = "gemini_generate_content" if native else "chat_completions"
+        url = catalogue_url(root(body.base_url), protocol)
         key = body.api_key.strip()
         if not key and saved.get("api_key"):
-            if url != catalogue_url(saved["base_url"]):
+            if url != catalogue_url(root(saved["base_url"]), protocol):
                 return {"status": "key_required", "models": []}
             key = saved["api_key"]
         if body.provider_kind == "venice":
@@ -42,7 +53,7 @@ async def discover_image_models(body: Discovery):
         if body.provider_kind == "runware":
             from core.runware_images import discover as runware_discover
             return await runware_discover(body.base_url, key, body.search)
-        return await discover(body.base_url, key, "chat_completions", "bearer")
+        return await discover(root(body.base_url), key, protocol, "bearer")
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -98,24 +109,28 @@ async def test_image_preset(name: str):
     if preset.get("test_model"):
         preset = {**preset, "model": preset["test_model"], "extra_params": preset.get("test_extra_params") or {}}
     tested_model = preset["model"]
+    state = {"configured_model": configured_model, "tested_model": tested_model,
+             "same_model": configured_model == tested_model}
     started = time.perf_counter()
     try:
-        raw = await request_image("A small blue circle on a white background.", {"name": name, **preset})
-        # A base64 error page is not a successful image probe.
-        import io
-        from PIL import Image
-        with Image.open(io.BytesIO(raw)) as img:
-            if img.width * img.height > 40_000_000:
-                raise ValueError("image too large")
-            img.verify()
-        return {"ok": True, "duration_ms": int((time.perf_counter() - started) * 1000), "bytes": len(raw),
-                "configured_model": configured_model, "tested_model": tested_model, "same_model": configured_model == tested_model}
+        result = await request_image("A small blue circle on a white background.", {"name": name, **preset},
+                                     char_id=character_context.configured_character_id(), batch=True)
+        state.update(ok=True, bytes=sum(len(data) for data, _ in result.images), count=len(result.images),
+                     protocol=result.protocol, fallback=result.fallback, cache_hit=result.cache_hit)
     except Exception as exc:
-        category = getattr(exc, "error_category", "generation_failed")
-        # Neither provider error bodies nor connection strings are safe to echo.
-        return {"ok": False, "duration_ms": int((time.perf_counter() - started) * 1000),
-                "error_category": category, "message": "服务商余额不足，请充值后重试" if category == "insufficient_balance" else "生成测试失败，请检查地址、密钥、模型与图片协议（" + category + "）",
-                "configured_model": configured_model, "tested_model": tested_model, "same_model": configured_model == tested_model}
+        error = exc if isinstance(exc, GenerationError) else GenerationError("upstream")
+        state.update(ok=False, error_category=error.error_category, message=str(error),
+                     protocol=error.protocol, fallback=error.fallback, cache_hit=error.cache_hit)
+    return {**state, "duration_ms": int((time.perf_counter() - started) * 1000)}
+
+
+@router.delete("/image-gen-presets/presets/{name}/capabilities")
+async def clear_image_capabilities(name: str):
+    preset = image_gen.catalog()["presets"].get(name)
+    if not preset:
+        raise HTTPException(404, "生图连接不存在")
+    rows = capabilities({"name": name, **preset}, character_context.configured_character_id(), clear=True)
+    return {"ok": True, "cleared": len(rows)}
 
 
 def _reference_owner(char_id: str) -> str:

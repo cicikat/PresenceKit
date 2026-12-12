@@ -8,6 +8,7 @@ from PIL import Image
 
 from admin.routers import image_generation_controls as controls, settings_llm, character
 from core import image_gen
+from core.image_protocol.result import Result
 
 
 @pytest.fixture
@@ -58,7 +59,7 @@ async def test_probe_works_when_global_off_and_does_not_create_artifacts(config,
     from core.tools import chat_artifacts
     raw = io.BytesIO()
     Image.new("RGB", (2, 2)).save(raw, format="PNG")
-    remote = AsyncMock(return_value=raw.getvalue())
+    remote = AsyncMock(return_value=Result([(raw.getvalue(), ".png")], "images"))
     monkeypatch.setattr("core.tools.image_gen.request_image", remote)
     chat_artifacts.begin_turn_collection()
     result = await controls.test_image_preset("one")
@@ -119,7 +120,7 @@ async def test_actual_generation_and_edits_requests_include_user_constraint(conf
     class Client:
         async def post(self, url, **kw):
             captured.append(kw)
-            return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"image").decode()}]}, request=httpx.Request("POST", url))
+            return httpx.Response(200, json={"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}, request=httpx.Request("POST", url))
         async def aclose(self): pass
     monkeypatch.setattr("core.tools.image_gen.make_model_http_client", lambda *a: Client())
     await request_image("a tree", {"name": "one", **preset}, image_bytes=(b"reference", "image/png", "test") if reference else None)
@@ -132,7 +133,7 @@ async def test_premium_connection_probe_uses_only_configured_cheap_model(config,
     import io
     raw = io.BytesIO(); Image.new('RGB',(2,2)).save(raw,format='PNG')
     config['image_gen']['presets']['one'].update(test_model='cheap-model',test_extra_params={'steps':4})
-    remote=AsyncMock(return_value=raw.getvalue());monkeypatch.setattr('core.tools.image_gen.request_image',remote)
+    remote=AsyncMock(return_value=Result([(raw.getvalue(), ".png")], "images"));monkeypatch.setattr('core.tools.image_gen.request_image',remote)
     result=await controls.test_image_preset('one')
     assert remote.call_args.args[1]['model']=='cheap-model'
     assert remote.call_args.args[1]['extra_params']=={'steps':4}

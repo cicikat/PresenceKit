@@ -1,7 +1,7 @@
 """Named image-generation presets for the character-callable generate_image tool.
 
-``image_gen.presets`` holds named generation connections (OpenAI-compatible
-POST /images/generations). Each preset carries a hand-written description and
+``image_gen.presets`` holds named generation connections (automatic or pinned
+image protocols). Each preset carries a hand-written description and
 a show_to_llm flag; the LLM picks a preset by name at call time. Per-character
 allowlist lives in ``presence_ext.image_gen`` (list of names) on the card.
 """
@@ -53,7 +53,7 @@ def tools_enabled() -> bool:
 
 
 def _normalize_preset(payload: dict) -> dict:
-    provider_kind = str(payload.get("provider_kind") or "openai_compatible")
+    provider_kind = str(payload.get("provider_kind") or "auto")
     extra = payload.get("extra_params")
     return {
         "description": str(payload.get("description") or ""),

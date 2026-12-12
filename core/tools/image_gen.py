@@ -1,19 +1,14 @@
-"""generate_image tool: OpenAI-compatible image generation, artifacts delivery."""
+"""generate_image tool: protocol-routed image generation, artifacts delivery."""
 from __future__ import annotations
 
-import base64
 import json
-import logging
-import time
 
-import httpx
-
-from core import image_gen, api_call_log, character_image_reference
+from core import image_gen, character_image_reference
 from core.model_network import make_model_http_client
-from core.tools.chat_artifacts import ArtifactError, store_generated_image
+from core.tools.chat_artifacts import store_generated_images
+from core.image_protocol.engine import generate
+from core.image_protocol.request import Request
 from core.tools.tool_result import ToolResult
-
-logger = logging.getLogger(__name__)
 
 _TIMEOUT_S = 120.0
 
@@ -56,186 +51,28 @@ async def generate_image(
         )
         if len(image_bytes[0]) > 20 * 1024 * 1024:
             raise ValueError("参考图总尺寸超过 20MB 上限。")
-    raw = await request_image(prompt, resolved, image_bytes=image_bytes, width=width, height=height)
-    stored = store_generated_image(raw, ext=".png", user_id=user_id, char_id=char_id)
-    raw = json.dumps({
-            "status": "generated",
-            "id": stored["id"],
-            "filename": stored["filename"],
-            "mime": stored["mime"],
-            "size": stored["size"],
-            "note": "图片已生成，用户会看到图片卡片；不要说出工具名，也不要编造本机路径。",
-        }, ensure_ascii=False)
-    return ToolResult(
-        raw_data=raw,
-        safe_summary=raw,
-        meta={"validity": "current_turn"},
-    )
+    result = await request_image(prompt, resolved, image_bytes=image_bytes, width=width,
+                                 height=height, char_id=char_id, batch=True)
+    cards = store_generated_images(result.images, user_id=user_id, char_id=char_id)
+    files = [{k: card[k] for k in ("id", "filename", "mime", "size")} for card in cards]
+    payload = {
+        "status": "generated", **files[0], "protocol": result.protocol,
+        "note": "图片已生成，用户会看到图片卡片；不要说出工具名，也不要编造本机路径。",
+    }
+    if len(files) > 1:
+        payload["images"] = files
+    if result.caption:
+        payload["provider_caption"] = result.caption
+    raw = json.dumps(payload, ensure_ascii=False)
+    return ToolResult(raw_data=raw, safe_summary=raw, meta={"validity": "current_turn"})
 
 
-async def request_image(prompt: str, resolved: dict, *, image_bytes=None, width=None, height=None) -> bytes:
-    """Shared production/probe request; never stores an artifact or touches chat state."""
-    prompt = image_gen.constrained_prompt(prompt.strip())
-    if resolved.get("provider_kind") == "venice":
-        from core.venice_images import request_image as venice_request
-        return await venice_request(prompt, resolved, image_bytes=image_bytes, width=width, height=height)
-    if resolved.get("provider_kind") == "runware":
-        from core.runware_images import request_image as runware_request
-        return await runware_request(prompt, resolved, image_bytes=image_bytes, width=width, height=height)
-    if image_bytes is not None:
-        url = resolved["base_url"].rstrip("/") + "/images/edits"
-        headers = {"User-Agent": "PresenceKit/1.0"}
-        if resolved["api_key"]:
-            headers["Authorization"] = f"Bearer {resolved['api_key']}"
-        started = time.perf_counter()
-        client = make_model_http_client(None, httpx.Timeout(timeout=_TIMEOUT_S, connect=10.0))
-        try:
-            ref_data, ref_mime, _src = image_bytes
-            ext = ref_mime.split("/")[-1].replace("jpeg", "jpg")
-            response = await client.post(
-                url,
-                headers=headers,
-                files={"image": (f"reference.{ext}", ref_data, ref_mime)},
-                data={"model": resolved["model"], "prompt": prompt.strip(), "n": "1", "response_format": "b64_json"},
-            )
-            response.raise_for_status()
-        except Exception as exc:
-            _log_failure(resolved, started, exc)
-            raise _media_error(exc, resolved) from exc
-        finally:
-            try:
-                await client.aclose()
-            except Exception:
-                pass
-    else:
-        body: dict = {
-            "model": resolved["model"],
-            "prompt": prompt.strip(),
-            "n": 1,
-            "response_format": "b64_json",
-        }
-        extra = resolved.get("extra_params") or {}
-        body.update(extra)
-        body["prompt"] = prompt
-        if width or height:
-            body.setdefault("size", f"{int(width) if width else 1024}x{int(height) if height else 1024}")
-        url = resolved["base_url"].rstrip("/") + "/images/generations"
-        headers = {"Content-Type": "application/json", "User-Agent": "PresenceKit/1.0"}
-        if resolved["api_key"]:
-            headers["Authorization"] = f"Bearer {resolved['api_key']}"
-        started = time.perf_counter()
-        client = make_model_http_client(None, httpx.Timeout(timeout=_TIMEOUT_S, connect=10.0))
-        try:
-            response = await client.post(url, headers=headers, json=body)
-            response.raise_for_status()
-        except Exception as exc:
-            _log_failure(resolved, started, exc)
-            raise _media_error(exc, resolved) from exc
-        finally:
-            try:
-                await client.aclose()
-            except Exception:
-                pass
-    try:
-        payload = response.json()
-    except Exception as exc:
-        api_call_log.append(
-            caller="image_gen",
-            purpose="generate_image",
-            provider=resolved["provider_kind"],
-            model=resolved["model"],
-            duration_ms=int((time.perf_counter() - started) * 1000),
-            ok=False,
-            output_hint="",
-            protocol="images_generations",
-            error_category="protocol_incompatible",
-        )
-        raise ValueError("生成图返回的不是有效 JSON。") from exc
-    data = (payload.get("data") or [{}])[0] if isinstance(payload, dict) else {}
-    b64 = data.get("b64_json") if isinstance(data, dict) else None
-    if not b64:
-        api_call_log.append(
-            caller="image_gen",
-            purpose="generate_image",
-            provider=resolved["provider_kind"],
-            model=resolved["model"],
-            duration_ms=int((time.perf_counter() - started) * 1000),
-            ok=False,
-            output_hint="",
-            protocol="images_generations",
-            error_category="protocol_incompatible",
-        )
-        raise ValueError("生成图返回缺少图片数据。")
-    try:
-        raw = base64.b64decode(str(b64), validate=True)
-    except Exception as exc:
-        api_call_log.append(
-            caller="image_gen",
-            purpose="generate_image",
-            provider=resolved["provider_kind"],
-            model=resolved["model"],
-            duration_ms=int((time.perf_counter() - started) * 1000),
-            ok=False,
-            output_hint="",
-            protocol="images_generations",
-            error_category="protocol_incompatible",
-        )
-        raise ValueError("生成图返回的数据不是有效 base64。") from exc
-    if len(raw) > image_gen.MAX_IMAGE_BYTES:
-        raise ValueError("生成的图片超过 25MB 上限。")
-    api_call_log.append(
-        caller="image_gen",
-        purpose="generate_image",
-        provider=resolved["provider_kind"],
-        model=resolved["model"],
-        duration_ms=int((time.perf_counter() - started) * 1000),
-        ok=True,
-        output_hint=f"{len(raw)} bytes",
-        protocol="images_generations",
-    )
-    return raw
-
-
-def _log_failure(resolved: dict, started: float, exc: BaseException) -> None:
-    status = getattr(exc, "response", None)
-    error_category = image_gen_httpx_error_category(exc)
-    api_call_log.append(
-        caller="image_gen",
-        purpose="generate_image",
-        provider=resolved["provider_kind"],
-        model=resolved["model"],
-        duration_ms=int((time.perf_counter() - started) * 1000),
-        ok=False,
-        output_hint="",
-        protocol="images_generations",
-        error_category=error_category,
-    )
-
-
-def _media_error(exc: BaseException, resolved: dict) -> ValueError:
-    """Wrap a provider failure, carrying the unified media code (E1-04).
-
-    The user-facing text keeps the existing shape; the structured info
-    rides along so callers/audit can distinguish auth / quota / timeout /
-    parse failures without reading the provider's raw body.
-    """
-    from core.errors.faults import classify_media_error
-
-    err = ValueError(
-        f"生成图失败（预设 {resolved['name']}，{image_gen_httpx_error_category(exc)}）。"
-    )
-    err.error_info = classify_media_error(  # type: ignore[attr-defined]
-        exc, operation="image.generate",
-        provider=str(resolved.get("provider_kind") or ""),
-        model=str(resolved.get("model") or ""),
-    )
-    return err
-
-
-def image_gen_httpx_error_category(exc: BaseException) -> str:
-    from core.llm_protocol import error_category_for_exception
-
-    return error_category_for_exception(exc) if not isinstance(exc, (TimeoutError,)) else "timeout"
+async def request_image(prompt: str, resolved: dict, *, image_bytes=None, width=None,
+                        height=None, char_id=None, batch=False):
+    """Shared probe/tool pipeline; retain the bytes-only caller contract by default."""
+    req = Request(resolved, image_gen.constrained_prompt(prompt.strip()), image_bytes, width, height)
+    result = await generate(req, char_id, make_model_http_client, _TIMEOUT_S)
+    return result if batch else result.images[0][0]
 
 
 def register_tools(registry: dict) -> None:
