@@ -748,7 +748,7 @@ class SessionWorkingMemory:
         if thread.get("goal"):
             lines.append(f"目标：{thread['goal']}")
         if thread.get("summary"):
-            lines.append(f"当前状态：{thread['summary']}")
+            lines.append(f"话题摘录：{thread['summary']}")
         if thread.get("decisions"):
             lines.append("已确认决定：" + "；".join(thread["decisions"]))
         if thread.get("open_questions"):

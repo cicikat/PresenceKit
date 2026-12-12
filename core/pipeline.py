@@ -86,13 +86,8 @@ class Pipeline:
             self.character_state.refresh()
             _char_id = self.character_state.current_character_id()
         from core import prompt_builder
-        from core.config_loader import get_config
-        from datetime import datetime
-        _now = datetime.now()
-        _current_time = (
-            _now.strftime("%Y年%m月%d日 %H:%M 星期")
-            + ["一", "二", "三", "四", "五", "六", "日"][_now.weekday()]
-        )
+        from core.reality_clock import current_time
+        _current_time = current_time()
 
         from core.tag_rules import get_tags
         _tags = tags if tags is not None else get_tags(content)
