@@ -62,7 +62,7 @@ def _hash_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _mime_for(filename: str) -> str:
+def original_media_type(filename: str) -> str:
     suffix = Path(filename or "").suffix.lower()
     return {
         ".jpg": "image/jpeg",
@@ -175,7 +175,10 @@ def resolve_chat_media(sha256: str, *, uid: str, char_id: str) -> ChatMediaRecor
         return ChatMediaRecord(
             sha256=digest,
             filename=filename,
-            mime=str(row.get("media_type") or _mime_for(filename)),
+            # Older image records describe the model's normalized copy (often
+            # JPEG), while the stored bytes are always the original upload.
+            mime=(original_media_type(filename) if row.get("source") == "upload_image"
+                  else str(row.get("media_type") or original_media_type(filename))),
             path=path,
             source="character_library",
             size=path.stat().st_size,
@@ -200,7 +203,7 @@ def resolve_chat_media(sha256: str, *, uid: str, char_id: str) -> ChatMediaRecor
     return ChatMediaRecord(
         sha256=digest,
         filename=filename,
-        mime=_mime_for(filename),
+        mime=original_media_type(filename),
         path=path,
         source="inbox",
         size=path.stat().st_size,

@@ -129,6 +129,39 @@ def test_gc_protects_retained_library_blob(sandbox, monkeypatch):
     assert inbox.exists()
 
 
+def test_original_upload_mime_survives_conversion_cache_and_old_records(sandbox, monkeypatch):
+    """Vision consumes JPEG, but the scoped download must serve the original WebP."""
+    import asyncio
+    import io
+    from PIL import Image
+    from core import media_processor, llm_client, config_loader, character_document_library as library
+
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8)).save(buf, "WEBP")
+    original = buf.getvalue()
+    digest = _digest(original)
+    async def chat(messages, **kwargs):
+        assert messages[0]["content"][0]["image_url"]["url"].startswith("data:image/jpeg;")
+        return "test image"
+
+    monkeypatch.setattr(llm_client, "chat", chat)
+    monkeypatch.setattr(config_loader, "get_config", lambda: {"image_recognition": {"mode": "vision"}})
+    monkeypatch.setattr(library, "_config", lambda: {"retain_raw_uploads": True})
+    for _ in range(2):
+        result = asyncio.run(media_processor.ingest_image_bytes([(original, "test.webp")],
+                             uid="test_owner", char_id=TEST_CHAR_ID))
+        assert result == ["test image"]
+        assert library.search("test_owner", TEST_CHAR_ID, sha256=digest)[0]["media_type"] == "image/webp"
+    library.store_upload(uid="test_owner", char_id=TEST_CHAR_ID, filename="test.webp",
+                         media_type="image/jpeg", sha256=digest, searchable_text="old image",
+                         source="upload_image", raw_bytes=original)
+    _scoped(sandbox, "emt_chat", ["chat"])
+    response = _client(monkeypatch).get(f"/chat/media/{digest}", headers={"Authorization": "Bearer emt_chat"})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/webp"
+    assert response.content == original
+
+
 def test_download_and_observability_scopes(sandbox, monkeypatch):
     from core.config_loader import get_config
     from core.sandbox import get_paths

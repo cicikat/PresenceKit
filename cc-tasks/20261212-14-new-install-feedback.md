@@ -18,7 +18,7 @@
 - [x] D 验证 Token 页首次加载、刷新和权限显示，核查同类空节点。
 - [x] E 无在线通道且无新消息时降低 interval 频率，验证恢复和其他主动来源不受影响。
 - [x] F 核查工具长摘要，保留真实结果和明确的截断说明，避免自动重放。
-- [ ] G 桌面发送及历史图片按会话验证，核查同类文件。原生与跨端实测单列。
+- [x] G 桌面发送及历史图片按会话验证，核查同类文件。原生与跨端实测单列。
 
 删除候选为过期的模板兼容分支，待旧配置迁移后另行评估。
 
@@ -33,3 +33,10 @@
 **E 验证** 修前离线且无消息仍入队。pytest tests/test_brief148_autonomy_dedupe.py tests/test_scheduler_autonomy_effective_state.py tests/test_desktop_wake_autonomy.py tests/test_autonomy_dream_retry_split.py 共 37 通过。验证无连接时仅放缓 interval，桌面文件回退不计在线，定点、新消息、移动恢复和长时间闲置均覆盖。
 
 **F 验证** 原链路复现 3,000 字被截和列表跨轮丢失。pytest tests/test_mcp_client.py tests/test_context_continuity.py tests/test_tool_result_pins.py tests/test_autonomy_context_grounding.py tests/test_autonomy.py tests/test_tool_schema_portable.py 共 118 通过。普通工具限额保持，MCP 上限 4,000 字，超长标注且不自动重试。
+
+## 扩展核查
+
+- [ ] R 处理 CI 发现的自主依赖方向和双语截断说明回归。与 a440057 的失败清单对照，禁止扩大架构豁免。
+- [ ] H 对齐表情包上传、发送与资源自检。验证英文情绪、默认目录、WebP、角色优先级、空池诊断。保留空素材状态，不替用户选择图片。
+
+**G 验证** 桌面 8764b8fab6478f52429c07c48c2e382010e3ad66 定向 76 通过、Rust 114 通过 4 忽略、浏览器历史图/重试/放大通过（模拟 IPC）。后端原图类型修前 WebP 错报 JPEG，修后 chat_media、char_name_provider、media_reread_modes、media_ingest_errors、desktop_chat_receipts、chat_log_chronology、image_failopen_workorder_b 共 46 通过，清理重复导入再验 10 通过。手机 29a0284037a46e1830addf6e82c1a615acad1d1b 已有会话读图，未改协议，原生组合 not_verified。

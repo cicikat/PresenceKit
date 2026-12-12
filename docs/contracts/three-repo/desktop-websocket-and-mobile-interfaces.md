@@ -43,6 +43,7 @@ header。当前消息全集：
 
 | IPC 族 | 代表 command | 后端接口/边界 |
 |---|---|---|
+| 聊天原图（observe） | `preview_chat_media` 按当前会话读取历史 `media_refs` 中的可用图片，核对 SHA-256；无附言也保留图片气泡 | `GET /chat/media/{sha256}` 需要 chat 权限与对应角色会话。原件回传原始媒体类型，与识图模型使用的副本分开。原生双端联调待验收。 |
 | 对话/历史 | `send_chat`、`desktop_wake`、`load_history`、`load_chat_log_dates`、`load_chat_log_day` | `/desktop/chat`、`/desktop/wake`、`/memory/*`、`/chat-log/*` |
 | 状态/内容 | `load_garden_state`、`load_diary_list`、`load_diary_entry`、`load_mood_state`、`load_activity_state`、`load_sensor_realtime` | `/garden/*`、`/diary/*`、`/mood/*`、`/activity/current`、`/sensor/realtime` |
 | 原生 WS | `native_ws_connect`、`native_ws_send`、`native_ws_disconnect` | `/ws/desktop`；Rust 通过 `client-ws-message` / `client-ws-close` 事件转给 WebView |

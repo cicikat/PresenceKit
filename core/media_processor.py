@@ -255,6 +255,7 @@ async def ingest_image_bytes(
         from core import image_recognition
         from core.config_loader import get_config
         from core.image_presets import resolve_purpose
+        from core.chat_media import original_media_type
         recognition_config = get_config()
         try:
             _chat_route = resolve_purpose('chat_upload', recognition_config)
@@ -288,7 +289,7 @@ async def ingest_image_bytes(
                     try:
                         from core.character_document_library import store_upload
                         store_upload(uid=uid, char_id=char_id, filename=Path(filename).name,
-                                     media_type={".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif"}.get(suffix, "image/jpeg"),
+                                     media_type=original_media_type(filename),
                                      sha256=sha256, searchable_text=cached, source="upload_image", raw_bytes=data)
                     except Exception:
                         logger.warning("[media_processor] character library cached image import failed", exc_info=True)
@@ -377,7 +378,7 @@ async def ingest_image_bytes(
                     from core.character_document_library import store_upload
                     store_upload(
                         uid=uid, char_id=char_id, filename=filename,
-                        media_type=item["media_type"], sha256=item["sha256"],
+                        media_type=original_media_type(filename), sha256=item["sha256"],
                         searchable_text=description, source="upload_image", raw_bytes=item["data"],
                     )
                 except Exception:
