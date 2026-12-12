@@ -176,11 +176,60 @@ def responsive(m, width):
     return checks
 
 
+def requests_and_consumer(m):
+    from core import credential_vault as vault
+
+    checks = {}
+    cancel = vault.create_request(label="Discard fixture")
+    request = vault.create_request(label="Keep fixture", kind="token", url="https://fixture.invalid/")
+    page = m.page()
+    assert m.login(page)
+    open_vault(page)
+    pending = page.locator('[data-action="vaultFillFromRequest"]')
+    before = len(vault.list_credentials())
+    pending.first.wait_for()
+    page.locator('[data-action="vaultCancelRequest"]').first.click()
+    page.wait_for_function("""() => document.querySelectorAll('[data-action="vaultFillFromRequest"]').length === 1""")
+    checks["cancelled"] = (vault.get_request(cancel["credential_request_id"])["status"] == "cancelled"
+                            and len(vault.list_credentials()) == before)
+    pending.first.click()
+    checks["pinned"] = all(page.locator("#vault-f-" + key).is_disabled() for key in ("label", "url", "kind"))
+    page.locator("#vault-f-secret").fill(secrets.token_hex(24))
+    save = page.locator('[data-action="vaultSaveCredential"]')
+    save.scroll_into_view_if_needed()
+    box = save.bounding_box()
+    write_count = len(m.writes)
+    with page.expect_response(lambda r: r.url.endswith("/vault/credentials") and r.request.method == "GET"):
+        page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.locator("#vault-table-body tr").filter(has_text="Keep fixture").wait_for()
+    state = vault.get_request(request["credential_request_id"])
+    checks["one_binding"] = (len(vault.list_credentials()) == before + 1 and state["status"] == "submitted"
+                             and len(m.writes) == write_count + 1)
+    checks["no_pending"] = not vault.list_pending_requests() and page.locator("#vault-pending-banner").is_hidden()
+    credential = state["submitted_credential_id"]
+    checks["consumer"] = bool(vault.build_injection([credential])["env"])
+    for idx in range(16):
+        vault.create_credential(label=f"Row {idx}", secret_value=secrets.token_hex(16))
+    page.locator('[data-action="loadVaultPage"]').click()
+    row = page.locator("#vault-table-body tr").filter(has_text="Row 15")
+    toggle = row.locator('[data-action="vaultToggleEnabled"]')
+    toggle.scroll_into_view_if_needed()
+    top = page.evaluate("document.querySelector('main').scrollTop")
+    toggle.press("Enter")
+    row.get_by_text("已停用").wait_for()
+    checks["stable_scroll"] = top > 0 and abs(page.evaluate("document.querySelector('main').scrollTop") - top) <= 2
+    checks["stable_focus"] = toggle.evaluate("el => el === document.activeElement")
+    checks["toggle_only"] = m.writes[-1][3] == ["enabled"] and not vault.list_credentials()[-1]["enabled"]
+    page.close()
+    return checks
+
+
 if __name__ == "__main__":
     with mounted(allowed) as m:
         results = check(m)
         for width in (1440, 480, 360):
             results.update({f"{width}.{k}": v for k, v in responsive(m, width).items()})
+        results.update(requests_and_consumer(m))
         failed = [name for name, passed in results.items() if not passed]
         print(json.dumps({"checks": len(results), "failed": failed, "js_errors": m.errors}))
         assert not failed and not m.errors

@@ -242,3 +242,42 @@ def test_cancel_submit_race_has_one_winner(panel, monkeypatch):
     state = vault.get_request(req["credential_request_id"])["status"]
     assert calls == [state]
     assert count(panel) == int(state == "submitted")
+
+
+def _separate_worker(barrier, store, ledger, request_id, fields, results):
+    from unittest.mock import patch
+
+    with patch.object(vault, "_vault_path", return_value=store), patch.object(
+        vault, "_requests_path", return_value=ledger
+    ):
+        vault.reset_key_cache_for_tests()
+        barrier.wait(timeout=30)
+        item, _, created = vault.submit_request(request_id, **fields)
+        results.put((item["credential_id"], created))
+
+
+def test_independent_workers_share_one_binding(panel):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    barrier, results = ctx.Barrier(2), ctx.Queue()
+    fields = pending()
+    request_id = fields.pop("credential_request_id")
+    args = (barrier, vault._vault_path(), vault._requests_path(), request_id, fields, results)
+    workers = [ctx.Process(target=_separate_worker, args=args) for _ in range(2)]
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=60)
+            assert worker.exitcode == 0
+        replies = [results.get(timeout=5) for _ in workers]
+        assert len({cid for cid, _ in replies}) == 1
+        assert sum(created for _, created in replies) == 1
+        assert count(panel) == 1
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join(timeout=5)
+        results.close()
