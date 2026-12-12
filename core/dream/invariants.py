@@ -52,12 +52,12 @@ def _archive_turns(dream_id: str, char_id: str) -> list[dict[str, Any]]:
     try: return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     except Exception: return []
 
-async def observe(uid: str, dream_id: str, *, world_id: str, char_id: str = DEFAULT_CHAR_ID) -> None:
+async def observe(uid: str, dream_id: str, *, world_id: str, char_id: str = DEFAULT_CHAR_ID) -> bool | str:
     """Extract and aggregate observations; failure never blocks dream exit."""
     try:
         turns = _archive_turns(dream_id, char_id)
         dialogue = "\n".join(f"[{t.get('role', '?')}] {str(t.get('content') or '')[:220]}" for t in turns)
-        if not dialogue: return
+        if not dialogue: return "skipped"
         from core import llm_client
         raw = await llm_client.chat(
             [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": dialogue[:1800]}],
@@ -66,10 +66,14 @@ async def observe(uid: str, dream_id: str, *, world_id: str, char_id: str = DEFA
             max_tokens_override=280,
         )
         payload = json.loads(str(raw).replace("```json", "").replace("```", "").strip())
-        for item in valid_items(payload):
-            await merge(uid, item, dream_id=dream_id, world_id=world_id, char_id=char_id)
+        items = valid_items(payload)
+        for item in items:
+            if await merge(uid, item, dream_id=dream_id, world_id=world_id, char_id=char_id) is False:
+                return False
+        return True if items else "skipped"
     except Exception as exc:
         logger.warning("[invariants] observation skipped uid=%s dream=%s: %s", uid, dream_id, exc)
+        return False
 
 async def _relation(candidate: dict[str, str], existing: dict[str, Any], *, char_id: str) -> str:
     from core.decision_contract import closed, DecisionRequest, Question
@@ -89,7 +93,7 @@ async def _relation(candidate: dict[str, str], existing: dict[str, Any], *, char
     )).strip().lower()
     return answer if answer in {"same", "contradicts", "different"} else "different"
 
-async def merge(uid: str, candidate: dict[str, str], *, dream_id: str, world_id: str, char_id: str = DEFAULT_CHAR_ID) -> None:
+async def merge(uid: str, candidate: dict[str, str], *, dream_id: str, world_id: str, char_id: str = DEFAULT_CHAR_ID) -> bool:
     entries, now = load(uid, char_id=char_id), time.time()
     for entry in entries:
         relation = await _relation(candidate, entry, char_id=char_id)
@@ -97,15 +101,15 @@ async def merge(uid: str, candidate: dict[str, str], *, dream_id: str, world_id:
             entry["count"] = int(entry.get("count") or 0) + 1
             entry["worlds_seen"] = sorted(set(entry.get("worlds_seen") or []) | {world_id})
             entry["last_seen"] = now
-            save(uid, entries, char_id=char_id); return
+            return save(uid, entries, char_id=char_id)
         if relation == "contradicts" and int(entry.get("count") or 0) >= HIGH_CONVERGENCE_COUNT:
             conflicts = entry.setdefault("contradicted_by", [])
             if not any(str(x.get("dream_id")) == dream_id for x in conflicts if isinstance(x, dict)):
                 conflicts.append({"dream_id": dream_id, "summary": candidate["response"]})
             entry["last_seen"] = now
-            save(uid, entries, char_id=char_id); return
+            return save(uid, entries, char_id=char_id)
     entries.append({"situation": candidate["situation"], "response": candidate["response"], "count": 1, "worlds_seen": [world_id], "first_seen": now, "last_seen": now, "contradicted_by": []})
-    save(uid, entries, char_id=char_id)
+    return save(uid, entries, char_id=char_id)
 
 def select_for_postcard(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> dict[str, Any] | None:
     """Only the archive postcard product may cite one strong observation."""

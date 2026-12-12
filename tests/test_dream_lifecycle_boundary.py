@@ -56,7 +56,7 @@ async def enter(client):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["ordinary", "accept", "retained", "empty", "switch", "resume"])
+@pytest.mark.parametrize("kind", ["ordinary", "accept", "retained", "empty", "switch", "resume", "reload"])
 async def test_late_results_have_no_authority_over_next_session(rig, monkeypatch, kind):
     """Neither normal, accepted nor failed retention responses may resurrect old state."""
     from core.dream import session_control
@@ -84,7 +84,9 @@ async def test_late_results_have_no_authority_over_next_session(rig, monkeypatch
             request = client.post("/dream/chat", json={**token, "message": "我要醒"})
         task = asyncio.create_task(request)
         await asyncio.wait_for(invoked.wait(), 4)
-        if kind == "switch":
+        if kind == "reload":
+            rig.pl.character_state.character = SimpleNamespace(name="same_role_new_card")
+        elif kind == "switch":
             rig.pl.character_state.active_character_id = "fixture_other"
         elif kind == "resume":
             resumed = await client.post("/dream/resume", json=token)
@@ -148,6 +150,7 @@ async def test_continuation_receipts_are_not_client_acks(rig, monkeypatch, outco
         rig.pl.generation.run_llm.side_effect = switch
     monkeypatch.setattr("core.turn_sink.record_assistant_turn", sink)
     if outcome == "restart":
+        monkeypatch.setattr("core.character_context.selected_character_id_or_none", lambda: CHAR)
         obs.record(UID, did, char_id=CHAR, delivery_kind=obs.DELIVERY_CONTINUATION,
                    lifecycle="pending", reason_code="continuation_queued")
         assert await rc.recover_pending() == 1

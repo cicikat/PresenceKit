@@ -75,8 +75,16 @@ def bind_view(read_character):
     """Pin the current UI view, not the role playing the dream (which is frozen)."""
     if not callable(read_character):
         return None
-    selected = getattr(read_character(), "active_character_id", None)
-    return lambda: getattr(read_character(), "active_character_id", None) == selected
+    first = read_character()
+    selected = getattr(first, "active_character_id", None)
+    loaded = getattr(first, "character", None)
+
+    def unchanged():
+        current = read_character()
+        return (getattr(current, "active_character_id", None) == selected
+                and getattr(current, "character", None) is loaded)
+
+    return unchanged
 
 
 def check_request(state, body):

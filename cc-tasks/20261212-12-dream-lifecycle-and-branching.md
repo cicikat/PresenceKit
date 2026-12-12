@@ -24,3 +24,16 @@
 ## 交付与回滚
 
 每阶段独立提交与回归，记录 SHA、命令、结果和未验边界。P2 可关闭开关，P1 可停恢复、保留原始档案及任务记录，按逆序回滚对应代码；P0 回滚前暂停入梦并等待在途请求结束。保留已有档案、投递证据与失败状态，不靠清空数据回滚。
+
+## 本地交付边界
+
+- P0 f92c1d2：会话身份和视图双校验；同秒生成新 ID；/stop 穿透等待；伪流式按块复核。续接的 sent 仅表示至少一条渠道调用返回成功，不是客户端已读。无目标、缺收据、发送中重启不自动重放，已写入记忆的记录不回滚。
+- P1a 544cba8、P1c b552b9f：D9 上限 24 轮、16,000 字符，包含超窗时按原说话人保留的开场和窗口前片段。它是摘录，不是模型生成的剧情概括。D0–3、角色措辞、D10 及归档不裁剪。只在游标匹配时读取 192 KiB 末尾；首次读取历史旧档仍需建索引。孤行与坏行打断配对。合成用例 200 轮 × 每轮 1,000 字符，保留不超过 16,000 字符，新增两轮后归档仍为 404 行；不推断账单或缓存命中。
+- P1b d42a4f9：沿用 /dream/operations 的 exit_lifecycle[].closeout，启动仅检查本实例 owner 最近一场、已归档、仍在 8 小时有效期且未重新入梦的收尾；不扫旧档。摘要与明信片生成允许补做，余韵、印象和跨梦观察先留不可重放记录再执行。未知不能自动重试。明信片仍由原定时器按原邮箱配置发送，不在启动时发信。
+- P2 886fe08：dream.branching_enabled 默认为 false。开启后仅新生成且从首轮有可核验检查点的单人 sandbox 支持分叉，不追补旧档，不开放剧本、镜像、群梦、RPG 或分支再分支。GET /dream/archive/{dream_id} 的 branchable_turns 列出从 1 开始的完整轮次。POST /dream/enter 请求体示例：{"fork":{"dream_id":"dream_example","turn":1}}。当前选中角色必须匹配；卡、世界、设置或预设漂移拒绝。只拷贝截至该轮的对话与梦内状态，不复制入梦前现实快照。分支结束只归档；中途关闭开关仍按隔离方式退出。
+- 仅后端；未做桌面/移动 UI、旧档迁移或跨进程分布式锁。不涉及真实模型、邮箱、生产数据、推送或上线。
+
+## 验证入口
+
+- Python -B -m pytest -p no:cacheprovider -q --tb=short，主要用例：tests/test_dream_lifecycle_boundary.py、tests/test_dream_history_window.py、tests/test_dream_closeout.py、tests/test_activity_pseudo_stream.py。
+- 回归：tests/test_dream_*.py、tests/test_s7_dream_smoke.py、tests/test_autonomy_dream_retry_split.py、tests/test_qq_dream_guard.py、tests/test_user_hidden_state_phase6.py；架构单项 tests/test_ar02_dependency_directions.py::test_t31_registry_sites_match_individual_review 仅同步原有三个调用行号。

@@ -176,11 +176,12 @@ def test_due_date_retries_collision():
 async def test_delivery_records_attempt_and_only_success_marks_sent(ok: bool, expected_sent: bool):
     from core.dream import postcard
 
+    from core.mail.mail_sender import MailSendResult
     rows = [{"dream_id": "d", "scheduled_date": "2026-01-01", "sent": False, "attempts": 0, "letter_text": "x"}]
     with (
         patch.object(postcard, "_load_schedule", return_value=rows),
         patch.object(postcard, "_save_schedule", return_value=True),
-        patch("core.mail.mail_sender.send_letter", new=AsyncMock(return_value=ok)),
+        patch("core.mail.mail_sender.send_letter_detailed", new=AsyncMock(return_value=MailSendResult(ok))),
     ):
         sent_count = await postcard.deliver_due_postcards(today=date(2026, 1, 2))
     assert rows[0]["attempts"] == 1

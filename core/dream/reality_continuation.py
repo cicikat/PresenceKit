@@ -427,10 +427,9 @@ async def recover_pending(*, limit: int = 200) -> int:
     )
 
     scheduled = 0
-    from core.pipeline_registry import get as get_pipeline
-    pipeline = get_pipeline()
-    active = getattr(getattr(pipeline, "character_state", None), "active_character_id", None)
-    scope = {"char_id": active} if isinstance(active, str) and active else {}
+    from core.character_context import selected_character_id_or_none
+    active = selected_character_id_or_none()
+    scope = {"char_id": active} if active else {}
     rows = list_records(delivery_kind=DELIVERY_CONTINUATION, limit=limit, **scope)
     for row in rows:
         if not _retryable(row):

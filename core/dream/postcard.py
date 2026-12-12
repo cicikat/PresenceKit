@@ -245,7 +245,7 @@ async def deliver_due_postcards(*, char_id: str = DEFAULT_CHAR_ID, today: date |
     today_text = (today or date.today()).isoformat()
     sent_count = 0
     from core.config_loader import get_config
-    from core.mail.mail_sender import send_letter, send_letter_detailed
+    from core.mail.mail_sender import send_letter_detailed
 
     gmail_backend = get_config().get("mail", {}).get("backend") == "gmail_api"
     for candidate in entries:
@@ -275,7 +275,12 @@ async def deliver_due_postcards(*, char_id: str = DEFAULT_CHAR_ID, today: date |
             ok = result.sent
             failure = "outcome_unknown" if result.failure_code == "outcome_unknown" else "gmail_failed"
         else:
-            ok = await send_letter(subject, body)
+            result = await send_letter_detailed(subject, body)
+            ok = result.sent
+            if (result.failure_code in {"outcome_unknown", "smtp_timeout"}
+                    or (result.failure_code == "smtp_unknown_error"
+                        and result.exception_type not in {"", "ImportError"})):
+                failure = "outcome_unknown"
         current = _load_schedule(char_id)
         entry = next((x for x in current if x.get("dream_id") == did), None)
         if not entry or entry.get("delivery_status") != "outcome_unknown":

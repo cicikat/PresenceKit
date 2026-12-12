@@ -112,3 +112,40 @@ async def test_interrupted_delivery_is_not_sent_twice(sandbox, monkeypatch):
     assert dream_postcards.propose({"char_id": CID}) is None
     assert await postcard.deliver_due_postcards(char_id=CID) == 0
     send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code,kind,ambiguous", [
+    ("smtp_timeout", "SMTPTimeoutError", True),
+    ("smtp_unknown_error", "ServerDisconnected", True),
+    ("smtp_unknown_error", "", False),
+    ("smtp_auth_error", "SMTPAuthenticationError", False),
+])
+async def test_smtp_no_blind_retry_after_ambiguous_receipt(sandbox, monkeypatch, code, kind, ambiguous):
+    """The real mail adapter returns a failure receipt even when the server may have accepted mail."""
+    from core.dream import postcard
+    from core.mail.mail_sender import MailSendResult
+    from core.scheduler.triggers import dream_postcards
+
+    monkeypatch.setattr("core.config_loader.get_config", lambda: {"mail": {"backend": "smtp"}})
+    assert postcard._save_schedule(CID, [{"dream_id": DID, "uid": UID, "letter_text": "test",
+                                         "scheduled_date": "2020-01-01", "delivery_status": "scheduled"}])
+    send = AsyncMock(return_value=MailSendResult(False, code, kind))
+    monkeypatch.setattr("core.mail.mail_sender.send_letter_detailed", send)
+    assert await postcard.deliver_due_postcards(char_id=CID) == 0
+    row = postcard._load_schedule(CID)[0]
+    assert row["delivery_status"] == ("outcome_unknown" if ambiguous else "smtp_failed")
+    assert bool(dream_postcards.propose({"char_id": CID})) is not ambiguous
+    if ambiguous:
+        assert await postcard.deliver_due_postcards(char_id=CID) == 0
+    send.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_impression_or_observation_is_not_logged_as_done(sandbox, monkeypatch):
+    """Handle the real helpers' fail-open behavior without reporting failed effects as complete."""
+    from core.dream import invariants, distill_impression
+    await interrupted(monkeypatch)
+    monkeypatch.setattr("core.llm_client.chat", AsyncMock(side_effect=RuntimeError("synthetic")))
+    assert await invariants.observe(UID, DID, world_id="fixture", char_id=CID) is False
+    assert await distill_impression.distill_impression(UID, DID, "soft", char_id=CID) is False

@@ -47,12 +47,12 @@ def load_impressions(uid: str, *, char_id: str = DEFAULT_CHAR_ID) -> list[dict[s
         return []
 
 
-def save_impressions(uid: str, entries: list[dict[str, Any]], *, char_id: str = DEFAULT_CHAR_ID) -> None:
+def save_impressions(uid: str, entries: list[dict[str, Any]], *, char_id: str = DEFAULT_CHAR_ID) -> bool:
     from core.safe_write import safe_write_json
-    safe_write_json(_impressions_file(uid, char_id=char_id), entries)
+    return safe_write_json(_impressions_file(uid, char_id=char_id), entries)
 
 
-def append_impression(uid: str, entry: dict[str, Any], *, char_id: str = DEFAULT_CHAR_ID) -> None:
+def append_impression(uid: str, entry: dict[str, Any], *, char_id: str = DEFAULT_CHAR_ID) -> bool:
     """Append one impression, decay existing weights, enforce 50-entry cap."""
     entries = load_impressions(uid, char_id=char_id)
     entries = _apply_decay(entries)
@@ -65,7 +65,7 @@ def append_impression(uid: str, entry: dict[str, Any], *, char_id: str = DEFAULT
         entries.sort(key=lambda e: (e.get("weight", 0.0), e.get("ts", 0.0)))
         entries = entries[len(entries) - _MAX_ENTRIES :]
 
-    save_impressions(uid, entries, char_id=char_id)
+    return save_impressions(uid, entries, char_id=char_id)
 
 
 def get_active_impressions(

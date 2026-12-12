@@ -98,7 +98,7 @@ def _strip_mirror_bucket_leak(text: str) -> str:
 async def distill_impression(
     uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox",
     world_id: str | None = None,
-) -> bool | None:
+) -> bool | str:
     """Top-level entry — failure is silently downgraded to a warning.
 
     mode: "sandbox" | "mirror" — stamped onto the entry (Brief 90 §1).
@@ -117,7 +117,7 @@ async def distill_impression(
 async def _distill(
     uid: str, dream_id: str, exit_type: str, *, char_id: str = DEFAULT_CHAR_ID, mode: str = "sandbox",
     world_id: str | None = None,
-) -> bool | None:
+) -> bool | str:
     from core.sandbox import get_paths
     from core import llm_client
     from core.dream.impression_store import append_impression
@@ -129,7 +129,7 @@ async def _distill(
     turns = _load_archive(archive_path)
     if not turns:
         logger.info(f"[distill_impression] empty archive uid={uid}, skip")
-        return
+        return "skipped"
 
     try:
         char_name = get_char_name(char_id)
@@ -147,7 +147,7 @@ async def _distill(
     impression_text = (data.get("impression_text") or "").strip().strip('"')
     if not impression_text:
         logger.info(f"[distill_impression] empty result uid={uid}, no impression written")
-        return
+        return "skipped" if data else False
 
     # Depth-defense second layer: strip world vocab from all text fields
     # (承重墙仍是 store 隔离; vocab strip 是纵深防御，非替代)
@@ -179,7 +179,7 @@ async def _distill(
         impression_text = _strip_mirror_bucket_leak(impression_text)
         if not impression_text.strip():
             logger.info(f"[distill_impression] mirror strip emptied result uid={uid}, no impression written")
-            return
+            return "skipped"
 
     weight = float(data.get("weight") or _WEIGHT_MIN)
     weight = max(_WEIGHT_MIN, min(_WEIGHT_MAX, weight))
@@ -200,8 +200,7 @@ async def _distill(
         "mode": mode,
     }
 
-    append_impression(uid, entry, char_id=char_id)
-    logger.info(f"[distill_impression] written uid={uid} dream_id={dream_id} mode={mode}")
+    return append_impression(uid, entry, char_id=char_id)
 
 
 def _load_archive(archive_path: Path) -> list[dict[str, Any]]:
