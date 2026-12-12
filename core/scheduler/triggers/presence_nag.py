@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 import time
 
+from core.autonomy.effective_state import DEFAULT_PRESENCE_NAG_MINUTES, SCHEDULER_SWITCH_DEFAULTS
+
 logger = logging.getLogger(__name__)
 
 _NEGATIVE_MOODS = frozenset({"sad", "angry", "yandere"})
-_DEFAULT_SILENCE_MINUTES = 60
 
 
 def _silence_minutes(uid: str, now_ts: float) -> float | None:
@@ -25,7 +26,7 @@ def propose(ctx: dict | None = None):
     from core.config_loader import get_config
 
     cfg = get_config().get("scheduler", {})
-    if not cfg.get("presence_nag", False):
+    if not cfg.get("presence_nag", SCHEDULER_SWITCH_DEFAULTS["presence_nag"]):
         return None
     if str(cfg.get("activity_level", "high")).strip().lower() != "high":
         return None
@@ -41,7 +42,7 @@ def propose(ctx: dict | None = None):
 
     now_ts = float(ctx.get("now_ts") or time.time())
     minutes = _silence_minutes(uid, now_ts)
-    threshold = max(1, int(cfg.get("presence_nag_minutes", _DEFAULT_SILENCE_MINUTES)))
+    threshold = max(1, int(cfg.get("presence_nag_minutes", DEFAULT_PRESENCE_NAG_MINUTES)))
     if minutes is None or minutes < threshold:
         return None
 

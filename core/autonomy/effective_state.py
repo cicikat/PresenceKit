@@ -18,6 +18,28 @@ RUNTIME_CONSUMERS = {
     "scheduler.max_daily_proactive": "core.autonomy.talk_gate.check",
 }
 
+DEFAULT_PRESENCE_NAG_MINUTES = 60
+DAILY_REVIEW_EPOCH = "_daily_review_epoch"
+SCHEDULER_SWITCH_DEFAULTS = {
+    "enabled": True, "morning_greeting": True, "night_reminder": True, "random_message": True,
+    "daily_journal": True, "period_reminder": True, "presence_nag": False,
+}
+
+
+def daily_review_epoch(config: dict | None = None) -> int:
+    if config is None:
+        from core.config_loader import get_config
+        config = get_config().get("scheduler", {})
+    return int(config.get(DAILY_REVIEW_EPOCH, 0))
+
+
+def daily_review_current(epoch: int) -> bool:
+    from core.config_loader import get_config
+
+    cfg = get_config().get("scheduler", {})
+    return scheduler_source_enabled("daily_journal", cfg) and epoch == daily_review_epoch(cfg)
+
+
 _SCHEDULER_SOURCE_PATHS: dict[str, tuple[str, ...]] = {
     "morning_greeting": ("morning_greeting",),
     "night_reminder": ("night_reminder",),
@@ -54,7 +76,7 @@ def scheduler_enabled(config: dict | None = None) -> bool:
         from core.config_loader import get_config
 
         config = get_config().get("scheduler", {})
-    return bool(config.get("enabled", True))
+    return bool(config.get("enabled", SCHEDULER_SWITCH_DEFAULTS["enabled"]))
 
 
 def scheduler_source_enabled(name: str, config: dict | None = None) -> bool:
@@ -66,7 +88,7 @@ def scheduler_source_enabled(name: str, config: dict | None = None) -> bool:
     if not scheduler_enabled(config):
         return False
     path = _SCHEDULER_SOURCE_PATHS.get(str(name))
-    return bool(_path_get(config, path, True)) if path else True
+    return bool(_path_get(config, path, SCHEDULER_SWITCH_DEFAULTS.get(name, True))) if path else True
 
 
 def autonomy_enabled(uid: str, char_id: str, state: dict) -> bool:
@@ -175,7 +197,7 @@ def _trigger_rows(scheduler_cfg: dict, autonomy_cfg: dict, scheduler_effective: 
         consumer = "core.scheduler.loop._loop"
         if name in _SCHEDULER_SOURCE_PATHS:
             path = _SCHEDULER_SOURCE_PATHS[name]
-            configured = bool(_path_get(scheduler_cfg, path, True))
+            configured = bool(_path_get(scheduler_cfg, path, SCHEDULER_SWITCH_DEFAULTS.get(name, True)))
             effective = scheduler_source_enabled(name, scheduler_cfg)
             config_path = "scheduler." + ".".join(path)
             consumer = RUNTIME_CONSUMERS["scheduler.source"]

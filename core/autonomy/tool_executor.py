@@ -32,6 +32,8 @@ def _self_context_message(context: dict) -> dict:
 
 def _runtime_tools(uid: str, char_id: str, state: dict) -> tuple[list[dict], dict | None]:
     """Build a fresh autonomy tool surface; never reuse a stale capability grant."""
+    if state["config"].get("max_tools") == 0:
+        return [], None
     tools = policy.allowed_tools(uid, char_id, state)
     from core.self_management.service import agent_gateway_context
     from core.tool_dispatcher import _TOOL_REGISTRY
@@ -88,6 +90,9 @@ def _delivery_guard_kwargs(job: Job) -> dict:
         from core.autonomy.effective_state import autonomy_talk_enabled
         if not autonomy_talk_enabled(job.uid, job.char_id, store.load(job.uid, job.char_id)):
             return "autonomy_talk_disabled"
+        from core.autonomy.routine_guard import routines_current
+        if not routines_current(job):
+            return "routine_disabled"
         if not source_active(job.uid, job.char_id, signals):
             return "phone_ambient_revoked_or_stale"
         if _facade._camera_signal_closed(job):

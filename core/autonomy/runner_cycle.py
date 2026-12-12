@@ -111,7 +111,7 @@ async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_s
                 event_status="signal_expired",
             )
             continue
-        from core.autonomy.signal_adapters import routine_key_for_signal, routine_trigger_enabled
+        from core.autonomy.routine_guard import routine_signal_current
 
         if signal.source == 'ime':
             from core.ime_awareness import effective_state
@@ -120,8 +120,9 @@ async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_s
                     disposition=Disposition.SUPPRESSED_PROACTIVE_OFF.value,
                     event_status='ime_disabled_before_consumption')
                 continue
-        routine_key = routine_key_for_signal(signal)
-        if routine_key and not routine_trigger_enabled(routine_key):
+        if not routine_signal_current(signal):
+            store.record_signal_outcome(uid, char_id, signal,
+                disposition=Disposition.SUPPRESSED_PROACTIVE_OFF.value, event_status="routine_disabled")
             continue
         due_signals.append(signal)
         dedupe_parts.append(f"queued:{signal.signal_id}")

@@ -9,18 +9,12 @@ import time
 from datetime import datetime
 from typing import Any
 from core.autonomy.models import ActionMode, ProactiveSignal
+from core.autonomy.effective_state import daily_review_current, daily_review_epoch
 from core.trigger_catalog import canonical_trigger_name, trigger_migration_status
 from core.memory.recall_recency import (
     is_memory_recall_evaluated, is_recently_recalled, memory_key_for_recall,
 )
-ROUTINE_TRIGGER_NAMES = frozenset({
-    "morning_greeting",
-    "night_reminder",
-    "good_night",
-    "midday",
-    "random_message",
-    "timenode",
-})
+from core.autonomy.routine_guard import ROUTINE_TRIGGER_NAMES, routine_trigger_enabled, with_routine_key
 
 
 def enqueue_phone_ambient_signal(uid: str, char_id: str, evidence: dict) -> bool:
@@ -74,6 +68,7 @@ def emit_trigger_signal(
     action_mode: str | None = None,
     now: float | None = None,
     dedupe_bucket_seconds: int = 15 * 60,
+    review_epoch: int | None = None,
 ) -> tuple[bool, str]:
     """Queue one factual trigger candidate; never calls an LLM or channel."""
     now = time.time() if now is None else float(now)
@@ -89,7 +84,14 @@ def emit_trigger_signal(
     )
     signal_evidence = list(evidence or [{"fact": "trigger_candidate", "trigger": name}])[:12]
     if name in ROUTINE_TRIGGER_NAMES:
-        signal_evidence = _with_routine_key(signal_evidence, name)
+        signal_evidence = with_routine_key(signal_evidence, name)
+    if name == "daily_journal":
+        if review_epoch is None:
+            review_epoch = daily_review_epoch()
+        if not daily_review_current(review_epoch):
+            return False, "disabled"
+        for fact in signal_evidence:
+            fact.update(routine_key=name, review_epoch=review_epoch)
     ttl = _MIGRATED_TRIGGER_TTLS.get(name, 20 * 60)
     signal = ProactiveSignal(
         source="sensor" if name.startswith("hr_") else "scheduler",
@@ -107,6 +109,8 @@ def emit_trigger_signal(
     from core.autonomy import store
     prefix = "routine" if name in ROUTINE_TRIGGER_NAMES else "trigger"
     key = f"{prefix}:{name}:{int(now // max(60, dedupe_bucket_seconds))}"
+    if name == "daily_journal":
+        key += f":review:{review_epoch}"
     return store.enqueue_signal(uid, char_id, signal, dedupe_key=key)
 
 
@@ -146,6 +150,7 @@ def emit_scheduler_proposal_signal(
         name,
         evidence=evidence,
         reason=f"Selected scheduler winner: {name}.",
+        review_epoch=metadata.get("review_epoch", 0),
         priority=urgency,
         urgency=urgency,
         memory_query=memory_query,
@@ -192,6 +197,9 @@ def adapt_routine(
     priority: float = 0.15,
 ) -> ProactiveSignal:
     now = time.time() if now is None else float(now)
+    extra = {}
+    if source == "daily_journal":
+        extra["review_epoch"] = daily_review_epoch()
     return ProactiveSignal(
         source=source,
         reason="routine",
@@ -199,6 +207,7 @@ def adapt_routine(
             "fact": "configured_time_window",
             "source": source,
             "routine_key": source,
+            **extra,
             "window": window,
         }],
         created_at=now,
@@ -478,6 +487,8 @@ def adapt_trigger(name: str, payload: Any = None, *, now: float | None = None) -
     """Map a legacy trigger payload to a signal without executing it."""
     name = str(name or "").strip()
     if name in ROUTINE_TRIGGER_NAMES:
+        if name == "daily_journal" and not routine_trigger_enabled(name):
+            return None
         return adapt_time_background(name, now=now, window=name)
     if name in {"hr_high", "hr_critical", "heart_rate"}:
         return adapt_heart_rate(payload if isinstance(payload, dict) else None, now=now)
@@ -553,34 +564,6 @@ def _safe_correlation_value(value: str) -> str:
 def _correlation_fingerprint(value: str) -> str:
     raw = str(value or "").strip()
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24] if raw else ""
-
-
-def routine_trigger_enabled(name: str) -> bool:
-    """Respect the scheduler source switch at production and consumption time."""
-    if name not in ROUTINE_TRIGGER_NAMES:
-        return True
-    try:
-        from core.autonomy.effective_state import scheduler_source_enabled
-
-        return scheduler_source_enabled(name)
-    except Exception:
-        return False
-
-
-def routine_key_for_signal(signal: ProactiveSignal) -> str:
-    for fact in signal.evidence:
-        if isinstance(fact, dict) and fact.get("routine_key"):
-            return str(fact["routine_key"]).strip()
-    return ""
-
-
-def _with_routine_key(evidence: list[dict], name: str) -> list[dict]:
-    result: list[dict] = []
-    for raw in evidence:
-        item = dict(raw) if isinstance(raw, dict) else {"fact": str(raw)}
-        item.setdefault("routine_key", name)
-        result.append(item)
-    return result
 
 
 def _normalise_anchor_context(value: str | dict[str, Any] | None) -> str:

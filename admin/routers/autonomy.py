@@ -156,8 +156,8 @@ async def patch_config(body: dict, auth=Depends(require_scopes("admin"))):
     if timezone != "local":
         try: ZoneInfo(timezone)
         except Exception as exc: raise HTTPException(status_code=422, detail="schedule.timezone 非法") from exc
-    window = cfg["schedule"].get("window") or []
-    if window and (not isinstance(window, list) or len(window) != 2 or any(not _TIME_RE.match(str(value)) for value in window)):
+    window = cfg["schedule"].get("window", [])
+    if window != [] and (not isinstance(window, list) or len(window) != 2 or any(not _TIME_RE.fullmatch(str(value)) for value in window)):
         raise HTTPException(status_code=422, detail="schedule.window 必须是两个 HH:MM 时间")
     if cfg["schedule"].get("restart_miss_policy") not in {"skip", "catch_up_once"}:
         raise HTTPException(status_code=422, detail="schedule.restart_miss_policy 非法")

@@ -90,8 +90,9 @@ def propose_night_reminder(ctx: dict | None = None):
 
 def propose_daily_journal(ctx: dict | None = None):
     """Shadow proposal for daily_journal; read-only and does not mark cooldown."""
+    from core.autonomy.effective_state import daily_review_epoch, scheduler_source_enabled
     cfg = _cfg()
-    if not cfg.get("enabled", True):
+    if not scheduler_source_enabled("daily_journal", cfg):
         return None
     now = _proposal_now(ctx)
     if now.hour < 23:
@@ -114,6 +115,7 @@ def propose_daily_journal(ctx: dict | None = None):
         trigger_name="daily_journal",
         urgency=urgency_in_tier(UrgencyTier.DAILY_RHYTHM, night_window_ratio(now)),
         topic_source="diary",
+        metadata={"review_epoch": daily_review_epoch(cfg)},
         requires_state=[TriggerState.QUIET],
         bypass_state_machine=False,
         execute=_make_prompt_execute(

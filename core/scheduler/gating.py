@@ -363,7 +363,10 @@ def _decide(uid: str, proposals: list[TriggerProposal]) -> tuple[Optional[Trigge
     # Deferred imports to avoid circular dependency (gating ↔ loop / dnd).
     from core.conversation_activity import user_active_recently
     from core.scheduler.triggers.dnd import is_dnd
+    from core.autonomy.effective_state import daily_review_current
 
+    proposals = [p for p in proposals if p.trigger_name != "daily_journal"
+                 or daily_review_current((p.metadata or {}).get("review_epoch", 0))]
     state = get_current_state(uid)
     chat_active = user_active_recently()
     desk = _desk_busy_signal()
