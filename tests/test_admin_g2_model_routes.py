@@ -113,3 +113,43 @@ def test_explicit_model_and_disabled_private_workers_remain_bounded(routes):
             model_registry.get_model_client(category, char_id="fixture")
         info = model_registry.resolve_category_info(category, char_id="fixture")
         assert info["source"] == "off" and not info["effective_preset"] and not info["fallback_preset"]
+
+
+@pytest.mark.asyncio
+async def test_missing_global_backup_does_not_try_any_character_model(routes, monkeypatch):
+    path = config_loader.get_config_path()
+    cfg = yaml.safe_load(path.read_bytes())
+    del cfg["model_presets"]["fallback_routes"]["common"]
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    config_loader.reload_config()
+    attempts = []
+
+    async def invoke(client, messages, **kwargs):
+        attempts.append(client.name)
+        raise _timeout()
+
+    monkeypatch.setattr("core.llm_protocol.create", invoke)
+    outcome = await llm_failover.execute_create(
+        call_category="sandbox_worker", char_id="fixture", caller="g2-09",
+        prepare=lambda mc: llm_failover.PreparedAttempt(messages=[{"role": "user", "content": "fixture"}]),
+    )
+    assert not outcome.ok and attempts == ["global-worker"]
+    preview = model_registry.resolve_category_info("sandbox_worker", profile_name="custom")
+    assert preview["fallback_source"] == "off" and not preview["fallback_preset"]
+
+
+@pytest.mark.parametrize("with_chat", [True, False])
+def test_relation_without_default_uses_chat_then_first(routes, with_chat):
+    path = config_loader.get_config_path()
+    cfg = yaml.safe_load(path.read_bytes())
+    mp = cfg["model_presets"]
+    del mp["default_preset"]
+    if not with_chat:
+        del mp["routing_profiles"]["custom"]["chat"]
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    config_loader.reload_config()
+    expected = "personal" if with_chat else next(iter(mp["presets"]))
+    info = model_registry.resolve_category_info("invariants_relation", char_id="fixture")
+    actual = model_registry.get_model_client("invariants_relation", char_id="fixture")
+    assert info["effective_preset"] == actual.name == expected
+    assert info["source"] == ("chat_fallback" if with_chat else "first_preset")
