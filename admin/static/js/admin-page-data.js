@@ -123,9 +123,10 @@ const AdminPageData = (() => {
       'observe-dream': () => Promise.all([loadObserveDream(), loadObserveDrinking()]),
       other: loadRuntimeConfig,
     };
+    const initial = primary[page] ? await primary[page]() : null;
     const subLoaders = {
       'feature-center': {
-        tools: loadToolsPage,
+        tools: () => loadToolsPage(initial),
       },
       'auth-tokens': {
         'observe-runtime-signals': loadRuntimeSignals,
@@ -162,7 +163,6 @@ const AdminPageData = (() => {
         'observe-spend': loadObserveSpend,
       },
     };
-    if (primary[page]) await primary[page]();
     if (subLoaders[page]) await loadSources(page, subLoaders[page]);
   }
 

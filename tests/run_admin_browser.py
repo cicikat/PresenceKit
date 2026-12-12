@@ -39,7 +39,8 @@ def main():
         for script in ("admin_navigation_browser.cjs", "admin_acceptance_browser.cjs",
                        "admin_modularization_browser.cjs", "admin_module_layout_browser.cjs",
                        "admin_ui_versions_browser.cjs", "admin_ui_business_browser.cjs",
-                       "admin_components_browser.cjs", "admin_blackbox_flows_browser.cjs",
+                       "admin_components_browser.cjs", "admin_save_identity_browser.cjs",
+                       "admin_blackbox_flows_browser.cjs",
                        "admin_l23_dialogs_browser.cjs", "admin_character_db_review_browser.cjs"):
             result = subprocess.run([node, str(ROOT / "tests" / script)], cwd=ROOT, env=env,
                                     capture_output=True, text=True, encoding="utf-8", timeout=120)

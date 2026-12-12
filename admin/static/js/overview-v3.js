@@ -267,7 +267,8 @@ async function loadOverviewV3() {
   if (!health) return;
   health.replaceChildren();
   const avatar = document.getElementById('ov-charavatar');
-  if (avatar && !avatar.childNodes.length) avatar.append(_ovIcon('spark'));
+  if (avatar && !avatar.querySelector('svg')) avatar.prepend(_ovIcon('spark'));
+  ActiveCharacter.refresh();
   document.querySelectorAll('[data-ov-icon]').forEach(el => {
     if (!el.childNodes.length) el.append(_ovIcon(el.getAttribute('data-ov-icon')));
   });

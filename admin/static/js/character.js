@@ -302,9 +302,12 @@ async function loadCharacterPage() {
   await loadCharacterList();
 }
 
+let characterListVersion=0, characterDetailVersion=0;
 async function loadCharacterList() {
+  const version=++characterListVersion;
   try {
     const d = await api('GET', '/characters');
+    if (version!==characterListVersion) return;
     // Exclude hidden assets from the selector; editors can still open them via direct URL
     _charList = (d.characters || []).filter(c => !c.hidden);
     const activeId = d.active_id || '';
@@ -330,6 +333,8 @@ async function loadCharacterList() {
 }
 
 async function onCharSelectChange() {
+  ++characterDetailVersion;
+  ++characterListVersion;
   const id = document.getElementById('char-select').value;
   if (!id) {
     document.getElementById('char-edit-form').classList.add('is-hidden');
@@ -341,8 +346,11 @@ async function onCharSelectChange() {
 }
 
 async function loadCharacterDetail(filename) {
+  const version=++characterDetailVersion;
+  _charEditing=null;
   try {
     const d = await api('GET', `/characters/${encodeURIComponent(filename)}`);
+    if (version!==characterDetailVersion) return;
     _charEditing = filename;
     _charData = d;
     document.getElementById('char-edit-title').textContent = `编辑：${filename}`;
@@ -381,7 +389,7 @@ async function loadCharacterDetail(filename) {
       document.getElementById('char-text-form').classList.add('is-hidden');
     }
 
-  } catch(e) { toast('加载角色卡失败：' + e.message, 'err'); }
+  } catch(e) { if (version===characterDetailVersion) toast('加载角色卡失败：' + e.message, 'err'); }
 }
 
 function _characterCapabilityId() {
@@ -453,6 +461,7 @@ async function saveCharacter() {
       toast(`角色卡 ${_charEditing} 已保存`, 'ok');
       _charData = body;
     }
+    ActiveCharacter.refresh(true);
   } catch(e) { toast('保存失败：' + e.message, 'err'); }
 }
 
@@ -535,12 +544,7 @@ async function setActiveCharacter() {
   const id = document.getElementById('char-select').value;
   if (!id) { toast('请先选择角色卡', 'warn'); return; }
   try {
-    // Submit id (not filename) to the backend
-    const d = await api('PUT', '/characters/active', { id });
-    toast(d.message, 'ok');
-    const badge = document.getElementById('char-active-badge');
-    badge.textContent = '当前：' + (d.label || _charLabelById(id));
-    badge.classList.remove('is-hidden');
+    return await ActiveCharacter.select(id);
   } catch(e) { toast('切换失败：' + e.message, 'err'); }
 }
 

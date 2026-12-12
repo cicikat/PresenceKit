@@ -1,13 +1,11 @@
 async function _initCharName() {
-  try {
-    const d = await api('GET', '/characters/active-info');
-    if (d && d.name) {
-      window._charName = d.name;
-      document.querySelectorAll('#nav-char-label, .nav-char-name, #page-char-name').forEach(el => {
-        el.textContent = d.name;
-      });
-    }
-  } catch(e) { /* non-fatal: keep fallback */ }
+  return ActiveCharacter.refresh();
+}
+function applyActiveName(name) {
+  window._charName = name;
+  document.querySelectorAll('#nav-char-label, .nav-char-name, #page-char-name').forEach(el => {
+    el.textContent = name;
+  });
 }
 
 // ══════════════════════════════════════════════════════════
@@ -516,6 +514,7 @@ function logout() {
   _promptLanguageReady = false;
   try { localStorage.removeItem('qq_admin_key'); } catch (_) {}
   clearRememberedPage();
+  ActiveCharacter.reset();
   TOKEN = '';
   document.getElementById('key-input').value = '';
   document.getElementById('auth-err').textContent = '';
