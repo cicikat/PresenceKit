@@ -324,7 +324,23 @@ function runtimeWarningsNext() {
 // ══════════════════════════════════════════════════════════
 //  Memory modal
 // ══════════════════════════════════════════════════════════
+let memoryEditor;
+async function readBoundMemory(binding, section, path) {
+  if (!binding || binding.uid !== _currentUser) return;
+  const editor = binding[section] = {};
+  const data = await api('GET', path + (binding.query || ''), undefined, {editor});
+  if (binding !== memoryEditor || binding[section] !== editor) return;
+  if (!editor.tag || !data.char_id || (binding.char && data.char_id !== binding.char)) {
+    binding[section] = {};
+    throw new Error(t('editor.refresh','请刷新后重新选择编辑角色'));
+  }
+  binding.char = data.char_id;
+  binding.query = '?char_id='+encodeURIComponent(binding.char);
+  document.getElementById('mem-modal-title').textContent = binding.uid+' · '+binding.char;
+  return data;
+}
 function openMemModal(uid) {
+  memoryEditor = {uid};
   _currentUser = uid;
   document.getElementById('mem-modal-title').textContent = `用户记忆：${uid}`;
   AdminModal.open(document.getElementById('mem-modal'), closeMemModal);
@@ -332,6 +348,8 @@ function openMemModal(uid) {
 }
 
 function closeMemModal() {
+  memoryEditor = null;
+  closeProfileEdit();
   AdminModal.close(document.getElementById('mem-modal'));
   _currentUser = null;
 }
@@ -349,7 +367,8 @@ function memTab(tab) {
 async function loadProfile() {
   const uid = _currentUser;
   try {
-    const d = await api('GET', `/users/${uid}/profile`);
+    const d = await readBoundMemory(memoryEditor, 'profile', `/users/${uid}/profile`);
+    if (!d) return;
     const p = d.profile || {};
     const el = document.getElementById('profile-view');
     el.innerHTML = `<div class="profile-grid">
@@ -370,7 +389,8 @@ async function loadProfile() {
 async function loadHistory() {
   const uid = _currentUser;
   try {
-    const d = await api('GET', `/memory/${uid}/short-term`);
+    const d = await readBoundMemory(memoryEditor, 'history', `/memory/${uid}/short-term`);
+    if (!d) return;
     const msgs = d.history || [];
     const el = document.getElementById('msg-list');
     if (!msgs.length) { el.innerHTML = '<div class="empty">暂无对话历史</div>'; return; }
@@ -386,28 +406,36 @@ async function loadHistory() {
 
 async function clearMemoryPart(part) {
   const uid = _currentUser;
+  const binding = memoryEditor;
+  const editor = part === 'short-term' ? binding?.history : binding?.profile;
+  if (!editor?.tag || !binding.query) return toast(t('editor.refresh','请刷新后重新选择编辑角色'),'warn');
   const labels = {'short-term':'短期历史','profile':'画像'};
   if (!confirm(`确定清空用户 ${uid} 的${labels[part]}吗？`)) return;
   try {
     let d;
-    if (part === 'short-term') d = await api('DELETE', `/memory/${uid}/short-term`);
+    if (part === 'short-term') d = await api('DELETE', `/memory/${uid}/short-term`+binding.query, undefined, {editor});
     else if (part === 'profile') {
-      d = await api('PUT', `/users/${uid}/profile`, {
+      d = await api('PUT', `/users/${uid}/profile`+binding.query, {
         name:null, location:null, pets:null, interests:null, occupation:null, important_facts:[]
-      });
+      }, {editor});
     }
     toast(d.message, 'ok');
-    // Refresh current tab
+    if (binding !== memoryEditor) return;
     if (part === 'short-term') loadHistory();
     else if (part === 'profile') loadProfile();
   } catch(e) { toast('清空失败: ' + e.message, 'err'); }
 }
 
 async function clearAllMemory() {
+  const binding = memoryEditor;
+  if (!binding?.profile?.tag || !binding.history?.tag || !binding.query)
+    return toast(t('editor.review_both','请先核对画像和短期历史'),'warn');
   const uid = _currentUser;
   if (!confirm(`确定清除用户 ${uid} 的所有记忆（历史 + 画像）吗？`)) return;
   try {
-    const d = await api('DELETE', `/users/${uid}/memory`);
+    const d = await api('DELETE', `/users/${uid}/memory`+binding.query, undefined,
+                        {editor:binding.profile,historyTag:binding.history.tag});
+    if (binding !== memoryEditor) return;
     toast(d.message, 'ok');
     loadProfile();
   } catch(e) { toast('清除失败: ' + e.message, 'err'); }
@@ -417,7 +445,8 @@ async function clearAllMemory() {
 async function editProfile() {
   const uid = _currentUser;
   try {
-    const d = await api('GET', `/users/${uid}/profile`);
+    const d = await readBoundMemory(memoryEditor, 'draft', `/users/${uid}/profile`);
+    if (!d) return;
     const p = d.profile || {};
     document.getElementById('pe-name').value       = p.name || '';
     document.getElementById('pe-location').value   = p.location || '';
@@ -444,7 +473,10 @@ async function saveProfile() {
     important_facts: facts,
   };
   try {
-    const d = await api('PUT', `/users/${uid}/profile`, body);
+    const binding = memoryEditor;
+    if (!binding?.draft?.tag || !binding.query) return toast(t('editor.refresh','请刷新后重新选择编辑角色'),'warn');
+    const d = await api('PUT', `/users/${uid}/profile`+binding.query, body, {editor:binding.draft});
+    if (binding !== memoryEditor) return;
     toast(d.message, 'ok');
     closeProfileEdit();
     loadProfile();

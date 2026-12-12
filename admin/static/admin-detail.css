@@ -23,3 +23,6 @@
 #page-vault #vault-reveal-box { overflow-wrap:anywhere; min-width:0; }
 
 .pk-detail-secondary { border:1px solid var(--pk-border); background:var(--pk-surface); }
+#center-tools-global { min-inline-size:0; border:0; margin:0; }
+#dream-edit-role, [data-running-role] { overflow-wrap:anywhere; min-width:0; }
+#feature-flag-context { max-width:100%; }

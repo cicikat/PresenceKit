@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'pk23b-pk24-pk25-batch-20261213';
+const ADMIN_UI_FRAGMENT_VERSION = 'admin-g1-020304-20261213';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

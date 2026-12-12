@@ -4,7 +4,8 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from admin import editor_binding as editor
+from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
@@ -65,6 +66,7 @@ async def get_user_profile(
     user_id: str,
     char_id: str | None = None,
     auth=Depends(require_scopes("admin")),
+    response: Response = None,
 ):
     """返回指定用户的画像 JSON。
 
@@ -73,6 +75,7 @@ async def get_user_profile(
     from core.memory import user_profile
     resolved = profile_scope.resolve_profile_character_id(char_id)
     profile = user_profile.load(user_id, char_id=resolved)
+    editor.publish(response, editor.revision("profile", user_id, resolved, profile))
     return {"user_id": user_id, "char_id": resolved, "profile": profile}
 
 
@@ -82,16 +85,20 @@ async def update_user_profile(
     body: dict[str, Any],
     char_id: str | None = None,
     auth=Depends(require_scopes("admin")),
+    request: Request = None, response: Response = None,
 ):
-    """直接覆盖更新用户画像字段（admin 直接编辑，不走 LLM 提取）。
-
-    char_id 为空时使用当前 active_character；非法 char_id 返回错误，不默认 yexuan。
+    """直接覆盖更新用户画像字段；HTTP 编辑必须显式绑定目标。
     """
     from core.memory import user_profile
-    resolved = profile_scope.resolve_profile_character_id(char_id)
+    resolved = profile_scope.resolve_profile_character_id(editor.target(request, char_id, body))
     profile = user_profile.load(user_id, char_id=resolved)
-    # 允许直接覆盖所有字段（包括未来新增字段）
+    reset = body.get("important_facts") == [] and all(
+        key in body and not body[key] for key in ("name", "location", "pets", "interests", "occupation")
+    )
+    editor.check(request, editor.revision("profile", user_id, resolved, profile), required=reset)
     for k, v in body.items():
+        if k == "char_id":
+            continue
         profile[k] = v
     user_profile.save(user_id, profile, char_id=resolved)
     # Preserve explicit admin edits as dated assertions too. Periodic LLM
@@ -110,6 +117,7 @@ async def update_user_profile(
         if claims:
             record(MemoryScope.reality_scope(user_id, resolved), claims)
             profile = user_profile.load(user_id, char_id=resolved)
+    editor.publish(response, editor.revision("profile", user_id, resolved, profile))
     return {"message": f"用户 {user_id} 画像已更新", "char_id": resolved, "profile": profile}
 
 
@@ -157,14 +165,21 @@ async def delete_user_memory(
     user_id: str,
     char_id: str | None = None,
     auth=Depends(require_scopes("admin")),
+    request: Request = None,
 ):
     """清除用户的短期历史、画像和长期 RAG 记忆（冻结）。
 
-    char_id 为空时使用当前 active_character；非法 char_id 返回错误，不跨角色清理。
+    HTTP 清理必须携带读取时的角色、画像与历史修订。
     """
     from core.memory import short_term, user_profile
 
-    resolved = profile_scope.resolve_profile_character_id(char_id)
+    resolved = profile_scope.resolve_profile_character_id(editor.target(request, char_id, {}))
+    if request is not None:
+        profile = user_profile.load(user_id, char_id=resolved)
+        history = short_term.load(user_id, char_id=resolved)
+        editor.check(request, editor.revision("profile", user_id, resolved, profile), required=True)
+        editor.check(request, editor.revision("history", user_id, resolved, history),
+                     required=True, header="x-presence-history-match")
     short_term.clear(user_id, char_id=resolved)
     user_profile.clear(user_id, char_id=resolved)
 

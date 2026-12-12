@@ -5,7 +5,8 @@ deployment paths deliberately stay out of this generic endpoint.
 """
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from admin import editor_binding as editor
+from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from pydantic import BaseModel, StrictBool, conint
 
 from admin.auth import require_scopes
@@ -142,8 +143,18 @@ class EventContextObserverUpdate(BaseModel):
     mode: str
 
 
+def _flag_revision(cfg, cid):
+    from core.feature_flag_scope import OVERRIDES_KEY
+    from core.owner_config import configured_owner_id
+    values = {name: _read_flag_section(cfg, section).get(key) for name, (section, key, _) in FLAGS.items()}
+    overrides = cfg.get(OVERRIDES_KEY)
+    entry = overrides.get(cid) if cid and isinstance(overrides, dict) else None
+    return editor.revision("flags", configured_owner_id(), cid, [values, entry])
+
+
 @router.get("/settings/feature-flags", summary="读取功能开关白名单")
-async def get_feature_flags(char_id: str | None = None, auth=Depends(require_scopes("admin"))):
+async def get_feature_flags(char_id: str | None = None, auth=Depends(require_scopes("admin")),
+                            response: Response = None):
     from core.feature_flag_scope import FLAG_SCOPE, CONSUMER_WIRED, resolve_flag
 
     cfg = get_config()
@@ -393,10 +404,14 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
         ]
     except Exception:
         characters = []
+    from core.character_context import selected_character_id_or_none
+    if response is not None:
+        editor.publish(response, _flag_revision(cfg, context_char))
     return {
         "flags": flags,
         "context": {
             "char_id": context_char,
+            "running_char_id": selected_character_id_or_none(),
             "mode": "character" if context_char else "global_default",
         },
         "characters": characters,
@@ -404,11 +419,17 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
 
 
 @router.put("/settings/feature-flags", summary="批量更新功能开关并返回实际生效方式")
-async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_scopes("admin"))):
+async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_scopes("admin")),
+                               char_id: str | None = None, request: Request = None, response: Response = None):
+    target = editor.target(request, char_id, body.model_dump(exclude_unset=True), global_ok=True)
+    if target is None and body.clear_overrides:
+        raise HTTPException(422, "恢复继承需要指定编辑角色")
+    if request is not None and "if-match" in request.headers:
+        editor.check(request, _flag_revision(get_config(), target))
     unknown = sorted((set(body.flags) | set(body.clear_overrides)) - set(FLAGS))
     if unknown:
         raise HTTPException(status_code=422, detail=f"未知功能开关: {unknown}")
-    if body.char_id is not None:
+    if target is not None:
         # Character-bound update: write overrides for the bound character
         # only. The target was fixed by the caller and is validated here;
         # nothing in this branch can touch the global default or another
@@ -420,7 +441,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
             flag_scope,
         )
 
-        cid = _validate_char_id(body.char_id)
+        cid = _validate_char_id(target)
         global_scoped = sorted(
             name for name in (set(body.flags) | set(body.clear_overrides))
             if flag_scope(name) != "character"
@@ -453,7 +474,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
             if "long_term_commitments" in body.flags or "long_term_commitments" in body.clear_overrides:
                 from core.chat_delivery_receipts import invalidate
                 invalidate(cid)
-        result = await get_feature_flags(char_id=cid, auth=auth)
+        result = await get_feature_flags(char_id=cid, auth=auth, response=response)
         result.update({
             "reload_status": "reloaded",
             "restart_required": [],
@@ -494,7 +515,7 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
             from core import mcp_client
             await mcp_client.sync_mcp_servers()
     restart_required = [name for name in body.flags if name in _RESTART_REQUIRED_FLAGS]
-    result = await get_feature_flags(auth=auth)
+    result = await get_feature_flags(auth=auth, response=response)
     result.update({
         "reload_status": "restart_required" if restart_required else "reloaded",
         "restart_required": restart_required,

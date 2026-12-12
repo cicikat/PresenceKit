@@ -137,6 +137,12 @@ async function exercise(browser, width) {
   await undo.click();
   await undo.waitFor({state:'detached'});
   assert.equal(await flag.isChecked(),false);
+  assert.equal(await target.isDisabled(),true,'shared tools must be read-only in a character view');
+  assert.equal(await budget.isDisabled(),true,'shared limits must be read-only in a character view');
+  await page.locator('#feature-center-list [data-action="editCenterGlobal"]').click();
+  await page.waitForFunction(()=>!document.querySelector('[data-center-name="fixture_80"]').disabled);
+  assert.equal(await picker.inputValue(),'');
+  assert.equal(await budget.inputValue(),'31','shared budget draft survives scope switches');
   const search=page.locator('#page-feature-center input[type=search]');
   await search.fill('工具 80');
   await target.click();

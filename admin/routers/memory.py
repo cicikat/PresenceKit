@@ -5,7 +5,8 @@
 import json as _json
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from admin import editor_binding as editor
+from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
@@ -157,6 +158,7 @@ async def get_short_term(
     user_id: str,
     char_id: str | None = None,
     auth=Depends(require_scopes("memory.read")),
+    response: Response = None,
 ):
     """返回用户最近的对话历史（滚动窗口内的全部消息）。
 
@@ -165,6 +167,7 @@ async def get_short_term(
     from core.memory import short_term
     resolved = _resolve_char_id(char_id)
     history = short_term.load(user_id, char_id=resolved)
+    editor.publish(response, editor.revision("history", user_id, resolved, history))
     return {
         "user_id": user_id, "char_id": resolved, "history": history, "count": len(history),
         "long_user_summary_pending": short_term.pending_long_user_messages(user_id, char_id=resolved),
@@ -176,13 +179,17 @@ async def clear_short_term(
     user_id: str,
     char_id: str | None = None,
     auth=Depends(require_scopes("admin")),
+    request: Request = None,
 ):
     """清空用户短期对话历史（写入空列表）。
 
-    char_id 为空时使用当前 active_character；非法 char_id 返回错误，不跨角色清理。
+    HTTP 清理必须携带读取时的角色与修订。
     """
     from core.memory import short_term
-    resolved = _resolve_char_id(char_id)
+    resolved = _resolve_char_id(editor.target(request, char_id, {}))
+    if request is not None:
+        history = short_term.load(user_id, char_id=resolved)
+        editor.check(request, editor.revision("history", user_id, resolved, history), required=True)
     short_term.clear(user_id, char_id=resolved)
     return {"message": f"用户 {user_id} 角色 {resolved} 短期记忆已清除", "char_id": resolved}
 
