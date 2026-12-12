@@ -1,5 +1,10 @@
 """Offline real Chromium shell through the complete mounted ASGI admin."""
 import json
+import sys
+import os
+from contextlib import nullcontext
+
+from playwright.sync_api import BrowserType
 from unittest.mock import patch
 
 from tests.admin_p0_mount import mounted
@@ -84,8 +89,19 @@ def run(m, width, theme):
     assert len(m.writes) == n and timeout.evaluate("e => e===document.activeElement")
     timeout.fill("32")
     refresh = page.locator('[data-action="loadMemoryConsolidationStatus"]')
-    with page.expect_response(lambda r:"/observability/memory-consolidation" in r.url):
-        refresh.click()
+    if width == 1440:
+        page.locator("#memory-consolidation-uid").fill("10001")
+        for char in ("fixture_b", "fixture_a"):
+            page.locator("#memory-consolidation-char").select_option(char)
+            with page.expect_response(lambda r: "/observability/memory-consolidation" in r.url
+                                      and ("char_id=" + char) in r.url) as read:
+                refresh.click()
+            assert read.value.status == 200
+            assert read.value.json()["scope"]["char_id"] == char
+            assert timeout.input_value() == "32"
+    else:
+        with page.expect_response(lambda r: "/observability/memory-consolidation" in r.url):
+            refresh.click()
     assert timeout.input_value() == "32"
     edits = {"input-chars":"3000", "scope-calls":"3", "scope-tokens":"794", "retry":"371"}
     for key, value in edits.items():
@@ -121,7 +137,19 @@ def run(m, width, theme):
 
 
 if __name__ == "__main__":
-    with mounted(lambda method, path: method == "PATCH" and path == PATCH) as m:
+    edge = os.path.join(os.environ.get("PROGRAMFILES(X86)", "C:/Program Files (x86)"),
+                        "Microsoft", "Edge", "Application", "msedge.exe")
+    # Playwright still provisions its own disposable user-data-dir. Edge also
+    # needs the system profile paths to distinguish it from the default one.
+    system_paths = {k: os.environ[k] for k in ("LOCALAPPDATA", "APPDATA", "USERPROFILE") if k in os.environ}
+    launch = BrowserType.launch
+
+    def launch_edge(self, **options):
+        return launch(self, executable_path=edge, env={**os.environ, **system_paths}, **options)
+
+    channel = (patch.object(BrowserType, "launch", launch_edge)
+               if "--edge" in sys.argv else nullcontext())
+    with channel, mounted(lambda method, path: method == "PATCH" and path == PATCH) as m:
         from admin.config_control import read_config_file, write_config_file
         from core.config_loader import reload_config
         from core.backup_state import ServiceState
@@ -135,5 +163,9 @@ if __name__ == "__main__":
                 m.file.write_bytes(baseline)
                 reload_config()
                 run(m, width, theme)
+        page = m.page()
+        assert m.login(page, onboarding=True)
+        assert page.locator('input[name="ob-tools"][value="no"]').is_checked()
+        page.close()
         assert not m.errors, m.errors
         print("No JS errors")
