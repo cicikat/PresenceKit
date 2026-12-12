@@ -153,6 +153,10 @@ function _openMcpPresetDialog(name, oldName = '') {
   const error = document.getElementById('mcp-preset-error');
   dialog.dataset.mcpServer = name;
   dialog.dataset.mcpOldName = oldName;
+  dialog.dataset.revision = tools?.preset_revision || '';
+  const submit = form.querySelector('[type="submit"]');
+  submit.dataset.i18n = 'mcp.preset.save_only';
+  submit.textContent = t('mcp.preset.save_only','仅保存预设');
   document.getElementById('mcp-preset-title').textContent = oldName ? t('common.edit', '修改') + ' · ' + t('mcp.preset.manage', '工具预设') : t('mcp.preset.create', '新增预设');
   document.getElementById('mcp-preset-tools').innerHTML = [...candidates].map(tool =>
     '<label class="checkbox-row"><input type="checkbox" value="' + escapeHtml(tool) + '" ' + (selected.has(tool) ? 'checked' : '') + '><code class="i18n-raw">' + escapeHtml(tool) + '</code></label>',
@@ -201,11 +205,13 @@ async function _submitMcpPresetDialog(event) {
     presets[index] = {name, tools};
     // Saving a preset does not select it or grant its permissions.
     const trigger = document.getElementById('mcp-server-toggle-' + server);
-    await api('PATCH', '/settings/mcp/' + encodeURIComponent(server), {tool_presets: presets});
+    const result = await api('PATCH', '/settings/mcp/' + encodeURIComponent(server), {
+      tool_presets: presets, preset_revision: dialog.dataset.revision || undefined,
+    });
     dialog.close();
     trigger?.focus({preventScroll:true});
     await loadMcpPage();
-    toast(oldName ? t('mcp.preset.updated', '工具预设已更新') : t('mcp.preset.created', '工具预设已保存'), 'ok');
+    _mcpPresetReceipt(result, oldName ? t('mcp.preset.updated', '工具预设已更新') : t('mcp.preset.created', '工具预设已保存'));
   } catch (e) {
     error.textContent = e.message;
     error.hidden = false;

@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
+from admin.routing_changes import commit_routing
 from admin.routers.settings_llm_shared import (
     config_file, get_config, read_config_file, write_config_file,
 )
@@ -301,6 +302,10 @@ class PresetRename(BaseModel):
     new_name: str
 
 
+class ModelPresetRename(PresetRename):
+    changes: PresetUpsert | None = None
+
+
 def _require_model_presets_block(full_cfg: dict) -> dict:
     mp = full_cfg.get("model_presets")
     if not mp:
@@ -324,9 +329,7 @@ async def get_decision_observability(auth=Depends(require_scopes('state.read')))
     return snapshot()
 
 
-@router.put("/model-presets/presets/{name}", summary="新增或更新一个 model preset")
-async def upsert_preset(name: str, body: PresetUpsert, auth=Depends(require_scopes("admin"))):
-    """合并更新指定 preset；preset 不存在时新建（新建必须提供 provider_kind）。"""
+def _merge_preset(mp: dict, name: str, body: PresetUpsert) -> bool:
     from core.model_registry import PROVIDER_PROFILES
     if body.provider_kind is not None and body.provider_kind not in PROVIDER_PROFILES:
         raise HTTPException(
@@ -354,9 +357,6 @@ async def upsert_preset(name: str, body: PresetUpsert, auth=Depends(require_scop
                 ),
             )
 
-    full_cfg = read_config_file(config_file())
-
-    mp = _require_model_presets_block(full_cfg)
     presets = mp.setdefault("presets", {})
     is_new = name not in presets
     if is_new and body.provider_kind is None:
@@ -386,13 +386,17 @@ async def upsert_preset(name: str, body: PresetUpsert, auth=Depends(require_scop
         raise HTTPException(status_code=422, detail="流兼容与协议恢复目前仅支持 Chat Completions。")
     presets[name] = existing
     _validate_decision_routes(mp)
+    return is_new
 
-    write_config_file(config_file(), full_cfg)
 
-    from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
-
+@router.put("/model-presets/presets/{name}", summary="新增或更新一个 model preset")
+async def upsert_preset(name: str, body: PresetUpsert, auth=Depends(require_scopes("admin"))):
+    """合并更新指定 preset；preset 不存在时新建（新建必须提供 provider_kind）。"""
+    full_cfg = read_config_file(config_file())
+    mp = _require_model_presets_block(full_cfg)
+    is_new = _merge_preset(mp, name, body)
+    await commit_routing(full_cfg, [])
+    presets = mp["presets"]
     return {
         "message": f"preset '{name}' 已{'创建' if is_new else '更新'}",
         "name": name,
@@ -401,7 +405,7 @@ async def upsert_preset(name: str, body: PresetUpsert, auth=Depends(require_scop
 
 
 @router.post("/model-presets/presets/{name}/rename", summary="重命名 model preset 并更新 routing profile 引用")
-async def rename_preset(name: str, body: PresetRename, auth=Depends(require_scopes("admin"))):
+async def rename_preset(name: str, body: ModelPresetRename, auth=Depends(require_scopes("admin"))):
     """Rename one preset atomically with every routing-profile reference to it."""
     new_name = body.new_name.strip()
     if not new_name:
@@ -437,7 +441,12 @@ async def rename_preset(name: str, body: PresetRename, auth=Depends(require_scop
             rewrite_fallback_preset_references(mp, old_name=name, new_name=new_name)
         )
 
-        await _persist_model_presets(full_cfg)
+    if body.changes is not None:
+        _merge_preset(mp, new_name, body.changes)
+    elif new_name != name:
+        _validate_decision_routes(mp)
+    if new_name != name or body.changes is not None:
+        await commit_routing(full_cfg, [])
 
     return {
         "message": f"preset {name!r} 已重命名为 {new_name!r}",

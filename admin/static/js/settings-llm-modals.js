@@ -173,17 +173,26 @@ async function submitPresetModal() {
   }
   body.provider_kind = document.getElementById('mr-preset-kind').value;
 
+  const button = document.querySelector('[data-action="submitPresetModal"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     if (previousName && previousName !== name) {
-      await api('POST', `/model-presets/presets/${encodeURIComponent(previousName)}/rename`, { new_name: name });
+      await api('POST', '/model-presets/presets/' + encodeURIComponent(previousName) + '/rename', {
+        new_name: name, changes: body,
+      });
+    } else {
+      await api('PUT', '/model-presets/presets/' + encodeURIComponent(name), body);
     }
-    await api('PUT', `/model-presets/presets/${encodeURIComponent(name)}`, body);
-    toast(`preset '${name}' 已保存`, 'ok');
-    closePresetModal();
-    loadModelRouting();
+    toast(t('common.saved','已保存'), 'ok');
   } catch (e) {
-    errEl.textContent = e.message;
+    if (!e.configSaved) { errEl.textContent = e.message; return; }
+    toast(e.message, 'warn');
+  } finally {
+    if (button) button.disabled = false;
   }
+  closePresetModal();
+  loadModelRouting();
 }
 
 function addPresetParam() { addKeyValueRow('mr-preset-params'); }
@@ -294,15 +303,29 @@ async function submitProfileModal() {
     fallback[cat] = document.getElementById(`mr-profile-fallback-${cat}`).value;
   }
   body.fallback = fallback;
+  const button = document.querySelector('[data-action="submitProfileModal"]');
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
   try {
     if (previousName && previousName !== name) {
-      await api('POST', `/model-presets/routing-profiles/${encodeURIComponent(previousName)}/rename`, { new_name: name });
+      const path = '/model-presets/routing-profiles/' + encodeURIComponent(previousName);
+      const preview = await api('GET', path + '/impact');
+      if (previousName !== _mrEditingProfileName) return;
+      if (preview.characters.length && !confirm(t('routing.profile.rename_impact',
+          '“{before}”更名为“{after}”，同时更新角色：{roles}。', {
+            before:previousName, after:name, roles:preview.characters.join(', '),
+          }))) return;
+      await api('POST', path + '/rename', {new_name:name, changes:body, revision:preview.revision});
+    } else {
+      await api('PUT', '/model-presets/routing-profiles/' + encodeURIComponent(name), body);
     }
-    await api('PUT', `/model-presets/routing-profiles/${encodeURIComponent(name)}`, body);
-    toast(`routing profile '${name}' 已保存`, 'ok');
-    closeProfileModal();
-    loadModelRouting();
+    toast(t('common.saved','已保存'), 'ok');
   } catch (e) {
-    errEl.textContent = e.message;
+    if (!e.configSaved) { errEl.textContent = e.message; return; }
+    toast(e.message, 'warn');
+  } finally {
+    if (button) button.disabled = false;
   }
+  closeProfileModal();
+  loadModelRouting();
 }

@@ -331,18 +331,31 @@ async function loadLlmFailoverStats() {
   }
 }
 
-function confirmDeleteProfile(name) {
+async function confirmDeleteProfile(name) {
   if (name && typeof name === 'object' && name.dataset) {
     name = name.dataset.profileName || '';
   }
-  _openAtConfirm(`删除 routing profile '${name}'`, '不能删最后一个。若删的是当前生效方案会切到剩余方案（优先 default）。绑定该方案的角色卡会改为跟随全局。', async () => {
+  const path = '/model-presets/routing-profiles/' + encodeURIComponent(name);
+  let preview;
+  try { preview = await api('GET', path + '/impact'); }
+  catch (e) { toast(e.message, 'err'); return; }
+  if (!preview.remaining) {
+    toast(t('routing.profile.last','不能删除唯一的路由方案。'), 'err');
+    return;
+  }
+  const text = t('routing.profile.delete_impact',
+    '删除后不能撤回。全局方案：{next}。改为跟随全局的角色：{roles}。', {
+      next:preview.next_active, roles:preview.characters.join(', ') || '—',
+    });
+  _openAtConfirm(t('common.delete','删除') + ' · ' + name, text, async () => {
     try {
-      await api('DELETE', `/model-presets/routing-profiles/${encodeURIComponent(name)}`);
-      toast(`routing profile '${name}' 已删除`, 'ok');
-      loadModelRouting();
+      await api('DELETE', path + '?revision=' + encodeURIComponent(preview.revision));
+      toast(t('routing.profile.deleted','路由方案已删除'), 'ok');
     } catch (e) {
-      toast('删除失败: ' + e.message, 'err');
+      toast(e.message, e.configSaved ? 'warn' : 'err');
+      if (!e.configSaved) return;
     }
+    loadModelRouting();
   });
 }
 

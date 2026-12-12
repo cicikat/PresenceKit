@@ -351,7 +351,7 @@ function _mcpPresetButtons(server) {
   const presets = (server.tool_presets || []).map(preset => {
     const actionArgs = escapeHtml(JSON.stringify([server.name, preset.name]));
     const klass = 'btn btn-ghost btn-sm';
-    return `<button type="button" class="${klass}" aria-pressed="${preset.name === active}" data-action="selectMcpToolPreset" data-action-args="${actionArgs}">${escapeHtml(preset.name)}</button>`;
+    return `<button type="button" class="${klass}" aria-pressed="${preset.name === active}" data-action="selectMcpToolPreset" data-action-args="${actionArgs}">${preset.name === active ? "✓" : escapeHtml(t("mcp.preset.apply", "应用"))} ${escapeHtml(preset.name)}</button>`;
   }).join('');
   return `<div class="mcp-actions">${custom}${presets || `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</span>`}</div>`;
 }
@@ -447,13 +447,17 @@ function _mcpReloadToastText(status, {reloaded, connectionFailed, restartRequire
 
 async function bulkAuthorizeMcpServer(name, mode) {
   const label = mode === "unrestricted" ? t("mcp.bulk.unrestricted", "Authorize all unrestricted") : t("mcp.bulk.default", "Authorize all with defaults");
-  if (!confirm(t("mcp.detail.bulk_confirm", "确定为服务器“{name}”执行“{action}”？", {name, action: label}))) return;
+  const server = _mcpConsoleData?.servers?.find(item => item.name === name);
+  if (!server) return;
+  const tools = (server.runtime?.tools || []).map(tool => tool.name);
+  const warning = mode === 'unrestricted' ? t('mcp.preset.overwrite', '将覆盖逐项权限并关闭确认。') : '';
+  if (!_confirmMcpTools(server, label, tools, warning)) return;
   const controls = [...document.querySelectorAll('[data-mcp-bulk-server]')]
     .filter(element => element.dataset.mcpBulkServer === name)
     .flatMap(element => [...element.querySelectorAll('button')]);
   controls.forEach(button => { button.disabled = true; });
   try {
-    const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, { bulk_authorize: mode });
+    const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, { bulk_authorize: mode, preset_revision: server.preset_revision });
     const status = _mcpReloadToastKind(result.reload_status);
     const reloadText = _mcpReloadToastText(result.reload_status, {
       reloaded: t('mcp.bulk.reloaded', 'Hot reload completed.'),
@@ -483,16 +487,42 @@ function toggleMcpServerCollapsed(name) {
   if (button) button.setAttribute('aria-expanded', String(expanded));
 }
 
-async function _saveMcpToolPresets(name, presets, active_tool_preset = undefined) {
-  const body = { tool_presets: presets };
-  if (active_tool_preset !== undefined) body.active_tool_preset = active_tool_preset;
-  await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, body);
+async function _saveMcpToolPresets(name, changes, success) {
+  const result = await api('PATCH', '/settings/mcp/' + encodeURIComponent(name), changes);
+  _mcpPresetReceipt(result, success);
   await loadMcpPage();
 }
 
+function _mcpPresetReceipt(result, success) {
+  const message = _mcpReloadToastText(result.reload_status, {
+    reloaded: success,
+    connectionFailed: t('mcp.bulk.connection_failed', '配置已保存并热重载，但未能连接。'),
+    restartRequired: t('mcp.bulk.restart_required', '配置已保存，需要重启服务。'),
+  });
+  toast(message, _mcpReloadToastKind(result.reload_status));
+}
+
+function _confirmMcpTools(server, action, tools, warning = '') {
+  const current = new Set(server.allow_tools || []), next = new Set(tools);
+  const names = (a,b) => [...a].filter(k=>!b.has(k)).join(', ') || '—';
+  return confirm([
+    t('mcp.detail.bulk_confirm', '确定为服务器“{name}”执行“{action}”？', {name:server.name,action}),
+    t('mcp.preset.change', '新增：{add}；移除：{remove}', {add:names(next,current),remove:names(current,next)}),
+    warning,
+  ].filter(Boolean).join('\n'));
+}
+
 async function selectMcpToolPreset(name, presetName) {
-  try { await _saveMcpToolPresets(name, undefined, presetName); toast(t('mcp.preset.selected_ok', '工具预设已切换并热重载'), 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
+  const server = _mcpConsoleData?.servers?.find(item => item.name === name);
+  if (!server) return;
+  if (presetName) {
+    const preset = server.tool_presets.find(p => p.name === presetName);
+    if (!preset || !_confirmMcpTools(server,preset.name,preset.tools)) return;
+  }
+  try {
+    await _saveMcpToolPresets(name, {active_tool_preset:presetName, preset_revision:server.preset_revision},
+      t('mcp.preset.selected_ok', '工具预设已切换并热重载'));
+  } catch (e) { toast(e.message, e.configSaved ? 'warn' : 'err'); }
 }
 
 function _mcpPresetsFromCard(name) {
@@ -511,9 +541,9 @@ async function saveMcpToolPolicy(name, toolName) {
     const policy = { ...(server.tool_policy || {}) };
     policy[toolName] = { ...(state.policy || {}), effect };
     if (effect === 'unrestricted' || effect === 'emergency') {
+      if (policy[toolName].require_confirm && !confirm(name + ' · ' + toolName + '\n' +
+          t('mcp.preset.overwrite', '将覆盖逐项权限并关闭确认。'))) return;
       if (effect === 'unrestricted') policy[toolName].idempotent = true;
-      policy[toolName].require_confirm = false;
-    } else {
       policy[toolName].require_confirm = false;
     }
     const result = await api('PATCH', `/settings/mcp/${encodeURIComponent(name)}`, { tool_policy: policy });
@@ -556,10 +586,17 @@ async function saveMcpMetadataOverride(name, toolName) {
 }
 
 async function deleteMcpToolPreset(name, presetName) {
-  if (!confirm(t('mcp.preset.delete_confirm', '删除工具预设“{name}”？', { name: presetName }))) return;
-  const presets = _mcpPresetsFromCard(name).filter(item => item.name !== presetName);
-  try { await _saveMcpToolPresets(name, presets, ''); toast(t('mcp.preset.deleted', '工具预设已删除'), 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
+  const server = _mcpConsoleData?.servers?.find(item => item.name === name);
+  if (!server?.tool_presets.some(item => item.name === presetName)) return;
+  const active = server.active_tool_preset === presetName;
+  const impact = active ? t('mcp.preset.delete_active','授权不变，当前选择改为自定义。')
+    : t('mcp.preset.delete_inactive','当前选择和授权不变。');
+  if (!confirm(name + ' · ' + t('mcp.preset.delete_confirm', '删除工具预设“{name}”？', {name:presetName}) + '\n' + impact)) return;
+  const presets = server.tool_presets.filter(item => item.name !== presetName);
+  try {
+    await _saveMcpToolPresets(name, {tool_presets:presets, preset_revision:server.preset_revision},
+      t('mcp.preset.deleted', '工具预设已删除'));
+  } catch (e) { toast(e.message, e.configSaved ? 'warn' : 'err'); }
 }
 
 async function _loadMcpRecentCalls(servers) {

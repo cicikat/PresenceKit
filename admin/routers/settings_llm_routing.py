@@ -7,90 +7,38 @@ tests patching ``admin.routers.settings_llm._rewrite_character_model_routing``
 keep taking effect.
 """
 
+import hashlib
 import json
-import logging
 
 from admin.routers.settings_llm_presets import PresetRename
 from admin.routers.settings_llm_shared import (
-    _persist_model_presets, _require_model_presets_block,
+    _require_model_presets_block,
     _validate_decision_routes, facade_override,
 )
 
-logger = logging.getLogger(__name__)
+from admin.routing_changes import commit_routing, plan_bindings
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
 from admin.routers.settings_llm_shared import (
-    config_file, get_config, read_config_file, write_config_file,
+    config_file, read_config_file,
 )
 
 router = APIRouter()
 
 
-def _rewrite_character_model_routing(*, old_name: str, new_name: str | None) -> list[str]:
-    """Rewrite or clear presence_ext.model_routing on JSON character cards.
-
-    JSON cards (legacy dir / userdata / bundled default) are rewritten in place
-    via the canonical userdata write path. txt/md cards cannot hold the field
-    and are skipped. Fail-open on a single unreadable card so remaining cards
-    still update. new_name=None clears the binding so the character follows
-    global active_routing.
-    """
-    from core.asset_registry import get_registry, reload_registry
-    from core.sandbox import get_paths
-
-    rewritten: list[str] = []
-    for entry in get_registry().list_all("character"):
-        read_path = entry.path()
-        if read_path.suffix.lower() != ".json":
-            continue
-        try:
-            data = json.loads(read_path.read_text(encoding="utf-8"))
-            from core.character_loader import validate_card_document
-            validate_card_document(data)
-        except Exception as exc:
-            logger.warning(
-                "[model_presets] 读取角色卡 %s 失败，跳过 model_routing 改写: %s",
-                read_path, exc,
-            )
-            continue
-        presence_ext = data.get("presence_ext")
-        if not isinstance(presence_ext, dict) or presence_ext.get("model_routing") != old_name:
-            continue
-        if new_name is None:
-            presence_ext.pop("model_routing", None)
-        else:
-            presence_ext["model_routing"] = new_name
-        write_path = get_paths().character_card_write_path(entry.id)
-        try:
-            write_path.parent.mkdir(parents=True, exist_ok=True)
-            write_path.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
-        except Exception as exc:
-            logger.warning(
-                "[model_presets] 写入角色卡 %s 失败，跳过 model_routing 改写: %s",
-                write_path, exc,
-            )
-            continue
-        rewritten.append(entry.id)
-
-    if rewritten:
-        reload_registry()
-        try:
-            from core import character_context, character_loader
-            active_id = character_context.configured_character_id()
-            if active_id:
-                character_loader.reload_active_character(active_id)
-        except Exception as exc:
-            logger.warning("[model_presets] 角色卡 model_routing 改写后热重载失败（非致命）: %s", exc)
-    return rewritten
+rewrite_character_model_routing = plan_bindings
 
 
-# Public facade-compat export (see settings_llm_presets for the rationale).
-rewrite_character_model_routing = _rewrite_character_model_routing
+def _plan(name: str, new_name: str | None):
+    return facade_override("_rewrite_character_model_routing", plan_bindings)(
+        old_name=name, new_name=new_name,
+    )
 
+
+class RoutingRename(PresetRename):
+    changes: dict | None = None
+    revision: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -137,11 +85,15 @@ async def upsert_routing_profile(name: str, body: dict, auth=Depends(require_sco
     空字符串清除该 category 映射，解析时走 default_preset → chat → 第一个 preset。
     可选 ``fallback`` 是独立的失败兜底映射，不嵌进 category 字符串；缺省表示不改已有兜底。
     """
-    categories, fallback_map = _split_routing_profile_body(body)
-
     full_cfg = read_config_file(config_file())
-
     mp = _require_model_presets_block(full_cfg)
+    result = _merge_profile(mp, name, body)
+    await commit_routing(full_cfg, [])
+    return result
+
+
+def _merge_profile(mp: dict, name: str, body: dict) -> dict:
+    categories, fallback_map = _split_routing_profile_body(body)
     presets = mp.get("presets", {})
     unknown = sorted({v for v in categories.values() if v and v not in presets})
     if unknown:
@@ -184,20 +136,41 @@ async def upsert_routing_profile(name: str, body: dict, auth=Depends(require_sco
         fallback_result = cleaned
 
     _validate_decision_routes(mp)
-    write_config_file(config_file(), full_cfg)
-
-    from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
-
     payload = {"message": f"routing profile '{name}' 已更新", "name": name, "profile": profile}
     if fallback_result is not None:
         payload["fallback"] = fallback_result
     return payload
 
 
+def _impact(mp: dict, name: str, cards: list) -> dict:
+    profiles = mp.get("routing_profiles") or {}
+    remaining = [key for key in profiles if key != name]
+    active = mp.get("active_routing", "default")
+    next_active = active if active != name else ("default" if "default" in remaining else next(iter(remaining), None))
+    identifiers = sorted(change.char_id for change in cards)
+    inputs = [name, profiles.get(name), (mp.get("fallback_routes") or {}).get(name), active, next_active, identifiers]
+    return {
+        "name": name, "active": active == name, "remaining": len(remaining),
+        "next_active": next_active, "characters": identifiers,
+        "revision": hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
+    }
+
+
+@router.get("/model-presets/routing-profiles/{name}/impact", summary="核对路由方案和相关角色")
+async def routing_impact(name: str, auth=Depends(require_scopes("admin"))):
+    mp = _require_model_presets_block(read_config_file(config_file()))
+    if name not in mp.get("routing_profiles", {}):
+        raise HTTPException(status_code=404, detail="路由方案不存在")
+    return _impact(mp, name, _plan(name, None))
+
+
+def _verify_revision(mp, name, changes, revision):
+    if revision is not None and revision != _impact(mp, name, changes)["revision"]:
+        raise HTTPException(status_code=409, detail="方案或关联角色已变化，请重新确认")
+
+
 @router.post("/model-presets/routing-profiles/{name}/rename", summary="重命名 routing profile 并改写角色卡绑定")
-async def rename_routing_profile(name: str, body: PresetRename, auth=Depends(require_scopes("admin"))):
+async def rename_routing_profile(name: str, body: RoutingRename, auth=Depends(require_scopes("admin"))):
     """Rename one routing profile atomically with active_routing and character-card bindings."""
     new_name = body.new_name.strip()
     if not new_name:
@@ -211,20 +184,24 @@ async def rename_routing_profile(name: str, body: PresetRename, auth=Depends(req
     if new_name != name and new_name in profiles:
         raise HTTPException(status_code=409, detail=f"routing profile {new_name!r} 已存在")
 
-    rewritten_cards: list[str] = []
+    changes = _plan(name, new_name) if new_name != name else []
     if new_name != name:
+        _verify_revision(mp, name, changes, body.revision)
         mp["routing_profiles"] = {
             (new_name if profile_name == name else profile_name): profile
             for profile_name, profile in profiles.items()
         }
-        if mp.get("active_routing") == name:
+        if mp.get("active_routing", "default") == name:
             mp["active_routing"] = new_name
         from core.model_registry import rewrite_fallback_profile_name
         rewrite_fallback_profile_name(mp, old_name=name, new_name=new_name)
-        rewritten_cards = facade_override(
-            "_rewrite_character_model_routing", _rewrite_character_model_routing)(
-            old_name=name, new_name=new_name)
-        await _persist_model_presets(full_cfg)
+    if body.changes is not None:
+        _merge_profile(mp, new_name, body.changes)
+    else:
+        _validate_decision_routes(mp)
+    rewritten_cards = []
+    if new_name != name or body.changes is not None:
+        rewritten_cards = await commit_routing(full_cfg, changes)
 
     return {
         "message": f"routing profile {name!r} 已重命名为 {new_name!r}",
@@ -236,7 +213,7 @@ async def rename_routing_profile(name: str, body: PresetRename, auth=Depends(req
 
 
 @router.delete("/model-presets/routing-profiles/{name}", summary="删除一个 routing profile")
-async def delete_routing_profile(name: str, auth=Depends(require_scopes("admin"))):
+async def delete_routing_profile(name: str, auth=Depends(require_scopes("admin")), revision: str | None = None):
     """删除指定 routing profile。不能删最后一个；删当前生效方案时切到剩余方案（优先 default）。
 
     角色卡绑定该 profile 的声明会被清除，回落全局 active_routing。
@@ -249,16 +226,16 @@ async def delete_routing_profile(name: str, auth=Depends(require_scopes("admin")
     if len(profiles) <= 1:
         raise HTTPException(status_code=409, detail="不能删除唯一的 routing profile，至少保留一个")
 
+    changes = _plan(name, None)
+    _verify_revision(mp, name, changes, revision)
     del profiles[name]
     remaining = list(profiles)
-    if mp.get("active_routing") == name:
+    if mp.get("active_routing", "default") == name:
         mp["active_routing"] = "default" if "default" in profiles else remaining[0]
     from core.model_registry import drop_fallback_profile
     drop_fallback_profile(mp, name)
-    rewritten_cards = facade_override(
-        "_rewrite_character_model_routing", _rewrite_character_model_routing)(
-        old_name=name, new_name=None)
-    await _persist_model_presets(full_cfg)
+    _validate_decision_routes(mp)
+    rewritten_cards = await commit_routing(full_cfg, changes)
     return {
         "message": f"routing profile {name!r} 已删除",
         "name": name,
