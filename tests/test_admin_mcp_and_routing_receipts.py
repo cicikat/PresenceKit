@@ -1,7 +1,6 @@
 """P0-07: in-process admin requests, synthetic config and an offline two-tool server."""
 import json
 import secrets
-from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -126,7 +125,7 @@ def test_mcp_reconnect_reports_runtime_without_writing(panel, result, expected):
 
 @pytest.fixture
 def cards(panel, sandbox, monkeypatch):
-    from core import asset_registry, character_context
+    from core import asset_registry, pipeline_registry
     from core.asset_registry import AssetEntry, AssetRegistry
 
     registry = AssetRegistry.__new__(AssetRegistry)
@@ -146,7 +145,7 @@ def cards(panel, sandbox, monkeypatch):
         )
     monkeypatch.setattr(asset_registry, "get_registry", lambda: registry)
     monkeypatch.setattr(asset_registry, "reload_registry", lambda: registry)
-    monkeypatch.setattr(character_context, "configured_character_id", lambda: None)
+    monkeypatch.setattr(pipeline_registry, "get", lambda: None)
     return files
 
 
@@ -197,18 +196,19 @@ def test_routing_failed_commit_leaves_original_consistent(panel, cards, operatio
         failures.append("config")
         return False
 
-    write_text = Path.write_text
+    from admin import routing_changes
+    writer = routing_changes.safe_write_bytes
 
     def reject_second(path, *args, **kwargs):
         if path == cards["fern"] and not failures:
             failures.append("second_card")
             raise OSError("synthetic write failure")
-        return write_text(path, *args, **kwargs)
+        return writer(path, *args, **kwargs)
 
     if fault == "config":
         monkeypatch.setattr(config_control, "safe_write_text", config_rejected)
     else:
-        monkeypatch.setattr(Path, "write_text", reject_second)
+        monkeypatch.setattr(routing_changes, "safe_write_bytes", reject_second)
     response = _apply(panel, operation)
     assert failures == [fault], "the intended fault point was not reached"
     after = _snapshot(cards)
@@ -299,3 +299,59 @@ def test_mcp_stale_preview_does_not_overwrite_a_more_recent_choice(panel):
     })
     assert stale.status_code == 409
     assert config_loader.get_config_path().read_bytes() == selected
+
+
+@pytest.mark.parametrize("changes", [
+    {"chat": "alpha", "fallback": {"chat": "alpha"}},
+    {"chat": "missing"},
+    {"fallback": {"tool_executor": "beta"}},
+])
+def test_combined_route_edit_validates_before_commit(panel, cards, changes):
+    from core import llm_client
+
+    before = _snapshot(cards)
+    response = panel.post(PROFILES + "main/rename", json={"new_name": "later", "changes": changes})
+    assert response.status_code == 422
+    assert _snapshot(cards) == before
+    llm_client.reload_client.assert_not_awaited()
+
+
+def test_combined_route_edit_uses_one_commit_and_one_reload(panel, cards, monkeypatch):
+    from core import llm_client, model_registry
+
+    original = config_control.safe_write_text
+    targets = []
+
+    def count_write(path, text):
+        targets.append(path)
+        return original(path, text)
+
+    monkeypatch.setattr(config_control, "safe_write_text", count_write)
+    response = panel.post(PROFILES + "main/rename", json={
+        "new_name": "later", "changes": {"chat": "beta", "fallback": {"chat": "alpha"}},
+    })
+    assert response.status_code == 200
+    assert targets == [config_loader.get_config_path()]
+    llm_client.reload_client.assert_awaited_once()
+    mp, current = _snapshot(cards)
+    assert mp["fallback_routes"] == {"later": {"chat": "alpha"}}
+    assert mp["active_routing"] == "later" and "main" not in mp["routing_profiles"]
+    for name in ("iris", "fern"):
+        assert current[name]["presence_ext"]["model_routing"] == "later"
+        assert model_registry.resolve_routing_info(name)["resolved_chat_preset"] == "beta"
+
+
+def test_delete_impact_tracks_destination_and_rejects_changed_bindings(panel, cards):
+    before = _snapshot(cards)
+    preview = panel.get(PROFILES + "main/impact")
+    assert preview.status_code == 200
+    view = preview.json()
+    assert view["next_active"] == "default" and view["characters"] == ["fern", "iris"]
+    assert _snapshot(cards) == before
+    changed = before[1]["fern"]
+    changed["presence_ext"]["model_routing"] = "default"
+    cards["fern"].write_text(json.dumps(changed), encoding="utf-8")
+    current = _snapshot(cards)
+    response = panel.delete(PROFILES + "main", params={"revision": view["revision"]})
+    assert response.status_code == 409
+    assert _snapshot(cards) == current
