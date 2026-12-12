@@ -22,6 +22,18 @@ def _voice_reanchor(char_id: str) -> str:
     )
 
 
+def nudge_enabled(cfg):
+    """Legacy text is a truthy switch, not an operator-supplied instruction."""
+    return bool(cfg.get("nudge_hint", True))
+
+
+def nudge_text(mcp_opaque_params_note=""):
+    return (
+        _pt('闲聊直接回应。需要查询或办事时，用结构化调用做到有结果或遇到阻碍；对方纠正时按新目标继续。调用在系统内部静默完成，不是说给对方听的台词。用自己的口吻回应实际结果。仅在无法结构化调用时，才在末尾附「{true: 具体动作和参数}」；不需要再调用工具时什么都不加。')
+        + ("\n\n" + mcp_opaque_params_note if mcp_opaque_params_note else "")
+    )
+
+
 def prepare_loop_messages(messages, *, loop_context, uid, char_id, discovery, image_hint,
                           media_refs, tool_call_required, required_tool_names,
                           self_management_context, tool_names, cfg, mcp_opaque_params_note):
@@ -96,13 +108,10 @@ def prepare_loop_messages(messages, *, loop_context, uid, char_id, discovery, im
     # 于是把工具名/参数/调用格式当台词或动作描写念出来，而不是真的走结构化
     # tool_calls。工具的 description/参数说明是写给"决策该不该调、传什么参数"
     # 用的内部资料，不是要转述给对方的台词，必须显式划清。
-    if cfg.get("nudge_hint", True) and loop_msgs:
+    if nudge_enabled(cfg) and loop_msgs:
         loop_msgs.insert(len(loop_msgs) - 1, {
             "role": "system",
-            "content": (
-                _pt('闲聊直接回应。需要查询或办事时，用结构化调用做到有结果或遇到阻碍；对方纠正时按新目标继续。调用在系统内部静默完成，不是说给对方听的台词。用自己的口吻回应实际结果。仅在无法结构化调用时，才在末尾附「{true: 具体动作和参数}」；不需要再调用工具时什么都不加。')
-                + ("\n\n" + mcp_opaque_params_note if mcp_opaque_params_note else "")
-            ),
+            "content": nudge_text(mcp_opaque_params_note),
             "_layer": "11.5_tool_nudge",
         })
     for context_message in loop_context["messages"]:
