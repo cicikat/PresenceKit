@@ -27,3 +27,10 @@
   outline: 2px solid var(--pk-accent, currentColor);
   outline-offset: 2px;
 }
+
+#page-status .status-questions .status-summary-footer {
+  justify-content: flex-start;
+}
+#page-status .status-questions .btn {
+  margin-left: 0;
+}

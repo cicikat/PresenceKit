@@ -31,7 +31,11 @@ const ActiveCharacter = (() => {
     if (photo) URL.revokeObjectURL(photo);
     photo=null;
   }
+  function invalidate() {
+    window.dispatchEvent(new Event('admin-active-scope-invalidated'));
+  }
   function reset() {
+    invalidate();
     ++session; ++sequence; ++latest;
     controller?.abort(); pending=null; current=null;
     clearPhoto(); render();
@@ -62,7 +66,7 @@ const ActiveCharacter = (() => {
   }
   function refresh(force=false) {
     if (!force && pending) {render();return pending;}
-    if (force) {current=null;clearPhoto();render();}
+    if (force) {invalidate();current=null;clearPhoto();render();}
     controller?.abort();
     controller=new AbortController();
     const signal=controller.signal;
@@ -72,6 +76,7 @@ const ActiveCharacter = (() => {
         const data=await api('GET','/characters/active-info',undefined,{signal});
         if (version!==sequence) return;
         const id=data.char_id ?? data.id;
+        if (current && current.id!==id) invalidate();
         if (current?.id!==id || force) clearPhoto();
         current=id?{id,name:data.name||id}:null;
         render();
