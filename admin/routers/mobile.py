@@ -148,6 +148,8 @@ async def read_push_message(
     item = await mobile.push_message(seq, message_id, mobile_push_devices.owner_id(), character)
     if item is None:
         raise HTTPException(404, "push_message_unavailable")
+    from core.mobile_delivery_trace import mark
+    mark(message_id, "push_fetched")
     return item
 
 

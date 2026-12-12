@@ -226,6 +226,7 @@ function loadMobileRelaySettings() {
     if (!refresh && (!state?.editable || button(action).hidden)) return;
     notice('');
     if (location.protocol !== 'https:' || BASE !== location.origin) {
+      if (BASE === location.origin) MobileWake.load();
       clear();
       field('state').textContent = msg('secure');
       if (refresh && BASE === location.origin) {
@@ -259,9 +260,10 @@ function loadMobileRelaySettings() {
     try {
       const result = refresh ? await api('GET', '/settings/relay/mobile') : await update(data);
       await render(result);
+      MobileWake.load();
       if (['save','renew','revoke'].includes(action)) notice(msg('saved'));
     } catch (err) {
-      if (refresh) await render({state:'error'});
+      if (refresh) {await render({state:'error'}); MobileWake.load();}
       else if (err.message.startsWith('HTTP 409')) notice(msg('denied'));
       else if (err.message.startsWith('HTTP 422')) notice(msg(err.message.includes('invalid_expiry') ? 'date' : 'bad'));
       else notice(msg('failed'));

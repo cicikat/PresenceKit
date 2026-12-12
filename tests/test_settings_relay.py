@@ -57,7 +57,8 @@ def test_get_relay_settings_masks_token(monkeypatch):
     assert data["relay_base_url"] == "https://relay.example"
     assert data["relay_topic"] == f'{TEST_CHAR_ID}-wake-a1b2c3'
     assert data["relay_token"] != "supersecrettoken123"
-    assert data["relay_token"].startswith("supe")
+    # A presence marker only, not even a prefix or suffix of the credential.
+    assert data["relay_token"] == "***"
     assert "supersecrettoken123" not in data["relay_token"]
 
 

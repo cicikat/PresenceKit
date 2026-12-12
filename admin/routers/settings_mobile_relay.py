@@ -65,9 +65,7 @@ def _view(db, scope, source="panel"):
     return view
 
 
-@router.get("/settings/relay/mobile")
-async def status(request: Request):
-    _guard(request)
+def current_view():
     source = store.source()
     try:
         scope = _scope()
@@ -79,7 +77,13 @@ async def status(request: Request):
         state = _view(db, scope, source)
     except _STORAGE_ERRORS:
         state = {"state": "invalid", "editable": False, "source": source}
-    return JSONResponse(state, headers=_HEADERS)
+    return state
+
+
+@router.get("/settings/relay/mobile")
+async def status(request: Request):
+    _guard(request)
+    return JSONResponse(current_view(), headers=_HEADERS)
 
 
 def _invalid(code="invalid_input"):

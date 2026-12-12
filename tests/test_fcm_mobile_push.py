@@ -46,7 +46,10 @@ def push_app(sandbox, monkeypatch, enabled_client_channels):
 
 
 @pytest.mark.asyncio
-async def test_registration_and_readback_are_bound_and_revoke_old_generation(push_app, sandbox):
+async def test_registration_and_readback_are_bound_and_revoke_old_generation(push_app, sandbox, monkeypatch):
+    from collections import OrderedDict
+    from core import mobile_delivery_trace as trace
+    monkeypatch.setattr(trace, "_traces", OrderedDict())
     app, channel, headers, active = push_app
     path = "/mobile/push/devices/self"
     body = {"installation_id": INSTALLATION, "registration": REGISTRATION, "consent": True}
@@ -65,8 +68,12 @@ async def test_registration_and_readback_are_bound_and_revoke_old_generation(pus
         read_path = f"/mobile/push/message?installation_id={INSTALLATION}&seq=1&message_id=wake-1"
         correct = await client.get(f"{read_path}&generation={generation}", headers=headers)
         assert correct.json()["content"] == "private message"
+        assert trace.recent_summary()["fetch"] == "device"
+        assert trace.recent_summary()["ack"] == trace.recent_summary()["display"] == "unknown"
         wrong = await client.get(f"{read_path}&generation={generation}", headers={"Authorization": "Bearer other-mobile"})
         assert wrong.status_code == 404
+        assert sum(event["stage"] == "push_fetched"
+                   for row in trace.snapshot()["traces"] for event in row["events"]) == 1
         assert len(await channel.poll()) == 1
 
         second = await client.put(path, headers=headers, json={**body, "registration": REGISTRATION + "rotated"})
