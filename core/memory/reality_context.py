@@ -22,7 +22,8 @@ class RealityContextReader:
                     reply_context: dict | None = None,
                     session_id: str | None = None,
                     space_id: str | None = None,
-                    current_message_id: str | None = None) -> dict:
+                    current_message_id: str | None = None,
+                    character_reference_query: str | None = None) -> dict:
         """Read evidence against the ingress-frozen character and recall policy.
 
         content 恒为纯净 user_text：probe / 向量检索 / tag_rules /
@@ -554,12 +555,13 @@ class RealityContextReader:
             except Exception as _tle:
                 logger.debug("[pipeline.fetch_context] reality_timeline skip: %s", _tle)
         character_reference_notes = []
-        if not group_id and not _skip_recall and recall_policy != "none" and scope.domain == "reality":
+        if (character_reference_query and not group_id and not _skip_recall
+                and recall_policy != "none" and scope.domain == "reality"):
             try:
                 from core.character_reference_notes import match_reference_notes
 
                 character_reference_notes = await asyncio.to_thread(
-                    match_reference_notes, uid, char_id, content, space_id=space_id,
+                    match_reference_notes, uid, char_id, character_reference_query, space_id=space_id,
                 )
             except Exception:
                 logger.debug("[pipeline.fetch_context] character reference notes unavailable")

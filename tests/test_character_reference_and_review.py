@@ -1,5 +1,6 @@
 import asyncio
 import json
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -13,6 +14,7 @@ from core.character_session import CharacterContextSnapshot
 from core.lore_engine import LoreEngine
 from core.memory import reality_context
 from core.memory.scope import MemoryScope
+from core.owner_chat.prepare import prepare_turn
 from core.prompt_builder import build_from_context
 from core.prompt_context import PromptContext
 from core.scheduler.triggers.character_db_review import check_character_db_review
@@ -91,8 +93,25 @@ async def test_tool_writes_to_real_reality_fetch_and_prompt(live_config, monkeyp
         read_snapshot=lambda: CharacterContextSnapshot(Character(name="Companion"), LoreEngine(), CHAR),
     )
     async def get_notes(text=query, uid=OWNER, **kwargs):
-        data = await reader.fetch(uid, text, **kwargs)
+        data = await reader.fetch(uid, text, character_reference_query=text, **kwargs)
         return data["character_reference_notes"]
+
+    # Same Reality reader is also used by Stage and proactive turns; its default must not admit files.
+    assert (await reader.fetch(OWNER, query))["character_reference_notes"] == []
+    request = SimpleNamespace(
+        allowed_tool_categories=None, allowed_tool_names=None, _probe_text=query,
+        user_id=OWNER, message=query, provenance_channel="desktop", pipeline=SimpleNamespace(context=reader),
+        frozen_scope=MemoryScope.reality_scope(OWNER, CHAR), tool_execution_enabled=False,
+        prompt_capture_origin=None, turn_source="user_chat", provenance_source="", prompt_context_note="",
+        reply_context=None,
+    )
+    private_turn = await prepare_turn(request)
+    request._probe_text = "no relevant trusted words"
+    assert (await prepare_turn(request)).context["character_reference_notes"] == []
+    request._probe_text = query
+    request.turn_source = "proactive"
+    assert (await prepare_turn(request)).context["character_reference_notes"] == []
+    assert len(private_turn.context["character_reference_notes"]) == 2
 
     notes = await get_notes()
     assert len(notes) == 2, notes
