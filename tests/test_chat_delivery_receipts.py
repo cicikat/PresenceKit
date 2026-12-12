@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 from uuid import uuid4
 
 from fastapi import FastAPI
@@ -53,7 +54,7 @@ def fixture_app(monkeypatch):
     from admin.routers import chat, mobile, observability
     from core import config_loader, session_scope
     session_scope.reset_for_tests()
-    conf = {**config_loader.get_config(), "scheduler": {"owner_id": UID},
+    conf = {**deepcopy(config_loader.get_config()), "scheduler": {"owner_id": UID},
             c.FLAG: {"enabled": True}}
     monkeypatch.setattr(config_loader, "get_config", lambda: conf)
     monkeypatch.setattr(auth, "resolve_token", lambda token: auth.TokenInfo(
@@ -181,8 +182,43 @@ def test_lost_response_recovery_renews_proof_for_current_grant_only(mounted, cha
     assert recovered["critical_written"] is True and recovered["turn_id"] == original["turn_id"]
     assert recovered["char_id"] == CHAR and recovered["request_id"] == rid
     assert client.post(ACK, json=previous, headers=current).status_code == 409
+    assert client.post(ACK, json=previous, headers=first).status_code == 409
+    assert "delivery_receipt" not in send(client, first, channel, rid=rid)
+    assert not items()
     assert client.post(ACK, json=renewed, headers=current).status_code == 200
     assert len(items()) == 1
     replay = send(client, current, channel, rid=rid)
     assert "delivery_receipt" not in replay
     assert replay["turn_id"] == original["turn_id"]
+
+
+@pytest.mark.parametrize("target", [None, CHAR])
+def test_flag_rollback_revokes_previous_offer_without_logging_it(mounted, monkeypatch, target):
+    import asyncio
+    from admin.routers import settings_feature_flags as flags
+    from core import config_loader, session_scope
+    client, conf, _ = mounted
+    headers = grant(client, "mobile-fixture")
+    result = send(client, headers, "mobile")
+    ticket = result["delivery_receipt"]
+    assert ticket["proof"] not in repr(session_scope._REQUESTS)
+    assert ticket["proof"] not in repr(session_scope._TRACE)
+    monkeypatch.setattr(flags, "read_config_file", lambda path: conf)
+    monkeypatch.setattr(flags, "write_config_file", lambda path, cfg: None)
+    monkeypatch.setattr(config_loader, "reload_config", lambda: None)
+
+    async def snapshot(**kw):
+        return {}
+
+    monkeypatch.setattr(flags, "get_feature_flags", snapshot)
+    for enabled in (False, True):
+        body = flags.FeatureFlagsUpdate(flags={c.FLAG: enabled}, char_id=target)
+        asyncio.run(flags.update_feature_flags(body, auth=None))
+        assert c.eligible(UID, CHAR) is enabled
+        assert client.post(ACK, json=ticket, headers=headers).status_code == 409
+    assert not items()
+    recovered = send(client, headers, "mobile", rid=result["request_id"])
+    assert recovered["delivery_receipt"]["proof"] != ticket["proof"]
+    assert client.post(ACK, json=ticket, headers=headers).status_code == 409
+    assert client.post(ACK, json=recovered["delivery_receipt"], headers=headers).status_code == 200
+    assert len(items()) == 1

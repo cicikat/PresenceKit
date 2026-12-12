@@ -449,6 +449,9 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         write_config_file(CONFIG_FILE, full_cfg)
         from core import config_loader
         config_loader.reload_config()
+        if "long_term_commitments" in body.flags or "long_term_commitments" in body.clear_overrides:
+            from core.chat_delivery_receipts import invalidate
+            invalidate(cid)
         result = await get_feature_flags(char_id=cid, auth=auth)
         result.update({
             "reload_status": "reloaded",
@@ -466,6 +469,9 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
     write_config_file(CONFIG_FILE, full_cfg)
     from core import config_loader
     config_loader.reload_config()
+    if "long_term_commitments" in body.flags:
+        from core.chat_delivery_receipts import invalidate
+        invalidate()
     if "vision" in body.flags:
         from core import llm_client
         await llm_client.reload_client()

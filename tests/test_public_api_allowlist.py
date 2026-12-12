@@ -43,6 +43,7 @@ def test_real_bootstrap_contracts_are_public_but_still_application_authenticated
     from admin.admin_server import app
     for method, path in [("GET", "/auth/whoami"), ("GET", "/settings/prompt-assets"),
                          ("GET", "/settings/prompt-language"), ("POST", "/v1/sessions"),
+                         ("POST", "/v1/chat/delivery-receipts"),
                          ("GET", "/chat-log/dates"), ("GET", "/mobile/poll"),
                          ("POST", "/desktop/chat"), ("GET", "/ws/desktop")]:
         assert permitted(app, method, path), (method, path)

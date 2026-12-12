@@ -3,6 +3,7 @@
 Synthetic data and credentials only; loopback listener exits after 20 minutes.
 No real model, outbound delivery or user configuration is needed.
 """
+import gc
 from pathlib import Path
 import socket
 import tempfile
@@ -39,7 +40,11 @@ def main():
                 server.should_exit = True
 
             threading.Thread(target=watchdog, daemon=True).start()
-            server.run(sockets=[sock])
+            try:
+                server.run(sockets=[sock])
+            finally:
+                # Release cyclic SQLite references before Windows removes the temp tree.
+                gc.collect()
 
 
 if __name__ == "__main__":
