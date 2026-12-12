@@ -1,0 +1,7 @@
+# Admin audit acceptance: G1 complete, G2 opened
+
+- Local product integration: ada06494aeec7c14baebf3320a8e765dd7b2cf16, review/admin-p0 (no push or deployment). Work order v2 remains authoritative. Cards 01–04 independently accepted in the prior checkpoint.
+- 05/06 from bd1c1c7c2770eae96fdc2bf8a158eac1a690c8d0, 07 from 9877fd3461e3aa62129da9aecf8a9d4f126964ed. Existing per-card documents record the red baselines, focused commands and unrelated baseline pre-existing failures. Main merge preserved the independent asset cache bumps and advanced the shared JS/i18n/fragment version.
+- Root replay: 145 passed, including dormant/wired flags, scheduler budget + queue + Chromium real forms, MCP and model edits, editor-role API and structure/i18n. 13 cross-card UI checks passed for role/editor binding. Card 07 passed 22/22 at 360, 480 and 1440 in the shared local FastAPI fixture.
+- All mutation targets were temporary synthetic fixtures. No external service connections or actual data reads/writes. Existing /onboarding guard and unrelated architecture red cases stay documented; guards were not weakened.
+- G2 08/09 model routes + settings, 10 voice, 11 tool loop, 12 scheduling, 13 mobile notification diagnostics, 14 deployment diagnostic ownership can now progress in isolated branches from the verified product integration. G3 and the client audits wait for their preceding stages. Full local product bundle for G2: PK-admin-g1-full-ada06494.bundle.
