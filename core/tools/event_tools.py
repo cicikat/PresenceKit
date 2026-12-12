@@ -6,6 +6,7 @@ import json
 import math
 from typing import Any
 
+from core import turn_evidence
 from core.memory import event_query
 from core.memory import source_policy
 from core.memory.scope import MemoryScope
@@ -94,11 +95,17 @@ def _unknown(reason: str, *, event_id: str = "", detail: str = "") -> ToolResult
     )
 
 
-def _success(payload: dict[str, Any]) -> ToolResult:
+def _success(payload: dict[str, Any], *, refs=None) -> ToolResult:
     text = _encode(payload)
+    projected = turn_evidence.visible_payload(refs, payload) if refs else None
+    if projected and (len(projected.get("items") or []) > 1 or projected.get("next_cursor")):
+        projected["selection"] = "choose_by_reference"
+        for item in projected.get("items") or []:
+            if item and "evidence_text" in item:
+                item["evidence_text"] = item["evidence_text"][:96]
     return ToolResult(
         raw_data=text,
-        safe_summary=text,
+        safe_summary=_encode(projected) if projected else text,
         meta={"validity": "current_turn", "truncated": bool(payload.get("truncated"))},
     )
 
@@ -106,6 +113,22 @@ def _success(payload: dict[str, Any]) -> ToolResult:
 def _query_error(exc: Exception, *, event_id: str = "") -> ToolResult:
     reason = getattr(exc, "code", "query_failed")
     return _unknown(str(reason), event_id=event_id)
+
+
+def _choices(uid, char_id, ids, refs):
+    if not ids or not refs:
+        return _unknown("reference_expired_search_again")
+    try:
+        # Re-check live visibility even for a reference issued a moment ago.
+        events = [event_query.window(_scope(uid, char_id), key, before=0, after=0)
+                  for key in ids[:MAX_EVENTS]]
+    except event_query.EventQueryError as exc:
+        return _query_error(exc)
+    items = [_event_item(row["event"]) for row in events if row and row.get("event")]
+    if not items:
+        return _unknown("event_not_found")
+    return _success({"status": "ok", "items": items, "truncated": len(ids) > MAX_EVENTS},
+                    refs=refs)
 
 
 async def expand_event_window_wrapper(
@@ -118,21 +141,29 @@ async def expand_event_window_wrapper(
 ) -> str | ToolResult:
     if not isinstance(event_id, str) or not 1 <= len(event_id) <= 256:
         return _unknown("invalid_event_id")
+    public_id = event_id
+    refs = turn_evidence.current(user_id, char_id)
+    selected = turn_evidence.resolve(user_id, char_id, event_id)
+    if selected is not None and not refs and "-" not in event_id:
+        selected = None
+    if selected is not None and len(selected) != 1:
+        return _choices(user_id, char_id, selected, refs)
+    event_id = selected[0] if selected else event_id
     if before < 0 or after < 0 or before > MAX_EVENTS or after > MAX_EVENTS:
-        return _unknown("limit_exceeded", event_id=event_id)
+        return _unknown("limit_exceeded", event_id=public_id)
     try:
         result = event_query.window(_scope(user_id, char_id), event_id, before=before, after=after)
     except event_query.EventQueryError as exc:
-        return _query_error(exc, event_id=event_id)
+        return _query_error(exc, event_id=public_id)
     if result is None:
-        return _unknown("event_not_found", event_id=event_id)
+        return _unknown("event_not_found", event_id=public_id)
     return _success({
         "status": "ok",
         "event": _event_item(result.get("event"), relation={"type": "target"}),
         "before": [_event_item(item, relation={"type": "temporal_window", "direction": "before"}) for item in result.get("before", [])],
         "after": [_event_item(item, relation={"type": "temporal_window", "direction": "after"}) for item in result.get("after", [])],
         "truncation_reason": result.get("truncation_reason", ""),
-    })
+    }, refs=refs)
 
 
 async def get_related_events_wrapper(
@@ -147,20 +178,28 @@ async def get_related_events_wrapper(
 ) -> str | ToolResult:
     if not isinstance(event_id, str) or not 1 <= len(event_id) <= 256:
         return _unknown("invalid_event_id")
+    public_id = event_id
+    refs = turn_evidence.current(user_id, char_id)
+    selected = turn_evidence.resolve(user_id, char_id, event_id)
+    if selected is not None and not refs and "-" not in event_id:
+        selected = None
+    if selected is not None and len(selected) != 1:
+        return _choices(user_id, char_id, selected, refs)
+    event_id = selected[0] if selected else event_id
     if len(cursor) > 1024 or limit < 1 or limit > MAX_EVENTS or depth != MAX_RELATION_DEPTH:
-        return _unknown("limit_or_depth_exceeded", event_id=event_id)
+        return _unknown("limit_or_depth_exceeded", event_id=public_id)
     allowed = {str(value) for value in (relation_types or []) if str(value)}
     if len(allowed) > 20 or any(len(value) > 64 for value in allowed):
-        return _unknown("relation_filter_exceeded", event_id=event_id)
+        return _unknown("relation_filter_exceeded", event_id=public_id)
     try:
         result = event_query.related(
             _scope(user_id, char_id), event_id, cursor=cursor, limit=limit,
             relation_types=allowed or None,
         )
     except event_query.EventQueryError as exc:
-        return _query_error(exc, event_id=event_id)
+        return _query_error(exc, event_id=public_id)
     if result is None:
-        return _unknown("event_not_found", event_id=event_id)
+        return _unknown("event_not_found", event_id=public_id)
     items = []
     for item in result.get("items", []):
         if allowed and str(item.get("edge_type") or "") not in allowed:
@@ -184,7 +223,7 @@ async def get_related_events_wrapper(
         "items": items,
         "next_cursor": result.get("next_cursor", ""),
         "truncation_reason": result.get("truncation_reason", ""),
-    })
+    }, refs=refs)
 
 
 def _matches_event_filters(
@@ -385,6 +424,22 @@ async def search_events_wrapper(
         source_policy.record_filtered_query()
         return _unknown("source_not_available")
     scope = _scope(user_id, char_id)
+    refs = turn_evidence.current(user_id, char_id)
+    selected = turn_evidence.resolve(user_id, char_id, query.strip())
+    if selected is not None and (refs or "-" in query):
+        if actor or kind or source or cursor or occurred_before is not None or occurred_after is not None:
+            return _unknown("reference_with_filters")
+        return _choices(user_id, char_id, selected, refs)
+    if refs:
+        try:
+            bounds = turn_evidence.day_bounds(query.strip())
+        except (ValueError, OSError, OverflowError):
+            return _unknown("invalid_date")
+        if bounds:
+            if occurred_before is not None or occurred_after is not None:
+                return _unknown("conflicting_time_ranges")
+            occurred_after, occurred_before = bounds
+            query = ""
     if source == "life_event":
         le_items = await _search_life_event_items(
             scope, query=query, occurred_after=occurred_after, occurred_before=occurred_before, limit=limit,
@@ -394,7 +449,7 @@ async def search_events_wrapper(
             "items": [_event_item(item) for item in le_items],
             "next_cursor": "",
             "truncation_reason": "",
-        })
+        }, refs=refs)
     try:
         result = event_query.search(
             scope, text=query, actor=actor, kind=kind, source=source,
@@ -432,4 +487,4 @@ async def search_events_wrapper(
         "items": [_event_item(item) for item in raw_items],
         "next_cursor": result.get("next_cursor", ""),
         "truncation_reason": result.get("truncation_reason", ""),
-    })
+    }, refs=refs)

@@ -294,6 +294,8 @@ def format_for_prompt(
 ) -> str:
     """Only supplement selected history, with dated, bounded derived summaries."""
     events = [e for e in load(uid, char_id=char_id) if not e.get("invalidated")]
+    from core.memory.prompt_sources import Projection
+    evidence_rows = {}
     history = history or []
     turn_ids = {m.get("_turn_id") for m in history if m.get("_turn_id")}
     # Exact textual containment only: do not guess semantic equivalence.
@@ -324,7 +326,9 @@ def format_for_prompt(
         from core.memory.prompt_sources import evidence_hint, activity_hint
         refs = evidence_hint(event.get("source_event_ids"), uid=uid, char_id=char_id,
                              turn_id=event.get("source_turn_id") or "")
-        line = f"- {stamp}｜{summary}" + refs + activity_hint(event.get("source_refs"))
+        activity = activity_hint(event.get("source_refs"))
+        line = f"- {stamp}｜{summary}" + refs + activity
+        evidence_rows[line] = (f"{stamp}｜{summary}" + activity, getattr(refs, "rows", ()))
         # Never cut a summary into an ambiguous unfinished fragment.
         if len(line) > PROMPT_CHAR_BUDGET:
             continue
@@ -356,7 +360,9 @@ def format_for_prompt(
         from core.memory.prompt_sources import evidence_hint, activity_hint
         refs = evidence_hint(event.get("source_event_ids"), uid=uid, char_id=char_id,
                              turn_id=event.get("source_turn_id") or "")
-        line = f"- {stamp}｜{summary}" + refs + activity_hint(event.get("source_refs"))
+        activity = activity_hint(event.get("source_refs"))
+        line = f"- {stamp}｜{summary}" + refs + activity
+        evidence_rows[line] = (f"{stamp}｜{summary}" + activity, getattr(refs, "rows", ()))
         if len(line) > SUMMARY_BAND_CHAR_BUDGET or used + len(line) > SUMMARY_BAND_CHAR_BUDGET:
             continue
         summary_lines.append(line)
@@ -364,4 +370,5 @@ def format_for_prompt(
         if len(summary_lines) >= SUMMARY_BAND_MAX_EVENTS:
             break
     summary_text = "\n".join(reversed(summary_lines))
-    return "\n".join(part for part in (detailed_text, summary_text) if part)
+    text = "\n".join(part for part in (detailed_text, summary_text) if part)
+    return Projection(text, (evidence_rows[line] for line in text.split("\n") if line in evidence_rows))

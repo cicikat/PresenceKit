@@ -2,6 +2,17 @@
 import json
 
 
+class Projection(str):
+    """Trusted upstream fields, never parsed back out of free-form quoted text."""
+    def __new__(cls, text, rows=()):
+        value = super().__new__(cls, text)
+        value.rows = tuple(rows)
+        return value
+
+    def __add__(self, other):
+        return Projection(super().__add__(other), self.rows)
+
+
 def evidence_hint(event_ids=None, *, uid="", char_id="", turn_id="") -> str:
     ids = [value for value in (event_ids or [])
            if isinstance(value, str) and 0 < len(value) <= 256]
@@ -12,7 +23,7 @@ def evidence_hint(event_ids=None, *, uid="", char_id="", turn_id="") -> str:
     ids = list(dict.fromkeys(ids))[:3]
     if not ids:
         return ""
-    return "（原始证据event_id=" + json.dumps(ids, ensure_ascii=False) + "）"
+    return Projection("（原始证据event_id=" + json.dumps(ids, ensure_ascii=False) + "）", ids)
 
 
 def activity_hint(refs=None) -> str:

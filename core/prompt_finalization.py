@@ -98,6 +98,7 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     for message in messages:
         reply = message.pop('_reply_context', None)
         if reply:
+            message["_quoted_target"] = reply
             message['content'] = render_reply_context(reply,
                 in_recent_history=in_recent_history(reply, selected_history))
 

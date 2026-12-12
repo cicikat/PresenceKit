@@ -132,7 +132,8 @@ def render_fused_events(scope, candidates, *, max_chars=2000,
         grouped[group].append(line)
         selected.append({"source_type": kind, "source_id": key,
                          "source_refs": refs, "visibility": "allowed"})
-        evidence.append({"ref": selected[-1], "text": line})
+        evidence.append({"ref": selected[-1], "text": line, "excerpt": line[len(header):],
+                         "speaker": provenance.strip()})
         if kind == "event":
             event_ids.append(key)
             turn_ids.append(row["turn_id"])

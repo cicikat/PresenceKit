@@ -1,0 +1,42 @@
+"""Project stored history once; timestamps and event keys stay internal."""
+
+
+def history_messages(_history_for_prompt):
+    from core.reality_clock import chat_time, evidence_time
+    _day = chat_time().date()
+    for _hm in _history_for_prompt:
+        # 防御性：trigger_stub（系统触发锚点，含内部 trigger_name 明文）绝不投影进 prompt。
+        # 主过滤在 short_term.load_for_prompt，此处为第二道闸，挡住其他历史来源。
+        if _hm.get("_source") == "trigger_stub":
+            continue
+        # short_term 持久化 speaker_id/timestamp/turn_id；当前单聊 prompt 只投影
+        # OpenAI 标准字段。Stage 会在 P2 用独立 transcript renderer 展示发言人。
+        # _raw_content（若有）只供 pipeline 侧输出校验重试复原原始文本，同为内部字段一并投影。
+        _hm_content = _hm.get("content", "")
+        # 历史轮次的引用以结构化 sidecar 随 short_term 条目保存，渲染时才
+        # 拼成文本投影；content 本身恒为纯净正文，不落任何引用护栏。
+        if _hm.get("role", "user") == "user" and isinstance(_hm.get("reply_to"), dict):
+            try:
+                from core.reply_context import render_reply_context as _render_history_reply
+                from core.reply_focus import in_recent_history
+                _reply_rendered = _render_history_reply(_hm['reply_to'],
+                    in_recent_history=in_recent_history(_hm['reply_to'], _history_for_prompt))
+                if _reply_rendered:
+                    _hm_content = _reply_rendered + "\n" + _hm_content
+            except Exception:
+                pass
+        # Mark day boundaries in the projection only. No turn-by-turn time boilerplate.
+        moment = evidence_time(_hm.get("timestamp"))
+        if moment and moment.date() != _day:
+            _day = moment.date()
+            _hm_content = f"[{_day}] " + _hm_content
+        _hm_out = {
+            "role": _hm.get("role", "user"), "content": _hm_content, "_layer": "9_history",
+            "_history_day": str(moment.date()) if moment else None,
+            "_event_key": _hm.get("event_id") or _hm.get("message_id"),
+        }
+        if "_raw_content" in _hm:
+            _hm_out["_raw_content"] = _hm["_raw_content"]
+        if _hm.get('_turn_id'):
+            _hm_out['_turn_id'] = _hm['_turn_id']
+        yield _hm_out

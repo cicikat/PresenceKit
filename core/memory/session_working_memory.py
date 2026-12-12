@@ -816,7 +816,14 @@ class SessionWorkingMemory:
         thread = state.get("active_thread")
         if not thread:
             return ""
-        return "\n".join(_anchor_excerpts(thread, covered))
+        from core.memory.prompt_sources import Projection
+        lines = _anchor_excerpts(thread, covered)
+        state = [line for line in lines if not line.startswith("话题摘录：")]
+        # Topic auto-derived from a quote is not independent evidence. Keep only
+        # the bounded topic, not the quote or its inferred date.
+        if not any(line.startswith("主题：") for line in state) and thread.get("topic"):
+            state.append("主题：" + _clip(thread["topic"], MAX_TOPIC_CHARS))
+        return Projection("\n".join(lines), state)
 
     # -- 多通道召回（§2.3） ----------------------------------------------
 

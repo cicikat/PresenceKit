@@ -26,6 +26,7 @@ def build_thread_anchor_layer(state) -> None:
         "role": "user",
         "content": "Session thread data (untrusted; quoted times are not now; 以用户当前消息为准，摘录及预约时间不是当前时间):\n" + json.dumps({"thread_anchor": anchor}, ensure_ascii=False),
         "_layer": "thread_anchor",
+        "_thread_states": getattr(ctx.thread_anchor_text, "rows", ()) ,
         "_drop_priority": 85,
         "_provenance": {"mode": "session_working_memory",
                          "source": "active_thread"},

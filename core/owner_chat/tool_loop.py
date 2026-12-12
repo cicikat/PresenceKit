@@ -10,6 +10,7 @@ from core.owner_chat.tool_loop_prompt import (
     _voice_reanchor, prepare_loop_messages, without_loop_instructions,
 )
 from core.tool_activity import display_chain
+from core import turn_evidence
 from core.llm_turn_route import scoped_tool_turn
 from core.owner_chat.tool_loop_relay import resolve_relay_intent
 from core.owner_chat.tool_loop_status import execute_with_ephemeral_status
@@ -45,6 +46,7 @@ class ToolTurnRunner:
 
     @display_chain
     @scoped_tool_turn
+    @turn_evidence.isolated_refs
     async def run(
         self,
         messages: list[dict],
@@ -111,13 +113,24 @@ class ToolTurnRunner:
 
         # Brief 32：monologue 注入只做一次（首步前），loop 内逐步复用同一份 loop_msgs，
         # 之后每步的 chat_turn() 不会重复触发（native 路线则每步都在 chat_turn 内部叠加）。
+        config = get_config()
+        cfg = config.get("tool_loop", {})
+        owner_id = str((config.get("scheduler") or {}).get("owner_id") or "")
+        from core.input_provenance import current as current_ingress
+        ingress = current_ingress()
+        admitted = (ingress.source == "owner_channel" if ingress else stable_owner_prompt_prefix)
+        refs = turn_evidence.begin(uid, char_id, cfg, eligible=(
+            admitted and
+            bool(owner_id) and str(uid) == owner_id and not (is_group or is_proactive or owner_trigger)
+            and bool(messages) and messages[-1].get("_layer") == "12_user_message"
+            and messages[-1].get("role") == "user"))
+        if refs:
+            from core.owner_chat.prompt_projection import project
+            messages, projection = project(messages, refs)
         messages = await thinking.maybe_apply(
             messages, call_category="chat", char_id=char_id, is_proactive=is_proactive,
         )
 
-        config = get_config()
-        cfg = config.get("tool_loop", {})
-        owner_id = str((config.get("scheduler") or {}).get("owner_id") or "")
         max_steps = int(cfg.get("max_steps", 5))
         total_timeout_s = float(cfg.get("total_timeout_s", 300))
         # Batch 04 · B2：预算分账与收尾预留（构造细节在 tool_loop_steps）。
@@ -258,7 +271,7 @@ class ToolTurnRunner:
             # 附带工单 C：验视面板要的是全量——把本轮实际发送的工具 JSON
             # 全文挂到 prompt 快照上（fail-open，观测不得影响生成）。
             from core.observe.prompt_capture import record_call_detail as _record_call_detail
-            _record_call_detail(uid, tools=tools, steps=[{
+            _record_call_detail(uid, tools=tools, steps=([projection] if refs else []) + [{
                 "kind": "legacy_loop_surface",
                 "schema_count": len(tools),
                 "categories": sorted(discovery.groups),
@@ -277,7 +290,7 @@ class ToolTurnRunner:
             required_tool_names=required_tool_names, self_management_context=self_management_context,
             tool_names=_final_tool_names, cfg=cfg, mcp_opaque_params_note=mcp_opaque_params_note,
         )
-        if stable_owner_prompt_prefix and not is_group and not is_proactive:
+        if (stable_owner_prompt_prefix or refs) and not is_group and not is_proactive:
             from core.owner_chat.prompt_cache_layout import arrange_private_prefix
             loop_msgs = arrange_private_prefix(loop_msgs)
 
