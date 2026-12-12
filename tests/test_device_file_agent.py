@@ -15,10 +15,14 @@ from core.agent_runtime import device_file_agent as service, work_sessions
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("invalid_prefix", [None, "json", "action", "premature"])
+@pytest.mark.parametrize("invalid_prefix", [None, "json", "action", "premature", "chat_task"])
 async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkeypatch, sandbox, invalid_prefix):
     """A malformed initial plan can recover without spending or replaying a device action."""
-    from core.agent_runtime import computer_use
+    from core.agent_runtime import computer_use, chat_tasks
+    from core.tool_activity import associate_owner_turn
+    negotiated = invalid_prefix == "chat_task"
+    if negotiated:
+        invalid_prefix = None
 
     config = {"device_file_agent": {"enabled": True}, "scheduler": {"owner_id": "owner"},
               "deployment": {"mode": "remote_server"}}
@@ -84,9 +88,15 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
         assert "device_file_denied" in await tool("device_workspace_list", {}, char="another")
         listing = json.loads(await tool("device_workspace_list", {}))
         assert listing["devices"][0]["grants"] == [grant]
-        started = json.loads(await tool("device_file_task_start", {
-            "device_id": device["device_id"], "workspace_id": grant["workspace_id"], "goal": "Fix eye movement",
-        }))
+        @chat_tasks.negotiated
+        @associate_owner_turn
+        async def start_from_owner(*, request_id):
+            result = json.loads(await tool("device_file_task_start", {
+                "device_id": device["device_id"], "workspace_id": grant["workspace_id"], "goal": "Fix eye movement",
+            }))
+            return {**result, "turn_id": "turn-file"}
+
+        started = await start_from_owner(request_id="work-1234", x_presence_tasks="1" if negotiated else None)
         assert started["status"] == "queued"
         assert started["request_status"] == "accepted"
         assert started["next_action"] == "check_same_task"
@@ -123,3 +133,16 @@ async def test_path_c_edit_uses_one_device_and_requires_verified_readback(monkey
             assert private not in observed.text
             assert private not in persisted
         assert grant["workspace_id"] not in observed.text
+        if negotiated:
+            from core.session_scope import SessionGrant
+            scope = SessionGrant("fixture", "desktop", "owner", "fixture_char", "reality", 1, 2)
+            cards = chat_tasks.list_cards(scope)
+            assert len(cards) == 1 and cards[0]["task_id"] == started["task_id"]
+            assert cards[0]["status"] == "succeeded" and "1 次" in cards[0]["reply"]["content"]
+            assert cards[0]["turn_id"] == "turn-file"
+            for private in ("private marker", "eye.html", "offset = y"):
+                assert private not in str(cards)
+            again = await start_from_owner(request_id="work-1234", x_presence_tasks="1")
+            assert again["task_id"] == started["task_id"]
+            assert not service._runs and not service._workers
+            assert chat_tasks.list_cards(scope) == cards

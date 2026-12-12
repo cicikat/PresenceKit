@@ -487,6 +487,9 @@ def _emit_completion(principal: TaskPrincipal, receipt: dict[str, Any], payload:
         from core.autonomy.models import ActionMode, Signal
         from core.autonomy.store import enqueue_signal
         result = payload.get("result") or {}
+        from core.agent_runtime.chat_tasks import owns_reply
+        if owns_reply(principal, receipt["task_id"]):
+            return
         signal = Signal(
             source="agent_task_completed",
             reason="A background Agent task completed and may be reported to the owner.",
