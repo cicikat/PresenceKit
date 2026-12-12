@@ -1051,7 +1051,6 @@ session_working_memory:
     Q2_reply: 0.9
     Q3_thread: 0.7
     Q4_recent: 0.4
-    Q5_open_items: 0.6
     Q6_user_facts: 0.5
     Q7_long_term: 0.5
 

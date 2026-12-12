@@ -2,7 +2,7 @@
 
 解决的问题：每轮检索过度依赖当前用户最后一句话，召回焦点随输入漂移。
 本模块不是新的长期记忆数据库：它只保存当前会话的紧凑线程状态
-（主题/目标/已确认决定/未完成问题/承诺/证据引用），不复制整段聊天、
+（主题/带来源的历史摘录/证据引用），不复制整段聊天、
 不复制 Event Store 原始事件。长期事实仍归 user_facts/user_profile 等
 既有模块；本模块只回答「当前在讨论什么、挂起了什么」。
 
@@ -16,7 +16,7 @@
   普通消息不产生任何额外 LLM 调用；模糊判断只记录待异步提示，
   不阻塞回复。
 - 多通道召回 recall：Q1 当前消息 / Q2 引用上下文 / Q3 当前主线 /
-  Q4 近期 2-3 轮 / Q5 未完成事项 / Q6 按任务筛选的用户事实 /
+  Q4 近期 2-3 轮 / Q6 按任务筛选的用户事实 /
   Q7 长期记忆，各通道独立检索，加权 RRF 合并；权重配置化
   （config: session_working_memory.channel_weights），不写死。
 - Thread Anchor：build_thread_anchor 只渲染 active thread 的短锚点，
@@ -63,13 +63,12 @@ RRF_K = 60
 TRANSITIONS = ("CONTINUE", "SIDE_TURN", "SWITCH", "RESUME", "BRANCH", "CLOSE")
 
 # 通道默认权重（§2.3）：Q1 最高，Q2 接近 Q1，Q3 提供连续性，
-# Q4 只辅助，Q5 保留未完成事项，Q6/Q7 按相关性补充。可被 config 覆盖。
+# Q4 只辅助，Q6/Q7 按相关性补充。可被 config 覆盖。
 DEFAULT_CHANNEL_WEIGHTS: dict[str, float] = {
     "Q1_current": 1.0,
     "Q2_reply": 0.9,
     "Q3_thread": 0.7,
     "Q4_recent": 0.4,
-    "Q5_open_items": 0.6,
     "Q6_user_facts": 0.5,
     "Q7_long_term": 0.5,
 }
@@ -183,18 +182,13 @@ def _append_excerpt(thread: dict, message: MessageRecord, *, created: bool) -> N
     thread["excerpt_ends"] = [[end - cut, ts] for end, ts in [*ends, [len(joined), message.ts]] if end > cut]
 
 
-def _new_thread(*, topic, goal="", summary="", decisions=None,
-                open_questions=None, commitments=None, evidence_refs=None,
+def _new_thread(*, topic, summary="", evidence_refs=None,
                 parent_thread_id=None, parent_topic=None) -> dict:
     now = time.time()
     thread = {
         "thread_id": "th-" + uuid.uuid4().hex[:12],
         "topic": _clip(topic, MAX_TOPIC_CHARS) or "新话题",
         "summary": _clip(summary, MAX_SUMMARY_CHARS),
-        "goal": _clip(goal, MAX_SUMMARY_CHARS),
-        "decisions": _clip_list(decisions),
-        "open_questions": _clip_list(open_questions),
-        "commitments": _clip_list(commitments),
         "evidence_refs": _clip_list(evidence_refs, limit=20),
         "status": "active",
         "last_active_at": now,
@@ -228,10 +222,6 @@ def _normalize_thread(thread, *, status: str) -> dict:
     out.setdefault("thread_id", "th-" + uuid.uuid4().hex[:12])
     out.setdefault("topic", "")
     out.setdefault("summary", "")
-    out.setdefault("goal", "")
-    out.setdefault("decisions", [])
-    out.setdefault("open_questions", [])
-    out.setdefault("commitments", [])
     out.setdefault("evidence_refs", [])
     out.setdefault("status", status)
     out.setdefault("last_active_at", 0)
@@ -339,7 +329,6 @@ def classify_transition(*, message_text: str, reply_message_id: str | None = Non
         anchor_text = " ".join([
             str(active_thread.get("topic") or ""),
             str(active_thread.get("summary") or ""),
-            str(active_thread.get("goal") or ""),
         ])
         if _overlap_len(text, anchor_text) >= 2:
             return "CONTINUE"
@@ -539,17 +528,14 @@ class SessionWorkingMemory:
         return self._store.save(key, state, expected_version=expected_version)
 
     def open_thread(self, *, owner_id, character_id, session_id, topic,
-                    goal="", summary="", decisions=None, open_questions=None,
-                    commitments=None, evidence_refs=None, space_id=None, _retries=4) -> dict:
+                    summary="", evidence_refs=None, space_id=None, _retries=4) -> dict:
         state = self.load_state(owner_id=owner_id, character_id=character_id,
                                 session_id=session_id, space_id=space_id)
         version = int(state["version"])
         active = state.get("active_thread")
         if active and active.get("topic") != topic:
             self._suspend(state, active)
-        thread = _new_thread(topic=topic, goal=goal, summary=summary,
-                             decisions=decisions, open_questions=open_questions,
-                             commitments=commitments,
+        thread = _new_thread(topic=topic, summary=summary,
                              evidence_refs=evidence_refs)
         state["active_thread"] = thread
         for ref in thread["evidence_refs"]:
@@ -558,8 +544,7 @@ class SessionWorkingMemory:
             if _retries <= 0:
                 raise RuntimeError("working_memory_version_conflict")
             return self.open_thread(owner_id=owner_id, character_id=character_id,
-                session_id=session_id, topic=topic, goal=goal, summary=summary,
-                decisions=decisions, open_questions=open_questions, commitments=commitments,
+                session_id=session_id, topic=topic, summary=summary,
                 evidence_refs=evidence_refs, space_id=space_id, _retries=_retries - 1)
         return self.load_state(owner_id=owner_id, character_id=character_id,
                                session_id=session_id, space_id=space_id)
@@ -729,17 +714,8 @@ class SessionWorkingMemory:
 
         resulting = new_state.get("active_thread")
         if resulting and transition in {"CONTINUE", "RESUME", "BRANCH", "SWITCH"}:
-            text = _clip(message.text, MAX_ITEM_CHARS)
             _append_excerpt(resulting, message, created=transition in {"BRANCH", "SWITCH"} or
                             (transition == "CONTINUE" and active is None))
-            if re.search(r"决定|确定|就用|改为|取消|撤销", text):
-                resulting["decisions"] = _clip_list(resulting.get("decisions", []) + [text])
-            if re.search(r"待办|还没|尚未|[？?]", text):
-                resulting["open_questions"] = _clip_list(resulting.get("open_questions", []) + [text])
-            if re.search(r"接下来|计划|目标|进度", text):
-                resulting["goal"] = text
-            if re.search(r"答应|承诺|我会|记得要", text):
-                resulting["commitments"] = _clip_list(resulting.get("commitments", []) + [text])
         if resulting and message.message_id and transition != "SIDE_TURN":
             new_state["message_thread_index"][message.message_id] = \
                 resulting["thread_id"]
@@ -790,11 +766,11 @@ class SessionWorkingMemory:
                long_term_ids: list | None = None,
                dossier_covered_ids: list | None = None,
                space_id=None, limit: int = 12) -> dict:
-        """七通道独立检索 + 加权 RRF 合并。
+        """六通道独立检索 + 加权 RRF 合并。
 
         searcher(channel, query_text, *, scope_key, limit) -> list[id]：
         由调用方按通道接既有检索（event_recall / vector_store / facts）。
-        本函数不把七通道拼成一个长字符串做一次检索；每通道独立调用。
+        本函数不把六通道拼成一个长字符串做一次检索；每通道独立调用。
         dossier_covered_ids 只抑制被 Dossier 明确覆盖的候选（overlap
         语义的最小实现，§2.6 诊断含抑制原因），不全局清空其他候选。
         """
@@ -831,12 +807,6 @@ class SessionWorkingMemory:
         channel_ids["Q4_recent"] = run(
             "Q4_recent", " ".join(r.text for r in recent))
 
-        q5_query = " ".join(list(active.get("open_questions") or []) +
-                            list(active.get("commitments") or []))
-        q5_ids = list(active.get("evidence_refs") or []) if q5_query else []
-        q5_ids += run("Q5_open_items", q5_query)
-        channel_ids["Q5_open_items"] = list(dict.fromkeys(q5_ids))
-
         q6_ids: list[str] = []
         for fact in user_facts or []:
             if isinstance(fact, dict):
@@ -853,7 +823,6 @@ class SessionWorkingMemory:
         multipliers: dict[str, float] = {}
         if transition == "SWITCH":
             multipliers["Q3_thread"] = SWITCH_THREAD_WEIGHT_MULTIPLIER
-            multipliers["Q5_open_items"] = SWITCH_THREAD_WEIGHT_MULTIPLIER
 
         fused = fuse_channels(channel_ids, weights=weights,
                               multipliers=multipliers, limit=sum(map(len, channel_ids.values())))

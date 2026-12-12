@@ -132,9 +132,7 @@ class RealityContextReader:
                     has_reply_context=bool(
                         reply_context and reply_context.get("message_id")),
                     has_active_thread=bool(_wm_active_before),
-                    has_open_items=bool(
-                        _wm_active_before.get("open_questions")
-                        or _wm_active_before.get("commitments")),
+                    has_open_items=False,
                     recall_policy=recall_policy,
                 )
                 from core.memory.session_working_memory import WorkingMemoryStore
@@ -289,7 +287,7 @@ class RealityContextReader:
 
         # ── 批次 01：多通道召回合并（工单 §2.3）──────────────────────
         # 七通道独立检索后 RRF 合并：Q1/Q7 复用本轮 event_recall 既有
-        # 候选（不重复 embedding），Q2 引用 / Q3 主线 / Q5 未完成事项
+        # 候选（不重复 embedding），Q2 引用 / Q3 主线
         # 由协调层按状态生成，Q4 近期窗口。合并结果是独立候选集，
         # 不经 dossier suppression 清空；被 Dossier 明确覆盖的 ID
         # 只按 overlap 抑制并记录原因（底层 suppression 本身已在
