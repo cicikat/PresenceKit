@@ -84,12 +84,24 @@ def _private_artifact_summary(tool_name, args, uid, char_id):
         return False
     if tool_name == "write_artifact":
         return args.get("private_draft") is True
-    if tool_name not in {"read_artifact", "update_artifact"}:
+    if tool_name in {"read_artifact", "update_artifact"}:
+        artifact_id = args.get("artifact_id")
+    elif tool_name in {"space_add_item", "space_update_item"}:
+        data = args.get("data")
+        if isinstance(data, dict) and data.get("kind") == "html_artifact":
+            artifact_id = data.get("artifact_id")
+        elif args.get("type") == "artifact_ref" or tool_name == "space_update_item":
+            artifact_id = args.get("ref")
+        else:
+            return False
+    else:
+        return False
+    if not isinstance(artifact_id, str) or not artifact_id:
         return False
     from core.tools.chat_artifacts import get_artifact_record
 
     try:
-        record = get_artifact_record(args.get("artifact_id"), uid=uid, char_id=char_id)
+        record = get_artifact_record(artifact_id, uid=uid, char_id=char_id)
         return bool(record and record.get("private_draft") is True)
     except (ValueError, OSError, TypeError):
         return True

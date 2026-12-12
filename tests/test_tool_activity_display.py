@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 from types import SimpleNamespace
 
@@ -250,4 +251,17 @@ def test_private_draft_activity_does_not_echo_filename(monkeypatch):
         execute, "write_artifact", payload, "owner", "owner", False, None,
         origin="assistant_loop", char_id="char"))
     assert seen_args[0]["filename"] == "draft-secret.txt"
+    assert len(published) == 2 and all("draft-secret" not in str(event) for event in published)
+
+
+def test_tool_activity_hides_private_title_before_explicit_share_completes(sandbox, monkeypatch):
+    from core.tools import chat_artifacts
+
+    published, _, execute = _summary_harness(monkeypatch)
+    draft = json.loads(chat_artifacts.write_artifact(
+        "draft-secret.txt", "private", user_id="owner", char_id="char", private_draft=True))
+    payload = {"purpose": "add draft-secret.txt", "type": "artifact_ref", "ref": draft["id"]}
+    asyncio.run(tool_activity.execute_visible(
+        execute, "space_add_item", payload, "owner", "owner", False, None,
+        origin="assistant_loop", char_id="char"))
     assert len(published) == 2 and all("draft-secret" not in str(event) for event in published)
