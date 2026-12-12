@@ -36,7 +36,7 @@ Images 使用 generations / multipart edits；GPT Image 自动去掉 response_fo
 
 ## S7 验收与实测登记
 
-合成数据：两角色各四模型分别校验协议、附件落盘与读回。Chromium 1440 与 390 两种宽度各跑 9 次探测，管理面板 → FastAPI admin 认证 → 临时 YAML → 合成 HTTPX 上游，验证目录失败手填、首选协议、换协议后命中、A/B/A 隔离、清除、旧手动、401/超时不重发、无秘钥回显。脚本 python -m tests.image_generation_http_browser。无线上调用。
+合成数据：两角色各四模型分别校验协议、附件落盘与读回。Chromium 1440 与 390 两种宽度各跑 9 次探测，管理面板 → FastAPI admin 认证 → 临时 YAML → 合成 HTTPX 上游，验证目录失败手填、首选协议、换协议后命中、A/B/A 隔离、清除、旧手动、401/超时不重发、无密钥回显。脚本 python -m tests.image_generation_http_browser。无线上调用。
 
 | 模型 | 合成 A/B | A · CircleCat | A · 直连 | B · CircleCat | B · 直连 |
 | --- | --- | --- | --- | --- | --- |
@@ -50,3 +50,22 @@ A/B 是两个隔离测试身份，不是线上角色。R=未实测，缺明确�
 下一步每格独立执行，脚本默认仅打印计划，无请求。仅在授权后才加 --live，密钥由本机交互隐藏输入，不入命令行、文件或聊天。默认最多一次提交，通过 --max-submissions 2 才允许一次有条件的协议切换。使用纯色圆形测试提示、临时目录及独立授权身份，输出协议、耗时、提交次数、读回验证文件数，自动清理临时附件。它不修改生产角色和设置，不替代真实实例验收。
 
     python -m scripts.pk25_image_probe --instance a --route circlecat --base-url https://example.invalid/v1 --model gemini-3.1-flash-lite-image
+
+## 本地施工检查点（2026-12-13，未推、未发布、未上线）
+
+工作分支 feat/pk25-image-protocol，基线 fa06e641。提交按顺序：
+
+- 84325329：S0 基线审计与计划。
+- 6768c848：S1–S4、S6 核心、管理 API、批量原子交付。
+- de8dce7d：S5 面板与兼容测试。6fad5537：浏览器与真实 FastAPI 的集成测试。
+- c8a87eb5：S7 离线矩阵、工具失败凭据、限量探测脚本、文档。未携带任何真实供应商凭据、私图、私有角色资料或请求记录。
+
+复核命令（仓库根目录，使用对应 Python 环境）：
+
+1. python -m pytest -q tests/test_pk25_images.py tests/test_pk25_image_boundaries.py：3.10 版 67 passed；3.12 同组加 tests/test_admin_architecture_gate.py 计 71 passed。后者需 Node 可解析 acorn；node tests/admin_architecture_gate.cjs --root admin/static 通过，35 fragments / 72 scripts / innerHTML 248 / html_on 37。
+2. python -B -m tests.image_generation_http_browser：1440/390 均 9 probes、A-B-A、0 errors。浏览器仅与本地挂载的 FastAPI 和合成上游交互。
+3. python -m pytest -q tests/test_pk25_images.py tests/test_pk25_image_boundaries.py tests/test_image_gen.py tests/test_image_gen_reference.py tests/test_image_generation_controls.py tests/test_runware_images.py tests/test_venice_images.py tests/test_chat_artifacts.py tests/test_web_image_attachment.py tests/test_image_observability.py tests/test_admin_image_connections.py tests/test_admin_image_preset_ui.py tests/test_artifact_preview_contract.py tests/test_media_faults.py tests/test_admin_architecture_gate.py tests/test_ar02_dependency_directions.py --tb=short：补最后 8 个 S7 双身份样本前的宽组，550 passed、20 failed、4 skipped。未将重跑数据与此混算。
+4. 宽组 4 个跳过为未找到 acorn，补 NODE_PATH 后如第 1 项均通过。20 个失败均在同机洁净 fa06e641 复现：
+   - tests/test_ar02_dependency_directions.py 的 large_backend_modules_do_not_grow（prompt_context 216/215）、t31_registry_sites_match_individual_review（scheduler/loop 778 对旧清单 777）、migration_cutover_has_no_new_or_stale_dependency_debt 和 t1_http_dependency_boundaries_are_zero（settings_onboarding 两条私有导入）。未修改基线阈值或清单。
+   - python -m pytest -q tests/test_ar02_dependency_directions.py -k "ci_entrypoints_enforce_debt_convergence or ci_entrypoint_selects_target_not_the_expanded_head or main_push_ci_uses_event_before_and_fails_closed"：基线同一受限环境有 16 failed、5 passed；PK25 工作树在正常权限下临时 Git 仓样本 21 passed。未向项目远端 push。
+5. git diff --check fa06e641..HEAD 通过。上一节脚本已验证非 --live 仅返回 not_run 及路由计划。S7 的真实直连、中转、线上双实例均仍未验收。
