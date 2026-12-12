@@ -92,31 +92,60 @@ const SC_NUMBERS = {
 let _scConfig = null;
 let _scRequest = 0;
 let _scSaving = false;
+let _scTarget = null;
+
+function schedulerEdits() {
+  const edits={};
+  if(!_scConfig) return edits;
+  for(const el of document.querySelectorAll('[data-sc-bool]')) {
+    const key=el.dataset.scBool;
+    if(_scConfig[key]!==el.checked) edits[key]=el.checked;
+  }
+  for(const [key,id] of Object.entries(SC_NUMBERS)) {
+    const input=document.getElementById(id);
+    if(input && input.value!==String(_scConfig[key]??'')) edits[key]=input.value;
+  }
+  return edits;
+}
+
+function rememberSchedulerDraft() {
+  if(!_scTarget) return;
+  const key=autonomyDraftKey(_scTarget,'scheduler');
+  const changes=schedulerEdits();
+  try {
+    if(Object.keys(changes).length) sessionStorage.setItem(key,JSON.stringify(changes));
+    else sessionStorage.removeItem(key);
+  } catch { /* tab storage unavailable */ }
+}
+document.addEventListener('input',event=>{
+  if(event.target.closest?.('#scheduler-config-card')) rememberSchedulerDraft();
+});
+
 async function loadSchedulerConfig() {
   const request=++_scRequest;
-  const previous=_scConfig;
+  const editor={};
   try {
-    const cfg=await api('GET','/scheduler/config');
+    const cfg=await api('GET','/scheduler/config',undefined,{editor});
     if (request!==_scRequest) return;
     if (_scSaving) return;
     cfg.sensor_aware=cfg.sensor_aware?.enabled;
     const fields=SC_BOOL_FIELDS.filter(k=>typeof cfg[k]==='boolean');
-    const pending={};
-    if(previous) {
-      for(const el of document.querySelectorAll('[data-sc-bool]')) {
-        if(previous[el.dataset.scBool]!==el.checked) pending[el.dataset.scBool]=el.checked;
-      }
-    }
+    if(!editor.tag) throw new Error(t('editor.refresh','请刷新后重新选择编辑角色'));
+    const pending=autonomyReadDraft(editor,'scheduler');
     const hint=k=>k==='sensor_aware'?autonomyText('sensor_hint'):SC_FIELD_HINTS[k];
     document.getElementById('sc-config-switches').innerHTML=fields.map(k =>
       `<label class="admin-setting-row"><span><strong>${_scText(SC_FIELD_LABELS[k], k)}</strong>${hint(k)?`<small>${escapeHtml(hint(k))}</small>`:''}</span><input type="checkbox" data-sc-bool="${k}" ${(pending[k]??cfg[k])?'checked':''}></label>`).join('');
     for (const [k,id] of Object.entries(SC_NUMBERS)) {
       const input=document.getElementById(id);
-      if(!previous || input.value===String(previous[k]??'')) input.value=cfg[k]??'';
+      input.value=typeof pending[k]==='string'?pending[k]:cfg[k]??'';
     }
     _scConfig=cfg;
+    _scTarget=editor;
+    rememberSchedulerDraft();
   } catch(e) {
-    if (request===_scRequest) toast(_scText('dynamic.scheduler.read_failed','读取调度配置失败: {error}',{error:e.message}),'err');
+    if (request!==_scRequest) return;
+    _scConfig=_scTarget=null;
+    toast(_scText('dynamic.scheduler.read_failed','读取调度配置失败: {error}',{error:e.message}),'err');
   }
 }
 
@@ -141,7 +170,7 @@ async function saveSchedulerConfig() {
   try {
     const patch={...body};
     if('sensor_aware' in patch) patch.sensor_aware={enabled:patch.sensor_aware};
-    const result=await api('PUT','/scheduler/config',patch);
+    const result=await api('PUT','/scheduler/config',patch,{editor:{..._scTarget,required:true}});
     const actual=result?.config;
     const check={...patch};
     if('global_proactive_min_gap_hours' in check){
@@ -151,6 +180,7 @@ async function saveSchedulerConfig() {
     if(!autonomyReceipt(actual,check)) throw new Error(autonomyText('unverified'));
     ++_scRequest;
     Object.assign(before,body);
+    rememberSchedulerDraft();
     if(autonomyScope) await refreshAutonomyState(autonomyScope,true);
     else toast(autonomyText('read_failed'),'warn');
   } catch(e) {

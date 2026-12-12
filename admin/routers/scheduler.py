@@ -5,7 +5,9 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+
+from admin import editor_binding
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file, reload_after_write
@@ -68,7 +70,7 @@ async def get_proactive_ledger(auth=Depends(require_scopes("state.read"))):
 # ── 配置读写 ──────────────────────────────────────────────────────────────────
 
 @router.get("/scheduler/config", summary="读取调度器配置")
-async def get_sched_config(auth=Depends(require_scopes("state.read"))):
+async def get_sched_config(auth=Depends(require_scopes("state.read")), response: Response = None):
     """
     PUT 侧接受 global_proactive_min_gap_hours（小时，前端易用单位），
     落盘/消费统一走 global_proactive_min_gap_seconds。GET 侧补一个派生的
@@ -79,6 +81,7 @@ async def get_sched_config(auth=Depends(require_scopes("state.read"))):
     一致——若不一致，说明热加载链路出了问题，需要手动 reload_config()。
     """
     cfg = {**SCHEDULER_SWITCH_DEFAULTS, **_sched_cfg()}
+    editor_binding.publish(response, editor_binding.revision("scheduler", cfg.get("owner_id"), None, None))
     cfg.pop(DAILY_REVIEW_EPOCH, None)
     cfg.pop("diary_reminder", None)
     sensor = cfg.get("sensor_aware")
@@ -101,13 +104,14 @@ async def get_sched_config(auth=Depends(require_scopes("state.read"))):
 
 
 @router.put("/scheduler/config", summary="更新调度器配置")
-async def put_sched_config(body: dict, auth=Depends(require_scopes("admin"))):
+async def put_sched_config(body: dict, auth=Depends(require_scopes("admin")), request: Request = None):
     """
     支持局部更新，只传需要改的字段。
     signatures 字段若传入则整体替换。
     """
     cfg = dict(_sched_cfg())
 
+    editor_binding.check(request, editor_binding.revision("scheduler", cfg.get("owner_id"), None, None))
     if "diary_reminder" in body:
         raise HTTPException(422, "日记缺失提醒已退役")
     if "sensor_aware" in body:

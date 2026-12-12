@@ -158,6 +158,7 @@ def test_slow_save_retry_and_reload_do_not_move_or_drop_drafts(panel, scheduler_
     with page.expect_request(lambda r: r.url.endswith(AUTONOMY) and r.method == "PATCH"):
         save_interval.click()
     seconds.fill("701")
+    page.locator("[data-sc-bool=timenode]").click()
     expect(save_interval).to_have_attribute("aria-busy", "true")
     assert len(held) == 1
     with monkeypatch.context() as mp:
@@ -187,6 +188,8 @@ def test_slow_save_retry_and_reload_do_not_move_or_drop_drafts(panel, scheduler_
     expect(talk).not_to_be_checked()
     expect(interval.locator(".autonomy-dirty")).to_be_visible()
     assert panel.get(AUTONOMY).json()["interval"]["seconds"] == 650
+    expect(page.locator("[data-sc-bool=timenode]")).not_to_be_checked()
+    assert effective_state.scheduler_source_enabled("timenode") is True
     with page.expect_response(lambda r: r.url.endswith(AUTONOMY) and r.request.method == "PATCH"):
         save_interval.click()
     expect(interval.locator(".autonomy-dirty")).to_be_hidden()
@@ -277,3 +280,68 @@ def test_preview_reuses_calendar_window_and_miss_policy(policy, weekdays, expect
         assert runner._schedule_due(cfg, slot["next_at"], 0)
     else:
         assert slot["next_at"] is None
+
+
+@pytest.mark.parametrize("field,month,day", [
+    ("timenode", 12, 14), ("festival", 10, 31), ("holiday_boost", 5, 2), ("overflow_trigger", 5, 2),
+])
+def test_accepted_setting_reaches_registered_proposer_before_execution(panel, monkeypatch, field, month, day):
+    from core.scheduler.triggers import festival, overflow, timenode
+
+    producer = {"timenode": timenode.propose, "festival": festival.propose_festival,
+                "holiday_boost": festival.propose_holiday_boost, "overflow_trigger": overflow.propose}[field]
+    ctx = {"uid": UID, "char_id": ROLE, "now_dt": datetime(2026, month, day, 16)}
+    signals = overflow.OverflowSignals(1, 1, 1, 1, 1)
+    monkeypatch.setattr(overflow, "compute_signals", lambda *a, **kw: signals)
+    assert producer(ctx) is not None
+    assert panel.put(ROUTINES, json={field: False}).status_code == 200
+    assert producer(ctx) is None
+    assert panel.put(ROUTINES, json={field: True}).status_code == 200
+    assert producer(ctx) is not None
+    assert not store.load(UID, ROLE)["jobs"]
+
+
+def test_sensor_switch_controls_tick_not_device_permissions(panel, monkeypatch):
+    import asyncio
+    from core.scheduler import loop
+    from core.scheduler.triggers import sensor_aware
+    hits = []
+
+    async def offline_tick():
+        hits.append("tick")
+
+    monkeypatch.setattr(sensor_aware, "handle_tick", offline_tick)
+    monkeypatch.setattr("core.scheduler.state_machine.feed_sensor_tick", lambda *a: None)
+    monkeypatch.setattr(loop, "_last_sensor_aware_tick", 0.0)
+    for switch, expected in [(None, []), (True, ["tick"]), (False, ["tick"])]:
+        if switch is not None:
+            assert panel.put(ROUTINES, json={"sensor_aware": {"enabled": switch}}).status_code == 200
+        loop._last_sensor_aware_tick = 0.0
+        asyncio.run(loop._check_sensor_aware())
+        assert hits == expected
+    assert not store.load(UID, ROLE)["config"]["phone_ambient"]["enabled"]
+
+
+@pytest.mark.browser
+def test_circuit_limits_reach_the_selected_role_only(panel, scheduler_page):
+    from playwright.sync_api import expect
+    from core.autonomy.models import Job, Run
+
+    page, writes = scheduler_page
+    control = page.locator("[data-autonomy-card=control]")
+    control.locator("details", has=page.locator("#autonomy-max-tools")).locator("summary").click()
+    assert page.locator("#autonomy-circuit-failures").count() == 1
+    page.locator("#autonomy-circuit-failures").fill("1")
+    page.locator("#autonomy-circuit-wait").fill("120")
+    with page.expect_response(lambda req: req.url.endswith(AUTONOMY) and req.request.method == "PATCH"):
+        control.locator("[data-action=saveAutonomyCard]").click()
+    expect(control.locator(".autonomy-dirty")).to_be_hidden()
+    assert writes[-1][2] == {"circuit_failure_threshold": 1, "circuit_cooldown_seconds": 120}
+    state = store.load(UID, ROLE)
+    assert state["config"]["circuit_cooldown_seconds"] == 120
+    job = Job(uid=UID, char_id=ROLE, source="interval")
+    failure = Run(uid=UID, char_id=ROLE, source="interval", job_id=job.id, disposition="timeout")
+    store._update_finish_counters(state, job, failure)
+    assert store.circuit_open(state)
+    assert not store.circuit_open(store.load(UID, "another"))
+    assert store.load(UID, "another")["config"]["circuit_failure_threshold"] == 3

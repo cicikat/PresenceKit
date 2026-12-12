@@ -379,6 +379,7 @@ def build_effective_state(uid: str, char_id: str, *, state: dict | None = None) 
             "gate_reason": talk_reason,
             "pipeline_available": pipeline_available,
             "delivery_channel_count": delivery_channels,
+            "delivery_observed": ports.delivery_channel_reader is not None,
         },
         "cooldown": cooldown,
         "daily_evaluation_budget": {

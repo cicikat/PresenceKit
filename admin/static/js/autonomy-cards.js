@@ -5,6 +5,7 @@ const autonomyFields = {
     daily_evaluation_budget: 'daily', min_interval_seconds: 'min-interval',
     max_steps: 'max-steps', max_tools: 'max-tools', max_write_tools: 'max-write-tools',
     total_timeout_seconds: 'total-timeout', tool_timeout_seconds: 'tool-timeout',
+    circuit_failure_threshold:'circuit-failures', circuit_cooldown_seconds:'circuit-wait',
   },
   interval: {enabled:'interval-enabled', seconds:'interval'},
   overflow: {enabled:'overflow-enabled', threshold:'overflow-threshold'},
@@ -140,7 +141,23 @@ async function saveAutonomyCard(card) {
   }
 }
 
+function autonomyCircuitFields() {
+  if(autonomyElement('circuit-failures')) return;
+  const host=autonomyCard('control').querySelector('.autonomy-limits');
+  for(const [name,min,max] of [['circuit-failures',1,20],['circuit-wait',60,86400]]) {
+    const label=document.createElement('label');
+    label.className='field';
+    const text=document.createElement('span');
+    text.textContent=autonomyText(name);
+    const input=document.createElement('input');
+    Object.assign(input,{id:'autonomy-'+name,type:'number',min,max,step:1});
+    label.append(text,input);
+    host.append(label);
+  }
+}
+
 async function loadAutonomySettings() {
+  autonomyCircuitFields();
   const request=++autonomyRequest;
   const editor={};
   void loadSelfManagement();
@@ -215,7 +232,7 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
       label('quiet',reason(active?'standby':'off')),
       label('evaluation',reason(proactive.can_evaluate?'ready':proactive.evaluation_reason)),
       label('talk',speech),
-      label('channels',talk.delivery_channel_count),
+      label('channels',talk.delivery_observed===false?reason('unknown'):talk.delivery_channel_count),
     ];
     autonomyMessage('live-status','control',layers.join(' · '));
     const next=slot.next_at
