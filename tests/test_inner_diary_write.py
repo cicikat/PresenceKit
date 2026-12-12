@@ -34,6 +34,31 @@ def diary_run(monkeypatch, sandbox):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_template_writes_active_diary(diary_run, monkeypatch, sandbox, legacy):
+    """Copied templates must not schedule an imaginary role or skip the active one."""
+    from pathlib import Path
+    import yaml
+    time_based, marks, _ = diary_run
+    diary = {"characters": ["角色名"]} if legacy else yaml.safe_load(
+        Path("config.example.yaml").read_text(encoding="utf-8")
+    )["diary"]
+    monkeypatch.setattr("core.config_loader.get_config", lambda: {"diary": diary})
+    monkeypatch.setattr(time_based, "_active_char_id_or_none", lambda: TEST_CHAR_ID)
+    await time_based._check_inner_diary_write()
+    assert (sandbox.character_inner_diary(char_id=TEST_CHAR_ID) / "2026-05-25.md").is_file()
+    assert marks == ["inner_diary_write"]
+
+
+def test_generated_example_omits_personal_diary_scope():
+    """Regenerating the example must not export a private role or its destination."""
+    from scripts.gen_config_example import redact
+    assert redact({"diary": {"characters": ["private"], "by_character": {"private": {}}}}) == {
+        "diary": {"characters": [], "by_character": {}}
+    }
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("reference", [TEST_CHAR_ID, TEST_CHAR_ID + ".json", "\u53f6\u7444"])
 async def test_configured_reference_writes_canonical_diary(diary_run, monkeypatch, sandbox, reference):
     """Display names and registered filenames must resolve before any runtime path."""

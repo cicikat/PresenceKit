@@ -19,6 +19,10 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def redact(obj, keypath=""):
+    if keypath == "diary.characters":
+        return []
+    if keypath == "diary.by_character":
+        return {}
     if isinstance(obj, dict):
         return {k: redact(v, f"{keypath}.{k}" if keypath else str(k)) for k, v in obj.items()}
     if isinstance(obj, list):

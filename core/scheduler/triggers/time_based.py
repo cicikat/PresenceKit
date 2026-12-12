@@ -366,7 +366,16 @@ def _diary_char_ids() -> list[str]:
     空列表时仅返回当前 active char。
     """
     from core.config_loader import get_config
-    whitelist = get_config().get("diary", {}).get("characters", [])
+    whitelist = (get_config().get("diary") or {}).get("characters", [])
+    if isinstance(whitelist, str):
+        whitelist = [whitelist] if whitelist.strip() else []
+    # Old templates contained one literal placeholder. Preserve registered
+    # names (including ambiguous ones) and never widen an explicit list.
+    if whitelist == ["角色名"]:
+        from core.asset_registry import get_registry
+        if not any("角色名" in (entry.id, entry.label, entry.filename)
+                   for entry in get_registry().list_all("character")):
+            whitelist = []
     if whitelist:
         return list(whitelist)
     return [_active_char_id_or_none() or DEFAULT_CHAR_ID]

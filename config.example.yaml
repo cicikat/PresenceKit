@@ -932,8 +932,7 @@ group_chat:
   topic_seed_prob: 0.25
 diary:
   by_character: {}  # 每个角色 ID 下可配置 obsidian_path，留空使用角色自己的本地日记
-  characters:
-  - 角色名
+  characters: []  # 默认给当前角色写日记。如需指定多个角色，填写已注册的角色 ID。
 retention:
   inbox:
     max_age_days: 7
