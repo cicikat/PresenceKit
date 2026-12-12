@@ -84,6 +84,7 @@ class TtsTestRequest(BaseModel):
 
 
 class StickerConfigUpdate(BaseModel):
+    smart: Optional[bool] = None
     enabled: Optional[bool] = None
     trigger_prob: Optional[float] = None
 
@@ -94,6 +95,7 @@ async def get_sticker_config(auth=Depends(require_scopes("admin"))):
     return {
         "enabled": bool(cfg.get("enabled", True)),
         "trigger_prob": float(cfg.get("trigger_prob", 0.06)),
+        **({"smart": cfg["smart"] is True} if "smart" in cfg else {}),
     }
 
 
@@ -107,6 +109,8 @@ async def update_sticker_config(body: StickerConfigUpdate, auth=Depends(require_
     sticker_cfg = full_cfg.setdefault("sticker", {})
     if body.enabled is not None:
         sticker_cfg["enabled"] = body.enabled
+    if body.smart is not None:
+        sticker_cfg["smart"] = body.smart
     if body.trigger_prob is not None:
         sticker_cfg["trigger_prob"] = body.trigger_prob
 
@@ -118,6 +122,7 @@ async def update_sticker_config(body: StickerConfigUpdate, auth=Depends(require_
         "message": "表情包配置已更新",
         "enabled": bool(sticker_cfg.get("enabled", True)),
         "trigger_prob": float(sticker_cfg.get("trigger_prob", 0.06)),
+        **({"smart": sticker_cfg["smart"] is True} if "smart" in sticker_cfg else {}),
     }
 
 

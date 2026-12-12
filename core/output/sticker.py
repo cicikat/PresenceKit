@@ -1,7 +1,6 @@
 """
 表情包发送模块
-LLM判断情绪类别，随机抽取对应文件夹的图片发送
-概率极低，角色偶尔才会发
+原有按情绪概率选图；仅明确启用时用角色辅助模型按标签和短描述选图。
 """
 
 import logging
@@ -99,6 +98,8 @@ async def maybe_send_sticker(
     char_id: str | None = None,
     *,
     recipient_id: str | None = None,
+    turn_id: str = "",
+    visible_reply: str | None = None,
 ):
     """
     根据情绪小概率发一张表情包。
@@ -115,30 +116,42 @@ async def maybe_send_sticker(
         sticker_cfg = get_config().get("sticker", {})
         if not sticker_cfg.get("enabled", True):
             return
-        trigger_prob = sticker_cfg.get("trigger_prob", _TRIGGER_PROB)
+        smart = sticker_cfg.get("smart") is True
+        if smart:
+            from core.output.sticker_choice import choose_sticker, still_current
+            if is_group or not recipient_id or (target_id and str(target_id) != str(recipient_id)):
+                return
+            choice = await choose_sticker(visible_reply, recipient_id, char_id, turn_id)
+            if not choice:
+                return
+            path, folder_emotion = choice
+        else:
+            if not emotion:
+                return
+            trigger_prob = sticker_cfg.get("trigger_prob", _TRIGGER_PROB)
 
-        emotion = _resolve_sticker_emotion(reply, emotion)
-        # neutral或无情绪直接跳过
-        if not emotion or emotion == "neutral":
-            logger.debug("[sticker] skipped: no actionable emotion")
-            return
-        if random.random() >= trigger_prob:
-            return
-        # 把detect_emotion的标签映射到表情包文件夹
-        folder_emotion = EMOTION_FOLDERS.get(emotion, "沉默")
+            emotion = _resolve_sticker_emotion(reply, emotion)
+            # neutral或无情绪直接跳过
+            if not emotion or emotion == "neutral":
+                logger.debug("[sticker] skipped: no actionable emotion")
+                return
+            if random.random() >= trigger_prob:
+                return
+            # 把detect_emotion的标签映射到表情包文件夹
+            folder_emotion = EMOTION_FOLDERS.get(emotion, "沉默")
 
-        path = _pick_sticker(folder_emotion, char_id=char_id)
-        if not path:
-            from core.sandbox import get_paths
-            folder = get_paths().stickers_dir() / folder_emotion
-            # 曾经是 INFO（日常日志噪音里几乎看不见）。这是"表情包为什么从不触发"
-            # 最常见的静默失败点（目录解析错/迁移中路径不一致/图片未放对文件夹），
-            # 升到 WARNING 便于直接从日志定位，不用每次专门起一轮排查。
-            logger.warning(
-                "[sticker] 目录无可用图片，表情包本轮未发送: %s（resolved via get_paths().stickers_dir()）",
-                folder,
-            )
-            return
+            path = _pick_sticker(folder_emotion, char_id=char_id)
+            if not path:
+                from core.sandbox import get_paths
+                folder = get_paths().stickers_dir() / folder_emotion
+                # 曾经是 INFO（日常日志噪音里几乎看不见）。这是"表情包为什么从不触发"
+                # 最常见的静默失败点（目录解析错/迁移中路径不一致/图片未放对文件夹），
+                # 升到 WARNING 便于直接从日志定位，不用每次专门起一轮排查。
+                logger.warning(
+                    "[sticker] 目录无可用图片，表情包本轮未发送: %s（resolved via get_paths().stickers_dir()）",
+                    folder,
+                )
+                return
 
         if target_id:
             try:
@@ -149,6 +162,8 @@ async def maybe_send_sticker(
             except Exception as e:
                 logger.warning("[sticker] QQ 侧发送失败（不影响其他通道广播）: %s", e)
 
+        if smart and not still_current(recipient_id, char_id, turn_id):
+            return
         payload = _build_sticker_payload(path, folder_emotion)
         if payload is not None:
             # QQ 保持原有 OneBot 图片发送；桌宠和手机经既有通道注册表收到同一份

@@ -73,3 +73,14 @@ def test_sticker_config_requires_admin_scope(admin_client):
     config_path.write_text("sticker: {}\n", encoding="utf-8")
 
     assert client.get("/sticker-config").status_code == 401
+
+
+def test_smart_selection_is_separate_from_main_switch_and_legacy_probability(admin_client):
+    client, path = admin_client
+    path.write_text("sticker: {enabled: true, trigger_prob: 0.13}", encoding="utf-8")
+    assert client.put("/sticker-config", json={"smart": True}, headers=_auth()).status_code == 200
+    assert client.put("/sticker-config", json={"enabled": False}, headers=_auth()).status_code == 200
+    assert client.get("/sticker-config", headers=_auth()).json() == {
+        "enabled": False, "smart": True, "trigger_prob": 0.13,
+    }
+    assert client.put("/sticker-config", json={"smart": False}).status_code == 401

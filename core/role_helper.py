@@ -5,7 +5,10 @@ import asyncio
 def role_helper_ready(char_id: str | None = None) -> bool:
     from core.model_registry import resolve_category_info
 
-    info = resolve_category_info("role_helper", char_id=char_id)
+    try:
+        info = resolve_category_info("role_helper", char_id=char_id)
+    except ValueError:
+        return False
     return bool(info["effective_preset"] and info["source"] == "category"
                 and info.get("api_protocol") != "systemone")
 

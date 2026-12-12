@@ -333,6 +333,7 @@ class TurnEffects:
             "prior_gap_seconds": _prior_gap_seconds,
             "expression_signal": (audit_extras or {}).get("expression_signal", explicit_expression(reply)),
             "source_at": event_context.occurred_at if event_context is not None else _time.time(),
+            "sticker_reply": visible_reply,
             "appraisal_input": raw_user_text if raw_user_text is not None else content,
             "source_refs": [str(ref["source_ref"]) for ref in (media_refs or [])
                             if isinstance(ref, dict) and ref.get("kind") == "activity_record" and ref.get("source_ref")],
@@ -558,7 +559,7 @@ class TurnEffects:
         # optional QQ routing data, not a delivery prerequisite for desktop or
         # mobile.  The sticker helper keeps QQ image delivery optional and
         # broadcasts the data-URL payload to active non-QQ channels.
-        if envelope.can_affect_mood and not trigger_name and _emotion:
+        if envelope.can_affect_mood and not trigger_name and (_emotion or critical_result.get("sticker_reply")):
             try:
                 from core.output.sticker import maybe_send_sticker
                 from core.qq_service import create_reply_media_task
@@ -570,6 +571,8 @@ class TurnEffects:
                         emotion=_emotion,
                         char_id=char_id,
                         recipient_id=user_id,
+                        turn_id=str(_turn_id or ""),
+                        visible_reply=critical_result.get("sticker_reply"),
                     )
                 )
             except Exception as e:

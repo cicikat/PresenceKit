@@ -213,7 +213,12 @@ async function loadStickerConfig() {
   try {
     const d = await api('GET', '/sticker-config');
     document.getElementById('sticker-enabled').checked = !!d.enabled;
-    document.getElementById('sticker-trigger-prob').value = d.trigger_prob ?? 0.06;
+    const smart = document.getElementById('sticker-smart');
+    const prob = document.getElementById('sticker-trigger-prob');
+    prob.value = d.trigger_prob ?? 0.06;
+    smart.checked = d.smart === true;
+    smart.onchange = () => { prob.disabled = smart.checked; };
+    smart.onchange();
   } catch (e) { toast(t('status.sticker.load_error', '读取表情包配置失败: {error}', {error: e.message}), 'err'); }
 }
 async function saveStickerConfig() {
@@ -225,6 +230,7 @@ async function saveStickerConfig() {
   try {
     await api('PUT', '/sticker-config', {
       enabled: document.getElementById('sticker-enabled').checked,
+      smart: document.getElementById('sticker-smart').checked,
       trigger_prob: triggerProb,
     });
     toast(t('status.sticker.saved', '表情包配置已保存'), 'ok');

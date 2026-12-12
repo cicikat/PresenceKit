@@ -999,3 +999,17 @@ def test_no_token_rejected_on_all_new_endpoints(admin_client):
     assert client.delete("/model-presets/routing-profiles/default").status_code in (401, 403)
     assert client.put("/model-presets/default-preset", json={"default_preset": "deepseek-default"}).status_code in (401, 403)
     assert client.post("/model-presets/presets/deepseek-default/test").status_code in (401, 403)
+
+
+def test_role_helper_mapping_requires_explicit_preset_and_refuses_backup(admin_client):
+    client, path = admin_client
+    _write_cfg(path)
+    endpoint = "/model-presets/routing-profiles/default"
+    assert client.put(endpoint, json={"role_helper": "deepseek-default"}, headers=_auth()).status_code == 200
+    assert client.put(endpoint, json={"fallback": {"role_helper": "deepseek-default"}},
+                      headers=_auth()).status_code == 422
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))["model_presets"]["routing_profiles"]["default"]
+    assert profile["role_helper"] == "deepseek-default"
+    assert client.put(endpoint, json={"role_helper": ""}, headers=_auth()).status_code == 200
+    after = yaml.safe_load(path.read_text(encoding="utf-8"))["model_presets"]["routing_profiles"]["default"]
+    assert "role_helper" not in after and after["chat"] == profile["chat"]
