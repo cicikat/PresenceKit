@@ -22,6 +22,7 @@ query token。
 | WS | `/ws/desktop` | desktop | PresenceKit-desktop 桌宠 |
 | WS | `/ws/device` | device | presence-device 固件 |
 | POST | `/desktop/chat`、`/desktop/activate`、`/desktop/wake` | desktop | PresenceKit-desktop |
+| GET | `/mobile/relay/config` | mobile profile + chat + Reality grant | [手机通知中继租约](three-repo/mobile-relay-bootstrap.md) |
 | POST | `/mobile/chat` | mobile | PresenceKit-mobile 手机前台主对话 |
 | POST/GET | `/mobile/activate`、`/mobile/deactivate`、`/mobile/push`、`/mobile/ack`、`/mobile/poll` | mobile | PresenceKit-mobile |
 | POST | `/upload/ingest`、`/transcribe` | desktop / admin | 桌宠、手机端 |
