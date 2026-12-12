@@ -156,6 +156,11 @@ def _classify_update(result, _tool_result):
     return None
 
 
+def _admit_space_update(args, scope, allowed):
+    from core.studio_project import admit
+    return admit(args, scope, allowed)
+
+
 async def space_update_tool(
     space_id: str,
     name: str | None = None,
@@ -173,7 +178,10 @@ async def space_update_tool(
             from core.studio_views import change_view
             if name is not None or layout is not None:
                 raise SpaceError("view_invalid", "设计版面时请单独提交 view")
-            result = change_view(space_id, view, expected_revision, user_id=user_id, char_id=char_id)
+            from core import studio_project
+            handler = (studio_project.change if isinstance(view, dict) and view.get("action")
+                       in studio_project.ACTIONS else change_view)
+            result = handler(space_id, view, expected_revision, user_id=user_id, char_id=char_id)
             return dumps({"ok": True, **result})
         space = studio_spaces.update_space(
             space_id, user_id=user_id, char_id=char_id,
@@ -444,6 +452,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["space_update"] = {
         "func": space_update_tool,
+        "pre_invoke": _admit_space_update,
         "classify_result": _classify_update,
         "description": (
             "修改空间名称或基础布局；也能用 view 美化整个空间。先用 space_get 读取当前 revision。"
@@ -467,7 +476,8 @@ def register_tools(registry: dict) -> None:
                     "columns:1-3,sections:[{title,items:[{item_id,preview:title/excerpt/full,span}]}]}。"
                     "或传 html:闭合 main[title,data-theme]>section[title]>article[data-item,data-preview,data-span]，"
                     "css:main{column-count:2;color:#112233;background-color:#ffffff;accent-color:#225577}。"
-                    "仅已有元素，不支持脚本。inspect 看草稿；publish 带 receipt；rollback 回上一版；reset 恢复原版。"
+                    "模板只排已有元素，不执行脚本。inspect 看草稿；publish 带 receipt；rollback 回上一版；reset 恢复原版。"
+                    "桌面自由整页 action=project_draft，entry_id 为 HTML 文件元素 ID，item_ids 含入口及同空间相对文件（平铺 HTML/CSS/JS/MJS/JSON，≤32 个、共 1 MiB；离线 import three）。仅验清单；project_inspect/project_publish(带 receipt)/project_rollback/project_reset。"
                 )},
             },
             "required": ["space_id"],

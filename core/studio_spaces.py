@@ -45,7 +45,7 @@ MAX_FILENAME_CHARS = 120
 _FILE_EXTENSIONS = frozenset({
     ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".csv", ".log",
     ".html", ".htm", ".css", ".xml", ".ini", ".cfg", ".conf",
-    ".py", ".js", ".ts", ".sh", ".c", ".h", ".cpp", ".hpp",
+    ".py", ".js", ".mjs", ".ts", ".sh", ".c", ".h", ".cpp", ".hpp",
     ".rs", ".go", ".java", ".rb", ".php", ".sql", ".r", ".lua",
 })
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -752,10 +752,21 @@ def create_space(*, user_id: str, char_id: str, name: Any, layout: Any = "canvas
     return _public_space(space, with_items=True, uid=uid, char_id=cid)
 
 
-def get_space(space_id: str, *, user_id: str, char_id: str) -> dict:
+def get_space(space_id: str, *, user_id: str, char_id: str, include_view_project: bool = False) -> dict:
     uid, cid = _require_scope(user_id, char_id)
-    space = _find_space(_load(uid, cid), str(space_id or ""))
-    return _public_space(space, with_items=True, uid=uid, char_id=cid)
+    project = None
+    with _lock_for(uid, cid):
+        space = _find_space(_load(uid, cid), str(space_id or ""))
+        if include_view_project and space.get("_project_v1"):
+            from core.studio_project import for_desktop
+            try:
+                project = for_desktop(space, uid, cid)
+            except (SpaceError, ValueError, OSError, KeyError, TypeError, AttributeError, RecursionError):
+                pass
+    result = _public_space(space, with_items=True, uid=uid, char_id=cid)
+    if project:
+        result["view_project_v1"] = project
+    return result
 
 
 def update_space(

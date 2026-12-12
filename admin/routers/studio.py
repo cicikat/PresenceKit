@@ -99,12 +99,14 @@ async def create_space(
 @router.get("/spaces/{space_id}", summary="创作空间详情（含元素）")
 async def get_space(
     space_id: str,
+    include_view_project: bool = False,
     char_id: Optional[str] = Query(default=None),
     auth=Depends(require_scopes("chat")),
 ):
     uid, cid = _scope(char_id)
     try:
-        return studio_spaces.get_space(space_id, user_id=uid, char_id=cid)
+        return studio_spaces.get_space(space_id, user_id=uid, char_id=cid,
+                                      include_view_project=include_view_project)
     except SpaceError as exc:
         _raise_space_error(exc)
 
