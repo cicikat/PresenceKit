@@ -102,7 +102,7 @@ class RealityContextReader:
         # C: recall_policy="none" 跳过主召回与 web_recall 检索层（RC6）。
         _skip_recall = _low_info or recall_policy == "none"
         # ── 批次 01：Session Working Memory 协调（工单 §2）────────────
-        # 先做话题状态迁移再定闸门：带有效引用 / 主线承接 / 未完成事项
+        # 先做话题状态迁移再定闸门：带有效引用 / 主线承接
         # 的短句不得被 low-information 跳过（§5.2）。整段 fail-open：
         # 协调层任何异常都回退上面的原闸门行为，绝不阻塞回复。
         # _wm 在多通道召回段继续使用，故在 try 外先置 None。
@@ -120,7 +120,7 @@ class RealityContextReader:
                 session_working_memory_settings as _wm_settings,
                 store_for_scope as _wm_store_for_scope,
             )
-            if _wm_settings().get("enabled", True):
+            if _wm_settings(char_id=char_id)["enabled"]:
                 _wm = _WorkingMemory(store=_wm_store_for_scope(scope))
                 _wm_state_before = _wm.load_state(
                     owner_id=uid, character_id=char_id,
@@ -370,17 +370,17 @@ class RealityContextReader:
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
                 _wm_diag["fact_route"] = _fact_route
+                if (not space_id and not group_id and scope.domain == "reality"
+                        and _wm_session_id == f"reality:{uid}:{char_id}"):
+                    from core.agent_runtime.commitment_dialogue import READING, topic_anchor
+                    if READING.search(content):
+                        _reading_continuation = await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
                 if _wm_diag.get("transition") not in {"SIDE_TURN", "SWITCH", "CLOSE", "BRANCH"}:
                     _wm_anchor = _wm.build_thread_anchor(
                         owner_id=uid, character_id=char_id,
                         session_id=_wm_session_id, space_id=space_id,
                         covered=[content, event_search_result, episodic_result, *(h.get("content") for h in history)],
                         covered_ids=_er_event_ids, scope=scope)
-                if (not space_id and not group_id and scope.domain == "reality"
-                        and _wm_session_id == f"reality:{uid}:{char_id}"):
-                    from core.agent_runtime.commitment_dialogue import READING, topic_anchor
-                    if READING.search(content):
-                        _reading_continuation = await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
             except Exception as _wm_recall_exc:
                 logger.debug("[working_memory] recall merge skip: %s",
                              _wm_recall_exc)

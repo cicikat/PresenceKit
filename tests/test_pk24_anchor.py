@@ -77,6 +77,7 @@ def test_projection_measurement():
         projected = project(rows, refs)[0]
         for variant, data in (("common", rows), ("projected", projected)):
             size = sum(len(row["content"]) for row in data)
+            assert 0 < size < (250 if variant == "common" else 188)
             print("pk21", pk21, variant, size, round(size / 1.7, 1))
 
 
@@ -178,3 +179,20 @@ async def test_real_capture_to_context_prompt_and_withdrawal(sandbox, registry, 
     assert old in answer and "非当前任务" in answer and "承诺" not in answer
     tombstone_event(MemoryScope.reality_scope("u1", TEST_CHAR_ID), f"{turn}:user")
     assert not await prompt("继续讲排队。")
+
+
+def test_character_override_without_restarting_or_changing_other_roles():
+    from core.feature_flag_scope import CONSUMER_WIRED, OVERRIDES_KEY
+    assert {"session_working_memory", "session_working_memory_anchor"} <= CONSUMER_WIRED
+    cfg = {"session_working_memory": {"anchor_enabled": False},
+           OVERRIDES_KEY: {"finch": {"session_working_memory_anchor": True}}}
+    mem = SessionWorkingMemory(WorkingMemoryStore(), config=cfg)
+    other = dict(SCOPE, character_id="jay")
+    receive(mem, "山上有棵树。")
+    receive(mem, "海里有条鱼。", scope=other)
+    assert "山上" in mem.build_thread_anchor(**SCOPE)
+    assert not mem.build_thread_anchor(**other)
+    cfg[OVERRIDES_KEY]["finch"]["session_working_memory"] = False
+    cfg["session_working_memory"]["anchor_enabled"] = True
+    assert not mem.build_thread_anchor(**SCOPE)
+    assert "海里" in mem.build_thread_anchor(**other)

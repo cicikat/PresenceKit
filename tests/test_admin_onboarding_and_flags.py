@@ -95,6 +95,9 @@ def test_expanded_feature_flags_and_nested_sections(tmp_path, monkeypatch):
 
     with TestClient(app) as client:
         flags = client.get("/settings/feature-flags", headers=headers).json()["flags"]
+        assert flags["session_working_memory"]["consumer_wired"]
+        assert flags["session_working_memory_anchor"]["consumer_wired"]
+        assert flags["session_working_memory_anchor"]["label"] == "历史话题摘录"
         for expected in (
             "memory_consolidation",
             "memory_incremental_digest",

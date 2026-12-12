@@ -98,7 +98,7 @@ class MessageRecord:
 
 # ── 配置 ──────────────────────────────────────────────────────────────
 
-def session_working_memory_settings(config: dict | None = None) -> dict:
+def session_working_memory_settings(config: dict | None = None, *, char_id=None) -> dict:
     """读 session_working_memory 配置段（fail-open，缺省即默认开）。"""
     cfg = config
     if cfg is None:
@@ -117,9 +117,13 @@ def session_working_memory_settings(config: dict | None = None) -> dict:
                     weights[name] = float(value)
                 except (TypeError, ValueError):
                     pass
+    from core.feature_flag_scope import flag_enabled_for_character
+
     return {
-        "enabled": bool(section.get("enabled", True)),
-        "anchor_enabled": bool(section.get("anchor_enabled", True)),
+        "enabled": flag_enabled_for_character(cfg, "session_working_memory",
+            global_enabled=bool(section.get("enabled", True)), char_id=char_id),
+        "anchor_enabled": flag_enabled_for_character(cfg, "session_working_memory_anchor",
+            global_enabled=bool(section.get("anchor_enabled", True)), char_id=char_id),
         "channel_weights": weights,
         "max_suspended_threads": int(section.get(
             "max_suspended_threads", MAX_SUSPENDED_THREADS) or MAX_SUSPENDED_THREADS),
@@ -475,6 +479,7 @@ class SessionWorkingMemory:
     def __init__(self, store: WorkingMemoryStore | None = None,
                  config: dict | None = None):
         self._store = store or default_store()
+        self._config = config
         self._settings = session_working_memory_settings(config)
 
     # -- 状态读写 ------------------------------------------------------
@@ -707,7 +712,8 @@ class SessionWorkingMemory:
     def build_thread_anchor(self, *, owner_id, character_id, session_id,
                             space_id=None, covered=(), covered_ids=(), scope=None) -> str:
         """只渲染 active thread 的短锚点；suspended/closed 默认不注入。"""
-        if not self._settings.get("anchor_enabled", True):
+        settings = session_working_memory_settings(self._config, char_id=character_id)
+        if not settings["enabled"] or not settings["anchor_enabled"]:
             return ""
         state = self.load_state(owner_id=owner_id, character_id=character_id,
                                 session_id=session_id, space_id=space_id)

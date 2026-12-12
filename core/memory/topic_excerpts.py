@@ -82,15 +82,20 @@ def project(rows, covered=(), covered_ids=()):
 
 def build_anchor(thread, covered, covered_ids, scope=None):
     rows = []
+    times = {}
     for quote, ts, ref in _read(thread):
         when = evidence_time(ts)
-        if not when or ref not in thread.get("evidence_refs", ()) or ref in covered_ids:
-            continue
-        if scope is not None:
-            from core.memory.event_query import get_event
-            source = get_event(scope, ref, busy_timeout_ms=100) or {}
-            if (source.get("actor") != "user" or source.get("occurred_at") != ts
-                    or _sentence_prefix(source.get("memory_text") or "") != quote):
-                continue
-        rows.append((quote, when.strftime("%Y-%m-%d"), ref))
-    return project(rows, covered, covered_ids)
+        if when and ref in thread.get("evidence_refs", ()):
+            rows.append((quote, when.strftime("%Y-%m-%d"), ref))
+            times[ref] = ts
+    anchor = project(rows, covered, covered_ids)
+    if not anchor or scope is None:
+        return anchor
+    from core.memory.event_query import get_event
+    verified = []
+    for quote, stamp, ref in anchor.rows:
+        source = get_event(scope, ref, busy_timeout_ms=100) or {}
+        if (source.get("actor") == "user" and source.get("occurred_at") == times[ref]
+                and _sentence_prefix(source.get("memory_text") or "") == quote):
+            verified.append((quote, stamp, ref))
+    return project(verified)

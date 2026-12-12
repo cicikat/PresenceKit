@@ -163,12 +163,15 @@ def _append_event_ledger(
             if result.ok:
                 if record["actor"] == "user":
                     try:
-                        from core.memory.session_working_memory import SessionWorkingMemory, MessageRecord, store_for_scope
-                        SessionWorkingMemory(store_for_scope(scope)).apply_turn(
-                            owner_id=uid, character_id=char_id,
-                            session_id=f"reality:{uid}:{char_id}",
-                            message=MessageRecord(result.event_id, user_msg, ts=record["occurred_at"]),
-                            reply_context=reply_sidecar)
+                        from core.memory.session_working_memory import (
+                            SessionWorkingMemory, MessageRecord, store_for_scope, session_working_memory_settings,
+                        )
+                        if session_working_memory_settings(char_id=char_id)["enabled"]:
+                            SessionWorkingMemory(store_for_scope(scope)).apply_turn(
+                                owner_id=uid, character_id=char_id,
+                                session_id=f"reality:{uid}:{char_id}",
+                                message=MessageRecord(result.event_id, user_msg, ts=record["occurred_at"]),
+                                reply_context=reply_sidecar)
                     except Exception:
                         logger.warning("working memory evidence update failed", exc_info=True)
                 append_topics(scope, result.event_id, topics or set())
