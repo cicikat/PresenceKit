@@ -2,10 +2,11 @@
 from core.config_loader import get_config
 
 
-def enabled(name: str) -> bool:
+def enabled(name: str, *, config: dict | None = None) -> bool:
     if name not in {"desktop", "mobile"}:
         return True
-    return bool(get_config().get("client_channels", {}).get(name, True))
+    cfg = get_config() if config is None else config
+    return bool(cfg.get("client_channels", {}).get(name, True))
 
 
 class ClientChannelGate:

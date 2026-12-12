@@ -167,8 +167,9 @@ function _renderAutonomyOverview(host, status, config, effectiveState) {
     ['内置唤醒', effective.state || (config.enabled ? 'enabled' : 'disabled'), effective.reason || '统一生效状态'],
     ['当前状态', state, status.current_run_id ? `当前运行：${String(status.current_run_id).slice(0, 8)}` : '没有正在进行的活动'],
     ['下一次间隔检查', _autonomyTime(status.next_due_at), config.interval?.enabled ? '按上一次完成评估计算' : '间隔唤醒未启用'],
+    [autonomyText('preview'), _autonomyTime(effectiveState?.schedule_preview?.next_at), effectiveState?.schedule_preview?.next_at ? '' : autonomyText(effectiveState?.schedule_preview?.reason)],
     ['今日评估', `${Number(effectiveState?.daily_evaluation_budget?.used ?? daily.evaluations ?? 0)} / ${Number(effectiveState?.daily_evaluation_budget?.effective_value ?? config.daily_evaluation_budget ?? 0)}`, `工具 ${Number(daily.tools || 0)} 次；Talk ${Number(daily.talks || 0)} 次`],
-    ['Talk 状态', effectiveState?.talk?.effective ? '可主动发言' : (effectiveState?.talk?.gate_reason || _autonomyTalkLabel(talk)), `gate=${effectiveState?.talk?.gate_mode || talk.mode || 'unknown'}`],
+    ['Talk 状态', effectiveState?.talk?.effective_value ? '可主动发言' : (effectiveState?.talk?.reason ? autonomyText(effectiveState.talk.reason) : _autonomyTalkLabel(talk)), `gate=${effectiveState?.talk?.gate_mode || talk.mode || 'unknown'}`],
     ['最近一次运行', _autonomyRunLabel(last), last.finished_at ? _autonomyTime(last.finished_at) : '尚无记录'],
   ];
   host.innerHTML = `<div class="autonomy-overview-grid">${cards.map(([label, value, detail], index) => `<div class="stat"><div class="val ${index === 1 ? stateClass : ''}">${escapeHtml(value)}</div><div class="lbl">${escapeHtml(label)}</div><div class="detail">${escapeHtml(detail)}</div></div>`).join('')}</div>`;
@@ -233,34 +234,6 @@ async function loadAutonomyPrompt(runId) {
   }
 }
 
-function _autonomyCardBody(card) {
-  const num = id => Number(document.getElementById(id).value);
-  const chk = id => document.getElementById(id).checked;
-  if (card === 'control') {
-    return {
-      enabled: chk('autonomy-enabled'), talk_enabled: chk('autonomy-talk'),
-      character_intents_enabled: chk('autonomy-intents'),
-      daily_evaluation_budget: num('autonomy-daily'), min_interval_seconds: num('autonomy-min-interval'),
-      max_steps: num('autonomy-max-steps'), max_tools: num('autonomy-max-tools'), max_write_tools: num('autonomy-max-write-tools'),
-      total_timeout_seconds: num('autonomy-total-timeout'), tool_timeout_seconds: num('autonomy-tool-timeout'),
-    };
-  }
-  if (card === 'overflow') return {overflow: {enabled: chk('autonomy-overflow-enabled'), threshold: num('autonomy-overflow-threshold')}};
-  if (card === 'phone') return {phone_ambient: {enabled:chk('autonomy-phone-enabled'),light:chk('autonomy-phone-light'),motion:chk('autonomy-phone-motion'),usage:chk('autonomy-phone-usage')}};
-  if (card === 'interval') return {interval: {enabled: chk('autonomy-interval-enabled'), seconds: num('autonomy-interval')}};
-  const weekdays = document.getElementById('autonomy-schedule-weekdays').value.split(',').map(x => x.trim()).filter(Boolean).map(Number);
-  const start = document.getElementById('autonomy-window-start').value;
-  const end = document.getElementById('autonomy-window-end').value;
-  if (Boolean(start)!==Boolean(end)) {
-    const missing=document.getElementById(start?'autonomy-window-end':'autonomy-window-start');
-    const details=missing.closest('details');
-    if (details) details.open=true;
-    missing.focus();
-    throw new Error(t('autonomy.window_pair','请补全起止时间，或同时清空两项'));
-  }
-  return {schedule: {enabled: chk('autonomy-schedule-enabled'), time: document.getElementById('autonomy-schedule-time').value, timezone: document.getElementById('autonomy-schedule-timezone').value || 'local', weekdays, window: start ? [start, end] : [], restart_miss_policy: document.getElementById('autonomy-miss-policy').value}};
-}
-
 function _autonomyCheckLimits() {
   const tools = document.getElementById('autonomy-max-tools');
   const write = document.getElementById('autonomy-max-write-tools');
@@ -271,35 +244,6 @@ function _autonomyCheckLimits() {
   err.hidden = !bad;
   err.textContent = bad ? t('autonomy.limits_error', '写类工具次数不能超过每次最多工具次数') : '';
   return !bad;
-}
-
-function _autonomyMarkDirty(card, dirty) {
-  const mark = document.querySelector(`[data-autonomy-card="${card}"] .autonomy-dirty`);
-  if (mark) mark.hidden = !dirty;
-}
-
-function _autonomyClearDirty() {
-  document.querySelectorAll('[data-autonomy-card] .autonomy-dirty').forEach(el => { el.hidden = true; });
-}
-
-document.addEventListener('input', event => {
-  const card = event.target.closest?.('#page-autonomy-settings [data-autonomy-card]');
-  if (!card) return;
-  _autonomyMarkDirty(card.dataset.autonomyCard, true);
-  if (card.dataset.autonomyCard === 'control') _autonomyCheckLimits();
-});
-document.addEventListener('change', event => {
-  const card = event.target.closest?.('#page-autonomy-settings [data-autonomy-card]');
-  if (card) _autonomyMarkDirty(card.dataset.autonomyCard, true);
-});
-
-async function saveAutonomyCard(card) {
-  if (card === 'control' && !_autonomyCheckLimits()) { toast(t('autonomy.limits_error', '写类工具次数不能超过每次最多工具次数'), 'err'); return; }
-  try {
-    await api('PATCH', '/admin/autonomy/config', _autonomyCardBody(card));
-    await loadAutonomySettings();
-    toast(t('autonomy.card_saved', '已保存'), 'ok');
-  } catch (e) { toast(t('autonomy.save_failed', '保存失败：') + e.message, 'err'); }
 }
 
 async function enqueueAutonomyTest() {
@@ -353,44 +297,6 @@ async function loadCharacterIntentionStatus() {
   } catch (error) {
     status.textContent = error.message;
   }
-}
-
-async function loadAutonomySettings() {
-  void loadSelfManagement();
-  try { const config=await api("GET", "/admin/autonomy/config");
-    document.getElementById('autonomy-enabled').checked = !!config.enabled;
-    document.getElementById('autonomy-talk').checked = !!config.talk_enabled;
-    document.getElementById('autonomy-intents').checked = !!config.character_intents_enabled;
-    const phone = config.phone_ambient || {};
-    document.getElementById('autonomy-phone-enabled').checked = phone.enabled === true;
-    for (const kind of ['light','motion','usage']) document.getElementById('autonomy-phone-'+kind).checked = phone[kind] !== false;
-    api('GET','/observability/phone-ambient').then(data=>{
-      const node=document.getElementById('autonomy-phone-state');
-      if(node)node.textContent=JSON.stringify(data,null,2);
-    }).catch(()=>{const node=document.getElementById('autonomy-phone-state');if(node)node.textContent=t('common.load_failed','读取失败');});
-    void loadCharacterIntentionStatus();
-    document.getElementById('autonomy-daily').value = config.daily_evaluation_budget || 1;
-    document.getElementById('autonomy-min-interval').value = config.min_interval_seconds || 0;
-    document.getElementById('autonomy-max-steps').value = config.max_steps ?? 3;
-    document.getElementById('autonomy-max-tools').value = config.max_tools ?? 0;
-    document.getElementById('autonomy-max-write-tools').value = config.max_write_tools ?? 0;
-    document.getElementById('autonomy-total-timeout').value = config.total_timeout_seconds ?? 60;
-    document.getElementById('autonomy-tool-timeout').value = config.tool_timeout_seconds ?? 20;
-    _autonomyCheckLimits(); _autonomyClearDirty();
-    document.getElementById('autonomy-interval').value = (config.interval || {}).seconds || 60;
-    document.getElementById('autonomy-interval-enabled').checked = !!(config.interval || {}).enabled;
-    document.getElementById('autonomy-overflow-enabled').checked = !!(config.overflow || {}).enabled;
-    document.getElementById('autonomy-overflow-threshold').value = (config.overflow || {}).threshold || 1.6;
-    const schedule = config.schedule || {};
-    document.getElementById('autonomy-schedule-enabled').checked = !!schedule.enabled;
-    document.getElementById('autonomy-schedule-time').value = schedule.time || '12:00';
-    document.getElementById('autonomy-schedule-timezone').value = schedule.timezone || 'local';
-    document.getElementById('autonomy-schedule-weekdays').value = (schedule.weekdays || []).join(',');
-    document.getElementById('autonomy-window-start').value = (schedule.window || [])[0] || '';
-    document.getElementById('autonomy-window-end').value = (schedule.window || [])[1] || '';
-    document.getElementById('autonomy-miss-policy').value = schedule.restart_miss_policy || 'skip';
-
-  } catch(error) { toast("读取失败："+error.message,"err"); }
 }
 
 async function loadLatestAutonomyPrompt() {

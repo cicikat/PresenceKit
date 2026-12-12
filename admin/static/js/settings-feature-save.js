@@ -137,7 +137,7 @@ async function saveCenterSwitch(input, undo=null) {
   if (undo) centerBusy(undo,true);
   let saved=false;
   try {
-    const result=await api(method,path,body,source==='flag' && !input.closest?.('#frozen-features-list') ? {editor:centerEditor} : {});
+    const result=await api(method,path,body,source==='flag' && !input.closest?.('#frozen-features-list') ? {editor:centerEditor} : source==='autonomy'?{editor:{...centerAutonomyTarget,required:true}}:{});
     saved=true;
     if (input.isConnected===false) return;
     const frozen=input.closest('#frozen-features-list');
@@ -177,12 +177,13 @@ async function saveCenterAutonomy(button) {
   if (centerPending.has(button) || button.disabled || featureFlagContextChar) return;
   const inputs=[...button.closest('[data-autonomy-controls]').querySelectorAll('[data-autonomy-field]')];
   if (inputs.some(input=>!input.reportValidity())) return;
-  const submitted=Object.fromEntries(inputs.map(input=>[input.dataset.autonomyField,Number(input.value)]));
+  const submitted=Object.fromEntries(inputs.filter(input=>input.value!==input.defaultValue).map(input=>[input.dataset.autonomyField,Number(input.value)]));
+  if(!Object.keys(submitted).length) return;
   centerPending.set(button,true);
   centerBusy(button,true);
   let saved=false;
   try {
-    const result=await api('PATCH','/admin/autonomy/config',submitted);
+    const result=await api('PATCH','/admin/autonomy/config',submitted,{editor:{...centerAutonomyTarget,required:true}});
     saved=true;
     if (button.isConnected===false) return;
     queueCenterState();
@@ -193,7 +194,9 @@ async function saveCenterAutonomy(button) {
     if (button.isConnected===false) return;
     for (const input of inputs) {
       const key=input.dataset.autonomyField;
+      if(!(key in submitted)) continue;
       if (Number(input.value)===submitted[key]) input.value=String(data[key]);
+      input.defaultValue=String(data[key]);
     }
     centerSaved(result);
   } catch(error) {

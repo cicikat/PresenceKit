@@ -156,13 +156,15 @@ def _flag_revision(cfg, cid):
 async def get_feature_flags(char_id: str | None = None, auth=Depends(require_scopes("admin")),
                             response: Response = None):
     from core.feature_flag_scope import FLAG_SCOPE, CONSUMER_WIRED, resolve_flag
+    from core.client_channels import enabled as channel_enabled
 
     cfg = get_config()
     context_char = _validate_char_id(char_id) if char_id else None
     flags = {}
     for name, (section, key, label) in FLAGS.items():
         section_cfg = _read_flag_section(cfg, section)
-        enabled = bool(section_cfg.get(key, name in _DEFAULT_ENABLED_FLAGS))
+        enabled = (channel_enabled(key, config=cfg) if section == "client_channels"
+                   else bool(section_cfg.get(key, name in _DEFAULT_ENABLED_FLAGS)))
         resolution = resolve_flag(cfg, name, global_enabled=enabled, char_id=context_char)
         if context_char is not None:
             # In a character context the switch shows the value that the
@@ -373,15 +375,15 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认关闭；启用远程 OpenAI 兼容 STT 转写预设。关闭即回到本地 STT（若已配置）。"
         elif name == "mobile_realtime":
-            mobile_on = bool(cfg.get("client_channels", {}).get("mobile", False))
+            mobile_on = channel_enabled("mobile", config=cfg)
             item["effective_state"] = "disabled" if not enabled else ("mobile-channel-disabled" if not mobile_on else "enabled")
             item["description"] = "默认开启；手机前台独立 WebSocket 实时推送最终消息。关闭即回到 HTTP 轮询。"
         elif name == "desktop_channel":
             item["effective_state"] = "enabled" if enabled else "disabled"
-            item["description"] = "默认关闭；控制桌面前端通道收发。关闭即停止桌面收发并保留消息队列。"
+            item["description"] = "默认开启；控制桌面前端通道收发。关闭即停止桌面收发并保留消息队列。"
         elif name == "mobile_channel":
             item["effective_state"] = "enabled" if enabled else "disabled"
-            item["description"] = "默认关闭；控制手机前端通道收发。关闭即停止手机收发并保留消息队列。"
+            item["description"] = "默认开启；控制手机前端通道收发。关闭即停止手机收发并保留消息队列。"
         elif name == "logging_console_quiet":
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认开启；控制台仅输出 WARNING+ 与异常访问日志（保存后需重启生效）。"

@@ -54,7 +54,8 @@ async function exercise(browser, width) {
     if(p==='/admin/control-center/effective-state') return json({features:[]});
     if(p==='/admin/autonomy/config') {
       if(body) {Object.assign(autonomy,body);await delay(120);}
-      return json(autonomy);
+      if(body) assert.ok(req.headers()['if-match'],'missing autonomy target binding');
+      return route.fulfill({json:autonomy,headers:{etag:'"test-autonomy-target"'}});
     }
     if(p==='/characters') return json({characters:chars,active_id:active});
     if(p==='/characters/active-info') return json({char_id:active,name:active.toUpperCase()});
