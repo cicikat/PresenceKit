@@ -86,6 +86,7 @@ LAYER_CATEGORIES: dict[str, str] = {
     "4_group_context": "task_data",
     "4.2_stage_transcript": "task_data",
     "5.5_lore": "task_data",
+    "6i_character_reference_notes": "task_data",
     "10.6_pending_material": "task_data",
     "10.7_recent_material": "task_data",
     "coplay_context": "task_data",

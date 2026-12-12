@@ -6,7 +6,7 @@ deployment paths deliberately stay out of this generic endpoint.
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool, conint
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
@@ -682,3 +682,32 @@ async def update_self_wakeup_settings(
     from core import config_loader
     config_loader.reload_config()
     return {**_self_wakeup_settings(), "reload_status": "reloaded"}
+
+
+class CharacterDbReviewUpdate(BaseModel):
+    enabled: StrictBool
+    interval_hours: conint(strict=True, ge=8, le=168)
+
+
+@router.get("/settings/character-db-review/{char_id}")
+async def get_character_db_review(char_id: str, auth=Depends(require_scopes("admin"))):
+    from core.character_db_review import review_settings
+
+    return review_settings(_validate_char_id(char_id))
+
+
+@router.put("/settings/character-db-review/{char_id}")
+async def update_character_db_review(
+    char_id: str, body: CharacterDbReviewUpdate, auth=Depends(require_scopes("admin")),
+):
+    from core import config_loader
+    from core.character_db_review import review_settings
+
+    char_id = _validate_char_id(char_id)
+    path = config_loader.get_config_path()
+    cfg = read_config_file(path)
+    if not isinstance(cfg.get("self_db_review"), dict):
+        cfg["self_db_review"] = {}
+    cfg["self_db_review"][char_id] = {"enabled": body.enabled, "interval_hours": body.interval_hours}
+    write_config_file(path, cfg)
+    return review_settings(char_id, config=config_loader.reload_config())

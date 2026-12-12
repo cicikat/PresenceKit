@@ -629,12 +629,15 @@ def _file_store_path(uid: str, char_id: str, space_id: str, item_id: str):
     return get_paths().studio_spaces_dir(uid, char_id=char_id) / "files" / str(space_id) / str(item_id)
 
 
-def _read_file_content(uid: str, char_id: str, space: dict, item: dict) -> str:
+def _read_file_content(uid: str, char_id: str, space: dict, item: dict, *, max_bytes: int | None = None) -> str:
     path = _file_store_path(uid, char_id, space["id"], item["id"])
     if not path.is_file():
         raise SpaceError("file_content_missing", "文件内容不存在（可能已被外部清理）", status=404)
     try:
-        raw = path.read_bytes()
+        with path.open("rb") as handle:
+            raw = handle.read() if max_bytes is None else handle.read(max_bytes + 1)
+        if max_bytes is not None and len(raw) > max_bytes:
+            raise SpaceError("file_too_large", "Keyword reference file exceeds the recall limit.")
     except OSError as exc:
         raise SpaceError("file_content_missing", "文件内容读取失败", status=404) from exc
     try:
@@ -816,6 +819,33 @@ def add_migrated_quote_item(
         space["updated_at"] = now
         _store(uid, cid, spaces)
     return dict(item)
+
+
+def read_keyword_recall_files(
+    *, user_id: str, char_id: str, suffix: str, limit: int, max_bytes: int,
+    space_id: str | None = None,
+) -> list[str]:
+    uid, cid = _require_scope(user_id, char_id)
+    notes = []
+    remaining = limit
+    with _lock_for(uid, cid):
+        for space in _load(uid, cid):
+            if space_id and space["id"] != space_id:
+                continue
+            for item in space.get("items", ()):
+                if remaining <= 0:
+                    return notes
+                if item.get("type") != "file" or not str(item.get("ref") or "").endswith(suffix):
+                    continue
+                size = (item.get("data") or {}).get("size")
+                if type(size) is not int or not 0 < size <= max_bytes:
+                    continue
+                remaining -= 1
+                try:
+                    notes.append(_read_file_content(uid, cid, space, item, max_bytes=max_bytes))
+                except SpaceError:
+                    continue
+    return notes
 
 
 def create_file_item(

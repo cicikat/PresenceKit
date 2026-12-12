@@ -247,6 +247,11 @@ def build_recall_layers(state) -> None:
             },
         })
 
+    if ctx.character_reference_notes:
+        from core.character_reference_notes import reference_layer
+
+        messages.append(reference_layer(ctx.character_reference_notes))
+
     if memory_dossier_context:
         messages.append({
             "role": "system",

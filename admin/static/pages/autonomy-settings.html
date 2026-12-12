@@ -61,6 +61,19 @@
       <div class="autonomy-card-footer"><span class="autonomy-dirty" hidden data-i18n="autonomy.unsaved">未保存</span><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveAutonomyCard" data-action-args='["interval"]' data-i18n="common.save">保存</button></div>
     </div></div>
   </div>
+<section class="card" id="character-db-review-card">
+  <div class="cardhead"><h3 data-i18n="db_review.title">Character database review</h3></div>
+  <div class="cardbody">
+    <p data-i18n="db_review.hint">Reviews a small sample and saves suggestions to self/maintenance without changing original records. Requires a configured role helper.</p>
+    <div class="form-row">
+      <label class="field"><span data-i18n="db_review.role">Character</span><select id="db-review-role" data-change-action="loadCharacterDbReview"></select></label>
+      <label class="checkbox-row"><input type="checkbox" id="db-review-enabled" disabled><span data-i18n="db_review.enabled">Enable scheduled review</span></label>
+      <label class="field"><span data-i18n="db_review.interval">Minimum interval (8–168 hours)</span><input type="number" id="db-review-interval" min="8" max="168" step="1" value="24" required disabled></label>
+    </div>
+    <button type="button" id="db-review-save" class="btn btn-primary btn-sm" data-action="saveCharacterDbReview" data-i18n="common.save" disabled>Save</button>
+    <p id="db-review-status" role="status"></p>
+  </div>
+</section>
 <div class="card" id="self-wakeup-card"><div class="cardhead"><h3 data-i18n="autonomy.self_wakeup.title">Pin 自唤醒</h3><span class="badge badge-accent" data-i18n="autonomy.self_wakeup.badge">热生效</span></div><div class="cardbody">
     
     <p class="autonomy-hint" data-i18n="autonomy.self_wakeup.hint">角色可给自己设定唤醒 Pin，到点静默醒来处理自己的事；关闭后停止新建与触发，已有 Pin 保留。</p>

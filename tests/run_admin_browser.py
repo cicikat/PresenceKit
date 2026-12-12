@@ -40,7 +40,7 @@ def main():
                        "admin_modularization_browser.cjs", "admin_module_layout_browser.cjs",
                        "admin_ui_versions_browser.cjs", "admin_ui_business_browser.cjs",
                        "admin_components_browser.cjs", "admin_blackbox_flows_browser.cjs",
-                       "admin_l23_dialogs_browser.cjs"):
+                       "admin_l23_dialogs_browser.cjs", "admin_character_db_review_browser.cjs"):
             result = subprocess.run([node, str(ROOT / "tests" / script)], cwd=ROOT, env=env,
                                     capture_output=True, text=True, encoding="utf-8", timeout=120)
             (output / f"{script}.log").write_text(result.stdout + result.stderr, encoding="utf-8", newline="\n")

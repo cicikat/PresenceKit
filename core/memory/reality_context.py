@@ -553,6 +553,17 @@ class RealityContextReader:
                 _reality_timeline_text = _build_tl(scope)
             except Exception as _tle:
                 logger.debug("[pipeline.fetch_context] reality_timeline skip: %s", _tle)
+        character_reference_notes = []
+        if not group_id and not _skip_recall and recall_policy != "none" and scope.domain == "reality":
+            try:
+                from core.character_reference_notes import match_reference_notes
+
+                character_reference_notes = await asyncio.to_thread(
+                    match_reference_notes, uid, char_id, content, space_id=space_id,
+                )
+            except Exception:
+                logger.debug("[pipeline.fetch_context] character reference notes unavailable")
+
         if not group_id and recall_policy != "none":
             try:
                 from core.memory.rumination import select_prompt_cues as _select_rumination
@@ -706,6 +717,7 @@ class RealityContextReader:
             "user_facts_text":     user_facts_text,
             "fact_text":           _fact_text,
             "event_search_result": event_search_result,
+            "character_reference_notes": character_reference_notes,
             "lore_entries":        lore_entries,
             "reminders":           reminders,
             "diary_context":       diary_context,

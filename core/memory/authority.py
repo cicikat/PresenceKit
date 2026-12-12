@@ -51,6 +51,7 @@ LAYER_AUTHORITY: dict[str, dict] = {
     "5.1_user_facts": _e("user_facts", "user_stated_fact"),
     "5.2_reminders": _e("reminders", "system"),
     "6i_self_agent_md": _e("self_agent_md", "character_self"),
+    "6i_character_reference_notes": _e("character_reference_notes", _AMB),
     "5.5_lore": _e("lore", "system"),
     "6a_user_identity": _e("user_identity", "identity_authority", "days_only"),
     "6b_event_search": _e("event_log", "derived_compat", "event_ids"),
