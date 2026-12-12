@@ -41,6 +41,14 @@
 
   let _commandItems = [];
   let _commandSelected = 0;
+  let _paletteRevision = 0;
+  let _trigger;
+  let _favoritesAllowed = false;
+  const quick = window.AdminQuickTargets;
+
+  function _choices() {
+    return [..._commandEntries().map(entry => ({...entry, kind:'page', id:'page:' + entry.page})), ...quick.entries()];
+  }
 
   // --- Switch index -------------------------------------------------------
   // Built at runtime from real sources only (no hand-maintained table):
@@ -200,7 +208,14 @@
   }
 
   async function _activateCommandEntry(entry) {
-    closeCommandPalette();
+    closeCommandPalette(false);
+    if (entry.kind === 'shortcut') return window.openAdminTarget(entry.id);
+    if (entry.favorite || entry.favorited) {
+      const revision = _paletteRevision;
+      const route = _navigationGeneration;
+      if (!await quick.authorized()) { quick.warning(); return; }
+      if (revision !== _paletteRevision || route !== _navigationGeneration) return;
+    }
     await goto(entry.page);
     if (entry.kind === 'switch') _focusCommandTarget(entry);
   }
@@ -209,17 +224,19 @@
     const host = document.getElementById('admin-command-results');
     if (!host) return;
     const needle = (query || '').trim().toLowerCase();
-    const pageEntries = _commandEntries()
-      .filter(entry => !needle || _entryMatches({...entry, aliases: []}, needle))
-      .map(entry => ({...entry, kind: 'page'}));
-    // Switch entries only join once the user actually types, so the
-    // empty-query list keeps its original pages-only behaviour.
+    const choices = _choices();
+    const saved = _favoritesAllowed ? quick.ids(choices) : new Set();
+    const pageEntries = choices.filter(entry => entry.kind === 'page' && (!needle || _entryMatches(entry,needle)));
+    const links = choices.filter(entry => entry.kind === 'shortcut' && needle &&
+      [entry.label, ...entry.aliases].some(value => value.toLowerCase().includes(needle)));
+    const exact = links.filter(entry => entry.aliases.some(alias => alias.toLowerCase() === needle));
+    const favorites = needle ? [] : choices.filter(entry => saved.has(entry.id));
     const switchEntries = needle
       ? [..._switchEntries, ..._featureCenterEntries()]
         .filter(entry => _entryMatches(entry, needle))
       : [];
     const seenTargets = new Set();
-    _commandItems = [...pageEntries, ...switchEntries].filter(entry => {
+    _commandItems = [...favorites, ...exact, ...pageEntries, ...links, ...switchEntries].filter(entry => {
       const key = entry.kind + ':' + entry.page + ':'
         + (entry.targetId || entry.targetSelector || entry.label);
       if (seenTargets.has(key)) return false;
@@ -237,8 +254,12 @@
     }
     const pageLabels = new Map(_commandEntries().map(entry => [entry.page, entry.label]));
     _commandItems.forEach((entry, index) => {
+      const row = document.createElement('div');
+      row.className = 'command-row';
       const button = document.createElement('button');
       button.type = 'button';
+      if (entry.id) button.dataset.targetId = entry.id;
+      entry.favorited = saved.has(entry.id);
       if (index === _commandSelected) button.className = 'selected';
       const label = document.createElement('span');
       label.textContent = entry.label;
@@ -246,16 +267,42 @@
       group.className = 'command-group';
       group.textContent = entry.kind === 'switch'
         ? `${t('search.switch', 'Switch')} · ${pageLabels.get(entry.page) || entry.page}`
-        : entry.group;
+        : entry.kind === 'shortcut' ? pageLabels.get(entry.page) : entry.group;
       button.append(label, group);
       button.addEventListener('click', () => { _activateCommandEntry(entry); });
-      host.append(button);
+      row.append(button);
+      if (entry.id) {
+        const star = document.createElement('button');
+        star.type = 'button';
+        star.dataset.favorite = entry.id;
+        const marked = entry.favorited;
+        star.setAttribute('aria-pressed', String(marked));
+        star.setAttribute('aria-label', (marked ? quick.text('取消收藏 ', 'Unpin ') : quick.text('收藏 ', 'Pin ')) + entry.label);
+        star.textContent = marked ? '★' : '☆';
+        star.addEventListener('click', async () => {
+          const revision = _paletteRevision;
+          star.disabled = true;
+          const changed = await quick.toggle(entry, choices);
+          star.disabled = false;
+          if (!changed || revision !== _paletteRevision || !star.isConnected) return;
+          _favoritesAllowed = true;
+          _renderCommandResults(query);
+          const next = [...host.querySelectorAll('[data-favorite]')].find(item => item.dataset.favorite === entry.id);
+          (next || document.getElementById('admin-command-input'))?.focus();
+        });
+        row.append(star);
+      }
+      host.append(row);
     });
   }
 
   function openCommandPalette() {
     const modal = document.getElementById('admin-command-modal');
-    if (!modal) return;
+    if (!modal || !quick.current()) return;
+    quick.cancel();
+    const revision = ++_paletteRevision;
+    _trigger = document.activeElement;
+    _favoritesAllowed = false;
     modal.hidden = false;
     const input = document.getElementById('admin-command-input');
     if (input) {
@@ -263,26 +310,40 @@
       _renderCommandResults('');
       input.focus();
     }
+    if (quick.ids(_choices()).size) quick.authorized().then(allowed => {
+      if (revision !== _paletteRevision || !allowed || modal.hidden) return;
+      _favoritesAllowed = true;
+      if (document.activeElement === input && _commandSelected === 0) _renderCommandResults(input.value);
+    });
     // Build the switch index in the background; refresh results when it
     // lands if the palette is still open and the user already typed.
     _loadSwitchEntries().then(() => {
-      if (!modal.hidden && input && input.value.trim()) {
+      if (revision === _paletteRevision && !modal.hidden && document.activeElement === input && !_commandSelected && input?.value.trim()) {
         _renderCommandResults(input.value);
       }
     });
   }
 
-  function closeCommandPalette() {
+  function closeCommandPalette(restore = true) {
+    ++_paletteRevision;
     const modal = document.getElementById('admin-command-modal');
-    if (modal) modal.hidden = true;
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (restore && _trigger?.isConnected) _trigger.focus({preventScroll:true});
+    _trigger = null;
+    _commandItems = [];
+    _favoritesAllowed = false;
+    document.getElementById('admin-command-results')?.replaceChildren();
+    document.getElementById('admin-command-input').value = '';
   }
 
   function _moveCommandSelection(delta) {
     const host = document.getElementById('admin-command-results');
     if (!host || !_commandItems.length) return;
     _commandSelected = (_commandSelected + delta + _commandItems.length) % _commandItems.length;
-    [...host.querySelectorAll('button')].forEach((button, index) => {
+    [...host.querySelectorAll('button:not([data-favorite])')].forEach((button, index) => {
       button.classList.toggle('selected', index === _commandSelected);
+      if (index === _commandSelected) button.scrollIntoView({block:'nearest'});
     });
   }
 
@@ -320,6 +381,15 @@
       return;
     }
     if (!paletteOpen) return;
+    if (event.key === 'Tab') {
+      const buttons = modal.querySelectorAll('input,button:enabled');
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
+    if (event.isComposing) return;
     if (event.key === 'ArrowDown') { event.preventDefault(); _moveCommandSelection(1); }
     if (event.key === 'ArrowUp') { event.preventDefault(); _moveCommandSelection(-1); }
     if (event.key === 'Enter' && document.activeElement?.id === 'admin-command-input') {
@@ -330,6 +400,10 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('admin-command-modal');
+    const app = document.getElementById('app');
+    if (app) new MutationObserver(() => {
+      if (!quick.current()) { quick.cancel(); closeCommandPalette(false); }
+    }).observe(app, {attributes:true, attributeFilter:['style']});
     modal?.addEventListener('click', event => {
       if (event.target === modal) closeCommandPalette();
     });

@@ -156,7 +156,35 @@ function autonomyCircuitFields() {
   }
 }
 
+function showTalkBudget(view, speech) {
+  const input=document.getElementById('sc-daily-proactive');
+  if(!input) return;
+  let line=document.getElementById('sc-speech-state');
+  if(!line) {
+    line=document.createElement('p');
+    line.id='sc-speech-state';
+    line.setAttribute('role','status');
+    input.closest('.form-row').after(line);
+  }
+  const spent=view?.daily_talk_budget, gap=view?.global_talk_cooldown;
+  if(!spent || !Number.isFinite(gap?.remaining_seconds)) {
+    line.textContent=autonomyText('unknown');
+    return;
+  }
+  const en=window.AdminI18n?.getLanguage()==='en';
+  const seconds=gap.remaining_seconds;
+  const next=new Date(Date.now()+1000*seconds).toLocaleString(undefined,{timeZoneName:'short'});
+  const until=seconds>0 ? (en?'Gap ends ':'间隔结束 ')+next : (en?'Gap elapsed':'间隔已过');
+  line.textContent=[
+    (en?'Today · global ':'今日全局 ')+spent.used+'/'+spent.effective_value,
+    spent.blocked?(en?'Daily limit reached':'已达今日上限'):until,
+    (en?'Character · ':'当前角色 · ')+speech,
+  ].join(' · ');
+}
+
 async function loadAutonomySettings() {
+  ++autonomyStateRequest;
+  showTalkBudget();
   autonomyCircuitFields();
   const request=++autonomyRequest;
   const editor={};
@@ -234,6 +262,7 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
       label('talk',speech),
       label('channels',talk.delivery_observed===false?reason('unknown'):talk.delivery_channel_count),
     ];
+    showTalkBudget(view,speech);
     autonomyMessage('live-status','control',layers.join(' · '));
     const next=slot.next_at
       ? new Date(slot.next_at*1000).toLocaleString(undefined,{timeZoneName:'short'})
@@ -245,6 +274,7 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
     }
   } catch {
     if(scope!==autonomyScope || request!==autonomyStateRequest) return;
+    showTalkBudget();
     autonomyMessage('live-status','control',autonomyText('unknown'));
     autonomyMessage('next-slot','schedule',autonomyText('unknown'));
     if(saved) toast(autonomyText('read_failed'),'warn');
