@@ -217,6 +217,7 @@ REGISTRY: dict[str, PathMeta] = {
     "userdata_root":              PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
     "user_stickers_dir":          PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
     "stickers_dir":               PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
+    "sticker_catalog_root":      PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
     "sticker_packs_root":         PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
     "sticker_pack_dir":           PathMeta("authored", "shared",          "global",   "ignore-but-authored"),
     "user_character_voice_dir":   PathMeta("authored", "character_inner", "per_char", "ignore-but-authored"),

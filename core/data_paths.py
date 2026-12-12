@@ -252,6 +252,9 @@ class DataPaths:
     def stickers_dir(self) -> Path:
         return self.user_stickers_dir()
 
+    def sticker_catalog_root(self) -> Path:
+        return self.userdata_root() / "assets" / "sticker_catalog"
+
     def sticker_packs_root(self) -> Path:
         """角色专属表情包池根目录（角色资产路由：presence_ext.sticker_pack）。
 
