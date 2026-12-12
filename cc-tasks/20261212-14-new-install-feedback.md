@@ -16,7 +16,7 @@
 - [x] B 提醒延迟超过三小时跳过本次，核对重启、重试、周期、取消及计数，不把过期记成已送达。
 - [x] C 默认输入在估算 50,000 token 以上触发分层裁剪。核对运行时、快照、面板和导出，保护本轮媒体及时间。
 - [x] D 验证 Token 页首次加载、刷新和权限显示，核查同类空节点。
-- [ ] E 无在线通道且无新消息时降低 interval 频率，验证恢复和其他主动来源不受影响。
+- [x] E 无在线通道且无新消息时降低 interval 频率，验证恢复和其他主动来源不受影响。
 - [ ] F 核查工具长摘要，保留真实结果和明确的截断说明，避免自动重放。
 - [ ] G 桌面发送及历史图片按会话验证，核查同类文件。原生与跨端实测单列。
 
@@ -29,3 +29,5 @@
 **C 验证** 修前 85,000 字符即丢弃可选层，修后多一个字符才触发。快照、分区、裁剪、证据、导航、i18n、chat_media 定向 pytest 共 106 通过，1 未选中。node tests/admin_architecture_gate.cjs 通过。Chromium 隔离服务清缓存重载，核对估算、进度、导出文件。工具定义另计。
 
 **D 验证** 755a29c 已保护移除的 at-whoami。新增 python tests/admin_tokens_prompt_browser.py 在本地 Chromium 验证清缓存重载、列表刷新、身份、新建弹窗及 Prompt 下载，使用合成 API，无页面异常。已核对桌面 v2.0.2 公开发布，两处会话入口均带角色。
+
+**E 验证** 修前离线且无消息仍入队。pytest tests/test_brief148_autonomy_dedupe.py tests/test_scheduler_autonomy_effective_state.py tests/test_desktop_wake_autonomy.py tests/test_autonomy_dream_retry_split.py 共 37 通过。验证无连接时仅放缓 interval，桌面文件回退不计在线，定点、新消息、移动恢复和长时间闲置均覆盖。

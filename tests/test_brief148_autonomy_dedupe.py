@@ -69,6 +69,56 @@ def test_morning_scheduler_and_routine_candidates_merge_without_forcing_talk(
     assert opportunity.signals[0]["evidence"][0]["routine_key"] == "morning_greeting"
 
 
+def test_idle_interval_backs_off_and_rechecks_activity(sandbox, monkeypatch):
+    """Idle polling should spend fewer evaluations and resume on new input or a live channel."""
+    from core import conversation_activity, presence
+    from core.autonomy import runner, store
+    from core.autonomy.models import Run
+    from channels import registry
+
+    clock = [runner.time.time() - 10000]
+    monkeypatch.setattr("core.self_management.policy.autonomy_enabled", lambda *_: True)
+    live = []
+    monkeypatch.setattr(runner.time, "time", lambda: clock[0])
+    monkeypatch.setattr(conversation_activity, "_last_user_message_time", 0.0)
+    monkeypatch.setattr(registry, "get_active", lambda: live)
+    monkeypatch.setattr("channels.desktop_ws.is_connected", lambda: False)
+    state = store.load("owner", "char")
+    state["config"].update(enabled=True, interval={"enabled": True, "seconds": 1800})
+    state["sources"]["interval"] = {"last_evaluated_at": clock[0] - 1800}
+    assert store.save("owner", "char", state)
+    seen = []
+
+    async def evaluate(job):
+        seen.append(job.signal_sources)
+        return Run("owner", "char", job.source, job.id, finished_at=clock[0], disposition="completed_no_op")
+
+    monkeypatch.setattr(runner, "run_job", evaluate)
+    asyncio.run(runner.tick("owner", "char"))
+    assert not seen
+    state = store.load("owner", "char")
+    state["config"]["schedule"].update(
+        enabled=True, time=datetime.fromtimestamp(clock[0]).strftime("%H:%M")
+    )
+    assert store.save("owner", "char", state)
+    live.append(SimpleNamespace(name="desktop"))
+    asyncio.run(runner.tick("owner", "char"))
+    assert seen == [["schedule"]]
+    seen.clear()
+    live.clear()
+    presence.update_last_message("owner")
+    asyncio.run(runner.tick("owner", "char"))
+    assert seen == [["interval"]]
+    clock[0] += 1800
+    live.append(SimpleNamespace(name="mobile"))
+    asyncio.run(runner.tick("owner", "char"))
+    assert seen == [["interval"], ["interval"]]
+    live.clear()
+    clock[0] += 7200
+    asyncio.run(runner.tick("owner", "char"))
+    assert seen == [["interval"]] * 3
+
+
 def test_disabled_routine_source_is_rejected_and_pending_fact_is_not_consumed(
     sandbox, monkeypatch
 ):

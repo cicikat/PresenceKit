@@ -51,6 +51,8 @@ Signal 使用 `autonomy-signal.v1`：
 
 同一个 scheduler tick 产生的 signal 会在 job 入队前合并为一个 `autonomy-opportunity.v1`：
 
+间隔评估首次照常运行。上次间隔评估后没有新消息且没有活跃通道时，后续间隔按配置的四倍计算，最长一天，原配置更长则保留。桌面文件回退不计在线。每次检查重新判断，有新消息或通道恢复时按原间隔计算。此规则不推迟指定时刻、传感器和其他事件。
+
 ```json
 {
   "version": "autonomy-opportunity.v1",

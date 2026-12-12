@@ -13,6 +13,39 @@ class _RunnerFacade:
         return getattr(runner, name)
 _facade = _RunnerFacade()
 
+
+def _interval_due(uid: str, char_id: str, state: dict, now: float) -> int | None:
+    """Return the current interval only when due. Never defer event-driven sources."""
+    interval = state["config"].get("interval", {})
+    if not interval.get("enabled"):
+        return None
+    seconds = max(60, int(interval.get("seconds") or 60))
+    previous = store.source_last_evaluated(state, "interval")
+    elapsed = now - previous
+    if elapsed < seconds:
+        return None
+    idle_seconds = max(seconds, min(4 * seconds, 24 * 3600))
+    if not previous or elapsed >= idle_seconds:
+        return seconds
+    from channels import desktop_ws, registry
+    from core.conversation_activity import last_user_message_time
+
+    # Desktop file fallback remains writable after the client disconnects.
+    # Only its live socket proves presence.
+    try:
+        online = any(
+            channel.name != "desktop" or desktop_ws.is_connected()
+            for channel in registry.get_active()
+        )
+    except Exception:
+        logger.debug("Channel activity unavailable, keeping configured interval", exc_info=True)
+        return seconds
+    if last_user_message_time() > previous or online:
+        return seconds
+    facts = _facade._user_activity_facts(uid, char_id, now=now)
+    return seconds if (facts["last_user_message_at"] or 0) > previous else None
+
+
 async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_signal_reader=None) -> None:
     """Collect all due signals, merge one opportunity, then consume at most one job."""
     state = store.load(uid, char_id)
@@ -137,9 +170,8 @@ async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_s
         # Optional signal sources are fail-open for the scheduler; configured
         # autonomy interval/schedule/overflow evaluation remains available.
         pass
-    interval = cfg.get("interval", {})
-    if interval.get("enabled") and now - store.source_last_evaluated(state, "interval") >= int(interval.get("seconds") or 0):
-        seconds = max(60, int(interval.get("seconds") or 60))
+    seconds = _interval_due(uid, char_id, state, now)
+    if seconds is not None:
         due_signals.append(Signal(
             source="interval",
             evidence=[{"fact": "configured_interval_elapsed", "elapsed_seconds": max(0, int(now - store.source_last_evaluated(state, "interval"))), "threshold_seconds": seconds}],
