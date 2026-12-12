@@ -1060,10 +1060,15 @@ def observability_snapshot() -> dict[str, Any]:
         bucket["enabled"] = self_wakeup_enabled(key)
     settings = self_wakeup_settings()
     from core.agent_runtime.goal_loop import observability_snapshot as goal_snapshot
-    goals = [{"char_id": char_id, **goal_snapshot(uid, char_id)} for uid, char_id in _due_scopes()]
+    from core.agent_runtime.commitments import observation
+    from core.owner_config import configured_owner_id
+    identities = _due_scopes()
+    goals = [{"char_id": char_id, **goal_snapshot(uid, char_id)} for uid, char_id in identities]
+    commitments = [observation(uid, char_id) for uid, char_id in identities if uid == configured_owner_id()]
     return {
         "enabled": settings["enabled"],
         "goals": goals,
+        "commitments": commitments,
         "max_steps": settings["max_steps"],
         "max_active_pins": settings["max_active_pins"],
         "total": len(pins),

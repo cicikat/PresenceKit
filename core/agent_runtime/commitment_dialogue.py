@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo
 from core.agent_runtime import commitments as c, self_wake
 
 QUERY = re.compile(r"(?:你(?:上次|之前)?答应(?:过|了)?我什么|(?:我们)?还有什么没做完|(?:查看|列出|还有哪些)(?:我的|我们的)?(?:约定|承诺|未完事项)|上次读到哪[里儿]?|约定进度)")
-CANCEL = re.compile(r"(那个|这个|面试|这本书|约定|承诺)?(?:不用(?:再)?问了|不用了|不用跟进了|算了|取消了|记错了)|取消(?:约定|承诺|跟进|面试跟进|读书续接)")
-MOVE = re.compile(r"(面试|这本书|约定|跟进)(?:改期?到|推迟到|延后到|改成)(.{1,25})")
+CANCEL = re.compile(rf"({c.EVENT_NAME})?(?:不用(?:再)?问了|不用了|不用跟进了|算了|取消了|记错了)|取消(?:约定|承诺|跟进|读书续接)")
+MOVE = re.compile(rf"({c.EVENT_NAME})(?:改期?到|推迟到|延后到|改成)(.{{1,25}})")
 CLOSE = re.compile(r"这本书(?:已经)?(?:读完了|看完了)|这个话题聊完了")
 KEY = re.compile(r"^(.*?)\s*#([a-f0-9]{8})(?:v(\d{1,8}))?$")
 READING = re.compile(r"读到|这本书|接着读|继续读|第.{1,5}章|《[^》]+》")
@@ -133,10 +133,14 @@ def handle(uid, char_id, text):
             candidates = [(i, s) for i, s in candidates if i["kind"] == "topic"]
         if "没做完" in text:
             candidates = [(i, s) for i, s in candidates if i["status"] not in c.TERMINAL]
+        if not candidates and "答应" in text and self_wake._load_store(uid, char_id).get("commitment_pending"):
+            return "请引用我当时的回复再问，我会按原话核对。"
         return "\n".join(describe(i, s) for i, s in candidates[:10]) or "没有查到可核对的约定。"
     candidates = [(i, s) for i, s in candidates if i["status"] not in c.TERMINAL]
-    if "面试" in text:
-        candidates = [(i, s) for i, s in candidates if i["kind"] == "followup" and "面试" in s]
+    if move and move[1] not in ("这本书", "约定", "跟进"):
+        candidates = [(i, s) for i, s in candidates if c.event_label(s) == move[1]]
+    elif cancel and cancel[1] and cancel[1] not in ("这个", "那个", "约定", "承诺", "这本书"):
+        candidates = [(i, s) for i, s in candidates if c.event_label(s) == cancel[1]]
     elif "问了" in text or "跟进" in text:
         candidates = [(i, s) for i, s in candidates if i["kind"] == "followup"]
     elif "书" in text or finish:
@@ -150,7 +154,7 @@ def handle(uid, char_id, text):
             owner_id=uid, character_id=char_id, session_id=f"reality:{uid}:{char_id}")
         active = (threads.get("active_thread") or {}).get("thread_id")
         if not active or active != threads.get("message_thread_index", {}).get(candidates[0][0]["source_id"]):
-            return "你指的是这件吗？请在原话后加上编号。\n" + describe(*candidates[0])
+            return "你指的是哪一件？请先查看约定，再加上具体编号。"
     if len(candidates) > 1:
         return "你指哪一件？请在原话后加上编号。\n" + "\n".join(describe(*x) for x in candidates[:6])
     item = candidates[0][0]
@@ -159,7 +163,7 @@ def handle(uid, char_id, text):
         try:
             date = local_date(uid, char_id, move[2])
         except (ValueError, KeyError):
-            return "要改到具体哪一天？请用「面试推迟到2026-12-25」这样的日期。"
+            return "要改到具体哪一天？请写明年、月、日，格式为 YYYY-MM-DD。"
     return change(uid, char_id, item["id"], int(version or item["revision"]),
                   "move" if move else "finish" if finish else "cancel", date)
 

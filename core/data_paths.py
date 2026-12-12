@@ -526,8 +526,8 @@ class DataPaths:
     def agent_runtime_self_wakeups(self, user_id: str | int, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         """Durable self-pin wakeup records for one (char, user) scope.
 
-        Holds titles, handoff notes and run summaries only; credential
-        plaintext must never be written here (writers redact first).
+        Also owns scoped goals and commitment references. No duplicated
+        conversation text in commitments; credentials must never be stored.
         """
         char_id = safe_character_id(char_id)
         assert_production_identity_allowed(user_id, mode=self.mode)
@@ -1248,7 +1248,7 @@ class DataPaths:
             "memory", "characters", "dreams", "self", "self_meta", "character_library",
             "autonomy", "qzone", "self_management", "tool_audit", "self_db", "coplay", "chat_artifacts", "wake_bridge",
         )}
-        for name in ("tasks", "work_sessions", "agent_tasks", "browser_profiles", "workspace_versions"):
+        for name in ("tasks", "work_sessions", "agent_tasks", "browser_profiles", "workspace_versions", "self_wakeups"):
             roots[f"agent_{name}"] = self._p("runtime", "agent_runtime", "reality", name, component)
         roots["reading"] = self._p("runtime", "activity", "reading", component)
         roots["legacy_runtime"] = self._p("chars", component)

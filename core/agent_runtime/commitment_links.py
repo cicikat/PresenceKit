@@ -1,10 +1,35 @@
 """Read existing task authorities; no new Goal, reminder or capability grants."""
 from __future__ import annotations
 
+from datetime import datetime
 import re
+from zoneinfo import ZoneInfo
 
 from core.agent_runtime import goal_loop
 from core.tools import reminder
+
+
+def _same_time(ev, clause, row):
+    """Existing content alone cannot authorize binding to a different date."""
+    from core.autonomy.store import load
+    name = load(ev["uid"], ev["char_id"])["config"]["schedule"]["timezone"]
+    zone = None if name == "local" else ZoneInfo(name)
+    current = datetime.fromtimestamp(ev["occurred_at"], zone)
+    due = datetime.fromtimestamp(row["due_at"], zone)
+    prefix = re.sub(r"^(?:请|记得|帮我)", "", clause.split("提醒我", 1)[0]).replace(" ", "")
+    dates = [due.strftime("%Y-%m-%d")]
+    delta = (due.date() - current.date()).days
+    if delta in (0, 1, 2):
+        dates.append(("今天", "明天", "后天")[delta])
+    if delta == int(due.time() <= current.time()):
+        dates.append("")
+    clocks = [due.strftime("%H:%M"), f"{due.hour}:{due.minute:02d}"]
+    for h, part in [(due.hour, ""), (due.hour % 12 or 12, "上午" if due.hour < 12 else "下午")]:
+        suffix = "点" if due.minute == 0 else "点半" if due.minute == 30 else f"点{due.minute}分"
+        clocks.append(f"{part}{h}{suffix}")
+        if 1 <= h <= 12:
+            clocks.append(part + ("一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二")[h-1] + suffix)
+    return any(prefix == date + clock for date in dates for clock in clocks)
 
 
 def associate(state, item, ev, clause):
@@ -22,7 +47,7 @@ def associate(state, item, ev, clause):
         result = reminder.list_reminders(ev["uid"], char_id=ev["char_id"])
         content = clause.split("提醒我", 1)[1].strip()
         candidates = [r for r in result.get("items", [])
-                      if r["target"] == "user" and r["content"] == content]
+                      if r["target"] == "user" and r["content"] == content and _same_time(ev, clause, r)]
         if not result.get("ok") or len(candidates) != 1:
             return False
         row = candidates[0]
@@ -37,7 +62,7 @@ def _fingerprint(text):
     return digest(text)
 
 
-def task_proof(uid, char_id, item):
+def task_proof(uid, char_id, item, *, read_only=False):
     """A character assertion is not a task receipt."""
     try:
         goal = goal_loop.get_goal(uid, char_id, item["goal_id"])
@@ -52,8 +77,10 @@ def task_proof(uid, char_id, item):
             if row["kind"] == "verified_completion" and row["source"] == "tool":
                 return True, set()
             if row["kind"] == "step_execution" and row["source"] == "subagent" and row.get("task_id"):
-                task = goal_loop._task_receipt(uid, char_id, row["task_id"])
-                if task["status"] == "succeeded":
+                # GET must not invoke Task Manager's lease-recovery side effects.
+                verified = (row.get("receipt_id") == f"task:{row['task_id']}:succeeded" if read_only
+                            else goal_loop._task_receipt(uid, char_id, row["task_id"])["status"] == "succeeded")
+                if verified:
                     verified_steps.add(row["step_id"])
                     artifacts.update((row.get("evidence") or {}).get("artifact_ids", []))
         ok = bool(verified_steps) and all(s["step_id"] in verified_steps for s in goal["steps"])
@@ -62,11 +89,11 @@ def task_proof(uid, char_id, item):
         return False, set()
 
 
-def projection(uid, char_id, item):
+def projection(uid, char_id, item, *, read_only=False):
     if item["status"] in {"withdrawn", "cancelled", "done"}:
         return item
     if item.get("goal_id"):
-        ok, _ = task_proof(uid, char_id, item)
+        ok, _ = task_proof(uid, char_id, item, read_only=read_only)
         if ok:
             if item.get("share_required"):
                 return dict(item, status="awaiting_share", last_reason="share_not_verified", task_receipt=True)

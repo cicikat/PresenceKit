@@ -11,9 +11,6 @@ from core.agent_runtime.commitment_dialogue import transition
 from core.autonomy import store, talk_gate
 from core.tools import reminder
 
-# No inferred event completion from a date, clock, model output or another subject.
-FINISHED = re.compile(r"^(?:我(?:的)?)?面试(?:已经|刚刚|刚)?(?:结束了|完了|结束啦|面完了)[。！!]*$")
-INTERVIEW = re.compile(r"^(?:(?:本|下)?周[一二三四五六日天]|今天|明天|后天)?(?:的)?面试$")
 WINDOW = 3600
 
 
@@ -22,43 +19,43 @@ def _local_date(uid, char_id, when):
     return datetime.fromtimestamp(when, None if name == "local" else ZoneInfo(name)).date().isoformat()
 
 
-def _other_schedule(uid, char_id, item, state):
+def _other_schedule(uid, char_id, item, state, label):
     """Never claim ownership of a reminder or an autonomous intention."""
     result = reminder.list_reminders(uid, char_id=char_id)
     if not result.get("ok"):
         return "schedule_unavailable"
-    if any("面试" in str(row.get("content") or "") for row in result["items"]):
+    if any(label in str(row.get("content") or "") for row in result["items"]):
         return "existing_reminder"
     for row in intentions._load(uid, char_id)["rows"].values():
-        if intentions._open(row) and ("面试" in row["goal"] or any(
+        if intentions._open(row) and (label in row["goal"] or any(
                 a["id"] == item["source_id"] for a in row.get("source_anchors", []))):
             return "existing_intention"
     for pin in state.get("pins", []):
         if (pin.get("status") in ("scheduled", "in_flight") and not pin.get("commitment_link")
-                and "面试" in pin.get("title", "")):
+                and label in pin.get("title", "")):
             return "existing_pin"
     for goal in state.get("goals", []):
-        if "面试" in goal["description"] and goal["status"] not in goal_loop.TERMINAL_STATUSES:
+        if label in goal["description"] and goal["status"] not in goal_loop.TERMINAL_STATUSES:
             return "existing_goal"
     return ""
 
 
-def _interview(uid, char_id, item):
-    if item["kind"] != "followup":
-        return False
-    match = c.FOLLOW.fullmatch(c.read_clause(uid, char_id, item))
-    return bool(match and INTERVIEW.fullmatch(match["event"] or ""))
+def _label(uid, char_id, item):
+    if item["kind"] == "followup":
+        return c.event_label(c.read_clause(uid, char_id, item))
+    return ""
 
 
 def signal(uid, char_id, turn_id, channel, response):
     ev = c.source_event(uid, char_id, f"{turn_id}:user")
-    if not ev or ev["channel"] != channel or not FINISHED.fullmatch(ev["visible_text"].strip()):
+    label = c.completed_event(ev["visible_text"]) if ev else ""
+    if not label or ev["channel"] != channel:
         return
     with c.transaction(uid, char_id) as state:
         if not c.eligible(uid, char_id):
             return
         matches = [i for i in state.get("commitments", {}).values()
-                   if i["status"] not in c.TERMINAL and _interview(uid, char_id, i)]
+                   if i["status"] not in c.TERMINAL and _label(uid, char_id, i) == label]
         if len(matches) != 1:
             return
         item = matches[0]
@@ -68,7 +65,7 @@ def signal(uid, char_id, turn_id, channel, response):
             return
         if item.get("event_date") and _local_date(uid, char_id, ev["occurred_at"]) < item["event_date"]:
             return
-        reason = _other_schedule(uid, char_id, item, state)
+        reason = _other_schedule(uid, char_id, item, state, label)
         # Avoid a second question when this very turn already followed up.
         if re.search(r"怎么样|如何|顺利吗|感觉怎样|还好吗|[？?]", response or ""):
             reason = "possible_same_turn_followup"
@@ -100,9 +97,10 @@ def _guard(state, uid, char_id, pin, now):
     if now > link["expires_at"]:
         return "expired"
     ev = c.source_event(uid, char_id, item["signal_id"])
-    if not ev or not FINISHED.fullmatch(ev["visible_text"].strip()) or not _interview(uid, char_id, item):
+    label = c.completed_event(ev["visible_text"]) if ev else ""
+    if not label or label != _label(uid, char_id, item):
         return "withdrawn"
-    reason = _other_schedule(uid, char_id, item, state)
+    reason = _other_schedule(uid, char_id, item, state, label)
     if reason:
         return reason
     if is_proactive_disabled(char_id) or self_wake._conversation_busy(uid):
@@ -155,7 +153,11 @@ async def dispatch(uid, char_id, pin, now):
     reason = guard()
     if not reason:
         try:
-            accepted, _ = await talk_gate.send(uid, char_id, "面试感觉怎么样？", source="self_wakeup",
+            current = self_wake._load_store(uid, char_id)["commitments"][link["id"]]
+            label = _label(uid, char_id, current)
+            if not label:
+                raise ValueError("source unavailable")
+            accepted, _ = await talk_gate.send(uid, char_id, f"{label}怎么样？", source="self_wakeup",
                 run_id=pin["pin_id"], correlation_id=correlation, source_guard=guard)
             reason = "awaiting_ack" if accepted else "delivery_unconfirmed"
         except Exception:

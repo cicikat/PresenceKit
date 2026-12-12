@@ -247,7 +247,9 @@ async def test_reminder_is_the_only_schedule(delivery):
     from core.tools.reminder import add_reminder
     receipt = json.loads(add_reminder(UID, "带面试资料", "2099-12-01 08:00", char_id=CHAR))
     assert receipt["ok"], receipt
-    await chat("rem", text="记好了", user="明天八点提醒我带面试资料")
+    await chat("wrong", text="嗯", user="明天八点提醒我带面试资料")
+    assert not rows()
+    await chat("rem", text="记好了", user="2099-12-01 08:00提醒我带面试资料")
     assert rows()[0]["schedule_id"] == receipt["schedule_id"]
     await promise()
     await chat("end", text="辛苦了", user="面试结束了")
@@ -288,3 +290,200 @@ async def test_work_needs_a_task_and_receipt_for_the_matching_artifact(cfg):
     await chat("confirmed", text="好", user="文件很好看", reply_context=reply)
     assert "已履行" in handle(UID, CHAR, "查看约定")
     assert not self_wake._load_store(UID, CHAR)["pins"]
+
+
+async def test_04_owner_baseline_and_real_scoped_query(cfg, monkeypatch, caplog):
+    """Synthetic stream, real owner service / router / turn sink / metrics / ledger."""
+    import json
+    from core import chat_timing
+    from core.owner_chat.service import run_owner_chat_turn
+    from scripts.chat_baseline import summarize
+
+    class Pipeline(Effects):
+        effects = generation = context = property(lambda self: self)
+        turn = ""
+        calls = []
+
+        async def fetch(self, uid, message, **kwargs):
+            return {}
+
+        def build_prompt(self, uid, message, context, **kwargs):
+            return [{"role": "user", "content": message}], {}
+
+        async def run_llm_stream(self, messages, **kwargs):
+            self.calls.append(messages)
+            chat_timing.record_attempt(0, None)
+            yield PROMISE
+
+    async def noop(*a, **kw):
+        return None
+
+    monkeypatch.setattr("channels.ui_push.any_connected", lambda: True)
+    for name in ("push_stream_start", "push_stream_delta", "push_stream_end"):
+        monkeypatch.setattr("channels.ui_push." + name, noop)
+    monkeypatch.setattr("channels.desktop_ws.push_message", noop)
+    monkeypatch.setattr("channels.desktop_ws.push_segments", noop)
+    monkeypatch.setattr("core.perform_mapper.enrich_say_segments", noop)
+    monkeypatch.setattr("core.tool_dispatcher.get_tools_schema", lambda **kw: [])
+    monkeypatch.setattr("core.tool_dispatcher.tool_loop_active", lambda uid: False)
+    monkeypatch.setattr("core.conversation_activity.mark_user_active", lambda: None)
+    monkeypatch.setattr("core.scheduler.state_machine.notify_owner_turn", lambda uid: None)
+    pipeline = Pipeline()
+
+    async def owner(message, channel="desktop", reply_to=None):
+        return await run_owner_chat_turn(message, channel, pipeline_override=pipeline,
+            frozen_scope=c.MemoryScope.reality_scope(UID, CHAR), fixed_user_id=UID,
+            durable_mobile_mirror=False, fanout=[], schedule_slow=False, reply_to=reply_to)
+
+    reports = {}
+    for enabled in (False, True):
+        caplog.clear()
+        cfg[c.FLAG]["enabled"] = enabled
+        with caplog.at_level("INFO", logger="core.chat_timing"):
+            for n in range(4):
+                pipeline.turn = f"fixture_{enabled}_{n}"
+                await owner("聊聊面试")
+        sample = summarize(caplog.messages)["desktop/ok"]
+        assert sample["turns"] == sample["first_push_ms"]["n"] == sample["attempts"] == 4
+        assert sample["known_input_tokens"] is None and sample["measured"] == 0
+        reports[str(enabled)] = sample
+    print("10D_baseline", json.dumps(reports, sort_keys=True))
+    assert len(pipeline.calls) == 8 and pipeline.calls[:4] == pipeline.calls[4:]
+    assert not rows()
+    pipeline.turn = "mobile_lookup"
+    reply = await owner("你上次答应了我什么？", "mobile", {"message_id": "fixture_True_3:assistant"})
+    assert PROMISE in reply["reply"] and "等待条件" in reply["reply"]
+    assert len(pipeline.calls) == 8 and len(rows()) == 1
+
+
+async def test_match_the_verified_event_not_a_calendar_or_competing_subject(delivery, monkeypatch):
+    from core.dream.dream_state import DreamGuardStatus
+    await promise("等你下周三的作品答辩结束，我再问问你怎么样")
+    await chat("different", text="辛苦了", user="面试结束了")
+    assert rows()[0]["status"] == "waiting"
+    await chat("reported", text="嗯", user="她说作品答辩结束了")
+    assert rows()[0]["status"] == "waiting"
+    await chat("actual", text="辛苦了", user="我的作品答辩已经结束了")
+    assert rows()[0]["status"] == "pending"
+    when = rows()[0]["next_check"] + 1
+    monkeypatch.setattr("core.dream.dream_state.get_reality_guard_status", lambda uid: DreamGuardStatus.BLOCK_UNCERTAIN)
+    assert (await due(when))["deferred"] == 1 and not delivery
+    monkeypatch.setattr("core.dream.dream_state.get_reality_guard_status", lambda uid: DreamGuardStatus.ALLOW)
+    assert (await due(when + 1))["ran"] == 1
+    assert delivery == ["作品答辩怎么样？"]
+
+
+async def test_ambiguous_completion_cannot_make_a_wake(delivery):
+    await promise("等你考试结束，我再问问你怎么样")
+    await promise("等你下周五考试结束，我再问问你怎么样", key="other")
+    await chat("signal", text="辛苦了", user="考试结束了")
+    assert [i["status"] for i in rows()] == ["waiting", "waiting"]
+    assert not self_wake._load_store(UID, CHAR)["pins"] and not delivery
+
+
+async def test_observation_auth_redaction_and_rollback(delivery, cfg, monkeypatch):
+    import json
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin.routers import observability
+    from core.agent_runtime import goal_loop
+    from core.tools import reminder
+    from core import session_scope
+    from admin import auth
+    from admin.routers import mobile
+    await promise()
+    await chat("signal", text="辛苦了", user="面试结束了")
+    monkeypatch.setattr(auth, "resolve_token", lambda token: auth.TokenInfo(
+        token, frozenset({"chat", "state.read"} if token == "ops" else {"chat"})))
+    app = FastAPI()
+    app.include_router(observability.router)
+    app.include_router(mobile.router)
+    session_scope.reset_for_tests()
+    grant = session_scope.create_session(token_label="ops", char_id=CHAR)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        path = "/observability/self-wakeups"
+        assert client.get(path, headers={"Authorization": "Bearer peer"}).status_code == 403
+        denied = client.post("/mobile/chat", headers={"Authorization": "Bearer peer",
+            "X-Presence-Session": grant.session_id}, json={"message": "不用问了"})
+        assert denied.status_code == 403, denied.text
+        result = client.get(path, headers={"Authorization": "Bearer ops"})
+        assert result.status_code == 200, result.text
+        scope, = result.json()["commitments"]
+        item, = scope["items"]
+        assert item["last_reason"] == "event_confirmed" and not item["receipt"]
+        assert item["next_check"] and item["changes"] and item["source_channel"] == "desktop"
+        assert UID not in str(scope) and "面试" not in str(scope)
+        assert "source_id" not in str(scope) and "fingerprint" not in str(scope)
+    session_scope.reset_for_tests()
+    cfg[c.FLAG]["enabled"] = False
+    cfg["goal_loop"] = {"enabled": True}
+    await chat("later", user=TOPIC)
+    await due(item["next_check"] + 1)
+    assert len(rows()) == 1 and not delivery
+    gid = goal_loop.create_goal(UID, CHAR, description="normal", source="fixture", auth_scope="existing")["goal_id"]
+    assert goal_loop.get_goal(UID, CHAR, gid)["goal_id"] == gid
+    result = json.loads(reminder.add_reminder(UID, "normal", "2099-12-01 08:00", char_id=CHAR))
+    assert result["ok"] and reminder.get_reminder(UID, result["schedule_id"], char_id=CHAR)["ok"]
+
+
+async def test_snapshot_includes_scoped_commitment_state(cfg, tmp_path_factory):
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    await promise()
+    base = tmp_path_factory.mktemp("pk10")
+    # Long Windows runner TEMP prefixes can consume the restore path budget.
+    with TemporaryDirectory(dir=base if len(str(base)) < 80 else Path.cwd()) as short_root:
+        check_snapshot(Path(short_root))
+
+
+def check_snapshot(tmp_path):
+    import json
+    from core import backup_state as backup
+    install = tmp_path / "isolated"
+    install.mkdir()
+    (install / "VERSION").write_text("v1.0.0", encoding="utf-8")
+    (install / "config.yaml").write_text("character:\n  default: default\n", encoding="utf-8")
+    paths = backup.paths_for_installation(install)
+    target = paths.agent_runtime_self_wakeups(UID, char_id=CHAR)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(self_wake._store_path(UID, CHAR).read_bytes())
+    (install / "data" / "layout_version.json").write_text(json.dumps({"product_baseline": "v1",
+        "data_layout_schema_version": 1, "first_initialized_version": "v1.0.0"}), encoding="utf-8")
+    out = tmp_path / "backups" / "snapshot"
+    out.parent.mkdir()
+    backup.create_snapshot(install, out, protection_mode="protected_volume",
+                           get_service_state=lambda _: backup.ServiceState.OFFLINE)
+    manifest = json.loads((out / backup.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert target.relative_to(install).as_posix() in {row["path"] for row in manifest["files"]}
+    restored = tmp_path / "restore"
+    assert backup.restore_snapshot(install, out, restored, startup_check=False)["ok"]
+    assert (restored / target.relative_to(install)).read_bytes() == target.read_bytes()
+
+
+async def test_same_source_intention_owns_the_schedule(delivery):
+    from core.agent_runtime import intentions
+    await promise()
+    intentions.propose(UID, CHAR, goal="跟进约定", motivation="fixture",
+                       anchors=[{"kind": "message", "id": rows()[0]["source_id"]}])
+    await chat("signalled", text="辛苦了", user="面试结束了")
+    assert rows()[0]["last_reason"] == "existing_intention"
+    assert not self_wake._load_store(UID, CHAR)["pins"] and not delivery
+
+
+async def test_cancel_between_claim_and_fanout_preserves_terminal_state(delivery, monkeypatch):
+    from core.agent_runtime.commitment_dialogue import change
+    from core.autonomy import talk_gate
+    from types import SimpleNamespace
+    await promise()
+    await chat("event", text="辛苦啦", user="我的面试结束了")
+    item = rows()[0]
+
+    async def operation(uid, char_id, text, *, source_guard, **kwargs):
+        change(uid, char_id, item["id"], item["revision"], "cancel")
+        assert source_guard() == "stale"
+        return False, "stale"
+
+    monkeypatch.setattr(talk_gate, "runtime_ports", lambda: SimpleNamespace(delivery_operation=operation))
+    await due(item["next_check"] + 1)
+    assert rows()[0]["status"] == "cancelled" and not delivery
+    assert self_wake._load_store(UID, CHAR)["pins"][0]["status"] == "cancelled"

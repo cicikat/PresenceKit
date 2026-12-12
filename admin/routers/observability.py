@@ -402,7 +402,7 @@ async def sandbox_tasks_observability(
     "/observability/self-wakeups",
     summary="读取角色自唤醒 Pin 脱敏观测",
     description=(
-        "仅返回各角色活跃/历史 Pin 计数、最近触发时间与静默完成/送达计数；"
+        "返回各角色 Pin 计数、最近触发时间、目标及约定的脱敏状态与回执标记；"
         "不返回交接便签全文、标题全文或宿主机绝对路径。"
     ),
 )

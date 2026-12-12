@@ -37,6 +37,12 @@ def test_delete_restore_scope_and_shared_data(cleanup_env, char_id):
     p = cleanup_env
     card, memory = seed(p, char_id)
     other, other_memory = seed(p, 'role-keep')
+    state = p.agent_runtime_self_wakeups("owner-a", char_id=char_id)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_bytes(b'{"commitments":{}}')
+    peer = p.agent_runtime_self_wakeups("owner-a", char_id="role-keep")
+    peer.parent.mkdir(parents=True, exist_ok=True)
+    peer.write_bytes(b'{"commitments":{}}')
     shared = p.user_stickers_dir() / 'happy' / 'shared.png'
     shared.parent.mkdir(parents=True)
     shared.write_bytes(b'png')
@@ -45,9 +51,11 @@ def test_delete_restore_scope_and_shared_data(cleanup_env, char_id):
     result = cleanup.remove(char_id, True, plan['fingerprint'])
     assert not card.exists() and not memory.exists()
     assert other.exists() and other_memory.exists() and shared.exists()
+    assert not state.exists() and peer.exists()
     assert cleanup.history()[0]['status'] == 'deleted'
     cleanup.restore(result['id'])
     assert card.exists() and memory.exists()
+    assert state.exists() and peer.exists()
     assert cleanup.history()[0]['status'] == 'restored'
 
 
