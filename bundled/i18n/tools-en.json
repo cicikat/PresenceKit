@@ -740,7 +740,7 @@
     "en": "Read the content of a space-owned file (the kind written by space_write_file), paged by characters; pass offset to continue reading long files. Reference items are not read here: read the original note for a note reference, and use the respective readers for artifacts and diaries."
   },
   "attach_web_image": {
-    "source": "按用户本轮明确授权的原文关键词搜公开图片，安全下载一张并附到本次私聊回复。无需传参数。",
+    "source": "用本轮授权原词搜公开图，附一张到私聊。无需参数。",
     "en": "Find one public image using only this private turn’s explicitly authorized keywords and attach it here. No parameters."
   }
 }

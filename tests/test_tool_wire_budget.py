@@ -198,10 +198,15 @@ def test_static_tool_catalogue_budget(monkeypatch):
     with temporary_registry(catalogue):
         tools = _registry_tools()
         surface = ToolDiscovery(tools, _TOOL_REGISTRY, direct=get_loop_direct_tool_names())
-    assert _sequence(tools) == "5e06c74445304456b573957e7a29a9343bd984a3eebb70da3c4cd33211c68ccc"
+    # PK15: the synthetic, all-builtins catalogue includes a gated image action.
+    # Keep the old sequence intact and pin the exact additional member and position.
+    assert _sequence(tools) == "8a39603562e930127ec7e338f11deb24a2252aa094ece79c788851c0bab20296"
+    previous = [row for row in tools if _name(row) != "attach_web_image"]
+    assert _sequence(previous) == "5e06c74445304456b573957e7a29a9343bd984a3eebb70da3c4cd33211c68ccc"
     first = surface.schemas()
     assert len(first) <= 26 and len(surface.direct) <= 5
     assert PHONE not in [_name(t) for t in first]
+    assert [_name(t) for t in first if "attach_web_image" in _json(t)] == ["load_tools_info"]
     assert _sequence(first) == "9b30c8000f72dd6bd0b9a6e8dd4bc828a2d1d0d7fa24016338959a81feeefb87"
     _limit("first", _sizes(_json(first)), [19536, 35924], 120)
     _limit("guidance", _sizes(surface.guidance()), [651, 1373])
@@ -228,3 +233,37 @@ async def test_wire_gate_detects_regressions(monkeypatch, fault, reason):
     first, *_ = await _capture(monkeypatch, "zh", "chat_completions", "chat")
     with pytest.raises(AssertionError, match=reason):
         _check(*first, "zh", "chat_completions", "chat", PHONE in _TOOL_REGISTRY)
+
+
+def test_web_image_discovery_requires_same_turn_session_and_principal(monkeypatch):
+    from core.tools import web_image_attachment as web
+    from core.tool_dispatcher import get_tools_schema
+
+    name = "attach_web_image"
+    _fixture(monkeypatch, "zh", True)
+
+    def surface(uid="tester", char="fixture", autonomy=False):
+        tools = get_tools_schema(categories=["info"], uid=uid, char_id=char,
+                                 only_names=frozenset([name]), autonomy=autonomy)
+        return ToolDiscovery(tools, _TOOL_REGISTRY, direct=get_loop_direct_tool_names())
+
+    scope = SimpleNamespace(uid="tester", character_id="fixture", domain="reality")
+    event = SimpleNamespace(actor="user", kind="user_message")
+    grant = dict(scope=scope, provenance="mobile", live_channel="mobile", event_context=event)
+    assert not surface().schemas()
+    with web.bind_session("fixture-session"):
+        with web.owner_turn(raw_text="/搜图 小猫", enabled=False, **grant):
+            assert not surface().schemas()
+        with web.owner_turn(raw_text="你好", enabled=True, **grant):
+            assert not surface().schemas()
+        with web.owner_turn(raw_text="/搜图 小猫", enabled=True, **grant):
+            current = surface()
+            assert [_name(t) for t in current.schemas()] == ["load_tools_info"]
+            assert current.load("load_tools_info", {})[1]
+            assert [_name(t) for t in current.schemas()] == [name]
+            assert not surface(uid="other").schemas()
+            assert not surface(char="other").schemas()
+            assert not surface(autonomy=True).schemas()
+            with web.bind_session("other-session"):
+                assert not surface().schemas()
+        assert not surface().schemas()

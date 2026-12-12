@@ -245,7 +245,7 @@ def register_tools(registry):
     registry[_TOOL] = {
         "func": _invoke, "invoke": _invoke,
         "category": "info", "config_group": "web_search",
-        "description": "按用户本轮明确授权的原文关键词搜公开图片，安全下载一张并附到本次私聊回复。无需传参数。",
+        "description": "用本轮授权原词搜公开图，附一张到私聊。无需参数。",
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         "effect": "write", "allow_in_group": False, "loop_owner_only": True,
         "allowed_origins": {"assistant_loop", "assistant_loop_relay"},
