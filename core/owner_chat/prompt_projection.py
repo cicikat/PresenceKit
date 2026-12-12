@@ -16,7 +16,7 @@ HISTORY = 6120
 RANK = ("6b_event_search", "6c_episodic", "mid_term")
 _EVENT_SUFFIX = re.compile(r"（原始证据event_id=\[.*?\]）")
 _INTERNAL = {"_thread_states", "_summary_rows", "_typed_evidence", "_history_day", "_event_key",
-             "_quoted_target"}
+             "_quoted_target", "_timed_states", "_history_ts", "_added_day", "_safe_receipt", "_observed_at"}
 
 
 def _history(rows, cap):
@@ -41,6 +41,7 @@ def _history(rows, cap):
         day = row.get("_history_day")
         if day and last != day and not row["content"].startswith(f"[{day}] "):
             row["content"] = f"[{day}] " + row["content"]
+            row["_added_day"] = True
         last = day
     return kept
 
@@ -100,6 +101,9 @@ def project(messages, refs, *, history_cap=HISTORY):
     from core.reply_context import render_reply_context
     from core.reply_focus import in_recent_history
     rows = [dict(m) for m in messages]
+    if refs.pk21:
+        from core.owner_chat.relative_projection import prepare
+        rows = prepare(rows, refs)
     leaves, header, footer = _section(rows)
     for row in rows:
         if row.get("_layer") == "11_author_note" and row.get("_compact_note"):
@@ -128,11 +132,12 @@ def project(messages, refs, *, history_cap=HISTORY):
                      "6c_episodic": choose("情景", "Episode"),
                      "mid_term": choose("概要，非原话", "Summary, not verbatim")}[layer]
             content = ""
+            cap = min(RECALL - used, 640) if refs.pk21 and layer == "mid_term" else RECALL - used
             entries = list(_sources(row))
             if not entries and not row.get("_typed_evidence"):
                 # Legacy recall remains readable without granting an alias from quoted prose.
                 fallback = _EVENT_SUFFIX.sub("", row["content"])
-                if len(fallback) <= RECALL - used:
+                if len(fallback) <= cap:
                     content = fallback
             for keys, body in entries:
                 keys = tuple(k for k in keys if isinstance(k, str) and k)
@@ -140,7 +145,7 @@ def project(messages, refs, *, history_cap=HISTORY):
                     suppressed[layer] += 1
                     continue
                 mark = f"【{title}】\n" if not content else "\n"
-                if used + len(content) + len(mark) + len(body) + (24 if keys else 0) > RECALL:
+                if len(content) + len(mark) + len(body) + (24 if keys else 0) > cap:
                     suppressed["quota"] += 1
                     continue
                 alias = refs.issue(keys)
@@ -170,6 +175,9 @@ def project(messages, refs, *, history_cap=HISTORY):
     if retained:
         retained[0]["content"] = header + retained[0]["content"]
         retained[-1]["content"] += footer
+    if refs.pk21:
+        from core.owner_chat.relative_projection import finish
+        rows = finish(rows, refs)
     output = []
     for row in rows:
         if not row["content"] and row.get("_layer") in {*RANK, "thread_anchor", "9_history", "9.5_episodic_top"}:

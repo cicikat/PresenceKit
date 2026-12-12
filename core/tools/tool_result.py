@@ -56,6 +56,15 @@ def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
     return ToolResult(raw_data=x, safe_summary=sanitize_for_prompt(x, limit=summary_limit(merged.get('tool_name', ''))), meta=merged)
 
 
+def _generated_at(generated_at):
+    from core.turn_evidence import presentation
+    if presentation():
+        from core.owner_chat.result_clock import label
+        from core.reality_clock import evidence_time, chat_time
+        return label(evidence_time(generated_at), chat_time())
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(generated_at))
+
+
 def frame_tool_result(
     safe_summary: str,
     char_name: str,
@@ -64,7 +73,7 @@ def frame_tool_result(
     validity: str = "current_turn",
 ) -> str:
     generated_at = time.time() if generated_at is None else generated_at
-    generated_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(generated_at))
+    generated_text = _generated_at(generated_at)
     validity_text = {
         "current_turn": _pt('本轮刚生成，可作为当前回复的事实依据'),
         "execution_failed": _pt('本轮执行失败，不得当作已完成事实'),
@@ -89,7 +98,7 @@ def frame_tool_message(
     anti-injection constraint.
     """
     generated_at = time.time() if generated_at is None else generated_at
-    generated_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(generated_at))
+    generated_text = _generated_at(generated_at)
     validity_text = {
         "current_turn": _pt('本轮刚生成'),
         "execution_failed": _pt('本轮执行失败'),

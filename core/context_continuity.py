@@ -379,6 +379,7 @@ def result_messages(uid, char_id, *, now=None):
             if not enabled():
                 continue
         result.append({'role': 'system', '_layer': '10.8_recent_tool_results', '_drop_priority': 85,
+                       '_safe_receipt': (row['tool'], row['ts'], row['content'], None, None),
                        'content': _tool_result_projection(row, pronoun)})
     return result
 

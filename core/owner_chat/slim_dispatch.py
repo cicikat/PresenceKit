@@ -141,6 +141,8 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
                 raise _StopReads(result.failure_code)
             raise _StopReads("unknown" if result.status == "outcome_unknown" else "read_failed")
         summary = to_tool_result(result.result, meta={"tool_name": name}).safe_summary
+        from core.owner_chat.result_presentation import for_model
+        summary = await for_model(name, summary, result.status)
         item = {"tool": name, "result": summary}
         if plan.single:
             item.update(status="success", evidence="read1")

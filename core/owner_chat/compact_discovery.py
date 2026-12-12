@@ -34,6 +34,14 @@ class Directory(ToolDiscovery):
     def guidance(self):
         lines = [choose("按需调用 load_tools_category(category)，加载后才传业务参数。仅列出本轮可用类别：",
                         "Load definitions via load_tools_category(category) before passing business arguments:")]
+        from core.turn_evidence import presentation
+        if presentation():
+            if any(_name(t) == "start_sandbox_task" for t in self.groups.get("cloud_tasks", ())):
+                lines.insert(0, choose("派子代理 → cloud_tasks：多步、耗时或要产物；一句话能答的不派。",
+                                       "Delegate via cloud_tasks for multi-step, long jobs or deliverables, not simple answers."))
+            if self.groups:
+                lines.insert(len(lines) - 1, choose("主代理操作 → load_tools_category：自己读写改查；闲聊不用。",
+                                                    "Load a category for your own queries or edits; skip for chat."))
         for category, label in DISCOVERY_GROUPS.items():
             if category in self.groups and category not in self.loaded:
                 lines.append(f"{category}: {text(label)}")
@@ -54,7 +62,22 @@ class Directory(ToolDiscovery):
             }})
         for category in sorted(self.loaded):
             result.extend(self.groups.get(category, ()))
-        return deepcopy(result)
+        result = deepcopy(result)
+        from core.turn_evidence import presentation
+        if presentation():
+            from core.owner_chat.result_refs import KINDS
+            for tool in result:
+                spec = tool.get("function") or tool
+                properties = (spec.get("parameters") or {}).get("properties") or {}
+                if spec["name"] in {"list_tool_result_pins", "pin_tool_result", "unpin_tool_result"}:
+                    spec["description"] = spec.get("description", "").replace("完整 result_id", "本轮结果编号").replace("真实 ID", "本轮结果编号")
+                for key in properties.keys() & KINDS.keys():
+                    arg = properties[key]
+                    if arg.get("type") == "string":
+                        for field in ("minLength", "maxLength", "pattern", "format"):
+                            arg.pop(field, None)
+                        arg["description"] = choose("本轮同类编号；失效请重查。", "Use the matching current reference; re-query if expired.")
+        return result
 
     def load(self, name, arguments):
         if (name != LOADER or not isinstance(arguments, dict) or set(arguments) != {"category"}
@@ -75,7 +98,20 @@ class Directory(ToolDiscovery):
                                       for row in self.management["capabilities"]]}
             result += choose("\n仅限清单，空限制省略。用当前 revision、新 action_id；操作后核实有效状态。",
                              "\nListed grants only; empty constraints omitted. Use this revision, new action_id and verify effective state.")
-            result += "\n" + frame_tool_message(json.dumps(state, ensure_ascii=False, separators=(",", ":")))
+            from core.turn_evidence import presentation
+            if presentation():
+                def human(value):
+                    if isinstance(value, bool):
+                        return "是" if value else "否"
+                    if isinstance(value, dict):
+                        return "；".join(f"{key}={human(v)}" for key, v in value.items() if v not in ("", None, [], {}))
+                    if isinstance(value, list):
+                        return "、".join(map(human, value))
+                    return str(value)
+                body = "revision=" + human(state["revision"]) + "\n" + "\n".join(map(human, state["capabilities"]))
+            else:
+                body = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+            result += "\n" + frame_tool_message(body)
         return result, True
 
     def escalate(self, name):

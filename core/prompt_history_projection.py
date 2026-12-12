@@ -27,12 +27,13 @@ def history_messages(_history_for_prompt):
                 pass
         # Mark day boundaries in the projection only. No turn-by-turn time boilerplate.
         moment = evidence_time(_hm.get("timestamp"))
-        if moment and moment.date() != _day:
+        added_day = bool(moment and moment.date() != _day)
+        if added_day:
             _day = moment.date()
             _hm_content = f"[{_day}] " + _hm_content
         _hm_out = {
             "role": _hm.get("role", "user"), "content": _hm_content, "_layer": "9_history",
-            "_history_day": str(moment.date()) if moment else None,
+            "_history_day": str(moment.date()) if moment else None, "_history_ts": _hm.get("timestamp"), "_added_day": added_day,
             "_event_key": _hm.get("event_id") or _hm.get("message_id"),
         }
         if "_raw_content" in _hm:

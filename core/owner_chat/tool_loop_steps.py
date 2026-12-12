@@ -239,13 +239,19 @@ async def run_tool_steps(
             return ToolExecutionOutcome(status="discovery", result=result)
 
         state.used_tool = True
-        action_key = json.dumps([name, call["arguments"]], sort_keys=True, ensure_ascii=False)
+        from core.owner_chat.result_refs import resolve_parameters
+        try:
+            canonical = resolve_parameters(uid, char_id, call["arguments"])
+        except ValueError:
+            from core.tool_runtime.outcome import failure_outcome
+            return failure_outcome("reference_expired_or_wrong_type", "编号已失效或类型不符；重新查询当前记录，未执行操作。")
+        action_key = json.dumps([name, canonical], sort_keys=True, ensure_ascii=False)
         route = current_route()
         if (route is not None and route.effective is not None
                 and is_side_effect_tool(name) and action_key in action_receipts):
             record_discovery(category="tool_loop_dedupe", code="action_receipt_reused", status="ok")
             return action_receipts[action_key]
-        read_key = life_record_reads.key(name, call["arguments"])
+        read_key = life_record_reads.key(name, canonical)
         previous = life_record_reads.get(read_key)
         if previous is not None:
             record_discovery(category="tool_loop_dedupe", code="same_read_reused", status="ok",
@@ -259,7 +265,7 @@ async def run_tool_steps(
 
         state.pending_call = call
         tool_outcome = await execute_with_ephemeral_status(
-            call_id=call["id"], tool_name=name, tool_args=call["arguments"],
+            call_id=call["id"], tool_name=name, tool_args=canonical,
             index=index, total=total, origin=origin, uid=uid, char_id=char_id,
             is_group=is_group, session_state=session_state,
             bypass_read_log=bypass_read_log, pin_tool=pin_tool,
@@ -271,7 +277,7 @@ async def run_tool_steps(
         action_receipts[action_key] = tool_outcome
         if read_key is not None:
             life_record_reads.put(
-                name, call["arguments"], tool_outcome,
+                name, canonical, tool_outcome,
                 successful=tool_outcome.status == "tool_executed", expected_key=read_key,
             )
         else:
@@ -296,6 +302,7 @@ async def run_tool_steps(
 
     from core.owner_chat.dispatch_packet import DISPATCH_TOOL_NAME
     from core.owner_chat.slim_dispatch import run_reads
+    from core.owner_chat.result_presentation import for_model
     route = current_route()
     while budget.should_continue(discovery_cap):
         if deadline is not None and time.monotonic() >= deadline:
@@ -382,7 +389,7 @@ async def run_tool_steps(
                             "role": "tool", "tool_call_id": call["id"],
                             **private_context_fields(tool_registry, call["name"]),
                             "content": tool_message_content(
-                                result, ask_confirm, generated_at=time.time(),
+                                await for_model(call["name"], result, tool_outcome.status), ask_confirm, generated_at=time.time(),
                                 discovery_result=call["name"].startswith(discovery_prefix),
                                 status=tool_outcome.status,
                             ),
@@ -471,7 +478,7 @@ async def run_tool_steps(
                 **private_context_fields(tool_registry, call["name"]),
                 "_continuity_receipt": getattr(result, "continuity_receipt", None),
                 "content": tool_message_content(
-                    result, ask_confirm, generated_at=time.time(),
+                    await for_model(call["name"], result, tool_outcome.status), ask_confirm, generated_at=time.time(),
                     discovery_result=call["name"].startswith(discovery_prefix),
                     status=tool_outcome.status,
                 ),

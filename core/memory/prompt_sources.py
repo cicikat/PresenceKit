@@ -4,13 +4,14 @@ import json
 
 class Projection(str):
     """Trusted upstream fields, never parsed back out of free-form quoted text."""
-    def __new__(cls, text, rows=()):
+    def __new__(cls, text, rows=(), timed_rows=()):
         value = super().__new__(cls, text)
         value.rows = tuple(rows)
+        value.timed_rows = tuple(timed_rows)
         return value
 
     def __add__(self, other):
-        return Projection(super().__add__(other), self.rows)
+        return Projection(super().__add__(other), self.rows, self.timed_rows)
 
 
 def evidence_hint(event_ids=None, *, uid="", char_id="", turn_id="") -> str:

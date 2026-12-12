@@ -9,7 +9,7 @@ import secrets
 from datetime import date, datetime, time, timedelta
 
 _scope = contextvars.ContextVar("prompt_refs", default=None)
-_REF = re.compile(r"p?r(?:\d+|[0-9a-f]{16}-\d+)", re.I)
+_REF = re.compile(r"p?r(?:\d+|(?:[0-9a-f]{16}|[A-Za-z0-9_-]{10})-\d+)", re.I)
 _DATE = re.compile(r"(?:date:)?(\d{4}-\d{2}-\d{2})")
 
 
@@ -21,6 +21,8 @@ class References:
         self.reverse = {}
         self.closed = False
         self.pk21 = False
+        self.entities = {}
+        self.codes = {}
 
     def issue(self, ids):
         keys = tuple(dict.fromkeys(i for i in ids if isinstance(i, str) and 0 < len(i) <= 256))
@@ -36,6 +38,8 @@ class References:
         self.closed = True
         self.lookup.clear()
         self.reverse.clear()
+        self.entities.clear()
+        self.codes.clear()
 
 
 def current(uid, char_id):
@@ -67,8 +71,15 @@ def begin(uid, char_id, config, *, eligible):
         return None
     refs = References(uid, char_id)
     refs.pk21 = opts.get("pk21_enabled") is True
+    if refs.pk21:
+        refs.nonce = secrets.token_urlsafe(7)
     _scope.set(refs)
     return refs
+
+
+def presentation():
+    refs = _scope.get()
+    return refs if refs and refs.pk21 and not refs.closed else None
 
 
 def diagnostic(config, char_id, eligible, refs, forced):
@@ -126,7 +137,12 @@ def visible_payload(refs, obj):
         if key == "occurred_at":
             from core.reality_clock import evidence_time
             when = evidence_time(value)
-            result["occurred_at_text"] = when.strftime("%Y-%m-%d %H:%M") if when else "?"
+            if refs.pk21:
+                from core.owner_chat.result_clock import label
+                from core.reality_clock import chat_time
+                result["occurred_at_text"] = label(when, chat_time())
+            else:
+                result["occurred_at_text"] = when.strftime("%Y-%m-%d %H:%M") if when else "?"
             continue
         if key == "occurred_at_text":
             continue

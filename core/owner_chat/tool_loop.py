@@ -259,6 +259,8 @@ class ToolTurnRunner:
             route.entry = ("group" if is_group else "proactive" if is_proactive or owner_trigger
                            else "owner" if owner_id and str(uid) == owner_id else "other")
             route.delegation = reason
+        if refs and refs.pk21:
+            refs.read_plan = plan
         if refs and not (tool_call_required or required_tool_names):
             from core.owner_chat.compact_discovery import Directory
             discovery = Directory(tools, _TOOL_REGISTRY, notes=loop_context["discovery_notes"],

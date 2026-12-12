@@ -230,7 +230,7 @@ def build_health_layers(state) -> None:
                 messages.append({
                     "role": "system",
                     "content": ('（' + f'{user_name}' + _pt('最近一次睡眠：') + f'{_seg_date}' + ' ' + f'{_start}' + '–' + f'{_end}' + _pt('，共') + f'{_h}' + _pt('时') + f'{_m}' + _pt('分。可自然提起。）')),
-                    "_layer": "3.6_watch",
+                    "_layer": "3.6_watch", "_observed_at": _last_seg.get("time"),
                     "_provenance": {
                         "mode": "tagged",
                         "triggers_checked": sorted(_WATCH_TRIGGERS),
@@ -253,7 +253,7 @@ def build_health_layers(state) -> None:
                 "content": ('（' + f'{user_name}' + _pt('的手机数据（') + _sensor["date"] + '）：'
                             + "、".join(_s_parts)
                             + _pc('。仅为上次记录，不主动重复提醒。）', '. Last report only; avoid repeated reminders.)')),
-                "_layer": "3.7_sensor",
+                "_layer": "3.7_sensor", "_observed_at": _sensor.get("date"),
             })
     except Exception:
         pass
