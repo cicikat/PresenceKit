@@ -7,6 +7,23 @@
    areas:    areaKey -> [group, titleKey, [[labelKey, labelZh, page, section, focusId], ...]]
 */
 const ADMIN_IA_DATA = {
+  "quickTargets": {
+    "relay": ["client-settings", "client-mobile", "#mr-state", "手机通知中继 · 连接状态", "Mobile relay · connection", ["中继", "后台唤醒", "手机中继", "relay"]],
+    "fcm": ["client-settings", "client-mobile", "#mobile-wake > summary", "FCM · 手机投递诊断", "FCM · mobile delivery", ["FCM", "后台唤醒", "手机投递"]],
+    "proactive": ["autonomy-settings", "autonomy-main", "#sc-daily-proactive", "全局 · 每日主动消息上限", "Global · daily proactive message limit", ["每日发言", "主动消息", "发言预算", "daily limit"]],
+    "role-talk": ["autonomy-settings", "autonomy-main", "#autonomy-talk", "当前角色 · 允许主动发言", "Character · allow proactive speech", ["每日发言", "主动消息", "角色主动发言"]],
+    "tool-loop": ["character-behavior", "conversation-settings", "#conversation-form-3 [data-field=max_steps]", "工具循环 · 总步数与高级预算", "Tool loop · steps and advanced budgets", ["多步工具调用", "工具循环", "工具调用", "tool loop"]],
+    "routing": ["model-routing", "model-text", "#mr-active-routing-select", "模型路由 · 当前方案", "Model routing · active profile", ["模型路由", "文本路由"]],
+    "activity-window": ["autonomy-settings", "autonomy-main", "#autonomy-window-start", "当前角色 · 定时活动允许时段", "Character · scheduled activity window", ["安静时段", "活动时段", "勿扰", "quiet hours"]],
+    "call-silence": ["character-behavior", "behavior-call", "#vcp-silence", "通话 · 插话前的静默秒数", "Calls · silence before speaking", ["安静时段", "通话静默", "quiet hours"]],
+    "loop-timeout": ["character-behavior", "conversation-settings", "#conversation-form-3 [data-field=total_timeout_s]", "工具循环 · 总超时", "Tool loop · total timeout", ["超时", "timeout"]],
+    "autonomy-timeout": ["autonomy-settings", "autonomy-main", "#autonomy-tool-timeout", "自主活动 · 单个工具超时", "Autonomy · tool timeout", ["超时", "timeout"]],
+    "memory-timeout": ["data-management", "memory-consolidation", "#memory-consolidation-timeout", "记忆整理 · 单次超时", "Memory consolidation · call timeout", ["超时", "timeout"]],
+    "unified-login": ["feature-center", "feature-flags", "[data-center-source=flag][data-center-name=unified_owner_auth]", "全局 · 统一登录", "Global · unified login", ["统一鉴权", "统一登录", "unified login"]],
+    "voice-global": ["model-routing", "model-tts", "#tts-enabled", "全局 · 语音合成总开关", "Global · speech synthesis", ["语音总开关", "TTS 总开关"]],
+    "autonomy-records": ["status", "observe-autonomy", "#autonomy-delivery-receipts", "主动活动 · 投递记录", "Autonomy · delivery records", ["投递记录"]],
+    "deployment": ["owner-turn-api", "", "#owner-turn-readiness", "部署与同步 · 服务就绪状态", "Deployment · service readiness", ["服务诊断"]]
+  },
   "groups": {
     "persona": ["nav.label.core", "nav.category.persona", "module-persona"],
     "memory": ["nav.label.core", "nav.category.memory_center", "module-memory"],

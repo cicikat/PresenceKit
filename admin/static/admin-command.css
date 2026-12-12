@@ -1,0 +1,8 @@
+#admin-command-results .command-row {display:flex;align-items:stretch;gap:4px;min-width:0}
+#admin-command-results .command-row > button {min-width:0;overflow-wrap:anywhere}
+#admin-command-results .command-row > button:first-child {flex:1;flex-wrap:wrap;gap:4px 12px}
+#admin-command-results .command-row .command-group {white-space:normal;overflow-wrap:anywhere}
+#admin-command-results .command-row button[data-favorite] {width:40px;align-items:center;justify-content:center;font-size:18px;padding:6px}
+#admin-command-results button[data-favorite][aria-pressed=true] {color:var(--accent)}
+#admin-command-results button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#admin-command-modal .command-panel {box-sizing:border-box;max-width:calc(100vw - 24px)}

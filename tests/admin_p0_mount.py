@@ -87,7 +87,7 @@ class Mount:
             return route.fulfill(status=405, json={})
         response = self.api.request(req.method, req.url[len(ORIGIN):], content=req.post_data_buffer,
                                     headers={k: v for k, v in req.headers.items()
-                                             if k in {"authorization", "content-type"}})
+                                             if k in {"authorization", "content-type", "if-match"}})
         if req.method != "GET":
             body = req.post_data_json or {}
             self.writes.append((req.method, path, response.status_code, sorted(body), body.get("enable_all_internal_tools")))
@@ -95,6 +95,8 @@ class Mount:
                   "content_type": response.headers.get("content-type", "application/json")}
         if "x-presence-config-status" in response.headers:
             kwargs["headers"] = {"x-presence-config-status": response.headers["x-presence-config-status"]}
+        if "etag" in response.headers:
+            kwargs.setdefault("headers", {})["etag"] = response.headers["etag"]
         if self.hold_reveal and path.endswith("/reveal"):
             self.delayed.append((route, kwargs))
             return
