@@ -14,6 +14,7 @@ from __future__ import annotations
 from core.prompt_language import text as _pt
 
 from dataclasses import dataclass, field
+import json
 import time
 
 TOOL_RESULT_CHAR_CAP = 2000  # 可调，超出部分截断并附标记
@@ -38,10 +39,62 @@ def summary_limit(name: str, default: int = TOOL_RESULT_CHAR_CAP) -> int:
     return MCP_TEXT_CHARS + 512 if str(name).startswith("mcp__") else default
 
 
+def _page_preview(text: str, limit: int) -> str | None:
+    """Keep a real next page cursor, never infer one or look in raw_data."""
+    if '"next_cursor"' not in text or not text.lstrip().startswith("{"):
+        return None
+    try:
+        obj = json.loads(text)
+    except (ValueError, RecursionError):
+        return None
+    cursor = obj.get("next_cursor") if isinstance(obj, dict) else None
+    if not isinstance(cursor, str) or not cursor.strip() or len(cursor) > min(512, limit // 3):
+        return None
+    page = {"truncated": True, "next_cursor": cursor, "preview": ""}
+    # JSON escaping also consumes the existing body budget.
+    lo, hi = 0, limit
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        page["preview"] = text[:mid]
+        if len(json.dumps(page, ensure_ascii=False)) <= limit:
+            lo = mid
+        else:
+            hi = mid - 1
+    page["preview"] = text[:lo]
+    result = json.dumps(page, ensure_ascii=False)
+    return result if len(result) <= limit else None
+
+
 def sanitize_for_prompt(s: str, *, limit: int = TOOL_RESULT_CHAR_CAP) -> str:
     if len(s) <= limit:
         return s
-    return s[:limit] + _pt('…（工具结果已截断）')
+    suffix = _pt('…（工具结果已截断）')
+    if s[limit:] == suffix:
+        return s
+    return _page_preview(s, limit) or s[:limit] + suffix
+
+
+class DispatchedSummary(str):
+    """Process-local receipt boundary. Plain external text never opts itself in."""
+
+    @classmethod
+    def wrap(cls, receipt: str, name: str, result: ToolResult):
+        value = cls(receipt)
+        value.body_start = len(receipt) - len(result.safe_summary)
+        value.body_limit = summary_limit(name)
+        if result.meta.get("continuity_receipt"):
+            value.continuity_receipt = result.meta["continuity_receipt"]
+        return value
+
+
+def layer_summary(value) -> str:
+    """Path A budgets the body, not the server-supplied receipt or pin ID."""
+    if isinstance(value, DispatchedSummary):
+        boundary = value.body_start
+        return value[:boundary] + sanitize_for_prompt(value[boundary:], limit=value.body_limit)
+    if isinstance(value, ToolResult):
+        return sanitize_for_prompt(value.safe_summary)
+    return to_tool_result(value).safe_summary
 
 
 def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
@@ -53,7 +106,10 @@ def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:
     merged = {"generated_at": time.time(), "validity": "current_turn"}
     if meta:
         merged.update(meta)
-    return ToolResult(raw_data=x, safe_summary=sanitize_for_prompt(x, limit=summary_limit(merged.get('tool_name', ''))), meta=merged)
+    safe = sanitize_for_prompt(x, limit=summary_limit(merged.get("tool_name", "")))
+    if safe != x or x.endswith(_pt("…（工具结果已截断）")):
+        merged["truncated"] = True
+    return ToolResult(raw_data=x, safe_summary=safe, meta=merged)
 
 
 def _generated_at(generated_at):

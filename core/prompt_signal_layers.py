@@ -373,29 +373,25 @@ def build_tool_layers(state) -> None:
     # 层 10：本轮工具执行结果（有工具调用时注入）
     # 格式说明：让模型以角色语气自然转述结果，不要暴露"工具"概念
     if tool_result:
-        from core.tools.tool_result import to_tool_result, frame_tool_result
-        _tr = to_tool_result(tool_result)
+        from core.tools.tool_result import layer_summary, frame_tool_result
+        safe_summary = layer_summary(tool_result)
         _result_validity = (
             "current_turn" if tool_result_status in (None, "tool_executed")
             else "outcome_unknown" if tool_result_status == "outcome_unknown"
             else "unconfirmed" if tool_result_status in ("discovery", "info", "confirmation_required", "missing_parameters")
             else "execution_failed"
         )
-        logger.debug(
-            "[tool_result_raw] raw_len=%d safe_len=%d",
-            len(_tr.raw_data),
-            len(_tr.safe_summary),
-        )
+        logger.debug("[tool_result_summary] safe_len=%d", len(safe_summary))
         messages.append({
             "role": "system",
             "content": frame_tool_result(
-                _tr.safe_summary,
+                safe_summary,
                 char_name=character.name,
                 generated_at=tool_result_generated_at,
                 validity=_result_validity,
             ),
             "_layer": "10_tool_result",
-            **({"_private_phone_usage": True} if "read_phone_usage" in _tr.safe_summary else {}),
+            **({"_private_phone_usage": True} if "read_phone_usage" in safe_summary else {}),
             "_continuity_receipt": getattr(tool_result, 'continuity_receipt', None),
         })
 
