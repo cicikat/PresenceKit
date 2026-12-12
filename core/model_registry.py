@@ -205,6 +205,12 @@ def _resolve_preset_name(call_category: str, char_id: str | None = None) -> str:
     # Old routing profiles predate sensor_judge.  Preserve their lightweight
     # intent route before falling back to chat; all other categories retain
     # the established category -> default_preset -> chat fallback.
+    if call_category == "tool_executor":
+        # Never inherit chat/default for an unconfigured private read worker.
+        name = (profiles.get(active) or {}).get(call_category)
+        if not name or name not in mp.get("presets", {}):
+            raise ValueError("tool_executor_route_unconfigured")
+        return name
     if call_category == "scenario_reconcile":
         name = profile.get("scenario_reconcile") or profile.get("intent") or profile.get("chat") or default_name
     elif call_category == "invariants_relation":
@@ -306,6 +312,11 @@ def resolve_category_info(
             source = "default_preset"
         else:
             preset_name = str(next(iter(mp.get("presets", {})), "legacy"))
+    if call_category == "tool_executor":
+        preset_name = (profiles.get(active) or {}).get(call_category) or ""
+        source = "category" if preset_name in mp.get("presets", {}) else "off"
+        if source == "off":
+            preset_name = ""
     preset = mp.get("presets", {}).get(preset_name, {})
     fallback = resolve_fallback_route(
         call_category,
@@ -393,6 +404,8 @@ def resolve_fallback_route(
     profiles = mp.get("routing_profiles", {}) or {}
     presets = mp.get("presets", {}) or {}
     active = _effective_profile_name(mp, char_id=char_id, profile_name=profile_name)
+    if call_category == "tool_executor":
+        return {"preset": "", "source": "off", "profile": active, "refused_reason": ""}
     routes = _normalize_fallback_map(mp.get("fallback_routes"))
     mapping = routes.get(active) or {}
     raw = mapping.get(call_category)

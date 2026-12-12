@@ -217,10 +217,10 @@ function openProfileModal(name) {
   catsEl.innerHTML = MR_CATEGORIES.map(cat => `
     <div class="pk-profile-cat-grid" id="mr-profile-cat-${cat}" tabindex="-1">
       <label class="field">
-        <span>${escapeHtml(cat)} <span class="pk-muted-sm">${escapeHtml(MR_CATEGORY_DESC[cat] || '')}</span></span>
+        <span>${escapeHtml(cat)} <span class="pk-muted-sm">${escapeHtml(cat === 'tool_executor' ? t('routing.category.tool_executor', MR_CATEGORY_DESC[cat]) : MR_CATEGORY_DESC[cat] || '')}</span></span>
         <select id="mr-profile-cat-select-${cat}">
-          <option value="">${cat === 'minecraft_reaction' ? '（清除映射：走 sensor_judge → intent → chat）' : t('routing.clear_mapping', '（清除映射：走 default_preset → chat → 第一个 preset）')}</option>
-          ${presetNames.filter(p => _mrData.presets[p].api_protocol !== 'systemone' || ['sensor_judge', 'detect_emotion', 'minecraft_reaction', 'ime_judge', 'probe', 'scenario_reconcile', 'letter_eval', 'invariants_relation'].includes(cat)).map(p => `<option value="${escapeHtml(p)}" ${existing[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+          <option value="">${cat === 'tool_executor' ? t('routing.executor.off', '不派单') : cat === 'minecraft_reaction' ? '（清除映射：走 sensor_judge → intent → chat）' : t('routing.clear_mapping', '（清除映射：走 default_preset → chat → 第一个 preset）')}</option>
+          ${presetNames.filter(p => (cat !== 'tool_executor' || (_mrData.presets[p].tool_call_mode || 'function_calling') === 'function_calling') && _mrData.presets[p].api_protocol !== 'systemone' || ['sensor_judge', 'detect_emotion', 'minecraft_reaction', 'ime_judge', 'probe', 'scenario_reconcile', 'letter_eval', 'invariants_relation'].includes(cat)).map(p => `<option value="${escapeHtml(p)}" ${existing[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
         </select>
       </label>
       <label class="field">
@@ -236,6 +236,12 @@ function openProfileModal(name) {
   for (const cat of MR_CATEGORIES) {
     const primary = document.getElementById(`mr-profile-cat-select-${cat}`);
     const fallback = document.getElementById(`mr-profile-fallback-${cat}`);
+    if (cat === 'tool_executor') {
+      fallback.value = '';
+      fallback.disabled = true;
+      fallback.parentElement.hidden = true;
+      continue;
+    }
     const hint = document.createElement('small');
     primary.parentElement.appendChild(hint);
     const update = () => {

@@ -197,69 +197,68 @@ def test_executor_prompt_is_slim_and_self_contained():
 
 
 async def test_tool_turn_runner_slim_path_end_to_end(monkeypatch):
-    """Integration: with the gray switch on, a dispatch packet runs through
-    the slim executor and the legacy loop's discovery surface is never
-    offered. Catches: the gray path existing but never actually engaging,
-    or engaging and then *also* running the legacy loop."""
-    from core.llm_client import ChatTurn as _ChatTurn
-    from core.tool_dispatcher import ToolExecutionOutcome as _Outcome
+    """One combined decision, independent compact worker, original owner closing."""
+    from tests.test_tool_discovery import call, turn
     from tests.test_tool_loop import _make_pipeline, _patch_tool_loop_config, _patch_tools_schema
+    from core.llm_turn_route import call_labels
 
-    _patch_tool_loop_config(monkeypatch, exclude_tools=[],
-                            slim_executor={"enabled": True, "categories": []})
-    _patch_tools_schema(monkeypatch, ["get_time"])
+    _patch_tool_loop_config(monkeypatch, exclude_tools=[], slim_executor={"enabled": True, "categories": ["memory"]})
+    _patch_tools_schema(monkeypatch, ["search_events", "web_search"])
+    _worker(monkeypatch)
     monkeypatch.setattr("core.character_loader.load", lambda _: type("Char", (), {"presence_ext": {}})())
     monkeypatch.setattr("core.character_name_provider.get_char_name", lambda *a, **_: "测试角色")
     monkeypatch.setattr("core.self_management.policy.feature_enabled", lambda: False)
-
-    seen_surfaces = []
-    executions = []
-    executor_script = [
-        _ChatTurn(content="", tool_calls=[{"id": "e1", "name": "get_time", "arguments": {}}],
-                  assistant_message={"role": "assistant", "content": None}),
-        _ChatTurn(content="done", tool_calls=[], assistant_message={"role": "assistant", "content": "done"}),
+    seen, executions, closures = [], [], []
+    script = [
+        turn(call("dispatch_tool_task", {"command": "查两个事件", "tool_allowlist": ["search_events"]})),
+        turn(call("search_events", {"query": "rain"})),
+        turn(call("search_events", {"query": "clouds"})),
+        turn(content="worker text must not be shown"),
     ]
 
     async def chat_turn(messages, tools, **kwargs):
-        names = [t["function"]["name"] for t in tools]
-        seen_surfaces.append(names)
-        if names == ["dispatch_tool_task"]:
-            return _ChatTurn(
-                content="",
-                tool_calls=[{"id": "d1", "name": "dispatch_tool_task", "arguments": {
-                    "command": "看一下现在几点", "tool_allowlist": ["get_time"],
-                }}],
-                assistant_message={"role": "assistant", "content": None},
-            )
-        if names == ["get_time"]:
-            return executor_script.pop(0)
-        raise AssertionError(f"legacy loop surface was offered: {names}")
+        seen.append((list(messages), [t["function"]["name"] for t in tools], kwargs, call_labels()))
+        return script.pop(0)
 
     async def execute(name, args, *a, **kw):
         executions.append((name, args, kw))
-        return _Outcome(status="tool_executed", result="12:00")
+        return ToolExecutionOutcome(status="tool_executed", result="receipt-" + args["query"])
 
-    async def final(*a, **kw):
+    async def final(messages, **kw):
+        closures.append((list(messages), call_labels()))
         return "现在是中午啦"
 
     monkeypatch.setattr("core.llm_client.chat_turn", chat_turn)
     monkeypatch.setattr("core.tool_dispatcher.execute_structured", execute)
     monkeypatch.setattr("core.llm_client.chat", final)
-    pipeline = _make_pipeline()
-    monkeypatch.setattr(pipeline.generation, "_anti_collapse_prefix_retry",
-                        lambda msgs, text, **kw: final())
-
-    result = await pipeline.tools.run(
-        [{"role": "user", "content": "现在几点"}],
+    result = await _make_pipeline().tools.run(
+        [{"role": "user", "content": "PRIVATE OWNER CONTEXT"}],
         uid="u1", char_id="c1", session_state=object(),
     )
     assert result == "现在是中午啦"
-    assert [e[0] for e in executions] == ["get_time"]
-    # The executor's execute call carried the packet allowlist as a hard gate.
-    assert executions[0][2].get("allowed_tool_names") == frozenset({"get_time"})
-    # Surfaces seen: dispatch (1 schema), executor steps (allowlist only).
-    assert seen_surfaces[0] == ["dispatch_tool_task"]
-    assert all(names == ["get_time"] for names in seen_surfaces[1:])
+    assert [e[0] for e in executions] == ["search_events"] * 2
+    assert all(e[2]["allowed_tool_names"] == frozenset({"search_events"}) for e in executions)
+    assert seen[0][1] == ["load_tools_info", "load_tools_memory", "dispatch_tool_task"]
+    assert seen[0][3] == {"entry": "owner", "phase": "decision", "delegation": "offered"}
+    assert len(seen) == 4 and len(closures) == 1
+    for messages, names, kw, labels in seen[1:]:
+        assert names == ["search_events"]
+        assert kw == {"call_category": "tool_executor", "char_id": "c1", "executor_preset": "mini"}
+        assert labels["phase"] == "executor" and "PRIVATE OWNER CONTEXT" not in str(messages)
+    assert closures[0][1]["phase"] == "closing" and closures[0][1]["delegation"] == "success"
+    assert "receipt-rain" in str(closures) and "receipt-clouds" in str(closures)
+    assert "worker text" not in str(closures)
+    assert call_labels() == {}
+
+
+def _worker(monkeypatch):
+    from core.config_loader import get_config
+    get_config()["scheduler"] = {"owner_id": "u1"}
+    mp = {"active_routing": "a", "routing_profiles": {"a": {"tool_executor": "mini", "chat": "legacy"}},
+          "presets": {"mini": {"model": "small"}, "legacy": {"model": "big"}}}
+    monkeypatch.setattr("core.model_registry._get_preset_config", lambda: mp)
+    monkeypatch.setattr("core.model_registry._char_model_routing", lambda _: "a")
+    return mp
 
 
 async def test_tool_turn_runner_falls_back_when_model_does_not_dispatch(monkeypatch):

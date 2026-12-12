@@ -36,6 +36,7 @@ CATEGORY_TIMEOUTS: dict[str, float] = {
     "consolidation": 30.0,
     "chat": 90.0,
     "sandbox_worker": 120.0,
+    "tool_executor": 30.0,
     "vision": 30.0,
     "perform": 10.0,
     "monologue": 10.0,
@@ -64,6 +65,7 @@ TOTAL_WALL: dict[str, float] = {
     "consolidation": 60.0,
     "chat": 180.0,
     "sandbox_worker": 900.0,
+    "tool_executor": 30.0,
     "scenario_reconcile": 16.0,
     "letter_eval": 20.0,
     "invariants_relation": 60.0,
@@ -696,7 +698,7 @@ async def execute_create(
             logical_call_id=logical_id, attempt_id=attempt_id, route_role=role,
             switch_reason=switch_reason, logical_final=True, failover=failover,
             prompt_cache=actual_measurement(prepared.messages, prepared.tools, mode="create",
-                usage=getattr(value, "usage", None)) if call_category == "chat" else None,
+                usage=getattr(value, "usage", None)) if call_category in {"chat", "tool_executor"} else None,
         )
         return AttemptOutcome(
             ok=True, value=value, mc=mc, role=role, preset=mc.name,

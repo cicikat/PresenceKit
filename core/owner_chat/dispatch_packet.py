@@ -26,21 +26,14 @@ from typing import Any
 
 DISPATCH_TOOL_NAME = "dispatch_tool_task"
 
-# Schema exposed to the main model for the dispatch step. Only this one
-# meta-tool is offered on the slim path's first step, instead of the full
-# registry surface.
+# Optional peer of the normal first-turn tools. The enum is bound per turn.
 DISPATCH_TOOL_SCHEMA = {
     "type": "function",
     "function": {
         "name": DISPATCH_TOOL_NAME,
         "description": (
-            "把一件需要用工具完成的事派给执行器去办。你只需写清：要做什么（command）、"
-            "允许用哪些工具（tool_allowlist，只写本件事真正需要的）、你已定好的参数"
-            "（params_draft）、执行时必须遵守的记忆约束（memory_constraints，以你写的版本为准）、"
-            "以及什么算做完（success_criteria）。执行器只在你给的工具范围内行动，"
-            "缺信息会停下回报，不会自己翻记忆或扩权。凡成品内容要带你的语气/判断的工具"
-            "（写记忆、发消息、写文件等），把完整内容放进 params_draft 并把 "
-            "content_supplied 设为 true，执行器只负责投递。"
+            "仅在需要多步只读查询时派单，本轮只发这一单。单步或后续需要写入时请用原工具，不要派单。"
+            "只传必要约束，不传聊天记录或身份设定。写入和最终答复由你自己完成。"
         ),
         "parameters": {
             "type": "object",
@@ -59,10 +52,6 @@ DISPATCH_TOOL_SCHEMA = {
                     "description": "执行器必须逐条遵守的约束（格式要求、对象、禁忌等），以此版本为准",
                 },
                 "success_criteria": {"type": "string", "description": "什么算做完"},
-                "content_supplied": {
-                    "type": "boolean",
-                    "description": "B 类工具的成品内容是否已在 params_draft 中给全（只投递不代写时为 true）",
-                },
                 "max_steps": {"type": "integer", "description": "执行器最多迭代步数，默认 3，硬顶 5"},
             },
             "required": ["command", "tool_allowlist"],

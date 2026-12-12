@@ -29,6 +29,9 @@ class TurnRoute:
     char_id: str | None = None
     switch_reason: str = ""
     steps: int = 0
+    entry: str = ""
+    phase: str = ""
+    delegation: str = ""
     closed: bool = False
     routes: dict = field(default_factory=dict)
     clients: dict = field(default_factory=dict)
@@ -81,6 +84,28 @@ class TurnRoute:
             self.category = category
             self.char_id = char_id
             self.switch_reason = outcome.failover_reason or self.switch_reason
+
+
+_background: ContextVar[str] = ContextVar("background_entry", default="")
+
+
+async def background_call(entry, call):
+    token = _background.set(entry)
+    try:
+        return await call
+    finally:
+        _background.reset(token)
+
+
+def call_labels():
+    """Only internal constants, never a prompt, tool argument, path or identity."""
+    entry = _background.get()
+    if entry in {"autonomy", "self_wakeup"}:
+        return {"entry": entry, "phase": "decision"}
+    state = current_route()
+    if state and state.entry:
+        return {"entry": state.entry, "phase": state.phase, "delegation": state.delegation}
+    return {}
 
 
 _current: ContextVar[TurnRoute | None] = ContextVar("tool_turn_route", default=None)

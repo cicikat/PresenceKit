@@ -78,7 +78,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def _private_gmail_context(messages: list[dict]) -> bool:
-    return any(message.get("_private_gmail_result") or message.get("_private_character_intent") or message.get("_private_device_file")
+    return any(message.get("_private_gmail_result") or message.get("_private_character_intent") or message.get("_private_device_file") or message.get("_private_executor")
                for message in messages)
 
 
@@ -705,6 +705,7 @@ async def chat_turn(
     char_id: str | None = None,
     is_proactive: bool = False,
     allow_xml_fallback: bool = False,
+    executor_preset: str | None = None,
 ) -> ChatTurn:
     """function_calling 模式下的单步调用，保留 tool_call id，供多步 tool loop 回填。
 
@@ -718,8 +719,11 @@ async def chat_turn(
     mc, prepared, gen_kwargs = _prepare_call(
         messages, call_category, max_tokens_override, char_id=char_id, is_proactive=is_proactive,
     )
+    is_worker = call_category == "tool_executor"
+    if is_worker and (not executor_preset or mc.name != executor_preset or mc.tool_call_mode != "function_calling"):
+        raise ValueError("tool_executor_route_changed")
     semantic_messages = list(messages)
-    private_gmail = _private_gmail_context(semantic_messages)
+    private_gmail = is_worker or _private_gmail_context(semantic_messages)
     if mc.tool_call_mode == 'xml_fallback' and allow_xml_fallback:
         # Autonomy must work with the configured character model too. Keep the
         # native FC API strict for existing callers and opt in explicitly.
@@ -786,11 +790,14 @@ async def chat_turn(
         outcome = await execute_create(
             call_category=call_category,
             prepare=_prepare_turn,
+            explicit_preset=is_worker,
             caller="llm_client",
             char_id=char_id,
             primary_mc=mc,
         )
     except Exception as e:
+        if is_worker:
+            raise RuntimeError("tool_executor_request_failed") from None
         log_error(f"llm_client.chat_turn[{call_category}]", e)
         raise
     finally:
@@ -798,6 +805,8 @@ async def chat_turn(
 
     used = outcome.mc or mc
     if not outcome.ok:
+        if is_worker:
+            raise RuntimeError("tool_executor_request_failed") from None
         log_error(f"llm_client.chat_turn[{call_category}]", outcome.error or RuntimeError(outcome.error_category or "llm_failed"))
         if outcome.error is not None:
             raise outcome.error

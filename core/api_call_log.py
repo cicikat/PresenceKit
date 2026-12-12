@@ -128,6 +128,9 @@ def append(
             "protocol": str(protocol)[:48],
             "error_category": str(error_category)[:64],
         }
+        if caller == "llm_client" and purpose in {"chat", "tool_executor"}:
+            from core.llm_turn_route import call_labels
+            row.update(call_labels())
         if trace_id:
             row["trace_id"] = str(trace_id)[:64]
         if turn_id:

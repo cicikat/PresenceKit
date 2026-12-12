@@ -201,8 +201,10 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise asyncio.TimeoutError
+            from core.llm_turn_route import background_call
             turn = await asyncio.wait_for(
-                llm_client.chat_turn(messages, active_tools, char_id=job.char_id, is_proactive=True, allow_xml_fallback=True),
+                background_call("autonomy", llm_client.chat_turn(
+                    messages, active_tools, char_id=job.char_id, is_proactive=True, allow_xml_fallback=True)),
                 timeout=remaining,
             )
             from core.context_continuity import acknowledge

@@ -62,6 +62,8 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
     # Only the ordinary authenticated desktop owner route opts into layout.
     from core.owner_chat.prompt_cache_layout import enabled_for_turn
     layout_options = {"stable_owner_prompt_prefix": True} if _loop_active and enabled_for_turn(turn, context) else {}
+    if _loop_active and (turn_source != "user_chat" or provenance_source):
+        layout_options["owner_trigger"] = True
     _stream_paragraph_enforcer = None
     if _pretool_direct_reply:
         messages = []

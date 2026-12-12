@@ -147,6 +147,12 @@ async def upsert_routing_profile(name: str, body: dict, auth=Depends(require_sco
     if unknown:
         raise HTTPException(status_code=422, detail=f"routing profile 引用了不存在的 preset: {unknown}")
 
+    worker = presets.get(categories.get("tool_executor")) or {}
+    if worker and (worker.get("tool_call_mode", "function_calling") != "function_calling"
+                   or worker.get("api_protocol") == "systemone"):
+        raise HTTPException(status_code=422, detail="只读工具执行器需要支持原生工具调用的预设")
+    if (fallback_map or {}).get("tool_executor"):
+        raise HTTPException(status_code=422, detail="只读工具执行器不使用兜底模型")
     profiles = mp.setdefault("routing_profiles", {})
     profile = dict(profiles.get(name, {}))
     for category, preset_name in categories.items():

@@ -105,6 +105,7 @@ async def get_model_presets(auth=Depends(require_scopes("admin"))):
             "monologue": resolve_category_info(
                 "monologue", profile_name=profile_name
             ),
+            "tool_executor": resolve_category_info("tool_executor", profile_name=profile_name),
             "sandbox_worker": resolve_category_info(
                 "sandbox_worker", profile_name=profile_name
             ),
@@ -210,6 +211,7 @@ async def list_routing_profiles(auth=Depends(require_scopes("persona"))):
                     "minecraft_reaction": resolve_category_info("minecraft_reaction", profile_name=name),
                     "sensor_judge": resolve_category_info("sensor_judge", profile_name=name),
                     "monologue": resolve_category_info("monologue", profile_name=name),
+                    "tool_executor": resolve_category_info("tool_executor", profile_name=name),
                     "sandbox_worker": resolve_category_info("sandbox_worker", profile_name=name),
                 },
             }

@@ -699,11 +699,12 @@ async def _run_wake_turn(pin: dict[str, Any]) -> dict[str, Any]:
             else:
                 from core import llm_client
 
+                from core.llm_turn_route import background_call
                 turn = await asyncio.wait_for(
-                    llm_client.chat_turn(
+                    background_call("self_wakeup", llm_client.chat_turn(
                         messages, tools, char_id=char_id,
                         is_proactive=True, allow_xml_fallback=True,
-                    ),
+                    )),
                     timeout=remaining,
                 )
             if not getattr(turn, "tool_calls", None):

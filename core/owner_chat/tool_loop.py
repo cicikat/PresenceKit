@@ -5,7 +5,7 @@ import logging
 import time
 
 from core.prompt_language import text as _pt
-from core.owner_chat.slim_dispatch import slim_dispatch_attempt
+from core.owner_chat.slim_dispatch import prepare_reads
 from core.owner_chat.tool_loop_prompt import (
     _voice_reanchor, prepare_loop_messages, without_loop_instructions,
 )
@@ -55,6 +55,7 @@ class ToolTurnRunner:
         is_group: bool = False,
         stream: bool = False,
         is_proactive: bool = False,
+        owner_trigger: bool = False,
         exclude_tools: set[str] | None = None,
         tool_event_observer=None,
         stable_owner_prompt_prefix: bool = False,
@@ -114,29 +115,14 @@ class ToolTurnRunner:
             messages, call_category="chat", char_id=char_id, is_proactive=is_proactive,
         )
 
-        cfg = get_config().get("tool_loop", {})
+        config = get_config()
+        cfg = config.get("tool_loop", {})
+        owner_id = str((config.get("scheduler") or {}).get("owner_id") or "")
         max_steps = int(cfg.get("max_steps", 5))
         total_timeout_s = float(cfg.get("total_timeout_s", 300))
         # Batch 04 · B2：预算分账与收尾预留（构造细节在 tool_loop_steps）。
         _loop_budget = LoopBudget.from_config(cfg, max_steps)
         _steps_deadline = steps_deadline(total_timeout_s, cfg)
-        # Slim-executor gray path (default off; config tool_loop.slim_executor).
-        # Owner private chat only for the gray phase. A non-None result is the
-        # finished reply; None means the legacy loop below runs untouched.
-        _slim_cfg = cfg.get("slim_executor") or {}
-        if _slim_cfg.get("enabled") and not is_group:
-            _slim_result = await slim_dispatch_attempt(
-                messages, uid=uid, char_id=char_id, session_state=session_state,
-                is_group=is_group, is_proactive=is_proactive, stream=stream,
-                slim_cfg=_slim_cfg, run_llm=run_llm,
-                guard_tool_meta_leak=guard_tool_meta_leak,
-                guard_unverified_claim=guard_unverified_claim,
-                anti_collapse_prefix_retry=anti_collapse_prefix_retry,
-            )
-            if _slim_result is not None:
-                if self._end_tool_turn is not None:
-                    self._end_tool_turn()
-                return _slim_result
         # All owner channels consume the same explicit Path C exposure.
         from core.tool_exposure import filter_schemas as _filter_exposure, resolve as _resolve_exposure
         _exposure = _resolve_exposure("path_c", char_id=char_id)
@@ -245,6 +231,19 @@ class ToolTurnRunner:
             "is_proactive": is_proactive, "tool_names": _final_tool_names,
             "last_user_text": _last_user_text,
         })
+        from core.llm_turn_route import current_route
+        route = current_route()
+        plan, reason = prepare_reads(
+            cfg, char_id, tools, _TOOL_REGISTRY,
+            eligible=bool(owner_id) and str(uid) == owner_id
+                     and not (is_group or is_proactive or owner_trigger or tool_call_required
+                          or required_tool_names or _exposure.character_load_failed)
+                     and _loop_budget.read_max_steps > 0,
+        )
+        if route:
+            route.entry = ("group" if is_group else "proactive" if is_proactive or owner_trigger
+                           else "owner" if owner_id and str(uid) == owner_id else "other")
+            route.delegation = reason
         discovery = ToolDiscovery(
             tools, _TOOL_REGISTRY, notes=loop_context["discovery_notes"],
             direct=direct_tool_names,
@@ -278,13 +277,12 @@ class ToolTurnRunner:
             required_tool_names=required_tool_names, self_management_context=self_management_context,
             tool_names=_final_tool_names, cfg=cfg, mcp_opaque_params_note=mcp_opaque_params_note,
         )
-        if (stable_owner_prompt_prefix and not is_group and not is_proactive
-                and not _slim_cfg.get("enabled")):
+        if stable_owner_prompt_prefix and not is_group and not is_proactive:
             from core.owner_chat.prompt_cache_layout import arrange_private_prefix
             loop_msgs = arrange_private_prefix(loop_msgs)
 
         state = ToolLoopStepState(
-            loop_msgs=loop_msgs, tools=tools, discovery=discovery,
+            loop_msgs=loop_msgs, tools=tools, discovery=discovery, read_plan=plan,
             outcome=("exhausted", ""),
         )
 
@@ -338,11 +336,15 @@ class ToolTurnRunner:
                     "[pipeline.run_agentic_loop] 总预算 %.0fs 超时，按步数耗尽处理", total_timeout_s
                 )
                 _record_discovery(category="tool_loop_discovery", code="timeout", status="attention")
-            state.outcome = ("exhausted", "")
+            from core.tool_dispatcher import is_side_effect_tool
+            pending_write = state.pending_call and is_side_effect_tool(state.pending_call["name"])
+            state.outcome = ("unknown" if pending_write else "exhausted", "")
         finally:
             if self._end_tool_turn is not None:
                 self._end_tool_turn()
 
+        if route:
+            route.phase = "closing"
         loop_msgs = state.loop_msgs
         tools = state.tools
         used_tool = state.used_tool
@@ -360,7 +362,7 @@ class ToolTurnRunner:
                 "messages": [
                     {"role": m.get("role", ""), "layer": m.get("_layer", ""),
                      "content": m.get("content", "")}
-                    for m in loop_msgs
+                    for m in loop_msgs if not m.get("_private_executor")
                 ],
             }])
         except Exception:

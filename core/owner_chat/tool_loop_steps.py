@@ -23,6 +23,7 @@ class ToolLoopStepState:
     pending_call: dict | None = None
     budget: "LoopBudget | None" = None
     round_outcomes: list = field(default_factory=list)
+    read_plan: Any = None
 
 
 @dataclass
@@ -192,9 +193,9 @@ async def run_tool_steps(
     life_record_reads = ReadCache(uid, char_id, origin="owner_chat")
     action_receipts: dict[str, ToolExecutionOutcome] = {}
 
-    async def call_tool(call, *, index, total, origin):
+    async def call_tool(call, *, index, total, origin, delegate=None):
         name = call["name"]
-        if name not in offered_names:
+        if name not in (delegate if delegate is not None else offered_names):
             record_discovery(category="tool_loop_discovery", code="unoffered_call", status="attention")
             from core.tool_runtime.outcome import rejected_call
             groups = state.discovery.groups
@@ -257,7 +258,8 @@ async def run_tool_steps(
             index=index, total=total, origin=origin, uid=uid, char_id=char_id,
             is_group=is_group, session_state=session_state,
             bypass_read_log=bypass_read_log, pin_tool=pin_tool,
-            pin_hashes=pin_hashes, caller_allowed_tool_names=caller_allowed_tool_names,
+            pin_hashes=pin_hashes,
+            caller_allowed_tool_names=delegate if delegate is not None else caller_allowed_tool_names,
             tool_event_observer=tool_event_observer, waiting_after_s=waiting_after_s,
         )
         state.pending_call = None
@@ -287,16 +289,24 @@ async def run_tool_steps(
         )
         budget.charge(kind, correctable=correctable, discovery_cap=discovery_cap)
 
+    from core.owner_chat.dispatch_packet import DISPATCH_TOOL_NAME
+    from core.owner_chat.slim_dispatch import run_reads
+    route = current_route()
     while budget.should_continue(discovery_cap):
         if deadline is not None and time.monotonic() >= deadline:
             break
         state.tools = state.discovery.schemas()
+        plan = state.read_plan if budget.rounds_used == 0 else None
+        if plan:
+            state.tools = [*state.tools, plan.control()]
+        if route:
+            route.phase = "decision" if budget.rounds_used == 0 else "continuation"
         record_discovery(category="tool_loop_discovery", code="request_surface", status="ok",
                          context={"schema_count": len(state.tools), "loaded_count": len(state.discovery.loaded)})
         if len(state.tools) > 20:
             record_discovery(category="tool_loop_capacity", code="tool_schema_over_budget", status="attention",
                              context={"tool_count": len(state.tools), "category_count": len(state.discovery.loaded)})
-        offered_names = {(tool.get("function") or tool)["name"] for tool in state.tools}
+        offered_names = {(tool.get("function") or tool)["name"] for tool in state.tools} - {DISPATCH_TOOL_NAME}
         turn = await llm_client.chat_turn(
             state.loop_msgs, state.tools, char_id=char_id, is_proactive=is_proactive,
         )
@@ -348,6 +358,9 @@ async def run_tool_steps(
                                 call, index=index, total=len(relay_calls), origin="assistant_loop_relay",
                             )
                         except Exception as error:
+                            if state.pending_call and is_side_effect_tool(call["name"]):
+                                state.outcome = ("unknown", "")
+                                return
                             log_error("pipeline.run_agentic_loop.relay_execute", error)
                             from core.tool_runtime.outcome import rejected_call
                             tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,
@@ -380,9 +393,42 @@ async def run_tool_steps(
             return
 
         from core.llm_protocol import canonical_tool_history
-        state.loop_msgs.extend(canonical_tool_history(
+        history = canonical_tool_history(
             turn.continuation_items or [turn.assistant_message], validate=False,
-        ))
+        )
+        if any(call["name"] == DISPATCH_TOOL_NAME for call in turn.tool_calls):
+            state.loop_msgs.extend({**m, "_private_executor": True} for m in history)
+            status, evidence = "not_offered", []
+            if len(turn.tool_calls) != 1:
+                status = "mixed_packet"
+            elif plan:
+                status, evidence = await run_reads(
+                    plan, turn.tool_calls[0]["arguments"], char_id=char_id, registry=tool_registry,
+                    llm_client=llm_client, call_tool=call_tool, budget=budget, deadline=deadline, route=route,
+                )
+            if route:
+                route.delegation = status
+            record_discovery(category="tool_delegation", code=status,
+                             status="ok" if status == "success" else "attention",
+                             context={"read_count": len(evidence)})
+            if status == "unknown":
+                state.outcome = ("unknown", "")
+                return
+            for call in turn.tool_calls:
+                state.loop_msgs.append({
+                    "role": "tool", "tool_call_id": call["id"], "_private_executor": True,
+                    "content": tool_message_content(
+                        json.dumps({"status": status, "reads": evidence}, ensure_ascii=False), None,
+                        generated_at=time.time(), status="tool_executed" if evidence else "tool_failed"),
+                })
+            for _ in range(max(1, len(evidence))):
+                budget.charge("read", correctable=False, discovery_cap=discovery_cap)
+            if state.used_tool:
+                state.successful_tool_call = bool(evidence)
+                state.outcome = ("delegated", "")
+                return
+            continue
+        state.loop_msgs.extend(history)
         for index, call in enumerate(turn.tool_calls, start=1):
             try:
                 tool_outcome = await call_tool(
@@ -390,6 +436,9 @@ async def run_tool_steps(
                     origin=("assistant_self_management" if call["name"] == "manage_self_capability" else "assistant_loop"),
                 )
             except Exception as error:
+                if state.pending_call and is_side_effect_tool(call["name"]):
+                    state.outcome = ("unknown", "")
+                    return
                 log_error("pipeline.run_agentic_loop.execute", error)
                 from core.tool_runtime.outcome import rejected_call
                 tool_outcome = rejected_call(call['name'], call['arguments'], uid, char_id,

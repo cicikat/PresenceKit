@@ -1,135 +1,122 @@
-"""Single dispatch attempt and guarded closing for the optional slim executor."""
-import logging
+"""One optional native control, after owner/character/model exposure filters."""
+from __future__ import annotations
 
-from core.owner_chat.tool_loop_prompt import _voice_reanchor
-from core.prompt_language import text as _pt
+import time
+from copy import deepcopy
+from dataclasses import dataclass
 
-logger = logging.getLogger("core.pipeline")
+from core.owner_chat.dispatch_packet import DISPATCH_TOOL_SCHEMA, DispatchPacket
+from core.owner_chat.slim_executor import SlimExecutor
+from core.tool_grading import GRADE_A, grade_tool
 
 
-async def slim_dispatch_attempt(
-    messages, *, uid, char_id, session_state, is_group, is_proactive,
-    stream, slim_cfg, run_llm, guard_tool_meta_leak, guard_unverified_claim,
-    anti_collapse_prefix_retry,
-):
-    """Gray slim-executor path (tool-loop slimming order, 2026-12-09).
+_READS = frozenset({"space_get", "self_list", "self_read", "list_self_wakeups", "search_events"})
 
-    One dispatch call: the main model either answers naturally / calls
-    tools directly (→ return None, legacy Path C loop runs unchanged) or
-    issues a ``dispatch_tool_task`` packet. A packet is executed by the
-    slim executor (packet + allowlisted schemas only); on success the
-    main model gets exactly one closing call with the structured result.
-    Any executor non-success (insufficient / escalate / failed) also
-    falls back to the legacy loop — the gray path can only ever *save*
-    tokens, never lose capability. Returns the final reply (str or
-    async generator) or None for fallback.
-    """
-    from core import llm_client
-    from core.owner_chat.dispatch_packet import (
-        DISPATCH_TOOL_NAME, DISPATCH_TOOL_SCHEMA, DispatchPacket,
-    )
-    from core.owner_chat.slim_executor import SlimExecutor
-    from core.tool_dispatcher import _TOOL_REGISTRY, execute_structured
+
+def _read(name, spec):
+    return (name in _READS and not spec.get("dangerous") and not spec.get("private_context_flag")
+            and grade_tool(name, spec) == GRADE_A
+            and (spec.get("effect") == "read" or (name == "search_events" and not spec.get("effect"))))
+
+
+@dataclass(frozen=True)
+class ReadPlan:
+    preset: str
+    schemas: dict
+
+    def control(self):
+        schema = deepcopy(DISPATCH_TOOL_SCHEMA)
+        props = schema["function"]["parameters"]["properties"]
+        props["tool_allowlist"]["items"]["enum"] = sorted(self.schemas)
+        return schema
+
+
+def prepare_reads(cfg, char_id, tools, registry, *, eligible):
+    """Use the complete filtered surface BEFORE folding, never the global catalogue."""
+    slim = cfg.get("slim_executor") or {}
+    if not slim.get("enabled"):
+        return None, "disabled"
+    if not eligible:
+        return None, "ineligible"
+    from core.model_registry import resolve_category_info, _get_preset_config
+    from core.tool_presets import resolve_tool_allowlist
+    try:
+        info = resolve_category_info("tool_executor", char_id=char_id)
+        if info["source"] != "category":
+            return None, "unconfigured"
+        name = info["effective_preset"]
+        preset = _get_preset_config()["presets"][name]
+        if (not preset.get("model") or preset.get("api_protocol") == "systemone"
+                or preset.get("tool_call_mode", "function_calling") != "function_calling"):
+            return None, "incompatible"
+        worker_allow, _ = resolve_tool_allowlist(cfg, preset)
+        categories = set(slim.get("categories") or ())
+        schemas = {}
+        for item in tools:
+            schema = item.get("function") or item
+            key = schema["name"]
+            spec = registry.get(key) or {}
+            if (not _read(key, spec) or (categories and spec.get("category") not in categories)
+                    or (worker_allow is not None and key not in worker_allow)):
+                continue
+            schemas[key] = {**spec, "parameters": schema.get("parameters"), "description": schema.get("description", "")}
+        return (ReadPlan(name, schemas), "offered") if schemas else (None, "no_eligible_reads")
+    except Exception:
+        return None, "route_invalid"
+
+
+class _StopReads(Exception):
+    pass
+
+
+async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool, budget, deadline, route):
+    """Return evidence only, never worker prose. No re-entry into an earlier turn."""
+    from core.tools.tool_result import frame_tool_message, to_tool_result
 
     try:
-        turn = await llm_client.chat_turn(
-            messages, [DISPATCH_TOOL_SCHEMA],
-            call_category="chat", char_id=char_id, is_proactive=is_proactive,
-        )
-    except Exception:
-        logger.warning("[slim_executor] dispatch call failed, falling back", exc_info=True)
-        return None
-    dispatch_calls = [
-        call for call in (turn.tool_calls or [])
-        if call.get("name") == DISPATCH_TOOL_NAME
-    ]
-    if not dispatch_calls:
-        return None
-    packet = DispatchPacket.from_arguments(dispatch_calls[0].get("arguments"))
-    gray_categories = {
-        str(item) for item in (slim_cfg.get("categories") or [])
-    }
-    if gray_categories:
-        packet_categories = {
-            _TOOL_REGISTRY.get(name, {}).get("category")
-            for name in packet.tool_allowlist
-        }
-        if not packet_categories <= gray_categories:
-            logger.info(
-                "[slim_executor] packet categories %s outside gray set %s, falling back",
-                packet_categories, gray_categories,
-            )
-            return None
+        packet = DispatchPacket.from_arguments(arguments)
+        allowed = frozenset(packet.tool_allowlist)
+        invalid = (not allowed <= plan.schemas.keys() or len(allowed) != len(packet.tool_allowlist)
+                   or not packet.params_draft.keys() <= allowed or packet.validate(plan.schemas))
+    except (ValueError, TypeError, OverflowError):
+        invalid = True
+    if invalid:
+        return "invalid_packet", []
+    remaining = min(budget.read_max_steps - budget.read_steps, budget.max_business_steps - budget.business_steps)
+    packet.max_steps = min(packet.max_steps, remaining)
+    evidence = []
+    status = "worker_failed"
 
-    allowed = frozenset(packet.tool_allowlist)
+    async def _turn(messages, tools):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise _StopReads("deadline")
+        if route:
+            route.phase = "executor"
+        return await llm_client.chat_turn(
+            messages, tools, call_category="tool_executor", executor_preset=plan.preset, char_id=char_id,
+        )
 
     async def _execute(name, args):
-        return await execute_structured(
-            name, args, uid, uid, is_group, session_state,
-            origin="assistant_loop", char_id=char_id,
-            allowed_tool_names=allowed,
+        if name not in allowed or not _read(name, registry.get(name) or {}):
+            raise _StopReads("denied")
+        if len(evidence) >= packet.max_steps or (deadline is not None and time.monotonic() >= deadline):
+            raise _StopReads("read_limit")
+        result = await call_tool(
+            {"name": name, "arguments": args, "id": f"read-{len(evidence)}"},
+            index=1, total=1, origin="assistant_loop", delegate=allowed,
         )
+        if result.status != "tool_executed" or result.confirmation_request:
+            raise _StopReads("unknown" if result.status == "outcome_unknown" else "read_failed")
+        summary = to_tool_result(result.result).safe_summary
+        evidence.append({"tool": name, "result": summary})
+        return {"status": result.status, "result": frame_tool_message(summary)}
 
-    async def _executor_llm(msgs, tools):
-        return await llm_client.chat_turn(
-            msgs, tools, call_category="chat",
-            char_id=char_id, is_proactive=is_proactive,
-        )
-
-    executor = SlimExecutor(llm_turn=_executor_llm, execute_tool=_execute)
     try:
-        outcome = await executor.run(packet, registry=_TOOL_REGISTRY)
+        outcome = await SlimExecutor(llm_turn=_turn, execute_tool=_execute).run(packet, registry=plan.schemas)
+        status = outcome.status
+    except _StopReads as exc:
+        status = str(exc)
     except Exception:
-        logger.warning("[slim_executor] executor run failed, falling back", exc_info=True)
-        return None
-    try:
-        from core.observe.prompt_capture import record_call_detail
-        record_call_detail(uid, tools=outcome.tool_schemas, steps=[{
-            "kind": "slim_dispatch",
-            "packet": packet.to_dict(),
-            "executor_messages": outcome.messages,
-            "status": outcome.status,
-            "gaps": outcome.gaps,
-        }])
-    except Exception:
-        logger.warning("[slim_executor] prompt capture failed", exc_info=True)
-    if outcome.status != "success":
-        logger.info(
-            "[slim_executor] outcome=%s gaps=%s, falling back to legacy loop",
-            outcome.status, outcome.gaps,
-        )
-        return None
-
-    # Closing: exactly one main-model call. Its messages keep the
-    # original assembled prefix byte-identical (cache-friendly) and only
-    # append the structured result + voice reanchor.
-    closing_msgs = list(messages)
-    closing_msgs.append({
-        "role": "system",
-        "content": _pt(
-            "工具执行器已按你的派单完成，结果如下（结构化数据，不是台词）。"
-            "据此用你自己的话回复，不要复述结构化字段：\n"
-        ) + outcome.render_for_main(),
-        "_layer": "11_tool_grounding",
-    })
-    closing_msgs.append({"role": "system", "content": _voice_reanchor(char_id)})
-    final_text = await run_llm(
-        closing_msgs, is_proactive=is_proactive, char_id=char_id, require_complete=True,
-    )
-    final_text = await anti_collapse_prefix_retry(
-        closing_msgs, final_text, char_id=char_id, is_proactive=is_proactive,
-    )
-    from core.control_markers import strip_control_markers
-    final_text = await guard_unverified_claim(
-        closing_msgs, strip_control_markers(final_text),
-        successful_tool_call=True, char_id=char_id, is_proactive=is_proactive,
-    )
-    final_text = await guard_tool_meta_leak(
-        closing_msgs, final_text, char_id=char_id, is_proactive=is_proactive,
-    )
-
-    async def _single_chunk(text: str):
-        if text:
-            yield text
-
-    return _single_chunk(final_text) if stream else final_text
+        # Never log a private packet, model exception body or tool result.
+        pass
+    return status, evidence
