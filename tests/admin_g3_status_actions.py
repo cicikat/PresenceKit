@@ -140,6 +140,14 @@ def run(m):
         checks["persisted"] = m.disk()["scheduler"]["max_daily_proactive"] == 9
         checks["live"] = get_config()["scheduler"]["max_daily_proactive"] == 9
         back()
+        view = {"char_id": "fixture_a", "proactive": {"evaluation_reason": ""},
+                "talk": {"effective_value": False, "reason": "talk_disabled"}}
+        page.route(ORIGIN + "/admin/autonomy/effective-state", lambda r: r.fulfill(json=view), times=1)
+        base.locator("[data-action=loadStatus]").press("Enter")
+        expect(base.locator("#s-scheduler-status")).to_contain_text("主动发言已关闭")
+        go("role-talk", "#autonomy-talk")
+        checks["no_implicit_toggle"] = len(m.writes) == 1
+        back()
     search(page, "系统运维", "system-status", "角色当前可用的能力")
     who = page.locator("#obs-charperm-char")
     expect(who).to_be_visible()

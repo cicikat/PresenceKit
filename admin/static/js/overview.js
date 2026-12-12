@@ -116,7 +116,8 @@ const StatusPanel = (() => {
     if (!page?.dataset.pageLoaded) return;
     for (const section of ['status-base', 'observe-autonomy'])
       clear(page.querySelector('[data-layout-key="' + section + '"]'));
-    action('status-voice-action', '', 'settings', ['tts-config']);
+    action('status-voice-action', '', 'settings');
+    action('status-speech-action', 'proactive', 'config');
     delete page.dataset.pageVisited;
     AdminPageData.resetPageSections('status');
   }
@@ -136,11 +137,10 @@ const StatusPanel = (() => {
     }, true);
   }
 
-  function action(id, target, key, fallback) {
+  function action(id, target, key) {
     const button = document.getElementById(id);
     if (!button) return;
     button.dataset.statusTarget = target;
-    button.dataset.actionArgs = JSON.stringify(fallback);
     button.textContent = word(key);
   }
 

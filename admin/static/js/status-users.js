@@ -8,7 +8,8 @@ function _statusFailure(key) {
   StatusPanel.clear(host);
   const field = host?.querySelector('.status-result, .status-summary-item[id], strong[id]');
   if (key === 'runtime') StatusPanel.clear(document.getElementById('stat-row'));
-  if (key === 'tts') StatusPanel.action('status-voice-action', '', 'settings', ['tts-config']);
+  if (key === 'tts') StatusPanel.action('status-voice-action', '', 'settings');
+  if (key === 'scheduler') StatusPanel.action('status-speech-action', 'proactive', 'config');
   if (field) field.textContent = StatusPanel.word('repeat');
 }
 
@@ -82,7 +83,7 @@ async function _loadStatusTts(valid, identity) {
     !calls ? word('unknown') : !recent ? t('status.tts.no_last_result', '暂无合成记录')
       : recent.ok ? t('status.tts.last_success', '最近合成：成功') : t('status.tts.last_failed', '最近合成：失败'));
   StatusPanel.action('status-voice-action', decision?.blocked_by === 'global_off' ? 'voice-global' : '',
-    decision?.blocked_by === 'global_off' ? 'openVoice' : 'settings', ['tts-config']);
+    decision?.blocked_by === 'global_off' ? 'openVoice' : 'settings');
 }
 
 async function _loadStatusProxy(valid) {
@@ -109,7 +110,9 @@ async function _loadStatusScheduler(valid, identity) {
   const {word, describe} = StatusPanel;
   const used = budget?.used != null && budget?.effective_value != null
     ? budget.used + '/' + budget.effective_value : word('unknown');
-  const channels = talk?.delivery_observed === true ? talk.delivery_channel_count : word('unknown');
+  const channels = talk?.delivery_observed === true ? talk.delivery_channel_count ?? word('unknown') : word('unknown');
+  const disabled = talk?.reason === 'talk_disabled' && !view.proactive?.evaluation_reason;
+  StatusPanel.action('status-speech-action', disabled ? 'role-talk' : 'proactive', disabled ? 'openTalk' : 'config');
   describe(document.getElementById('s-scheduler-status'), role + ' · ' + word('gate'), StatusPanel.talk(view));
   describe(document.getElementById('s-channel-status'), word('evaluate') + ' · ' + word('observed'),
     used + ' · ' + channels);
