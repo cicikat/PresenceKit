@@ -7,7 +7,8 @@ PUT /settings/relay  — 修改并热重载
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from admin.auth import require_scopes
@@ -22,11 +23,41 @@ CONFIG_FILE: Path | None = None
 
 
 def _mask_token(token: str) -> str:
-    if not token:
-        return ""
-    if len(token) <= 8:
-        return "***"
-    return token[:4] + "***" + token[-4:]
+    return "***" if token else ""
+
+
+def _legacy_state(cfg):
+    base = str(cfg.get("relay_base_url") or "").strip().rstrip("/")
+    topic = str(cfg.get("relay_topic") or "").strip().strip("/")
+    if base and topic:
+        return "configured"
+    return "partial" if base or topic or str(cfg.get("relay_token") or "").strip() else "empty"
+
+
+@router.get("/settings/relay/diagnostics", summary="手机通知与中继只读摘要")
+async def diagnostics(request: Request, auth=Depends(require_scopes("admin", strict=True))):
+    from core import character_context, mobile_delivery_trace, mobile_push_devices, mobile_realtime
+    from core.mobile_relay_store import source
+
+    origin = source()
+    if origin == "legacy":
+        relay_state = _legacy_state(get_config())
+    else:
+        settings_mobile_relay._guard(request)
+        relay_state = settings_mobile_relay.current_view()["state"]
+    try:
+        char = character_context.configured_character_id() or ""
+    except (OSError, ValueError, RuntimeError):
+        char = ""
+    registration = mobile_push_devices.registration_summary(mobile_push_devices.owner_id(), char)
+    live = mobile_realtime.snapshot()
+    connection = "disabled" if not live["enabled"] else (
+        "connected" if live["active_connections"] else "disconnected"
+    )
+    return JSONResponse({
+        "source": origin, "relay": relay_state, **registration,
+        "connection": connection, "recent": mobile_delivery_trace.recent_summary(),
+    }, headers={"Cache-Control": "no-store", "Vary": "Authorization"})
 
 
 @router.get("/settings/relay", summary="获取中继唤醒配置（token 打码）")
@@ -48,7 +79,13 @@ class RelaySettingsUpdate(BaseModel):
 
 @router.put("/settings/relay", summary="修改中继唤醒配置并热重载")
 async def update_relay_settings(body: RelaySettingsUpdate, auth=Depends(require_scopes("admin"))):
+    if mobile_relay.managed():
+        raise HTTPException(409, "managed_relay_active")
     full_cfg = read_config_file(CONFIG_FILE)
+    old = str(full_cfg.get("relay_base_url") or "").strip().rstrip("/")
+    if (body.relay_base_url is not None and body.relay_base_url.strip().rstrip("/") != old
+            and full_cfg.get("relay_token") and body.relay_token is None):
+        raise HTTPException(409, "relay_address_requires_new_or_cleared_token")
 
     if body.relay_base_url is not None:
         full_cfg["relay_base_url"] = body.relay_base_url

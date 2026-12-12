@@ -178,3 +178,29 @@ def bound_character(installation_id: str, credential: str, generation: int) -> s
         if row and row["credential"] == credential and row["generation"] == generation and _active(row, time.time()):
             return row["char_id"]
         return None
+
+
+def registration_summary(owner: str, char_id: str) -> dict[str, str]:
+    """Only presence/lease flags for this role. Never decrypt or return a registration."""
+    partial = project() or os.environ.get("PRESENCEKIT_FCM_REGISTRY_KEY", "").strip()
+    result = {"fcm": "partial" if partial else "empty", "registration": "unknown"}
+    try:
+        if not configured():
+            return result
+        result["fcm"] = "configured"
+        if not owner or not char_id:
+            return result
+        with _lock:
+            rows = [r for r in _load().values() if (r["owner_id"], r["char_id"]) == (owner, char_id)]
+            now = time.time()
+            if not rows:
+                result["registration"] = "missing"
+            elif any(_active(r, now) for r in rows):
+                result["registration"] = "registered"
+            elif all(now - r["seen_at"] >= LEASE_SECONDS for r in rows):
+                result["registration"] = "expired"
+            else:
+                result["registration"] = "inactive"
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, AttributeError):
+        result["registration"] = "unknown"
+    return result
