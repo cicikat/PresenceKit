@@ -223,3 +223,25 @@ def test_routing_invalid_update_by_itself_preserves_old_state(panel, cards):
     response = panel.put(PROFILES + "main", json={"chat": "missing"})
     assert response.status_code == 422
     assert _snapshot(cards) == before
+
+
+@pytest.mark.parametrize("action", ["apply_mcp", "rename"])
+def test_persisted_runtime_failure_is_not_an_unconfirmed_write(panel, cards, monkeypatch, action):
+    from core import llm_client, mcp_client
+
+    failure = AsyncMock(side_effect=RuntimeError("synthetic consumer unavailable"))
+    if action == "apply_mcp":
+        monkeypatch.setattr(mcp_client, "reload_server_from_config", failure)
+        response = panel.patch(SERVER, json={"active_tool_preset": "second"})
+        saved = _disk()["mcp_servers"]["servers"][0]
+        assert saved["active_tool_preset"] == "second" and saved["tool_policy"]["lookup"] == GUARD
+    else:
+        monkeypatch.setattr(llm_client, "reload_client", failure)
+        response = _apply(panel, "rename")
+        cfg, current = _snapshot(cards)
+        assert cfg["active_routing"] == "later"
+        assert all(current[n]["presence_ext"]["model_routing"] == "later" for n in ("iris", "fern"))
+    failure.assert_awaited_once()
+    assert response.status_code == 503
+    assert response.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
+    assert "synthetic consumer" not in response.text
