@@ -82,6 +82,7 @@ class TokenInfo:
     label: str
     scopes: frozenset[str]   # profile 已展开
     profile: str | None = None
+    expires_at: str | None = None
 
 
 def resolve_token(raw: str) -> "TokenInfo | None":
@@ -98,8 +99,12 @@ def resolve_token(raw: str) -> "TokenInfo | None":
     record = find_by_hash(hash_token(raw))
     if record is None:
         return None
+    return token_info(record)
+
+
+def token_info(record) -> TokenInfo:
     profile = next(iter(record.profiles)) if len(record.profiles) == 1 else None
-    return TokenInfo(label=record.label, scopes=record.scopes, profile=profile)
+    return TokenInfo(label=record.label, scopes=record.scopes, profile=profile, expires_at=record.expires_at)
 
 
 # 单人统一登录态下等价的所有者端 profile（工单点名）：面板/桌面/手机/
@@ -146,6 +151,16 @@ def _unified_equivalent(info: "TokenInfo") -> bool:
 
 def _authorized(info: "TokenInfo", need: tuple[str, ...]) -> bool:
     return _scopes_ok(info.scopes, need) or _unified_equivalent(info)
+
+
+def panel_access(info: TokenInfo, status: str = "active") -> dict:
+    """Describe this identity's existing non-strict admin decision, not additional grants."""
+    allowed = status == "active" and _authorized(info, ("admin",))
+    source = ("bootstrap" if info.label == _LEGACY_LABEL else
+              "owner_profile" if allowed and "admin" not in info.scopes else
+              "profile" if info.profile else "scopes")
+    return {"admin": allowed, "source": source, "profile": info.profile,
+            "status": status, "expires_at": info.expires_at}
 
 
 def require_scopes(*scopes: str, strict: bool = False):

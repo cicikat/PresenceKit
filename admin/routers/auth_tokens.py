@@ -15,7 +15,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from admin.auth import require_scopes, TokenInfo
+from admin.auth import require_scopes, TokenInfo, panel_access, token_info
 from admin import token_registry
 from admin.scopes import PROFILES
 
@@ -38,6 +38,7 @@ def _to_dict(record: token_registry.TokenRecord) -> dict:
         "label": record.label,
         "scopes": sorted(record.scopes),
         "profiles": sorted(record.profiles),
+        "access": panel_access(token_info(record), token_registry.token_status(record)),
         "expires_at": record.expires_at,
         "disabled": record.disabled,
         "hash_prefix": _hash_prefix(record.hash),
@@ -47,7 +48,9 @@ def _to_dict(record: token_registry.TokenRecord) -> dict:
 
 @router.get("/auth/tokens", summary="列出所有 token（不含明文）")
 async def list_tokens(_auth=Depends(require_scopes("admin"))):
-    return {"tokens": [_to_dict(r) for r in token_registry.list_records()]}
+    from admin.auth import get_admin_secret
+    return {"tokens": [_to_dict(r) for r in token_registry.list_records()],
+            "bootstrap_configured": bool(get_admin_secret())}
 
 
 class TokenCreate(BaseModel):
@@ -130,10 +133,12 @@ async def patch_token(label: str, body: TokenPatch, _auth=Depends(require_scopes
 async def whoami(info: TokenInfo = Depends(require_scopes())):
     from core.session_scope import SESSION_SCOPE_VERSION
 
+    access = panel_access(info)
     return {
         "label": info.label,
         "scopes": sorted(info.scopes),
-        "capabilities": {"session_scope": SESSION_SCOPE_VERSION},
+        "capabilities": {"session_scope": SESSION_SCOPE_VERSION, "panel_admin": access["admin"]},
+        "access": access,
     }
 
 

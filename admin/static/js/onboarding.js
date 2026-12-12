@@ -107,7 +107,7 @@
     token = secretKey;
     try {
       const whoami = await request('GET', '/auth/whoami');
-      if (!Array.isArray(whoami.scopes) || !whoami.scopes.includes('admin')) {
+      if (!(whoami.capabilities?.panel_admin ?? (Array.isArray(whoami.scopes) && whoami.scopes.includes('admin')))) {
         throw new Error('当前密钥没有 admin 管理权限');
       }
       try { localStorage.setItem('qq_admin_key', secretKey); } catch (_) {}

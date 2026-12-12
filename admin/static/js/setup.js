@@ -463,7 +463,7 @@ async function tryLogin(key, silent) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const identity = await r.json();
     if (sequence !== _loginSequence) return false;
-    if (!Array.isArray(identity.scopes) || !identity.scopes.includes('admin')) {
+    if (!(identity.capabilities?.panel_admin ?? (Array.isArray(identity.scopes) && identity.scopes.includes('admin')))) {
       document.getElementById('auth-err').textContent = t('auth.admin_required', '这个密钥有效，但没有管理权限，请使用管理密钥。');
       return false;
     }

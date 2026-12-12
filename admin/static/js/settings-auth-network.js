@@ -185,7 +185,7 @@ async function loadAuthTokens() {
     const legacyIdentity = document.getElementById('at-whoami');
     if (legacyIdentity) legacyIdentity.textContent = `当前身份: ${whoami.label}`;
     _renderAuthCapabilitySummary(whoami);
-    _renderAuthTokensTable(tokensResp.tokens || []);
+    _renderAuthTokensTable(tokensResp.tokens || [], tokensResp.bootstrap_configured);
   } catch (e) {
     body.innerHTML = `<div class="empty">加载失败: ${_atErrMsg(e)}</div>`;
     const summary = document.getElementById('at-capability-summary');
@@ -193,25 +193,32 @@ async function loadAuthTokens() {
   }
 }
 
+function authAccessText(access) {
+  if (!access) return '状态未知';
+  const sources = {bootstrap: '部署密钥', profile: '预设权限', owner_profile: '统一登录', scopes: '自定义权限'};
+  const statuses = {disabled: '已停用', expired: '已过期', invalid_expiry: '到期时间无效'};
+  return [statuses[access.status] || (access.admin ? '可管理' : '无管理权限'),
+    sources[access.source], access.profile,
+    access.expires_at && access.status !== 'invalid_expiry' ? '到期 ' + access.expires_at : ''].filter(Boolean).join(' · ');
+}
+
 function _renderAuthCapabilitySummary(whoami) {
   const el = document.getElementById('at-capability-summary');
   if (!el) return;
   const scopes = [...new Set(whoami.scopes || [])].sort();
-  const profile = Object.entries(_atProfiles).find(([, values]) =>
-    values.length === scopes.length && values.every(scope => scopes.includes(scope))
-  )?.[0] || 'custom scopes';
+  const access = authAccessText(whoami.access);
   el.innerHTML = `<div class="admin-field-grid admin-field-grid-single">
     <div><div class="admin-source-hint">当前身份</div><strong>${escapeHtml(whoami.label || 'unknown')}</strong></div>
-    <div><div class="admin-source-hint">Profile</div><strong>${escapeHtml(profile)}</strong></div>
+    <div><div class="admin-source-hint">管理权限</div><strong>${escapeHtml(access)}</strong></div>
     <div><div class="admin-source-hint">Scopes</div><div class="admin-scope-list">${scopes.length ? scopes.map(scope => `<span class="badge badge-accent">${escapeHtml(scope)}</span>`).join(' ') : '无 scope'}</div></div>
   </div>`;
 }
 
-function _renderAuthTokensTable(tokens) {
+function _renderAuthTokensTable(tokens, bootstrapConfigured) {
   const body = document.getElementById('at-table-body');
   const rows = [];
 
-  rows.push(`
+  if (bootstrapConfigured) rows.push(`
     <tr title="修改：config.yaml 的 admin.secret_key，或环境变量 YEXUAN_ADMIN_SECRET（env 优先）">
       <td><strong>legacy-admin</strong></td>
       <td>admin</td>
@@ -224,9 +231,7 @@ function _renderAuthTokensTable(tokens) {
 
   for (const t of tokens) {
     const isSelf = t.label === _atWhoamiLabel;
-    const statusBadge = t.disabled
-      ? '<span class="badge">○ disabled</span>'
-      : '<span class="badge badge-success">● active</span>';
+    const statusBadge = escapeHtml(authAccessText(t.access));
     const scopesText = (t.scopes || []).join(', ');
     const scopesShort = scopesText.length > 30 ? scopesText.slice(0, 30) + '…' : scopesText;
     const rawLabel = String(t.label || '');
@@ -237,8 +242,8 @@ function _renderAuthTokensTable(tokens) {
         <td>${safeLabel}${isSelf ? ' <span class="badge badge-warn" title="这是你当前登录使用的 token">当前</span>' : ''}</td>
         <td title="${safeScopes}">${escapeHtml(scopesShort)}</td>
         <td>${statusBadge}</td>
-        <td>${t.created_at ? t.created_at.slice(0, 10) : '—'}</td>
-        <td><span class="badge">${t.hash_prefix}</span></td>
+        <td>${t.created_at ? escapeHtml(t.created_at.slice(0, 10)) : '—'}</td>
+        <td><span class="badge">${escapeHtml(t.hash_prefix)}</span></td>
         <td style="white-space:nowrap">
           <button class="btn btn-ghost btn-sm" data-action="confirmRotateToken" data-action-args='${escapeHtml(JSON.stringify([rawLabel]))}'>Rotate</button>
           <button class="btn btn-ghost btn-sm" data-action="confirmToggleToken" data-action-args='${escapeHtml(JSON.stringify([rawLabel, !t.disabled]))}'>${t.disabled ? 'Enable' : 'Disable'}</button>

@@ -146,21 +146,28 @@ def list_records() -> list[TokenRecord]:
     return get_records()
 
 
-def _is_expired(record: TokenRecord) -> bool:
-    if not record.expires_at:
-        return False
+def expiry_state(value: str | None) -> str:
+    """Use the same expiry check for authentication, validation and display."""
+    if value is None:
+        return "active"
+    if not isinstance(value, str) or not value.strip():
+        return "invalid_expiry"
     try:
-        expires = datetime.fromisoformat(record.expires_at)
-    except ValueError:
-        return False
-    now = datetime.now(expires.tzinfo) if expires.tzinfo else datetime.now()
-    return now >= expires
+        expires = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+        now = datetime.now(expires.tzinfo) if expires.tzinfo else datetime.now()
+        return "expired" if now >= expires else "active"
+    except (ValueError, OverflowError):
+        return "invalid_expiry"
+
+
+def token_status(record: TokenRecord) -> str:
+    return "disabled" if record.disabled else expiry_state(record.expires_at)
 
 
 def find_by_hash(token_hash: str) -> TokenRecord | None:
     """按 sha256 摘要查表；跳过 disabled / 已过期记录。用 hmac.compare_digest 逐条比对。"""
     for record in get_records():
-        if record.disabled or _is_expired(record):
+        if token_status(record) != "active":
             continue
         if hmac.compare_digest(record.hash, token_hash):
             return record
@@ -180,6 +187,8 @@ def _validate_label(label: str, *, allow_reserved: bool = False) -> None:
 def create_token(label: str, *, scopes: list[str], expires_at: str | None = None) -> str:
     """新建一条 token 记录，返回明文（仅此一次，调用方负责展示后立即丢弃）。"""
     _validate_label(label)
+    if expiry_state(expires_at) == "invalid_expiry":
+        raise ValueError("到期时间无效，请使用 ISO 8601 日期时间")
     expand_scopes(scopes)  # 校验 scope/profile 名称合法，展开结果本身不需要
     entries = _read_raw(for_update=True)
     if any(e.get("label") == label for e in entries):
