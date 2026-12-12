@@ -14,6 +14,8 @@ PROFILES = "/model-presets/routing-profiles/"
 
 
 def allowed(method, path):
+    if path in {"/model-presets/presets/primary/rename", "/model-presets/presets/alternate"}:
+        return method in {"POST", "PUT"}
     return ((method, path) in {("PATCH", MCP), ("POST", MCP + "/reconnect")} or
             (method in {"PUT", "POST", "PATCH"} and path.startswith(PROFILES)))
 
@@ -185,6 +187,45 @@ def exercise_routing(m, page, checks):
     checks["valid_edit_one_commit"] = len(changes) == 1 and 200 <= changes[0][2] < 300
 
 
+def exercise_preset(m, page, checks):
+    from core.config_loader import reload_config
+
+    before = m.file.read_bytes()
+    for valid in (False, True):
+        m.file.write_bytes(before)
+        reload_config()
+        page.reload()
+        page.locator("#auth-overlay").wait_for(state="hidden")
+        page.evaluate("async()=>await goto('model-routing',{section:'model-text'})")
+        page.locator('[data-preset-name="primary"][data-action="openPresetModal"]').click()
+        page.locator("#mr-preset-name").fill("alternate")
+        page.locator("#mr-preset-model").fill("next-model")
+        if not valid:
+            page.locator("#mr-preset-api-protocol").select_option("responses")
+            if not page.locator("#mr-preset-advanced").evaluate("e=>e.open"):
+                page.locator("#mr-preset-advanced > summary").click()
+            page.locator("#mr-preset-force-stream").check()
+        start = len(m.writes)
+        page.locator('[data-action="submitPresetModal"]').click()
+        if valid:
+            page.locator("#mr-preset-modal").wait_for(state="hidden")
+        else:
+            page.wait_for_function("()=>!!document.querySelector('#mr-preset-err').textContent.trim()")
+        writes = m.writes[start:]
+        report("preset_" + str(valid), [(verb, path, status) for verb, path, status, *_ in writes])
+        if valid:
+            model = m.disk()["model_presets"]
+            checks["preset_valid"] = (
+                model["default_preset"] == "alternate" and "primary" not in model["presets"]
+                and model["presets"]["alternate"]["model"] == "next-model"
+                and model["fallback_routes"]["renamed"]["chat"] == "alternate"
+            )
+            checks["preset_one_commit"] = len(writes) == 1 and writes[0][2] == 200
+        else:
+            checks["preset_invalid_no_mutation"] = before == m.file.read_bytes()
+            checks["preset_invalid_no_success"] = not any(200 <= row[2] < 300 for row in writes)
+
+
 def main():
     with mounted(allowed) as m, patch("core.mcp_client.server_runtime", runtime), \
             patch("core.mcp_client.reload_server_from_config", AsyncMock(return_value=False)) as reload_server:
@@ -196,6 +237,7 @@ def main():
         checks = {}
         exercise_mcp(m, page, checks, reload_server)
         exercise_routing(m, page, checks)
+        exercise_preset(m, page, checks)
         report("checks", checks)
         assert not m.errors
         assert all(checks.values()), [key for key, ok in checks.items() if not ok]
