@@ -78,50 +78,100 @@ _HISTORY_CHARS = 16000
 _HISTORY_BYTES = 192 * 1024
 
 
+def _rounds(turns, dream_id=None):
+    """Only consecutive valid user/assistant records may form an exchange."""
+    pending = None
+    pairs = []
+    for row in turns:
+        if (not isinstance(row, dict) or not isinstance(row.get("content"), str)
+                or (dream_id and row.get("dream_id") != dream_id)):
+            pending = None
+            continue
+        if row.get("role") == "user":
+            pending = row
+            continue
+        if (pending and row.get("role") == "assistant"
+                and pending.get("dream_id") == row.get("dream_id")):
+            pairs.append((pending, row))
+        pending = None
+    return pairs
+
+
+def _recent(pairs, *, rounds=_HISTORY_ROUNDS, chars=_HISTORY_CHARS):
+    start = len(pairs)
+    for user, assistant in reversed(pairs[-rounds:]):
+        chars -= len(user["content"]) + len(assistant["content"])
+        if chars < 0:
+            break
+        start -= 1
+    return start
+
+
 def history_window(turns):
-    """Newest complete exchanges only. A long single exchange is not split."""
-    budget = _HISTORY_CHARS
-    start = len(turns)
-    for _ in range(_HISTORY_ROUNDS):
-        if start < 2:
-            break
-        user, assistant = turns[start - 2:start]
-        if user.get("role") != "user" or assistant.get("role") != "assistant":
-            break
-        budget -= len(user.get("content") or "") + len(assistant.get("content") or "")
-        if budget < 0:
-            break
-        start -= 2
-    return turns[start:]
+    pairs = _rounds(turns)
+    return [row for pair in pairs[_recent(pairs):] for row in pair]
+
+
+def _excerpt(pair):
+    out = []
+    for row in pair:
+        text = row["content"]
+        if len(text) > 108:
+            text = text[:68] + "…" + text[-39:]
+        # Keep original role attribution. Never elevate dialogue to system text.
+        out.append({"role": row["role"], "content": "〔本梦早先片段〕" + text})
+    return out
+
+
+def _window(pairs, opening, truncated):
+    if not pairs:
+        return opening if truncated else []
+    start = _recent(pairs)
+    brief = []
+    if truncated or start:
+        start = _recent(pairs, rounds=_HISTORY_ROUNDS - 2, chars=_HISTORY_CHARS - 512)
+        brief = list(opening)
+        if start > 1 or (start and truncated):
+            brief.extend(_excerpt(pairs[start - 1]))
+    return brief + [row for pair in pairs[start:] for row in pair]
 
 
 def prompt_history(uid: str, dream_id: str, state: dict, *, char_id: str):
     """A verified cursor avoids reparsing the whole archive on every turn."""
     path = _tmp_path(uid, char_id=char_id)
     cursor = state.get("dream_history_cursor") or {}
-    if (isinstance(cursor, dict) and cursor.get("id") == dream_id and path.exists() and cursor.get("size") == path.stat().st_size
-            and isinstance(cursor.get("turns"), int) and cursor["turns"] >= 0):
+    cached = (isinstance(cursor, dict) and cursor.get("id") == dream_id and path.exists()
+              and cursor.get("size") == path.stat().st_size and isinstance(cursor.get("turns"), int)
+              and cursor["turns"] >= 0 and "opening" in cursor)
+    truncated = cached and cursor["size"] > _HISTORY_BYTES
+    records = []
+    if path.exists():
         with path.open("rb") as stream:
-            if cursor["size"] > _HISTORY_BYTES:
+            if truncated:
                 stream.seek(-_HISTORY_BYTES, 2)
                 stream.readline()
-            records = []
             for line in stream:
                 try:
-                    item = json.loads(line)
+                    records.append(json.loads(line))
                 except (ValueError, UnicodeError):
-                    continue
-                if isinstance(item, dict) and item.get("dream_id") == dream_id:
-                    records.append(item)
-        return history_window(records), cursor["turns"]
-    turns = [row for row in read_current(uid, char_id=char_id) if isinstance(row, dict) and row.get("dream_id") == dream_id]
-    return history_window(turns), sum(row.get("role") == "assistant" for row in turns)
+                    records.append(None)  # a corrupt line breaks adjacency
+    pairs = _rounds(records, dream_id)
+    count = cursor["turns"] if cached else len(pairs)
+    opening = cursor["opening"] if cached else (_excerpt(pairs[0]) if pairs else [])
+    if (not isinstance(opening, list) or len(opening) != 2 or not _rounds(opening)
+            or any(len(row["content"]) > 128 for row in opening)):
+        opening = []
+    return _window(pairs, opening, truncated), count, opening
 
 
-def save_cursor(uid: str, state: dict, turns: int, *, char_id: str):
+def save_cursor(uid, state, turns, opening, user_msg, reply, *, char_id):
     path = _tmp_path(uid, char_id=char_id)
     if path.exists():
-        state["dream_history_cursor"] = {"id": state["dream_id"], "size": path.stat().st_size, "turns": turns}
+        state["dream_history_cursor"] = {
+            "id": state["dream_id"], "size": path.stat().st_size, "turns": turns,
+            "opening": opening or _excerpt([{"role": "user", "content": user_msg},
+                                            {"role": "assistant", "content": reply}]),
+        }
 
 
 def archive_current(user_id: str | int, dream_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> bool:

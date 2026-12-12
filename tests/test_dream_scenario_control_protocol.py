@@ -314,9 +314,12 @@ def test_scenario_control_stripped_from_reply_and_log(sandbox):
     fake_msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
     logged_assistant_turns: list[str] = []
 
+    from core.dream.dream_log import append_turn as real_append
+
     def _capture_turn(uid, did, role, content, **kw):
         if role == "assistant":
             logged_assistant_turns.append(content)
+        return real_append(uid, did, role, content, **kw)
 
     with (
         patch("core.dream.dream_log.read_current", return_value=[]),

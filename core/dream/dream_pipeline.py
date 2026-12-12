@@ -414,7 +414,7 @@ async def dream_turn(
     context_snapshot = state.get("context_snapshot", {})
 
     from core.dream.dream_log import append_turn, prompt_history, save_cursor
-    dream_history, _dream_turn_index = prompt_history(uid, dream_id, state, char_id=char_id)
+    dream_history, _dream_turn_index, opening = prompt_history(uid, dream_id, state, char_id=char_id)
 
     # Load settings (lorebook + boundary_level + reality_context_full_turns)
     from core.dream.dream_settings import load as _load_settings
@@ -807,7 +807,7 @@ async def dream_turn(
     assistant_turn_id = f"{dream_id}:assistant:{_dream_turn_index + 1}"
     if state.get("dream_mode") == "scenario":
         state["last_assistant_turn_id"] = assistant_turn_id
-    save_cursor(uid, state, _dream_turn_index + 1, char_id=char_id)
+    save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id)
     if not write_state(uid, state):
         return {"error": "dream_state_unavailable", "reply": ""}
     if scenario_reconcile_request is not None:
