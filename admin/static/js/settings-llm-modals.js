@@ -254,16 +254,26 @@ function openProfileModal(name) {
     const hint = document.createElement('small');
     primary.parentElement.appendChild(hint);
     const update = () => {
+      if (cat === 'sandbox_worker' || cat === 'invariants_relation') {
+        const scope = cat === 'sandbox_worker' ? _mrData.active_routing : existingName;
+        const published = _mrData.routing_effective?.[scope]?.[cat];
+        if (!published) {
+          hint.textContent = t('g2.09.pending', '保存后显示实际连接');
+          return;
+        }
+        const names = {profile:published.effective_profile, preset:published.effective_preset,
+                       backup:published.fallback_preset || t('routing.fallback.off', '关闭')};
+        hint.textContent = cat === 'sandbox_worker'
+          ? t('g2.09.sandbox', '当前全局 {profile} · 主 {preset} · 备 {backup}', names)
+          : t('g2.09.relation', '已保存方案：{preset} · 备 {backup}', names);
+        return;
+      }
       const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
       const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
         ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
-        : cat === 'sandbox_worker'
-          ? _mrData.default_preset || selected('chat')
         : cat === 'sensor_judge' || cat === 'scenario_reconcile'
           ? selected('intent') || selected('chat') || _mrData.default_preset
-          : cat === 'invariants_relation'
-            ? selected('summary') || _mrData.default_preset || selected('chat')
-            : _mrData.default_preset || selected('chat');
+          : _mrData.default_preset || selected('chat');
       const effective = primary.value || inherited || presetNames[0];
       const protocol = _mrData.presets[effective]?.api_protocol || 'chat_completions';
       hint.textContent = protocol === 'systemone'

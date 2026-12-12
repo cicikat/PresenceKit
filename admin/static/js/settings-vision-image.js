@@ -11,7 +11,7 @@ const IMAGE_PURPOSE_LABELS = {
   video_call_tool: () => '视频电话 · 按需查看摄像头（角色主动拉新帧）',
   computer_use: () => t('routing.computer_use', 'Computer Use · Windows 视觉定位'),
   screen: () => t('routing.screen_purpose', '屏幕截图 · 影子观察、按需看屏幕、手机自动化'),
-  artifact_vision: () => t('routing.artifact_vision_purpose', '产物与沙盒截图视觉检查 · 推荐配 Gemini Flash 等快速多模态 Preset；未单独指定时依次回退 screen、chat_upload 与全局 vision 配置'),
+  artifact_vision: () => t('g2.08.inspection', '产物与沙盒截图视觉检查'),
 };
 const CAMERA_PURPOSES = ['video_call', 'video_call_tool'];
 // phone_automation is not listed: phone automation now follows the screen route,
@@ -60,16 +60,23 @@ function renderImageRoutes() {
   const routes = _imagePresetCatalog.routes || {};
   const fallbacks = _imagePresetCatalog.fallbacks || {};
   const renderRow = purpose => {
-    const selected = routes[purpose] || '';
+    const inspection = purpose === 'artifact_vision'
+      ? (_imagePresetCatalog.purposes || []).find(row => row.purpose === purpose) : null;
+    const selected = inspection?.inherited ? '' : routes[purpose] || '';
     const camera = CAMERA_PURPOSES.includes(purpose);
     const computerUse = purpose === 'computer_use';
     const available = computerUse ? names.filter(name => presets[name]?.computer_use_ready === true || name === selected)
       : camera ? names.filter(name => presets[name]?.camera_ready === true || name === selected)
-      : FALLBACK_PURPOSES.includes(purpose) ? names.filter(name => (presets[name] || {}).kind === 'vision') : names;
+      : inspection || FALLBACK_PURPOSES.includes(purpose) ? names.filter(name => (presets[name] || {}).kind === 'vision') : names;
     const offOption = computerUse ? `<option value="">${t('routing.computer_use_off', '关闭 · 仅使用 UIA')}</option>`
       : camera ? '<option value="">关闭 · 未指定摄像头连接</option>'
       : FALLBACK_PURPOSES.includes(purpose) ? `<option value="">${t('routing.screen_off', '关闭 · 不分析屏幕截图')}</option>` : '';
-    const options = offOption
+    const inherit = inspection ? t('g2.08.inherit', '跟随上级：{connection}', {
+      connection:inspection.inherit_connection || '—',
+    }) : '';
+    const oldOff = inspection && !inspection.inherited && !available.includes(selected);
+    const options = (oldOff ? '<option disabled selected value="@off">' + escapeHtml(t('g2.08.off','当前未启用')) + '</option>' : '')
+      + (inspection ? '<option value="">' + escapeHtml(inherit) + '</option>' : offOption)
       + available.map(name => `<option value="${escapeHtml(name)}" ${name === selected ? 'selected' : ''} data-i18n-skip>${escapeHtml(name)}</option>`).join('');
     let fallbackCell = '';
     if (FALLBACK_PURPOSES.includes(purpose)) {
@@ -87,6 +94,7 @@ function renderImageRoutes() {
     `<tr class="image-route-group"><th colspan="2" scope="colgroup">${escapeHtml(group.label())}</th></tr>`
     + group.purposes.map(renderRow).join('')
   ).join('');
+  for (const field of root.querySelectorAll('select')) field.dataset.initial = field.value;
   const chatKind = (presets[routes.chat_upload] || {}).kind;
   const mode = document.getElementById('image-recognition-mode');
   if (mode) mode.value = chatKind === 'ocr' ? 'ocr' : 'vision';
@@ -296,31 +304,41 @@ async function deleteImagePreset(name) {
   }
 }
 async function saveImageRoutes() {
+  const save = document.querySelector('[data-action="saveImageRoutes"]');
+  if (save?.disabled) return;
   const body = {};
   for (const purpose of IMAGE_ROUTE_PURPOSES) {
     const select = document.getElementById('image-route-' + purpose);
-    const clearable = purpose === 'computer_use' || CAMERA_PURPOSES.includes(purpose) || FALLBACK_PURPOSES.includes(purpose);
-    if (CAMERA_PURPOSES.includes(purpose) && select?.value && select.value === _imagePresetCatalog.routes?.[purpose]
-        && !_imagePresetCatalog.presets?.[select.value]?.camera_ready) continue;
-    if (select && (select.value || clearable)) body[purpose] = select.value;
+    if (select && select.value !== select.dataset.initial) body[purpose] = select.value;
   }
   const fallbacks = {};
   for (const purpose of FALLBACK_PURPOSES) {
     const select = document.getElementById('image-fallback-' + purpose);
-    if (select) fallbacks[purpose] = select.value;
-  }
-  // A fallback equal to the (possibly just changed) primary is meaningless; clear it
-  // rather than let the save bounce with a 422 the owner did not cause.
-  for (const purpose of FALLBACK_PURPOSES) {
-    if (fallbacks[purpose] && fallbacks[purpose] === body[purpose]) fallbacks[purpose] = '';
+    if (!select) continue;
+    const value = select.value && select.value === body[purpose] ? '' : select.value;
+    if (value !== select.dataset.initial) fallbacks[purpose] = value;
   }
   if (Object.keys(fallbacks).length) body.fallbacks = fallbacks;
+  if (!Object.keys(body).length) return;
+  if (save) save.disabled = true;
   try {
-    await api('PUT', '/image-presets/routes', body);
-    await loadImageConnections();
-    toast(t('common.saved', '已保存'), 'ok');
+    const result = await api('PUT', '/image-presets/routes', body);
+    const inspection = result.purposes?.find(row => row.purpose === 'artifact_vision');
+    const verified = Object.entries(body).every(([key, value]) => {
+      if (key === 'fallbacks') return Object.entries(value).every(([k,v]) => (result.fallbacks?.[k] || '') === v);
+      if (key === 'artifact_vision' && !value) return inspection?.inherited === true;
+      return result.routes?.[key] === value && (key !== 'artifact_vision' || inspection?.inherited === false);
+    });
+    if (!verified) throw new Error(t('g2.08.unconfirmed', '未能确认保存结果，请刷新核对'));
+    _imagePresetCatalog = {..._imagePresetCatalog, ...result};
+    if (CAMERA_PURPOSES.some(key => key in body)) await loadNamedImagePresets();
+    else renderImageRoutes();
+    const inactive = 'artifact_vision' in body && !inspection?.ready;
+    toast(inactive ? t('g2.08.not_ready', '映射已保存，视觉连接尚不可用') : t('common.saved', '已保存'), inactive ? 'warn' : 'ok');
   } catch (e) {
-    toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err');
+    toast(e.message, e.configSaved ? 'warn' : 'err');
+  } finally {
+    if (save) save.disabled = false;
   }
 }
 async function loadImageConnections() {

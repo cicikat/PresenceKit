@@ -396,15 +396,15 @@
   <button class="btn btn-primary btn-sm" data-action="saveContextConfig" data-i18n="common.save">保存</button>
 </div></div><div class="card"><div class="cardhead"><h3 data-i18n="status.llm.title">LLM 生成参数</h3><button class="btn btn-ghost btn-sm" data-action="loadLlmParams" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
   
-  <p class="pk-muted-sm-mb-12" data-i18n="status.llm.hint">这是当前 chat preset 的兼容编辑入口；多模型场景优先在模型路由页编辑 preset。</p>
+  <p id="llm-sampling-target" role="status"></p>
   <div class="config-parameter-grid">
-    <label for="llm-max-tokens" class="field"><span>max_tokens <small data-i18n="status.llm.max_tokens">单次回复最大 token 数</small></span><output id="llm-max-tokens-val">1500</output><input type="range" id="llm-max-tokens" min="200" max="4000" step="100" value="1500" class="pk-range-full"></label>
+    <label for="llm-max-tokens" class="field"><span>max_tokens <small data-i18n="status.llm.max_tokens">单次回复最大 token 数</small></span><output id="llm-max-tokens-val">1000</output><input type="range" id="llm-max-tokens" min="100" max="4000" step="1" value="1000" class="pk-range-full"></label>
     <label for="llm-temperature" class="field"><span>temperature <small data-i18n="status.llm.temperature">值越高回复越随机，越低越保守</small></span><output id="llm-temp-val">0.70</output><input type="range" id="llm-temperature" min="0" max="2" step="0.05" value="0.7" class="pk-range-full"></label>
     <label for="llm-top-p" class="field"><span>top_p <small data-i18n="status.llm.top_p">核采样概率，配合 temperature 控制多样性</small></span><output id="llm-topp-val">0.90</output><input type="range" id="llm-top-p" min="0" max="1" step="0.05" value="0.9" class="pk-range-full"></label>
     <label for="llm-frequency-penalty" class="field"><span>frequency_penalty <small data-i18n="status.llm.frequency_penalty">惩罚重复词</small></span><output id="llm-fp-val">0.00</output><input type="range" id="llm-frequency-penalty" min="0" max="2" step="0.05" value="0" class="pk-range-full"></label>
   </div>
-  <div class="config-item-meta"><span data-i18n="runtime_config.source_chat_preset">来源：当前 chat preset</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
-  <button class="btn btn-primary btn-sm" data-action="saveLlmParams" data-i18n="common.save">保存</button>
+  <div class="config-item-meta"><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
+  <button class="btn btn-primary btn-sm" data-action="saveLlmParams" disabled data-i18n="common.save">保存</button>
 </div></div>
   </div>
 </section>

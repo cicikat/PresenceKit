@@ -110,9 +110,12 @@ def test_model_routing_page_exposes_profile_rename_delete_and_default_preset():
     source = read_admin_client_source()
     assert 'id="mr-default-preset-select"' in page
     assert "data-action=\"saveDefaultPreset\"" in page
-    assert "`/model-presets/routing-profiles/${encodeURIComponent(previousName)}/rename`" in source
-    assert "`/model-presets/routing-profiles/${encodeURIComponent(name)}`" in source
-    assert "api('DELETE', `/model-presets/routing-profiles/${encodeURIComponent(name)}`)" in source
+    assert "const path = '/model-presets/routing-profiles/' + encodeURIComponent(previousName)" in source
+    assert "api('POST', path + '/rename', {new_name:name, changes:body, revision:preview.revision})" in source
+    assert "api('PUT', '/model-presets/routing-profiles/' + encodeURIComponent(name), body)" in source
+    assert "const path = '/model-presets/routing-profiles/' + encodeURIComponent(name)" in source
+    assert "api('GET', path + '/impact')" in source
+    assert "api('DELETE', path + '?revision=' + encodeURIComponent(preview.revision))" in source
     assert "api('PUT', '/model-presets/default-preset'" in source
     assert "nameInput.disabled = false" in source.split("function openProfileModal(name)", 1)[1].split(
         "function closeProfileModal()", 1

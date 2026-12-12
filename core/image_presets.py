@@ -100,7 +100,11 @@ def _inherit_routes(routes: dict, stored_routes: dict) -> None:
     # legacy ``vision:`` connection behind chat_upload. An explicit route
     # (including an explicit empty handled by the caller) always wins.
     if "artifact_vision" not in stored_routes and not routes.get("artifact_vision"):
-        routes["artifact_vision"] = routes.get("screen") or routes.get("chat_upload", "")
+        routes["artifact_vision"] = _artifact_parent(routes)
+
+
+def _artifact_parent(routes: dict) -> str:
+    return routes.get("screen") or routes.get("chat_upload", "")
 
 
 def _read_fallbacks(block: dict, presets: dict, routes: dict) -> dict:
@@ -133,6 +137,13 @@ def snapshot(config: dict | None = None) -> dict:
         diagnostics = {}
         if purpose in CAMERA_PURPOSES:
             ready = video_call_ready(preset)[0]
+        elif purpose == "artifact_vision":
+            raw = (config.get("image_presets") or {}).get("routes") or {}
+            ready = preset.get("kind") == "vision" and connection_ready(preset)
+            diagnostics = {
+                "inherited": cat["synthesized"] or "artifact_vision" not in raw,
+                "inherit_connection": _artifact_parent(cat["routes"]),
+            }
         elif purpose == "computer_use":
             mode, reason = computer_use_transport(preset, _configured_vision_protocol(config, name))
             ready = mode != "unavailable"
@@ -485,6 +496,8 @@ def validate_preset(payload: dict) -> dict:
 def bootstrap_from_legacy(config: dict) -> dict:
     """Return a persistable ``image_presets`` block copied from legacy slots."""
     synthesized = _synthesize(config)
+    # A legacy snapshot has no explicit inspection route. Preserve inheritance.
+    synthesized["routes"].pop("artifact_vision", None)
     return {
         "presets": deepcopy(synthesized["presets"]),
         "routes": dict(synthesized["routes"]),

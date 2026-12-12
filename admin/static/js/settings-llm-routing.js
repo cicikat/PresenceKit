@@ -242,13 +242,15 @@ function _renderProfilesTable(profiles, presets, fallbackRoutes, routingEffectiv
   const rows = names.map(name => {
     const profile = profiles[name] || {};
     const fallback = fallbacks[name] || {};
+    const categoryLabel = cat => cat === 'sandbox_worker' && name !== effective[name]?.sandbox_worker?.effective_profile
+      ? t('g2.09.inactive', 'sandbox_worker（切为全局后）') : cat;
     const chips = Object.entries(profile).map(([cat, preset]) => {
       const fb = fallback[cat] || '';
       const fbLabel = fb ? ` / ${escapeHtml(fb)}` : '';
-      return `<span class="badge pk-m-xs">${escapeHtml(cat)}→${escapeHtml(preset)}${fbLabel}</span>`;
+      return `<span class="badge pk-m-xs">${escapeHtml(categoryLabel(cat))}→${escapeHtml(preset)}${fbLabel}</span>`;
     }).join('');
     const extraFallback = Object.entries(fallback).filter(([cat]) => !profile[cat]).map(([cat, preset]) =>
-      `<span class="badge pk-m-xs">${escapeHtml(cat)}→${t('routing.fallback.off', '关闭')} / ${escapeHtml(preset)}</span>`
+      `<span class="badge pk-m-xs">${escapeHtml(categoryLabel(cat))}→${t('routing.fallback.off', '关闭')} / ${escapeHtml(preset)}</span>`
     ).join('');
     const escapedName = escapeHtml(name);
     const refused = Object.values(effective[name] || {}).filter(info => info && info.fallback_refused_reason);
