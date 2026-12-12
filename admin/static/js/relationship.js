@@ -18,7 +18,10 @@ async function saveScreenPeekSettings() {
   try {
     await api('POST', '/settings/screen-peek', body);
     toast(t('status.screen.saved', '屏幕内容查看配置已保存'), 'ok');
-  } catch (e) { toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err'); }
+  } catch (e) {
+    if (e.configSaved) return toast(e.message, 'warn');
+    toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err');
+  }
 }
 
 
@@ -50,7 +53,7 @@ async function saveDeviceFileAgent() {
   try {
     await api('PUT', '/settings/feature-flags', {flags: {device_file_agent: toggle.checked}});
   } catch (error) {
-    toast(error.message, 'err');
+    toast(error.message, error.configSaved ? 'warn' : 'err');
   } finally {
     await loadDeviceFileAgent();
   }
@@ -165,7 +168,8 @@ async function saveComputerUse() {
     await api('PUT', '/settings/feature-flags', {flags: {computer_use: toggle.checked}});
     toast(t('common.saved', '已保存'), 'ok');
   } catch (error) {
-    toast(t('common.save_failed', '保存失败: {error}', {error: error.message}), 'err');
+    if (error.configSaved) toast(error.message, 'warn');
+    else toast(t('common.save_failed', '保存失败: {error}', {error: error.message}), 'err');
   }
   await loadComputerUse();
 }

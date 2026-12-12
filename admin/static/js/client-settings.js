@@ -76,7 +76,7 @@ async function toggleClientChannel(name) {
       ? await api('PUT', '/settings/feature-flags', {flags: {[name]: input.checked}})
       : await api('PUT', '/settings/clients', {[name]: input.checked});
     toast(result.restart_required?.length ? '已保存，重启后端后生效' : '已保存并生效', 'ok');
-  } catch (error) { toast(error.message, 'err'); }
+  } catch (error) { toast(error.message, error.configSaved ? 'warn' : 'err'); }
   finally { input.disabled = false; await loadClientSettings(); }
 }
 

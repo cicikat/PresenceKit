@@ -104,6 +104,7 @@ async function saveProxy() {
     _syncProxyModelHint();
     toast(t('status.proxy.saved', '代理配置已保存并热重载'), 'ok');
   } catch(e) {
+    if (e.configSaved) return toast(e.message, 'warn');
     toast(t('common.save_failed', '保存失败: {error}', {error: e.message}), 'err');
   }
 }

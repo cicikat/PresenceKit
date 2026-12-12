@@ -403,6 +403,7 @@ async function saveSetupOwner() {
     toast(t('setup.owner.saved', 'owner_id 已保存'), 'ok');
     await loadSetupPage({section: 'owner', expectedValues});
   } catch (e) {
+    if (e.configSaved) return toast(e.message, 'warn');
     toast(t('common.save_failed', '保存失败: {error}', {error: _setupErrMsg(e)}), 'err');
   }
 }

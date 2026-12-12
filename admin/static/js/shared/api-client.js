@@ -43,6 +43,11 @@ async function api(method, path, body, options = {}) {
     if (contentType.includes('text/html') || /^\s*<(!doctype|html)/i.test(text)) {
       throw new Error(`网关返回 HTML ${r.status}（疑似反代拦截或路径未命中，非后端 JSON 响应）`);
     }
+    if (r.status === 503 && r.headers.get('X-Presence-Config-Status') === 'saved-reload-failed') {
+      const error = new Error(t('settings_center.saved_reload_failed', '配置已保存，但重载未完成。请刷新核对生效状态。'));
+      error.configSaved = true;
+      throw error;
+    }
     if (!r.ok) {
       throw new Error(`HTTP ${r.status}: ${text}`);
     }

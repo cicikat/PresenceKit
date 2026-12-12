@@ -38,6 +38,7 @@ function centerSaved(result) {
   toast(restart ? t('settings_center.saved_some_settings_require_a_restart','已保存，部分设置需重启') : t('settings_center.saved','已保存'),'ok');
 }
 function centerSaveError(error, saved) {
+  if (error.configSaved) return toast(error.message,'warn');
   toast(saved ? t('settings_center.saved_unverified','已保存，状态核对失败，请刷新')
     : t('settings_center.save_error','保存失败：{error}',{error:error.message}),saved?'warn':'err');
 }
@@ -118,7 +119,7 @@ async function saveCenterSwitch(input, undo=null) {
       toast(t('settings_center.server_value','状态与提交值不同，已显示服务器返回值'),'warn');
     else centerSaved(result);
   } catch(error) {
-    if (!saved) input.checked=previous;
+    if (!saved && !error.configSaved) input.checked=previous;
     if (input.isConnected!==false) centerSaveError(error,saved);
   } finally {
     centerPending.delete(input);

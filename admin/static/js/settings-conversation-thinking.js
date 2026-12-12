@@ -175,7 +175,7 @@ async function saveThinkingSettings(){
     showThinkingVoicePreview(await api('GET','/settings/thinking'), root);
     if(status)status.textContent=t('settings_center.saved_applies_to_future_requests',"已保存，后续请求生效");
   }catch(error){
-    if(status)status.textContent=t('settings_center.save_error','保存失败：{error}',{error:error.message});
+    if(status)status.textContent=error.configSaved ? error.message : t('settings_center.save_error','保存失败：{error}',{error:error.message});
   }finally{
     if(button)button.disabled=false;
   }
@@ -185,5 +185,5 @@ async function saveConversationSection(i){
   const inputs=[...root.querySelectorAll('[data-field]')];if(inputs.some(input=>!input.reportValidity()))return;
   inputs.forEach(input=>body[input.dataset.field]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value);
   const button=root.querySelector('button');button.disabled=true;
-  try{await api(method,path,body);root.querySelector('[data-save-status]').textContent=t('settings_center.saved_applies_to_future_requests',"已保存，后续请求生效");}catch(error){root.querySelector('[data-save-status]').textContent=t('settings_center.save_error','保存失败：{error}',{error:error.message});}finally{button.disabled=false;}
+  try{await api(method,path,body);root.querySelector('[data-save-status]').textContent=t('settings_center.saved_applies_to_future_requests',"已保存，后续请求生效");}catch(error){root.querySelector('[data-save-status]').textContent=error.configSaved ? error.message : t('settings_center.save_error','保存失败：{error}',{error:error.message});}finally{button.disabled=false;}
 }
