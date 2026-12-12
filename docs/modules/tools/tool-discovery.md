@@ -78,6 +78,10 @@ Chat Completions assistant/tool 对与 Responses continuation items/call_id 沿�
   owner-turn service 复用 `run_owner_chat_turn`。Path A 的显式 get_time 快速路径、已完成工具排除、
   owner/private/FC 开关、conversation gate、turn sink、WS、poll/ack、TTL、通知与中继均保留。
 
+## 本地分类回放
+
+用公共配置和本地 Ollama 运行 `python -m tests.replay_tool_selection --model <模型名>`。仅向回环地址发送固定的合成问题与注册表中选定的工具定义。比较相同模型、选项及问题下首次入口、最多三次请求内选中的具体工具和累计 prompt_eval_count。加载入口始终只接受空对象，带业务参数的入口单列为失败。回放不执行具体操作，不验证完成率或真实授权环境。对照不同版本时同时注明提前停止的样本数。
+
 ## 验证边界
 
 定向测试覆盖发现、权限收窄、MCP、确认、relay、预算、观测、协议及三通道接线。

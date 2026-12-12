@@ -442,8 +442,7 @@ class ToolTurnRunner:
                 "Do not invent capability names, outcomes, or parameters. " + recap[:6000]
             )})
         loop_msgs.insert(0, {"role": "system", "_layer": "11.6_tool_discovery", "content": (
-            _pt('已列出定义的工具可直接调用。折叠的工具先调用 load_tools_<分类>，下一轮按具体定义传参。加载分类不代表已执行。')
-            + ((_pt('找工具的方向：') + discovery.routing_hint()) if discovery.routing_hint() else "")
+            discovery.guidance()
             + ("\n" + image_hint if image_hint else "")
         )})
         image_refs = [

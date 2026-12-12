@@ -54,6 +54,13 @@ LOAD_ACTION_HINTS = {
 # One line per category: when to reach for it. Only categories that are actually
 # exposed this turn are rendered (see routing_hint()).
 ROUTES = {
+    "character_plans": "自己的长期目标和自唤醒",
+    "device_files": "读写授权工作区文件",
+    "cloud_tasks": "查询或操作云沙盒任务",
+    "web_preview": "本地网页预览和截图",
+    "image_inspection": "用视觉模型检查已有图片",
+    "credential_vault": "查询凭据元数据",
+
     "self": "想长期记住或整理自己的东西",
     "memory": "想起以前的事",
     "schedule": "答应了到点提醒",
@@ -121,6 +128,12 @@ class ToolDiscovery:
         parts = [f"{_pt(ROUTES[c])} → {c}" for c in ROUTES if c in self.groups]
         return "；".join(parts) + "。" if parts else ""
 
+    def guidance(self) -> str:
+        hint = self.routing_hint()
+        return (_pt('已有定义的工具直接调用。load_tools_ 开头的入口只加载定义，参数必须是空对象 {}。下一轮才给具体工具传业务参数。')
+                + (_pt('找工具的方向：') + hint if hint else "")
+                + _pt('例如 {"name":"load_tools_分类名","arguments":{}}。所有加载入口均无参数，禁止提前传 action、文件名或 ID。'))
+
     def schemas(self) -> list[dict]:
         result = list(self.direct)
         for category, description in DISCOVERY_GROUPS.items():
@@ -132,7 +145,7 @@ class ToolDiscovery:
             else:
                 result.append({"type": "function", "function": {
                     "name": PREFIX + category,
-                    "description": ((_pt('加载') + f'{description}' + _pt('的工具定义。') + f'{self._contents(category)}' + _pt('只发现工具，不执行任何业务操作；下一轮才能调用具体工具。'))),
+                    "description": ((_pt('加载') + f'{description}' + _pt('的工具定义。') + f'{self._contents(category)}' + _pt('仅加载，参数固定为 {}。'))),
                     "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
                 }})
         return deepcopy(result)

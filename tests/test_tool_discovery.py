@@ -123,6 +123,12 @@ async def test_folded_tools_keep_permission_category_and_load_independently(
     script.extend([turn(call(entry)), turn(call(name)), turn(content="好了")])
     await run(allowed_tool_names=frozenset({name}))
     assert requests[0]["names"] == [entry]
+    # A folded group needs its own direction even when its permission category is absent.
+    guide = next(m["content"] for m in requests[0]["messages"] if m.get("_layer") == "11.6_tool_discovery")
+    assert f"→ {loader}" in guide
+    if loader != category:
+        assert f"→ {category}" not in guide
+    assert '"arguments":{}' in guide
     assert name in requests[0]["tools"][0]["function"]["description"]
     assert requests[1]["names"] == [name]
     assert [item[0] for item in executions] == [name]
