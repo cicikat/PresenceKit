@@ -56,7 +56,7 @@ function _renderAutonomyFunnel(host, funnel) {
     const totals = data.totals || {};
     const rows = Object.entries(data.by_source || {});
     const totalLine = keys.filter(name => totals[name]).map(name => `${labels[name]} ${totals[name]}`).join('；') || '暂无可用记录';
-    const sourceTable = rows.length ? `<table><thead><tr><th>来源</th>${keys.map(name => `<th>${escapeHtml(labels[name])}</th>`).join('')}</tr></thead><tbody>${rows.map(([source, counts]) => `<tr><td>${escapeHtml(source)}</td>${keys.map(name => `<td>${Number(counts[name] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+    const sourceTable = rows.length ? `<div class="tbl-wrap" tabindex="0" role="region" aria-label="${escapeHtml(title)}"><table><thead><tr><th>来源</th>${keys.map(name => `<th>${escapeHtml(labels[name])}</th>`).join('')}</tr></thead><tbody>${rows.map(([source, counts]) => `<tr><td>${escapeHtml(source)}</td>${keys.map(name => `<td>${Number(counts[name] || 0)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
     return `<section class="autonomy-funnel-window"><strong>${escapeHtml(title)}</strong><p class="autonomy-hint">${escapeHtml(totalLine)}</p>${sourceTable}</section>`;
   }).join('');
 }

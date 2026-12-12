@@ -10,7 +10,7 @@
       </div>
       <button class="btn btn-ghost btn-sm" type="button" data-action="loadOverview" data-i18n="common.refresh">Refresh</button>
     </div>
-    <div id="overview-effective-state" class="tbl-wrap">
+    <div id="overview-effective-state" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="overview-effective-title">
       <div class="loading" data-i18n="common.loading">Loading...</div>
     </div>
   </section>
@@ -130,24 +130,24 @@
 
   <div id="autonomy-overview" class="autonomy-overview"><div class="loading" data-i18n="autonomy.loading">正在读取当前唤醒状态…</div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.delivery.title">主动消息投递回执</h3><p class="autonomy-hint" data-i18n="autonomy.delivery.hint">通道接受不代表客户端收到。手机 ACK 仅表示已持久收件，不代表用户已读；桌面暂无正文收件确认。未知结果不会自动重发。</p></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-delivery-label" data-i18n="autonomy.delivery.title">主动消息投递回执</h3><p class="autonomy-hint" data-i18n="autonomy.delivery.hint">通道接受不代表客户端收到。手机 ACK 仅表示已持久收件，不代表用户已读；桌面暂无正文收件确认。未知结果不会自动重发。</p></div></div><div class="cardbody">
 
-    <div id="autonomy-delivery-receipts" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-delivery-receipts" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-delivery-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
   <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.funnel.title">主动交付漏斗</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-funnel" class="tbl-wrap"><div class="loading" data-i18n="autonomy.funnel.loading">正在读取漏斗…</div></div>
+    <div id="autonomy-funnel"><div class="loading" data-i18n="autonomy.funnel.loading">正在读取漏斗…</div></div>
   </div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.tools.title">当前自主工具</h3></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-tools-label" data-i18n="autonomy.tools.title">当前自主工具</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-tools" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-tools" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-tools-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
-  <div class="card"><div class="cardhead"><div><h3 data-i18n="autonomy.runs.title">最近运行</h3></div></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><div><h3 id="status-runs-label" data-i18n="autonomy.runs.title">最近运行</h3></div></div><div class="cardbody">
 
-    <div id="autonomy-runs" class="tbl-wrap" data-i18n="common.loading">加载中…</div>
+    <div id="autonomy-runs" class="tbl-wrap" tabindex="0" role="region" aria-labelledby="status-runs-label" data-i18n="common.loading">加载中…</div>
   </div></div>
 
 </div>
