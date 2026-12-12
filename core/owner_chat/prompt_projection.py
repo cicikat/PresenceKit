@@ -136,7 +136,11 @@ def project(messages, refs, *, history_cap=HISTORY):
             used += len(content)
     for row in rows:
         if row.get("_layer") == "thread_anchor":
-            row["content"] = ""  # Never reconstruct legacy pseudo-items.
+            meta = row.get("_provenance") or {}
+            if not (row.get("role") == "user" and meta.get("mode") == "session_working_memory"
+                    and meta.get("source") == "user_message" and meta.get("trust") == "untrusted_data"
+                    and len(row["content"]) <= ANCHOR):
+                row["content"] = ""
         if row.get("_layer") == "9.5_episodic_top" and any(
                 item.get("_layer") == "6c_episodic" for item in rows):
             row["content"] = ""

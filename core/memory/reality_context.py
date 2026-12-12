@@ -188,7 +188,8 @@ class RealityContextReader:
                     logger.debug("[task_routing] hint skip: %s", _hint_exc)
                 _wm = _preview
                 _wm_state_now = _wm_turn.get("state") or {}
-                _wm_active_now = _wm_state_now.get("active_thread") or {}
+                _wm_active_now = ({} if _wm_diag.get("transition") == "SIDE_TURN"
+                                  else _wm_state_now.get("active_thread") or {})
                 from core.memory.session_working_memory import (
                     get_merged_tags as _wm_merged,
                 )
@@ -369,17 +370,17 @@ class RealityContextReader:
                 _wm_diag["recall"] = _wm_recall.get("diagnostics") or {}
                 _wm_diag["q6_fact_ids"] = list(_q6_fact_ids)
                 _wm_diag["fact_route"] = _fact_route
-                _wm_anchor = _wm.build_thread_anchor(
-                    owner_id=uid, character_id=char_id,
-                    session_id=_wm_session_id, space_id=space_id,
-                    covered=[content, *(h.get("content") for h in history if h.get("role") == "user")])
+                if _wm_diag.get("transition") not in {"SIDE_TURN", "SWITCH", "CLOSE", "BRANCH"}:
+                    _wm_anchor = _wm.build_thread_anchor(
+                        owner_id=uid, character_id=char_id,
+                        session_id=_wm_session_id, space_id=space_id,
+                        covered=[content, event_search_result, episodic_result, *(h.get("content") for h in history)],
+                        covered_ids=_er_event_ids, scope=scope)
                 if (not space_id and not group_id and scope.domain == "reality"
                         and _wm_session_id == f"reality:{uid}:{char_id}"):
                     from core.agent_runtime.commitment_dialogue import READING, topic_anchor
                     if READING.search(content):
                         _reading_continuation = await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
-                _wm_diag["anchor_chars"] = len(_wm_anchor)
-                _wm_diag["anchor_estimated_tokens"] = len(_wm_anchor) // 2
             except Exception as _wm_recall_exc:
                 logger.debug("[working_memory] recall merge skip: %s",
                              _wm_recall_exc)
@@ -401,6 +402,13 @@ class RealityContextReader:
 
         profile              = await profile_future
         mid_term_text        = await mid_term_future
+        if _wm_anchor:
+            from core.memory.topic_excerpts import project
+            _wm_anchor = project(_wm_anchor.rows, [mid_term_text],
+                                 {ref for _, ids in getattr(mid_term_text, "rows", ()) for ref in ids})
+        if _wm_diag:
+            _wm_diag["anchor_chars"] = len(_wm_anchor)
+            _wm_diag["anchor_estimated_tokens"] = round(len(_wm_anchor) / 1.7, 1)
         user_identity_text   = await user_identity.format_for_prompt(uid, char_id=char_id)
         # Character-owned user facts; no cross-character fallback
         user_facts_text      = user_facts.format_for_prompt(uid, char_id=char_id)

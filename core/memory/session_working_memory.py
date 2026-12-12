@@ -36,6 +36,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from core.scoped_file_lock import file_lock
+from core.memory.topic_excerpts import append_excerpt, build_anchor
 import copy
 import hashlib
 import json
@@ -146,40 +147,6 @@ def _clip_list(items, limit: int = MAX_LIST_ITEMS) -> list[str]:
 def _scope_key(owner_id, character_id, session_id, space_id=None) -> str:
     return "\x1f".join([str(owner_id), str(character_id), str(session_id),
                         str(space_id or "")])
-
-
-def _excerpt_ends(thread: dict) -> list:
-    """Older writers can replace the summary without maintaining offsets."""
-    length = len(thread.get("summary", ""))
-    spans = thread.get("excerpt_ends")
-    last = 0
-    if isinstance(spans, list) and spans:
-        for pair in spans:
-            if not (isinstance(pair, list) and len(pair) == 2 and
-                    type(pair[0]) is int and last < pair[0] <= length):
-                break
-            last = pair[0]
-        else:
-            if last == length:
-                return spans
-    return [[length, None]] if length else []
-
-
-def _append_excerpt(thread: dict, message: MessageRecord, *, created: bool) -> None:
-    """Keep offsets into the existing bounded summary; never store a second quote."""
-    text = _clip(message.text, MAX_ITEM_CHARS)
-    summary = thread.get("summary", "")
-    if created:
-        thread["topic_ts"] = message.ts
-        if summary:
-            thread["excerpt_ends"] = [[len(summary), message.ts]]
-    if not text or text in summary:
-        return
-    ends = _excerpt_ends(thread)
-    joined = f"{summary}；{text}" if summary else text
-    cut = max(0, len(joined) - MAX_SUMMARY_CHARS)
-    thread["summary"] = joined[cut:]
-    thread["excerpt_ends"] = [[end - cut, ts] for end, ts in [*ends, [len(joined), message.ts]] if end > cut]
 
 
 def _new_thread(*, topic, summary="", evidence_refs=None,
@@ -645,14 +612,13 @@ class SessionWorkingMemory:
             if active is None:
                 new_state["active_thread"] = _new_thread(
                     topic=_extract_topic(message.text),
-                    summary=_clip(message.text, MAX_SUMMARY_CHARS),
                     evidence_refs=[message.message_id])
             else:
                 active["last_active_at"] = time.time()
                 if message.message_id and \
                         message.message_id not in active["evidence_refs"]:
                     active["evidence_refs"] = _clip_list(
-                        active["evidence_refs"] + [message.message_id], limit=20)
+                        active["evidence_refs"][-19:] + [message.message_id], limit=20)
         elif transition == "SIDE_TURN":
             pass  # 主线不动：临时插话不覆盖 active thread（§2.2 优先级 5）
         elif transition == "SWITCH":
@@ -660,7 +626,6 @@ class SessionWorkingMemory:
                 self._suspend(new_state, active)
             new_state["active_thread"] = _new_thread(
                 topic=_extract_topic(message.text),
-                summary=_clip(message.text, MAX_SUMMARY_CHARS),
                 evidence_refs=[message.message_id])
         elif transition == "RESUME":
             target = None
@@ -688,7 +653,7 @@ class SessionWorkingMemory:
                 target["last_active_at"] = time.time()
                 if message.message_id not in target["evidence_refs"]:
                     target["evidence_refs"] = _clip_list(
-                        target["evidence_refs"] + [message.message_id], limit=20)
+                        target["evidence_refs"][-19:] + [message.message_id], limit=20)
                 new_state["active_thread"] = target
             elif target is None and active is None:
                 new_state["active_thread"] = _new_thread(
@@ -701,9 +666,6 @@ class SessionWorkingMemory:
                 self._suspend(new_state, parent)
             new_state["active_thread"] = _new_thread(
                 topic=branch_topic,
-                summary=_clip(
-                    f"由主线「{(parent or {}).get('topic', '')}」分出的子问题："
-                    f"{message.text}", MAX_SUMMARY_CHARS),
                 evidence_refs=[message.message_id],
                 parent_thread_id=(parent or {}).get("thread_id"),
                 parent_topic=(parent or {}).get("topic"))
@@ -714,8 +676,7 @@ class SessionWorkingMemory:
 
         resulting = new_state.get("active_thread")
         if resulting and transition in {"CONTINUE", "RESUME", "BRANCH", "SWITCH"}:
-            _append_excerpt(resulting, message, created=transition in {"BRANCH", "SWITCH"} or
-                            (transition == "CONTINUE" and active is None))
+            append_excerpt(resulting, message)
         if resulting and message.message_id and transition != "SIDE_TURN":
             new_state["message_thread_index"][message.message_id] = \
                 resulting["thread_id"]
@@ -744,7 +705,7 @@ class SessionWorkingMemory:
     # -- Thread Anchor（§2.4/§2.5） --------------------------------------
 
     def build_thread_anchor(self, *, owner_id, character_id, session_id,
-                            space_id=None, covered=()) -> str:
+                            space_id=None, covered=(), covered_ids=(), scope=None) -> str:
         """只渲染 active thread 的短锚点；suspended/closed 默认不注入。"""
         if not self._settings.get("anchor_enabled", True):
             return ""
@@ -753,8 +714,7 @@ class SessionWorkingMemory:
         thread = state.get("active_thread")
         if not thread:
             return ""
-        # Legacy summaries and derived labels are not evidence.
-        return ""
+        return build_anchor(thread, covered, covered_ids, scope)
 
     # -- 多通道召回（§2.3） ----------------------------------------------
 
@@ -799,9 +759,11 @@ class SessionWorkingMemory:
             q2_ids = run("Q2_reply", str(reply_context["message_id"]))
         channel_ids["Q2_reply"] = list(dict.fromkeys(q2_ids))[:REPLY_NEIGHBOR_LIMIT + 1]
 
-        q3_ids = list(active.get("evidence_refs") or [])
-        q3_ids += run("Q3_thread", " ".join([
-            str(active.get("topic") or ""), str(active.get("summary") or "")]))
+        q3_ids = []
+        if transition != "SIDE_TURN":
+            q3_ids = list(active.get("evidence_refs") or [])
+            q3_ids += run("Q3_thread", " ".join([
+                str(active.get("topic") or ""), str(active.get("summary") or "")]))
         channel_ids["Q3_thread"] = list(dict.fromkeys(q3_ids))
 
         channel_ids["Q4_recent"] = run(

@@ -68,9 +68,9 @@ def test_anchor_reload_legacy_and_clipping(tmp_path, monkeypatch):
     del state["active_thread"]["excerpt_ends"]
     assert m.save_state(state, expected_version=state["version"])
     legacy = load().build_thread_anchor(**SESSION)
-    assert "日期不详" in legacy and TEXT in legacy and "2026-12-13" not in legacy
+    assert not legacy  # No source boundary, no injected text or invented date.
     for i in range(6):
-        load().apply_turn(**SESSION, message=MessageRecord(f"t{i}", f"今天继续画鱼{i}" + "鱼"*94, now.timestamp()))
+        load().apply_turn(**SESSION, message=MessageRecord(f"t{i}", f"今天继续画鱼{i}。" + "鱼"*120, now.timestamp()))
     state = load().load_state(**SESSION)["active_thread"]
     assert len(state["summary"]) <= 240 and state["excerpt_ends"][-1][0] == len(state["summary"])
     assert "2026-12-13" in load().build_thread_anchor(**SESSION)

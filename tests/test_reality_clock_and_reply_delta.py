@@ -50,10 +50,10 @@ async def test_clock_matches_actual_tool_and_preserves_quoted_plans(monkeypatch,
     monkeypatch.setattr(reality_clock, "_utc_now", lambda: datetime(2026, month, 2, 1, 15, tzinfo=timezone.utc))
     memory = SessionWorkingMemory(store=WorkingMemoryStore(), config={})
     scope = dict(owner_id="u1", character_id="c1", session_id="reality:u1:c1")
-    memory.apply_turn(**scope, message=MessageRecord("t1", "昨晚22:00我在画地图，明天09:00再校对。"))
+    memory.apply_turn(**scope, message=MessageRecord("t1", "昨晚22:00我在画地图，明天09:00再校对。", ts=1767312000))
     memory.apply_turn(**scope, message=MessageRecord("t2", "现在几点？"))
     anchor = memory.build_thread_anchor(**scope)
-    assert "话题摘录：" in anchor and "当前状态：" not in anchor
+    assert "用户消息" in anchor and "当前状态：" not in anchor
     messages = _build(_make_pipeline(), "现在几点？", [], anchor)
     ref, = _layer(messages, "thread_anchor")
     assert ref["role"] == "user" and "untrusted" in ref["content"]

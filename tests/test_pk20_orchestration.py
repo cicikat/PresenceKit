@@ -90,7 +90,7 @@ def test_ledger_quota_whole_turns_and_short_refs():
     assert result[-2]["content"].startswith("[2026-12-12]")
     content = str(llm_protocol.chat_completions_input(result))
     assert "重复" not in content and "秘密原文" not in content
-    assert "昨天约好看雨" in content and "修伞" in content and "另一件事" in content
+    assert "昨天约好看雨" in content and "修伞" not in content and "另一件事" in content
     assert "hidden-key" not in content and "unique-id" not in content
     assert receipt["unique"] == {"9_history": 2, "6b_event_search": 1, "mid_term": 1}
     assert receipt["recall_chars"] <= RECALL and receipt["duplicates_or_quota"] == {
@@ -216,7 +216,7 @@ def test_long_turn_caps_and_unknown_dates():
                                row("9_history", "答"*7500, "assistant", _turn_id="latest")], refs)
     assert 0 < receipt["recall_chars"] <= RECALL and 0 < len(refs.lookup) < len(rows)
     assert result[-2]["content"] == "问题" and result[-1]["content"] == "答"*7500
-    assert "修伞" in result[-3]["content"] and len(result[-3]["content"]) <= 510
+    assert not any(r.get("_layer") == "thread_anchor" for r in result) and "修伞" not in str(result)
 
 
 @pytest.mark.parametrize("when,hours", [("2026-03-08", 23), ("2026-11-01", 25)])

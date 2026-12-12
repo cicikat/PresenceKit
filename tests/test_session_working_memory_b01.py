@@ -327,7 +327,7 @@ def test_channels_are_independent_and_fused_with_rrf():
         recent=[rec("m-r0", "刚说到架构权重"), rec("m-r", "架构的权重怎么定")],
         searcher=_fixture_searcher, transition="CONTINUE")
     diag = res["diagnostics"]
-    # 七通道各自独立检索、有独立 ID 清单，不是拼成长字符串一次检索
+    # 六通道各自独立检索、有独立 ID 清单，不是拼成长字符串一次检索
     assert set(diag["channels"]) == {"Q1_current", "Q2_reply", "Q3_thread",
                                      "Q4_recent",
                                      "Q6_user_facts", "Q7_long_term"}
@@ -426,10 +426,11 @@ def test_thread_anchor_layer_injected_next_to_current_message():
 
     from core.prompt_thread_anchor import build_thread_anchor_layer
 
-    state = SimpleNamespace(
-        ctx=SimpleNamespace(
-            thread_anchor_text="主题：记忆系统架构\n未完成问题：RRF 权重如何定"),
-        messages=[])
+    mem = make_memory(config={})
+    scope = dict(owner_id="u1", character_id="c1", session_id="sample")
+    mem.apply_turn(**scope, message=rec("one", "记忆系统架构。", ts=1797062400))
+    state = SimpleNamespace(ctx=SimpleNamespace(thread_anchor_text=mem.build_thread_anchor(**scope)),
+                            messages=[])
     build_thread_anchor_layer(state)
     assert len(state.messages) == 1
     layer = state.messages[0]
