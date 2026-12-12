@@ -2,6 +2,8 @@
 
 ## token 裁剪
 
+PK-20 增加仅限明确启用角色的私聊 Path C 投影。它不替换原始装配、全局保险丝或持久化历史。实际发送前按完整轮、已验证证据、当前工作状态投影；服务端轮内序号只用于原有只读事件接口，不能用于写入。见 [PK-20 配额、测量与回滚](../../../cc-tasks/20261213-20-prompt-orchestration-receipt.md)。
+
 Reality 的来源分区和只读日记／历史投影由 `core/prompt_sections.py` 渲染。`core/prompt_budget.py` 按渲染后的字符数计算预算，`core/prompt_builder.py` 负责装配和输出观测结果。离线基线可用 `python -m pytest -q -s tests/round2_p2_benchmark.py` 复跑。
 
 ### 估算方式

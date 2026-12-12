@@ -129,3 +129,46 @@ async def test_single_read_versus_native_baseline(harness, monkeypatch, name, ar
     assert requests[-1]["names"] == [name] and "原始角色设定" not in str(requests[-1])
     assert executions[-1][2]["allowed_tool_names"] == frozenset({name})
     assert _TOOL_REGISTRY[name].get("effect", "read") == "read"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case,counts", [("chat", (1, 1)), ("manage", (4, 4)), ("read", (3, 3)), ("direct", (3, 4))])
+async def test_total_requests_including_closing_and_worker(harness, monkeypatch, case, counts):
+    script, requests, executions, run = harness
+    cfg, _ = setup(monkeypatch)
+    closings = []
+
+    async def final(*a, **kw):
+        closings.append(1)
+        return "已收到"
+
+    monkeypatch.setattr("core.llm_client.chat", final)
+    if case == "manage":
+        monkeypatch.setattr("core.self_management.policy.feature_enabled", lambda: True)
+        monkeypatch.setattr("core.self_management.policy.can_agent_manage", lambda *a: (True, ""))
+        monkeypatch.setattr("core.self_management.service.view", lambda *a: {
+            "revision": 3, "capabilities": [{"capability_id": "allowed-rule", "effective": True}]})
+    for enabled, expected in zip((False, True), counts):
+        if enabled:
+            cfg["tool_loop"].update(options("c1"))
+        before, delivered = len(requests) + len(closings), len(executions)
+        if case == "manage":
+            script.append(turn(call(LOADER, {"category": "self_management"}) if enabled else
+                               call("load_tools_self_management")))
+            script.append(turn(call("manage_self_capability", {"revision": 3})))
+        if case == "read" and enabled:
+            script.append(turn(call("dispatch_tool_task", {
+                "goal": "查询文件", "tool": "self_list", "parameters": {}, "expected": "列表"})))
+        if case == "read":
+            script.append(turn(call("self_list")))
+        if case == "direct":
+            if enabled:
+                script.append(turn(call(LOADER, {"category": "self"})))
+            script.append(turn(call("space_add_item", {"content": "样本"})))
+        if not enabled or case != "read":
+            script.append(turn(content="收到"))
+        await run.tools.run([row("12_user_message", "测试")], uid="u1", char_id="c1",
+                            session_state=object(), stable_owner_prompt_prefix=True)
+        assert not script
+        assert len(requests) + len(closings) - before == expected
+        assert len(executions) - delivered == int(case != "chat")
