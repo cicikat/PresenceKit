@@ -8,6 +8,7 @@ from collections import Counter
 from core.prompt_assembly import category_of
 from core.prompt_language import choose, text
 from core.prompt_sections import SECTIONS
+from core.prompt_rule_projection import memory_guide
 
 RECALL = 1360
 ANCHOR = 510
@@ -92,7 +93,7 @@ def _section(rows):
         return [], "", ""
     leaves[0]["content"] = leaves[0]["content"].removeprefix(header)
     leaves[-1]["content"] = leaves[-1]["content"].removesuffix(footer)
-    return leaves, header, footer
+    return leaves, f"【{text(name)}】\n{memory_guide()}\n", footer
 
 
 def project(messages, refs, *, history_cap=HISTORY):
@@ -100,6 +101,9 @@ def project(messages, refs, *, history_cap=HISTORY):
     from core.reply_focus import in_recent_history
     rows = [dict(m) for m in messages]
     leaves, header, footer = _section(rows)
+    for row in rows:
+        if row.get("_layer") == "11_author_note" and row.get("_compact_note"):
+            row["content"] = row.pop("_compact_note")
     kept = _history(rows, history_cap)
     keep = {id(m) for m in kept}
     ledger, suppressed = {}, Counter()

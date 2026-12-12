@@ -296,6 +296,9 @@ class ToolTurnRunner:
             required_tool_names=required_tool_names, self_management_context=self_management_context,
             tool_names=_final_tool_names, cfg=cfg, mcp_opaque_params_note=mcp_opaque_params_note,
         )
+        if refs:
+            from core.prompt_rule_projection import compact_headers
+            loop_msgs = compact_headers(loop_msgs)
         if (stable_owner_prompt_prefix or refs) and not is_group and not is_proactive:
             from core.owner_chat.prompt_cache_layout import arrange_private_prefix
             loop_msgs = arrange_private_prefix(loop_msgs)

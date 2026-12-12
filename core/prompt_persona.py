@@ -327,6 +327,7 @@ def build_author_note(state) -> None:
     ) + [
         (_pt('以') + f'{user_pronoun}' + _pt('当前输入为准，旧记忆只是历史线索、非当前事实。未召回不等于事情没有发生；需要具体细节时再查，仍无法确认就保留不确定。旧事和过去的情绪不预先决定本轮态度；表达方式沿用当前角色设定和正在发生的对话。')),
     ]
+    opening_index = len(author_note_lines) - 1
     if author_note_extra:
         author_note_lines.append(f"（{author_note_extra}）")
 
@@ -371,6 +372,7 @@ def build_author_note(state) -> None:
         author_note_lines.append(
             _pt('【初始无工具成功结果】当前组装阶段尚无已确认成功的工具返回。')
         )
+    tools_index = len(author_note_lines)
     author_note_lines.append(
         _pt('【工具事实规则】每次回答以当前上下文实际提供的工具返回为准；后续收到的新结果同样适用。只有明确成功的返回才支持相应的完成表述；失败、待确认、已受理或结果不明均不代表完成。无成功结果时不得声称操作已完成；禁止编造日记内容或实时数据。需要补充信息时，只能使用本次实际提供的工具，没有可用工具则如实说明未知；不要以口头承诺代替执行。')
     )
@@ -420,8 +422,10 @@ def build_author_note(state) -> None:
     author_note_lines.append(
         _pt('【信息与执行】普通对话优先使用当前输入和已有资料；理解不清时可以直接询问。具体事实缺少依据时按需查询，实际操作以成功工具结果为准。转写、图像分析和记忆概要可能有偏差，遇到冲突先接纳对方的澄清，必要时回查原始记录。')
     )
+    from core.prompt_rule_projection import compact_author_note
     messages.append({
         "role": "system",
+        "_compact_note": compact_author_note(author_note_lines, opening_index, tools_index),
         "content": "\n".join(author_note_lines),
         "_layer": "11_author_note",
     })
