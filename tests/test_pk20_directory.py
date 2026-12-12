@@ -103,3 +103,29 @@ async def test_single_read_recovery_and_authority(harness, monkeypatch, case):
             assert "retry_on_main:" in str(wire)
     else:
         assert len(requests) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,args", [("search_events", {"query": "纸船"}),
+                                        ("self_read", {"path": "notes.txt"}),
+                                        ("list_reminders", {})])
+async def test_single_read_versus_native_baseline(harness, monkeypatch, name, args):
+    from tests.test_tool_loop import _patch_tools_schema
+    from core.tool_dispatcher import _TOOL_REGISTRY
+    script, requests, executions, run = harness
+    cfg, _ = setup(monkeypatch)
+    cfg["tool_loop"]["slim_executor"]["categories"] = ["memory", "self", "schedule"]
+    _patch_tools_schema(monkeypatch, [name])
+    monkeypatch.setattr("core.tool_dispatcher.get_loop_direct_tool_names", lambda: {name})
+    messages = [row("2_char_desc", "原始角色设定", "system"), row("12_user_message", "查一下")]
+    script.extend([turn(call(name, args)), turn(content="好了")])
+    await run.tools.run(messages, uid="u1", char_id="c1", session_state=object(), stable_owner_prompt_prefix=True)
+    cfg["tool_loop"].update(options("c1"))
+    packet = {"goal": "查一项", "tool": name, "parameters": args, "expected": "内容"}
+    script.extend([turn(call("dispatch_tool_task", packet)), turn(call(name, args))])
+    await run.tools.run(messages, uid="u1", char_id="c1", session_state=object(), stable_owner_prompt_prefix=True)
+    assert not script and len(requests) == 4
+    assert [item[:2] for item in executions] == [(name, args)] * 2
+    assert requests[-1]["names"] == [name] and "原始角色设定" not in str(requests[-1])
+    assert executions[-1][2]["allowed_tool_names"] == frozenset({name})
+    assert _TOOL_REGISTRY[name].get("effect", "read") == "read"

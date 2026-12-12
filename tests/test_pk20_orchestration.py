@@ -133,3 +133,100 @@ async def test_owner_wire_scoped_layout_and_tool_continuation(harness, monkeypat
     await pipe.tools.run(messages, uid="u1", char_id="c1", session_state=object(), stable_owner_prompt_prefix=True,
                          allowed_tool_names=frozenset({"web_search"}))
     assert sent_refs[-1] is None and "秘密原文" in str(requests[-1]["messages"])
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_rejects_expired_reference_without_unknown_write_exit(sandbox, monkeypatch):
+    from core.tool_dispatcher import execute_structured
+    from tests.test_memory_event_read_tools import _Session
+    _seed("one", sandbox)
+    monkeypatch.setattr("core.tool_runtime.policy._is_tool_enabled", lambda _name: True)
+    monkeypatch.setattr("core.self_management.policy.tool_allowed", lambda *_: True)
+
+    @te.isolated_refs
+    async def run(old=None):
+        refs = te.begin("one", C, options(), eligible=True)
+        key = refs.issue(["tool-event-2"])
+        result = await execute_structured(
+            "expand_event_window", {"event_id": old or key, "before": 0, "after": 0},
+            "one", "one", False, _Session(), origin="assistant_loop", char_id=C)
+        if old:
+            assert result.status == "tool_failed" and "reference_expired_search_again" in result.result
+        else:
+            assert result.status == "tool_executed" and key in result.result
+            assert "tool-event-2" not in result.result and "evidence 1" in result.result
+        return key
+    await run(await run())
+
+
+def test_typed_projection_from_storage_and_builder(sandbox, monkeypatch):
+    from core.memory import mid_term
+    from core.memory.working_recall import render_fused_events
+    from core.memory.scope import MemoryScope
+    from core import prompt_builder
+    from types import SimpleNamespace
+    _seed("one", sandbox)
+    monkeypatch.setattr(mid_term, "load", lambda *a, **kw: [
+        {"summary": "二次概述", "source_event_ids": ["tool-event-2"], "ts": 1700000001},
+        {"summary": "独立概述", "source_event_ids": ["tool-event-3"], "ts": 1700000002}])
+    monkeypatch.setattr(mid_term, "load_layered", lambda *a, **kw: [])
+    summary = mid_term.format_for_prompt("one", char_id=C, history=[])
+    scope = MemoryScope.reality_scope("one", C)
+    selected = render_fused_events(scope, [{"source_type": "event", "source_id": "tool-event-2"}])
+    assert selected["event_text"] and len(summary.rows) == 2
+    char = SimpleNamespace(name="Fixture", system_prompt="测试", description="", personality="",
+                           scenario="", mes_example="")
+    msgs = prompt_builder.build(char, "one", "今天呢", [], {}, {}, [], char_id=C, current_time="2026-12-13",
+                                event_search_result=selected["event_text"], typed_evidence=selected["evidence"],
+                                mid_term_context=summary, tags=set())[0]
+    refs = te.References("one", C)
+    projected, receipt = project(msgs, refs)
+    payload = str(llm_protocol.chat_completions_input(projected))
+    assert "tool-event" not in payload and "二次概述" not in payload
+    assert "独立概述" in payload and "evidence 1" in payload and "角色" in payload
+    assert receipt["unique"] == {"6b_event_search": 1, "mid_term": 1}
+
+
+@pytest.mark.asyncio
+async def test_owner_prefix_stable_across_questions_and_directory_changes(harness, monkeypatch):
+    from tests.test_owner_prompt_cache_layout import build, common
+    from core.input_provenance import InputProvenance, bind
+    script, requests, _, run = harness
+    cfg = _patch_tool_loop_config(monkeypatch, exclude_tools=[], **options("c1"))
+    cfg["scheduler"] = {"owner_id": "u1"}
+    with bind(InputProvenance("owner_channel", "fixture", "desktop")):
+        for marker, tool in (("A", "web_search"), ("B", "get_episodic")):
+            script.append(turn(content="收到"))
+            await run.tools.run(build(marker), uid="u1", char_id="c1", session_state=object(),
+                                allowed_tool_names=frozenset({tool}))
+    first, second = [r["messages"] for r in requests]
+    assert common(first, second) >= 7
+    assert [r["_layer"] for r in first[:7]] == ["1.5_fact_boundary", "1_system_prompt", "2_char_desc",
+                                                *(["7_mes_example_item"]*4)]
+    assert first[-1]["content"] != second[-1]["content"] and requests[0]["tools"] != requests[1]["tools"]
+
+
+def test_long_turn_caps_and_unknown_dates():
+    refs = te.References("one", C)
+    rows = [event("key"+str(i), "鱼"*256) for i in range(10)]
+    anchor = row("thread_anchor", "untrusted", _thread_states=["待办承诺：修伞", "目标："+"字"*800])
+    result, receipt = project([row("6b_event_search", "\n".join(e["text"] for e in rows), _typed_evidence=rows),
+                               anchor, row("9_history", "假原文", _turn_id="old"),
+                               row("9_history", "问题", _turn_id="latest"),
+                               row("9_history", "答"*7500, "assistant", _turn_id="latest")], refs)
+    assert 0 < receipt["recall_chars"] <= RECALL and 0 < len(refs.lookup) < len(rows)
+    assert result[-2]["content"] == "问题" and result[-1]["content"] == "答"*7500
+    assert "修伞" in result[-3]["content"] and len(result[-3]["content"]) <= 510
+
+
+@pytest.mark.parametrize("when,hours", [("2026-03-08", 23), ("2026-11-01", 25)])
+def test_day_bounds_follow_dst_not_today_offset(monkeypatch, when, hours):
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo("America/Los_Angeles")
+    except ZoneInfoNotFoundError:
+        pytest.skip("IANA data required for daylight saving dates")
+    config = _patch_tool_loop_config(monkeypatch)
+    config["chat"] = {"timezone": "America/Los_Angeles"}
+    start, end = te.day_bounds(when)
+    assert round(end - start) == hours * 3600

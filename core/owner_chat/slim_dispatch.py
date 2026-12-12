@@ -126,7 +126,8 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
     async def _execute(name, args):
         if name not in allowed or not _read(name, registry.get(name) or {}, single=plan.single):
             raise _StopReads("denied")
-        if plan.single and not set(args) <= set((plan.schemas[name].get("parameters") or {}).get("properties") or {}) | set(packet.params_draft.get(name) or {}):
+        properties = (plan.schemas[name].get("parameters") or {}).get("properties") or {}
+        if plan.single and not set(args) <= set(properties) | set(packet.params_draft.get(name) or {}):
             raise _StopReads("unexpected_parameters")
         if len(evidence) >= packet.max_steps or (deadline is not None and time.monotonic() >= deadline):
             raise _StopReads("read_limit")
@@ -135,6 +136,9 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
             index=1, total=1, origin="assistant_loop", delegate=allowed,
         )
         if result.status != "tool_executed" or result.confirmation_request:
+            if plan.single and result.failure_code in {"reference_expired_search_again", "invalid_date",
+                                                       "conflicting_time_ranges", "reference_with_filters"}:
+                raise _StopReads(result.failure_code)
             raise _StopReads("unknown" if result.status == "outcome_unknown" else "read_failed")
         summary = to_tool_result(result.result, meta={"tool_name": name}).safe_summary
         item = {"tool": name, "result": summary}

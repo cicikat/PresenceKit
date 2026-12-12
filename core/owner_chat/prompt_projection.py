@@ -109,9 +109,11 @@ def project(messages, refs, *, history_cap=HISTORY):
     ledger, suppressed = {}, Counter()
     occupied = set()
     for row in kept:
-        if row.get("_turn_id") or isinstance(row.get("_event_key"), str) and row["_event_key"]:
-            key = (row.get("_event_key") if isinstance(row.get("_event_key"), str) else None) or f"{row['_turn_id']}:{row['role']}"
+        key = row.get("_event_key")
+        if isinstance(key, str) and key:
             ledger[key] = "9_history"
+        elif row.get("_turn_id"):
+            ledger[f"{row['_turn_id']}:{row['role']}"] = "9_history"
         occupied.add(re.sub(r"^\[\d{4}-\d\d-\d\d\] ", "", row["content"]))
     for row in rows:
         if row.get("_layer") == "12_turn_context" and row.get("_quoted_target"):
@@ -127,7 +129,7 @@ def project(messages, refs, *, history_cap=HISTORY):
                      "mid_term": choose("概要，非原话", "Summary, not verbatim")}[layer]
             content = ""
             entries = list(_sources(row))
-            if not entries and layer != "mid_term" and not row.get("_typed_evidence"):
+            if not entries and not row.get("_typed_evidence"):
                 # Legacy recall remains readable without granting an alias from quoted prose.
                 fallback = _EVENT_SUFFIX.sub("", row["content"])
                 if len(fallback) <= RECALL - used:

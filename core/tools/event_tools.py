@@ -115,9 +115,19 @@ def _query_error(exc: Exception, *, event_id: str = "") -> ToolResult:
     return _unknown(str(reason), event_id=event_id)
 
 
+def _bad_reference(code):
+    # Invalid/expired selectors have a known outcome (no operation), not an
+    # uncertain write. Return the reason to the model instead of ending the turn.
+    text = _encode({"status": "failed", "reason": code})
+    return ToolResult(raw_data=text, safe_summary=text, meta={
+        "execution_status": "failed", "validity": "execution_failed", "failure_code": code,
+        "failure_reason": f"{code}: 请按日期或关键词重新查询，不能猜测过期编号。",
+    })
+
+
 def _choices(uid, char_id, ids, refs):
     if not ids or not refs:
-        return _unknown("reference_expired_search_again")
+        return _bad_reference("reference_expired_search_again")
     try:
         # Re-check live visibility even for a reference issued a moment ago.
         events = [event_query.window(_scope(uid, char_id), key, before=0, after=0)
@@ -126,7 +136,7 @@ def _choices(uid, char_id, ids, refs):
         return _query_error(exc)
     items = [_event_item(row["event"]) for row in events if row and row.get("event")]
     if not items:
-        return _unknown("event_not_found")
+        return _bad_reference("event_not_found")
     return _success({"status": "ok", "items": items, "truncated": len(ids) > MAX_EVENTS},
                     refs=refs)
 
@@ -156,7 +166,7 @@ async def expand_event_window_wrapper(
     except event_query.EventQueryError as exc:
         return _query_error(exc, event_id=public_id)
     if result is None:
-        return _unknown("event_not_found", event_id=public_id)
+        return _bad_reference("event_not_found") if selected else _unknown("event_not_found", event_id=public_id)
     return _success({
         "status": "ok",
         "event": _event_item(result.get("event"), relation={"type": "target"}),
@@ -199,7 +209,7 @@ async def get_related_events_wrapper(
     except event_query.EventQueryError as exc:
         return _query_error(exc, event_id=public_id)
     if result is None:
-        return _unknown("event_not_found", event_id=public_id)
+        return _bad_reference("event_not_found") if selected else _unknown("event_not_found", event_id=public_id)
     items = []
     for item in result.get("items", []):
         if allowed and str(item.get("edge_type") or "") not in allowed:
@@ -428,16 +438,16 @@ async def search_events_wrapper(
     selected = turn_evidence.resolve(user_id, char_id, query.strip())
     if selected is not None and (refs or "-" in query):
         if actor or kind or source or cursor or occurred_before is not None or occurred_after is not None:
-            return _unknown("reference_with_filters")
+            return _bad_reference("reference_with_filters")
         return _choices(user_id, char_id, selected, refs)
     if refs:
         try:
             bounds = turn_evidence.day_bounds(query.strip())
         except (ValueError, OSError, OverflowError):
-            return _unknown("invalid_date")
+            return _bad_reference("invalid_date")
         if bounds:
             if occurred_before is not None or occurred_after is not None:
-                return _unknown("conflicting_time_ranges")
+                return _bad_reference("conflicting_time_ranges")
             occurred_after, occurred_before = bounds
             query = ""
     if source == "life_event":
