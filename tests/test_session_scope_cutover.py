@@ -121,6 +121,40 @@ def test_artifact_id_never_authorizes_another_character(client, monkeypatch):
         assert "private" in allowed.text
 
 
+@pytest.mark.parametrize("suffix", ["", "/preview"])
+def test_artifact_rechecks_scope_on_each_device_after_success(client, monkeypatch, suffix):
+    """A warm download or preview must never be reusable across tokens, roles or owner changes."""
+    from core.tools import chat_artifacts
+
+    first = issue(monkeypatch, owner="owner", char="first", label="desktop")
+    phone = issue(monkeypatch, owner="owner", char="first", label="phone")
+    switched = issue(monkeypatch, owner="owner", char="second", label="phone")
+    files = {
+        role: json.loads(chat_artifacts.write_artifact(
+            "same.md", role + "-contents", user_id="owner", char_id=role
+        ))["id"] for role in ("first", "second")
+    }
+
+    def read(grant, token, role="first"):
+        return client.get("/chat/artifacts/" + files[role] + suffix, headers={
+            "Authorization": "Bearer " + token, "X-Presence-Session": grant.session_id,
+        })
+
+    for grant, token in ((first, "desktop"), (phone, "phone")):
+        response = read(grant, token)
+        assert response.status_code == 200 and "first-contents" in response.text
+        assert "second-contents" not in response.text
+    assert read(first, "phone").status_code == 403
+    assert read(switched, "phone").status_code == 404
+    assert "second-contents" in read(switched, "phone", "second").text
+    # Simulate an account switch while the same scoped artifact URL remains in the UI.
+    issue(monkeypatch, owner="replacement", char="first", label="phone")
+    for grant, token in ((first, "desktop"), (phone, "phone")):
+        revoked = read(grant, token)
+        assert revoked.status_code == 403
+        assert "first-contents" not in revoked.text
+
+
 def test_media_digest_never_authorizes_another_character(client, monkeypatch, sandbox):
     """A global inbox blob is readable only through its retained owner/role evidence."""
     import hashlib
