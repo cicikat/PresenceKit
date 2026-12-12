@@ -207,8 +207,9 @@ const ADMIN_IA_DATA = {
       ["settings_center.service_configuration", "服务配置总览", "client-settings", "service-center", ""]
     ]],
     "devices-mail": ["devices", "nav.page.mail-config", [
+      ["gmail.title", "角色 Gmail 邮箱", "character-behavior", "mail-config", "mail-gmail-card"],
       ["gmail.oauth.title", "Google OAuth 应用配置", "character-behavior", "mail-config", "mail-oauth-card"],
-      ["gmail.title", "角色 Gmail 邮箱", "character-behavior", "mail-config", "mail-gmail-card"]
+      ["gmail.outbound.title", "角色写信与明信片", "character-behavior", "mail-config", "mail-outbound-card"]
     ]],
     "security-tokens": ["security", "nav.page.auth-tokens", [
       ["nav.page.auth-tokens", "登录密钥与访问权限", "auth-tokens", "auth-tokens-base", ""],

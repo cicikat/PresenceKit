@@ -340,16 +340,20 @@ class Flow:
     verifier: str
     browser: str
     revision: str
+    replaces: str | None = None
+    claimed: bool = False
 
 
 _tickets: dict[str, Flow] = {}
 _flows: dict[str, Flow] = {}
 
 
-def start(uid: str, char_id: str, email: str, admin_token: str) -> str:
+def start(uid: str, char_id: str, email: str, admin_token: str, *,
+          replace_existing: bool = False) -> str:
     cfg = oauth_config()
     record = load()
-    if record.get("refresh") and (not bound(record, uid, char_id) or record.get("email") != email):
+    replacing = bool(record.get("refresh") and record.get("email") != email)
+    if record.get("refresh") and (not bound(record, uid, char_id) or (replacing and not replace_existing)):
         raise GmailError("disconnect_existing_mailbox")
     now = time.monotonic()
     for pool in (_tickets, _flows):
@@ -360,7 +364,8 @@ def start(uid: str, char_id: str, email: str, admin_token: str) -> str:
             raise GmailError("authorization_busy")
     ticket = secrets.token_urlsafe(32)
     _tickets[ticket] = Flow(uid, char_id, email, admin_token, now + 600, secrets.token_urlsafe(32),
-                            secrets.token_urlsafe(64), secrets.token_urlsafe(32), cfg.revision)
+                            secrets.token_urlsafe(64), secrets.token_urlsafe(32), cfg.revision,
+                            record.get("email") if replacing else None)
     return f"{cfg.origin}{AUTHORIZE}?ticket={ticket}"
 
 
@@ -383,20 +388,24 @@ def authorize(ticket: str) -> tuple[str, str]:
 
 
 async def complete(state: str, browser: str, code: str, uid: str, char_id: str, admin_valid,
-                   error: str = "") -> None:
+                   error: str = "", current_principal=None) -> str:
     global _last_error
     if state not in _flows:
         raise GmailError("invalid_authorization_session")
     async with LOCK:
         flow = _flows.get(state)
-        if not flow or flow.expires <= time.monotonic() or not hmac.compare_digest(flow.browser, browser):
+        if (not flow or flow.claimed or flow.expires <= time.monotonic()
+                or not hmac.compare_digest(flow.browser, browser)):
             raise GmailError("invalid_authorization_session")
-        del _flows[state]
+        flow.claimed = True
         if (flow.uid, flow.char_id) != (uid, char_id) or not admin_valid(flow.admin_token):
             raise GmailError("invalid_authorization_principal")
         record = load()
-        if record.get("refresh") and (not bound(record, uid, char_id) or record.get("email") != flow.email):
+        if record.get("refresh") and (not bound(record, uid, char_id)
+                                      or record.get("email") != (flow.replaces or flow.email)):
             raise GmailError("disconnect_existing_mailbox")
+        if flow.replaces and not record.get("refresh"):
+            raise GmailError("invalid_authorization_session")
         cfg = oauth_config()
         if cfg.revision != flow.revision:
             raise GmailError("invalid_authorization_session")
@@ -409,16 +418,23 @@ async def complete(state: str, browser: str, code: str, uid: str, char_id: str, 
                 "grant_type": "authorization_code", "code": code, "redirect_uri": cfg.redirect_uri,
                 "code_verifier": flow.verifier,
             })
+            if _flows.get(state) is not flow:
+                raise GmailError("invalid_authorization_session")
             scopes = set(str(result.get("scope", "")).split())
             if READ not in scopes or not result.get("refresh_token"):
                 raise GmailError("readonly_or_offline_grant_missing")
             profile = await request("GET", API + "profile", token=result["access_token"])
             if str(profile.get("emailAddress") or "").casefold() != flow.email:
                 raise GmailError("google_account_mismatch")
-            if not admin_valid(flow.admin_token) or uid != owner():
+            if _flows.get(state) is not flow or flow.expires <= time.monotonic():
+                raise GmailError("invalid_authorization_session")
+            if (not admin_valid(flow.admin_token) or uid != owner()
+                    or (current_principal and current_principal() != (uid, char_id))):
                 raise GmailError("invalid_authorization_principal")
             from core.mail.gmail_poll import baseline
-            record.setdefault("poll", baseline())
+            if flow.replaces or not record.get("refresh"):
+                record["poll"] = baseline()
+            old_refresh = record.get("refresh") if flow.replaces else None
             record.pop("token_error", None)
             record.pop("authorization_error", None)
             save({**record, "uid": uid, "char_id": char_id, "email": flow.email,
@@ -426,33 +442,48 @@ async def complete(state: str, browser: str, code: str, uid: str, char_id: str, 
                   "verified_revision": cfg.revision})
             cache_access(load(), result)
             _last_error = ""
+            if old_refresh and old_refresh != result["refresh_token"]:
+                try:
+                    await request("POST", REVOKE, data={"token": old_refresh})
+                except GmailError:
+                    return "replacement_upstream_unconfirmed"
+            return "connected"
         except GmailError as exc:
-            _last_error = str(exc)
-            if str(exc) in TOKEN_ERRORS:
+            if _flows.get(state) is flow and not flow.replaces:
+                _last_error = str(exc)
+            if _flows.get(state) is flow and not flow.replaces and str(exc) in TOKEN_ERRORS:
                 record["authorization_error"] = {"uid": uid, "char_id": char_id,
                     "revision": cfg.revision, "error": str(exc)}
                 save(record)
             raise
+        finally:
+            if _flows.get(state) is flow:
+                del _flows[state]
 
 
-async def disconnect(uid: str, char_id: str) -> str:
+async def disconnect(uid: str, char_id: str, *, expected_email: str | None = None) -> str:
     global _access, _last_error
     async with LOCK:
         record = load()
         if record.get("refresh") and not bound(record, uid, char_id):
             raise GmailError("gmail_not_connected")
+        if expected_email is not None and (not record.get("refresh") or record.get("email") != expected_email):
+            raise GmailError("gmail_mailbox_changed")
         for pool in (_tickets, _flows):
             for key, flow in list(pool.items()):
                 if (flow.uid, flow.char_id) == (uid, char_id):
                     del pool[key]
         refresh = record.get("refresh")
+        if bound(record, uid, char_id) or (not refresh and not record.get("uid")):
+            binding_keys = {"uid", "char_id", "email", "refresh", "scopes", "poll",
+                            "token_error", "authorization_error", "verified_revision"}
+            detached = {key: value for key, value in record.items() if key not in binding_keys}
+            if detached != record:
+                save(detached)
+            _access = None
+            _last_error = ""
         if not refresh:
             return "already_disconnected"
-        # Keep the delivery ledger across disconnect/reconnect.
-        save({key: value for key, value in record.items() if key not in {
-            "refresh", "scopes", "poll", "token_error", "authorization_error", "verified_revision"}})
-        _access = None
-        _last_error = ""
         try:
             await request("POST", REVOKE, data={"token": refresh})
             return "revoked"
@@ -465,7 +496,8 @@ def status(uid: str, char_id: str) -> dict:
     from core.mail.gmail_pending import summary as pending_summary
     record = load()
     same = bound(record, uid, char_id)
-    email = record.get("email", "") if same else ""
+    connected = bool(same and record.get("refresh"))
+    email = record.get("email", "") if connected else ""
     mailbox = hashlib.sha256(json.dumps((uid, char_id, email), ensure_ascii=False).encode()).hexdigest()
     pending = [
         {"message_id": f"<{key}@{email.rsplit('@', 1)[-1]}>", "at": item["at"]}
@@ -477,7 +509,7 @@ def status(uid: str, char_id: str) -> dict:
         configured = True
     except GmailError:
         configured = False
-    error = (_last_error or record.get("token_error", "")) if same else ""
+    error = (_last_error or record.get("token_error", "")) if connected else ""
     authorization_error = record.get("authorization_error", {})
     if not isinstance(authorization_error, dict):
         raise GmailError("storage_error")
@@ -495,14 +527,14 @@ def status(uid: str, char_id: str) -> dict:
         token_state = "reauthorization_required"
     return {
         "configured": configured, "char_id": char_id,
-        "connected": bool(same and record.get("refresh")),
+        "connected": connected,
         "bound_elsewhere": bool(not same and record.get("refresh")),
         "email": email,
         "token_state": token_state,
         "unknown_delivery_count": len(pending),
         "unknown_deliveries": sorted(pending, key=lambda item: item["at"], reverse=True)[:10],
-        "scopes": record.get("scopes", []) if same else [],
+        "scopes": record.get("scopes", []) if connected else [],
         "error": error,
-        **poll_status(record, uid, char_id),
-        **pending_summary(record, uid, char_id, token_state=token_state),
+        **poll_status(record if connected else {}, uid, char_id),
+        **pending_summary(record if connected else {}, uid, char_id, token_state=token_state),
     }

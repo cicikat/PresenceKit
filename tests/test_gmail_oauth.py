@@ -390,3 +390,146 @@ async def test_disabled_client_status_survives_restart(mailbox, monkeypatch):
     assert gmail.load()["refresh"] == "fixture-refresh"
     await gmail.configure_client(CLIENT_ID, "replacement", REDIRECT_URI)
     assert gmail.status("owner", "character")["token_state"] == "pending_verification"
+
+
+def test_admin_disconnect_clears_mailbox_and_late_callback(mailbox, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin.routers import settings_gmail, settings_misc
+
+    monkeypatch.setenv("YEXUAN_ADMIN_SECRET", "qa-admin")
+    monkeypatch.setattr(settings_gmail, "_principal", lambda: ("owner", "character"))
+    legacy = {"enabled": True, "backend": "smtp", "connection_mode": "proxy",
+              "proxy_url": "http://smtp-proxy.example.test", "smtp_host": "smtp.example.test",
+              "smtp_port": 465, "smtp_user": "letters@example.test", "smtp_password": "test-password",
+              "from_addr": "letters@example.test", "from_name": "Character",
+              "to_addr": "owner@example.test", "subject_prefix": "[Letters]"}
+    monkeypatch.setattr(settings_misc, "get_config", lambda: {"mail": legacy})
+    calls = []
+
+    async def request(method, url, **kwargs):
+        calls.append(url)
+        if url == gmail.REVOKE:
+            return {}
+        raise AssertionError("A disconnected callback must not exchange tokens")
+
+    monkeypatch.setattr(gmail, "request", request)
+    app = FastAPI()
+    app.include_router(settings_gmail.router)
+    app.include_router(settings_misc.router)
+    gmail.save({"uid": "owner", "char_id": "character", "email": "mail@example.test",
+                "scopes": [gmail.READ], "refresh": "old-token", "deliveries": {}})
+    with TestClient(app, base_url="https://example.test", follow_redirects=False,
+                    headers={"Authorization": "Bearer qa-admin"}) as client:
+        legacy_before = client.get("/settings/mail").json()
+        assert legacy_before["configured"] and legacy_before["smtp_password_set"]
+        assert client.get("/settings/gmail").json()["email"] == "mail@example.test"
+        start = client.post("/settings/gmail/oauth/start", json={
+            "email": "mail@example.test", "model_processing_consent": True})
+        redirect = client.get(start.json()["authorization_url"])
+        state = parse_qs(urlsplit(redirect.headers["location"]).query)["state"][0]
+        assert client.post("/settings/gmail/disconnect").json()["result"] == "revoked"
+        for _ in range(2):
+            status = client.get("/settings/gmail").json()
+            assert status["email"] == "" and not status["connected"]
+            assert not status["mailbox_identity_valid"]
+        assert "email" not in gmail.load() and not gmail.load().get("refresh")
+        stale = client.get(gmail.CALLBACK, params={"state": state, "code": "late"})
+        assert stale.status_code == 400
+        assert calls == [gmail.REVOKE]
+        assert client.get("/settings/mail").json() == legacy_before
+
+
+def test_admin_replacement_keeps_current_until_verified(mailbox, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin.routers import settings_gmail
+
+    monkeypatch.setenv("YEXUAN_ADMIN_SECRET", "qa-admin")
+    scope = ["owner", "character"]
+    monkeypatch.setattr(settings_gmail, "_principal", lambda: tuple(scope))
+    verified_email = "wrong@example.test"
+
+    async def request(method, url, **kwargs):
+        if url == gmail.TOKEN:
+            return {"access_token": "new-access", "refresh_token": "new-token", "scope": gmail.READ}
+        if url.endswith("/profile"):
+            return {"emailAddress": verified_email}
+        if url == gmail.REVOKE:
+            return {}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(gmail, "request", request)
+    app = FastAPI()
+    app.include_router(settings_gmail.router)
+    gmail.save({"uid": "owner", "char_id": "character", "email": "old@example.test",
+                "scopes": [gmail.READ], "refresh": "old-token", "poll": {"enabled": False},
+                "deliveries": {"previous": {"state": "sent"}}})
+    body = {"email": "new@example.test", "model_processing_consent": True,
+            "expected_char_id": "character", "replace_existing": True}
+    with TestClient(app, base_url="https://example.test", follow_redirects=False,
+                    headers={"Authorization": "Bearer qa-admin"}) as client:
+        def begin():
+            start = client.post("/settings/gmail/oauth/start", json=body)
+            assert start.status_code == 200
+            redirect = client.get(start.json()["authorization_url"])
+            return parse_qs(urlsplit(redirect.headers["location"]).query)["state"][0]
+
+        stale = begin()
+        assert client.get("/settings/gmail").json()["email"] == "old@example.test"
+        wrong = client.get(gmail.CALLBACK, params={"state": stale, "code": "test"})
+        assert wrong.status_code == 400 and "google_account_mismatch" in wrong.text
+        assert gmail.load()["refresh"] == "old-token"
+        verified_email = "new@example.test"
+        state = begin()
+        scope[1] = "other"
+        assert client.get("/settings/gmail").json()["email"] == ""
+        assert client.post("/settings/gmail/disconnect", json={"expected_char_id": "character"}).status_code == 409
+        assert client.post("/settings/gmail/oauth/start", json={**body, "expected_char_id": "other"}).status_code == 409
+        scope[1] = "character"
+        assert client.get(gmail.CALLBACK, params={"state": state, "code": "test"}).status_code == 200
+        status = client.get("/settings/gmail").json()
+        assert status["email"] == verified_email and status["connected"]
+        assert gmail.load()["refresh"] == "new-token"
+        assert gmail.load()["deliveries"] == {"previous": {"state": "sent"}}
+        assert gmail.load()["poll"]["enabled"] is True
+
+@pytest.mark.asyncio
+async def test_disconnect_write_failure_leaves_binding(mailbox, monkeypatch):
+    record = {"uid": "owner", "char_id": "character", "email": "old@example.test",
+              "scopes": [gmail.READ], "refresh": "old-token"}
+    gmail.save(record)
+
+    def fail_save(_):
+        raise gmail.GmailError("storage_error")
+
+    async def unexpected_network(*args, **kwargs):
+        pytest.fail("Do not revoke before local disconnect has persisted")
+
+    monkeypatch.setattr(gmail, "save", fail_save)
+    monkeypatch.setattr(gmail, "request", unexpected_network)
+    with pytest.raises(gmail.GmailError, match="storage_error"):
+        await gmail.disconnect("owner", "character")
+    assert gmail.load() == record
+    assert gmail.status("owner", "character")["connected"]
+
+
+@pytest.mark.asyncio
+async def test_latest_flow_wins_while_first_oauth_is_in_flight(mailbox, monkeypatch):
+    started, resume = asyncio.Event(), asyncio.Event()
+    async def request(method, url, **kwargs):
+        if url == gmail.TOKEN:
+            started.set()
+            await resume.wait()
+            return {"access_token": "stale", "refresh_token": "stale", "scope": gmail.READ}
+        pytest.fail("Do not fetch or save a superseded mailbox")
+
+    monkeypatch.setattr(gmail, "request", request)
+    old, browser = flow()
+    attempt = asyncio.create_task(gmail.complete(old, browser, "code", "owner", "character", lambda _: True))
+    await asyncio.wait_for(started.wait(), 1)
+    flow()
+    resume.set()
+    with pytest.raises(gmail.GmailError, match="invalid_authorization_session"):
+        await attempt
+    assert not gmail.load().get("refresh")
