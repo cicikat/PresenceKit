@@ -153,6 +153,15 @@ def _authorized(info: "TokenInfo", need: tuple[str, ...]) -> bool:
     return _scopes_ok(info.scopes, need) or _unified_equivalent(info)
 
 
+def require_independent_admin(info: TokenInfo) -> None:
+    """Disabling equivalent login must leave this credential usable in strict mode."""
+    from admin.token_registry import expiry_state
+
+    if not _scopes_ok(info.scopes, ("admin",)) or expiry_state(info.expires_at) != "active":
+        audit.log_event("scope_denied", label=info.label, path="/settings/feature-flags")
+        raise HTTPException(403, "关闭统一登录前，请改用部署密钥或独立管理密钥登录")
+
+
 def panel_access(info: TokenInfo, status: str = "active") -> dict:
     """Describe this identity's existing non-strict admin decision, not additional grants."""
     allowed = status == "active" and _authorized(info, ("admin",))

@@ -461,6 +461,9 @@ async def update_feature_flags(body: FeatureFlagsUpdate, auth=Depends(require_sc
         })
         return result
     full_cfg = read_config_file(CONFIG_FILE)
+    if body.flags.get("unified_owner_auth") is False:
+        from admin.auth import require_independent_admin
+        require_independent_admin(auth)
     for name, enabled in body.flags.items():
         section, key, _ = FLAGS[name]
         _write_flag_section(full_cfg, section)[key] = enabled
