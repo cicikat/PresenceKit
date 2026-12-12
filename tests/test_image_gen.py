@@ -1,5 +1,6 @@
 from tests.fixtures.public_assets import TEST_CHAR_ID
-import base64
+from contextlib import asynccontextmanager
+import httpx
 import json
 from types import SimpleNamespace
 
@@ -88,18 +89,13 @@ def test_store_image_roundtrip_and_artifact_guards(sandbox):
 
 @pytest.mark.asyncio
 async def test_generate_image_happy(monkeypatch, sandbox):
-    class FakeResp:
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return {"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}
-
     class FakeClient:
-        async def post(self, url, headers=None, json=None):
+        @asynccontextmanager
+        async def stream(self, method, url, headers=None, json=None, follow_redirects=None):
+            assert method == "POST" and follow_redirects is False
             assert url.endswith("/images/generations")
             assert json["model"] == "flux-pro"
-            return FakeResp()
+            yield httpx.Response(200, json={"data": [{"b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII="}]})
 
         async def aclose(self):
             pass

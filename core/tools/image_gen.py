@@ -5,7 +5,8 @@ import json
 
 from core import image_gen, character_image_reference
 from core.model_network import make_model_http_client
-from core.tools.chat_artifacts import store_generated_images
+from core.tools.chat_artifacts import ArtifactError, store_generated_images
+from core.image_protocol.errors import GenerationError
 from core.image_protocol.engine import generate
 from core.image_protocol.request import Request
 from core.tools.tool_result import ToolResult
@@ -53,7 +54,10 @@ async def generate_image(
             raise ValueError("参考图总尺寸超过 20MB 上限。")
     result = await request_image(prompt, resolved, image_bytes=image_bytes, width=width,
                                  height=height, char_id=char_id, batch=True)
-    cards = store_generated_images(result.images, user_id=user_id, char_id=char_id)
+    try:
+        cards = store_generated_images(result.images, user_id=user_id, char_id=char_id)
+    except (ArtifactError, OSError):
+        raise GenerationError("storage") from None
     files = [{k: card[k] for k in ("id", "filename", "mime", "size")} for card in cards]
     payload = {
         "status": "generated", **files[0], "protocol": result.protocol,
@@ -112,11 +116,20 @@ def register_tools(registry: dict) -> None:
         return result
 
     async def _generate(prompt, preset=None, width=None, height=None, reference_sha256=None, reference_artifact_id=None, use_character_reference=False, *, user_id, char_id):
-        return await generate_image(prompt, preset=preset, width=width, height=height,
-                                    reference_sha256=reference_sha256,
-                                    reference_artifact_id=reference_artifact_id,
-                                    use_character_reference=use_character_reference,
-                                    user_id=user_id, char_id=char_id)
+        try:
+            return await generate_image(prompt, preset=preset, width=width, height=height,
+                                        reference_sha256=reference_sha256,
+                                        reference_artifact_id=reference_artifact_id,
+                                        use_character_reference=use_character_reference,
+                                        user_id=user_id, char_id=char_id)
+        except GenerationError as error:
+            unknown = error.error_category in ("timeout", "network") or (error.status_code or 0) >= 500
+            message = str(error) + ("；不要重复提交。" if unknown else "")
+            return ToolResult(raw_data=message, safe_summary=message, meta={
+                "execution_status": "outcome_unknown" if unknown else "failed",
+                "validity": "outcome_unknown" if unknown else "execution_failed",
+                "failure_code": "image_" + error.error_category, "failure_reason": message,
+            })
 
     async def _pin(sha256, *, user_id, char_id):
         from core.character_image_reference import MAX_UPLOAD_BYTES, save

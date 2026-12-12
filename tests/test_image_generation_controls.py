@@ -111,16 +111,18 @@ async def test_user_constraints_are_selected_editable_and_can_be_disabled(config
 @pytest.mark.parametrize("reference", [False, True])
 async def test_actual_generation_and_edits_requests_include_user_constraint(config, monkeypatch, reference):
     from core.tools.image_gen import request_image
-    import base64
+    from contextlib import asynccontextmanager
     import httpx
     config["image_gen"]["prompt_constraints"] = {"selected": "Painterly", "presets": {"Painterly": "rich chiaroscuro"}}
     preset = image_gen.catalog()["presets"]["one"]
     preset["extra_params"] = {"prompt": "must not override constraint"}
     captured = []
     class Client:
-        async def post(self, url, **kw):
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            assert method == "POST" and kw["follow_redirects"] is False
             captured.append(kw)
-            return httpx.Response(200, json={"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}, request=httpx.Request("POST", url))
+            yield httpx.Response(200, json={"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}, request=httpx.Request("POST", url))
         async def aclose(self): pass
     monkeypatch.setattr("core.tools.image_gen.make_model_http_client", lambda *a: Client())
     await request_image("a tree", {"name": "one", **preset}, image_bytes=(b"reference", "image/png", "test") if reference else None)

@@ -1,4 +1,5 @@
-import base64
+from contextlib import asynccontextmanager
+import httpx
 import json
 
 import pytest
@@ -33,21 +34,15 @@ CFG = {
 }
 
 
-class FakeResp:
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return {"data": [{"b64_json": 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII='}]}
-
-
 class FakeClient:
     def __init__(self):
         self.calls = []
 
-    async def post(self, url, headers=None, json=None, files=None, data=None):
+    @asynccontextmanager
+    async def stream(self, method, url, headers=None, json=None, files=None, data=None, follow_redirects=None):
+        assert method == "POST" and follow_redirects is False
         self.calls.append({"url": url, "json": json, "files": files, "data": data})
-        return FakeResp()
+        yield httpx.Response(200, json={"data": [{"b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII="}]})
 
     async def aclose(self):
         pass

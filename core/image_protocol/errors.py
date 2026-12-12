@@ -19,6 +19,8 @@ MESSAGES = {
     "too_large": "图片体积、尺寸或张数超限",
     "unsafe_url": "图片下载地址未通过安全检查",
     "unsupported_reference": "当前模型或协议不支持参考图，请更换连接",
+    "missing_decoder": "当前服务未安装图像解码组件 Pillow",
+    "storage": "图片已返回，但附件保存失败，请先检查磁盘和本轮附件上限，勿重复提交",
     "invalid_parameter": "请检查模型名和生图参数",
     "async_failed": "异步生图任务失败或已取消",
 }
@@ -45,12 +47,12 @@ _PATTERNS = (
     ("model_not_found", r"model[_ ]not[_ ]found|unknown model|invalid model|does not exist|no such model|模型不存在|无此模型"),
     ("invalid_parameter", r"unsupported (?:parameter|size|quality)|invalid (?:parameter|size|quality)|unknown parameter|unrecognized request argument"),
     ("unsupported_protocol", r"not supported model for image generation|unsupported[_ ](?:endpoint|protocol)|(?:protocol|endpoint)[_ ](?:is[_ ])?(?:not[_ ]supported|unsupported)|"
-     r"(?:model (?:is |does )?(?:not supported|not support)|unsupported model|not supported) (?:on|for|at|by|with) (?:this |the )?(?:endpoint|image generation|images/generations|chat completions|chat/completions|generatecontent)|"
+     r"(?:model (?:is |does )?(?:not supported|not support)|unsupported model|not supported) (?:on|for|at|by|with) (?:this |the )?(?:endpoint|image generation|(?:/v1/|/)?images/generations|chat completions|(?:/v1/|/)?chat/completions|generatecontent)|"
      r"(?:this )?model does not support (?:image generation|chat completions)|模型不支持(?:该|此)?(?:接口|端点|协议)|不支持(?:该|此)?(?:接口|协议)"),
 )
 
 
-def provider_error(payload, status, *, secret="", http_status=None):
+def provider_error(payload, status, *, secret=""):
     error = payload.get("error", payload) if isinstance(payload, dict) else payload
     if isinstance(error, dict):
         message = " ".join(str(error.get(k, ""))[:1024] for k in ("code", "type", "status", "message", "detail"))
@@ -74,7 +76,7 @@ def provider_error(payload, status, *, secret="", http_status=None):
         category = "timeout"
     elif status >= 500:
         category = "upstream"
-    summary = f"HTTP {http_status or status}" + (" · " + excerpt if excerpt else "")
+    summary = f"HTTP {status}" + (" · " + excerpt if excerpt else "")
     return GenerationError(category, summary, status=status, incompatible=(
-        (http_status or status) in (400, 404) and category == "unsupported_protocol"
+        (status) in (400, 404) and category == "unsupported_protocol"
     ))

@@ -24,29 +24,24 @@ _MAX_POLLS = 55
 
 async def _json(client, method, url, headers, secret, **kwargs):
     assert_outbound_allowed("image_generation")
-    if hasattr(client, "stream"):
-        async with client.stream(method, url, headers=headers, follow_redirects=False, **kwargs) as reply:
-            status = reply.status_code
-            limit = _MAX_RESPONSE if status < 400 else 16384
-            if reply.headers.get("content-encoding", "identity").lower() != "identity":
-                raise GenerationError("invalid_response")
-            content = bytearray()
-            async for chunk in reply.aiter_bytes(65536):
-                if len(content) + len(chunk) > limit:
-                    if status >= 400:
-                        raise provider_error({}, status, secret=secret)
-                    raise GenerationError("too_large")
-                content.extend(chunk)
-        try:
-            payload = json.loads(content)
-        except (ValueError, UnicodeError, RecursionError):
-            if status >= 400:
-                raise provider_error(content[:2048].decode(errors="replace"), status, secret=secret) from None
-            raise GenerationError("invalid_response") from None
-    else:
-        response = await getattr(client, method.lower())(url, headers=headers, **kwargs)
-        status = getattr(response, "status_code", 200)
-        payload = response.json()
+    async with client.stream(method, url, headers=headers, follow_redirects=False, **kwargs) as reply:
+        status = reply.status_code
+        limit = _MAX_RESPONSE if status < 400 else 16384
+        if reply.headers.get("content-encoding", "identity").lower() != "identity":
+            raise GenerationError("invalid_response")
+        content = bytearray()
+        async for chunk in reply.aiter_bytes(65536):
+            if len(content) + len(chunk) > limit:
+                if status >= 400:
+                    raise provider_error({}, status, secret=secret)
+                raise GenerationError("too_large")
+            content.extend(chunk)
+    try:
+        payload = json.loads(content)
+    except (ValueError, UnicodeError, RecursionError):
+        if status >= 400:
+            raise provider_error(content[:2048].decode(errors="replace"), status, secret=secret) from None
+        raise GenerationError("invalid_response") from None
     if status < 200 or status >= 300:
         raise provider_error(payload, status, secret=secret)
     if not isinstance(payload, dict):
@@ -127,13 +122,16 @@ def _classify(exc, preset):
         err = GenerationError({"insufficient_balance": "insufficient_balance", "auth": "authentication",
                                "timeout": "timeout", "rate_limit": "rate_limit"}.get(name, "upstream"))
     err.error_info = classify_media_error(
-        exc if not isinstance(exc, GenerationError) else err,
+        exc,
         operation="image.generate", provider=preset.get("provider_kind", "auto"),
         model=preset["model"], task_submitted=True)
     return err
 
 
 async def generate(req, char_id, factory, timeout):
+    from importlib.util import find_spec
+    if not find_spec("PIL"):
+        raise GenerationError("missing_decoder")
     preset = req.preset
     choices, cached, ticket = routes(preset, char_id, bool(req.ref))
     deadline = time.monotonic() + timeout

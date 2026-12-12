@@ -7,8 +7,6 @@ from dataclasses import dataclass
 from io import BytesIO
 import re
 
-from PIL import Image
-
 from core.image_gen import MAX_IMAGE_BYTES
 from .download import download
 from .errors import GenerationError
@@ -30,6 +28,8 @@ class Result:
 
 
 def inspect_image(data):
+    from PIL import Image
+
     if len(data) > MAX_IMAGE_BYTES:
         raise GenerationError("too_large")
     try:
