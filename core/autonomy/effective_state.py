@@ -23,6 +23,7 @@ DAILY_REVIEW_EPOCH = "_daily_review_epoch"
 SCHEDULER_SWITCH_DEFAULTS = {
     "enabled": True, "morning_greeting": True, "night_reminder": True, "random_message": True,
     "daily_journal": True, "period_reminder": True, "presence_nag": False,
+    "timenode": True, "festival": True, "holiday_boost": True, "overflow_trigger": True,
 }
 
 
@@ -79,6 +80,13 @@ def scheduler_enabled(config: dict | None = None) -> bool:
     return bool(config.get("enabled", SCHEDULER_SWITCH_DEFAULTS["enabled"]))
 
 
+def scheduler_source_configured(name: str, config: dict) -> bool:
+    path = _SCHEDULER_SOURCE_PATHS.get(name)
+    if not path:
+        return True
+    return bool(_path_get(config, path, SCHEDULER_SWITCH_DEFAULTS.get(path[0], False)))
+
+
 def scheduler_source_enabled(name: str, config: dict | None = None) -> bool:
     """Resolve one scheduler producer switch, including the global master."""
     if config is None:
@@ -87,8 +95,7 @@ def scheduler_source_enabled(name: str, config: dict | None = None) -> bool:
         config = get_config().get("scheduler", {})
     if not scheduler_enabled(config):
         return False
-    path = _SCHEDULER_SOURCE_PATHS.get(str(name))
-    return bool(_path_get(config, path, SCHEDULER_SWITCH_DEFAULTS.get(name, True))) if path else True
+    return scheduler_source_configured(str(name), config)
 
 
 def autonomy_enabled(uid: str, char_id: str, state: dict) -> bool:
@@ -197,10 +204,16 @@ def _trigger_rows(scheduler_cfg: dict, autonomy_cfg: dict, scheduler_effective: 
         consumer = "core.scheduler.loop._loop"
         if name in _SCHEDULER_SOURCE_PATHS:
             path = _SCHEDULER_SOURCE_PATHS[name]
-            configured = bool(_path_get(scheduler_cfg, path, SCHEDULER_SWITCH_DEFAULTS.get(name, True)))
+            configured = scheduler_source_configured(name, scheduler_cfg)
             effective = scheduler_source_enabled(name, scheduler_cfg)
             config_path = "scheduler." + ".".join(path)
-            consumer = RUNTIME_CONSUMERS["scheduler.source"]
+            consumer = {
+                "timenode": "core.scheduler.triggers.timenode.propose",
+                "holiday_boost": "core.scheduler.triggers.festival.propose_holiday_boost",
+                "festival": "core.scheduler.triggers.festival.propose_festival",
+                "overflow": "core.scheduler.triggers.overflow.propose",
+                "sensor_aware": "core.scheduler.loop._check_sensor_aware",
+            }.get(name, RUNTIME_CONSUMERS["scheduler.source"])
         elif name in _AUTONOMY_SOURCE_PATHS:
             path = _AUTONOMY_SOURCE_PATHS[name]
             configured = bool(_path_get(autonomy_cfg, path, False))
@@ -257,10 +270,26 @@ def build_effective_state(uid: str, char_id: str) -> dict:
     loaded_role = ports.loaded_role_reader() if ports.loaded_role_reader is not None else None
     pipeline_available = loaded_role is not None
     delivery_channels = max(0, int(ports.delivery_channel_reader() or 0)) if ports.delivery_channel_reader is not None else 0
+    from core.autonomy import policy
+    from core.autonomy.schedule_preview import next_slot
+
+    evaluation_reason = ""
+    if not scheduler_effective:
+        evaluation_reason = "scheduler_disabled"
+    elif not scheduler_runtime["available"]:
+        evaluation_reason = "scheduler_not_running"
+    elif not autonomy_effective:
+        evaluation_reason = "autonomy_disabled"
+    elif circuit_until > now:
+        evaluation_reason = "circuit_open"
+    elif budget_blocks:
+        evaluation_reason = "daily_evaluation_budget_exhausted"
+    elif cooldown["blocked"]:
+        evaluation_reason = "minimum_interval_not_elapsed"
+    else:
+        evaluation_reason = policy.admission(uid, char_id, state) or ""
     talk_effective = bool(
-        scheduler_effective
-        and scheduler_runtime["available"]
-        and autonomy_effective
+        not evaluation_reason
         and talk_configured
         and talk_mode == "allow"
         and pipeline_available
@@ -283,6 +312,8 @@ def build_effective_state(uid: str, char_id: str) -> dict:
         proactive_state, reason = "blocked", "daily_evaluation_budget_exhausted"
     elif cooldown["blocked"]:
         proactive_state, reason = "cooled_down", "minimum_interval_not_elapsed"
+    elif evaluation_reason:
+        proactive_state, reason = "blocked", evaluation_reason
     elif not talk_configured:
         proactive_state, reason = "blocked", "talk_disabled"
     elif talk_mode == "hard":
@@ -300,10 +331,16 @@ def build_effective_state(uid: str, char_id: str) -> dict:
         "contract_version": CONTRACT_VERSION,
         "uid": str(uid),
         "char_id": str(char_id),
+        "schedule_preview": next_slot(
+            autonomy_cfg.get("schedule", {}), now=now,
+            last=store.source_last_evaluated(state, "schedule"),
+            scheduler_enabled=scheduler_effective, autonomy_enabled=autonomy_effective,
+        ),
         "proactive": {
             "state": proactive_state,
             "reason": reason,
-            "can_evaluate": bool(scheduler_effective and scheduler_runtime["available"] and autonomy_effective and not cooldown["blocked"] and not budget_blocks and circuit_until <= now),
+            "can_evaluate": not evaluation_reason,
+            "evaluation_reason": evaluation_reason,
             "can_talk": talk_effective,
         },
         "scheduler": {
@@ -336,7 +373,10 @@ def build_effective_state(uid: str, char_id: str) -> dict:
                 effective=talk_effective,
                 source=talk_source,
                 consumer=RUNTIME_CONSUMERS["autonomy.talk_enabled"],
-                reason=("ok" if talk_effective else reason),
+                reason=("ok" if talk_effective else evaluation_reason or (
+                    "talk_disabled" if not talk_configured else talk_reason if talk_mode != "allow"
+                    else "pipeline_unavailable" if not pipeline_available else "no_delivery_channel"
+                )),
             ),
             "gate_mode": talk_mode,
             "gate_reason": talk_reason,

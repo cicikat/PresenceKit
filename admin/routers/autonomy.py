@@ -5,7 +5,8 @@ import re
 import time
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from admin import editor_binding
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
@@ -49,10 +50,11 @@ async def status(auth=Depends(require_scopes("state.read"))):
 
 
 @router.get("/admin/autonomy/effective-state", summary="读取调度器与自主性的统一生效状态")
-async def effective_state(auth=Depends(require_scopes("state.read"))):
+async def effective_state(auth=Depends(require_scopes("state.read")), response: Response = None):
     from core.autonomy.effective_state import build_effective_state
 
     uid, char_id = _scope()
+    editor_binding.publish(response, _target_tag(uid, char_id))
     return build_effective_state(uid, char_id)
 
 
@@ -114,16 +116,27 @@ def _redact_dream_retry_events(rows: list[dict]) -> list[dict]:
     ]
 
 
+def _target_tag(uid, char_id):
+    # Bind a card to the same instance and audience without invalidating other cards.
+    return editor_binding.revision("autonomy-target", uid, char_id, None)
+
+
 @router.get("/admin/autonomy/config", summary="读取内置唤醒配置")
-async def config(auth=Depends(require_scopes("state.read"))):
+async def config(auth=Depends(require_scopes("state.read")), response: Response = None):
     from core.autonomy import store
-    uid, char_id = _scope(); return store.load(uid, char_id)["config"]
+    uid, char_id = _scope()
+    editor_binding.publish(response, _target_tag(uid, char_id))
+    return store.load(uid, char_id)["config"]
 
 
 @router.patch("/admin/autonomy/config", summary="更新内置唤醒配置")
-async def patch_config(body: dict, auth=Depends(require_scopes("admin"))):
+async def patch_config(body: dict, auth=Depends(require_scopes("admin")),
+                       request: Request = None, response: Response = None):
     from core.autonomy import store
-    uid, char_id = _scope(); state = store.load(uid, char_id); cfg = state["config"]
+    uid, char_id = _scope()
+    tag = _target_tag(uid, char_id)
+    editor_binding.check(request, tag)
+    cfg = store.load(uid, char_id)["config"]
     bool_fields = {"enabled", "talk_enabled", "character_intents_enabled"}
     int_limits = {
         "daily_evaluation_budget": (1, 100), "min_interval_seconds": (0, 86400),
@@ -147,6 +160,8 @@ async def patch_config(body: dict, auth=Depends(require_scopes("admin"))):
     for name in ("interval", "overflow", "schedule"):
         if name in body:
             if not isinstance(body[name], dict): raise HTTPException(status_code=422, detail=f"{name} 必须为对象")
+            if "enabled" in body[name] and not isinstance(body[name]["enabled"], bool):
+                raise HTTPException(422, f"{name}.enabled 必须为布尔值")
             cfg[name].update(body[name])
     if not _TIME_RE.match(str(cfg["schedule"].get("time") or "")): raise HTTPException(status_code=422, detail="schedule.time 必须是 HH:MM")
     weekdays = cfg["schedule"].get("weekdays")
@@ -177,6 +192,7 @@ async def patch_config(body: dict, auth=Depends(require_scopes("admin"))):
             raise HTTPException(422, str(exc)) from None
     if not store.replace_config(uid, char_id, cfg):
         raise HTTPException(503, "autonomy_config_unavailable")
+    editor_binding.publish(response, tag)
     return cfg
 
 

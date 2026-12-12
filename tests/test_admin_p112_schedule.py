@@ -1,5 +1,5 @@
 """Admin 12: actual mounted app and original browser cards, no live jobs."""
-from datetime import datetime, timezone
+from datetime import datetime
 
 import pytest
 import yaml
@@ -87,9 +87,9 @@ def test_autonomy_write_rejects_stale_role(panel, monkeypatch):
 
 def test_layers_constraint_and_next_scheduled_slot(panel, monkeypatch):
     import types
-    now = datetime(2026, 12, 13, 23, 30, tzinfo=timezone.utc).timestamp()
+    now = datetime(2026, 12, 13, 23, 30).timestamp()
     monkeypatch.setattr(effective_state, "time", types.SimpleNamespace(time=lambda: now))
-    cfg = {"enabled": True, "time": "01:10", "timezone": "UTC", "weekdays": [0], "window": ["23:00", "02:00"]}
+    cfg = {"enabled": True, "time": "01:10", "timezone": "local", "weekdays": [0], "window": ["23:00", "02:00"]}
     assert panel.patch(AUTONOMY, json={"enabled": True, "schedule": cfg}).status_code == 200
     assert panel.put(ROUTINES, json={"enabled": False}).status_code == 200
     state = panel.get(STATE).json()
@@ -99,7 +99,7 @@ def test_layers_constraint_and_next_scheduled_slot(panel, monkeypatch):
     assert state["schedule_preview"]["reason"] == "scheduler_disabled"
     assert panel.put(ROUTINES, json={"enabled": True}).status_code == 200
     preview = panel.get(STATE).json()["schedule_preview"]
-    next_at = datetime(2026, 12, 14, 1, 10, tzinfo=timezone.utc).timestamp()
+    next_at = datetime(2026, 12, 14, 1, 10).timestamp()
     assert preview["next_at"] == next_at and runner._schedule_due(cfg, next_at, 0)
     assert panel.patch(AUTONOMY, json={"schedule": {"time": "12:00"}}).status_code == 200
     assert panel.get(STATE).json()["schedule_preview"]["reason"] == "outside_window"

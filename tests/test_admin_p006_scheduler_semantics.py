@@ -314,6 +314,7 @@ def scheduler_page(panel, request):
         if req.method in ("PUT", "PATCH"):
             writes.append((req.method, url.path, req.post_data_json, res.status_code))
         item.fulfill(status=res.status_code, body=res.content,
+                     headers={"etag": res.headers["etag"]} if "etag" in res.headers else {},
                      content_type=res.headers.get("content-type", "text/plain"))
 
     assert panel.patch(AUTONOMY, json={"schedule": {"window": WINDOW}}).status_code == 200
