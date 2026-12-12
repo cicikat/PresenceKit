@@ -419,25 +419,3 @@ function closeAtSuccessModal() {
   _atSuccessToken = '';
   _atSuccessLabel = '';
 }
-
-// ══════════════════════════════════════════════════════════
-//  模型路由（model-presets）
-// ══════════════════════════════════════════════════════════
-let _featureFlags = {};
-async function loadFeatureFlags() {
-  const el = document.getElementById('feature-flags-grid'); if (!el) return;
-  try { const d = await api('GET', '/settings/feature-flags'); _featureFlags = d.flags || {};
-    el.innerHTML = Object.entries(_featureFlags).map(([name, item]) => `<label class="checkbox-row" style="gap:9px;padding:9px 10px;border:1px solid var(--border);border-radius:6px"><input type="checkbox" data-feature-flag="${name}" ${item.enabled ? 'checked' : ''}><span>${escapeHtml(t('flag.' + name, item.label))}<small style="display:block;color:var(--muted)">${name}${item.restart_required ? ` ${escapeHtml(t('dynamic.tokens.restart_effect', '（重启后生效）'))}` : ''}</small>${name === 'visual_perception' ? `<small style="display:block;color:var(--warning,#c77)">${escapeHtml(t('flag.visual_perception_hint', '此闸打开后，还需在桌宠客户端「设置→视觉观察」里单独打开本地开关，两处都开才会真正截图'))}</small>` : ''}${['self_management', 'affective_engine'].includes(name) ? `<small style="display:block;color:var(--muted)">${escapeHtml((name === 'affective_engine' ? t('flag.affective_engine_hint', item.description) : item.description) || t('flag.self_management_hint', '关闭后 overlay 休眠、管理网关隐藏；全局工具/自主默认恢复。不删除授权或审计，也不是能力总闸。'))}</small>` : ''}</span></label>`).join('');
-    if (_featureFlags.screen_observation) {
-      const item = _featureFlags.screen_observation;
-      el.innerHTML += `<div style="grid-column:1/-1"><small>${escapeHtml(item.description || '')} (${escapeHtml(item.effective_state || '')})</small><button type="button" data-action="showScreenObservationStatus">${escapeHtml(t('screen.status', 'Screen requests and devices'))}</button><pre id="screen-observation-status" style="white-space:pre-wrap"></pre></div>`;
-    }
-    bindPageActions(el);
-  } catch (e) { el.innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
-}
-async function showScreenObservationStatus() {
-  const el = document.getElementById('screen-observation-status');
-  try { el.textContent = JSON.stringify(await api('GET', '/perception/screen/status'), null, 2); }
-  catch (e) { el.textContent = e.message; }
-}
-async function saveFeatureFlags() { const flags = {}; document.querySelectorAll('[data-feature-flag]').forEach(el => flags[el.dataset.featureFlag] = el.checked); try { const result = await api('PUT', '/settings/feature-flags', { flags }); toast(result.message || t('common.saved', '已保存'), result.reload_status === 'restart_required' ? 'err' : 'ok'); loadFeatureFlags(); } catch (e) { toast(e.message, 'err'); } }

@@ -58,7 +58,7 @@ async function loadFrozenFeatures() {
   const results=await Promise.allSettled([api('GET','/settings/feature-flags'),api('GET','/settings/tools')]);
   let html='';
   if(results[0].status==='fulfilled') {
-    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>centerSwitch(centerFeatureNames()[name]||item.label,item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':centerFlagNote(item,name))).join('');
+    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>centerSwitch(centerFeatureNames()[name]||t('flag.' + name, item.label),item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':centerFlagNote(item,name))).join('');
   } else html+='<p>功能状态读取失败，请刷新重试。</p>';
   if(results[1].status==='fulfilled') {
     html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
@@ -226,7 +226,7 @@ async function clearFlagOverride(name, button) {
 }
 function centerFlagRow(name, item) {
   const char=featureFlagContextChar;
-  const label=centerFeatureNames()[name]||item.label;
+  const label=centerFeatureNames()[name]||t('flag.' + name, item.label);
   if(!char) return centerSwitch(label,item.enabled,'flag',name,false,centerFlagNote(item,name));
   if(item.scope!=='character') {
     return centerSwitch(label,item.enabled,'flag',name,true,'全局设置：所有角色共用，切回「全局默认」修改');
@@ -249,6 +249,7 @@ function centerAutonomyControls(config) {
   </div>`;
 }
 function centerFlagNote(item, name) {
+  if (name === 'visual_perception') return [item.description, t('flag.visual_perception_hint')].filter(Boolean).join(' ');
   if (name === 'affective_engine') return t('flag.affective_engine_hint',item.description) + ' (' + item.effective_state + ')';
   if (name === 'self_management') return t('flag.self_management_hint',"关闭后 overlay 休眠、管理网关隐藏；全局工具/自主默认恢复。不删除授权或审计，也不是能力总闸。");
   if (name === 'speech_analysis') return t('flag.speech_analysis_hint',"STT 已配置不等于声学分析可用；分析失败不挡文字。");

@@ -929,7 +929,7 @@ group_chat:
   max_reactions: 2
   topic_seed_prob: 0.25
 diary:
-  obsidian_path: 日记路径
+  by_character: {}  # 每个角色 ID 下可配置 obsidian_path，留空使用角色自己的本地日记
   characters:
   - 角色名
 retention:
