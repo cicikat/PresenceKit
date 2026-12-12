@@ -159,10 +159,13 @@ def test_legacy_profile_reset_must_not_follow_a_role_change(editor, monkeypatch)
     path = f"/users/{OWNER}/profile"
     assert editor.client.get(path).json()["char_id"] == A
     editor.activate(B)
-    response = editor.client.put(path, json={
+    reset = {
         "name": None, "location": None, "pets": None,
         "interests": None, "occupation": None, "important_facts": [],
-    })
+    }
+    assert editor.client.put(path, params={"char_id": A}, json=reset).status_code == 428
+    assert calls == []
+    response = editor.client.put(path, json=reset)
     assert response.status_code in REFUSALS | {200}
     assert calls == ([] if response.status_code in REFUSALS else [A])
 

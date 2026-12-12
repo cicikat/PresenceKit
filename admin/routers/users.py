@@ -92,7 +92,10 @@ async def update_user_profile(
     from core.memory import user_profile
     resolved = profile_scope.resolve_profile_character_id(editor.target(request, char_id, body))
     profile = user_profile.load(user_id, char_id=resolved)
-    editor.check(request, editor.revision("profile", user_id, resolved, profile))
+    reset = body.get("important_facts") == [] and all(
+        key in body and not body[key] for key in ("name", "location", "pets", "interests", "occupation")
+    )
+    editor.check(request, editor.revision("profile", user_id, resolved, profile), required=reset)
     for k, v in body.items():
         if k == "char_id":
             continue

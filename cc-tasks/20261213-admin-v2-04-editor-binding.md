@@ -49,3 +49,21 @@ python -B -m pytest --tb=short -q tests/admin_p0_04_browser.py
 - 旧画像/短期历史：未新增菜单或恢复隐藏按钮。原有处理函数只接受同一弹窗同一对象的有效回读；清理需匹配的修订，全部清理要两种回读均已核对。旧入口可达性仍未证实。新增安全测试只在替身上断言目标；既有短期/画像单测另在 pytest 临时目录读写自造数据。
 - 初次红测变绿：7/7 Edge；追加冲突与状态查询、共享禁用与切回后 9/9。PK-17 `admin_save_identity_browser.cjs` 新增角色页工具、预算禁用及显式回全局后草稿仍为 31 的断言；保留全部原断言。1440/480 均通过，单项保存滚动分别 7454→7454、12680→12680，PUT + GET 两个请求。此项沿用原测试的模拟网络，不替代真实页面与 TestClient 专项。
 - 全量定向 18 文件初验 296 passed（含 01 回执、PK-24、管理鉴权、角色、梦境、画像、状态与架构）。增补“角色修订但漏目标不能写全局”和“迟到状态表不覆盖新角色”后再验。
+
+## 阶段 V：本地验收
+
+`7e54fd10` 上扩展定向 297/297；Edge 10/10（1440、480、360，含晚到状态表、二次保存、412 保草稿和下一场）。最后将旧“清空画像”整表重置也限定为必须带画像修订，显式目标普通小字段修改仍兼容；该补充后重点复跑编辑器、时间事实、画像三个文件 37/37。不是 334 个独立用例。
+
+```powershell
+python -B -m pytest --tb=short -q tests/test_admin_p0_04_editor.py tests/test_feature_flag_character_scope.py tests/test_dream_settings_ownership.py tests/test_admin_users_profile_scope.py tests/test_dream_ui_endpoints.py tests/test_temporal_facts.py tests/test_admin_memory_short_term_scope.py tests/test_global_effective_state_overview.py tests/test_settings_feature_flags.py tests/test_admin_persistence_receipts.py tests/test_admin_i18n_assets.py tests/test_dream_preset_decoupling_ui.py tests/test_dream_scenario_editor_ui.py tests/test_pk24_anchor.py tests/test_pk24_cleanup.py tests/test_admin_config_control.py tests/test_admin_architecture_gate.py tests/test_sec_auth1.py
+python -B -m pytest --tb=short -q tests/admin_p0_04_browser.py
+python -B -m pytest --tb=short -q tests/test_admin_p0_04_editor.py tests/test_temporal_facts.py tests/test_admin_users_profile_scope.py
+node tests/admin_architecture_gate.cjs
+node tests/settings_center_ui.cjs
+node tests/admin_users_loader_check.cjs
+node tests/admin_copy_i18n.cjs
+$env:PK_TEST_CHANNEL='msedge'
+node tests/admin_save_identity_browser.cjs
+```
+
+Node 脚本均通过，架构 35 fragments / 73 scripts / innerHTML=248 / html_on=37，不提高门槛上限。需项目 acorn 与 Playwright；本机 Node 的 Playwright 用 Python 测试环境所带同版 driver/package，通过临时模块别名解析，不写入项目。独立问卷由 02 负责，本卡没有重跑其入口。未覆盖全部设备、主题、键盘或视觉排版验收；未用真实角色、真实账号、外部服务、在线部署或模型。回退可在集成前不收本分支，合入后按逆序撤销 04 的文档、面板与接口，保留 01 和 PK-24；无生产数据操作。
