@@ -369,6 +369,46 @@ async def test_tools_are_discoverable_and_frozen_principal(sandbox, monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_missed_reminders_do_not_wake_or_replay_cached_text(sandbox, monkeypatch):
+    """Only fresh occurrences may enter the model, delivery or current pending context."""
+    from core.scheduler import loop
+    now = time.time()
+    old = now - 22 * 3600
+    daily = _create("daily", due_offset=0, recurrence=86400, now=old)
+    single = _create("single", due_offset=0, now=old)
+    sid = single["schedule_id"]
+    assert sched.begin_delivery(_principal(), sid, expected_revision=single["revision"],
+                                occurrence="recover", now=old)
+    assert sched.cache_delivery_reply(_principal(), sid, occurrence="recover", reply="old", now=old)
+    assert not sched.cache_delivery_reply(_principal(), sid, occurrence="recover", reply="late", now=now)
+    _create("fresh", due_offset=-60)
+    calls = []
+    async def compose(*args, **kw):
+        calls.append(kw["search_query"])
+        return "fresh reply"
+    async def send(uid, char_id, text, **kw):
+        calls.append(text)
+        return True, "sent"
+    monkeypatch.setattr(loop, "_cfg", lambda: {"enabled": True})
+    monkeypatch.setattr(loop, "_owner_id", lambda: _UID)
+    monkeypatch.setattr(loop, "_compose_trigger_reply", compose)
+    monkeypatch.setattr("core.autonomy.talk_gate.send", send)
+    assert [r["content"] for r in sched.prompt_reminders(_principal())] == ["fresh"]
+    await loop._check_reminders()
+    await loop._check_reminders()
+    assert calls == ["fresh", "fresh reply"]
+    expired = sched.get_schedule(_principal(), sid)
+    assert expired["status"] == "expired" and expired["delivered_count"] == 0
+    recurring = sched.get_schedule(_principal(), daily["schedule_id"])
+    assert recurring["status"] == "scheduled" and recurring["delivered_count"] == 0
+    assert recurring["due_at"] == old + 86400
+    assert sched.begin_delivery(_principal(), daily["schedule_id"], expected_revision=recurring["revision"],
+                                occurrence="next", now=old + 86400)
+    assert sched.finish_delivery(_principal(), daily["schedule_id"], sent=True, occurrence="next", now=old + 86400)
+    assert sched.get_schedule(_principal(), daily["schedule_id"])["delivered_count"] == 1
+
+
+@pytest.mark.asyncio
 async def test_check_reminders_uses_begin_finish_and_skips_stale(sandbox, monkeypatch):
     from core.scheduler import loop
 

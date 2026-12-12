@@ -1,5 +1,7 @@
 # 提醒对象（272 A）
 
+到期超过 3 小时的提醒退出待办上下文。调度领取时一次性事项标为 `expired`，周期事项按原计划跳到下一个未来时点，不计入已送达次数。重启恢复、缓存回复和角色自用事项同样受限。
+
 `add_reminder` / `update_reminder` 支持 `target=user|self`。新调用应明确选择；省略时保持旧语义 user，历史正文不自动分类。list/get、prompt、恢复历史与只读 character-reminders 观测包含对象。
 
 user 到期走自然语言生成及既有 talk gate；self 到期走冻结角色的 Path C 工具链，限定本角色 self 工具与有权限的 Agent task 生命周期工具。需要该角色启用 tool loop 与 function_calling preset；缺少前置条件则保持待重试。权限、workspace grant 与工具开关仍由原执行闸门决定。工具结果失败时可自然说明阻碍，提醒投递完成不等于事项执行成功，实际工具状态查 action trace / Agent task 观测。

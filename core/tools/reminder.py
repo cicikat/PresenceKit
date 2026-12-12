@@ -291,13 +291,16 @@ def restore_reminder(
 def get_due_reminders(user_id: str, *, char_id: str | None = None) -> list:
     """Shadow proposer projection. Live delivery uses scheduler_capability.due_across_owner."""
     try:
-        from core.agent_runtime.scheduler_capability import due_across_owner
+        from core.agent_runtime.scheduler_capability import due_across_owner, reminder_expired
         uid = safe_user_id(user_id)
         due = due_across_owner(uid)
         if char_id:
             due = [item for item in due if item.get("char_id") == char_id]
         items = []
+        now = datetime.now().timestamp()
         for item in due:
+            if reminder_expired(item, now) or item.get("canceled"):
+                continue
             items.append({
                 "id": item.get("schedule_id"),
                 "schedule_id": item.get("schedule_id"),

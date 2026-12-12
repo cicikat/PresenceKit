@@ -13,7 +13,7 @@
 ## 分单和验收
 
 - [x] A 兼容旧模板唯一占位白名单，新模板使用当前角色。验证 23 点和跨午夜写入，显式错误、歧义、多角色不越界。daily_journal 是发言，inner_diary_write 才写文件。
-- [ ] B 提醒延迟超过三小时跳过本次，核对重启、重试、周期、取消及计数，不把过期记成已送达。
+- [x] B 提醒延迟超过三小时跳过本次，核对重启、重试、周期、取消及计数，不把过期记成已送达。
 - [ ] C 默认输入在估算 50,000 token 以上触发分层裁剪。核对运行时、快照、面板和导出，保护本轮媒体及时间。
 - [ ] D 验证 Token 页首次加载、刷新和权限显示，核查同类空节点。
 - [ ] E 无在线通道且无新消息时降低 interval 频率，验证恢复和其他主动来源不受影响。
@@ -23,3 +23,5 @@
 删除候选为过期的模板兼容分支，待旧配置迁移后另行评估。
 
 **A 验证** Windows Python 3.12，模板两例修前均未生成文件。修后 pytest tests/test_inner_diary_write.py tests/test_diary_backfill.py tests/test_reality_clock_and_reply_delta.py 共 68 通过，缺 IANA 时区库跳过 3 项。未验证对方机器实际夜间调度。
+
+**B 验证** 修前超期 22 小时的两项仍在待办中。pytest tests/test_character_reminders.py tests/test_character_reminder_migration.py 共 26 通过。覆盖旧缓存、重复扫描、按原时刻恢复下一周期、取消及冲突。

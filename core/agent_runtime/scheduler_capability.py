@@ -39,6 +39,8 @@ STATUS_SCHEDULED = "scheduled"
 STATUS_IN_FLIGHT = "in_flight"
 STATUS_CANCELLED = "cancelled"
 STATUS_COMPLETED = "completed"
+STATUS_EXPIRED = "expired"
+REMINDER_GRACE_SECONDS = 3 * 3600
 ACTIVE_STATUSES = frozenset({STATUS_SCHEDULED, STATUS_IN_FLIGHT})
 RESTORABLE_STATUSES = frozenset({STATUS_CANCELLED})
 
@@ -92,7 +94,7 @@ def _empty_store() -> dict[str, Any]:
 def _migrate_row(raw: dict[str, Any]) -> dict[str, Any]:
     canceled = bool(raw.get("canceled"))
     status = str(raw.get("status") or "")
-    if status not in {STATUS_SCHEDULED, STATUS_IN_FLIGHT, STATUS_CANCELLED, STATUS_COMPLETED}:
+    if status not in {STATUS_SCHEDULED, STATUS_IN_FLIGHT, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_EXPIRED}:
         if canceled:
             status = STATUS_CANCELLED
         elif raw.get("completed"):
@@ -444,16 +446,23 @@ def list_schedules(
             out.append(_character_projection(row))
         elif include_cancelled and status == STATUS_CANCELLED:
             out.append(_character_projection(row))
-        elif include_completed and status == STATUS_COMPLETED:
+        elif include_completed and status in {STATUS_COMPLETED, STATUS_EXPIRED}:
             out.append(_character_projection(row))
     out.sort(key=lambda item: (item.get("due_at") or 0, item.get("schedule_id") or ""))
     return out
 
 
+def reminder_expired(row: dict[str, Any], now: float) -> bool:
+    return now - float(row["due_at"]) > REMINDER_GRACE_SECONDS
+
+
 def prompt_reminders(principal: TaskPrincipal) -> list[dict[str, Any]]:
     """Scoped projection for layer 5.2. Newly added scheduled items are visible."""
     items = []
+    now = _now(None)
     for row in list_schedules(principal):
+        if reminder_expired(row, now):
+            continue
         items.append({
             "content": row["content"],
             "target": row["target"],
@@ -486,7 +495,7 @@ def update_schedule(
     with _lock_for(principal.uid, principal.char_id):
         store = _load_store(path)
         row = _find(store["schedules"], schedule_id)
-        if row.get("status") == STATUS_COMPLETED:
+        if row.get("status") in {STATUS_COMPLETED, STATUS_EXPIRED}:
             raise ScheduleError("path_not_found", extra={"reason": "completed"})
         if row.get("status") == STATUS_CANCELLED:
             raise ScheduleError("path_not_found", extra={"reason": "cancelled"})
@@ -527,7 +536,7 @@ def cancel_schedule(
         row = _find(store["schedules"], schedule_id)
         if expected_revision is not None:
             _require_revision(row, expected_revision)
-        if row.get("status") == STATUS_COMPLETED:
+        if row.get("status") in {STATUS_COMPLETED, STATUS_EXPIRED}:
             raise ScheduleError("path_not_found", extra={"reason": "completed"})
         if row.get("status") == STATUS_CANCELLED:
             return _character_projection(row)
@@ -561,7 +570,7 @@ def restore_schedule(
     with _lock_for(principal.uid, principal.char_id):
         store = _load_store(path)
         row = _find(store["schedules"], schedule_id)
-        if row.get("status") == STATUS_COMPLETED:
+        if row.get("status") in {STATUS_COMPLETED, STATUS_EXPIRED}:
             raise ScheduleError("path_not_found", extra={"reason": "completed_lease"})
         if row.get("status") not in RESTORABLE_STATUSES:
             raise ScheduleError("path_not_found", extra={"reason": "not_restorable"})
@@ -651,24 +660,39 @@ def begin_delivery(
             row = _find(store["schedules"], schedule_id)
         except ScheduleError:
             return None
-        if row.get("status") == STATUS_COMPLETED:
-            return None
-        if row.get("status") == STATUS_CANCELLED and row.get("in_flight_occurrence") != occurrence:
+        if row["status"] not in ACTIVE_STATUSES or row["revision"] != expected_revision:
             return None
         if row.get("status") == STATUS_IN_FLIGHT:
             if str(row.get("in_flight_occurrence") or "") not in {"", occurrence}:
                 return None
-            if int(row.get("in_flight_revision") or 0) not in {0, int(expected_revision)}:
+            if row.get("canceled") or row.get("in_flight_revision") not in {None, 0, expected_revision}:
+                # Recovery after cancellation/edit must not execute the old action.
+                finish_delivery(principal, schedule_id, sent=False, occurrence=occurrence, now=timestamp)
                 return None
+        if row.get("canceled") or float(row["due_at"]) > timestamp:
+            return None
+        if reminder_expired(row, timestamp):
+            # Retire the missed occurrence under the same revision lock as
+            # claim. Never send cached text or count a skip as delivery.
+            old_task = row["task_id"]
+            repeat = row["repeat"]
+            row.update(in_flight_occurrence=None, in_flight_revision=None, in_flight_due_at=None,
+                       reply_cache={}, updated_at=timestamp, revision=expected_revision + 1)
+            if repeat.get("kind") == "interval" and (seconds := int(repeat.get("seconds") or 0)) > 0:
+                missed = int((timestamp - row["due_at"]) // seconds) + 1
+                row.update(due_at=row["due_at"] + missed * seconds, delivery_attempts=0,
+                           status=STATUS_SCHEDULED, task_id="")
+                # As with failed recurrence admission, the next claim creates a fresh task.
+            else:
+                row["status"] = STATUS_EXPIRED
+            _push_history(row, action="expired", now=timestamp)
+            _save_store(path, store)
+            _cancel_task_quiet(principal, old_task)
+            return None
+        if row["status"] == STATUS_IN_FLIGHT:
             _ensure_runnable_task(principal, row, causation_ref=causation, now=timestamp)
             _save_store(path, store)
             return dict(row)
-        if row.get("status") != STATUS_SCHEDULED or row.get("canceled"):
-            return None
-        if int(row.get("revision") or 0) != int(expected_revision):
-            return None
-        if float(row.get("due_at") or 0) > timestamp:
-            return None
         _ensure_runnable_task(principal, row, causation_ref=causation, now=timestamp)
         row["status"] = STATUS_IN_FLIGHT
         row["in_flight_revision"] = int(expected_revision)
@@ -679,13 +703,15 @@ def begin_delivery(
         return dict(row)
 
 
-def cache_delivery_reply(principal: TaskPrincipal, schedule_id: str, *, occurrence: str, reply: str) -> bool:
+def cache_delivery_reply(principal: TaskPrincipal, schedule_id: str, *, occurrence: str,
+                         reply: str, now: float | None = None) -> bool:
     """CAS recheck before send; retain generation across failed delivery retries."""
     with _lock_for(principal.uid, principal.char_id):
         path = _path(principal)
         store = _load_store(path)
         row = _find(store["schedules"], schedule_id)
         if (row.get("canceled") or row.get("status") != STATUS_IN_FLIGHT
+                or reminder_expired(row, _now(now))
                 or row.get("in_flight_occurrence") != occurrence
                 or row.get("revision") != row.get("in_flight_revision")):
             return False
@@ -886,6 +912,7 @@ def observability_snapshot(uid: str | None = None, char_id: str | None = None) -
         "in_flight": 0,
         "cancelled": 0,
         "completed": 0,
+        "expired": 0,
         "total": len(rows),
     }
     items = []
