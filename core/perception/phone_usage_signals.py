@@ -33,11 +33,7 @@ def _eligible(row, now):
         return False
     if not row.check(now):
         return False
-    from core.pipeline_registry import get as get_pipeline
-    pipeline = get_pipeline()
-    active = pipeline.character_state.current_character_id() if pipeline is not None else None
-    return (not active or active == row.char) and autonomy_enabled(
-        row.owner, row.char, store.load(row.owner, row.char))
+    return autonomy_enabled(row.owner, row.char, store.load(row.owner, row.char))
 
 
 def observe(row, now):
@@ -55,14 +51,18 @@ def observe(row, now):
     if detector["settled"] or now - detector["first"] < 20:
         return
     detector["settled"] = True
-    if not _eligible(row, now):
-        return
     from core.autonomy.signal_adapters import enqueue_phone_ambient_signal
+    from core.perception.phone_ambient import source_active as validate
 
     uid, char = row.owner, row.char
     evidence = {"fact":"phone_usage_window", "kind":"usage_activity",
                 "to":kind, "observed_at":recent["observed_at"], "expires_at":row.expires,
                 "confidence":.8, "device_session":_marker(row), "policy_revision":row.revision}
+    # Run the same active-character gate as the runner; one authority at both boundaries.
+    detector["queued_at"] = recent["observed_at"]
+    if not validate(uid, char, [{"source":"phone_ambient", "evidence":[evidence]}]):
+        detector.clear()
+        return
     # Store only the last two admission times; no app, screen, device or usage history.
     with store._scope_lock(uid, char):
         state = store._load_unlocked(uid, char)
@@ -73,8 +73,8 @@ def observe(row, now):
         budget["at"] = [*times, now]
         if not store._save_unlocked(uid, char, state):
             return
-        if enqueue_phone_ambient_signal(uid, char, evidence):
-            detector["queued_at"] = recent["observed_at"]
+        if not enqueue_phone_ambient_signal(uid, char, evidence):
+            detector.pop("queued_at", None)
 
 
 def source_active(uid, char, fact):
