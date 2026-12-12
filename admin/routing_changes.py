@@ -82,12 +82,29 @@ def _restore(written: list[BindingChange]) -> None:
         raise HTTPException(status_code=503, detail="未能完整恢复角色绑定，请核对后再操作") from None
 
 
+def _check_write_outcome(before: dict, after: dict) -> None:
+    """Only roll back bindings if the failed write left routing untouched."""
+    try:
+        current = read_config_file(config_file()).get("model_presets")
+    except Exception:
+        current = None
+    if current == before:
+        return
+    if current == after:
+        raise HTTPException(
+            status_code=503, detail="方案已保存，但未完成重载。请刷新核对生效状态。",
+            headers={"X-Presence-Config-Status": "saved-reload-failed"},
+        ) from None
+    raise HTTPException(status_code=503, detail="无法确认方案保存状态，请先核对路由和角色绑定") from None
+
+
 def _commit(config: dict, changes: list[BindingChange]) -> None:
     with _lock:
         baseline = getattr(config, "original", None)
         if baseline is not None and read_config_file(config_file()).get("model_presets") != baseline.get("model_presets"):
             raise HTTPException(status_code=409, detail="路由方案已变化，请刷新核对")
         written = []
+        committing = False
         try:
             for edit in changes:
                 if _current(edit.target) != edit.before:
@@ -95,8 +112,11 @@ def _commit(config: dict, changes: list[BindingChange]) -> None:
                 written.append(edit)
                 if not safe_write_bytes(edit.target, edit.after) or _current(edit.target) != edit.after:
                     raise OSError()
+            committing = True
             write_config_file(config_file(), config)
         except Exception as exc:
+            if committing and baseline is not None:
+                _check_write_outcome(baseline.get("model_presets"), config.get("model_presets"))
             _restore(written)
             if isinstance(exc, HTTPException):
                 raise

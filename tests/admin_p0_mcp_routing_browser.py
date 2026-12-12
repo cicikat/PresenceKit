@@ -3,6 +3,7 @@ import json
 import os
 import re
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
 
 import yaml
 from playwright.sync_api import expect
@@ -226,6 +227,44 @@ def exercise_preset(m, page, checks):
             checks["preset_invalid_no_success"] = not any(200 <= row[2] < 300 for row in writes)
 
 
+def exercise_delete_preview(m, page, checks):
+    from core import asset_registry, config_loader
+
+    cfg = m.disk()
+    cfg["model_presets"]["routing_profiles"]["spare"] = {"chat": "helper-b"}
+    m.file.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    card = m.paths.character_card_write_path("fixture_a")
+    data = json.loads(card.read_bytes())
+    data["presence_ext"] = {"model_routing": "renamed"}
+    card.write_text(json.dumps(data), encoding="utf-8")
+    config_loader.reload_config()
+    asset_registry.reload_registry()
+    page.reload()
+    page.locator("#auth-overlay").wait_for(state="hidden")
+    page.evaluate("async()=>await goto('model-routing',{section:'model-text'})")
+    before = (m.file.read_bytes(), card.read_bytes())
+    writes = []
+    start = len(m.writes)
+
+    def on_request(request):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            writes.append((request.method, urlsplit(request.url).path))
+
+    page.on("request", on_request)
+    page.locator('[data-profile-name="renamed"][data-action="confirmDeleteProfile"]').click()
+    body = page.locator("#at-confirm-body")
+    expect(body).to_be_visible()
+    checks["delete_preview"] = all(key in body.inner_text() for key in ("spare", "fixture_a"))
+    page.locator('#at-confirm-modal [data-action="closeAtConfirmModal"]').click()
+    page.locator("#at-confirm-modal").wait_for(state="hidden")
+    unchanged = before == (m.file.read_bytes(), card.read_bytes())
+    report("delete_cancel", {"requests": writes, "unchanged": unchanged})
+    checks["delete_cancel_readonly"] = (
+        unchanged and len(m.writes) == start
+        and all(request == ("POST", "/model-presets/discover") for request in writes)
+    )
+
+
 def main():
     with mounted(allowed) as m, patch("core.mcp_client.server_runtime", runtime), \
             patch("core.mcp_client.reload_server_from_config", AsyncMock(return_value=False)) as reload_server:
@@ -238,6 +277,7 @@ def main():
         exercise_mcp(m, page, checks, reload_server)
         exercise_routing(m, page, checks)
         exercise_preset(m, page, checks)
+        exercise_delete_preview(m, page, checks)
         report("checks", checks)
         assert not m.errors
         assert all(checks.values()), [key for key, ok in checks.items() if not ok]

@@ -443,6 +443,8 @@ async def rename_preset(name: str, body: ModelPresetRename, auth=Depends(require
 
     if body.changes is not None:
         _merge_preset(mp, new_name, body.changes)
+    elif new_name != name:
+        _validate_decision_routes(mp)
     if new_name != name or body.changes is not None:
         await commit_routing(full_cfg, [])
 

@@ -410,7 +410,8 @@ def test_model_preset_form_changes_and_references_have_one_receipt(panel, monkey
         assert model_block["fallback_routes"]["main"]["chat"] == "next"
 
 
-def test_route_post_replace_readback_error_does_not_undo_only_the_cards(panel, cards, monkeypatch):
+@pytest.mark.parametrize("unverified", [False, True])
+def test_route_post_replace_readback_error_does_not_undo_only_the_cards(panel, cards, monkeypatch, unverified):
     from core import llm_client
 
     real_write = config_control.safe_write_text
@@ -426,6 +427,8 @@ def test_route_post_replace_readback_error_does_not_undo_only_the_cards(panel, c
         if calls == ["wrote"]:
             calls.append("interrupted-verification")
             raise OSError("synthetic readback problem")
+        if unverified and calls:
+            raise OSError("synthetic readback still unavailable")
         return real_read(path)
 
     monkeypatch.setattr(config_control, "safe_write_text", write)
@@ -436,5 +439,9 @@ def test_route_post_replace_readback_error_does_not_undo_only_the_cards(panel, c
     assert mp["active_routing"] == "later"
     assert {changed[k]["presence_ext"]["model_routing"] for k in ("fern", "iris")} == {"later"}
     assert response.status_code == 503
-    assert response.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
+    if unverified:
+        assert "X-Presence-Config-Status" not in response.headers
+        assert "无法确认" in response.json()["detail"]
+    else:
+        assert response.headers.get("X-Presence-Config-Status") == "saved-reload-failed"
     llm_client.reload_client.assert_not_awaited()
