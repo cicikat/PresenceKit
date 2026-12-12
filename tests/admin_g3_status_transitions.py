@@ -1,9 +1,7 @@
 """Race/permission checks for status. Same real shell, temporary roles and API, synthetic receipts."""
-from urllib.parse import urlsplit
-
 from playwright.sync_api import expect
 
-from tests.admin_g3_status_browser import WIDTH, root, search, section
+from tests.admin_g3_status_browser import WIDTH, root, search
 from tests.admin_p0_mount import ORIGIN, mounted
 
 
@@ -82,6 +80,32 @@ def run(m):
     page.wait_for_timeout(150)
     checks["safe_failure"] = "未知" in mobile.inner_text() and "登记有效" not in mobile.inner_text() and (
         "fake-provider-detail" not in base.inner_text())
+    effective = ORIGIN + "/admin/autonomy/effective-state"
+
+    def simulate(reason, observed):
+        data = {"char_id": "fixture_a", "proactive": {"evaluation_reason": ""},
+                "daily_evaluation_budget": {"used": 0, "effective_value": 0},
+                "talk": {"effective_value": False, "reason": reason,
+                         "delivery_observed": observed, "delivery_channel_count": 0}}
+        page.route(effective, lambda r: r.fulfill(json=data), times=1)
+        with page.expect_response(lambda r: r.url == effective):
+            refresh.press("Enter")
+        page.wait_for_timeout(110)
+
+    simulate("talk_disabled", True)
+    checks["target_role_switch"] = (
+        "主动发言已关闭" in scheduler.inner_text() and
+        scheduler.locator("#status-speech-action").get_attribute("data-status-target") == "role-talk")
+    checks["keep_zero"] = "0/0" in scheduler.inner_text()
+    simulate("no_delivery_channel", False)
+    checks["unobserved"] = "未知" in scheduler.inner_text() and "无可用通道" not in scheduler.inner_text()
+    simulate("no_delivery_channel", True)
+    checks["observed_zero"] = "无可用通道" in scheduler.inner_text()
+    simulate("daily_budget_exceeded", True)
+    checks["target_budget"] = (
+        "发言额度已用完" in scheduler.inner_text() and
+        scheduler.locator("#status-speech-action").get_attribute("data-status-target") == "proactive")
+    print("effective", checks, flush=True)
     freeze()
     choose(page)
     checks["switch_cleared"] = "fixture_a" not in scheduler.text_content()
