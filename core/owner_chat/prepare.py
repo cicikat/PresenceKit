@@ -47,7 +47,14 @@ async def prepare_turn(turn: OwnerChatTurn, *, probe=None) -> PreparedTurn:
         _t0 = time.monotonic()
         result = await pipeline.context.fetch(
             user_id, message, frozen_scope=_frozen_scope,
-            reply_context=turn.reply_context)
+            reply_context=turn.reply_context,
+            character_reference_query=(
+                _probe_text if turn_source == "user_chat" and provenance_channel in {"desktop", "mobile", "qq", "wechat"}
+                and not turn.provenance_source and not turn.prompt_context_note
+                and allowed_tool_categories is None and allowed_tool_names is None
+                else None
+            ),
+        )
         _t_ctx = time.monotonic() - _t0
         return result
 
