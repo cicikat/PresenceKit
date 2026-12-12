@@ -332,6 +332,7 @@ character_document_library:
 self_management:
   enabled: true  # 未设置角色覆盖时继承普通工具权限；用户显式关闭仍生效
 dream:
+  branching_enabled: false  # Only new solo sandbox dreams can opt into replay checkpoints.
   scenario:
     full_script_max_stages: 12
     full_script_max_tokens: 6000

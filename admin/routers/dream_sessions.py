@@ -46,6 +46,15 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         body.get("char_id"), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
     )
 
+    if "fork" in body:
+        from core.dream import branching
+        if dream_mode != "sandbox" or script_id or entry_reason or char_id != pl.active_character_id:
+            raise HTTPException(status_code=409, detail="dream_branch_scope_mismatch")
+        try:
+            return branching.fork(uid, char_id, body["fork"], pl.character)
+        except session_control.DreamSessionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
     result = await enter_dream(
         uid, entry_reason=entry_reason, char_id=char_id,
         dream_mode=dream_mode, script_id=script_id, view_guard=session_control.bind_view(read_character),

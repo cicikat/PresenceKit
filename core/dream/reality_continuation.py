@@ -95,7 +95,10 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
         from core.dream.dream_state import read_state
         from core.scheduler.proactive_ledger import continuity_status
 
-        close_at = float((read_state(uid).get("last_exited_at") or 0.0))
+        current_state = read_state(uid)
+        if current_state.get("last_branch_from") and current_state.get("last_dream_id") == dream_id:
+            return False
+        close_at = float(current_state.get("last_exited_at") or 0.0)
         last_user_message_at = float(continuity_status(uid).get("last_user_message_at") or 0.0)
         if close_at and last_user_message_at > close_at + 0.001:
             _lifecycle_record(

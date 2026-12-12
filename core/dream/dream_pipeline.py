@@ -600,8 +600,12 @@ async def dream_turn(
     new_projection = project_body_for_yexuan(new_body, boundary_level, current_yexuan_tension)
 
     # ── Write to dream log (never to any reality store) ──────────────────────
+    from core.dream.branching import checkpoint
+    point = checkpoint(uid, state, character, settings, jailbreak_text, {
+        **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
+    }, _dream_turn_index + 1, user_msg, reply)
     if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
-            and append_turn(uid, dream_id, "assistant", reply, char_id=char_id)):
+            and append_turn(uid, dream_id, "assistant", reply, extra=point, char_id=char_id)):
         return {"error": "dream_log_write_failed", "reply": ""}
 
     # ── Persist updated dream-local state ────────────────────────────────────
@@ -807,6 +811,8 @@ async def dream_turn(
     assistant_turn_id = f"{dream_id}:assistant:{_dream_turn_index + 1}"
     if state.get("dream_mode") == "scenario":
         state["last_assistant_turn_id"] = assistant_turn_id
+    if point:
+        state["branch_chain"] = point["branch_point"]["digest"]
     save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id)
     if not write_state(uid, state):
         return {"error": "dream_state_unavailable", "reply": ""}
@@ -834,7 +840,8 @@ async def dream_turn(
         "force_exited": False,
         "dream_id": dream_id,
         "already_closed": bool(close_result.get("already_closed")),
-        "continuation_eligible": bool(exit_accepted and close_result.get("closed_now")),
+        "continuation_eligible": bool(exit_accepted and close_result.get("closed_now")
+                                      and not close_result.get("archive_only")),
         "segments": _parsed["segments"],
         "segmented_content": _parsed["content"],
         "scenario_reconcile_request": scenario_reconcile_request,
@@ -1332,6 +1339,7 @@ async def _do_close_dream(
         "dream_mode": dream_mode,
     }
 
+    branch = state.get("branch_from")
     state = clear_local_state(state)  # clears body_state + emotional_tension + scene etc.
     state["status"] = DreamStatus.REALITY_AFTERGLOW.value
     # force_exit_dream() is documented idempotent ("safe to call from any state"),
@@ -1358,7 +1366,15 @@ async def _do_close_dream(
                               "metadata": exit_metadata}
     state["forced_impression_rounds_left"] = configured_forced_impression_rounds()
     queued = False
-    if dream_id:
+    if branch:
+        # A fork ends in the archive, not the Reality greeting or hidden-state lanes.
+        state["status"] = DreamStatus.REALITY_CHAT.value
+        state["last_branch_from"] = branch
+        state["forced_impression_rounds_left"] = 0
+        state.pop("last_exited_at", None)
+        state.pop("last_closeout", None)
+    elif dream_id:
+        state.pop("last_branch_from", None)
         try:
             from core.dream.closeout import plan
             from core.dream.exit_observability import record as _record_exit_lifecycle
@@ -1407,6 +1423,7 @@ async def _do_close_dream(
         "assistant_turns": assistant_turns,
         "archive_ok": bool(archive_ok),
         "closeout_queued": queued,
+        "archive_only": bool(branch),
         "exited_at": state.get("last_exited_at"),
     }
 

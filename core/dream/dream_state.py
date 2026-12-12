@@ -329,6 +329,7 @@ def clear_local_state(state: dict[str, Any]) -> dict[str, Any]:
         "emotional_tension", "scene_state", "symbolic_anchors",
         "body_state",  # her cyber body — dream-local, cleared at close
         "context_snapshot", "dream_id", "dream_started_at", "dream_history_cursor",
+        "branch_chain", "branch_from",
         "frozen_world",  # re-frozen from settings at next enter_dream
         "lucid_mode",  # session-local, cleared at dream close
         "dream_mode",  # session-local, cleared at dream close

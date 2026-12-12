@@ -231,3 +231,93 @@ async def test_group_snapshot_wait_cannot_bypass_solo_retention(sandbox, monkeyp
     assert exc.value.detail["code"] == "SOLO_DREAM_ACTIVE"
     assert not is_active(group)
     assert ds.get_reality_guard_status(UID) == ds.DreamGuardStatus.BLOCK_ACTIVE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("soft", [True, False])
+async def test_fork_from_visible_archive_restores_only_selected_prefix(rig, sandbox, monkeypatch, soft):
+    """A fork is a separate dream, never a rewrite, new Reality snapshot or outgoing greeting."""
+    from core.dream import branching, dream_context, dream_pipeline
+    from core.scheduler.triggers import dream_exit
+    from core import config_loader
+
+    config = dict(config_loader.get_config())
+    config["dream"] = {**config.get("dream", {}), "branching_enabled": True}
+    monkeypatch.setattr(config_loader, "get_config", lambda: config)
+    rig.pl.character_state.character = SimpleNamespace(name="Fixture", system_prompt="role A")
+    prompts = []
+
+    def capture(**kwargs):
+        prompts.append(kwargs)
+        return []
+
+    monkeypatch.setattr("core.dream.dream_prompt.build_dream_prompt", capture)
+    dream_context.build_snapshot.return_value = {"recent_reality_context": "PRIVATE_SNAPSHOT"}
+    async with rig.client as client:
+        did = await enter(client)
+        for text in ("opening", "future"):
+            assert (await client.post("/dream/chat", json={"message": text})).status_code == 200
+        await client.post("/dream/exit")
+        await asyncio.sleep(0)
+        dream_pipeline._generate_summary_bg.reset_mock()
+        dream_context.build_snapshot.reset_mock()
+        archive = sandbox.dreams_archive_dir(char_id=CHAR) / f"dream_{did}.jsonl"
+        original = archive.read_bytes()
+        assert b"PRIVATE_SNAPSHOT" not in original and b"role A" not in original
+        page = await client.get("/dream/archive/" + did)
+        assert page.status_code == 200 and page.json()["branchable_turns"] == [1, 2]
+        assert "branch_point" not in page.text
+        spec = {"fork": {"dream_id": did, "turn": 1}}
+        for value in (0, -1, True, "1", 3):
+            invalid = await client.post("/dream/enter", json={"fork": {"dream_id": did, "turn": value}})
+            assert invalid.status_code in (409, 422)
+        with monkeypatch.context() as m:
+            m.setattr("admin.routers.dream_common._owner_uid", lambda: "not_the_owner")
+            assert (await client.post("/dream/enter", json=spec)).status_code == 409
+        rig.pl.character_state.character.system_prompt = "changed"
+        assert (await client.post("/dream/enter", json=spec)).status_code == 409
+        rig.pl.character_state.character.system_prompt = "role A"
+        fork = await client.post("/dream/enter", json=spec)
+        assert fork.status_code == 200, fork.text
+        fresh = fork.json()["dream_id"]
+        assert fresh != did and fork.json()["branch_from"] == spec["fork"]
+        assert (await client.post("/dream/enter", json=spec)).status_code == 409
+        assert ds.read_state(UID)["context_snapshot"] == {}
+        dream_context.build_snapshot.assert_not_called()
+        config["dream"]["branching_enabled"] = False  # rollback must not leak an in-flight fork
+        if soft:
+            rig.model.return_value = 'end\n<dream_control>{"exit":"accept"}</dream_control>'
+        reply = await client.post("/dream/chat", json={"dream_id": fresh, "message": "我要醒" if soft else "branch"})
+        assert reply.status_code == 200 and not reply.json()["continuation_eligible"]
+        assert [r["content"] for r in prompts[-1]["dream_history"]] == ["opening", "fiction"]
+        if not soft:
+            hard = await client.post("/dream/exit", json={"dream_id": fresh})
+            assert hard.json()["archive_only"]
+        await asyncio.sleep(0)
+        assert ds.read_state(UID)["status"] == "REALITY_CHAT"
+        assert not rc.enqueue(UID, fresh, char_id=CHAR)
+        assert dream_exit.propose({"uid": UID, "char_id": CHAR}) is None
+        assert not obs.get_record(fresh, char_id=CHAR)
+        dream_pipeline._generate_summary_bg.assert_not_called()
+        assert original == archive.read_bytes()
+        result = await client.get("/dream/archive/" + fresh)
+        assert result.status_code == 200 and len(result.json()["messages"]) == 4
+        assert "future" not in result.text
+        assert not branching.enabled()
+
+
+@pytest.mark.asyncio
+async def test_default_off_keeps_legacy_archive_read_only(rig, monkeypatch):
+    """No extra capability is advertised or inferred for archives without checkpoints."""
+    from core.dream import branching
+    async with rig.client as client:
+        assert not branching.enabled()
+        did = await enter(client)
+        await client.post("/dream/chat", json={"message": "legacy"})
+        await client.post("/dream/exit")
+        spec = {"fork": {"dream_id": did, "turn": 1}}
+        assert "branchable_turns" not in (await client.get("/dream/archive/" + did)).json()
+        assert (await client.post("/dream/enter", json=spec)).json()["detail"] == "dream_branch_disabled"
+        monkeypatch.setattr(branching, "enabled", lambda: True)
+        assert (await client.get("/dream/archive/" + did)).json()["branchable_turns"] == []
+        assert (await client.post("/dream/enter", json=spec)).status_code == 409

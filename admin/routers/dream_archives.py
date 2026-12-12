@@ -200,7 +200,12 @@ async def dream_archive_detail(
         except (TypeError, ValueError):
             ts = None
         messages.append(_project_archive_message(role, content, ts))
+    from core.dream import branching
+    extra = {}
+    if branching.enabled() and not parse_error:
+        extra["branchable_turns"] = branching.available(turns, dream_common._owner_uid(), selected_char, selected_id)
     return {
+        **extra,
         "dream_id": selected_id,
         "char_id": selected_char,
         "metadata": _archive_metadata(selected_id, selected_char, path),
