@@ -26,7 +26,17 @@ router = APIRouter()
 # （只读写 model_presets 当前 chat preset；扁平 llm: 合成已退出）
 # ---------------------------------------------------------------------------
 
+_SAMPLING_LIMITS = {
+    "temperature": (0.0, 2.0),
+    "top_p": (0.0, 1.0),
+    "max_tokens": (100, 4000),
+    "frequency_penalty": (0.0, 2.0),
+}
+
+
 class LlmParamsUpdate(BaseModel):
+    target_profile: Optional[str] = None
+    target_preset: Optional[str] = None
     temperature:       Optional[float] = None
     top_p:             Optional[float] = None
     max_tokens:        Optional[int]   = None
@@ -42,21 +52,24 @@ def _chat_preset_name(mp: dict, profile: dict) -> str | None:
     return next(iter(presets), None)
 
 
+def _sampling_target(mp: dict) -> tuple[str, str | None]:
+    profiles = mp.get("routing_profiles") or {}
+    active = mp.get("active_routing", "default")
+    if active not in profiles:
+        active = next(iter(profiles), active)
+    return active, _chat_preset_name(mp, profiles.get(active) or {})
+
+
 def _get_chat_preset_params(cfg: dict) -> dict:
-    """返回当前 chat preset 的生成参数（provider 白名单过滤后，与真实发送值一致）。"""
-    mp = cfg.get("model_presets")
-    if mp:
-        active = mp.get("active_routing", "default")
-        profiles = mp.get("routing_profiles", {})
-        profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
-        preset_name = _chat_preset_name(mp, profile)
-        if preset_name:
-            from core.model_registry import resolve_params
-            preset = mp.get("presets", {}).get(preset_name, {})
-            defaults = mp.get("defaults", {})
-            kind = preset.get("provider_kind", "openai")
-            return resolve_params(defaults, preset.get("params", {}), kind)
-    return {}
+    """Keep the legacy global editing target; do not silently edit a character override."""
+    from core.model_registry import resolve_params
+    mp = cfg.get("model_presets") or {}
+    _, name = _sampling_target(mp)
+    if not name:
+        return {}
+    preset = mp["presets"][name]
+    return resolve_params(mp.get("defaults", {}), preset.get("params", {}),
+                          preset.get("provider_kind", "openai"))
 
 
 @router.get("/llm-params", summary="获取 LLM 生成参数")
@@ -65,61 +78,61 @@ async def get_llm_params(auth=Depends(require_scopes("admin"))):
     cfg = get_config()
     params = _get_chat_preset_params(cfg)
     mp = cfg.get("model_presets") or {}
-    profiles = mp.get("routing_profiles") or {}
-    profile = profiles.get(mp.get("active_routing", "default")) or next(iter(profiles.values()), {})
-    preset = (mp.get("presets") or {}).get(_chat_preset_name(mp, profile), {})
+    from core.model_registry import resolve_category_info, resolve_params
+    profile, name = _sampling_target(mp)
+    preset = (mp.get("presets") or {}).get(name, {})
+    effective = resolve_category_info("chat") if mp else {}
+    supported = resolve_params({}, {"frequency_penalty": 0.0}, preset.get("provider_kind", "openai"))
     return {
+        "target_profile": profile,
+        "target_preset": name,
+        "effective_profile": effective.get("effective_profile"),
+        "effective_preset": effective.get("effective_preset"),
+        "limits": _SAMPLING_LIMITS,
         "temperature":       float(params.get("temperature",       0.7)),
         "top_p":             float(params.get("top_p",             0.9)),
         "max_tokens":        int(params.get("max_tokens",          1000)),
         "frequency_penalty": float(params.get("frequency_penalty", 0.0)),
-        "frequency_penalty_supported": preset.get("api_protocol") != "gemini_generate_content",
+        "frequency_penalty_supported": bool(supported) and preset.get("api_protocol") != "gemini_generate_content",
     }
 
 
 @router.put("/llm-params", summary="修改 LLM 生成参数并热重载")
 async def update_llm_params(body: LlmParamsUpdate, auth=Depends(require_scopes("admin"))):
     """修改当前 chat preset 的生成参数并热重载。无 model_presets 时 400。"""
-    if body.temperature is not None and not (0.0 <= body.temperature <= 2.0):
-        raise HTTPException(status_code=422, detail="temperature 必须在 0.0~2.0 之间")
-    if body.top_p is not None and not (0.0 <= body.top_p <= 1.0):
-        raise HTTPException(status_code=422, detail="top_p 必须在 0.0~1.0 之间")
-    if body.max_tokens is not None and not (100 <= body.max_tokens <= 4000):
-        raise HTTPException(status_code=422, detail="max_tokens 必须在 100~4000 之间")
-    if body.frequency_penalty is not None and not (0.0 <= body.frequency_penalty <= 2.0):
-        raise HTTPException(status_code=422, detail="frequency_penalty 必须在 0.0~2.0 之间")
+    from admin.routing_changes import commit_routing
+    from core.llm_gemini_protocol import validate_preset
+    from core.model_registry import resolve_params
+
+    updates = body.model_dump(exclude_none=True, include=set(_SAMPLING_LIMITS))
+    if not updates:
+        raise HTTPException(status_code=422, detail="没有要修改的生成参数")
+    for key, value in updates.items():
+        lower, upper = _SAMPLING_LIMITS[key]
+        if not lower <= value <= upper:
+            raise HTTPException(status_code=422, detail=f"{key} 必须在 {lower}~{upper} 之间")
 
     full_cfg = read_config_file(config_file())
-
-    updates = {k: v for k, v in body.model_dump().items() if v is not None}
-
     mp = full_cfg.get("model_presets")
-    if mp:
-        # Write into the chat preset's params section
-        active = mp.get("active_routing", "default")
-        profiles = mp.get("routing_profiles", {})
-        profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
-        preset_name = _chat_preset_name(mp, profile)
-        if preset_name and preset_name in mp.get("presets", {}):
-            mp["presets"][preset_name].setdefault("params", {}).update(updates)
-            from core.llm_gemini_protocol import validate_preset
-            try:
-                validate_preset(mp["presets"][preset_name])
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-        target_params = mp.get("presets", {}).get(preset_name, {}).get("params", {})
-    else:
-        raise HTTPException(
-            status_code=400,
-            detail="当前配置缺少 model_presets 块，无法写入生成参数。请先配置 model_presets。",
-        )
+    if not mp:
+        raise HTTPException(status_code=400, detail="请先配置 model_presets。")
+    profile, name = _sampling_target(mp)
+    if (body.target_profile is not None and body.target_profile != profile
+            or body.target_preset is not None and body.target_preset != name):
+        raise HTTPException(status_code=409, detail="编辑目标已变化，请刷新后重试")
+    if not name:
+        raise HTTPException(status_code=400, detail="尚未配置可编辑的文本模型")
+    preset = mp["presets"][name]
+    if resolve_params({}, updates, preset.get("provider_kind", "openai")) != updates:
+        raise HTTPException(status_code=422, detail="当前连接不支持所选参数")
+    preset.setdefault("params", {}).update(updates)
+    try:
+        validate_preset(preset)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    write_config_file(config_file(), full_cfg)
-
-    from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
-    return {"message": "LLM 参数已更新", "params": {k: target_params[k] for k in updates if k in target_params}}
+    await commit_routing(full_cfg, [])
+    return {"message": "LLM 参数已更新", "params": updates}
 
 
 # ---------------------------------------------------------------------------

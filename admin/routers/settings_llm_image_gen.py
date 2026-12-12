@@ -7,10 +7,11 @@ with the vision routes.
 
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
+from admin.config_control import applying_saved_config
 from admin.routers.settings_llm_shared import (
     _image_presets_block, _sync_legacy_image_route, _sync_legacy_image_slot,
     config_file, get_config, read_config_file, write_config_file,
@@ -33,6 +34,8 @@ class ImagePresetUpsert(BaseModel):
 
 
 class ImageRoutesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    artifact_vision: Optional[str] = None
     chat_upload: Optional[str] = None
     life_diet: Optional[str] = None
     life_cart: Optional[str] = None
@@ -241,6 +244,9 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
     for purpose, name in updates.items():
         if purpose not in PURPOSES:
             raise HTTPException(status_code=422, detail=f"未知用途 {purpose}")
+        if purpose == "artifact_vision" and not name:
+            routes.pop(purpose, None)
+            continue
         if (purpose in CAMERA_PURPOSES or purpose == "computer_use") and not name:
             routes[purpose] = ""
             continue
@@ -257,6 +263,8 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
                 raise HTTPException(status_code=422, detail=f"视频电话需要本机或已授权私网视觉连接 ({reason})")
         if purpose == "computer_use" and not computer_use_ready(presets[name]):
             raise HTTPException(status_code=422, detail="Computer Use 需要已启用的 Chat Completions 视觉连接，支持已标记本地的本机/私网地址或公网 HTTPS")
+        if purpose == "artifact_vision" and presets[name].get("kind", "vision") != "vision":
+            raise HTTPException(status_code=422, detail="产物截图检查需要视觉连接")
         if purpose in SCREEN_PURPOSES and presets[name].get("kind") != "vision":
             raise HTTPException(status_code=422, detail="屏幕用途需要 vision 类型连接")
         routes[purpose] = name
@@ -279,8 +287,9 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
         block["fallbacks"] = fallbacks
     write_config_file(config_file(), full_cfg)
     from core import config_loader, llm_client
-    config_loader.reload_config()
-    await llm_client.reload_client()
+    with applying_saved_config():
+        config_loader.reload_config()
+        await llm_client.reload_client()
     return {"message": "图像用途已保存", **snapshot(full_cfg)}
 
 
