@@ -3,11 +3,17 @@ let imageGenerationCatalog = {presets: {}};
 let imageGenerationEditing = null;
 let imageGenerationTrigger = null;
 let imageGenerationDiscovery = null;
-let imageGenerationTesting = null;
+let imageGenerationBusy = null;
 const igText = (zh, en) => designText(zh, en);
 const igEl = id => document.getElementById('ig-' + id);
 const igValue = id => igEl(id).value.trim();
 function igStatus(text, id = 'status') { igEl(id).textContent = text; }
+
+function igProtocol(kind) {
+  if (kind === 'images') return 'Images';
+  if (kind === 'imagen') return 'Imagen';
+  return [...igEl('provider_kind').options].find(o => o.value === kind)?.textContent || kind;
+}
 
 function renderImageGenerationPresets() {
   const presets = Object.entries(imageGenerationCatalog.presets);
@@ -21,27 +27,62 @@ function renderImageGenerationPresets() {
     const defaultBadge = name === imageGenerationCatalog.default_preset ? badge(igText('全局默认', 'Global default'), true) : '';
     const accessBadge = preset.show_to_llm !== false ? badge(igText('已公开', 'Exposed')) : badge(igText('未公开', 'Hidden'));
     const readyBadge = preset.ready ? '' : badge(igText('配置不完整', 'Incomplete'));
-    const testDisabled = !preset.ready || imageGenerationTesting !== null ? 'disabled' : '';
-    const testLabel = imageGenerationTesting === name ? igText('测试中…', 'Testing…') : igText('测试', 'Test');
     return `
-      <tr>
-        <td><strong>${escapedName}</strong> ${defaultBadge}<div>${accessBadge} ${readyBadge}</div></td>
-        <td>${badge(preset.provider_kind || 'openai_compatible', true)}</td>
-        <td><code>${escapeHtml(preset.model || '')}</code></td>
-        <td class="pk-muted-sm-mb-12">${escapeHtml(preset.base_url || '')}</td>
-        <td style="white-space:nowrap">
-          <button class="btn btn-ghost btn-sm" data-ig-test data-preset-name="${escapedName}" onclick="testImageGeneration(this.dataset.presetName)" ${testDisabled}>${testLabel}</button>
+      <tr><td class="admin-result-panel">
+        <div class="pk-row-center-wrap-md">
+          <strong>${escapedName}</strong> ${badge(igProtocol(preset.provider_kind || 'auto'), true)} ${defaultBadge} ${accessBadge} ${readyBadge}
+          <code>${escapeHtml(preset.model || '')}</code>
+        </div>
+        <div class="pk-row-center-wrap-md">
+          ${preset.base_url ? '<code>' + escapeHtml(preset.base_url) + '</code>' : ''}
+          <button class="btn btn-ghost btn-sm" data-ig-test data-preset-name="${escapedName}" onclick="testImageGeneration(this.dataset.presetName)"></button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" onclick="editImageGeneration(this.dataset.presetName, this)">${igText('编辑', 'Edit')}</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" onclick="deleteImageGeneration(this.dataset.presetName)">${igText('删除', 'Delete')}</button>
-        </td>
-      </tr>
-      <tr id="ig-test-row-${escapedName}" hidden><td colspan="5" id="ig-test-${escapedName}" class="pk-muted-sm-mb-12" role="status"></td></tr>
-    `;
+        </div>
+        <div id="ig-test-${escapedName}" role="status"></div>
+        <details id="ig-cache-${escapedName}">
+          <summary></summary>
+          <div></div>
+          <button class="btn btn-ghost btn-sm" data-ig-clear data-preset-name="${escapedName}">${igText('清除此连接缓存', 'Clear this connection’s cache')}</button>
+        </details>
+      </td></tr>`;
   }).join('');
-  igEl('list').innerHTML = `<div class="tbl-wrap"><table>
-    <thead><tr><th>${igText('名称', 'Name')}</th><th>Provider</th><th>Model</th><th>Base URL</th><th>${igText('操作', 'Actions')}</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table></div>`;
+  igEl('list').innerHTML = `<div class="tbl-wrap"><table><tbody>${rows}</tbody></table></div>`;
+  for (const [name] of presets) {
+    igEl('cache-' + name).querySelector('button').addEventListener('click', () => runImagePresetAction(name, true));
+    renderImageCapabilities(name);
+  }
+  syncImagePresetButtons();
+}
+
+function syncImagePresetButtons() {
+  for (const button of igEl('list').querySelectorAll('[data-preset-name]')) {
+    const name = button.dataset.presetName;
+    const preset = imageGenerationCatalog.presets[name];
+    button.disabled = imageGenerationBusy?.name === name;
+    if (button.hasAttribute('data-ig-test')) {
+      button.disabled = !preset.ready || Boolean(imageGenerationBusy);
+      button.textContent = imageGenerationBusy?.name === name && !imageGenerationBusy.clear
+        ? igText('测试中…', 'Testing…') : igText('测试 · 可能计费', 'Test image (may incur charges)');
+    } else if (button.hasAttribute('data-ig-clear')) {
+      button.disabled = !preset.capabilities?.length || Boolean(imageGenerationBusy);
+    }
+  }
+}
+
+function renderImageCapabilities(name) {
+  const entries = imageGenerationCatalog.presets[name].capabilities || [];
+  const panel = igEl('cache-' + name);
+  panel.querySelector('summary').textContent = igText('协议缓存', 'Protocol cache') + ' · ' + entries.length;
+  panel.querySelector('div').replaceChildren(...entries.map(entry => {
+    const row = document.createElement('div');
+    const mode = entry.mode === 'edit' ? igText('编辑', 'Edit') : igText('生成', 'Generate');
+    const mins = Math.ceil(entry.expires_in_s / 60);
+    row.textContent = [entry.model, mode, igProtocol(entry.protocol), igText(`剩余 ${mins} 分钟`, `${mins} min left`)].join(' · ');
+    return row;
+  }));
+  panel.querySelector('button').hidden = !entries.length;
+  if (!entries.length) panel.open = false;
 }
 
 function renderImageGenerationRouting() {
@@ -75,13 +116,13 @@ async function loadImageGeneration() {
 function editImageGeneration(name, trigger = name) {
   imageGenerationEditing = typeof name === 'string' ? name : null;
   imageGenerationTrigger = trigger;
-  const p = imageGenerationCatalog.presets[imageGenerationEditing] || {};
+  const p = imageGenerationEditing ? imageGenerationCatalog.presets[imageGenerationEditing] : {};
   igEl('editor-title').textContent = imageGenerationEditing
     ? igText('编辑 Preset · ', 'Edit Preset · ') + imageGenerationEditing
     : igText('新建 Preset', 'New Preset');
   igEl('name').disabled = Boolean(imageGenerationEditing);
   igEl('name').value = imageGenerationEditing || '';
-  igEl('provider_kind').value = p.provider_kind || 'openai_compatible';
+  igEl('provider_kind').value = p.provider_kind || 'auto';
   for (const field of ['base_url', 'model', 'description']) igEl(field).value = p[field] || '';
   igEl('api_key').value = '';
   igEl('key-state').textContent = p.has_api_key ? igText('已有密钥，留空保留', 'Key saved; leave blank to retain') : igText('尚无密钥', 'No saved key');
@@ -139,7 +180,12 @@ async function saveImageGeneration() {
     igStatus(igText('生图连接已保存', 'Generation preset saved'));
     await loadImageGeneration();
   } catch (e) {
-    igStatus(e.message, 'editor-error');
+    if (/^HTTP /.test(e.message)) {
+      const code = e.message.match(/^HTTP [0-9]+/)?.[0] || 'HTTP';
+      igStatus(igText('保存失败，请检查连接名、地址与模型 · ', 'Save failed; check name, URL and model · ') + code, 'editor-error');
+    } else {
+      igStatus(e instanceof SyntaxError ? igText('参数不是有效 JSON', 'Invalid JSON parameters') : e.message, 'editor-error');
+    }
   } finally {
     save.disabled = cancel.disabled = false;
   }
@@ -165,11 +211,11 @@ async function discoverImageGeneration(button) {
     igEl('model-results').hidden = !models.length;
     const text = result.status === 'ok'
       ? igText(`已读取 ${models.length} 个模型。`, `Loaded ${models.length} models.`)
-      : igText('目录不可用，可手填模型。状态：', 'Catalogue unavailable; type a model ID. Status: ') + result.status;
+      : igText('目录不可用，可手填模型', 'Catalogue unavailable; type a model ID');
     igStatus(text, 'model-status');
-  } catch (e) {
+  } catch {
     if (imageGenerationDiscovery === controller) {
-      igStatus(e.name === 'AbortError' ? igText('读取超时，请重试。', 'Catalogue request timed out; retry.') : e.message, 'model-status');
+      igStatus(igText('目录不可用，可手填模型', 'Catalogue unavailable; type a model ID'), 'model-status');
     }
   } finally {
     clearTimeout(timeout);
@@ -180,43 +226,55 @@ async function discoverImageGeneration(button) {
   }
 }
 
-function showImageTestResult(name, message) {
-  const row = document.getElementById('ig-test-row-' + name);
-  if (row) row.hidden = false;
-  const state = document.getElementById('ig-test-' + name);
-  if (state) state.textContent = message;
+function imageTestResult(result) {
+  const parts = [result.ok ? igText('连接测试成功', 'Connection test passed')
+    : result.message || result.error_category || igText('生成测试失败', 'Image test failed')];
+  if (result.protocol) parts.push(igProtocol(result.protocol));
+  if (result.fallback) parts.push(igText('已切换协议', 'Fallback'));
+  if (result.cache_hit) parts.push(igText('命中缓存', 'Cache hit'));
+  if (result.tested_model) parts.push(result.tested_model);
+  if (Number.isFinite(result.duration_ms)) parts.push(result.duration_ms + ' ms');
+  return parts.join(' · ') + (result.same_model === false ? igText('（仅验证测试模型）', ' (test model only)') : '');
 }
 
-async function testImageGeneration(name) {
-  if (imageGenerationTesting !== null) return;
-  imageGenerationTesting = name;
-  const buttons = () => [...igEl('list').querySelectorAll('[data-ig-test]')];
-  for (const button of buttons()) {
-    button.disabled = true;
-    if (button.dataset.presetName === name) button.textContent = igText('测试中…', 'Testing…');
-  }
-  showImageTestResult(name, igText('正在生成一张测试图…', 'Generating one test image…'));
+function testImageGeneration(name) { return runImagePresetAction(name, false); }
+async function runImagePresetAction(name, clear) {
+  if (imageGenerationBusy) return;
+  const preset = imageGenerationCatalog.presets[name];
+  const current = () => imageGenerationCatalog.presets[name] === preset && igEl('test-' + name);
+  imageGenerationBusy = {name, clear};
+  syncImagePresetButtons();
+  const status = text => { if (current()) igStatus(text, 'test-' + name); };
+  status(clear ? igText('清除中…', 'Clearing…') : igText('正在生成一张测试图…', 'Generating one test image…'));
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 140000);
+  const timeout = setTimeout(() => controller.abort(), clear ? 15000 : 140000);
+  const path = '/image-gen-presets/presets/' + encodeURIComponent(name);
   try {
-    const result = await api('POST', '/image-gen-presets/presets/' + encodeURIComponent(name) + '/test', {}, {signal: controller.signal});
-    const model = result.tested_model ? ' · ' + result.tested_model : '';
-    const text = result.ok
-      ? igText('连接测试成功', 'Connection test passed') + model + ` · ${result.duration_ms} ms` +
-        (result.same_model === false ? igText('（仅验证测试模型）', ' (test model only)') : '')
-      : (result.message || result.error_category) + model;
-    showImageTestResult(name, text);
-  } catch (e) {
-    showImageTestResult(name, e.name === 'AbortError'
-      ? igText('请求超时，结果未确认；请勿连续重复测试。', 'Request timed out; result unknown. Avoid repeated submissions.')
-      : e.message);
+    const result = clear
+      ? await api('DELETE', path + '/capabilities', undefined, {signal: controller.signal})
+      : await api('POST', path + '/test', {}, {signal: controller.signal});
+    if (!current()) return;
+    if (clear && !result.ok) throw new Error();
+    const text = clear ? igText(`已清除 ${result.cleared} 条缓存`, `Cleared ${result.cleared} cache entries`) : imageTestResult(result);
+    status(text);
+    try {
+      // Refresh only this cache: routing, constraints and character edits may still be unsaved.
+      const catalog = await api('GET', '/image-gen-presets');
+      if (!current()) return;
+      const latest = catalog.presets[name];
+      if (!latest || latest.base_url !== preset.base_url || latest.model !== preset.model || latest.provider_kind !== preset.provider_kind) throw new Error();
+      preset.capabilities = latest.capabilities;
+      renderImageCapabilities(name);
+    } catch {
+      status(text + igText(' · 缓存状态未刷新', ' · Cache status not refreshed'));
+    }
+  } catch {
+    status(clear ? igText('缓存清除未确认，请刷新', 'Clear not confirmed; refresh')
+      : igText('请求未确认，请勿重复测试', 'Test not confirmed; avoid repeating the request'));
   } finally {
     clearTimeout(timeout);
-    imageGenerationTesting = null;
-    for (const button of buttons()) {
-      button.disabled = !imageGenerationCatalog.presets[button.dataset.presetName]?.ready;
-      button.textContent = igText('测试', 'Test');
-    }
+    imageGenerationBusy = null;
+    if (igEl('list')) syncImagePresetButtons();
   }
 }
 

@@ -168,12 +168,10 @@
     <select id="ig-default" class="pk-input-min-200"></select>
     <button class="btn btn-primary btn-sm" data-action="saveImageGenerationRouting" data-i18n="ig.saveRouting">保存开关与默认连接</button>
   </div>
-  <p class="pk-muted-sm-mb-12" data-i18n="ig.routingHint">默认连接对该角色不可用时，会选择其首个可用连接。角色调用还需聊天模型支持函数调用，并启用媒体工具。</p>
   <p id="ig-routing-status" role="status"></p>
 </div></section>
 <section class="card" id="image-generation-card" data-image-generation-card=""><div class="cardhead"><h3 data-i18n="ig.presets">Presets · 生图连接</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="editImageGeneration" data-i18n="ig.new">+ 新建 Preset</button></div><div class="cardbody">
 
-  <p class="pk-muted-sm-mb-12" data-i18n="ig.hint">配置服务商、地址、密钥与模型。测试会真实生成一张图片，可能计费；若配置了低成本测试模型，测试结果仅适用于该模型。</p>
   <div id="ig-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
   <p id="ig-status" role="status"></p>
 </div></section>
@@ -189,9 +187,7 @@
   </label>
   <div id="ig-allowlist" class="pk-row-center-wrap-lg"></div>
   <fieldset>
-    <legend data-i18n="ig.reference">角色形象参考图</legend>
-    <p data-i18n="ig.referenceHint">生成自己的形象时，角色应勾选参考图。只有勾选时才会把图片交给选中的生图连接。</p>
-    <p data-i18n="ig.referenceChatHint">也可在私聊发送角色设定图。角色会根据对话判断是否将它固定为今后的形象参考。</p>
+    <legend data-i18n="ig.reference">角色形象参考图（选用时发送给生图服务）</legend>
     <img id="ig-reference-preview" alt="当前角色形象参考图" data-i18n-alt="ig.referencePreview" width="160" hidden>
     <p id="ig-reference-status" role="status"></p>
     <input id="ig-reference-file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色形象参考图" data-i18n-aria-label="ig.referenceSelect">
@@ -205,7 +201,6 @@
 </div></section>
 <section class="card" id="image-generation-constraints" data-image-generation-card=""><div class="cardhead"><h3 id="ig-prompt-heading" data-i18n="ig.constraints">生图提示词约束</h3></div><div class="cardbody">
 
-  <p class="pk-muted-sm-mb-12" data-i18n="ig.constraintsHint">选中的约束会附加到文生图和参考图的提示词末尾。可选预设、直接手写，或选择不附加。</p>
   <div class="form-row col-1">
     <label class="field"><span data-i18n="ig.constraintSelection">当前约束</span><select id="ig-constraint" onchange="editImageConstraint()"></select></label>
     <label class="field"><span data-i18n="ig.constraintContent">约束内容（可修改或直接手写）</span><textarea id="ig-constraint-text" rows="4" maxlength="4000"></textarea></label>
@@ -449,7 +444,18 @@
     <h3 id="ig-editor-title" data-i18n="ig.new">+ 新建 Preset</h3>
     <div class="form-row">
       <label class="field"><span data-i18n="ig.name">连接名（字母开头）</span><input id="ig-name" type="text" autocomplete="off" maxlength="64"></label>
-      <label class="field"><span>Provider</span><select id="ig-provider_kind" onchange="resetImageGenerationDiscovery()"><option value="openai_compatible">OpenAI-compatible Images</option><option value="runware">Runware Native Models API</option><option value="venice">Venice Native Images API</option></select></label>
+      <label class="field">
+        <span data-i18n="ig.protocol">图片协议</span>
+        <select id="ig-provider_kind" onchange="resetImageGenerationDiscovery()">
+          <option value="auto" data-i18n="settings_center.automatic">自动</option>
+          <option value="openai_compatible">Images</option>
+          <option value="chat">Chat</option>
+          <option value="gemini" data-i18n="ig.gemini">Gemini 原生</option>
+          <option value="async" data-i18n="ig.async">异步任务 · fal.ai Queue</option>
+          <option value="runware">Runware</option>
+          <option value="venice">Venice</option>
+        </select>
+      </label>
     </div>
     <div class="form-row col-1">
       <label class="field"><span data-i18n="ig.base_url">Base URL（例如 https://host/v1）</span><input id="ig-base_url" type="url" autocomplete="off" oninput="resetImageGenerationDiscovery()"></label>
