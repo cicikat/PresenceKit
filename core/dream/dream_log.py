@@ -73,6 +73,57 @@ def read_current(user_id: str | int, *, char_id: str = DEFAULT_CHAR_ID) -> list[
     return turns
 
 
+_HISTORY_ROUNDS = 24
+_HISTORY_CHARS = 16000
+_HISTORY_BYTES = 192 * 1024
+
+
+def history_window(turns):
+    """Newest complete exchanges only. A long single exchange is not split."""
+    budget = _HISTORY_CHARS
+    start = len(turns)
+    for _ in range(_HISTORY_ROUNDS):
+        if start < 2:
+            break
+        user, assistant = turns[start - 2:start]
+        if user.get("role") != "user" or assistant.get("role") != "assistant":
+            break
+        budget -= len(user.get("content") or "") + len(assistant.get("content") or "")
+        if budget < 0:
+            break
+        start -= 2
+    return turns[start:]
+
+
+def prompt_history(uid: str, dream_id: str, state: dict, *, char_id: str):
+    """A verified cursor avoids reparsing the whole archive on every turn."""
+    path = _tmp_path(uid, char_id=char_id)
+    cursor = state.get("dream_history_cursor") or {}
+    if (isinstance(cursor, dict) and cursor.get("id") == dream_id and path.exists() and cursor.get("size") == path.stat().st_size
+            and isinstance(cursor.get("turns"), int) and cursor["turns"] >= 0):
+        with path.open("rb") as stream:
+            if cursor["size"] > _HISTORY_BYTES:
+                stream.seek(-_HISTORY_BYTES, 2)
+                stream.readline()
+            records = []
+            for line in stream:
+                try:
+                    item = json.loads(line)
+                except (ValueError, UnicodeError):
+                    continue
+                if isinstance(item, dict) and item.get("dream_id") == dream_id:
+                    records.append(item)
+        return history_window(records), cursor["turns"]
+    turns = [row for row in read_current(uid, char_id=char_id) if isinstance(row, dict) and row.get("dream_id") == dream_id]
+    return history_window(turns), sum(row.get("role") == "assistant" for row in turns)
+
+
+def save_cursor(uid: str, state: dict, turns: int, *, char_id: str):
+    path = _tmp_path(uid, char_id=char_id)
+    if path.exists():
+        state["dream_history_cursor"] = {"id": state["dream_id"], "size": path.stat().st_size, "turns": turns}
+
+
 def archive_current(user_id: str | int, dream_id: str, *, char_id: str = DEFAULT_CHAR_ID) -> bool:
     """Move current_dream.jsonl to archive/dream_{dream_id}.jsonl (dead storage)."""
     tmp = _tmp_path(user_id, char_id=char_id)

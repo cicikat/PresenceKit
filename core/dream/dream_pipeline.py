@@ -413,9 +413,8 @@ async def dream_turn(
     local_state = get_local_state(state)
     context_snapshot = state.get("context_snapshot", {})
 
-    from core.dream.dream_log import append_turn, read_current
-    dream_history = read_current(uid, char_id=char_id)
-    _dream_turn_index = sum(1 for t in dream_history if t.get("role") == "assistant")
+    from core.dream.dream_log import append_turn, prompt_history, save_cursor
+    dream_history, _dream_turn_index = prompt_history(uid, dream_id, state, char_id=char_id)
 
     # Load settings (lorebook + boundary_level + reality_context_full_turns)
     from core.dream.dream_settings import load as _load_settings
@@ -601,8 +600,9 @@ async def dream_turn(
     new_projection = project_body_for_yexuan(new_body, boundary_level, current_yexuan_tension)
 
     # ── Write to dream log (never to any reality store) ──────────────────────
-    append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
-    append_turn(uid, dream_id, "assistant", reply, char_id=char_id)
+    if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
+            and append_turn(uid, dream_id, "assistant", reply, char_id=char_id)):
+        return {"error": "dream_log_write_failed", "reply": ""}
 
     # ── Persist updated dream-local state ────────────────────────────────────
     from core.dream.dream_state import patch_local_state
@@ -807,7 +807,9 @@ async def dream_turn(
     assistant_turn_id = f"{dream_id}:assistant:{_dream_turn_index + 1}"
     if state.get("dream_mode") == "scenario":
         state["last_assistant_turn_id"] = assistant_turn_id
-    write_state(uid, state)
+    save_cursor(uid, state, _dream_turn_index + 1, char_id=char_id)
+    if not write_state(uid, state):
+        return {"error": "dream_state_unavailable", "reply": ""}
     if scenario_reconcile_request is not None:
         scenario_reconcile_request["state_version"] = int(state.get("state_version") or 0)
 
