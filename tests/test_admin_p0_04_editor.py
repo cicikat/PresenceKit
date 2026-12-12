@@ -47,7 +47,7 @@ def editor(tmp_path, sandbox, monkeypatch):
     monkeypatch.setattr(settings_feature_flags, "get_config", read)
     credential = secrets.token_hex(24)
     monkeypatch.setattr(auth, "resolve_token", lambda value:
-                        auth.TokenInfo("fixture", frozenset({"admin", "activity", "memory.read"}))
+                        auth.TokenInfo("fixture", frozenset({"admin", "activity", "memory.read", "state.read"}))
                         if value == credential else None)
 
     def activate(char):
@@ -186,3 +186,54 @@ def test_editor_cannot_overwrite_a_newer_revision(editor, path):
     retry = submit(path, params=query, headers=headers, json={**query, **stale})
     assert (editor.read(), _dreams(), _flags(editor)) == expected
     assert retry.status_code in REFUSALS
+
+
+@pytest.mark.parametrize("path", [FLAGS, DREAM])
+def test_other_instance_and_other_role_revisions_cannot_write(editor, path, monkeypatch):
+    from admin import editor_binding
+    query = {"char_id": A}
+    client = editor.client
+    submit = client.put if path == FLAGS else client.patch
+    body = {"flags": {FLAG: False}} if path == FLAGS else {"scenario_injection_mode": "full_script"}
+    tag = client.get(path, params=query).headers["ETag"]
+    previous = editor.read(), _dreams()
+    headers = {"If-Match": tag}
+    assert submit(path, headers=headers, json={**body, "char_id": B}).status_code == 412
+    monkeypatch.setattr(editor_binding, "_INSTANCE", secrets.token_bytes(32))
+    assert submit(path, headers=headers, json={**body, "char_id": A}).status_code == 412
+    assert (editor.read(), _dreams()) == previous
+
+
+def test_effective_state_projects_editor_and_keeps_live_default(editor, monkeypatch):
+    from core.control_center import effective_state
+    monkeypatch.setattr(effective_state, "build_global_effective_state",
+                        lambda uid, cid: {"char_id": cid})
+    path = "/admin/control-center/effective-state"
+    editor.activate(B)
+    assert editor.client.get(path, params={"char_id": A}).json()["char_id"] == A
+    assert editor.client.get(path).json()["char_id"] == B
+    assert editor.client.get(path, params={"char_id": "missing_fixture"}).status_code == 422
+
+
+def test_cleanup_needs_matching_role_and_both_revisions_without_touching_data(editor, monkeypatch):
+    from core.memory import short_term, user_profile
+    calls = []
+    for module in (short_term, user_profile):
+        monkeypatch.setattr(module, "clear", lambda uid, *, char_id: calls.append(char_id))
+    client = editor.client
+    query = {"char_id": A}
+    path, history = f"/users/{OWNER}/memory", f"/memory/{OWNER}/short-term"
+    profile_tag = client.get(f"/users/{OWNER}/profile", params=query).headers["ETag"]
+    history_tag = client.get(history, params=query).headers["ETag"]
+    editor.activate(B)
+    assert client.delete(path, params=query, headers={"If-Match": profile_tag}).status_code == 428
+    assert client.delete(history, params={"char_id": B}, headers={"If-Match": history_tag}).status_code == 412
+    assert calls == []
+    assert client.delete(history, params=query, headers={"If-Match": history_tag}).status_code == 200
+    assert calls == [A]
+    headers = {"If-Match": profile_tag, "X-Presence-History-Match": history_tag}
+    assert client.delete(path, params=query, headers=headers).status_code == 200
+    assert calls == [A, A, A]
+    monkeypatch.setattr(short_term, "load", lambda *args, **kwargs: [{"content": "changed"}])
+    assert client.delete(path, params=query, headers=headers).status_code == 412
+    assert calls == [A, A, A]

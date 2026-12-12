@@ -10,7 +10,8 @@ from core.dream import world_authoring
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from admin import editor_binding as editor
+from fastapi import APIRouter, Depends, Request, Response, HTTPException, Query
 from admin.auth import require_scopes
 from admin.routers._common import resolve_requested_char_id
 from core.dream.world_loader import valid_world_layer_values
@@ -173,6 +174,7 @@ async def delete_standalone_dream_preset(
 @router.get("/dream/settings", summary="读取梦境设置（全字段）")
 async def dream_settings_get(
     char_id: str | None = Query(default=None),
+    response: Response = None,
     _auth=Depends(require_scopes("activity")),
 
     *, read_character=Depends(require_character_reader),
@@ -180,11 +182,18 @@ async def dream_settings_get(
     """Read-only: returns all dream settings fields with defaults applied."""
     uid = dream_common._owner_uid()
     from core.dream.dream_settings import load as _load
-    return _load(uid, char_id=dream_common._validated_live_char_id(char_id, read_character=read_character))
+    cid = dream_common._validated_live_char_id(char_id, read_character=read_character)
+    data = _load(uid, char_id=cid)
+    if response is None:
+        return data
+    editor.publish(response, editor.revision("dream", uid, cid, data))
+    from core.character_context import selected_character_id_or_none
+    return {**data, "char_id": cid, "running_char_id": selected_character_id_or_none()}
 
 
 @router.patch("/dream/settings", summary="部分更新梦境设置（校验枚举值；仅影响下一场梦）")
 async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activity")),
+    char_id: str | None = None, request: Request = None, response: Response = None,
     *, read_character=Depends(require_character_reader),
 ):
     """
@@ -200,7 +209,7 @@ async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activit
     """
     uid = dream_common._owner_uid()
     char_id = resolve_requested_char_id(
-        body.get("char_id"), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
+        editor.target(request, char_id, body), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
     )
     from core.dream.dream_settings import load as _load, save as _save
 
@@ -247,6 +256,8 @@ async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activit
         raise HTTPException(status_code=422, detail="; ".join(errors))
 
     current = _load(uid, char_id=char_id)
+    editor.check(request, editor.revision("dream", uid, char_id, current))
     current.update(updates)
     _save(uid, current, char_id=char_id)
+    editor.publish(response, editor.revision("dream", uid, char_id, current))
     return {"ok": True, "settings": current}

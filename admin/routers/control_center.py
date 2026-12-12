@@ -24,8 +24,10 @@ def _scope() -> tuple[str, str]:
     summary="读取控制中心全局配置与运行时生效状态",
 )
 @router.get("/admin/effective-state", include_in_schema=False)
-async def get_effective_state(auth=Depends(require_scopes("state.read"))):
+async def get_effective_state(auth=Depends(require_scopes("state.read")), char_id: str | None = None):
     from core.control_center.effective_state import build_global_effective_state
 
-    uid, char_id = _scope()
-    return build_global_effective_state(uid, char_id)
+    from admin.routers._common import resolve_requested_char_id
+    uid, running = _scope()
+    target = resolve_requested_char_id(char_id) if char_id is not None else running
+    return build_global_effective_state(uid, target)
