@@ -183,46 +183,6 @@ def _append_excerpt(thread: dict, message: MessageRecord, *, created: bool) -> N
     thread["excerpt_ends"] = [[end - cut, ts] for end, ts in [*ends, [len(joined), message.ts]] if end > cut]
 
 
-def _anchor_excerpts(thread: dict, covered, *, timed=False) -> list[str]:
-    from core.reality_clock import evidence_time
-
-    summary = thread.get("summary", "")
-    topic = thread.get("topic", "")
-    excluded = {str(c or "").strip() for c in covered}
-    fields = [thread.get("goal"), *thread.get("decisions", []),
-              *thread.get("open_questions", []), *thread.get("commitments", [])]
-    excluded.update(fields)
-    start, chunks, topics, stamps = 0, [], set(), {}
-    # Older stores have no per-quote timestamps. last_active_at is NOT evidence.
-    for end, ts in _excerpt_ends(thread):
-        raw = summary[start:end]
-        quote = raw.removeprefix("；") if start else raw
-        start = end
-        if not quote:
-            continue
-        topics.add(_extract_topic(quote))
-        when = evidence_time(ts)
-        stamp = when.strftime("%Y-%m-%d %H:%M" if timed else "%Y-%m-%d") if when else "日期不详"
-        stamps[quote] = stamp
-        if quote in excluded:
-            continue
-        if not chunks or chunks[-1][0] != stamp:
-            chunks.append((stamp, []))
-        chunks[-1][1].append(quote)
-    lines = []
-    if topic and topic not in topics and topic not in excluded:
-        when = evidence_time(thread.get("topic_ts"))
-        stamp = when.strftime("%Y-%m-%d %H:%M" if timed else "%Y-%m-%d") if when else "日期不详"
-        lines.append(f"主题：[{stamp}]{topic}")
-    if chunks:
-        lines.append("话题摘录：" + "；".join(f"[{date}]{'；'.join(quotes)}" for date, quotes in chunks))
-    for label, entries in (("目标", [thread.get("goal")]), ("已确认决定", thread.get("decisions", [])),
-                           ("未完成问题", thread.get("open_questions", [])), ("待办承诺", thread.get("commitments", []))):
-        if any(entries):
-            lines.append(label + "：" + "；".join(f"[{stamps.get(item, '日期不详')}]{item}" for item in entries if item))
-    return lines
-
-
 def _new_thread(*, topic, goal="", summary="", decisions=None,
                 open_questions=None, commitments=None, evidence_refs=None,
                 parent_thread_id=None, parent_topic=None) -> dict:
@@ -817,21 +777,8 @@ class SessionWorkingMemory:
         thread = state.get("active_thread")
         if not thread:
             return ""
-        from core.memory.prompt_sources import Projection
-        lines = _anchor_excerpts(thread, covered)
-        state = [line for line in lines if not line.startswith("话题摘录：")]
-        # Topic auto-derived from a quote is not independent evidence. Keep only
-        # the bounded topic, not the quote or its inferred date.
-        if not any(line.startswith("主题：") for line in state) and thread.get("topic"):
-            state.append("主题：" + _clip(thread["topic"], MAX_TOPIC_CHARS))
-        timed = [line for line in _anchor_excerpts(thread, covered, timed=True)
-                 if not line.startswith("话题摘录：")]
-        if not any(line.startswith("主题：") for line in timed) and thread.get("topic"):
-            from core.reality_clock import evidence_time
-            when = evidence_time(thread.get("topic_ts"))
-            stamp = when.strftime("%Y-%m-%d %H:%M") if when else "无日期"
-            timed.append(f"主题：[{stamp}]" + _clip(thread["topic"], MAX_TOPIC_CHARS))
-        return Projection("\n".join(lines), state, timed)
+        # Legacy summaries and derived labels are not evidence.
+        return ""
 
     # -- 多通道召回（§2.3） ----------------------------------------------
 

@@ -1,7 +1,6 @@
 """PK-20: turn-local projection of the existing assembly classes at the Path C boundary."""
 from __future__ import annotations
 
-import json
 import re
 from collections import Counter
 
@@ -44,26 +43,6 @@ def _history(rows, cap):
             row["_added_day"] = True
         last = day
     return kept
-
-
-def _anchor(row, occupied):
-    # Legacy plain strings have no safe field boundaries: never split a quote into states.
-    states = []
-    for item in row.get("_thread_states", ()):
-        name, _, body = item.partition("：")
-        if name not in {"主题", "目标", "待办承诺", "已确认决定", "未完成问题"}:
-            continue
-        if re.sub(r"^\[[^]]+\]", "", body) not in occupied:
-            states.append((name, body))
-    result = {}
-    for name in ("待办承诺", "未完成问题", "已确认决定", "目标", "主题"):
-        for key, body in states:
-            if key != name:
-                continue
-            candidate = {**result, key: body}
-            if len(json.dumps(candidate, ensure_ascii=False)) <= ANCHOR:
-                result = candidate
-    return json.dumps(result, ensure_ascii=False) if result else ""
 
 
 def _sources(row):
@@ -157,7 +136,7 @@ def project(messages, refs, *, history_cap=HISTORY):
             used += len(content)
     for row in rows:
         if row.get("_layer") == "thread_anchor":
-            row["content"] = _anchor(row, occupied)
+            row["content"] = ""  # Never reconstruct legacy pseudo-items.
         if row.get("_layer") == "9.5_episodic_top" and any(
                 item.get("_layer") == "6c_episodic" for item in rows):
             row["content"] = ""

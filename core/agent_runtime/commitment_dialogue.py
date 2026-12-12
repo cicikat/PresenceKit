@@ -50,7 +50,7 @@ def visible(uid, char_id, *, topics=False):
 
 
 def topic_anchor(uid, char_id, content, thread_state):
-    """Return one related source to the existing thread anchor, not a new layer."""
+    """Return one verified reading continuation, independent of topic excerpts."""
     if not READING.search(content) or not c.eligible(uid, char_id):
         return ""
     current = (thread_state.get("active_thread") or {}).get("thread_id")

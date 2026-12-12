@@ -110,6 +110,7 @@ class RealityContextReader:
         _wm_session_id = session_id or f"reality:{uid}:{char_id}"
         _wm_diag: dict = {}
         _wm_anchor = ""
+        _reading_continuation = ""
         _wm_merged_tags: list = []
         _wm_merged_tag_sources: dict = {}
         try:
@@ -378,7 +379,7 @@ class RealityContextReader:
                         and _wm_session_id == f"reality:{uid}:{char_id}"):
                     from core.agent_runtime.commitment_dialogue import READING, topic_anchor
                     if READING.search(content):
-                        _wm_anchor += await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
+                        _reading_continuation = await asyncio.to_thread(topic_anchor, uid, char_id, content, _wm_state_now)
                 _wm_diag["anchor_chars"] = len(_wm_anchor)
                 _wm_diag["anchor_estimated_tokens"] = len(_wm_anchor) // 2
             except Exception as _wm_recall_exc:
@@ -750,6 +751,7 @@ class RealityContextReader:
             "turn_interpretation": _turn_interp,
             # 批次 01：Thread Anchor 文本（§2.4）与合并标签（§5.4）
             "thread_anchor_text": _wm_anchor,
+            "reading_continuation": _reading_continuation,
             # 批次 06：组装未入选候选（pipeline 透传进 PromptContext）
             "assembly_rejected": _assembly_rejected,
             "typed_evidence": _typed_evidence,

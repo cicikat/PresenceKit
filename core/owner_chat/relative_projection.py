@@ -9,7 +9,7 @@ from core.reality_clock import chat_time
 
 _TOOLS = {"10.8_recent_tool_results", "10.9_pinned_tool_results"}
 _DERIVED = {"10_tool_result", "10.5_action_trace", "6b_memory_dossiers", "sandbox_status",
-            "self_wake_status", "6b_event_search", "6c_episodic", "thread_anchor", "mid_term",
+            "self_wake_status", "6b_event_search", "6c_episodic", "mid_term",
             "3.6_watch", "3.7_sensor", "3.75_heart_rate", "10.6_hardware_jobs", "6b_reality_timeline"}
 _DECISION = re.compile(r"决定|确定|就按|定了|答应|约好|不要|取消|下一步|待办|承诺|改为|改成")
 
@@ -64,8 +64,6 @@ def prepare(rows, refs):
             sample = local((row.get("_provenance") or {}).get("received_at"), zone=now.tzinfo)
             if not sample or not 0 <= now.timestamp() - sample.timestamp() <= 30:
                 continue
-        if layer == "thread_anchor" and row.get("_timed_states"):
-            row["_thread_states"] = row["_timed_states"]
         if layer == "9_history" and row.get("role") == "assistant":
             value = _shorten(value)
         row["content"] = value
