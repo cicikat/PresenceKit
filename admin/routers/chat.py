@@ -55,13 +55,14 @@ def _artifact_record_or_404(artifact_id: str, grant):
     from core.tools.chat_artifacts import (
         ArtifactError,
         get_artifact_record,
+        is_owner_visible,
     )
 
     try:
         record = get_artifact_record(artifact_id, uid=grant.owner_id, char_id=grant.char_id)
     except ArtifactError:
         raise HTTPException(status_code=404, detail="产物不存在") from None
-    if record is None:
+    if record is None or not is_owner_visible(record):
         raise HTTPException(status_code=404, detail="产物不存在")
     return record
 

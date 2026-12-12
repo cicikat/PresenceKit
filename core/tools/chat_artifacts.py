@@ -226,6 +226,8 @@ def resolve_artifact_scope(artifact_id: str) -> dict | None:
 
 
 def _collect(record: dict, *, updated: bool = False) -> None:
+    if record.get("private_draft") is True:
+        return
     bucket = _turn_artifacts.get()
     if bucket is None:
         return
@@ -258,6 +260,7 @@ def write_artifact(
     *,
     user_id: str | None = None,
     char_id: str | None = None,
+    private_draft: bool = False,
 ) -> str:
     if not isinstance(content, str):
         raise ArtifactError("产物只接受文本内容")
@@ -277,7 +280,9 @@ def write_artifact(
         root.mkdir(parents=True, exist_ok=True)
         items = _load_index(index_path)
         pending = _turn_artifacts.get()
-        if pending is not None and len(pending) >= MAX_FILES_PER_TURN:
+        if private_draft and len(items) >= MAX_FILES_PER_SCOPE:
+            raise ArtifactError("产物容量已满，未创建私稿。")
+        if not private_draft and pending is not None and len(pending) >= MAX_FILES_PER_TURN:
             raise ArtifactError(f"这一轮最多写 {MAX_FILES_PER_TURN} 个文件")
         if not safe_write_text(target, content):
             raise OSError("产物文件写入失败")
@@ -290,6 +295,7 @@ def write_artifact(
             "revision": 1,
             "uid": uid,
             "char_id": cid,
+            **({"private_draft": True} if private_draft else {}),
         }
         items.append(record)
         overflow = items[:-MAX_FILES_PER_SCOPE] if len(items) > MAX_FILES_PER_SCOPE else []
@@ -324,7 +330,7 @@ def write_artifact(
         "filename": payload["filename"],
         "mime": payload["mime"],
         "size": payload["size"],
-        "note": "文件已写好。用户会在聊天气泡里看到下载卡片；不要说出工具名，也不要编造本机路径。",
+        "note": ("私稿已保存，不会发到聊天。只有放入创作空间才会在那里可见。不要主动透露私稿。" if private_draft else "文件已写好，会附在聊天中；不要说出工具名或编造本机路径。"),
     }, ensure_ascii=False)
 
 
@@ -458,7 +464,8 @@ def update_artifact(
             raise ArtifactError(f"修改后的文件不能超过 {MAX_CONTENT_CHARS} 个字符")
         pending = _turn_artifacts.get()
         if (
-            pending is not None
+            record.get("private_draft") is not True
+            and pending is not None
             and len(pending) >= MAX_FILES_PER_TURN
             and not any(entry.get("id") == artifact_id for entry in pending)
         ):
@@ -482,7 +489,8 @@ def update_artifact(
         "size": payload["size"],
         "revision": record["revision"],
         "sha256": _sha256_text(content),
-        "note": "文件已原地更新。用户会在聊天气泡里看到已更新的文件卡片；不要说出工具名，也不要编造本机路径。",
+        "note": ("私稿已更新，不会发到聊天；若仍在创作空间，修改将在那里可见。"
+                 if record.get("private_draft") is True else "文件已原地更新，会附在聊天中。"),
     }, ensure_ascii=False)
 
 
@@ -522,21 +530,30 @@ def read_artifact(
 
 def list_artifacts(
     *,
+    offset: int = 0,
     user_id: str | None = None,
     char_id: str | None = None,
 ) -> str:
     uid, cid = _require_scope(user_id, char_id)
-    items = list_artifact_records(uid=uid, char_id=cid, limit=MAX_LIST_ITEMS)
+    from core.studio_spaces import work_space_ids
+
+    items = list_artifact_records(uid=uid, char_id=cid, limit=MAX_FILES_PER_SCOPE)
+    refs = work_space_ids(user_id=uid, char_id=cid)
+    start = max(0, int(offset or 0))
+    page = items[start:start + MAX_LIST_ITEMS]
+    linked = chat_history_artifact_ids(uid=uid, char_id=cid)
     return json.dumps({
-        "count": len(items),
+        "count": len(page),
+        "next_offset": start + len(page) if start + len(page) < len(items) else None,
         "items": [
             {
                 "id": item["id"],
                 "filename": item["filename"],
                 "mime": item["mime"],
                 "size": item["size"],
+                **artifact_visibility(item, refs, linked),
             }
-            for item in items
+            for item in page
         ],
     }, ensure_ascii=False)
 
@@ -552,6 +569,37 @@ def list_artifact_records(
     items = _load_index(index_path)
     items.reverse()
     return items[: max(1, min(int(limit), MAX_FILES_PER_SCOPE))]
+
+
+def artifact_visibility(record: dict, refs: dict, linked: set[str]) -> dict:
+    artifact_id = str(record.get("id") or "").lower()
+    spaces = refs.get(("artifact_ref", artifact_id), [])
+    in_chat = artifact_id in linked and record.get("private_draft") is not True
+    visible = bool(spaces) or in_chat or record.get("private_draft") is not True
+    return {
+        "visibility": ("in_space" if spaces else "chat_history" if in_chat else
+                       "library_only" if visible else "private"),
+        "space_ids": spaces,
+        "in_chat_history": in_chat,
+    }
+
+
+def is_owner_visible(record: dict, *, refs: dict | None = None) -> bool:
+    if record.get("private_draft") is not True:
+        return True
+    if refs is None:
+        from core.studio_spaces import work_space_ids
+
+        refs = work_space_ids(user_id=record["uid"], char_id=record["char_id"])
+    return bool(refs.get(("artifact_ref", str(record["id"]).lower())))
+
+
+def list_owner_visible_records(*, uid: str, char_id: str, limit: int) -> list[dict]:
+    from core.studio_spaces import work_space_ids
+
+    records = list_artifact_records(uid=uid, char_id=char_id, limit=MAX_FILES_PER_SCOPE)
+    refs = work_space_ids(user_id=uid, char_id=char_id) if any(r.get("private_draft") is True for r in records) else {}
+    return [record for record in records if is_owner_visible(record, refs=refs)][:limit]
 
 
 def get_artifact_record(artifact_id: str, *, uid: str, char_id: str) -> dict | None:
@@ -598,6 +646,16 @@ def _load_turn_links(path: Path) -> dict:
     return links if isinstance(links, dict) else {}
 
 
+def chat_history_artifact_ids(*, uid: str, char_id: str) -> set[str]:
+    return {
+        str(payload["id"]).lower()
+        for payloads in _load_turn_links(_turn_links_path(uid, char_id)).values()
+        if isinstance(payloads, list)
+        for payload in payloads
+        if isinstance(payload, dict) and payload.get("id")
+    }
+
+
 def link_turn_artifacts(
     turn_id: str, artifacts: list[dict], *, uid: str, char_id: str
 ) -> bool:
@@ -642,7 +700,7 @@ def artifacts_for_turns(turn_ids, *, uid: str, char_id: str) -> dict[str, list[d
 def observability_snapshot(*, uid: str = "", char_id: str = "", limit: int = 50) -> dict:
     limit = max(1, min(int(limit), MAX_FILES_PER_SCOPE))
     if uid and char_id:
-        items = list_artifact_records(uid=uid, char_id=char_id, limit=limit)
+        items = list_owner_visible_records(uid=uid, char_id=char_id, limit=limit)
         return {
             "turn_links": len(_load_turn_links(_turn_links_path(*_require_scope(uid, char_id)))),
             "turn_links_retention": f"fifo_{MAX_TURN_LINKS}",
@@ -672,8 +730,8 @@ def observability_snapshot(*, uid: str = "", char_id: str = "", limit: int = 50)
 
 def register_tools(registry: dict) -> None:
     """Path C artifact tools; scope is injected only by the dispatcher."""
-    async def write(filename, content, *, user_id, char_id):
-        return write_artifact(filename, content, user_id=user_id, char_id=char_id)
+    async def write(filename, content, private_draft=False, *, user_id, char_id):
+        return write_artifact(filename, content, user_id=user_id, char_id=char_id, private_draft=private_draft is True)
 
     async def update(artifact_id, content, expected_sha256=None, mode="replace", old_text=None, *, user_id, char_id):
         return update_artifact(
@@ -685,13 +743,14 @@ def register_tools(registry: dict) -> None:
     async def read(artifact_id, *, user_id, char_id):
         return read_artifact(artifact_id, user_id=user_id, char_id=char_id)
 
-    async def listing(*, user_id, char_id):
-        return list_artifacts(user_id=user_id, char_id=char_id)
+    async def listing(offset=0, *, user_id, char_id):
+        return list_artifacts(user_id=user_id, char_id=char_id, offset=offset)
 
     for name, func, description, properties, required, keywords in (
-        ("write_artifact", write, "创建给用户下载的文本产物，不能访问工作区或执行代码。",
+        ("write_artifact", write, "创建文本产物（默认附在聊天）；private_draft=true 只私下保存，显式放入空间才可见。",
          {"filename": {"type": "string", "description": "产物文件名，含扩展名。"},
-          "content": {"type": "string", "maxLength": MAX_CONTENT_CHARS, "description": "要写入产物的文本内容。"}},
+          "content": {"type": "string", "maxLength": MAX_CONTENT_CHARS, "description": "要写入产物的文本内容。"},
+          "private_draft": {"type": "boolean", "description": "只保存私稿，不附在聊天。默认 false。"}},
          ["filename", "content"], ["生成文件", "做成文件"]),
         ("update_artifact", update, "修改已有工件并保留同一 ID 和上一版：replace 整份覆盖，append 末尾追加，edit 精确替换唯一片段。先 list_artifacts 找 ID；修改前 read_artifact 并传 expected_sha256 防冲突。读取被截断时使用 append/edit，避免整份覆盖丢失未读内容。",
          {"artifact_id": {"type": "string", "description": "要更新的产物 ID。"},
@@ -702,8 +761,9 @@ def register_tools(registry: dict) -> None:
          ["artifact_id", "content"], ["修改文件", "更新文件", "改文件", "追加工件", "局部修改工件"]),
         ("read_artifact", read, "读取当前用户与角色的既有产物。",
          {"artifact_id": {"type": "string", "description": "要读取的产物 ID。"}}, ["artifact_id"], ["读取产物"]),
-        ("list_artifacts", listing, "列出当前用户与角色的产物元数据。",
-         {}, [], ["列出产物"]),
+        ("list_artifacts", listing, "列出产物及可见状态：空间内、聊天历史、仅作品库或私稿。不要主动透露私稿。",
+         {"offset": {"type": "integer", "minimum": 0, "description": "继续列出时使用上次的 next_offset。"}},
+         [], ["列出产物"]),
     ):
         registry[name] = {
             "func": func, "description": description, "category": "artifacts",

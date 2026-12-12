@@ -276,10 +276,10 @@ def build_transition_classifier(*, char_id: str | None = None,
         mc = get_model_client("intent", char_id=char_id)
         suspended = "、".join(suspended_topics or []) or "（无）"
         prompt = (
-            "判断用户这句话与当前话题主线的关系，只输出 JSON："
+            "判断这条来信与当前话题主线的关系，只输出 JSON："
             "{\"transition\": \"CONTINUE|SIDE_TURN|SWITCH|RESUME|BRANCH|CLOSE\"}\n"
             f"当前主线：{active_topic or '（无）'}\n挂起话题：{suspended}\n"
-            f"用户这句话：{message_text}"
+            f"来信原文：{message_text}"
         )
         response = await mc.client.chat.completions.create(
             model=mc.model,

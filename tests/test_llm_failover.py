@@ -849,3 +849,58 @@ async def test_turn_route_freezes_clients_across_registry_reload(monkeypatch):
     await run()
     assert seen == [primary, fallback, fallback]
     assert primary.client.closed and fallback.client.closed
+
+@pytest.mark.asyncio
+async def test_turn_and_document_summaries_reject_template_speaker_preserving_raw_quote(monkeypatch):
+    from core import llm_client
+    from core.helper_prose import PROSE_NAMING_RULE
+
+    model = _mc("test-naming")
+    monkeypatch.setattr(llm_client, "get_model_client", lambda *args, **kwargs: model)
+    monkeypatch.setattr(llm_client, "_summarize_char_name", lambda char_id: "甲")
+    payloads = iter(["主人询问计划", "访谈标题为《用户观察》，保留原词。", "The user asks for lunch"])
+    seen = []
+
+    async def create(mc, messages, **kwargs):
+        seen.append(messages)
+        return _ok(next(payloads))
+
+    monkeypatch.setattr("core.llm_protocol.create", create)
+    result = await llm_client.summarize_turn("周一开会，讨论《用户观察》。", "已记录周一。", char_id="fixture")
+    assert "来信：" in result and "主人询问" not in result and "甲：已记录周一。" in result
+    raw = "文档原文《用户观察》；literal: user"
+    assert await llm_client.summarize_document_text(raw) == "访谈标题为《用户观察》，保留原词。"
+    assert await llm_client.summarize_long_user_message("订午饭") is None
+    assert len(seen) == 3
+    assert all(PROSE_NAMING_RULE in messages[0]["content"] for messages in seen)
+    assert seen[1][-1]["content"] == raw
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("category, receives_helper_rule", [
+    ("chat", False), ("summary", True), ("consolidation", True),
+    ("role_helper", True), ("tool_executor", True), ("probe", True),
+])
+async def test_auxiliary_route_adds_only_scoped_naming_rule(monkeypatch, category, receives_helper_rule):
+    from core.helper_prose import PROSE_NAMING_RULE
+
+    mc = _mc("fixture")
+    mc.prompt_style = "xml"
+    raw = [{"role": "system", "content": "<rules>existing</rules>"},
+           {"role": "user", "content": 'quote: "user"'}]
+    schema = [{"type": "function", "function": {"name": "read", "parameters": {"type": "object",
+               "properties": {"user_id": {"type": "string"}}}}}]
+    seen = []
+
+    async def create(mc, messages, **kwargs):
+        seen.append((messages, kwargs["tools"]))
+        return _ok('{"user_id": "owner", "status": "unchanged"}')
+
+    monkeypatch.setattr("core.llm_protocol.create", create)
+    result = await execute_create(call_category=category, primary_mc=mc, caller="test",
+        prepare=lambda _: PreparedAttempt(messages=raw, tools=schema))
+    assert result.ok and result.value.assistant_text == '{"user_id": "owner", "status": "unchanged"}'
+    request_messages, sent_tools = seen[0]
+    assert (PROSE_NAMING_RULE in request_messages[0]["content"]) is receives_helper_rule
+    assert raw[0]["content"] == "<rules>existing</rules>"
+    assert request_messages[1:] == raw[1:] and sent_tools == schema

@@ -45,6 +45,18 @@ AGENT_MD_HINT = (
 
 async def self_list_tool(path: str | None = None, depth: int = 1, *, user_id=None, char_id=None) -> str:
     result = list_self(path=path, depth=depth, user_id=user_id, char_id=char_id, origin="tool")
+    if isinstance(result, dict) and result.get("ok") and result.get("entries"):
+        from core.studio_library import _displayable
+        from core.studio_spaces import self_work_key, work_space_ids
+
+        refs = work_space_ids(user_id=user_id, char_id=char_id)
+        for entry in result["entries"]:
+            if entry.get("kind") != "file":
+                continue
+            rel = str(entry.get("path") or "")
+            spaces = refs.get(("self_ref", self_work_key(rel)), [])
+            entry["space_ids"] = spaces
+            entry["visibility"] = "in_space" if spaces else "library_only" if _displayable(rel) else "private"
     # Direction only: tell the model the file exists as an option, never an error.
     if isinstance(result, dict) and result.get("ok") and not str(path or "").strip("/ "):
         entries = result.get("entries") or []

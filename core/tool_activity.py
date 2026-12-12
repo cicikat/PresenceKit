@@ -65,13 +65,34 @@ def extract_summary(tool_args):
     if not isinstance(tool_args, dict) or not any(key in tool_args for key in _RESERVED_ARG_KEYS):
         return tool_args, ''
     clean = {key: value for key, value in tool_args.items() if key not in _RESERVED_ARG_KEYS}
+    from core.helper_prose import violations_in_prose
+
     summary = ''
     for key in _RESERVED_ARG_KEYS:
         raw = tool_args.get(key)
         if isinstance(raw, str) and raw.strip():
-            summary = raw.strip()[:_SUMMARY_MAX_CHARS]
-            break
+            candidate = raw.strip()[:_SUMMARY_MAX_CHARS]
+            if not violations_in_prose(candidate):
+                summary = candidate
+                break
     return clean, summary
+
+
+
+def _private_artifact_summary(tool_name, args, uid, char_id):
+    if not isinstance(args, dict):
+        return False
+    if tool_name == "write_artifact":
+        return args.get("private_draft") is True
+    if tool_name not in {"read_artifact", "update_artifact"}:
+        return False
+    from core.tools.chat_artifacts import get_artifact_record
+
+    try:
+        record = get_artifact_record(args.get("artifact_id"), uid=uid, char_id=char_id)
+        return bool(record and record.get("private_draft") is True)
+    except (ValueError, OSError, TypeError):
+        return True
 
 
 async def execute_visible(function, tool_name, tool_args, user_id, target_id,
@@ -95,7 +116,7 @@ async def execute_visible(function, tool_name, tool_args, user_id, target_id,
         'tool_name': tool_name[:128], 'status': 'running', 'ts': time.time(),
         'origin': 'autonomy' if origin.startswith('autonomy') else 'chat',
     }
-    if summary:
+    if summary and not _private_artifact_summary(tool_name, tool_args, user_id, kwargs['char_id']):
         event['summary'] = summary
     token = _call.set(event)
     owner_turn = _owner_turn.get()

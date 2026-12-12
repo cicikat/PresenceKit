@@ -67,7 +67,7 @@ def list_today_moments(*, user_id: str, char_id: str, now: datetime | None = Non
     if diary is not None:
         moments.append(diary)
 
-    for record in chat_artifacts.list_artifact_records(uid=uid, char_id=cid, limit=50):
+    for record in chat_artifacts.list_owner_visible_records(uid=uid, char_id=cid, limit=50):
         created = float(record.get("created_at") or 0)
         updated = float(record.get("updated_at") or created)
         stamp = max(created, updated)

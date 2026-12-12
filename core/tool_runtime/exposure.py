@@ -13,10 +13,7 @@ _MCP_DOC_DESCRIPTION_HINTS: tuple[str, ...] = (
 
 _PURPOSE_PARAMETER = {
     "type": "string",
-    "description": (
-        "用一句话写明这次调用具体要做什么（展示给用户的活动说明，"
-        "例如「生成交互小清单」）；不要只复述工具名。"
-    ),
+    "description": "说清本次具体操作。只用明确姓名或代词；不确定就省略，不用主人、用户或 user。",
 }
 
 
@@ -195,7 +192,7 @@ def _build_probe_prompt(
         "只有当用户明确提出需要读取、查询、搜索、打开、提醒、发送、生成、修改、读日记相关等与工具有关的操作时，才考虑调用工具。"
         "不要为了显得主动而调用工具。"
         "不要用工具结果替代陪伴回应；工具结果只能补充事实。"
-        "调用工具时在参数里带上 purpose，用一句话写明这次具体要做什么。"
+        "调用工具时用 purpose 写一句具体操作，不用主人、用户或 user 等称谓；拿不准就省略。"
         "\n可用工具："
     )
     char_name = character_name_provider.get_char_name(char_id) if char_id else "角色"

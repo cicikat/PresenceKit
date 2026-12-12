@@ -15,7 +15,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -493,10 +493,17 @@ def _remaining(deadline: float) -> float:
     return max(0.0, deadline - time.monotonic())
 
 
-async def _invoke_prepare(prepare: PrepareFn, mc: ModelClient) -> PreparedAttempt:
+async def _invoke_prepare(prepare: PrepareFn, mc: ModelClient, call_category: str) -> PreparedAttempt:
     prepared = prepare(mc)
     if asyncio.iscoroutine(prepared):
         prepared = await prepared
+    if prepared.decision is None:
+        from core.helper_prose import with_helper_naming
+        messages = with_helper_naming(
+            prepared.messages, call_category, style=getattr(mc, "prompt_style", "narrative")
+        )
+        if messages is not prepared.messages:
+            prepared = replace(prepared, messages=messages)
     return prepared
 
 
@@ -568,7 +575,7 @@ async def execute_create(
         # Prepare before the breaker so a skipped primary still establishes
         # whether the request contains completed (possibly mutating) actions.
         try:
-            prepared = await _invoke_prepare(prepare, mc)
+            prepared = await _invoke_prepare(prepare, mc, call_category)
             tool_history = tool_history or prepared.has_tool_results or has_tool_results(prepared.messages)
         except asyncio.CancelledError:
             raise
@@ -856,7 +863,7 @@ async def execute_stream(
                 logical_final=role == "fallback" or fallback_mc is None, failover=failover,
             )
             raise FailoverSkip("breaker_open", category=category)
-        prepared = await _invoke_prepare(prepare, mc)
+        prepared = await _invoke_prepare(prepare, mc, call_category)
         if prepared.refuse_reason:
             _row_from_mc(
                 mc, caller=caller, purpose=purpose, duration_ms=0, ok=False,
