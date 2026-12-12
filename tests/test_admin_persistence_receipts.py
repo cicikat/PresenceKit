@@ -191,4 +191,3 @@ def test_unreadable_registry_is_not_overwritten(admin_client, sandbox, malformed
     r = admin_client.post("/auth/tokens", json={"label": "new", "scopes": ["state.read"]})
     assert r.status_code == 503
     assert path.read_bytes() == malformed
-
