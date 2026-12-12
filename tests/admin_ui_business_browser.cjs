@@ -15,6 +15,7 @@ const origin = 'http://127.0.0.1:8769';
     const context = await browser.newContext({viewport: {width: 1440, height: 1100}});
     const page = await context.newPage();
     const errors = [], writes = [];
+    let promptTokens = 50000;
     let denyProxy = false;
     let serverEnabled = false;
     const configuredFixture = 'fixture_configured';
@@ -29,6 +30,10 @@ const origin = 'http://127.0.0.1:8769';
           body: fs.readFileSync(file),
           contentType: ({'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2'})[path.extname(file)] || 'application/octet-stream',
         });
+      }
+      if (req.method() === 'POST' && endpoint === '/user-data/assets') {
+        writes.push({method: 'POST', path: endpoint, body: req.postDataBuffer().toString()});
+        return route.fulfill({json: {status: 'available'}});
       }
       if (req.method() !== 'GET') writes.push({method: req.method(), path: endpoint, body: req.postDataJSON()});
       let data;
@@ -52,13 +57,13 @@ const origin = 'http://127.0.0.1:8769';
       }
       if (endpoint === '/settings/mcp/test') data = {tools: [{name: 'fixture_read', description: 'Test fixture only', inputSchema: {type: 'object', properties: {}}}]};
       if (endpoint === '/settings/mcp/import') data = {reload_status: 'reloaded'};
-      if (endpoint === '/user-data/assets') data = {categories: [{id: 'sticker', group: 'stickers', scope: 'character', upload_fields: ['file', 'logical_id', 'char_id', 'emotion'], extensions: ['.png'], max_bytes: 10000}], assets: [], bindings: {}};
+      if (endpoint === '/user-data/assets') data = {categories: [{id: 'sticker', group: 'stickers', scope: 'global', upload_fields: ['logical_id', 'file', 'emotion'], emotions: {neutral: '通用', happy: '开心'}, extensions: ['.png', '.webp'], max_bytes: 10000}], assets: [], bindings: {}};
       if (endpoint === '/player/state') data = {music_control_enabled: false, session: {generation: 1, session_id: 'fixture-session', revision: 1, host_online: false}};
       if (endpoint === '/player/library') data = {items: []};
       if (endpoint === '/characters') data = {characters: [{id: 'fixture', label: 'Fixture', filename: 'fixture.json'}], active_id: 'fixture'};
       if (endpoint === '/model-presets/routing-profiles') data = {profiles: []};
       if (endpoint === '/character/fixture/model-routing' || endpoint === '/character/fixture/asset-bindings') data = {};
-      if (endpoint.startsWith('/observe/prompt-layers/')) data = {n: 0, total_snapshots: 1, snapshot: {captured_at: '2026-01-01T12:00:00', token_estimate: 21000, origin: {origin: 'proactive', trigger_name: 'fixture', seed_prompt: 'Long fixture '.repeat(100)}, removed_layers: ['fixture'], layers: []}};
+      if (endpoint.startsWith('/observe/prompt-layers/')) data = {n: 0, total_snapshots: 1, snapshot: {captured_at: '2026-01-01T12:00:00', estimated_tokens: promptTokens, origin: {origin: 'proactive', trigger_name: 'fixture', seed_prompt: 'Long fixture '.repeat(100)}, removed_layers: ['fixture'], layers: []}};
       if (data === undefined) return route.fulfill({status: 403, contentType: 'application/json', body: '{}'});
       return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(data)});
     });
@@ -153,6 +158,22 @@ const origin = 'http://127.0.0.1:8769';
     await page.locator('#user-data-upload-logical_id').fill('fixture-asset');
     const fieldBg = await page.locator('#user-data-upload-logical_id').evaluate(n => getComputedStyle(n).backgroundColor);
     assert.equal(fieldBg, 'rgb(241, 242, 247)');
+    const emotion = page.locator('#user-data-upload-emotion');
+    assert.equal(await emotion.inputValue(), 'neutral');
+    assert.equal(await emotion.locator('option:checked').innerText(), '通用');
+    await emotion.selectOption({label: '开心'});
+    await page.locator('#user-data-upload-file').setInputFiles({
+      name: 'wave.webp', mimeType: 'image/webp', buffer: Buffer.from('fixture-webp'),
+    });
+    await Promise.all([
+      page.waitForResponse(res => res.url().endsWith('/user-data/assets') && res.request().method() === 'POST'),
+      page.locator('[data-action="uploadUserDataAsset"]').click(),
+    ]);
+    const uploads = writes.filter(w => w.path === '/user-data/assets');
+    assert.equal(uploads.length, 1);
+    assert.match(uploads[0].body, /name="emotion"\r\n\r\nhappy\r\n/);
+    assert.match(uploads[0].body, /filename="wave.webp"/);
+
 
     // 5. character-behavior (listening audio element identity + xhs spacing)
     await openPage('character-behavior', 'listening-player');
@@ -173,8 +194,13 @@ const origin = 'http://127.0.0.1:8769';
     await openPage('observe-prompt');
     await page.locator('#obs-prompt-uid').fill('fixture-owner');
     await page.locator('[data-action="loadObservePrompt"]').click();
-    await page.waitForTimeout(100);
+    const estimate = page.locator('#obs-prompt-summary strong').first();
+    await estimate.filter({hasText: '50,000'}).waitFor();
     assert.equal(await page.locator('#obs-prompt-summary-card').isVisible(), true);
+    assert.equal(await estimate.evaluate(el => getComputedStyle(el).color), 'rgb(245, 158, 11)');
+    promptTokens = 50001;
+    await page.locator('[data-action="loadObservePrompt"]').click();
+    await estimate.filter({hasText: '50,001'}).waitFor();
     const signal = page.locator('#obs-prompt-summary strong[data-pk-tone]');
     assert.equal(await signal.count(), 1);
     assert.equal(await page.locator('#obs-prompt-uid').evaluate(n => n.labels[0].textContent.trim()), '用户 ID');

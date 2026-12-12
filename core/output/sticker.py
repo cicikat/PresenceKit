@@ -11,16 +11,12 @@ from pathlib import Path
 
 from core.error_handler import log_error
 from core.config_loader import get_config
+from core.sticker_assets import EMOTION_FOLDERS, STICKER_MIMES, sticker_candidates
 
 logger = logging.getLogger(__name__)
 
-_EMOTION_LABELS = ["无奈", "心疼", "开心", "委屈", "害羞", "沉默"]
-
 # 默认触发概率，角色不常发表情包。配置缺失时保持旧行为。
 _TRIGGER_PROB = 0.06
-
-
-_STICKER_EXTS = (".jpg", ".jpeg", ".png", ".gif")
 
 
 def _resolve_sticker_emotion(reply: str, emotion: str) -> str:
@@ -65,12 +61,6 @@ def _char_sticker_pack_name(char_id: str) -> str | None:
         return None
 
 
-def _list_images(folder: Path) -> list[Path]:
-    if not folder.exists():
-        return []
-    return [f for f in folder.iterdir() if f.suffix.lower() in _STICKER_EXTS]
-
-
 def _pick_sticker(emotion: str, char_id: str | None = None) -> str | None:
     """从对应情绪文件夹随机抽一张图片，返回绝对路径。
 
@@ -79,35 +69,15 @@ def _pick_sticker(emotion: str, char_id: str | None = None) -> str | None:
     不要求专属包覆盖全部情绪）时回落读通用池 stickers_dir()/<emotion>/，与角色未配置
     专属包时行为一致。
     """
-    from core.sandbox import get_paths
-
-    if char_id:
-        pack_name = _char_sticker_pack_name(char_id)
-        if pack_name:
-            pack_folder = get_paths().sticker_pack_dir(pack_name) / emotion
-            pack_files = _list_images(pack_folder)
-            if pack_files:
-                return str(random.choice(pack_files).resolve())
-            logger.debug(
-                "[sticker] 专属表情包池 %r 情绪 %r 无图片，回落通用池", pack_name, emotion,
-            )
-
-    folder = get_paths().stickers_dir() / emotion
-    files = _list_images(folder)
-    if not files:
-        return None
-    return str(random.choice(files).resolve())
+    pack = _char_sticker_pack_name(char_id) if char_id else None
+    files = sticker_candidates(emotion, pack)
+    return str(random.choice(files).resolve()) if files else None
 
 
 def _build_sticker_payload(path: str, emotion: str) -> dict | None:
     """构造可跨通道转发的贴纸 payload，不向客户端暴露本机文件路径。"""
     suffix = Path(path).suffix.lower()
-    media_type = {
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".png": "image/png",
-        ".gif": "image/gif",
-    }.get(suffix)
+    media_type = STICKER_MIMES.get(suffix)
     if media_type is None:
         return None
     try:
@@ -155,15 +125,7 @@ async def maybe_send_sticker(
         if random.random() >= trigger_prob:
             return
         # 把detect_emotion的标签映射到表情包文件夹
-        _EMOTION_MAP = {
-            "happy": "开心",
-            "sad": "委屈",
-            "gentle": "心疼",
-            "surprised": "害羞",
-            "angry": "无奈",
-            "calm": "沉默",
-        }
-        folder_emotion = _EMOTION_MAP.get(emotion, "沉默")
+        folder_emotion = EMOTION_FOLDERS.get(emotion, "沉默")
 
         path = _pick_sticker(folder_emotion, char_id=char_id)
         if not path:

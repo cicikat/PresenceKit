@@ -83,6 +83,9 @@ def test_category_contract_groups_upload_fields_and_never_exposes_paths():
         "sticker", "sticker_pack", "reference_audio", "gpt_model", "sovits_model", "live2d", "model3d",
     }
     assert contract["sticker"]["group"] == "stickers"
+    choices = contract["sticker"]["emotions"]
+    assert choices["neutral"] == "通用" and choices["happy"] == "开心"
+    assert contract["sticker_pack"]["emotions"] == choices
     assert contract["sticker"]["upload_fields"] == ["logical_id", "file", "emotion"]
     assert contract["sticker_pack"]["upload_fields"] == ["char_id", "pack", "emotion", "logical_id", "file"]
     assert contract["reference_audio"]["group"] == "voice"

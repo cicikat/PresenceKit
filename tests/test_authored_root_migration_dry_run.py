@@ -308,11 +308,11 @@ def test_sticker_plan_preserves_picker_set_and_rollback(tmp_path, monkeypatch, f
     def visible():
         result = {}
         for emotion in {Path(name).parts[0] for name in files}:
-            choices = sticker._list_images(sandbox.get_paths().stickers_dir() / emotion)
+            choices = sticker.sticker_candidates(emotion, pack=None)
             values = set()
             for candidate in choices:
                 with monkeypatch.context() as choice:
-                    choice.setattr(sticker.random, "choice", lambda _, selected=candidate: selected)
+                    choice.setattr(sticker.random, "choice", lambda pool, selected=candidate: pool[pool.index(selected)])
                     values.add(Path(sticker._pick_sticker(emotion)).read_bytes())
             result[emotion] = values
         return result

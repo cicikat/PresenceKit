@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable
 
 from core.data_paths import DEFAULT_CHAR_ID, safe_character_id as validate_character_id
+from core.sticker_assets import EMOTION_FOLDERS, STICKER_MIMES
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_PACKAGE_BYTES = 250 * 1024 * 1024
@@ -39,8 +40,8 @@ ASSET_SPECS: dict[str, AssetSpec] = {
     "reference_audio": AssetSpec("reference_audio", "参考音频", frozenset({".wav", ".mp3", ".flac", ".ogg", ".mp4"}), "character", "voice", ("char_id", "logical_id", "file")),
     "gpt_model": AssetSpec("gpt_model", "GPT 模型", frozenset({".ckpt", ".pt"}), "character", "voice", ("char_id", "logical_id", "file")),
     "sovits_model": AssetSpec("sovits_model", "SoVITS 模型", frozenset({".pth", ".safetensors"}), "character", "voice", ("char_id", "logical_id", "file")),
-    "sticker": AssetSpec("sticker", "通用表情包", frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"}), "global", "stickers", ("logical_id", "file", "emotion")),
-    "sticker_pack": AssetSpec("sticker_pack", "角色表情包", frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp"}), "character", "stickers", ("char_id", "pack", "emotion", "logical_id", "file")),
+    "sticker": AssetSpec("sticker", "通用表情包", frozenset(STICKER_MIMES), "global", "stickers", ("logical_id", "file", "emotion")),
+    "sticker_pack": AssetSpec("sticker_pack", "角色表情包", frozenset(STICKER_MIMES), "character", "stickers", ("char_id", "pack", "emotion", "logical_id", "file")),
     # These are intentionally backend-only in this brief.  The status field is
     # exposed so the UI cannot mistake an upload for desktop availability.
     "live2d": AssetSpec("live2d", "Live2D 模型包", frozenset({".zip"}), "character", "models", ("char_id", "logical_id", "file"), False),
@@ -55,6 +56,8 @@ def _paths():
 
 def validate_id(value: str, *, field: str = "logical_id") -> str:
     value = str(value or "").strip()
+    if field == "emotion" and value in EMOTION_FOLDERS.values():
+        return value
     if not _ID_RE.fullmatch(value):
         raise ValueError(f"invalid {field}")
     return value
@@ -208,6 +211,8 @@ def category_contract() -> list[dict]:
             "accept": ",".join(sorted(spec.extensions)),
             "max_bytes": MAX_PACKAGE_BYTES if spec.category in {"live2d", "model3d"} else MAX_FILE_BYTES,
             "upload_fields": list(spec.upload_fields),
+            **({"emotions": {"neutral": "通用", **EMOTION_FOLDERS}}
+               if "emotion" in spec.upload_fields else {}),
         }
         for spec in ASSET_SPECS.values()
     ]
@@ -311,9 +316,14 @@ def store_upload(*, category: str, logical_id: str, filename: str, content: byte
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
+    scope = {}
+    if category in {"sticker", "sticker_pack"}:
+        scope = {"emotion": root.name}
+        if category == "sticker_pack":
+            scope["pack"] = root.parent.name
     return next(
         row for row in list_assets(category=category, char_id=char_id)
-        if row["logical_id"] == logical_id and row["source"] == "user"
+        if row["logical_id"] == logical_id and row["source"] == "user" and row["scope"] == scope
     ) | {"sha256": hashlib.sha256(content).hexdigest()}
 
 

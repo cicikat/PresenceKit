@@ -175,6 +175,12 @@ async function loadUserDataPage() {
     if (field === 'char_id') {
       return `<label class="field"><span>${fieldLabel('char_id')}</span><input type="text" id="${id}" value="${escapeHtml(charId || '')}" placeholder="char_id" required></label>`;
     }
+    if (field === 'emotion' && meta.emotions?.neutral) {
+      const english = window.AdminI18n?.getLanguage() === 'en';
+      const options = Object.entries(meta.emotions).map(([code, label]) =>
+        `<option value="${escapeHtml(code)}"${code === 'neutral' ? ' selected' : ''}>${escapeHtml(english ? code : label)}</option>`);
+      return `<label class="field"><span>${fieldLabel(field)}</span><select id="${id}">${options.join('')}</select></label>`;
+    }
     if (field === 'emotion' || field === 'pack') {
       const category = field === 'pack' ? 'sticker_pack' : meta.id;
       const values = [...new Set(assetsFor(category).map(asset => asset.scope?.[field]).filter(Boolean))].sort();

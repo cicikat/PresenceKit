@@ -74,23 +74,18 @@ def _check_runtime_deps() -> CheckResult:
 def _check_sticker() -> CheckResult:
     from core.config_loader import get_config
     cfg = get_config().get("sticker", {})
-    if not cfg.get("enabled", False):
+    if not cfg.get("enabled", True):
         return CheckResult(id="sticker", label="表情包", status="off", detail="sticker.enabled=false")
-    from core.sandbox import get_paths
-    folder = get_paths().stickers_dir()
-    has_any = folder.exists() and any(
-        f.suffix.lower() in (".jpg", ".jpeg", ".png", ".gif")
-        for sub in (folder.iterdir() if folder.exists() else [])
-        if sub.is_dir()
-        for f in sub.iterdir()
-    )
-    if not has_any:
+    from core.sticker_assets import EMOTION_FOLDERS, sticker_candidates
+    char = _active_character()
+    pack = (char.presence_ext or {}).get("sticker_pack") if char else None
+    if not any(sticker_candidates(key, pack) for key in EMOTION_FOLDERS):
         return CheckResult(
             id="sticker", label="表情包", status="missing_asset",
-            detail=f"开关已开，但 {folder} 下未找到任何情绪子目录图片",
+            detail="未找到可发送的图片。请在「通用表情包」上传 PNG、JPG、GIF 或 WebP，情绪选「通用」即可用于所有情绪。",
             category="asset",
         )
-    return CheckResult(id="sticker", label="表情包", status="ok", detail=f"素材目录：{folder}")
+    return CheckResult(id="sticker", label="表情包", status="ok", detail="通用池或当前角色表情包有可发送的图片")
 
 
 def _tts_provider_status() -> tuple[bool, dict[str, Any] | None, str]:
@@ -237,11 +232,15 @@ def _check_qq() -> CheckResult:
     return CheckResult(id="qq", label="QQ 接入", status="ok" if cfg.get("enabled") else "off", detail="qq.enabled")
 
 
-def _check_active_character_assets() -> CheckResult:
-    """当前活跃角色的资产绑定完整度（TTS预设/表情包/Live2D/3D），非必填但缺失时提示。"""
+def _active_character():
     from core import pipeline_registry
     pipeline = pipeline_registry.get()
-    char = pipeline.character_state.character if pipeline is not None else None
+    return pipeline.character_state.character if pipeline is not None else None
+
+
+def _check_active_character_assets() -> CheckResult:
+    """当前活跃角色的资产绑定完整度（TTS预设/表情包/Live2D/3D），非必填但缺失时提示。"""
+    char = _active_character()
     if char is None:
         return CheckResult(id="char_asset_bindings", label="当前角色资产绑定", status="unknown",
                             detail="pipeline 尚未注册，无法读取活跃角色", category="binding")
