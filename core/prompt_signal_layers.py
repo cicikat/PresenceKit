@@ -245,31 +245,16 @@ def build_health_layers(state) -> None:
         from core.memory.health_state import load as _load_health2
         _up2 = _load_health2(user_id, char_id=char_id)
         _sensor = _up2.get("phone_sensor_today") or {}
-        _sensor_date = _sensor.get("date", "")
-        try:
-            from datetime import date as _date
-            _sensor_age = (_date.today() - _date.fromisoformat(str(_sensor_date)[:10])).days
-        except Exception:
-            _sensor_age = 999
-        if _sensor and 0 <= _sensor_age <= 3:
-            _s_parts = []
-            if _sensor.get("steps") is not None:
-                _s_parts.append((f"{_sensor['steps']}" + _pt('步')))
-            if _sensor.get("battery") is not None:
-                # 只有确定在充电时才加后缀。charging 缺失是"没读到"，
-                # 说成"未充电"就是替手机编一件它没说过的事。
-                _charging_suffix = _pt('（正在充电）') if _sensor.get("charging") is True else ""
-                _s_parts.append((_pt('电量') + f"{_sensor['battery']}" + '%' + f'{_charging_suffix}'))
-            elif _sensor.get("charging") is True:
-                _s_parts.append(_pt('手机正在充电'))
-            if _sensor.get("location"):
-                _s_parts.append(_sensor["location"])
-            if _s_parts:
-                messages.append({
-                    "role": "system",
-                    "content": ('（' + f'{user_name}' + _pt('的手机数据（') + f'{_sensor_date}' + '）：' + f"{'、'.join(_s_parts)}" + _pt('。自然提，别罗列。）')),
-                    "_layer": "3.7_sensor",
-                })
+        from core.perception.phone_freshness import prompt_parts
+        _s_parts = prompt_parts(_sensor, getattr(ctx, "user_message", ""), _pc)
+        if _s_parts:
+            messages.append({
+                "role": "system",
+                "content": ('（' + f'{user_name}' + _pt('的手机数据（') + _sensor["date"] + '）：'
+                            + "、".join(_s_parts)
+                            + _pc('。仅为上次记录，不主动重复提醒。）', '. Last report only; avoid repeated reminders.)')),
+                "_layer": "3.7_sensor",
+            })
     except Exception:
         pass
 

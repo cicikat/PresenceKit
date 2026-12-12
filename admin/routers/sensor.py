@@ -142,28 +142,8 @@ def _save_sensor_to_health_state(data: dict):
         })
         state["phone_sensor_log"] = log[-30:]
 
-        today = datetime.now().strftime("%Y-%m-%d")
-        summary = dict(state["phone_sensor_today"] or {})
-        if summary.get("date") != today:
-            summary = {}
-        if data.get("steps") is not None:
-            summary["steps"] = max(summary.get("steps", 0), data["steps"])
-        if data.get("battery") is not None:
-            summary["battery"] = data["battery"]
-        # 充电状态只在这次上报确实读到时才覆盖摘要；缺失不清空上一次的已知值，
-        # 也不写 False —— "不知道" 和 "没在充电" 不能塌成同一个字段。
-        if data.get("charging") is not None:
-            summary["charging"] = data["charging"]
-        if data.get("plugged") is not None:
-            summary["plugged"] = data["plugged"]
-        if data.get("location"):
-            summary["location"] = data["location"]
-        if data.get("screen_sessions") is not None:
-            summary["screen_sessions"] = max(summary.get("screen_sessions", 0), data["screen_sessions"])
-        summary["date"] = today
-        summary["last_updated"] = datetime.now().isoformat(timespec="seconds")
-        state["phone_sensor_today"] = summary
-
+        from core.perception.phone_freshness import merge
+        state["phone_sensor_today"] = merge(state["phone_sensor_today"], data, time.time())
     health_state.mutate(oid, apply_sensor)
 
 
@@ -179,7 +159,7 @@ async def receive_sensor_data(body: dict, auth=Depends(require_scopes("sensor.wr
       plugged        — 供电方式（ac / usb / wireless / none）
       location       — 城市名（可选）
       screen_sessions — 今日亮屏次数
-      timestamp      — 时间戳（可选，不传用服务器时间）
+      observed_at    — 采样 UTC 秒（旧版缺失时仅记录接收时间）
     """
 
     # 基础校验
@@ -217,13 +197,22 @@ async def receive_sensor_data(body: dict, auth=Depends(require_scopes("sensor.wr
                 detail=f"plugged 必须为 {'/'.join(sorted(_PLUGGED_VALUES))} 之一",
             )
 
+    from core.perception.phone_freshness import sample_time
+    try:
+        observed_at = sample_time(body.get("observed_at"), time.time())
+    except ValueError:
+        raise HTTPException(422, detail="invalid_observed_at") from None
+    sessions = body.get("screen_sessions")
+    if sessions is not None and (type(sessions) is not int or sessions < 0):
+        raise HTTPException(422, detail="invalid_screen_sessions")
     data = {
+        "observed_at":     observed_at,
         "steps":           steps,
         "battery":         battery,
         "charging":        charging,
         "plugged":         plugged,
         "location":        str(body.get("location", "")).strip() or None,
-        "screen_sessions": body.get("screen_sessions"),
+        "screen_sessions": sessions,
     }
 
     # 更新内存快照

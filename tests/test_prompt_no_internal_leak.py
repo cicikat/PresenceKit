@@ -265,15 +265,26 @@ class TestAppCategoryChangedNarrative:
 class TestRegressionDataNotDeleted:
     _PB = "core/prompt_builder.py"
 
-    def test_37_steps_still_injected(self):
-        src = _src(self._PB)
-        assert "_sensor['steps']" in src, \
-            "Step count injection in layer 3.7 must not have been removed"
+    def _phone_layer(self, monkeypatch, question):
+        import time
+        from core import prompt_builder
+        from core.character_loader import load
+        from core.perception.phone_freshness import merge
+        from tests.fixtures.public_assets import TEST_CHAR_ID
+        now = time.time()
+        summary = merge(None, {"steps": 546, "battery": 37, "observed_at": now}, now)
+        monkeypatch.setattr("core.memory.health_state.load", lambda *a, **kw: {"phone_sensor_today": summary})
+        messages, _ = prompt_builder.build(
+            load(TEST_CHAR_ID), "fixture_owner", question, [], {}, {}, [], char_id=TEST_CHAR_ID)
+        return next(m["content"] for m in messages if m.get("_layer") == "3.7_sensor")
 
-    def test_37_battery_still_injected(self):
-        src = _src(self._PB)
-        assert "_sensor['battery']" in src, \
-            "Battery injection in layer 3.7 must not have been removed"
+    def test_37_steps_still_injected(self, sandbox, monkeypatch):
+        content = self._phone_layer(monkeypatch, "今天走了几步？")
+        assert "546" in content and "37%" not in content
+
+    def test_37_battery_still_injected(self, sandbox, monkeypatch):
+        content = self._phone_layer(monkeypatch, "我的手机电量是多少？")
+        assert "37%" in content and "last_updated" not in content
 
     def test_36_sleep_hours_still_injected(self, sandbox, monkeypatch):
         from datetime import datetime

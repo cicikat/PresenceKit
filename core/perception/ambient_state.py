@@ -162,10 +162,18 @@ def snapshot(uid: str, char_id: str, device: Device, *, credential_hash: str | N
     return result
 
 
-async def read_tool(user_id: str, char_id: str, device: Device = "desktop") -> str:
+async def read_tool(user_id: str, char_id: str, device: Device | None = None) -> str:
     from core.config_loader import get_config
 
     owner = str(get_config().get("scheduler", {}).get("owner_id", "")).strip()
-    if not owner or user_id != owner or not char_id or device not in _sources:
+    if not owner or user_id != owner or not char_id or (device is not None and device not in _sources):
         return json.dumps({"status": "unavailable"})
+    if device is None:
+        devices = {}
+        for name, sources in _sources.items():
+            row = snapshot(user_id, char_id, name)
+            available = {key: row[key] for key in sources if row[key]["status"] == "available"}
+            if available:
+                devices[name] = available
+        return json.dumps({"status": "available" if devices else "unavailable", "devices": devices})
     return json.dumps(snapshot(user_id, char_id, device))
