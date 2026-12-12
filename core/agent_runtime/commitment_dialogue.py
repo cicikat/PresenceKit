@@ -15,7 +15,7 @@ MOVE = re.compile(r"(面试|这本书|约定|跟进)(?:改期?到|推迟到|延�
 CLOSE = re.compile(r"这本书(?:已经)?(?:读完了|看完了)|这个话题聊完了")
 KEY = re.compile(r"^(.*?)\s*#([a-f0-9]{8})(?:v(\d{1,8}))?$")
 READING = re.compile(r"读到|这本书|接着读|继续读|第.{1,5}章|《[^》]+》")
-LABELS = {"pending": "待履行", "waiting": "等待条件", "needs_confirmation": "需要确认",
+LABELS = {"awaiting_share": "工作已完成，尚无分享回执", "pending": "待履行", "waiting": "等待条件", "needs_confirmation": "需要确认",
           "done": "已履行", "cancelled": "已取消", "awaiting_ack": "尚无送达回执",
           "unknown": "发送结果不明，暂不重试", "withdrawn": "已撤回"}
 
@@ -24,6 +24,7 @@ def transition(state, item, status, reason, **fields):
     """Invalidate old wake revisions under the same state lock as the update."""
     for pin in state.get("pins", []):
         if ((pin.get("commitment_link") or {}).get("id") == item["id"]
+                and pin["commitment_link"]["revision"] <= item["revision"]
                 and pin["status"] in ("scheduled", "in_flight")):
             pin.update(status="cancelled", revision=pin["revision"] + 1, updated_at=time.time())
     version = item["revision"] + 1
@@ -43,7 +44,8 @@ def visible(uid, char_id, *, topics=False):
             continue
         clause = c.read_clause(uid, char_id, item)
         if clause:
-            result.append((item, clause))
+            from core.agent_runtime.commitment_links import projection
+            result.append((projection(uid, char_id, item), clause))
     return result
 
 
@@ -61,7 +63,7 @@ def topic_anchor(uid, char_id, content, thread_state):
         if titles and not any(title in clause for title in titles):
             continue
         same = bool(current and current == index.get(item["source_id"]))
-        if same or titles or re.search("这本书|接着读|继续读|读到哪", content):
+        if same or titles:
             matches.append((same, clause))
     candidates = [clause for same, clause in matches if same] or [x[1] for x in matches]
     return "\n待续话题（用户原话）：" + candidates[0] if len(candidates) == 1 else ""
@@ -91,9 +93,12 @@ def change(uid, char_id, key, revision, action, date=None):
             return "这条约定的来源已不可用。"
         if item["revision"] != revision or item["status"] in c.TERMINAL:
             return "这件事的进度已变，请先查看约定。"
+        if item.get("schedule_id"):
+            return "这件事由原提醒管理，请直接修改或取消原提醒。"
         if action == "cancel":
             transition(state, item, "cancelled", "owner_cancelled")
-            return "已取消这条约定，不再跟进。"
+            extra = "原目标未取消。" if item.get("goal_id") else ""
+            return "已取消这条约定，不再跟进。" + extra
         if action == "finish" and item["kind"] == "topic":
             transition(state, item, "done", "owner_closed")
             return "这段已读完，续接到这里结束。"
@@ -138,6 +143,14 @@ def handle(uid, char_id, text):
         candidates = [(i, s) for i, s in candidates if i["kind"] == "topic"]
     if not candidates:
         return "没有可修改的约定。" if code or "约定" in text else None
+    if not code and len(candidates) == 1 and candidates[0][0]["kind"] == "topic":
+        from core.memory.session_working_memory import SessionWorkingMemory, store_for_scope
+        scope = c.MemoryScope.reality_scope(uid, char_id)
+        threads = SessionWorkingMemory(store_for_scope(scope)).load_state(
+            owner_id=uid, character_id=char_id, session_id=f"reality:{uid}:{char_id}")
+        active = (threads.get("active_thread") or {}).get("thread_id")
+        if not active or active != threads.get("message_thread_index", {}).get(candidates[0][0]["source_id"]):
+            return "你指的是这件吗？请在原话后加上编号。\n" + describe(*candidates[0])
     if len(candidates) > 1:
         return "你指哪一件？请在原话后加上编号。\n" + "\n".join(describe(*x) for x in candidates[:6])
     item = candidates[0][0]

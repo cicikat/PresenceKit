@@ -18,8 +18,9 @@ TERMINAL = {"cancelled", "done", "withdrawn"}
 REJECT = re.compile(r"[“”‘’「」『』\"？?]|(?:转述|举例|比如|例如|假设|如果|也许|可能|要不|应该|可以考虑|据说|听说|他说|她说|你说|不是说|别再|不用|不再|不要|并非|不一定|建议|想去|有空|不打算|并不|不想|不会|取消|不需要|算了|改天再说)")
 FOLLOW = re.compile(r"^(?:我(?:答应你|保证)[，,：: ]*)?(?:等(?:你)?(?P<event>[^。；;！？!?]{1,32}?)(?:结束|完成|考完|回来|之后|后)[了以再，, ]*)?(?:我(?:会|一定|保证|再)|到时候我)(?:再|会|一定|记得|主动|来|去|到时候)*(?P<action>问问你|问你|跟你确认|找你聊聊|来问你|关心一下你|看看你|跟进一下|再来找你)(?P<detail>[^。；;！？!?]{0,44})$")
 WORK = re.compile(r"^我(?:答应你[，,：: ]*|一定会|保证|会)(?:帮你|给你|为你)?(?:整理|完成|写好|做完|做一份|写一份|查好|准备好|准备一份|把.{1,20}(?:写好|做好|整理好))[^。；;！？!?]{1,80}$")
+REMINDER = re.compile(r"^(?:请|记得|帮我)?(?:今天|明天|后天|(?:本|下)?周[一二三四五六日天]|[0-9-]{4,10})?(?:上午|下午|中午|晚上)?(?:[零一二三四五六七八九十两0-9]{1,3}点(?:半|[0-9]{1,2}分)?|[0-9]{1,2}:[0-9]{2})提醒我.{1,64}$")
 TOPIC = re.compile(r"^(?:我们|这(?:本|个|部|篇)|上次|下次|今天|《|先读|读到|看到|聊到).{0,68}?(?:下次|以后|明天)(?:我们)?(?:再|从.{1,15})?(?:接着|继续)(?:读|看|聊|讨论|讲|说|往下读).{0,25}$")
-SPLIT = re.compile(r"[。！!；;\n]+|[，,](?=我(?:答应你|一定会|会|保证))")
+SPLIT = re.compile(r"[。！!；;\n]+|[，,](?=我(?:答应你|一定会|会|保证)(?:帮你|为你|整理|完成|写|做|准备))")
 MAX_WAITING = 128
 
 
@@ -53,6 +54,8 @@ def classify(actor, text):
             continue
         if actor == "user" and TOPIC.fullmatch(sentence):
             kind = "topic"
+        elif actor == "user" and REMINDER.fullmatch(sentence):
+            kind = "reminder"
         elif actor == "assistant" and FOLLOW.fullmatch(sentence):
             kind = "followup"
         elif actor == "assistant" and WORK.fullmatch(sentence):
@@ -124,10 +127,13 @@ def _add(state, ev, proof):
         match = FOLLOW.fullmatch(clause) if kind == "followup" else None
         status = ("pending" if kind == "topic" else "waiting" if match and match["event"]
                   else "needs_confirmation")
-        items[key] = dict(id=key, source_id=ev["event_id"], source_channel=ev["channel"],
+        item = dict(id=key, source_id=ev["event_id"], source_channel=ev["channel"],
             actor=ev["actor"], kind=kind, fingerprint=digest(clause), source_proof=proof,
             status=status, revision=1, created_at=ev["occurred_at"], updated_at=time.time(),
             next_check=None, last_reason="recorded", changes=[], delivery=None)
+        from core.agent_runtime.commitment_links import associate
+        if associate(state, item, ev, clause):
+            items[key] = item
 
 
 def stage(uid, char_id, turn_id, channel, actor):
@@ -177,11 +183,19 @@ def accept_reply(uid, char_id, reply_context):
         previous = ctx.get("_source_turn_id")
         if previous and ctx.get("message_id") == f"{previous}:assistant":
             accept(uid, char_id, [previous], "verified_reply")
+            from core.agent_runtime.commitment_execution import confirm_delivery
+            confirm_delivery(uid, char_id, previous)
+            from core.agent_runtime.commitment_links import confirm_share
+            confirm_share(uid, char_id, previous)
 
 
 def on_turn(uid, char_id, turn_id, channel, user_text, assistant_text, reply_context):
     if reply_context:
         accept_reply(uid, char_id, reply_context)
+    if user_text and "面试" in user_text and eligible(uid, char_id):
+        from core.agent_runtime.commitment_execution import FINISHED, signal
+        if FINISHED.fullmatch(user_text.strip()):
+            signal(uid, char_id, turn_id, channel, assistant_text)
     for actor, text in (("user", user_text), ("assistant", assistant_text)):
         if classify(actor, text):
             stage(uid, char_id, turn_id, channel, actor)

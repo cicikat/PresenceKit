@@ -321,6 +321,22 @@ def create_pin(
     goal_link: dict[str, Any] | None = None,
     now: float | None = None,
 ) -> dict[str, Any]:
+    path = _store_path(uid, char_id)
+    with _lock_for(path):
+        store = _load_store(uid, char_id)
+        count = len(store["pins"])
+        pin = _admit_pin(store, uid, char_id, title=title, wake_at=wake_at,
+            repeat_seconds=repeat_seconds, prefer_silent=prefer_silent, handoff=handoff,
+            idempotency_key=idempotency_key, goal_link=goal_link, now=now)
+        if len(store["pins"]) != count:
+            _save_store(uid, char_id, store)
+        return pin
+
+
+def _admit_pin(store, uid, char_id, *, title, wake_at, repeat_seconds=None,
+               prefer_silent=True, handoff=None, idempotency_key="", goal_link=None,
+               now=None, commitment_link=None):
+    """Admit inside the existing scope lock so source + pin move atomically."""
     if not self_wakeup_enabled(char_id):
         raise SelfWakeError("self_wakeup_disabled")
     now_ts = time.time() if now is None else float(now)
@@ -336,50 +352,48 @@ def create_pin(
         repeat_seconds = int(repeat_seconds)
         if repeat_seconds < MIN_REPEAT_SECONDS:
             raise SelfWakeError("invalid_repeat")
-    path = _store_path(uid, char_id)
-    with _lock_for(path):
-        store = _load_store(uid, char_id)
-        key = str(idempotency_key or "").strip()
-        if key:
-            existing_id = (store.get("idempotency") or {}).get(key)
-            existing = _find_pin(store, existing_id) if existing_id else None
-            if existing is not None:
-                return _public_pin(existing)
-        active = sum(
-            1 for pin in store.get("pins") or []
-            if pin.get("status") in ("scheduled", "in_flight")
-        )
-        if active >= self_wakeup_settings()["max_active_pins"]:
-            raise SelfWakeError("self_wakeup_quota_exceeded")
-        pin = {
-            "pin_id": secrets.token_hex(16),
-            "uid": str(uid),
-            "char_id": str(char_id),
-            "revision": 1,
-            "title": title,
-            "wake_at": wake_at,
-            "wake_at_local": _format_local(wake_at),
-            "repeat_seconds": repeat_seconds,
-            "status": "scheduled",
-            "prefer_silent": bool(prefer_silent),
-            "handoff": _clean_handoff(handoff),
-            "goal_link": _clean_goal_link(goal_link),
-            "created_at": now_ts,
-            "updated_at": now_ts,
-            "last_run": None,
-        }
-        store["pins"].append(pin)
-        if key:
-            store.setdefault("idempotency", {})[key] = pin["pin_id"]
-        _save_store(uid, char_id, store)
-        return _public_pin(pin)
+    key = str(idempotency_key or "").strip()
+    if key:
+        existing_id = (store.get("idempotency") or {}).get(key)
+        existing = _find_pin(store, existing_id) if existing_id else None
+        if existing is not None:
+            return _public_pin(existing)
+    active = sum(
+        1 for pin in store.get("pins") or []
+        if pin.get("status") in ("scheduled", "in_flight")
+    )
+    if active >= self_wakeup_settings()["max_active_pins"]:
+        raise SelfWakeError("self_wakeup_quota_exceeded")
+    pin = {
+        "pin_id": secrets.token_hex(16),
+        "uid": str(uid),
+        "char_id": str(char_id),
+        "revision": 1,
+        "title": title,
+        "wake_at": wake_at,
+        "wake_at_local": _format_local(wake_at),
+        "repeat_seconds": repeat_seconds,
+        "status": "scheduled",
+        "prefer_silent": bool(prefer_silent),
+        "handoff": _clean_handoff(handoff),
+        "goal_link": _clean_goal_link(goal_link),
+        "created_at": now_ts,
+        "updated_at": now_ts,
+        "last_run": None,
+    }
+    if commitment_link:
+        pin["commitment_link"] = dict(commitment_link)
+    store["pins"].append(pin)
+    if key:
+        store.setdefault("idempotency", {})[key] = pin["pin_id"]
+    return _public_pin(pin)
 
 
 def list_pins(
     uid: str, char_id: str, *, include_completed: bool = False
 ) -> list[dict[str, Any]]:
     store = _load_store(uid, char_id)
-    pins = list(store.get("pins") or [])
+    pins = [p for p in store.get("pins") or [] if not p.get("commitment_link")]
     if not include_completed:
         pins = [p for p in pins if p.get("status") in ("scheduled", "in_flight")]
     pins.sort(key=lambda p: float(p.get("wake_at") or 0))
@@ -416,7 +430,7 @@ def update_pin(
     path = _store_path(uid, char_id)
     with _lock_for(path):
         store, pin = _cas_pin(uid, char_id, pin_id, expected_revision)
-        if pin.get("status") != "scheduled":
+        if pin.get("status") != "scheduled" or pin.get("commitment_link"):
             raise SelfWakeError("pin_not_editable")
         for field, value in (changes or {}).items():
             if field not in _EDITABLE_FIELDS:
@@ -457,6 +471,13 @@ def cancel_pin(
     with _lock_for(path):
         store, pin = _cas_pin(uid, char_id, pin_id, expected_revision)
         if pin.get("status") in ("completed", "cancelled"):
+            return _public_pin(pin)
+        link = pin.get("commitment_link")
+        item = store.get("commitments", {}).get(link["id"]) if link else None
+        if item and item["revision"] == link["revision"]:
+            from core.agent_runtime.commitment_dialogue import transition
+            transition(store, item, "cancelled", "pin_cancelled")
+            _save_store(uid, char_id, store)
             return _public_pin(pin)
         pin["status"] = "cancelled"
         pin["revision"] = int(pin.get("revision") or 0) + 1
@@ -834,6 +855,11 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         if (pin is None or pin.get("status") != "scheduled"
                 or float(pin["wake_at"]) > now_ts or not self_wakeup_enabled(char_id)):
             return False
+        if pin.get("commitment_link"):
+            from core.agent_runtime import commitment_execution
+            if not commitment_execution.admit(store, uid, char_id, pin, now_ts):
+                _save_store(uid, char_id, store)
+                return False
         if pin.get("goal_link"):
             from core.agent_runtime import goal_loop
             if not goal_loop.goal_loop_enabled(char_id):
@@ -845,6 +871,8 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         pin["updated_at"] = time.time()
         _save_store(uid, char_id, store)
         claimed = dict(pin)
+    if claimed.get("commitment_link"):
+        return await commitment_execution.dispatch(uid, char_id, claimed, now_ts)
     goal_link = claimed.get("goal_link") or {}
     if goal_link.get("goal_id"):
         reason = ""
