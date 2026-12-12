@@ -140,6 +140,12 @@ async def test_tool_writes_to_real_reality_fetch_and_prompt(live_config, monkeyp
 
 @pytest.mark.asyncio
 async def test_scheduler_uses_real_db_and_durable_admission(live_config, monkeypatch):
+    from core.scheduler import loop
+    marks = []
+    monkeypatch.setattr(loop, "_is_ready", lambda _: True)
+    monkeypatch.setattr(loop, "_mark", marks.append)
+    await check_character_db_review(OWNER)
+    assert not marks
     client = admin_client(live_config)
     assert client.put(URL, json={"enabled": True, "interval_hours": 8}).status_code == 200
     for role in (CHAR, PEER):
@@ -152,9 +158,6 @@ async def test_scheduler_uses_real_db_and_durable_admission(live_config, monkeyp
         calls.append((messages, kwargs))
         return "Review near-duplicate titles."
 
-    from core.scheduler import loop
-    monkeypatch.setattr(loop, "_is_ready", lambda _: True)
-    monkeypatch.setattr(loop, "_mark", lambda _: None)
     monkeypatch.setattr(role_helper, "role_helper_ready", lambda role: False)
     await check_character_db_review(OWNER)
     assert not calls
