@@ -22,6 +22,8 @@ def associate_owner_turn(function):
             if turn_id:
                 from core.memory.action_trace import link_display_turn
                 try:
+                    from core.agent_runtime.chat_tasks import bind_turn
+                    bind_turn(scope, turn_id)
                     link_display_turn(scope['events'], turn_id, scope['request_id'])
                 except Exception:
                     pass  # Display association cannot fail an accepted chat.
@@ -41,6 +43,11 @@ def display_chain(function):
         finally:
             _chain.reset(token)
     return wrapped
+
+
+def has_dispatched():
+    scope = _owner_turn.get()
+    return bool(scope and scope.get("active") and scope.get("tasks"))
 
 
 def current_call():
@@ -144,7 +151,9 @@ async def execute_visible(function, tool_name, tool_args, user_id, target_id,
             await _send_json(dict(event))
         except Exception:
             pass  # Display cannot change tool execution.
-    await publish()
+    from core.agent_runtime.chat_tasks import eligible
+    if not eligible(event):
+        await publish()
     try:
         outcome = await function(tool_name, tool_args, user_id, target_id, is_group, session_state, **kwargs)
         event['status'] = ('pending_confirmation' if outcome.confirmation_request else
@@ -165,9 +174,12 @@ async def execute_visible(function, tool_name, tool_args, user_id, target_id,
         raise
     finally:
         try:
-            from core.memory.action_trace import finalize_display
-            finalize_display(str(user_id), kwargs['char_id'], event)
+            if event.get('task_id') and owner_turn:
+                owner_turn.setdefault('tasks', []).append((str(user_id), kwargs['char_id'], event['task_id']))
+            else:
+                from core.memory.action_trace import finalize_display
+                finalize_display(str(user_id), kwargs['char_id'], event)
+                await publish()
         except Exception:
             pass
-        await publish()
         _call.reset(token)

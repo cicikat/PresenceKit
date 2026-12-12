@@ -403,7 +403,7 @@ class ToolTurnRunner:
                 "The outcome of this operation is still unknown. Please verify it before taking another action.",
             )
             return _single_chunk(text) if stream else text
-        if kind == "confirm":
+        if kind in {"confirm", "dispatched"}:
             text = strip_control_markers(text)
             return _single_chunk(text) if stream else text
 

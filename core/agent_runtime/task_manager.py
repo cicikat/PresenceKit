@@ -330,9 +330,13 @@ def _save_records(
         if not task.finished_at or timestamp - task.finished_at <= TERMINAL_RETENTION_SECONDS
     ]
     keep = active + recent[: max(0, MAX_TASKS_PER_SCOPE - len(active))]
+    from core.agent_runtime.chat_tasks import project_changes, notify_changed
+    notify = project_changes(principal, state, records)
     state["tasks"] = [task.to_dict() for task in keep]
     try:
         task_store.save_unlocked(principal.uid, principal.char_id, state)
+        if notify:
+            notify_changed(principal.char_id)
     except task_store.TaskStoreError as exc:
         raise TaskManagerError(exc.code) from exc
 
@@ -386,7 +390,9 @@ def create_task(
         raise TaskManagerError("invalid_request_summary")
     timestamp = _now(now)
     causal = _normalize_causation(causation_ref)
-    idem_digest = _digest(idempotency_key)
+    from core.agent_runtime import chat_tasks
+    dispatch = chat_tasks.dispatch(principal, capability)
+    idem_digest = _digest(chat_tasks.dispatch_key(dispatch) if dispatch else idempotency_key)
     request_digest = _request_digest(
         capability=capability,
         source=source,
@@ -407,7 +413,16 @@ def create_task(
                 raise TaskManagerError("idempotency_conflict")
             if changed:
                 _save_records(principal, state, records, now=timestamp)
+            if dispatch and task.task_id in state.get("chat_tasks", {}):
+                dispatch["task_id"] = task.task_id
             return _receipt(task), False
+        if dispatch and any(
+            row.get("dispatch_digest") == idem_digest
+            for row in state.get("chat_tasks", {}).values()
+        ):
+            # Execution receipts can be evicted while an unknown/undelivered card
+            # is still retained. Never turn a late status check into a new write.
+            raise TaskManagerError("idempotency_conflict")
         task = TaskRecord(
             task_id=uuid.uuid4().hex,
             uid=principal.uid,
@@ -430,7 +445,11 @@ def create_task(
             queued_at=timestamp if enqueue else 0.0,
         )
         records.append(task)
+        if dispatch:
+            chat_tasks.register(state, task, dispatch)
         _save_records(principal, state, records, now=timestamp)
+        if dispatch:
+            dispatch["task_id"] = task.task_id
         return _receipt(task), True
 
 

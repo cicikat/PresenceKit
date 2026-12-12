@@ -335,6 +335,8 @@ def control(actor, task_id: str, action: str, instruction: str) -> dict:
         run.instructions.append(instruction)
     elif action in {"pause", "resume"}:
         run.paused = action == "pause"
+        from core.agent_runtime.chat_tasks import set_waiting
+        set_waiting(actor, task_id, run.paused)
         if action == "resume":
             run.finished.clear()
     else:
@@ -410,8 +412,12 @@ def start(actor, device_id: str, workspace_id: str, goal: str, *, atomic_action:
         return {"code": "unsupported_operation"}
     if not goal.strip() or len(goal) > 2000:
         return {"code": "invalid_goal"}
-    receipt, _ = tasks.create_task(actor, capability=CAPABILITY, source="path_c",
-                                   idempotency_key=secrets.token_hex(16), ttl_seconds=TASK_SECONDS + 60)
+    fingerprint = hashlib.sha256(json.dumps([device_id, workspace_id, operation_intent, goal]).encode()).hexdigest()
+    receipt, created = tasks.create_task(actor, capability=CAPABILITY, source="path_c",
+        idempotency_key=secrets.token_hex(16), ttl_seconds=TASK_SECONDS + 60,
+        request_context={"fingerprint": fingerprint})
+    if not created:
+        return status(actor, receipt["task_id"])
     task_id = receipt["task_id"]
     run = Run(actor, device, grant, task_id, time.monotonic() + TASK_SECONDS, receipt={
         "schema_version": VERSION, "identity": device.identity, "changes": [], "checks": [],
@@ -723,6 +729,8 @@ async def _worker(run: Run, goal: str, *, atomic_action: Action | None = None) -
                 continue
             if plan.get("waiting_user") is True:
                 run.paused = True
+                from core.agent_runtime.chat_tasks import set_waiting
+                set_waiting(actor, task_id, True)
                 run.finished.set()
                 continue
             if plan.get("done") is True:

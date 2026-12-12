@@ -7,6 +7,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, Requ
 from admin.auth import require_scopes
 from core.audio_perception import voice_context
 from admin.session_requests import voice_scope
+from core.agent_runtime import chat_tasks
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
@@ -164,8 +165,10 @@ async def mobile_delivery_observability(auth=Depends(require_scopes("state.read"
 
 @router.post("/mobile/chat", summary="手机端普通对话（Bearer 鉴权）")
 @voice_context("mobile", scope_resolver=voice_scope)
+@chat_tasks.negotiated
 async def mobile_chat(
     body: dict,
+    x_presence_tasks: str | None = Header(None, alias="X-Presence-Tasks"),
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     _auth=Depends(require_scopes("chat")),
 ):

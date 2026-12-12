@@ -174,7 +174,7 @@ def record(
         }
         from core.tool_activity import current_call
         activity = current_call()
-        if activity:
+        if activity and not activity.get('task_id'):
             entry['display_activity'] = {
                 **activity,
                 'status': 'success' if status == 'ok' else 'unknown' if status == 'outcome_unknown' else 'error',

@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 from core.owner_chat import service as owner_chat_service
 from admin import session_requests, reality_admission
+from core.agent_runtime import chat_tasks
 
 
 
@@ -89,6 +90,23 @@ async def create_scoped_session(body: dict, _auth=Depends(require_scopes("chat")
     except SessionScopeError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.code) from None
     return grant.projection()
+
+
+@router.get("/v1/chat/tasks", summary="读取当前角色的任务与完成回信")
+async def read_chat_tasks(response: Response, x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
+                          _auth=Depends(require_scopes("chat"))):
+    grant = session_requests.session_grant(x_presence_session, _auth.label)
+    response.headers["Cache-Control"] = "no-store"
+    return {"tasks": await asyncio.to_thread(chat_tasks.list_cards, grant)}
+
+
+@router.post("/v1/chat/tasks/ack", summary="确认接收任务回信")
+async def acknowledge_chat_task(body: dict, x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
+                                _auth=Depends(require_scopes("chat"))):
+    grant = session_requests.session_grant(x_presence_session, _auth.label)
+    if not await asyncio.to_thread(chat_tasks.acknowledge, grant, body):
+        raise HTTPException(409, "task_receipt_rejected")
+    return {"ok": True}
 
 
 @router.post("/v1/chat/delivery-receipts", summary="确认当前会话已接纳正式回复")
@@ -291,11 +309,13 @@ async def desktop_chat_request(request_id: str, response: Response, x_presence_s
 
 @router.post("/desktop/chat", summary="桌宠对话（Bearer 鉴权）")
 @voice_context("desktop", scope_resolver=session_requests.voice_scope)
+@chat_tasks.negotiated
 async def desktop_chat(
     body: dict,
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     _auth=Depends(require_scopes("chat")),
     desktop_request_id: str | None = Header(None, alias="X-Presence-Chat-Request"),
+    x_presence_tasks: str | None = Header(None, alias="X-Presence-Tasks"),
 ):
     """
     桌宠端对话入口，需 Bearer token 鉴权（Authorization: Bearer <YEXUAN_ADMIN_SECRET>）。
@@ -436,6 +456,7 @@ def _parse_reply_to_form(raw: str) -> dict | None:
 
 
 @router.post("/upload/ingest", summary="三端统一文件上传入口")
+@chat_tasks.negotiated
 async def upload_ingest(
     file: UploadFile | None = File(None),
     files: list[UploadFile] | None = File(None),
@@ -446,6 +467,7 @@ async def upload_ingest(
     x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
     _auth=Depends(require_scopes("chat")),
     desktop_request_id: str | None = Header(None, alias="X-Presence-Chat-Request"),
+    x_presence_tasks: str | None = Header(None, alias="X-Presence-Tasks"),
 
 ):
     """

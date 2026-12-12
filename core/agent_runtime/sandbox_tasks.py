@@ -327,6 +327,12 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
     from core.agent_runtime.sandbox_worker import SandboxWorkerRunner
 
     task_id = request.task_id
+    from core.agent_runtime.chat_tasks import owns_reply
+    if owns_reply(principal, task_id):
+        # asyncio copies the context but not its mutable attachment list. A
+        # fast worker must never attach its file to both the dispatch and reply.
+        from core.tools.chat_artifacts import begin_turn_collection
+        begin_turn_collection()
     record = sandbox_store.load_record(principal.uid, principal.char_id, task_id) or {}
 
     def _on_audit(entry: dict[str, Any]) -> None:
@@ -364,6 +370,8 @@ async def _run_and_finish(principal, lease, request, provider, cancel_event, res
             "lease": lease, "request": request, "provider": provider,
             "session_id": waiting["session_id"],
         }
+        from core.agent_runtime.chat_tasks import set_waiting
+        set_waiting(principal, task_id, True)
         _emit_waiting_signal(principal, record)
         _running.pop(task_id, None)
         # This leg is over; a reply leg re-registers its own injected values.
@@ -514,6 +522,9 @@ def _emit_completion_signal(principal, record, result) -> None:
         from core.autonomy.models import ActionMode, Signal
         from core.autonomy.store import enqueue_signal
 
+        from core.agent_runtime.chat_tasks import owns_reply
+        if owns_reply(principal, record["task_id"]):
+            return
         signal = Signal(
             source="sandbox_task_completed",
             reason="A cloud sandbox task finished and may be reported to the owner.",
@@ -693,6 +704,8 @@ async def reply_sandbox_task(
     record["updated_at"] = time.time()
     sandbox_store.save_record(record)
     _waiting.pop(task_id, None)
+    from core.agent_runtime.chat_tasks import set_waiting
+    set_waiting(principal, task_id, False)
     _register_task_secrets(task_id, injection)
     resume = {
         "session_id": session_id,
@@ -774,6 +787,9 @@ def format_live_status_hint(uid: str, char_id: str) -> str:
                 progress += f"，最近：{last_tool}"
             lines.append(f"云沙盒任务 {task_ref} 正在后台运行中（{progress}）。")
         elif status in _TERMINAL and record.get("reported_at") is None:
+            from core.agent_runtime.chat_tasks import owns_reply
+            if owns_reply(TaskPrincipal.reality(uid, char_id), record["task_id"]):
+                continue
             summary = str((record.get("result") or {}).get("summary") or "")[:60]
             lines.append(f"云沙盒任务 {task_ref} 已结束（{status}），结果还没转述给主人：{summary}")
         if len(lines) >= 4:

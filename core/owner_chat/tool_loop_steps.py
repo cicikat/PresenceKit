@@ -193,6 +193,15 @@ async def run_tool_steps(
     life_record_reads = ReadCache(uid, char_id, origin="owner_chat")
     action_receipts: dict[str, ToolExecutionOutcome] = {}
 
+    def dispatched():
+        from core.tool_activity import has_dispatched
+        if not has_dispatched():
+            return False
+        from core.prompt_language import choose
+        state.outcome = ("dispatched", choose(
+            "我先去处理，弄好了回来告诉你。", "I'll work on it and let you know when it's ready."))
+        return True
+
     async def call_tool(call, *, index, total, origin, delegate=None):
         name = call["name"]
         if name not in (delegate if delegate is not None else offered_names):
@@ -390,6 +399,8 @@ async def run_tool_steps(
                         if ask_confirm:
                             state.outcome = ("confirm", ask_confirm)
                             return
+                    if dispatched():
+                        return
                     charge(relay_calls)
                     continue
                 state.outcome = ("natural", display_text)
@@ -479,6 +490,8 @@ async def run_tool_steps(
             if ask_confirm:
                 state.outcome = ("confirm", ask_confirm)
                 return
+        if dispatched():
+            return
         charge(turn.tool_calls)
 
     record_discovery(category="tool_loop_discovery", code="budget_exhausted", status="attention",
