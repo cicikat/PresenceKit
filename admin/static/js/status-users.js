@@ -98,21 +98,7 @@ async function _loadStatusProxy() {
   _statusSet('s-proxy-result', t('status.read_only_effective', '已读取；未探测外部目标'));
 }
 
-async function _loadStatusRelay() {
-  const d = await api('GET', '/settings/relay');
-  if (d.managed) {
-    const r = location.protocol === 'https:' && BASE === location.origin
-      ? await api('GET', '/settings/relay/mobile') : {state:'secure'};
-    _statusSet('s-relay-status', t('mobile_relay.' + r.state));
-    _statusSet('s-relay-scope', t('mobile_relay.title'));
-    _statusSet('s-relay-result', r.character || '—');
-    return;
-  }
-  const configured = Boolean(d.relay_base_url || d.relay_topic || d.relay_token);
-  _statusSet('s-relay-status', configured ? t('status.relay.configured_short', '已配置') : t('status.relay.unconfigured', '未配置'));
-  _statusSet('s-relay-scope', t('status.relay.scope_value', '仅中继唤醒'));
-  _statusSet('s-relay-result', t('status.read_only_effective', '已读取；未承诺中继服务健康'));
-}
+function _loadStatusRelay() { return MobileWake.status(); }
 
 async function _loadStatusScheduler() {
   const [scheduler, flags] = await Promise.all([
@@ -151,7 +137,6 @@ async function loadStatus() {
     model: 's-model-result',
     tts: 's-tts-refresh-state',
     proxy: 's-proxy-result',
-    relay: 's-relay-result',
     scheduler: 's-scheduler-result',
     attention: 's-attention-result',
   };

@@ -76,6 +76,10 @@
 </div></section>
 <section class="card" data-layout-key="client-mobile"><div class="cardhead"><h3 data-i18n="ia.sec.client_mobile">手机前端 · 连接与后台唤醒</h3></div><div class="cardbody">
 <p data-i18n="mobile_relay.connecting">手机端填写后端地址和手机令牌；开启通知栏后自动获取中继。</p>
+<details id="mobile-wake" class="pk-detail-support" open>
+  <summary>FCM · <span data-i18n="status.relay.title">中继唤醒</span></summary>
+  <div id="mobile-wake-summary" aria-live="polite"></div>
+</details>
 <section id="mobile-relay" class="pk-detail-fields" aria-labelledby="mr-title">
   <div class="cardhead"><h3 id="mr-title" data-i18n="mobile_relay.title">手机通知中继</h3>
     <button type="button" class="btn btn-ghost btn-sm" data-mr="refresh" data-i18n="mobile_relay.refresh">刷新</button>
@@ -112,7 +116,11 @@
   </div>
   <label class="field"><span data-i18n="status.relay.token">Token（留空保留已有值）</span><input type="password" id="relay-token" autocomplete="off"></label>
   <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局 relay 设置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
-  <button class="btn btn-primary btn-sm" data-action="saveRelaySettings" data-i18n="common.save">保存</button>
+  <div class="pk-detail-actions">
+    <button class="btn btn-primary btn-sm" data-action="saveRelaySettings" data-i18n="common.save">保存</button>
+    <button class="btn btn-ghost btn-sm" data-action="cancelRelaySettings" data-i18n="common.cancel">取消</button>
+    <button class="btn btn-danger btn-sm" data-action="clearRelaySettings" data-i18n="common.delete">删除</button>
+  </div>
 </details></div></section>
 <section class="card" data-layout-key="client-deploy"><div class="cardhead"><h3>部署与兼容</h3></div><div class="cardbody"><p>桥程序可安装在任意目录，后端按网络地址连接。QQ 和微信各有独立协议适配；桌面和手机使用后端 HTTP/WS 协议。选择设备不会自动转换其他协议。</p><p>从仓库首次部署：复制 config.example.yaml 为本地 config.yaml，配置模型与 owner，生成客户端 Token；只启用所需通道。QQ 启动 OneBot 桥，微信按桥部署说明登录并配置本机桥密钥。</p></div></section>
 <section class="card behavior-section" data-layout-key="service-center">
