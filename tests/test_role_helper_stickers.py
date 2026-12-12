@@ -126,3 +126,63 @@ async def test_stale_decision_cannot_publish(monkeypatch, smart, change):
     smart.request.side_effect = change_during_call
     await choose()
     smart.send.assert_not_awaited()
+
+
+async def test_import_visible_response_deferred_provider_boundary_and_delivery(sandbox, monkeypatch):
+    from core import api_call_log, sticker_pack_import
+    from core.memory.scope import MemoryScope
+    from core.pipeline import Pipeline
+    from core.turn_sink import record_assistant_turn
+    from core.write_envelope import stamp_user_chat
+    from tests.test_llm_failover import _mc, _ok
+
+    mp = _worker(monkeypatch)
+    mp["routing_profiles"]["a"]["role_helper"] = "mini"
+    config_loader.get_config()["sticker"] = {"enabled": True, "smart": True}
+    monkeypatch.setattr(character_loader, "_active_character_id", lambda: "c1")
+    monkeypatch.setattr(character_loader, "load", lambda _: SimpleNamespace(presence_ext={"sticker_pack":"retro-blob"}))
+    monkeypatch.setattr(sticker_choice, "_seen", deque(maxlen=512))
+    monkeypatch.setattr(sticker_choice, "_recent", deque(maxlen=5))
+    monkeypatch.setattr("core.thinking.build_reasoning_kwargs", lambda *a, **k: {})
+    monkeypatch.setattr(model_registry, "_model_clients", {})
+    monkeypatch.setattr(model_registry, "_build_model_client", lambda name, **kw: _mc(name))
+    monkeypatch.setattr("core.memory.mood_state.update", lambda *a, **k: None)
+    entered, release, sent = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    requests, frames, rows = [], [], []
+    async def provider(target, messages, **kwargs):
+        requests.append((target.name, messages))
+        entered.set()
+        await release.wait()
+        result = _ok('{"send":true,"tag":"开心","id":"B01"}')
+        result.usage = {"prompt_tokens":120}
+        return result
+    async def broadcast(text, uid, **kwargs):
+        if kwargs.get("sticker"):
+            frames.append((uid, kwargs["sticker"]))
+            sent.set()
+        return {}
+    monkeypatch.setattr("core.llm_protocol.create", provider)
+    monkeypatch.setattr("channels.registry.broadcast", broadcast)
+    monkeypatch.setattr(api_call_log, "safe_append_jsonl", lambda path,row: rows.append(row) or True)
+    await sticker_pack_import.import_retro_blob_pack(pack="retro-blob", apply=True)
+    pipeline = Pipeline(SimpleNamespace(name="Fixture Companion"), None, active_character_id="c1")
+    result = await record_assistant_turn(
+        uid="u1", assistant_text="<feel>PRIVATE</feel><say>太棒了！</say>", user_text="PRIVATE_REQUEST",
+        visible_assistant_text="太棒了！", source="user_chat", effects=pipeline.effects, char_id="c1",
+        envelope=stamp_user_chat(), fanout=[], frozen_scope=MemoryScope.reality_scope("u1", "c1"),
+    )
+    assert result.turn_id and not frames
+    try:
+        await asyncio.wait_for(entered.wait(), timeout=4)
+        assert not frames and len(requests) == 1
+        name, messages = requests[0]
+        assert name == "mini" and "PRIVATE" not in str(messages)
+        assert "太棒了" in str(messages) and "小团子咧嘴大笑" in str(messages)
+        assert "B30" in str(messages) and "B01" in str(messages)
+    finally:
+        release.set()
+    await asyncio.wait_for(sent.wait(), timeout=4)
+    assert len(frames) == 1 and frames[0][0] == "u1"
+    assert frames[0][1]["data_url"].startswith("data:image/png;base64,")
+    assert any(row["purpose"] == "role_helper" and row["effective_preset"] == "mini"
+               and row["prompt_cache"]["input_tokens"] == 120 for row in rows)

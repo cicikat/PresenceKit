@@ -705,7 +705,7 @@ async def execute_create(
             logical_call_id=logical_id, attempt_id=attempt_id, route_role=role,
             switch_reason=switch_reason, logical_final=True, failover=failover,
             prompt_cache=actual_measurement(prepared.messages, prepared.tools, mode="create",
-                usage=getattr(value, "usage", None)) if call_category in {"chat", "tool_executor"} else None,
+                usage=getattr(value, "usage", None)) if call_category in {"chat", "tool_executor", "role_helper"} else None,
         )
         return AttemptOutcome(
             ok=True, value=value, mc=mc, role=role, preset=mc.name,

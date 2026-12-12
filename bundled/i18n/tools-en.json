@@ -536,8 +536,8 @@
     "en": "Read text in this character’s private files, with sensitive values redacted first."
   },
   "self_create": {
-    "source": "在本角色自有文件空间新建文本文件；文件已存在时拒绝。创建可执行文本不等于获准执行。想长期记住、积累的东西可以写成笔记；根目录的 AGENT.md 是写给自己的习惯，写了之后下一轮起会一直带着（约 2000 字以内）。",
-    "en": "Create text in this character private self space; refuse existing files. Executable text does not grant execution permission. Use notes for lasting material; root AGENT.md contains persistent personal habits (about 2000 characters), carried from the next turn onward."
+    "source": "在本角色自有文件空间新建文本文件；文件已存在时拒绝。创建可执行文本不等于获准执行。想长期记住、积累的东西可以写成笔记；根目录的 AGENT.md 是写给自己的习惯，写了之后下一轮起会一直带着（约 2000 字以内）。需要按关键词回看时，用 recall/名称.md，首行 keywords: 关键词一, 关键词二，下面写参考正文；只有私聊命中才使用，不是指令或永久记忆。",
+    "en": "Create text in this character private self space; refuse existing files. Executable text does not grant execution permission. Use notes for lasting material; root AGENT.md contains persistent personal habits (about 2000 characters), carried from the next turn onward. For keyword recall in private chats only, use recall/name.md with keywords: first, second on line one and reference text below. Not instructions or permanent memory."
   },
   "self_update": {
     "source": "更新本角色自有文件；必须带当前 expected_revision，冲突时拒绝且不覆盖。改 AGENT.md 即改写自己长期带着的习惯（约 2000 字以内，下一轮起生效）。",
@@ -728,11 +728,15 @@
     "en": "Move an item: pass to_space_id to move it into another space you own; omit to_space_id and pass only position (0-based) to reorder it within its current space. The item keeps its id and content after the move. Notes and structured widgets require expected_revision."
   },
   "space_write_file": {
-    "source": "直接在创作空间里新建一个属于这个空间的文本文件：给文件名和完整内容就行，不用先去别处写好再放进来。文件内容存在空间自己的存储里，可以用 space_read_file 读、space_edit_item 逐段改、space_append_item 追加、space_update_item 整段替换或改名。同一个空间里文件名不能重复；只支持文本类文件，单个不超过 256 KB。",
-    "en": "Create a text file that belongs to a creation space itself: just pass a filename and the complete content, with no need to write it elsewhere first and then add it. The content is stored in the space's own storage and can be read with space_read_file, edited passage by passage with space_edit_item, appended to with space_append_item, or replaced as a whole or renamed with space_update_item. Filenames must be unique within a space; only text files are supported, each at most 256 KB."
+    "source": "直接在创作空间里新建一个属于这个空间的文本文件：给文件名和完整内容就行，不用先去别处写好再放进来。文件内容存在空间自己的存储里，可以用 space_read_file 读、space_edit_item 逐段改、space_append_item 追加、space_update_item 整段替换或改名。同一个空间里文件名不能重复；只支持文本类文件，单个不超过 256 KB。需要按关键词回看时，文件名用 名称.recall.md，首行 keywords: 关键词一, 关键词二，下面写参考正文；只有私聊命中才使用。",
+    "en": "Create a text file that belongs to a creation space itself: just pass a filename and the complete content, with no need to write it elsewhere first and then add it. The content is stored in the space's own storage and can be read with space_read_file, edited passage by passage with space_edit_item, appended to with space_append_item, or replaced as a whole or renamed with space_update_item. Filenames must be unique within a space; only text files are supported, each at most 256 KB. For keyword recall in private chats only, use name.recall.md with keywords: first, second on line one and reference text below."
   },
   "space_read_file": {
     "source": "读取空间自有文件的内容（space_write_file 写的那种）：按字符分页，内容太长时带 offset 继续读。引用类元素的内容不在这里读：笔记引用去读原笔记，产物和日记各有读法。",
     "en": "Read the content of a space-owned file (the kind written by space_write_file), paged by characters; pass offset to continue reading long files. Reference items are not read here: read the original note for a note reference, and use the respective readers for artifacts and diaries."
+  },
+  "attach_web_image": {
+    "source": "按用户本轮明确授权的原文关键词搜公开图片，安全下载一张并附到本次私聊回复。无需传参数。",
+    "en": "Find one public image using only this private turn’s explicitly authorized keywords and attach it here. No parameters."
   }
 }

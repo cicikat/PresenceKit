@@ -230,7 +230,8 @@ const base = process.env.ADMIN_TEST_URL;
           total_snapshots: 1,
           snapshot: {
             captured_at: '2026-12-02T12:00:00',
-            token_estimate: 1200,
+            // Capture exposes legacy character counts and a separate token estimate.
+            token_estimate: 2040, char_estimate: 2040, estimated_tokens: 1200,
             active_tags: ['chat'],
             removed_layers: [],
             origin: {origin: 'user'},

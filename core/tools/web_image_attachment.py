@@ -223,6 +223,8 @@ async def _fetch_and_attach(grant):
                 url = _url(item.get("image"))
                 raw, mime = await _download(session, url)
                 data, ext = await asyncio.to_thread(_clean_image, raw, mime)
+            except ImportError:
+                return _outcome("image_decoder_unavailable")
             except (aiohttp.ClientError, ValueError, OSError, SyntaxError, TimeoutError):
                 continue
             card = store_web_image(data, ext=ext, source_host=url.raw_host, source_session=grant.session,
