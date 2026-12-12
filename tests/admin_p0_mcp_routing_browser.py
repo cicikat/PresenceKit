@@ -1,5 +1,6 @@
 """P0-07 synthetic interactions. Run as python -m tests.admin_p0_mcp_routing_browser."""
 import json
+import os
 import re
 from unittest.mock import AsyncMock, patch
 
@@ -64,15 +65,26 @@ def exercise_mcp(m, page, checks, reload_server):
     before = m.file.read_bytes()
     start = len(m.writes)
     delete.click()
+    page.locator('[data-action="selectMcpToolPreset"][data-action-args*="second"]').click()
     page.wait_for_timeout(200)
     checks["cancel_no_change"] = m.file.read_bytes() == before and len(m.writes) == start
 
     # No real service: a browser confirm is approved only for the synthetic, inactive "second" preset.
-    other = m.browser.new_page(service_workers="block")
+    other = m.browser.new_page(service_workers="block", viewport=page.viewport_size)
     other.set_default_timeout(12000)
     other.route("**/*", m.serve)
     other.on("pageerror", lambda e: m.errors.append(e.name))
-    other.on("dialog", lambda d: d.accept() if d.type == "confirm" and "second" in d.message else d.dismiss())
+    desired = "second"
+    dialogs = []
+
+    def confirm_target(dialog):
+        if dialog.type == "confirm" and "sample" in dialog.message and desired in dialog.message:
+            dialogs.append(dialog.message)
+            dialog.accept()
+        else:
+            dialog.dismiss()
+
+    other.on("dialog", confirm_target)
     assert m.login(other)
     other.evaluate("async()=>await goto('mcp')")
     detail(other)
@@ -85,9 +97,9 @@ def exercise_mcp(m, page, checks, reload_server):
     checks["inactive_delete_keeps_active"] = server.get("active_tool_preset") == "first"
     checks["inactive_delete_keeps_policy"] = server["tool_policy"]["lookup"]["require_confirm"]
     report("inactive_delete_fields", m.writes[-1][3])
-    other.close()
-
     seed(m)
+    page = other
+    toast = page.locator("#toast")
     for result, expected, desired in ((False, "connection_failed", "second"),
                                       (None, "restart_required", "first"),
                                       (True, "reloaded", "second")):
@@ -110,6 +122,25 @@ def exercise_mcp(m, page, checks, reload_server):
             ("连接" in message or "连上" in message) if result is False else "重启" in message
         )
         report(expected, {"toast_type": toast.get_attribute("class"), "reported": checks["select_" + expected]})
+    checks["preview_target"] = len(dialogs) == 4 and "notes" in dialogs[1]
+    reload_server.return_value = False
+    detail(page)
+    page.locator('[data-action="editMcpToolPreset"][data-action-args*="second"]').click()
+    page.locator('#mcp-preset-tools [value="lookup"]').uncheck()
+    submit = page.locator('#mcp-preset-form button[type="submit"]')
+    expect(submit).to_contain_text("仅保存")
+    with page.expect_response(lambda r: r.url.endswith(MCP) and r.request.method == "PATCH") as reply:
+        submit.click()
+    assert reply.value.status == 200
+    expect(toast).to_have_class("show err")
+    expect(toast).to_contain_text("连接")
+    updated = m.disk()["mcp_servers"]["servers"][0]
+    checks["definition_only"] = (
+        set(updated["allow_tools"]) == {"lookup", "notes"} and not updated.get("active_tool_preset")
+        and updated["tool_presets"][1]["tools"] == ["notes"]
+        and updated["tool_policy"]["lookup"]["require_confirm"]
+    )
+    other.close()
     report("mcp", checks)
 
 
@@ -159,6 +190,8 @@ def main():
             patch("core.mcp_client.reload_server_from_config", AsyncMock(return_value=False)) as reload_server:
         seed(m)
         page = m.page()
+        width = int(os.getenv("ADMIN_07_WIDTH", "1440"))
+        page.set_viewport_size({"width": width, "height": 900})
         assert m.login(page)
         checks = {}
         exercise_mcp(m, page, checks, reload_server)

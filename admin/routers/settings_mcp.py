@@ -2,6 +2,8 @@
 from __future__ import annotations
 from admin.character_dependencies import require_character_reader
 
+import hashlib
+import json
 import re
 import uuid
 from pathlib import Path
@@ -65,6 +67,7 @@ class McpToolPolicy(BaseModel):
 
 
 class McpServerUpdate(BaseModel):
+    preset_revision: Optional[str] = Field(default=None, min_length=64, max_length=64)
     enabled: Optional[bool] = None
     allow_tools: Optional[list[str]] = None
     tool_policy: Optional[dict[str, McpToolPolicy]] = None
@@ -222,6 +225,15 @@ def _normalize_tool_presets(raw: object) -> list[dict[str, object]]:
     return normalized
 
 
+def _preset_revision(server: dict, runtime: dict, strict: bool) -> str:
+    state = {key: server.get(key) for key in (
+        "name", "allow_tools", "tool_presets", "active_tool_preset", "tool_policy",
+    )}
+    state["strict"] = strict
+    state["tools"] = sorted(str(t.get("name", "")) for t in runtime.get("tools", []))
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
 def _active_preset(server: dict, *, strict: bool) -> str:
     """A preset is a label for an explicitly selected, still matching allowlist."""
     name = str(server.get("active_tool_preset") or "")
@@ -251,6 +263,9 @@ async def _commit_server_change(full_cfg: dict, server: dict):
     strict = bool(full_cfg["mcp_servers"].get("require_local_policy", False))
     if not _active_preset(server, strict=strict):
         server.pop("active_tool_preset", None)
+    baseline = getattr(full_cfg, "original", None)
+    if baseline is not None and _read_config().get("mcp_servers") != baseline.get("mcp_servers"):
+        raise HTTPException(status_code=409, detail="工具配置已更新，请刷新后重新确认")
     _write_config(full_cfg)
     with applying_saved_config():
         config_loader.reload_config()
@@ -584,6 +599,7 @@ def _server_view(
         "tool_states": tool_states,
         "tool_presets": _normalize_tool_presets(server_cfg.get("tool_presets")),
         "active_tool_preset": _active_preset(server_cfg, strict=require_local_policy),
+        "preset_revision": _preset_revision(server_cfg, runtime, require_local_policy),
         "runtime": runtime,
     }
 
@@ -824,7 +840,7 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
 ):
     if not _NAME_RE.fullmatch(name):
         raise HTTPException(status_code=422, detail="非法 server name")
-    if not body.model_fields_set:
+    if not body.model_fields_set - {"preset_revision"}:
         raise HTTPException(status_code=422, detail="没有可更新字段")
     full_cfg = _read_config()
     mcp_cfg = full_cfg.setdefault("mcp_servers", {})
@@ -834,6 +850,10 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
         raise HTTPException(status_code=404, detail="MCP server 不存在")
     from core import mcp_client
 
+    if body.preset_revision is not None:
+        revision = _preset_revision(server, mcp_client.server_runtime(name), bool(mcp_cfg.get("require_local_policy")))
+        if revision != body.preset_revision:
+            raise HTTPException(status_code=409, detail="工具或权限已更新，请刷新后重新确认")
     if body.bulk_authorize is not None:
         other_fields = (
             body.enabled, body.allow_tools, body.tool_policy, body.headers,
@@ -946,7 +966,7 @@ async def update_mcp_server(name: str, body: McpServerUpdate, _auth=Depends(requ
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     # Editing a definition alone must not backfill any missing grants.
-    definition_only = body.model_fields_set <= {"tool_presets", "active_tool_preset"} and not (
+    definition_only = body.model_fields_set <= {"tool_presets", "active_tool_preset", "preset_revision"} and not (
         body.active_tool_preset or ""
     ).strip()
     if not definition_only:

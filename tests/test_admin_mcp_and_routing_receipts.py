@@ -286,3 +286,16 @@ def test_mcp_legacy_empty_list_is_not_an_empty_grant(panel):
     before = path.read_bytes()
     assert panel.patch(SERVER, json={"active_tool_preset": "none"}).status_code == 422
     assert path.read_bytes() == before
+
+
+def test_mcp_stale_preview_does_not_overwrite_a_more_recent_choice(panel):
+    before = panel.get(MCP).json()["servers"][0]
+    assert panel.patch(SERVER, json={
+        "active_tool_preset": "second", "preset_revision": before["preset_revision"],
+    }).status_code == 200
+    selected = config_loader.get_config_path().read_bytes()
+    stale = panel.patch(SERVER, json={
+        "tool_presets": PRESETS[:1], "preset_revision": before["preset_revision"],
+    })
+    assert stale.status_code == 409
+    assert config_loader.get_config_path().read_bytes() == selected
