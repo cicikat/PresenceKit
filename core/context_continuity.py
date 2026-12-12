@@ -349,7 +349,7 @@ def _tool_result_projection(row, pronoun):
 
 def result_messages(uid, char_id, *, now=None):
     from core.config_loader import get_config
-    from core.tool_runtime.policy import _is_tool_enabled
+    from core.tool_runtime.policy import tool_enabled_for_character
     from core.memory.user_facts import get_user_pronoun
     from core.self_management.policy import tool_allowed
     if not _owner(uid) or not char_id:
@@ -366,7 +366,7 @@ def result_messages(uid, char_id, *, now=None):
     for row in rows:
         if (row['tool'],row['content']) in pinned:
             continue
-        if not _is_tool_enabled(row['tool']) or not tool_allowed(uid, char_id, row['tool']):
+        if not tool_enabled_for_character(row['tool'], char_id) or not tool_allowed(uid, char_id, row['tool']):
             continue
         if row['tool'] == 'observe_user_screen':
             from core.perception.screen_observation import enabled

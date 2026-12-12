@@ -30,10 +30,10 @@ def reset_projection(uid,char_id):
 
 
 def allowed(uid,char_id,tool):
-    from core.tool_runtime.policy import _is_tool_enabled
+    from core.tool_runtime.policy import tool_enabled_for_character
     from core.tool_runtime.exposure import get_tools_schema
     from core.self_management.policy import tool_allowed
-    if not _is_tool_enabled(tool) or not tool_allowed(uid,char_id,tool):
+    if not tool_enabled_for_character(tool, char_id) or not tool_allowed(uid,char_id,tool):
         return False
     return bool(get_tools_schema(uid=uid,char_id=char_id,only_names=frozenset({tool})))
 

@@ -228,3 +228,85 @@ def test_self_management_explicit_character_binding(tmp_path, monkeypatch, sandb
     state_a = store.load("fixture-owner", CHAR_A)
     assert (state_b.get("locks") or {}).get("setting.autonomy.talk_enabled")
     assert not (state_a.get("locks") or {}).get("setting.autonomy.talk_enabled")
+
+
+def test_wake_goal_override_reaches_tools_and_execution(tmp_path, monkeypatch, sandbox):
+    """Admin PUT must change what chat sees and can actually invoke, not just a badge."""
+    import asyncio
+    from core.agent_runtime import goal_loop, self_wake
+    from core.tool_dispatcher import execute_structured, get_tools_schema
+
+    uid = "fixture-owner"
+    wake = {"pin_self_wakeup", "list_self_wakeups", "update_self_wakeup", "cancel_self_wakeup"}
+    tools = wake | {"manage_goal"}
+    client, _, _ = _client(tmp_path, monkeypatch, sandbox, {
+        "self_wakeup": {"enabled": False}, "goal_loop": {"enabled": False},
+    })
+
+    def check(char_id, enabled):
+        visible = {s["function"]["name"] for s in get_tools_schema(
+            uid=uid, char_id=char_id, only_names=frozenset(tools))}
+        assert visible == (tools if enabled else set())
+        assert self_wake.self_wakeup_enabled(char_id) is enabled
+        assert goal_loop.observability_snapshot(uid, char_id)["enabled"] is enabled
+        for tool, args in (("list_self_wakeups", {}), ("manage_goal", {"action": "list"})):
+            response = asyncio.run(execute_structured(
+                tool, args, uid, uid, False, None, origin="assistant_loop", char_id=char_id))
+            assert response.status == ("tool_executed" if enabled else "tool_failed")
+
+    with client:
+        for default in (False, True):
+            flags = {name: default for name in ("self_wakeup", "goal_loop")}
+            assert client.put("/settings/feature-flags", headers=HEADERS,
+                              json={"flags": flags}).status_code == 200
+            result = client.put("/settings/feature-flags", headers=HEADERS, json={
+                "char_id": CHAR_A, "flags": {k: not v for k, v in flags.items()}})
+            assert result.status_code == 200
+            check(CHAR_A, not default)
+            check(CHAR_B, default)
+            for name in flags:
+                value = result.json()["flags"][name]
+                assert value["enabled"] is not default and value["consumer_wired"] is True
+        assert client.put("/settings/feature-flags", headers=HEADERS, json={
+            "char_id": CHAR_A, "flags": {}, "clear_overrides": list(flags)}).status_code == 200
+        check(CHAR_A, True)
+
+
+def test_goal_override_enforced_at_creation_and_due_claim(tmp_path, monkeypatch, sandbox):
+    import asyncio
+    from unittest.mock import AsyncMock
+    import pytest
+    from core.agent_runtime import goal_loop, self_wake
+
+    uid = "fixture-owner"
+    client, _, _ = _client(tmp_path, monkeypatch, sandbox, {
+        "goal_loop": {"enabled": False}, "self_wakeup": {"enabled": True}})
+    create = dict(description="test", source="user_request", auth_scope="existing",
+                  steps=[{"title": "draft"}])
+    runner = AsyncMock(return_value={"outcome": "silent_completed", "talk_sent": False, "summary": ""})
+    monkeypatch.setattr(self_wake, "_run_wake_turn", runner)
+    with client:
+        def save(enabled):
+            result = client.put("/settings/feature-flags", headers=HEADERS,
+                                json={"char_id": CHAR_A, "flags": {"goal_loop": enabled}})
+            assert result.status_code == 200
+        save(True)
+        with pytest.raises(goal_loop.GoalError, match="goal_loop_disabled"):
+            goal_loop.create_goal(uid, CHAR_B, **create)
+        created = goal_loop.create_goal(uid, CHAR_A, **create)
+        assert goal_loop.drive_due_goals(uid, CHAR_A)["scheduled"] == 1
+        pin = self_wake.list_pins(uid, CHAR_A)[0]
+        save(False)
+
+        def run():
+            due = self_wake.list_pins(uid, CHAR_A)[0]["wake_at"] + 1
+            return asyncio.run(self_wake.run_due_self_wakeups(scopes=[(uid, CHAR_A)], now=due))
+
+        assert run()["ran"] == 0
+        runner.assert_not_awaited()
+        assert self_wake.list_pins(uid, CHAR_A) == [pin]
+        assert self_wake.format_self_wake_hint(uid, CHAR_A) == ""
+        assert goal_loop.get_goal(uid, CHAR_A, created["goal_id"])["status"] == "READY"
+        save(True)
+        assert run()["ran"] == 1
+        runner.assert_awaited_once()

@@ -95,7 +95,8 @@ def self_wakeup_enabled(char_id: str | None = None) -> bool:
             global_enabled=global_enabled, char_id=char_id,
         )
     except Exception:
-        return global_enabled
+        logger.warning("Failed to resolve self-wake role gate", exc_info=True)
+        return False
 
 
 def self_wakeup_settings() -> dict[str, Any]:
@@ -833,6 +834,10 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         if (pin is None or pin.get("status") != "scheduled"
                 or float(pin["wake_at"]) > now_ts or not self_wakeup_enabled(char_id)):
             return False
+        if pin.get("goal_link"):
+            from core.agent_runtime import goal_loop
+            if not goal_loop.goal_loop_enabled(char_id):
+                return False
         pin["status"] = "in_flight"
         if pin.get("goal_link"):
             pin["attempts"] = int(pin.get("attempts") or 0) + 1
@@ -846,7 +851,7 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
         close = False
         try:
             from core.agent_runtime import goal_loop
-            if not goal_loop.goal_loop_enabled():
+            if not goal_loop.goal_loop_enabled(char_id):
                 reason = "goal_loop_disabled"
             else:
                 goal_loop.resume_due_goals(uid, char_id, now=now_ts)
@@ -973,7 +978,12 @@ async def _execute_pin(uid: str, char_id: str, pin_id: str, *, now: float | None
 def format_self_wake_hint(uid: str, char_id: str) -> str:
     """1-3 read-only lines about active self pins for the main-chat prompt."""
     try:
+        if not self_wakeup_enabled(char_id):
+            return ""
         pins = list_pins(uid, char_id)
+        from core.agent_runtime.goal_loop import goal_loop_enabled
+        if not goal_loop_enabled(char_id):
+            pins = [pin for pin in pins if not pin.get("goal_link")]
     except Exception:
         return ""
     lines = []
@@ -1018,6 +1028,8 @@ def observability_snapshot() -> dict[str, Any]:
                 talk_sent_count += 1
             elif last_run.get("outcome") == "silent_completed":
                 silent_completed += 1
+    for key, bucket in scopes.items():
+        bucket["enabled"] = self_wakeup_enabled(key)
     settings = self_wakeup_settings()
     from core.agent_runtime.goal_loop import observability_snapshot as goal_snapshot
     goals = [{"char_id": char_id, **goal_snapshot(uid, char_id)} for uid, char_id in _due_scopes()]

@@ -77,6 +77,7 @@ class ToolSpec(TypedDict, total=False):
 
     config_group: str
     is_enabled: Callable[[], bool]
+    enabled_for_character: Callable[[str | None], bool]
     requires_intiface_opt_in: bool
     owner_only_hardware: bool
     scoped_memory_read: bool

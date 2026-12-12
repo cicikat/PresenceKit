@@ -204,7 +204,7 @@ def decide_autonomy_tools(uid: str, char_id: str, state: dict) -> list[AutonomyT
     from core.self_management import registry as capability_registry, store as capability_store
     from core.self_management.policy import effective as capability_effective
     from core.tool_dispatcher import _TOOL_REGISTRY, get_tool_effect, get_tools_schema, is_side_effect_tool
-    from core.tool_runtime.policy import _is_tool_enabled
+    from core.tool_runtime.policy import tool_enabled_for_character
 
     schemas = {((item.get("function") or item).get("name")) for item in get_tools_schema(char_id=char_id, uid=uid, autonomy=True)}
     configured = state.get("config", {}).get("tools", {})
@@ -261,7 +261,7 @@ def decide_autonomy_tools(uid: str, char_id: str, state: dict) -> list[AutonomyT
         self_capability, agent_selected_state = capability_effective(capability_id, uid, char_id) if capability_id else (False, None)
         grant = (capability_state.get("grants") or {}).get(capability_id) if capability_id else None
         explicitly_enabled = bool(configured_policy.get("enabled", True))
-        global_enabled = bool(_is_tool_enabled(name))
+        global_enabled = bool(tool_enabled_for_character(name, char_id))
         deployment_ok, deployment_reason = deployment_tool_allowed(name)
         night_inactive = name == "observe_user_screen" and screen_observation_suppressed()
         allowlist_ok = bool(

@@ -130,14 +130,10 @@ async def _cancel_self_wakeup_wrapper(
     return _dump({"status": "ok", "pin": pin})
 
 
-def _self_wakeup_enabled() -> bool:
-    return self_wake.self_wakeup_enabled()
-
-
 def register_tools(registry):
     registry["pin_self_wakeup"] = {
         "func": _pin_self_wakeup_wrapper,
-        "is_enabled": _self_wakeup_enabled,
+        "enabled_for_character": self_wake.self_wakeup_enabled,
         "discovery_group": "character_plans",
         "description": (
             "给自己设一个未来的唤醒 Pin（自己的闹钟，不是给主人的提醒）：到点后你会以自己的名义"
@@ -170,7 +166,7 @@ def register_tools(registry):
 
     registry["list_self_wakeups"] = {
         "func": _list_self_wakeups_wrapper,
-        "is_enabled": _self_wakeup_enabled,
+        "enabled_for_character": self_wake.self_wakeup_enabled,
         "discovery_group": "character_plans",
         "description": "列出你给自己设的唤醒 Pin（默认只看未完成的），含 pin_id、revision、到期时间与标题。",
         "dangerous": False, "category": "info", "effect": "read",
@@ -184,7 +180,7 @@ def register_tools(registry):
 
     registry["update_self_wakeup"] = {
         "func": _update_self_wakeup_wrapper,
-        "is_enabled": _self_wakeup_enabled,
+        "enabled_for_character": self_wake.self_wakeup_enabled,
         "discovery_group": "character_plans",
         "description": (
             "修改一个尚未触发的唤醒 Pin（改标题、时间、周期、静默偏好或交接便签）。"
@@ -207,7 +203,7 @@ def register_tools(registry):
 
     registry["cancel_self_wakeup"] = {
         "func": _cancel_self_wakeup_wrapper,
-        "is_enabled": _self_wakeup_enabled,
+        "enabled_for_character": self_wake.self_wakeup_enabled,
         "discovery_group": "character_plans",
         "description": "取消一个唤醒 Pin。必须带上当前 expected_revision 做并发校验。",
         "dangerous": False, "category": "info", "effect": "write",

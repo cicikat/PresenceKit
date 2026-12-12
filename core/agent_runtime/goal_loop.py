@@ -159,8 +159,13 @@ def _cfg() -> dict[str, Any]:
         return {}
 
 
-def goal_loop_enabled() -> bool:
-    return bool(_cfg().get("enabled", True))
+def goal_loop_enabled(char_id: str | None = None) -> bool:
+    from core.config_loader import get_config
+    from core.feature_flag_scope import flag_enabled_for_character
+    default = bool(_cfg().get("enabled", True))
+    if not char_id:
+        return default
+    return flag_enabled_for_character(get_config(), "goal_loop", global_enabled=default, char_id=char_id)
 
 
 # ── Store plumbing (shared with self_wake: same file, same lock) ─────────
@@ -300,7 +305,7 @@ def create_goal(
     idempotency_key: str = "",
     now: float | None = None,
 ) -> dict[str, Any]:
-    if not goal_loop_enabled():
+    if not goal_loop_enabled(char_id):
         raise GoalError("goal_loop_disabled")
     now_ts = time.time() if now is None else float(now)
     description = _text(description, limit=MAX_DESCRIPTION_CHARS)
@@ -678,7 +683,7 @@ def execution_failed(uid, char_id, goal_id, *, reason, outcome="failed", now=Non
 
 def consume_task_result(uid, char_id, task_id, *, now=None):
     """Consumers supply scope + ID; re-read Task Manager authority."""
-    if not goal_loop_enabled():
+    if not goal_loop_enabled(char_id):
         return
     task = _task_receipt(uid, char_id, task_id)
     for goal in list_goals(uid, char_id, include_terminal=False):
@@ -840,7 +845,7 @@ def schedule_goal_pin(
     pins), missing reason or next action, expiry not after the wake time,
     and no-progress wake attempts already exhausted.
     """
-    if not goal_loop_enabled():
+    if not goal_loop_enabled(char_id):
         raise GoalError("goal_loop_disabled")
     if not self_wake.self_wakeup_enabled(char_id):
         raise GoalError("self_wakeup_disabled")
@@ -909,7 +914,7 @@ def drive_due_goals(uid: str, char_id: str, *, now: float | None = None, limit: 
     """Bounded scheduler adapter over the existing goal and self-wake store."""
     from core.scoped_file_lock import file_lock
     stats = {"scheduled": 0, "resumed": 0, "failed": 0}
-    if not goal_loop_enabled() or not self_wake.self_wakeup_enabled(char_id):
+    if not goal_loop_enabled(char_id) or not self_wake.self_wakeup_enabled(char_id):
         return stats
     now = time.time() if now is None else float(now)
     with file_lock(self_wake._store_path(uid, char_id).with_suffix(".driver.lock")):
@@ -1073,7 +1078,7 @@ def observability_snapshot(uid: str, char_id: str) -> dict[str, Any]:
     counts: dict[str, int] = {}
     for goal in store.get("goals") or []:
         counts[str(goal.get("status") or "")] = counts.get(str(goal.get("status") or ""), 0) + 1
-    return {"enabled": goal_loop_enabled(), "total": sum(counts.values()),
+    return {"enabled": goal_loop_enabled(char_id), "total": sum(counts.values()),
             "by_status": counts, "records": [{
                 "goal_id": goal["goal_id"], "status": goal["status"],
                 "failure_kind": goal.get("failure_kind"), "attempts": goal.get("attempts"),

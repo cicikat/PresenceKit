@@ -110,7 +110,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
 }
 
 # Character flags whose runtime consumers resolve through this module today.
-CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup"})
+CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup", "goal_loop"})
 
 
 def flag_scope(name: str) -> str:

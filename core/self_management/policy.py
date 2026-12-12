@@ -23,14 +23,14 @@ def _selected(state: dict[str, Any], capability_id: str, default: Any) -> Any:
     return value if isinstance(value, (bool, int, str, list, dict)) and not isinstance(value, tuple) else default
 
 
-def global_available(capability_id: str) -> bool:
+def global_available(capability_id: str, char_id: str | None = None) -> bool:
     capability_id = registry._canonical(capability_id)
     spec = registry.resolve(capability_id)
     if spec is None:
         return False
     if spec.kind == "tool":
-        from core.tool_runtime.policy import _is_tool_enabled
-        return bool(_is_tool_enabled(spec.tool_name))
+        from core.tool_runtime.policy import tool_enabled_for_character
+        return tool_enabled_for_character(spec.tool_name, char_id)
     if spec.kind == "setting":
         # High-risk settings remain observable; their default grant is false
         # and the agent gate rejects mutation even after an admin override.
@@ -48,7 +48,7 @@ def effective(capability_id: str, uid: str, char_id: str) -> tuple[bool, Any]:
     spec = registry.resolve(capability_id)
     if spec is None:
         return False, None
-    if not global_available(capability_id):
+    if not global_available(capability_id, char_id):
         return False, None
     state = store.load(uid, char_id)
     grant = _grant(state, capability_id)
@@ -115,6 +115,6 @@ def can_agent_manage(uid: str, char_id: str, capability_id: str) -> tuple[bool, 
         return False, "locked_by_user"
     if spec.high_risk:
         return False, "high_risk_requires_admin"
-    if not global_available(capability_id):
+    if not global_available(capability_id, char_id):
         return False, "globally_unavailable"
     return True, "allowed"

@@ -92,7 +92,7 @@ async def invoke(call):
 def register(registry):
     string = {"type": "string", "maxLength": 1000}
     registry["manage_goal"] = {
-        "func": manage_goal, "invoke": invoke, "is_enabled": goals.goal_loop_enabled,
+        "func": manage_goal, "invoke": invoke, "enabled_for_character": goals.goal_loop_enabled,
         "category": "info", "effect": "write", "discovery_group": "character_plans", "dangerous": False,
         "allow_in_group": False,
         "reject_identity_args": frozenset({"uid", "user_id", "char_id", "space_id", "session_thread_id", "auth_scope", "source", "task_id"}),

@@ -71,7 +71,7 @@ def get_tools_schema(
         from core.deployment_capabilities import tool_allowed
         if not tool_allowed(name)[0]:
             continue
-        if not policy._is_tool_enabled(name):
+        if not policy.tool_enabled_for_character(name, char_id):
             continue
         if categories is not None and info.get("category") not in categories:
             continue

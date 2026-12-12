@@ -87,6 +87,20 @@ def _is_tool_enabled(tool_name: str) -> bool:
     return bool(value.get("enabled", True)) if isinstance(value, dict) else bool(value)
 
 
+def tool_enabled_for_character(tool_name: str, char_id: str | None) -> bool:
+    """Keep tool/group switches as hard gates, then resolve the bound role's feature."""
+    if not _is_tool_enabled(tool_name):
+        return False
+    check = _TOOL_REGISTRY.get(tool_name, {}).get("enabled_for_character")
+    if check is None:
+        return True
+    try:
+        return bool(check(char_id))
+    except Exception:
+        logger.warning("Character tool gate failed: tool=%s", tool_name, exc_info=True)
+        return False
+
+
 def mcp_domain_selector_allows(info: dict) -> bool:
     """Apply an optional per-server MCP domain selector as a narrowing-only gate."""
     if info.get("category") != "mcp":
@@ -245,7 +259,7 @@ def execution_admission(tool_name, tool_args, tool_info, scope: InvocationScope,
             trace("failed", "self capability disabled")
             return _execution_outcome("tool_failed", "这项能力尚未对当前角色开放。")
 
-    if not _is_tool_enabled(tool_name):
+    if not tool_enabled_for_character(tool_name, scope.char_id):
         from core.tool_runtime.outcome import failure_outcome
         message = "该工具当前已关闭，未执行。"
         trace("failed", message)

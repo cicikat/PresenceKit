@@ -27,7 +27,8 @@
 
 - 已接线（运行时按角色解析）：`studio_spaces`（`core/tools/studio_space_tools`
   全部 space_* 工具闸门）、`self_wakeup`（`core/agent_runtime/self_wake`
-  建 Pin 与到期执行按角色跳过）。
+  的工具发现、执行、建 Pin 及到期领取）、`goal_loop`（目标工具、建项、回执、调度、关联 Pin 和观测）。
+  工具或工具组的显式禁用和用户授权仍独立生效。无角色上下文时沿用全局默认。
 - 其余 character 开关：覆盖已可经管理面读写并在端点返回 effective/source，
   运行时消费者仍读全局值，逐项接线为 `open` 后续项，不得宣称已隔离。
 - tool loop 的全局默认与角色卡 `presence_ext.tool_loop` 覆盖是既有独立链
@@ -98,7 +99,7 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 | `event_edge_proposer` | Memory Event 候选关联边 | `event_edge_proposer.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `session_working_memory` | 会话工作记忆（多通道召回协调） | `session_working_memory.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
 | `tool_preflight` | 工具执行 Preflight（前置检查与写后验证） | `tool_preflight.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
-| `goal_loop` | 目标闭环（Goal 生命周期与 Pin 关联纪律） | `goal_loop.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
+| `goal_loop` | 目标闭环（Goal 生命周期与 Pin 关联纪律） | `goal_loop.enabled` | character | 开（内置默认） | 无 | 已接线 |
 | `task_routing_async_hint` | 话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复） | `task_routing.async_transition_hint` | character | 关（内置默认） | intent 类别小模型路由 | 未接线（open） |
 | `prompt_speaker_boundary` | 说话人边界提示层（本轮含引用/转述时注入） | `prompt_assembly.speaker_boundary_layer` | character | 开（内置默认） | 无 | 未接线（open） |
 | `speech_analysis` | 语音声学分析 | `audio_music.speech_analysis` | global | 关（内置默认） | STT 配置 | — |

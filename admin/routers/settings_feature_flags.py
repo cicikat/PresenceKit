@@ -302,7 +302,8 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             item["description"] = "默认关闭；夜间整理空闲期做低频记忆反刍联想。关闭即不运行反刍。"
         elif name == "memory_rumination_self_wake":
             rumination_on = bool(cfg.get("memory_consolidation", {}).get("rumination_enabled", False))
-            wakeup_on = bool(cfg.get("self_wakeup", {}).get("enabled", True))
+            wakeup_on = resolve_flag(cfg, "self_wakeup", char_id=context_char,
+                                     global_enabled=bool(cfg.get("self_wakeup", {}).get("enabled", True)))["effective_enabled"]
             item["effective_state"] = "disabled" if not enabled else ("rumination-disabled" if not rumination_on else ("self-wakeup-disabled" if not wakeup_on else "enabled"))
             item["description"] = "默认关闭；反刍联想命中高价值线索时温和生成自唤醒。关闭即仅保留静默反刍。"
         elif name == "agent_tasks":
