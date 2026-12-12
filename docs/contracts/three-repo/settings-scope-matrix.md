@@ -99,6 +99,7 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 | `event_edge_proposer` | Memory Event 候选关联边 | `event_edge_proposer.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `session_working_memory` | 会话工作记忆（多通道召回协调） | `session_working_memory.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
 | `tool_preflight` | 工具执行 Preflight（前置检查与写后验证） | `tool_preflight.enabled` | character | 开（内置默认） | 无 | 未接线（open） |
+| `long_term_commitments` | 长期承诺与未完事项 | `long_term_commitments.enabled` | character | 关（内置默认） | 无 | 已接线 |
 | `goal_loop` | 目标闭环（Goal 生命周期与 Pin 关联纪律） | `goal_loop.enabled` | character | 开（内置默认） | 无 | 已接线 |
 | `task_routing_async_hint` | 话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复） | `task_routing.async_transition_hint` | character | 关（内置默认） | intent 类别小模型路由 | 未接线（open） |
 | `prompt_speaker_boundary` | 说话人边界提示层（本轮含引用/转述时注入） | `prompt_assembly.speaker_boundary_layer` | character | 开（内置默认） | 无 | 未接线（open） |

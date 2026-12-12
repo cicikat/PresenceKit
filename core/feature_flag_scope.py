@@ -43,6 +43,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     # --- character scope: capability / behaviour choices -----------------
     "studio_spaces": {"scope": "character", "external_prerequisite": None, "note": "角色共创空间工具闸门"},
     "self_wakeup": {"scope": "character", "external_prerequisite": None, "note": "角色自唤醒 Pin"},
+    "long_term_commitments": {"scope": "character", "external_prerequisite": None, "note": "长期承诺与未完事项"},
     "goal_loop": {"scope": "character", "external_prerequisite": None, "note": "目标闭环纪律"},
     "tool_preflight": {"scope": "character", "external_prerequisite": None, "note": "工具执行前置检查"},
     "session_working_memory": {"scope": "character", "external_prerequisite": None, "note": "会话工作记忆召回协调"},
@@ -110,7 +111,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
 }
 
 # Character flags whose runtime consumers resolve through this module today.
-CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup", "goal_loop"})
+CONSUMER_WIRED: frozenset[str] = frozenset({"studio_spaces", "self_wakeup", "goal_loop", "long_term_commitments"})
 
 
 def flag_scope(name: str) -> str:

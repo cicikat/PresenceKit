@@ -47,6 +47,7 @@ FLAGS = {
     "event_edge_proposer": ("event_edge_proposer", "enabled", "Memory Event 候选关联边"),
     "session_working_memory": ("session_working_memory", "enabled", "会话工作记忆（多通道召回协调）"),
     "tool_preflight": ("tool_preflight", "enabled", "工具执行 Preflight（前置检查与写后验证）"),
+    "long_term_commitments": ("long_term_commitments", "enabled", "长期承诺与未完事项"),
     "goal_loop": ("goal_loop", "enabled", "目标闭环（Goal 生命周期与 Pin 关联纪律）"),
     "task_routing_async_hint": ("task_routing", "async_transition_hint", "话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复）"),
     "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
@@ -256,6 +257,9 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
                 "窗口在 config 的 tool_preflight.timeout_s / "
                 "idempotency_ttl_s 调整。"
             )
+        elif name == "long_term_commitments":
+            item["effective_state"] = "enabled" if enabled else "disabled"
+            item["description"] = "只记录新对话中的明确约定；关闭后停止记录和跟进，已有提醒与目标不受影响。"
         elif name == "goal_loop":
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = (

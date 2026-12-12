@@ -420,6 +420,16 @@ async def record_assistant_turn(
         from core.tools.chat_artifacts import link_turn_artifacts
         link_turn_artifacts(_ws_msg_id, artifacts, uid=uid, char_id=char_id)
 
+    # Register the canonical ID before a fast inbox ACK can race fanout. The
+    # role's words remain unaccepted until matching delivery evidence arrives.
+    if (source == TurnSource.USER_CHAT and not is_group and _persisted_turn_id and char_id
+            and (post_info or {}).get("critical_written") and ledger_channel in {"desktop", "mobile", "qq"}
+            and not provenance_source and not web_echo and not coplay_echo):
+        from core.agent_runtime import commitments
+        if commitments.eligible(uid, char_id):
+            await commitments.observe(commitments.on_turn, uid, char_id, _persisted_turn_id,
+                                      ledger_channel, raw_user_text or user_text, visible_text, reply_context)
+
     # R2 is a projection of this already-completed turn, never another executor.
     # Only main Reality deliveries opt in; activity/dream/private fanout stays out.
     if isinstance(fanout, str) and fanout in ("all", "broadcast") and (
