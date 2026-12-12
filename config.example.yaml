@@ -895,6 +895,8 @@ pseudo_stream:
       interval_max_ms: 120
       max_duration_ms: 5000
 chat:
+  # Reality 主对话和 get_time 共用；local 为服务器本地。可填 IANA 时区（需系统时区库或 tzdata）或 UTC+09:00 等固定偏移，不改变调度。
+  timezone: local
   mode: chat
   style: chat
   multi_message: true

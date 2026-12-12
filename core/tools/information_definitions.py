@@ -8,10 +8,8 @@ from core.tools import xiaohongshu_continuation as _xhs_continuation
 
 
 async def _get_current_time() -> str:
-    from datetime import datetime
-    now = datetime.now()
-    week = ["一", "二", "三", "四", "五", "六", "日"][now.weekday()]
-    return now.strftime(f"%Y年%m月%d日 %H:%M 星期{week}")
+    from core.reality_clock import current_time
+    return current_time()
 
 
 def _weather_wrapper(city: str):

@@ -24,6 +24,8 @@ def finalize_prompt(state, *, budget_messages=apply_budget, text=_pt):
     # 大间隔（>10分钟）时先注入时间提示，帮助模型感知消息时效性
     # ─────────────────────────────────────────────────────────────────────────
     messages.extend(continuity_messages or [])
+    from core.prompt_turn_guidance import append_turn_guidance
+    append_turn_guidance(state)
     if _msg_gap_secs is not None and _msg_gap_secs >= _GAP_HINT_MIN_SECS:
         messages.append({
             "role": "system",
