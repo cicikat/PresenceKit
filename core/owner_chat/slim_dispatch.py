@@ -13,25 +13,38 @@ from core.tool_grading import GRADE_A, grade_tool
 _READS = frozenset({"space_get", "self_list", "self_read", "list_self_wakeups", "search_events"})
 
 
-def _read(name, spec):
-    return (name in _READS and not spec.get("dangerous") and not spec.get("private_context_flag")
+_SINGLE = _READS | {"list_reminders", "get_reminder", "space_read_file", "space_list",
+                    "expand_event_window", "get_related_events"}
+
+
+def _read(name, spec, *, single=False):
+    return (name in (_SINGLE if single else _READS) and not spec.get("dangerous") and not spec.get("private_context_flag")
             and grade_tool(name, spec) == GRADE_A
-            and (spec.get("effect") == "read" or (name == "search_events" and not spec.get("effect"))))
+            and (spec.get("effect") == "read" or ((name == "search_events" or single and name in {"expand_event_window", "get_related_events"}) and not spec.get("effect"))))
 
 
 @dataclass(frozen=True)
 class ReadPlan:
     preset: str
     schemas: dict
+    single: bool = False
 
     def control(self):
+        if self.single:
+            return {"type": "function", "function": {
+                "name": DISPATCH_TOOL_SCHEMA["function"]["name"],
+                "description": "单步只读。goal=目标，tool=一个工具，parameters=已确定的参数，expected=所需事实。",
+                "parameters": {"type": "object", "properties": {
+                    "goal": {"type": "string"}, "tool": {"type": "string", "enum": sorted(self.schemas)},
+                    "parameters": {"type": "object"}, "expected": {"type": "string"}},
+                    "required": ["goal", "tool", "parameters", "expected"], "additionalProperties": False}}}
         schema = deepcopy(DISPATCH_TOOL_SCHEMA)
         props = schema["function"]["parameters"]["properties"]
         props["tool_allowlist"]["items"]["enum"] = sorted(self.schemas)
         return schema
 
 
-def prepare_reads(cfg, char_id, tools, registry, *, eligible):
+def prepare_reads(cfg, char_id, tools, registry, *, eligible, single=False):
     """Use the complete filtered surface BEFORE folding, never the global catalogue."""
     slim = cfg.get("slim_executor") or {}
     if not slim.get("enabled"):
@@ -51,16 +64,18 @@ def prepare_reads(cfg, char_id, tools, registry, *, eligible):
             return None, "incompatible"
         worker_allow, _ = resolve_tool_allowlist(cfg, preset)
         categories = set(slim.get("categories") or ())
+        selected = (cfg.get("prompt_orchestration") or {}).get("simple_reads") if single else None
+        allowed = _SINGLE if selected is None else frozenset(selected)
         schemas = {}
         for item in tools:
             schema = item.get("function") or item
             key = schema["name"]
             spec = registry.get(key) or {}
-            if (not _read(key, spec) or (categories and spec.get("category") not in categories)
+            if (key not in allowed or not _read(key, spec, single=single) or (categories and spec.get("category") not in categories)
                     or (worker_allow is not None and key not in worker_allow)):
                 continue
             schemas[key] = {**spec, "parameters": schema.get("parameters"), "description": schema.get("description", "")}
-        return (ReadPlan(name, schemas), "offered") if schemas else (None, "no_eligible_reads")
+        return (ReadPlan(name, schemas, single), "offered") if schemas else (None, "no_eligible_reads")
     except Exception:
         return None, "route_invalid"
 
@@ -74,6 +89,15 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
     from core.tools.tool_result import frame_tool_message, to_tool_result
 
     try:
+        if plan.single:
+            if (not isinstance(arguments, dict) or set(arguments) != {"goal", "tool", "parameters", "expected"}
+                    or not all(isinstance(arguments[k], str) and arguments[k].strip() for k in ("goal", "tool", "expected"))
+                    or not isinstance(arguments["parameters"], dict)):
+                return "invalid_packet", []
+            name = arguments["tool"]
+            arguments = {"command": arguments["goal"], "tool_allowlist": [name],
+                         "params_draft": {name: arguments["parameters"]},
+                         "success_criteria": arguments["expected"], "max_steps": 1}
         packet = DispatchPacket.from_arguments(arguments)
         allowed = frozenset(packet.tool_allowlist)
         invalid = (not allowed <= plan.schemas.keys() or len(allowed) != len(packet.tool_allowlist)
@@ -92,13 +116,18 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
             raise _StopReads("deadline")
         if route:
             route.phase = "executor"
-        return await llm_client.chat_turn(
+        turn = await llm_client.chat_turn(
             messages, tools, call_category="tool_executor", executor_preset=plan.preset, char_id=char_id,
         )
+        if plan.single and len(getattr(turn, "tool_calls", None) or []) > 1:
+            raise _StopReads("multiple_reads")
+        return turn
 
     async def _execute(name, args):
-        if name not in allowed or not _read(name, registry.get(name) or {}):
+        if name not in allowed or not _read(name, registry.get(name) or {}, single=plan.single):
             raise _StopReads("denied")
+        if plan.single and not set(args) <= set((plan.schemas[name].get("parameters") or {}).get("properties") or {}) | set(packet.params_draft.get(name) or {}):
+            raise _StopReads("unexpected_parameters")
         if len(evidence) >= packet.max_steps or (deadline is not None and time.monotonic() >= deadline):
             raise _StopReads("read_limit")
         result = await call_tool(
@@ -108,7 +137,10 @@ async def run_reads(plan, arguments, *, char_id, registry, llm_client, call_tool
         if result.status != "tool_executed" or result.confirmation_request:
             raise _StopReads("unknown" if result.status == "outcome_unknown" else "read_failed")
         summary = to_tool_result(result.result, meta={"tool_name": name}).safe_summary
-        evidence.append({"tool": name, "result": summary})
+        item = {"tool": name, "result": summary}
+        if plan.single:
+            item.update(status="success", evidence="read1")
+        evidence.append(item)
         return {"status": result.status, "result": frame_tool_message(summary)}
 
     try:

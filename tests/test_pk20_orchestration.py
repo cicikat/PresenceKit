@@ -113,7 +113,7 @@ async def test_owner_wire_scoped_layout_and_tool_continuation(harness, monkeypat
     for q in ("你真实吗", "我难受，想抱抱", "小世界怎么样", "晚安"):
         original = _build(pipe, q, [])
         messages = [*original[:-1], *evidence(), original[-1]]
-        script.extend([turn(call("load_tools_info")), inspect])
+        script.extend([turn(call("load_tools_category", {"category": "info"})), inspect])
         await pipe.tools.run(messages, uid="u1", char_id="c1", session_state=object(), stable_owner_prompt_prefix=True,
                              allowed_tool_names=frozenset({"web_search"}))
         sent = requests[-2]["messages"]

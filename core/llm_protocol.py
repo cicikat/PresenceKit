@@ -485,6 +485,9 @@ def anthropic_messages_input(messages: list[dict[str, Any]]) -> tuple[str | None
         flush_tool_results()
         if role not in {"user", "assistant"}:
             raise ValueError(f"unsupported message role for Anthropic Messages API: {role!r}")
+        # Chat-compatible dispatches may carry null text alongside structured calls.
+        if role == "assistant" and content is None and message.get("tool_calls"):
+            content = ""
         if not isinstance(content, (str, list)):
             raise ValueError("Anthropic user/assistant message content must be text or content blocks")
         if role == "assistant" and message.get("tool_calls"):

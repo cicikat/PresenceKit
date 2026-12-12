@@ -203,8 +203,11 @@ async def run_tool_steps(
                     for schemas in [state.discovery.direct, *groups.values()] for item in schemas}
             category = next((cat for cat, schemas in groups.items()
                              if any((item.get('function') or item)['name'] == name for item in schemas)), None)
+            hint = (f"先调用 load_tools_category(category={category})；本次未执行。"
+                    if category and "load_tools_category" in offered_names else None)
             return rejected_call(name, call['arguments'], uid, char_id, origin=origin,
-                                 offered_names=offered_names, available_names=pool, category=category)
+                                 offered_names=offered_names, available_names=pool, category=category,
+                                 reason_override=hint)
         kind = "discovery" if name.startswith(discovery_prefix) else "write" if is_side_effect_tool(name) else "read"
         exhausted = (budget.rounds_used >= budget.hard_cap(discovery_cap) or
             (kind == "discovery" and budget.discovery_steps >= discovery_cap) or
@@ -226,7 +229,9 @@ async def run_tool_steps(
                 from core.tool_runtime.outcome import rejected_call
                 return rejected_call(name, call['arguments'], uid, char_id, origin=origin,
                                      offered_names=offered_names, code='arguments_invalid',
-                                     reason_override='分类未加载。请使用当前分类入口及空对象参数，已加载分类无需重复加载。')
+                                     reason_override=('使用 load_tools_category 指定一个未加载的 category。'
+                                         if name == "load_tools_category" else
+                                         '分类未加载。请使用当前分类入口及空对象参数，已加载分类无需重复加载。'))
             if loaded:
                 note = format_mcp_opaque_params_note(next_schemas)
                 if note:
@@ -406,6 +411,13 @@ async def run_tool_steps(
                     plan, turn.tool_calls[0]["arguments"], char_id=char_id, registry=tool_registry,
                     llm_client=llm_client, call_tool=call_tool, budget=budget, deadline=deadline, route=route,
                 )
+            retry_main = (plan and plan.single and not evidence and
+                          status not in {"unknown", "invalid_packet", "mixed_packet", "not_offered", "deadline"})
+            if retry_main:
+                # Offer the main model a single recovery; never rerun a write, a mixed
+                # batch, an unknown outcome or an already evidenced read.
+                state.discovery.escalate(turn.tool_calls[0]["arguments"]["tool"])
+                status = "retry_on_main:" + status
             if route:
                 route.delegation = status
             record_discovery(category="tool_delegation", code=status,
@@ -421,6 +433,9 @@ async def run_tool_steps(
                         json.dumps({"status": status, "reads": evidence}, ensure_ascii=False), None,
                         generated_at=time.time(), status="tool_executed" if evidence else "tool_failed"),
                 })
+            if retry_main:
+                budget.charge("read", correctable=True, discovery_cap=discovery_cap)
+                continue
             for _ in range(max(1, len(evidence))):
                 budget.charge("read", correctable=False, discovery_cap=discovery_cap)
             if state.used_tool:

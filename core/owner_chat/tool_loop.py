@@ -248,7 +248,7 @@ class ToolTurnRunner:
         route = current_route()
         plan, reason = prepare_reads(
             cfg, char_id, tools, _TOOL_REGISTRY,
-            eligible=bool(owner_id) and str(uid) == owner_id
+            single=bool(refs), eligible=bool(owner_id) and str(uid) == owner_id
                      and not (is_group or is_proactive or owner_trigger or tool_call_required
                           or required_tool_names or _exposure.character_load_failed)
                      and _loop_budget.read_max_steps > 0,
@@ -257,10 +257,16 @@ class ToolTurnRunner:
             route.entry = ("group" if is_group else "proactive" if is_proactive or owner_trigger
                            else "owner" if owner_id and str(uid) == owner_id else "other")
             route.delegation = reason
-        discovery = ToolDiscovery(
-            tools, _TOOL_REGISTRY, notes=loop_context["discovery_notes"],
-            direct=direct_tool_names,
-        )
+        if refs and not (tool_call_required or required_tool_names):
+            from core.owner_chat.compact_discovery import Directory
+            discovery = Directory(tools, _TOOL_REGISTRY, notes=loop_context["discovery_notes"],
+                                  management=self_management_context, plan=plan, direct=direct_tool_names)
+            self_management_context = None
+        else:
+            discovery = ToolDiscovery(
+                tools, _TOOL_REGISTRY, notes=loop_context["discovery_notes"],
+                direct=direct_tool_names,
+            )
         image_surface = loop_context["observability"].get("image_surface", "absent")
         image_hint = "\n".join(loop_context["presentation_hints"])
         if image_surface == "direct":
@@ -271,7 +277,7 @@ class ToolTurnRunner:
             # 附带工单 C：验视面板要的是全量——把本轮实际发送的工具 JSON
             # 全文挂到 prompt 快照上（fail-open，观测不得影响生成）。
             from core.observe.prompt_capture import record_call_detail as _record_call_detail
-            _record_call_detail(uid, tools=tools, steps=([projection] if refs else []) + [{
+            _record_call_detail(uid, tools=[*tools, plan.control()] if plan and refs else tools, steps=([projection] if refs else []) + [{
                 "kind": "legacy_loop_surface",
                 "schema_count": len(tools),
                 "categories": sorted(discovery.groups),
