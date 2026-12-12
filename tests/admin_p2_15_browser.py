@@ -54,8 +54,9 @@ def run(m, width, theme):
     for i, (term, target) in enumerate(list(zip(DIRECT, TARGETS)) + MORE):
         print("step",width,i,target,flush=True)
         held = []
-        if i == 4:
-            page.route("**/settings/tool-loop", lambda route: held.append(route), times=1)
+        pause = "**/settings/tool-loop" if i == 4 else "**/admin/autonomy/status" if target == "autonomy-records" else None
+        if pause:
+            page.route(pause, lambda route: held.append(route), times=1)
         links = search(page, term)
         assert page.locator("#admin-command-results").evaluate("e=>e.clientWidth+1>=e.scrollWidth")
         if i < len(DIRECT):
@@ -66,7 +67,7 @@ def run(m, width, theme):
             page.keyboard.press("Enter")
         else:
             link.click()
-        if i == 4:
+        if pause:
             for _ in range(120):
                 page.wait_for_timeout(50)
                 if held:
@@ -83,6 +84,12 @@ def run(m, width, theme):
                 page.wait_for_function("()=>document.getElementById('sc-speech-state')?.textContent.includes('今日全局')")
             if target == "tool-loop":
                 assert page.locator("#tool-loop-advanced").evaluate("el=>el.open")
+            if target == "autonomy-records":
+                page.locator("#autonomy-overview .loading").wait_for(state="detached")
+                assert page.locator("#status-delivery-label").evaluate("""el=>{
+                    const b = el.getBoundingClientRect();
+                    return b.top>=0 && b.bottom<innerHeight && document.querySelector('main').scrollLeft===0;
+                }""")
             page.wait_for_timeout(180)
             assert page.evaluate("""id=>{const e=document.querySelector('.page.active '+AdminIA.data.quickTargets[id][2]);
                 if(!e || document.activeElement===document.body || !document.activeElement.contains(e)) return false;

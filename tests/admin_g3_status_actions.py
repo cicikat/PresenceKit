@@ -68,6 +68,12 @@ def run(m):
               return document.activeElement===e || document.activeElement!==document.body &&
                 document.activeElement.contains(e);
             }""", arg=selector)
+            if target == "autonomy-records":
+                expect(page.locator("#autonomy-overview .loading")).to_have_count(0)
+                checks["receipt_y"] = node.evaluate("""el => {
+                  const y = el.getBoundingClientRect().top;
+                  return y >= 0 && y < innerHeight && document.activeElement === el;
+                }""")
         checks[target + "_target"] = onscreen(node)
         print("arrived", target, checks[target + "_target"], flush=True)
         return node
