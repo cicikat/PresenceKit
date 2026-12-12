@@ -54,7 +54,6 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "image_gen": {"scope": "character", "external_prerequisite": "生图模型连接", "note": "角色生图"},
     "vision": {"scope": "character", "external_prerequisite": "视觉模型连接", "note": "图片识别"},
     "thinking": {"scope": "character", "external_prerequisite": "支持思考的模型 preset", "note": "内部思考链"},
-    "toy_autogrow": {"scope": "character", "external_prerequisite": None, "note": "玩具自主生长（冻结标记保留）"},
     "private_exchange": {"scope": "character", "external_prerequisite": None, "note": "角色私下往来"},
     "coplay": {"scope": "character", "external_prerequisite": "陪玩部署", "note": "陪玩"},
     "agent_tasks": {"scope": "character", "external_prerequisite": "本地执行环境（remote_server 禁用）", "note": "后台 Agent 任务"},

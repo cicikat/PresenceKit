@@ -25,7 +25,7 @@
 | `fs_browse.py` | allow_roots 强制；`data/` 整类拒绝；`token` 子串 deny；无统一脱敏 | **B current**：backend/external 独立开关；allow_roots 为发现提示；统一脱敏；`remote_server` 可读本进程 backend，拒外部本机路径 |
 | `toybox.py` | 三枚举、4000 字、无自由建/删 | **H current**：`file_key` 接受 self 相对路径；三个旧 key 仅作兼容别名；容量由统一 self 配额控制 |
 | `very_formal_project_dir()` | 无 `char_id`，共享目录 | 仅供离线迁移/回滚读取；live 读写者已删除 |
-| `toy_autogrow.py` | 直写旧目录并裁头 | **D current**：统一 self writer append，不裁头；`enabled: false` 停用习惯 |
+| `toy_autogrow.py` | 每轮判定并自动追加 | 已停用；现有 self 笔记和兼容键不变 |
 | `reminder.py` | add 走 Runtime；get/mark_done/prune 仍 legacy JSON；add 用 `DEFAULT_CHAR_ID` | **H current**：list/get/add/update/cancel/restore 全部走 Runtime；legacy reader、mark_done/prune 旁路及 scheduler 回退已删除 |
 | `_TOOL_REGISTRY` | reminder 仅 `add_reminder` | **E current**：六件套已注册；模型不能指定 principal |
 | work sessions | digest/长度，有限 artifact kind | **F current**：增加 `agent_task_result`；私有 payload 保存有期输入/结果，receipt 仍无正文 |
@@ -146,7 +146,7 @@
 
 | handler | 写什么 | accessor | 本单 |
 |---|---|---|---|
-| `toy_autogrow` | self 笔记 + owner/char scoped 冷却；不裁头 | `append_self_text` / `character_self_meta_root()` | **H current** |
+| `toy_autogrow` | 已停用 | 只消化旧任务 | 无模型和文件副作用 |
 | `capture_turn_retry` | 重试 capture_turn | `user_memory_root` | 不改 |
 | `summarize_to_midterm` / `reflect_to_episodic` / `consolidate_to_identity` / `storyline_evicted_input` | 记忆 | `user_memory_root` | self 内容不自动固化 |
 | `user_profile_update` / `trait_tracker_update` / `update_char_relations` / `practice_session` / `consistency_check` | 各域 | 既有 | 不改 |

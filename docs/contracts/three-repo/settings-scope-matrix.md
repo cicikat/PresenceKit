@@ -45,7 +45,7 @@
   unified_owner_auth。
 - 其余默认关逐项理由：需外部凭据/服务/硬件/设备授权（矩阵「外部前提」
   列）、互斥或枚举型行为（如 task_routing_async_hint）、实验/冻结
-  （event_edge_proposer、spend、toy_autogrow）、或会改变既有安装行为的
+  （event_edge_proposer、spend）、或会改变既有安装行为的
   记忆/召回策略（memory_consolidation 等）。本单**不翻转**任何既有内置
   默认：config 缺键对存量安装同样生效，翻转等于静默改变线上行为并可能
   扩大旧授权，违背工单「不静默扩大」约束；候选翻转清单留待仓库主人拍板
@@ -92,7 +92,6 @@ self-management 授权记录与锁定（按 uid/char_id 存储）、工具暴露
 | `workspace_access` | Workspace 文件能力 | `workspace_access.enabled` | global | 关（内置默认） | 无 | — |
 | `anti_collapse` | 输出防坍缩 | `anti_collapse.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `coplay` | 陪玩部署 | `coplay.enabled` | character | 关（内置默认） | 陪玩部署 | 未接线（open） |
-| `toy_autogrow` | 玩具自主生长 | `toy_autogrow.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `web_autosearch` | 自主联网搜索 | `web_autosearch.enabled` | character | 关（内置默认） | 联网搜索服务 | 未接线（open） |
 | `performance_mapping` | 表演标注映射 | `performance_mapping.enabled` | character | 关（内置默认） | 无 | 未接线（open） |
 | `private_exchange` | 角色私下往来 | `private_exchange.enabled` | character | 关（内置默认） | 无 | 未接线（open） |

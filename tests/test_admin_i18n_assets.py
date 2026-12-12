@@ -208,7 +208,6 @@ def test_status_page_and_feature_flags_use_semantic_i18n_keys():
         "fs_access",
         "anti_collapse",
         "coplay",
-        "toy_autogrow",
         "web_autosearch",
         "performance_mapping",
         "private_exchange",

@@ -40,7 +40,6 @@ FLAGS = {
     "workspace_access": ("workspace_access", "enabled", "Workspace 文件能力"),
     "anti_collapse": ("anti_collapse", "enabled", "输出防坍缩"),
     "coplay": ("coplay", "enabled", "陪玩部署"),
-    "toy_autogrow": ("toy_autogrow", "enabled", "玩具自主生长"),
     "web_autosearch": ("web_autosearch", "enabled", "自主联网搜索"),
     "performance_mapping": ("performance_mapping", "enabled", "表演标注映射"),
     "private_exchange": ("private_exchange", "enabled", "角色私下往来"),
@@ -91,7 +90,7 @@ _DEFAULT_ENABLED_FLAGS = frozenset({
     "dream_impression_recall", "mobile_realtime", "logging_console_quiet",
 })
 _EXPERIMENTAL_FLAGS = frozenset({"event_edge_proposer"})
-_FROZEN_FLAGS = frozenset({"spend", "toy_autogrow"})
+_FROZEN_FLAGS = frozenset({"spend"})
 _RESTART_REQUIRED_FLAGS = frozenset({"logging_console_quiet"})
 
 

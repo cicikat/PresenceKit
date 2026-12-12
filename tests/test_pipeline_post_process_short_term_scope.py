@@ -211,6 +211,7 @@ async def test_post_process_profile_recent_reads_character_b_bucket_only(
         _critical_result = await pipeline.effects.capture_critical(user_id=uid, content='你好', reply='在的', envelope=env)
         await pipeline.effects.run_deferred_effects(critical_result=_critical_result, user_id=uid, content='你好', reply='在的', envelope=env)
 
+    assert not any(e["name"] == "toy_autogrow" for e in enqueued)
     profile_updates = [e for e in enqueued if e["name"] == "user_profile_update"]
     assert profile_updates, "user_profile_update must be enqueued when profile update triggers"
 

@@ -1,35 +1,21 @@
+"""Legacy queue entries are accepted but cannot ask a model or write notes."""
 import pytest
 
 
 @pytest.mark.asyncio
-async def test_autogrow_uses_chat_route_and_diary_style_prompt(monkeypatch):
-    from core.post_process.toy_autogrow import _judge_turn
+async def test_old_worker_consumes_without_model_or_writer(sandbox, monkeypatch, caplog):
+    from core.post_process import handlers, slow_queue
+    from tests.fixtures.public_assets import TEST_CHAR_ID
 
-    captured = {}
-
-    class _Completions:
-        async def create(self, **kwargs):
-            captured.update(kwargs)
-            message = type("Message", (), {"content": "夜色很安静，我还在想那句话。"})()
-            return type("Response", (), {"choices": [type("Choice", (), {"message": message})()]})()
-
-    class _Client:
-        chat = type("Chat", (), {"completions": _Completions()})()
-
-    def model_client(category):
-        captured["category"] = category
-        return type("Model", (), {
-            "name": "chat-preset",
-            "model": "chat-model",
-            "provider_kind": "openai",
-            "api_protocol": "chat_completions",
-            "client": _Client(),
-        })()
-    monkeypatch.setattr("core.model_registry.get_model_client", model_client)
-
-    note = await _judge_turn("我今天有点累", "我陪着你。", "角色")
-
-    assert note
-    assert captured["category"] == "chat"
-    assert captured["temperature"] == 0.9
-    assert "第一人称" in captured["messages"][0]["content"]
+    monkeypatch.setattr(slow_queue, "_handlers", {})
+    handlers.register_slow_handlers(read_character=lambda: None, write_author_note=lambda: None)
+    requests = []
+    monkeypatch.setattr("core.config_loader.get_config", lambda: {"toy_autogrow": {"enabled": True}})
+    monkeypatch.setattr("core.model_registry.get_model_client", lambda category: requests.append(category))
+    monkeypatch.setattr("core.character_self.append_self_text", lambda *a, **k: requests.append("write"))
+    await slow_queue._process_item({"task_type": "toy_autogrow", "payload": {
+        "uid": "fixture", "char_id": TEST_CHAR_ID, "user_content": "private-sentinel", "reply": "ok",
+    }})
+    assert not requests
+    assert "private-sentinel" not in caplog.text
+    assert "toy_autogrow" in slow_queue._handlers

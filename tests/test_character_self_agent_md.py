@@ -237,42 +237,34 @@ def test_append_self_text_never_trims_head(sandbox):
 
 
 @pytest.mark.asyncio
-async def test_autogrow_disabled_habit_and_unified_writer(sandbox, monkeypatch):
-    self_mod.create_self("notes/思考笔记.txt", "保留头部\n", user_id=_UID, char_id=_CHAR)
-    calls = []
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_retired_writer_keeps_legacy_note_readable_and_byte_exact(sandbox, monkeypatch, enabled):
+    from core.tools.toybox import read_toy_file
+    from core import studio_library
 
-    async def _fake_judge(*_a, **_k):
-        calls.append("judge")
-        return "不该写入"
+    path = "notes/思考笔记.txt"
+    source = "保留头部\n未覆盖 · 末尾"
+    args = dict(user_id=_UID, char_id=_CHAR)
+    created = self_mod.create_self(path, source, **args)
+    assert created["ok"]
+    live = sandbox.character_self_root(_UID, char_id=_CHAR) / path
+    before = live.read_bytes()
+    requested = []
 
-    monkeypatch.setattr(toy_autogrow, "_judge_turn", _fake_judge)
-    monkeypatch.setattr("core.config_loader.get_config", lambda: {"toy_autogrow": {"enabled": False}})
+    def deny(category):
+        requested.append(category)
+        raise AssertionError("retired worker must never call a model")
+
+    monkeypatch.setattr("core.model_registry.get_model_client", deny)
+    monkeypatch.setattr("core.config_loader.get_config", lambda: {
+        "toy_autogrow": {"enabled": enabled, "min_interval_hours": 0, "target": "diary"}
+    })
     await toy_autogrow.handler_toy_autogrow({
         "uid": _UID, "char_id": _CHAR, "user_content": "你好", "reply": "在的",
     })
-    assert calls == []
-    assert self_mod.read_self("notes/思考笔记.txt", user_id=_UID, char_id=_CHAR)["content"] == "保留头部\n"
-
-    monkeypatch.setattr(
-        "core.config_loader.get_config",
-        lambda: {"toy_autogrow": {"enabled": True, "min_interval_hours": 0, "target": "diary"}},
-    )
-    monkeypatch.setattr("core.character_name_provider.get_char_name", lambda char_id: "character")
-    await toy_autogrow.handler_toy_autogrow({
-        "uid": _UID, "char_id": _CHAR, "user_content": "你好", "reply": "在的",
-    })
-    body = self_mod.read_self("notes/思考笔记.txt", user_id=_UID, char_id=_CHAR)["content"]
-    assert body.startswith("保留头部\n")
-    assert "不该写入" in body
-    state_path = sandbox.character_self_meta_root(_UID, char_id=_CHAR) / "toy_autogrow_state.json"
-    assert state_path.is_file()
-    assert not (sandbox.very_formal_project_dir() / ".autogrow_state.json").exists()
-    archive = sandbox.very_formal_project_dir() / "思考笔记.txt"
-    assert not archive.exists()
-    library = sandbox.character_document_root(_UID, char_id=_CHAR)
-    if library.exists():
-        blob = "\n".join(
-            path.read_text(encoding="utf-8", errors="ignore")
-            for path in library.rglob("*") if path.is_file()
-        )
-        assert "不该写入" not in blob
+    assert not requested
+    assert live.read_bytes() == before
+    assert read_toy_file("diary", **args) == source
+    assert studio_library.read_self_item(path, **args)["content"] == source
+    assert not (sandbox.character_self_meta_root(_UID, char_id=_CHAR) / "toy_autogrow_state.json").exists()
+    assert not (sandbox.very_formal_project_dir() / "思考笔记.txt").exists()

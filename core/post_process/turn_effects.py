@@ -524,14 +524,6 @@ class TurnEffects:
                 "char_id": char_id,
                 "scope": scope_payload,
             })
-        if envelope.can_write_memory:
-            slow_queue.enqueue("toy_autogrow", {
-                "uid": user_id,
-                "char_id": char_id,
-                "scope": scope_payload,
-                "user_content": content,
-                "reply": reply,
-            })
         if envelope.can_write_memory and not is_group:
             try:
                 from core.memory.rumination import mark_turn_consumption as _consume_rumination

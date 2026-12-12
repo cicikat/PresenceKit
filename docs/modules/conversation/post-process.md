@@ -23,7 +23,7 @@
 - `core/post_process/slow_queue.py`：进程内慢任务队列。`register_handler(task_type, fn)` 注册、`enqueue()` 入队、`start_worker()` / `worker()` 消费；失败任务写死信队列（`_write_dlq`）；提供 `queue_size()`、`worker_alive()`、`current_task_type()` 观测与 `drain()` / `shutdown()` 生命周期。
 - `core/post_process/handlers.py`：`register_slow_handlers(...)` 注册内置慢处理项，如一致性检查（`_handler_consistency_check`）、用户画像更新（`_handler_user_profile_update`）、trait 追踪更新（`_handler_trait_tracker_update`）；处理项从 payload 解析 MemoryScope。
 - `core/post_process/memory_outbox.py`：记忆外发的持久账本（SQLite 连接）：`put(task_type, payload)` 入账、`claim()` / `attempt(key)` / `finish(key, succeeded)` 领取与结算、`recover()` 启动恢复、`record_turn_stage()` / `record_index_ready()` 记阶段与索引就绪、`snapshot()` 观测。它保证慢段没跑完就进程退出时，记忆任务不丢、可恢复重放。
-- `core/post_process/toy_autogrow.py`：toy 自生长（角色自主写 self 笔记）的慢处理项 `handler_toy_autogrow`，走本队列而非探针；带冷却与状态文件，配置键 `toy_autogrow:`。
+- `core/post_process/toy_autogrow.py`：仅兼容消化旧任务；不再派发、不请求模型、不写入文件。原有 self 笔记及旧键保留。
 
 ## 与相邻模块的边界
 

@@ -124,7 +124,7 @@ function centerFeatureNames() { return {
   mail:t('settings_center.mail_channel',"邮件通道"), visual_perception:t('settings_center.screen_perception',"视觉感知"), spend:t('settings_center.spending_intentions',"支出意向"),
   action_trace:t('settings_center.action_trace',"行为记录"), self_management:t('settings_center.self_management',"自主管理 overlay（关=恢复全局默认）"), mcp_servers:t('settings_center.external_tool_services',"外部工具服务"), fs_access:t('settings_center.read_only_file_access',"文件只读访问"),
   fs_backend_read:t('flag.fs_backend_read',"后端代码/配置/日志只读"), fs_external_read:t('flag.fs_external_read',"本机外部普通文件只读"),
-  workspace_access:t('settings_center.workspace_files',"工作区文件"), anti_collapse:t('settings_center.output_stability',"输出稳定性"), coplay:t('settings_center.coplay',"陪玩"), toy_autogrow:t('settings_center.autonomous_toy_growth',"玩具自主生长"),
+  workspace_access:t('settings_center.workspace_files',"工作区文件"), anti_collapse:t('settings_center.output_stability',"输出稳定性"), coplay:t('settings_center.coplay',"陪玩"),
   web_autosearch:t('settings_center.autonomous_web_search',"自主联网搜索"), performance_mapping:t('settings_center.performance_annotations',"表演标注"), private_exchange:t('settings_center.private_character_exchanges',"角色私下往来"),
   event_edge_proposer:t('settings_center.memory_event_relations',"记忆事件关联"),
   screen_observation:t('settings_center.on_demand_screenshot',"按需截图"), ime_ingest:t('settings_center.ime_ingest',"IME 草稿接收"), ime_awareness:t('settings_center.ime_awareness',"IME 活动理解"),

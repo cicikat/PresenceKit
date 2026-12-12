@@ -1055,11 +1055,6 @@ session_working_memory:
     Q6_user_facts: 0.5
     Q7_long_term: 0.5
 
-toy_autogrow:
-  enabled: false           # true=每轮判断后自主 append 到 self 映射文件；false=角色停用该习惯
-  min_interval_hours: 6   # 同一角色/用户最短写入间隔（小时）
-  target: diary            # 兼容 file_key：diary/wishlist/doodle，写入走统一 self writer，不裁头
-
 web_autosearch:
   enabled: false           # true=他可在author_note提示下自主调用web_search；false=纯反应式（用户明确要求才搜）
   min_interval_min: 30     # 自主搜索最短间隔（分钟），防止频繁搜索；用户明确触发不受此限

@@ -166,8 +166,7 @@ Self space is H current: default grant, admin revoke, quotas in `self_access`
 `read_toy_file`/`write_toy_file` self-relative compatibility entry in category `info`, observability
 `GET /observability/character-self` (`state.read`) with remaining quota, grant
 revision, file counts, AGENT.md inject status (no body), legacy toy ownership
-and recent op metadata; no private notes. `toy_autogrow.enabled` remains the
-character habit switch; its cooldown is owner+char scoped in self meta. Reminders are H current: tools
+and recent op metadata; no private notes. The old auto-writer is retired; queued jobs discard payloads without a model call. Reminders are H current: tools
 `list/get/add/update/cancel/restore_reminder` write Runtime schedules for the
 frozen character; `GET /observability/character-reminders` (`state.read`) is
 metadata-only; legacy JSON live readers and maintenance fallbacks are retired. Agent-task
