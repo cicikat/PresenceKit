@@ -371,8 +371,8 @@ def register_tools(registry: dict) -> None:
     registry["space_add_item"] = {
         "func": space_add_item_tool,
         "description": (
-            "把已有的东西放进创作空间：引用你的笔记文件、你交付过的产物或某天的日记，"
-            "也可以直接写一张便签，或放一个共写小组件。"
+            "把笔记、产物或日记放进可见的创作空间；仅在明确要分享时放入私稿。"
+            "也可以直接写便签或放小组件。"
             "空间里只保存引用，不复制原文；被引用的东西不存在时会被拒绝。"
         ),
         "dangerous": False,

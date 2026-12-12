@@ -122,7 +122,7 @@ async def test_role_self_file_reports_actual_space_references(sandbox):
 
     assert (await inspect())["visibility"] == "library_only"
     space = studio_spaces.create_space(name="wall", **scope)
-    item = studio_spaces.add_item(space["id"], item_type="self_ref", ref=path, **scope)
+    item = studio_spaces.add_item(space["id"], item_type="self_ref", ref="notes/./todo.md", **scope)
     assert (await inspect())["visibility"] == "in_space"
     assert (await inspect())["space_ids"] == [space["id"]]
     studio_spaces.delete_item(space["id"], item["id"], **scope)
