@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
-from admin.config_control import read_config_file, write_config_file
+from admin.config_control import applying_saved_config, read_config_file, write_config_file
 from core.agent_runtime.models import TaskPrincipal
 from core.memory.scope import MemoryScope
 
@@ -72,10 +72,10 @@ def _write_settings(changes: dict) -> dict:
     section = document.setdefault("memory_consolidation", {})
     section.update(changes)
     write_config_file(config_path, document)
-    config_loader.reload_config()
     from core.memory.consolidation_worker import config
-
-    return config()
+    with applying_saved_config():
+        config_loader.reload_config()
+        return config()
 
 
 @router.get("/observability/memory-consolidation", summary="Read dossier consolidation metadata")
