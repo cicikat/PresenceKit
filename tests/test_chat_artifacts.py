@@ -416,3 +416,81 @@ def test_turn_links_fifo_cap(sandbox, monkeypatch):
         chat_artifacts.link_turn_artifacts(f"t{n}", [item], uid="u1", char_id=TEST_CHAR_ID)
     got = chat_artifacts.artifacts_for_turns(["t0", "t1", "t2"], uid="u1", char_id=TEST_CHAR_ID)
     assert sorted(got) == ["t1", "t2"]
+
+@pytest.mark.asyncio
+async def test_private_draft_visibility_across_role_and_owner_routes(sandbox, monkeypatch):
+    from core import studio_spaces, tool_dispatcher
+
+    scope = {"user_id": "u1", "char_id": TEST_CHAR_ID}
+    monkeypatch.setattr("admin.routers.studio._owner_id", lambda: "u1")
+    monkeypatch.setattr("admin.routers.studio.resolve_requested_char_id", lambda value, **kwargs: value)
+    monkeypatch.setattr("admin.auth.get_config", lambda: {"admin": {"unified_owner_auth": False}})
+
+    async def run_tool(name, arguments):
+        result = await tool_dispatcher.execute_structured(
+            name, arguments, "u1", "u1", False, _Session(),
+            origin="assistant_loop", char_id=TEST_CHAR_ID,
+        )
+        return json.loads(result.result[result.result.index("{"):])
+
+    chat_artifacts.begin_turn_collection()
+    draft = await run_tool("write_artifact", {
+        "filename": "draft-hidden.html", "content": "<p>draft original</p>", "private_draft": True,
+    })
+    supplied = await run_tool("write_artifact", {"filename": "shared.txt", "content": "legacy owner access"})
+    assert [item["id"] for item in chat_artifacts.peek_turn_artifacts()] == [supplied["id"]]
+    file_id = draft["id"]
+    spaces = [studio_spaces.create_space(name=f"board {i}", **scope)["id"] for i in range(2)]
+    url = f"/chat/artifacts/{file_id}"
+    query = f"?char_id={TEST_CHAR_ID}"
+    client = _client(monkeypatch)
+    _scoped(sandbox, "emt_studio", ["chat", "memory.read", "state.read"])
+    client.headers.update({"Authorization": "Bearer emt_studio"})
+
+    async def inspect_state():
+        data = await run_tool("list_artifacts", {})
+        return {item["id"]: item for item in data["items"]}
+
+    def owner_cannot_see_draft():
+        for path in ("/studio/library", "/moments/today", "/observability/chat-artifacts"):
+            response = client.get(path + query + "&uid=u1")
+            assert response.status_code == 200
+            assert file_id not in response.text and "draft-hidden" not in response.text
+        assert client.get(url).status_code == 404
+        assert client.get(url + "/preview").status_code == 404
+
+    assert (await inspect_state())[file_id]["visibility"] == "private"
+    assert (await inspect_state())[supplied["id"]]["visibility"] == "library_only"
+    assert client.get(f"/chat/artifacts/{supplied['id']}").content == b"legacy owner access"
+    owner_cannot_see_draft()
+    assert client.post(f"/spaces/{spaces[0]}/items{query}", json={
+        "type": "artifact_ref", "ref": file_id
+    }).status_code == 404
+    ordinary = studio_spaces.add_item(spaces[0], item_type="artifact_ref", ref=supplied["id"], **scope)
+    assert client.patch(f"/spaces/{spaces[0]}/items/{ordinary['id']}{query}", json={"ref": file_id}).status_code == 404
+
+    shared_one = await run_tool("space_add_item", {"space_id": spaces[0], "type": "artifact_ref", "ref": file_id})
+    shared_two = await run_tool("space_add_item", {"space_id": spaces[1], "type": "widget", "data": {
+        "kind": "html_artifact", "artifact_id": file_id,
+    }})
+    assert shared_one["ok"] and shared_two["ok"]
+    listed = (await inspect_state())[file_id]
+    assert listed["visibility"] == "in_space"
+    assert set(listed["space_ids"]) == set(spaces)
+    assert listed["in_chat_history"] is False
+    assert client.get(url).content == b"<p>draft original</p>"
+    assert file_id in client.get("/studio/library" + query).text
+
+    result = await run_tool("update_artifact", {"artifact_id": file_id, "content": "<p>draft revised</p>"})
+    assert result["status"] == "updated"
+    assert [item["id"] for item in chat_artifacts.peek_turn_artifacts()] == [supplied["id"]]
+    assert client.get(url).content == b"<p>draft revised</p>"
+
+    studio_spaces.delete_space(spaces[0], **scope)
+    assert client.get(url).status_code == 200
+    studio_spaces.delete_space(spaces[1], **scope)
+    assert (await inspect_state())[file_id]["visibility"] == "private"
+    owner_cannot_see_draft()
+    delivered = chat_artifacts.drain_turn_artifacts()
+    assert chat_artifacts.link_turn_artifacts("visible-turn", delivered, uid="u1", char_id=TEST_CHAR_ID)
+    assert (await inspect_state())[supplied["id"]]["visibility"] == "chat_history"

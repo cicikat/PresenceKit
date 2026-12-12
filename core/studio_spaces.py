@@ -291,11 +291,12 @@ def _validate_layout(layout: Any) -> str:
     return value
 
 
-def _artifact_exists(uid: str, char_id: str, artifact_id: Any) -> bool:
-    from core.tools.chat_artifacts import ArtifactError, get_artifact_record
+def _artifact_exists(uid: str, char_id: str, artifact_id: Any, *, visible_refs: dict | None = None) -> bool:
+    from core.tools.chat_artifacts import ArtifactError, get_artifact_record, is_owner_visible
 
     try:
-        return get_artifact_record(str(artifact_id or ""), uid=uid, char_id=char_id) is not None
+        record = get_artifact_record(str(artifact_id or ""), uid=uid, char_id=char_id)
+        return record is not None and (visible_refs is None or is_owner_visible(record, refs=visible_refs))
     except ArtifactError:
         return False
 
@@ -554,6 +555,7 @@ def _validate_item_payload(
     *,
     existing_item: dict | None = None,
     migration_snapshot: bool = False,
+    visible_refs: dict | None = None,
 ) -> tuple[str, str, dict]:
     kind = str(item_type or "")
     if kind not in ITEM_TYPES:
@@ -563,7 +565,7 @@ def _validate_item_payload(
     if data is not None and not isinstance(data, dict):
         raise SpaceError("item_data_invalid", "data 必须是对象")
     if kind == "artifact_ref":
-        if not _artifact_exists(uid, char_id, ref_value):
+        if not _artifact_exists(uid, char_id, ref_value, visible_refs=visible_refs):
             raise SpaceError("artifact_not_found", "引用的产物不存在于当前范围", status=404)
     elif kind == "self_ref":
         if not _self_ref_exists(uid, char_id, ref_value):
@@ -577,7 +579,7 @@ def _validate_item_payload(
     elif kind == "widget":
         widget_kind = str(data_dict.get("kind") or "")
         if widget_kind == "html_artifact":
-            if not _artifact_exists(uid, char_id, data_dict.get("artifact_id")):
+            if not _artifact_exists(uid, char_id, data_dict.get("artifact_id"), visible_refs=visible_refs):
                 raise SpaceError("artifact_not_found", "小组件引用的 HTML 产物不存在", status=404)
         elif widget_kind == "structured":
             if "value" not in data_dict:
@@ -673,6 +675,42 @@ def _remove_space_files(uid: str, char_id: str, space_id: str) -> None:
 
 # ── 空间 CRUD ────────────────────────────────────────────────────────────────
 
+def self_work_key(path: str) -> str:
+    from os.path import normcase
+
+    return normcase(path).replace("\\", "/")
+
+
+def _work_refs(spaces: list[dict]) -> dict[tuple[str, str], list[str]]:
+    refs: dict[tuple[str, str], list[str]] = {}
+    for space in spaces:
+        space_id = space["id"]
+        for entry in space.get("items") or []:
+            if not isinstance(entry, dict):
+                continue
+            kind = entry.get("type")
+            ref = str(entry.get("ref") or "").strip()
+            if kind == "widget":
+                data = entry.get("data")
+                if isinstance(data, dict) and data.get("kind") == "html_artifact":
+                    kind, ref = "artifact_ref", str(data.get("artifact_id") or "").strip()
+            if kind == "artifact_ref":
+                ref = ref.lower()
+            elif kind == "self_ref":
+                ref = self_work_key(ref)
+            if ref and kind in {"artifact_ref", "self_ref"}:
+                bucket = refs.setdefault((kind, ref), [])
+                if space_id not in bucket:
+                    bucket.append(space_id)
+    return refs
+
+
+def work_space_ids(*, user_id: str, char_id: str) -> dict[tuple[str, str], list[str]]:
+    uid, cid = _require_scope(user_id, char_id)
+    with _lock_for(uid, cid):
+        return _work_refs(_load(uid, cid))
+
+
 def list_spaces(*, user_id: str, char_id: str) -> list[dict]:
     uid, cid = _require_scope(user_id, char_id)
     spaces = _load(uid, cid)
@@ -755,22 +793,26 @@ def add_item(
     ref: Any = None,
     title: Any = None,
     data: Any = None,
+    owner_visible_only: bool = False,
 ) -> dict:
     uid, cid = _require_scope(user_id, char_id)
-    kind, ref_value, data_dict = _validate_item_payload(uid, cid, item_type, ref, data)
-    now = time.time()
-    item = {
-        "id": uuid.uuid4().hex,
-        "type": kind,
-        "ref": ref_value,
-        "title": str(title or ""),
-        "data": data_dict,
-        "revision": 1,
-        "created_at": now,
-        "updated_at": now,
-    }
     with _lock_for(uid, cid):
         spaces = _load(uid, cid)
+        kind, ref_value, data_dict = _validate_item_payload(
+            uid, cid, item_type, ref, data,
+            visible_refs=_work_refs(spaces) if owner_visible_only else None,
+        )
+        now = time.time()
+        item = {
+            "id": uuid.uuid4().hex,
+            "type": kind,
+            "ref": ref_value,
+            "title": str(title or ""),
+            "data": data_dict,
+            "revision": 1,
+            "created_at": now,
+            "updated_at": now,
+        }
         space = _find_space(spaces, str(space_id or ""))
         items = space.setdefault("items", [])
         if len(items) >= MAX_ITEMS_PER_SPACE:
@@ -930,6 +972,7 @@ def update_item(
     ref: Any = None,
     data: Any = None,
     expected_revision: Any = None,
+    owner_visible_only: bool = False,
 ) -> dict:
     uid, cid = _require_scope(user_id, char_id)
     with _lock_for(uid, cid):
@@ -978,6 +1021,7 @@ def update_item(
                 ref if ref is not None else item.get("ref"),
                 data if data is not None else item.get("data"),
                 existing_item=item,
+                visible_refs=_work_refs(spaces) if owner_visible_only else None,
             )
         if title is not None:
             item["title"] = str(title)

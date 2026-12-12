@@ -231,3 +231,23 @@ def test_receipt_history_replay_keeps_summary(sandbox, monkeypatch):
     result = asyncio.run(chat_log.get_day(day, x_presence_session=grant.session_id))
     activities = [entry['tool_activity'] for entry in result['entries'] if 'tool_activity' in entry]
     assert activities and activities[0]['summary'] == '生成交互小清单'
+
+def test_generated_template_title_is_hidden_without_touching_tool_input(monkeypatch):
+    published, seen_args, execute = _summary_harness(monkeypatch)
+    payload = {"purpose": "为主人打开资料", "query": "主人原文不应被改写", "summary": "查阅《主人公》"}
+    asyncio.run(tool_activity.execute_visible(
+        execute, "search", payload, "owner", "owner", False, None,
+        origin="assistant_loop", char_id="char"))
+    assert seen_args == [{"query": "主人原文不应被改写"}]
+    assert [event.get("summary") for event in published] == ["查阅《主人公》"] * 2
+
+
+def test_private_draft_activity_does_not_echo_filename(monkeypatch):
+    published, seen_args, execute = _summary_harness(monkeypatch)
+    payload = {"purpose": "保存 draft-secret.txt", "filename": "draft-secret.txt",
+               "content": "private", "private_draft": True}
+    asyncio.run(tool_activity.execute_visible(
+        execute, "write_artifact", payload, "owner", "owner", False, None,
+        origin="assistant_loop", char_id="char"))
+    assert seen_args[0]["filename"] == "draft-secret.txt"
+    assert len(published) == 2 and all("draft-secret" not in str(event) for event in published)

@@ -33,7 +33,7 @@ def _displayable(path: str) -> bool:
 
 def list_library(*, user_id: str, char_id: str, limit: int = 50) -> list[dict[str, Any]]:
     uid, cid = _require_scope(user_id, char_id)
-    records = chat_artifacts.list_artifact_records(uid=uid, char_id=cid, limit=limit)
+    records = chat_artifacts.list_owner_visible_records(uid=uid, char_id=cid, limit=limit)
     out: list[dict[str, Any]] = []
     for record in records:
         payload = chat_artifacts.public_payload(record)

@@ -152,6 +152,7 @@ async def add_item(
         return studio_spaces.add_item(
             space_id, user_id=uid, char_id=cid,
             item_type=body.type, ref=body.ref, title=body.title, data=body.data,
+            owner_visible_only=True,
         )
     except SpaceError as exc:
         _raise_space_error(exc)
@@ -170,7 +171,7 @@ async def update_item(
         return studio_spaces.update_item(
             space_id, item_id, user_id=uid, char_id=cid,
             title=body.title, ref=body.ref, data=body.data,
-            expected_revision=body.expected_revision,
+            expected_revision=body.expected_revision, owner_visible_only=True,
         )
     except SpaceError as exc:
         _raise_space_error(exc)

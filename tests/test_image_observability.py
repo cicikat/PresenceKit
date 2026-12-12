@@ -89,3 +89,24 @@ def test_capacity_compaction_keeps_recent_results(sandbox, monkeypatch):
         ledger.append(source='ocr', result='x'*150 + str(i))
     records=rows(sandbox)
     assert len(records) < 20 and records[-1]['caption'].endswith('19')
+
+@pytest.mark.asyncio
+async def test_vlm_receives_naming_rule_and_drops_noncompliant_plain_caption(sandbox, monkeypatch):
+    from core import llm_client
+    from core.helper_prose import PROSE_NAMING_RULE
+
+    returned = ['主人拿着一把伞', '{"user_id":"owner","caption":"写有「主人公」的招牌"}']
+    calls = AsyncMock(side_effect=[
+        SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))], usage=None)
+        for text in returned
+    ])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=calls)))
+    monkeypatch.setattr(llm_client, '_resolve_vision_config', lambda _: {'model': 'fixture-vl', 'provider': 'fixture'})
+    monkeypatch.setattr(llm_client, '_get_vision_client', lambda _: client)
+    blocks = [{'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,fixture'}}]
+    messages = [{'role': 'user', 'content': blocks}]
+    assert await llm_client.chat(messages, use_vision=True, vision_purpose='chat_upload') == ''
+    assert await llm_client.chat(messages, use_vision=True, vision_purpose='chat_upload') == returned[1]
+    sent = calls.await_args_list[0].kwargs['messages']
+    assert PROSE_NAMING_RULE in sent[0]['content']
+    assert sent[-1]['content'] == blocks

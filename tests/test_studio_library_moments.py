@@ -106,3 +106,24 @@ def test_moments_ignore_yesterday_events(sandbox):
     result = studio_moments.list_today_moments(user_id=UID, char_id=TEST_CHAR_ID, now=now)
     assert result["moments"] == []
     assert written["id"]
+
+@pytest.mark.asyncio
+async def test_role_self_file_reports_actual_space_references(sandbox):
+    from core.character_self import create_self
+    from core.tools.character_self import self_list_tool
+
+    scope = {"user_id": UID, "char_id": TEST_CHAR_ID}
+    path = "notes/todo.md"
+    assert create_self(path, "memo", **scope)["ok"]
+
+    async def inspect():
+        result = json.loads(await self_list_tool(path="notes", **scope))
+        return next(entry for entry in result["entries"] if entry["path"] == path)
+
+    assert (await inspect())["visibility"] == "library_only"
+    space = studio_spaces.create_space(name="wall", **scope)
+    item = studio_spaces.add_item(space["id"], item_type="self_ref", ref=path, **scope)
+    assert (await inspect())["visibility"] == "in_space"
+    assert (await inspect())["space_ids"] == [space["id"]]
+    studio_spaces.delete_item(space["id"], item["id"], **scope)
+    assert (await inspect())["visibility"] == "library_only"
