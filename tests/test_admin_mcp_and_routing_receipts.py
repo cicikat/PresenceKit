@@ -1,12 +1,14 @@
 """P0-07: in-process admin requests, synthetic config and an offline two-tool server."""
+import json
 import secrets
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from admin import auth
+from admin import auth, config_control
 from core import config_loader
 
 MCP = "/settings/mcp"
@@ -120,3 +122,104 @@ def test_mcp_reconnect_reports_runtime_without_writing(panel, result, expected):
     assert response.json()["reload_status"] == expected
     assert config_loader.get_config_path().read_bytes() == before
     mcp_client.reload_server_from_config.assert_awaited_once_with("sample")
+
+
+@pytest.fixture
+def cards(panel, sandbox, monkeypatch):
+    from core import asset_registry, character_context
+    from core.asset_registry import AssetEntry, AssetRegistry
+
+    registry = AssetRegistry.__new__(AssetRegistry)
+    registry._by_id_kind = {}
+    files = {}
+    for name, profile in (("iris", "main"), ("fern", "main"), ("sage", "default")):
+        path = sandbox.character_card_write_path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({
+            "name": name,
+            "description": "fixture",
+            "presence_ext": {"model_routing": profile, "fixture": name},
+        }), encoding="utf-8")
+        files[name] = path
+        registry._by_id_kind[(name, "character")] = AssetEntry(
+            id=name, label=name, filename=path.name, kind="character", hidden=False, source_path=path,
+        )
+    monkeypatch.setattr(asset_registry, "get_registry", lambda: registry)
+    monkeypatch.setattr(asset_registry, "reload_registry", lambda: registry)
+    monkeypatch.setattr(character_context, "configured_character_id", lambda: None)
+    return files
+
+
+def _snapshot(cards):
+    return (_disk()["model_presets"],
+            {name: json.loads(path.read_bytes()) for name, path in cards.items()})
+
+
+def _apply(panel, operation):
+    if operation == "rename":
+        return panel.post(PROFILES + "main/rename", json={"new_name": "later"})
+    return panel.delete(PROFILES + "main")
+
+
+@pytest.mark.parametrize("operation", ["rename", "delete"])
+def test_routing_commit_preserves_unrelated_bindings(panel, cards, operation):
+    from core.model_registry import resolve_routing_info
+
+    original = _snapshot(cards)
+    response = _apply(panel, operation)
+    assert response.status_code == 200
+    assert set(response.json()["rewritten_character_cards"]) == {"iris", "fern"}
+    cfg, current = _snapshot(cards)
+    assert "main" not in cfg["routing_profiles"] and "main" not in cfg.get("fallback_routes", {})
+    assert current["sage"] == original[1]["sage"]
+    next_profile = "later" if operation == "rename" else "default"
+    assert cfg["active_routing"] == next_profile
+    assert config_loader.get_config()["model_presets"] == cfg
+    if operation == "rename":
+        assert cfg["fallback_routes"]["later"] == {"chat": "beta"}
+    for name in ("iris", "fern"):
+        assert current[name]["presence_ext"].get("model_routing") == ("later" if operation == "rename" else None)
+        assert current[name]["presence_ext"]["fixture"] == name
+        view = resolve_routing_info(name)
+        assert view["effective_profile"] == next_profile
+        assert view["resolved_chat_preset"] == ("alpha" if operation == "rename" else "beta")
+
+
+@pytest.mark.parametrize("operation", ["rename", "delete"])
+@pytest.mark.parametrize("fault", ["second_card", "config"])
+def test_routing_failed_commit_leaves_original_consistent(panel, cards, operation, fault, monkeypatch):
+    from core import llm_client
+
+    before = _snapshot(cards)
+    failures = []
+
+    def config_rejected(*_args, **_kwargs):
+        failures.append("config")
+        return False
+
+    write_text = Path.write_text
+
+    def reject_second(path, *args, **kwargs):
+        if path == cards["fern"] and not failures:
+            failures.append("second_card")
+            raise OSError("synthetic write failure")
+        return write_text(path, *args, **kwargs)
+
+    if fault == "config":
+        monkeypatch.setattr(config_control, "safe_write_text", config_rejected)
+    else:
+        monkeypatch.setattr(Path, "write_text", reject_second)
+    response = _apply(panel, operation)
+    assert failures == [fault], "the intended fault point was not reached"
+    after = _snapshot(cards)
+    changed = [name for name in cards if before[1][name] != after[1][name]]
+    assert (response.status_code >= 400, before[0] == after[0], changed) == (True, True, [])
+    assert config_loader.get_config()["model_presets"] == before[0]
+    llm_client.reload_client.assert_not_awaited()
+
+
+def test_routing_invalid_update_by_itself_preserves_old_state(panel, cards):
+    before = _snapshot(cards)
+    response = panel.put(PROFILES + "main", json={"chat": "missing"})
+    assert response.status_code == 422
+    assert _snapshot(cards) == before
