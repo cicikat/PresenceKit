@@ -1,0 +1,35 @@
+# 管理面板审计 v2 · 04 锁住编辑角色
+
+**阶段 R：先复现，不改产品。** 隔离基线 `a2e0cb5b825d3ddfb2b96899b29034974cc482c4`（含 PK-23B、24、25）；等 01 的路径与热重载验收后再施工。禁止直接合入此红测提交。只在临时目录生成两张公开测试卡 A、B 和一次性身份；不接触用户配置、真实清理、服务或模型。
+
+## 可复跑门槛
+
+使用后端测试环境，第二条另需 Playwright 与 Edge 或 Chromium：
+
+```powershell
+python -B -m pytest --tb=short -q tests/test_admin_p0_04_editor.py
+python -B -m pytest --tb=short -q tests/admin_p0_04_browser.py
+```
+
+- 首条 10 失败、1 通过，均为预期行为断言。直接挂真实管理应用，TestClient；临时配置和角色目录，基线两处 CONFIG_FILE 常量指向同一临时文件以排除 01 的干扰。旧清理、画像保存和时间事实记账换成无写入替身。
+- 第二条 6 失败、1 通过。Windows 沙箱无法启动 Edge，独立无头 Edge 复跑。由 `/` 登录，点全局搜索、页面、选择器及原控件；同源请求用 TestClient 送真实 FastAPI 根页、静态资源、鉴权及目标接口，未启动公网监听；非目标看板返回空响应，外站请求拦截。这不是线上全链验收。
+- 1440、480、360 CSS px 均重现两种误写（不是 6 种缺陷）。1440 下保留 A 请求，到 B 已显示才返回，再模拟 A 503，这两次均保持 B。未声称页面所有慢请求均安全。
+
+## 读写及生效核对
+
+|入口 / 字段|读取 → 写入与生效点|基线断言 / 处置|
+|---|---|---|
+|功能中心 `/settings/feature-flags` 的 `char_id, flags.session_working_memory_anchor`|全局默认及角色覆盖；`session_working_memory_settings` 逐卡解析|API：查询 A、正文 B 误改 B；查询 A 未带正文目标误改全局，A/B 继承同变；旧修订可覆盖新值。对照：显式正文 A、运行 B 时只有 A 改，回读与消费者均一致。保留 PK-24。|
+|功能中心表情包 `/sticker-config` 的 `enabled`|全局 → 全局；`settings_misc.update_sticker_config` 写临时 YAML 并触发重载|浏览器：编辑 A 仍可点击，原为 false 的全局值变 true。需改共享项在角色页只读，提供全局入口。未调用真实表情服务。|
+|梦境 `/dream/settings` 的 `scenario_injection_mode`|角色 → `dream_settings.load/save`；仅下一场剧本梦|浏览器与 API：在 A 读取，切运行 B，原表单修改了 B。查询 A、正文 B 或无正文目标都写 B；旧修订可覆盖新值。显式正文 A 写对。已有“下一场”提示，保留；未启动真实梦境。|
+|旧画像重置 `/users/{uid}/profile`|GET 返回 A，PUT 送往 `user_profile.save`|仅 API，未绑定的旧表单切换后目标为 B。无实际保存。|
+|旧短期清理 `/memory/{uid}/short-term`|GET 返回 A，DELETE 送往 `short_term.clear`|仅 API，替身收到 B。|
+|旧全部清理 `/users/{uid}/memory`|画像 GET 返回 A，DELETE 送往 `short_term.clear, user_profile.clear`|仅 API，两替身收到 B。|
+|角色快速切换 `#feature-flag-context`|编辑选择 → `setFeatureFlagContext`；已有请求序号|浏览器：迟到、失败对照均绿；不重写原有防护。|
+
+## 下一阶段边界
+
+- `docs/contracts/three-repo/settings-scope-matrix.md` 约定角色覆盖优先、共享项不得伪装角色写。旧文档对“无目标”用活动角色兜底，无法证明原读取对象；需区分显式全局、明确角色、旧调用，核对三端和现有直接调用。旧“只接线 4 项”过时，PK-24 后登记已为 6 项，不在 04 重做 05 的消费者。
+- 目标：保存绑定读取时实例、角色及修订，冲突不覆盖草稿。旧接口仅允许原对象或明确拒绝。双编辑回归以标准 ETag / If-Match 为候选，若采用不同修订载体应跟随真实契约，但不得削弱防止旧表单覆盖的断言。
+- `index.html` 有旧清理按钮，`status-users.js` 存在 `openMemModal` 定义，未发现静态调用方。没有证明普通用户可从主导航进入，不新建删除入口。其他共享项、工具状态表与角色选择、梦境预设只做静态登记，不把本次两项浏览器复现外推为全面验证。
+- 01 通过后补实际绑定、刷新、冲突草稿、其它共享项与状态表、独立问卷及主题/键盘/宽度、兼容与架构门槛；本阶段无产品改动、推送、部署。撤回仅需丢弃隔离分支上的测试和本记录，无数据迁移。
