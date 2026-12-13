@@ -155,35 +155,13 @@
     });
   }
 
-  function areaLinks(container) {
+  function prepareLandingCards(container) {
     for (const card of container.querySelectorAll('.moduleentry, .detailtile')) {
-      if (card.querySelector('.task-links')) continue;
-      const action = card.querySelector('button[data-action-args]');
+      const action = card.querySelector('button[data-action="goto"][data-action-args]');
       if (!action) continue;
-      const [key, section] = JSON.parse(action.dataset.actionArgs);
-      let tasks;
-      if (action.dataset.action === 'openAreaDrawer') {
-        tasks = DATA.areas[key]?.[2];
-      } else if (section || !pageInfo(key)) {
-        action.dataset.iaDirect = 'true';
-      } else {
-        tasks = sectionList(key)?.filter(([id]) => id !== 'behavior-index')
-          .map(([id, name, fallback]) => [name, fallback, key, id]);
-        if (!tasks?.length) action.dataset.iaDirect = 'true';
-      }
-      if (!tasks?.length) continue;
-      const links = document.createElement('div');
-      links.className = 'task-links';
-      for (const [name, fallback, page, part, focus] of tasks) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.i18n = name;
-        button.textContent = label(name, fallback);
-        button.addEventListener('click', () => gotoSectionView(page, part, focus));
-        links.append(button);
-      }
-      card.querySelector(':scope > p')?.remove();
-      card.append(links);
+      const [page, section] = JSON.parse(action.dataset.actionArgs);
+      const sections = sectionList(page)?.filter(([id]) => id !== 'behavior-index');
+      if (section || !pageInfo(page) || !sections?.length) action.dataset.iaDirect = 'true';
     }
   }
 
@@ -243,7 +221,7 @@
     if (isLanding(page) || !pageInfo(page)) {
       sections.forEach((el) => el.classList.remove('ia-hidden'));
       if (isLanding(page)) {
-        areaLinks(container);
+        prepareLandingCards(container);
         recordView(page, null);
       }
       renderCrumb(page, null);
