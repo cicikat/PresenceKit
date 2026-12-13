@@ -1,10 +1,9 @@
 #page-feature-center .center-search {
   display:flex;
-  align-items:center;
-  gap:14px;
+  justify-content:flex-end;
   margin-bottom:16px;
 }
-#page-feature-center .center-search .settings-search { flex:1; width:auto; margin:0; min-width:0; }
+#page-feature-center .center-search .settings-search { flex:0 1 22rem; width:min(100%,22rem); margin:0; min-width:0; }
 #feature-center-list { container-type:inline-size; }
 #feature-center-list [hidden] { display:none; }
 #feature-center-list .center-context,

@@ -78,7 +78,8 @@ def cancel_bulk(m):
     button.click()
     dialog = page.locator("dialog.pk-permission-preview")
     dialog.wait_for()
-    assert "get_time" in dialog.text_content() and "Path C" in dialog.text_content()
+    assert "get_time" in dialog.text_content() and "仅此角色" in dialog.text_content()
+    assert not dialog.get_by_role("checkbox").count()
     assert "fixture_a" in dialog.text_content()
     dialog.get_by_role("button", name="取消", exact=True).click()
     dialog.wait_for(state="detached")
@@ -148,10 +149,13 @@ def explicit_review(m):
     page.locator("#workbench-enable-internal-tools").click()
     dialog = page.locator("dialog.pk-permission-preview")
     dialog.wait_for()
-    dialog.get_by_role("checkbox").check()
+    assert "仅此角色" in dialog.text_content() and "fixture_a" in dialog.text_content()
+    assert not dialog.get_by_role("checkbox").count()
+    unchanged = m.file.read_bytes()
     with page.expect_response(lambda r: r.url.endswith("/enable-all-internal")) as reply:
         dialog.locator(".btn-primary").click()
     assert reply.value.status == 200, reply.value.status
+    assert m.file.read_bytes() == unchanged
     after = store.load("10001", "fixture_a")["config"]
     assert set(after["tools"]) - set(role.get("tools", {})) == set(reply.value.json()["autonomy_changed"])
     assert len(reply.value.json()["autonomy_changed"]) > 0
@@ -160,6 +164,53 @@ def explicit_review(m):
     page.close()
     return {"narrow_review_cancel": True, "stale_preserves_draft": True, "confirm_global_only": True,
             "confirm_routes": True, "confirm_explicit_role_only": True}
+
+
+def scoped_workbench(m):
+    from core.autonomy import store
+    page = m.page()
+    assert m.login(page)
+    page.set_default_timeout(30000)
+    home = page.locator('a[data-page="module-workbench"]')
+    button = page.locator("#workbench-enable-internal-tools")
+    picker = page.locator("#feature-flag-context")
+    dialog = page.locator("dialog.pk-permission-preview")
+    current = m.file.read_bytes()
+    active = store.load("10001", "fixture_a")["config"]
+    inactive = store.load("10001", "fixture_b")["config"]
+    home.click()
+    for value in ("fixture_b", ""):
+        page.locator("#page-module-workbench button[data-action-args*='workbench-features']").click()
+        page.locator(".ia-drawer-row").first.click()
+        picker.wait_for()
+        with page.expect_response(lambda r: "/settings/feature-flags" in r.url and r.request.method == "GET"):
+            picker.select_option(value)
+        page.wait_for_function("v => !document.querySelector('#feature-center-list [inert]') && document.querySelector('#feature-flag-context').value===v", arg=value)
+        home.click()
+        button.click()
+        dialog.wait_for()
+        assert not dialog.get_by_role("checkbox").count()
+        if value:
+            assert "仅此角色" in dialog.text_content() and "fixture_b" in dialog.text_content()
+            assert "全局 · 所有角色" not in dialog.text_content()
+        else:
+            assert "全局 · 所有角色" in dialog.text_content() and "仅此角色" not in dialog.text_content()
+        with page.expect_response(lambda r:r.url.endswith("/enable-all-internal")) as saved:
+            dialog.locator(".btn-primary").click()
+        assert saved.value.status == 200
+        result = saved.value.json()
+        assert store.load("10001", "fixture_a")["config"] == active
+        if value:
+            assert result["target"] == {"mode": "character", "char_id": "fixture_b"}
+            assert result["autonomy_changed"]
+            assert m.file.read_bytes() == current
+            assert store.load("10001", "fixture_b")["config"] != inactive
+            inactive = store.load("10001", "fixture_b")["config"]
+        else:
+            assert result["target"] == {"mode": "global"} and not result["autonomy_changed"]
+            assert store.load("10001", "fixture_b")["config"] == inactive
+    page.close()
+    return {"explicit_editor_role": True, "explicit_global_workbench": True}
 
 
 def identities(m):
@@ -254,6 +305,7 @@ if __name__ == "__main__":
         reload_config()
         checks.update(identities(m))
         checks.update(explicit_review(m))
+        checks.update(scoped_workbench(m))
         failures = [k for k, ok in checks.items() if not ok]
         print(json.dumps({"checks": len(checks), "failed": failures, "js_errors": m.errors}))
         assert not failures and not m.errors

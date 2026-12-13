@@ -24,6 +24,15 @@ function lockSharedControls(root, locked) {
 function bindCenterEditor(root, editor, data) {
   centerEditor = editor;
   editor.required = !!data?.context;
+  const context = data?.context;
+  const char = featureFlagContextChar;
+  const matched = char
+    ? context?.mode === 'character' && context.char_id === char && data.characters?.some(c => c.id === char)
+    : context?.mode === 'global_default' && context.char_id === null;
+  editor.workbench = editor.tag && matched ? {
+    session: _loginSequence, request: featureFlagContextRequest,
+    target: char ? {mode:'character', char_id:char} : {mode:'global'},
+  } : null;
   lockSharedControls(root, !!featureFlagContextChar);
   const running = data?.context?.running_char_id;
   const name = data?.characters?.find(c => c.id === running)?.label || running || '—';

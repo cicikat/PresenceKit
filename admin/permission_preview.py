@@ -79,7 +79,21 @@ def _role_additions(names, config):
     return additions
 
 
-class Plan:
+class BoundPreview:
+    def preview(self):
+        now = int(time.time())
+        return {**self.changes, "receipt": f"{now}.{_signature(now, self.data)}"}
+
+    def verify(self, approval: Confirmation | None):
+        stamp, _, signature = (approval.receipt if approval else "").partition(".")
+        if (not stamp.isascii() or not stamp.isdecimal() or not 0 <= time.time() - int(stamp) <= _TTL
+                or not signature.isascii() or not hmac.compare_digest(signature, _signature(int(stamp), self.data))
+                or (approval.include_role and not self.additions)):
+            log_event("admin_preview_rejected", label=self.actor, path=self.entry)
+            raise HTTPException(409, "请重新预览并确认，未写入")
+
+
+class Plan(BoundPreview):
     def __init__(self, cfg, auth, entry, *, tools=None, routing=None):
         self.actor = auth.label
         self.entry = entry
@@ -99,18 +113,6 @@ class Plan:
             "role": {"character": self.char, "owner": self.uid, "tools": sorted(self.additions)},
         }
         self.data = [self.actor, entry, cfg.original, cfg, self.changes, self.original]
-
-    def preview(self):
-        now = int(time.time())
-        return {**self.changes, "receipt": f"{now}.{_signature(now, self.data)}"}
-
-    def verify(self, approval: Confirmation | None):
-        stamp, _, signature = (approval.receipt if approval else "").partition(".")
-        if (not stamp.isascii() or not stamp.isdecimal() or not 0 <= time.time() - int(stamp) <= _TTL
-                or not signature.isascii() or not hmac.compare_digest(signature, _signature(int(stamp), self.data))
-                or (approval.include_role and not self.additions)):
-            log_event("admin_preview_rejected", label=self.actor, path=self.entry)
-            raise HTTPException(409, "请重新预览并确认，未写入")
 
     def apply_role(self, approval: Confirmation):
         if not approval.include_role:

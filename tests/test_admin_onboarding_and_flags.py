@@ -167,10 +167,10 @@ def test_enable_all_internal_tools_skips_external_and_frozen(tmp_path, monkeypat
         endpoint = "/settings/tools/enable-all-internal"
         original = path.read_bytes()
         assert client.post(endpoint, headers=headers).status_code == 422
-        plan = client.post(endpoint + "/preview", headers=headers).json()
+        plan = client.post(endpoint + "/preview", headers=headers, json={"mode": "global"}).json()
         assert "get_time" in plan["global"]["enabled"]
         assert path.read_bytes() == original
-        res = client.post(endpoint, headers=headers, json={"receipt": plan["receipt"]})
+        res = client.post(endpoint, headers=headers, json={"target": plan["target"], "receipt": plan["receipt"]})
         assert res.status_code == 200
         data = res.json()
         assert data["ok"] is True

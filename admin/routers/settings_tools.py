@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file, applying_saved_config
-from admin.permission_preview import Confirmation, Plan
+from admin.workbench_tools import ToolTarget, WorkbenchConfirmation, WorkbenchPlan
 from core.config_loader import get_config
 from core.tool_presets import normalize_tool_presets
 
@@ -420,27 +420,39 @@ def apply_enable_all_internal_tools(full_cfg: dict) -> dict:
     }
 
 
-@router.post("/settings/tools/enable-all-internal/preview", summary="预览内置工具权限变更")
-async def preview_internal_tools(auth=Depends(require_scopes("admin"))):
+def _workbench_plan(target, auth):
+    from copy import deepcopy
+
     cfg = read_config_file(CONFIG_FILE)
-    summary = apply_enable_all_internal_tools(cfg)
-    return Plan(cfg, auth, "workbench", tools=summary).preview()
+    proposal = cfg if target.mode == "global" else deepcopy(cfg)
+    summary = apply_enable_all_internal_tools(proposal)
+    return WorkbenchPlan(cfg, auth, target, summary), cfg, summary
+
+
+@router.post("/settings/tools/enable-all-internal/preview", summary="预览内置工具权限变更")
+async def preview_internal_tools(target: ToolTarget, auth=Depends(require_scopes("admin"))):
+    plan, _, _ = _workbench_plan(target, auth)
+    return plan.preview()
 
 
 @router.post("/settings/tools/enable-all-internal", summary="确认内置工具权限变更")
-async def enable_all_internal_tools(approval: Confirmation, auth=Depends(require_scopes("admin"))):
+async def enable_all_internal_tools(approval: WorkbenchConfirmation, auth=Depends(require_scopes("admin"))):
     from admin.audit import log_event
     from core import config_loader
 
-    full_cfg = read_config_file(CONFIG_FILE)
-    summary = apply_enable_all_internal_tools(full_cfg)
-    plan = Plan(full_cfg, auth, "workbench", tools=summary)
+    plan, full_cfg, summary = _workbench_plan(approval.target, auth)
     plan.verify(approval)
+    if approval.target.mode != "global":
+        try:
+            result = plan.apply_character()
+        except Exception:
+            log_event("admin_role_tools_failed", label=auth.label, path="workbench")
+            raise
+        log_event("admin_role_tools_saved", label=auth.label, path="workbench")
+        return result
     write_config_file(CONFIG_FILE, full_cfg)
     log_event("admin_global_tools_saved", label=auth.label, path="workbench")
     with applying_saved_config():
         config_loader.reload_config()
-        autonomy_changed = plan.apply_role(approval)
-        if autonomy_changed:
-            log_event("admin_role_tools_saved", label=auth.label, path="workbench")
-        return {"ok": True, **summary, "autonomy_changed": autonomy_changed, **_response(get_config())}
+        return {"ok": True, "target": {"mode": "global"}, **summary,
+                "autonomy_changed": [], **_response(get_config())}

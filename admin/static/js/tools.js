@@ -229,17 +229,57 @@ async function saveWeatherProxy() {
   } finally { input.removeAttribute('aria-busy'); }
 }
 
+function workbenchToolTarget() {
+  const picker = document.getElementById('feature-flag-context');
+  if (!picker && !featureFlagContextRequest && !featureFlagContextChar) return {mode:'running'};
+  const bound = centerEditor.workbench;
+  if (!picker || picker.disabled || !bound || !centerEditor.tag || bound.session !== _loginSequence
+      || bound.request !== featureFlagContextRequest || picker.value !== featureFlagContextChar
+      || (bound.target.char_id || '') !== picker.value) {
+    throw new Error(designText('请在功能开关中重新选择编辑对象', 'Choose the editing target in Feature switches again'));
+  }
+  return bound.target;
+}
+
 async function enableAllInternalTools(button) {
+  if (button?.disabled) return;
   if (button) button.disabled = true;
   try {
     const path = '/settings/tools/enable-all-internal';
-    const approval = await reviewPermissionChanges(await api('POST', '/settings/tools/enable-all-internal/preview'));
+    const target = workbenchToolTarget();
+    const session = _loginSequence;
+    const context = featureFlagContextRequest;
+    const stillCurrent = () => {
+      const selected = workbenchToolTarget();
+      if (session !== _loginSequence || context !== featureFlagContextRequest ||
+          selected.mode !== target.mode || selected.char_id !== target.char_id) {
+        throw new Error(designText('编辑对象已变化，请重新预览', 'Editing target changed. Review again.'));
+      }
+    };
+    const plan = await api('POST', '/settings/tools/enable-all-internal/preview', target);
+    stillCurrent();
+    if (plan?.target?.mode !== target.mode || plan.target.char_id !== target.char_id ||
+        (target.mode !== 'global' && (!plan.role?.character || (target.char_id && plan.role.character !== target.char_id)))) {
+      throw new Error(designText('无法核对编辑对象', 'Cannot verify editing target'));
+    }
+    const approval = await reviewPermissionChanges(plan);
     if (!approval) return;
+    stillCurrent();
     const result = await api('POST', path, approval);
-    if (!result?.ok) throw new Error('未确认授权结果，请刷新核对');
-    _toolsControl = result;
-    if (document.getElementById('tools-registry-list')) _renderToolsPage();
-    toast(approval.include_role ? '全局和角色权限已保存' : '全局已保存，角色自主权限未变', 'ok');
+    if (!result?.ok || result.target?.mode !== target.mode || result.target.char_id !== target.char_id ||
+        (target.mode !== 'global' && result.role?.character !== plan.role.character)) {
+      throw new Error(designText('未确认授权结果，请刷新核对', 'Could not verify the result. Refresh to check.'));
+    }
+    if (session !== _loginSequence) return;
+    if (target.mode === 'global') {
+      _toolsControl = result;
+      if (document.getElementById('tools-registry-list')) _renderToolsPage();
+      if (typeof refreshToolExecutionStates === 'function') refreshToolExecutionStates(result.tools);
+      toast(designText('全局工具权限已保存', 'Global tool permissions saved'), 'ok');
+    } else {
+      toast(designText('角色工具权限已保存：', 'Tool permissions saved for ') + result.role.character, 'ok');
+    }
+    if (typeof queueCenterState === 'function') queueCenterState();
   } catch (error) {
     toast(error.configSaved ? error.message : t('settings_center.save_error', '保存失败：{error}', { error: error.message }), 'err');
   } finally {
