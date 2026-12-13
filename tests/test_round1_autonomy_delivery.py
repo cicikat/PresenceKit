@@ -108,7 +108,7 @@ async def test_mobile_ack_confirms_only_matching_autonomy_receipt(sandbox,monkey
     monkeypatch.setattr(registry,"_channels",{"mobile":mobile})
     monkeypatch.setattr("channels.mobile.schedule_signal_publish",lambda *a,**k:None)
     monkeypatch.setattr("channels.fcm_publisher.schedule",lambda *a,**k:False)
-    monkeypatch.setattr("channels.mobile._is_tts_available",lambda:False)
+    monkeypatch.setattr("channels.mobile._is_tts_available",lambda char_id=None:False)
     monkeypatch.setattr("core.pipeline_registry.get",lambda:_FakePipeline())
     monkeypatch.setattr(talk_gate,"check",lambda *a,**k:("allow","ok"))
     monkeypatch.setattr("core.proactive.ledger.record_send",lambda *a,**k:None)

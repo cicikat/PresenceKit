@@ -80,6 +80,11 @@ def current_view():
     return state
 
 
+def diagnostic_state(request: Request) -> str:
+    _guard(request)
+    return current_view()["state"]
+
+
 @router.get("/settings/relay/mobile")
 async def status(request: Request):
     _guard(request)

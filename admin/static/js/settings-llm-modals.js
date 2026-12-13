@@ -325,7 +325,7 @@ async function submitProfileModal() {
           '“{before}”更名为“{after}”，同时更新角色：{roles}。', {
             before:previousName, after:name, roles:preview.characters.join(', '),
           }))) return;
-      await api('POST', path + '/rename', {new_name:name, changes:body, revision:preview.revision});
+      await api('POST', `/model-presets/routing-profiles/${encodeURIComponent(previousName)}/rename`, {new_name:name, changes:body, revision:preview.revision});
     } else {
       await api('PUT', '/model-presets/routing-profiles/' + encodeURIComponent(name), body);
     }

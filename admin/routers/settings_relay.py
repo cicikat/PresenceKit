@@ -43,8 +43,7 @@ async def diagnostics(request: Request, auth=Depends(require_scopes("admin", str
     if origin == "legacy":
         relay_state = _legacy_state(get_config())
     else:
-        settings_mobile_relay._guard(request)
-        relay_state = settings_mobile_relay.current_view()["state"]
+        relay_state = settings_mobile_relay.diagnostic_state(request)
     try:
         char = character_context.configured_character_id() or ""
     except (OSError, ValueError, RuntimeError):

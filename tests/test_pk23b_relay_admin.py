@@ -88,6 +88,19 @@ def test_admin_scope_and_transport(panel):
     assert b.client.get("http://api.example.org"+API, headers=HEADERS).status_code == 403
     assert not list(b.directory.iterdir())
 
+def test_managed_relay_diagnostics_keeps_admin_scope_and_secure_origin(panel):
+    path = "/settings/relay/diagnostics"
+    good = panel.client.get(path, headers=HEADERS)
+    assert good.status_code == 200, good.text
+    assert good.json()["relay"] == "empty"
+    assert good.headers["cache-control"] == "no-store"
+    mobile = {**HEADERS, "Authorization": "Bearer fixture-mobile"}
+    foreign = {**HEADERS, "Origin": "https://foreign.example.org"}
+    assert panel.client.get(path, headers=mobile).status_code == 403
+    assert panel.client.get(path, headers=foreign).status_code == 403
+    assert panel.client.get("http://api.example.org" + path, headers=HEADERS).status_code == 403
+
+
 def test_stale_role_version_and_operator_precedence(panel, monkeypatch):
     b = panel
     initial = status(b)

@@ -252,7 +252,7 @@ async function runImagePresetAction(name, clear) {
   try {
     const result = clear
       ? await api('DELETE', path + '/capabilities', undefined, {signal: controller.signal})
-      : await api('POST', path + '/test', {}, {signal: controller.signal});
+      : await api('POST', `/image-gen-presets/presets/${encodeURIComponent(name)}/test`, {}, {signal: controller.signal});
     if (!current()) return;
     if (clear && !result.ok) throw new Error();
     const text = clear ? igText(`已清除 ${result.cleared} 条缓存`, `Cleared ${result.cleared} cache entries`) : imageTestResult(result);

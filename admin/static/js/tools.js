@@ -233,7 +233,7 @@ async function enableAllInternalTools(button) {
   if (button) button.disabled = true;
   try {
     const path = '/settings/tools/enable-all-internal';
-    const approval = await reviewPermissionChanges(await api('POST', path + '/preview'));
+    const approval = await reviewPermissionChanges(await api('POST', '/settings/tools/enable-all-internal/preview'));
     if (!approval) return;
     const result = await api('POST', path, approval);
     if (!result?.ok) throw new Error('未确认授权结果，请刷新核对');

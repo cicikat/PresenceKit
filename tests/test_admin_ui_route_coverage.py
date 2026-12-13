@@ -19,6 +19,8 @@ import inspect
 import re
 from pathlib import Path
 
+import pytest
+
 from admin_static_assets import STATIC
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -201,11 +203,12 @@ def _loaded_ui_source():
             if attrs.get("data-page-fragment"):
                 self.paths.add(f"pages/{attrs['data-page-fragment']}.html")
 
-    shell = (STATIC / "index.html").read_text(encoding="utf-8")
+    shells = [(STATIC / name).read_text(encoding="utf-8") for name in ("index.html", "onboarding.html")]
     assets = Assets()
-    assets.feed(shell)
+    for shell in shells:
+        assets.feed(shell)
     assert assets.paths
-    source = "\n".join([shell, *((STATIC / path).read_text(encoding="utf-8") for path in sorted(assets.paths))])
+    source = "\n".join([*shells, *((STATIC / path).read_text(encoding="utf-8") for path in sorted(assets.paths))])
     # Normalize encoded path concatenations as well as template literals.
     return re.sub(r'''['"]\s*\+\s*encodeURIComponent\([^;\n]+?\)(?:\s*\+\s*['"])?''', "PARAM", source)
 
@@ -218,6 +221,17 @@ def _path_pattern(full_path: str) -> re.Pattern:
         for seg in segments
     ]
     return re.compile("/".join(parts))
+
+
+@pytest.mark.parametrize("path", (
+    "/image-gen-presets/presets/{name}/test",
+    "/model-presets/routing-profiles/{name}/rename",
+    "/settings/tools/enable-all-internal/preview",
+    "/settings/onboarding/preview",
+))
+def test_recent_panel_posts_are_discoverable(path):
+    assert ("POST", path) not in NO_ADMIN_UI_WHITELIST
+    assert _path_pattern(path).search(_loaded_ui_source()), path
 
 
 def test_no_admin_ui_whitelist_entries_are_stale():
