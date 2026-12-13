@@ -213,17 +213,17 @@ function _renderPresetsTable(presets) {
     return `
       <tr>
         <td><strong>${escapedName}</strong></td>
-        <td><span class="badge badge-accent">${escapeHtml(p.provider_kind || '?')}</span></td>
-        <td><span class="badge">${escapeHtml(p.api_protocol || 'chat_completions')}</span></td>
-        <td><code style="font-family:var(--mono);font-size:12px">${escapeHtml(p.model || '')}</code></td>
-        <td style="font-size:12px;color:var(--muted)">${escapeHtml(p.base_url || '')}</td>
-        <td style="white-space:nowrap">
+        <td data-label="Provider"><span class="badge badge-accent">${escapeHtml(p.provider_kind || '?')}</span></td>
+        <td data-label="Protocol"><span class="badge">${escapeHtml(p.api_protocol || 'chat_completions')}</span></td>
+        <td data-label="Model"><code style="font-family:var(--mono);">${escapeHtml(p.model || '')}</code></td>
+        <td data-label="Base URL" style="color:var(--muted)">${escapeHtml(p.base_url || '')}</td>
+        <td>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="testPreset">测试</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="openPresetModal" data-action-args='${escapeHtml(JSON.stringify([name]))}'>编辑</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="confirmDeletePreset" data-action-args='${escapeHtml(JSON.stringify([name]))}'>删除</button>
         </td>
       </tr>
-      <tr class="mr-test-row" style="display:none"><td colspan="6" style="font-size:12px" data-preset-test-result></td></tr>
+      <tr class="mr-test-row" style="display:none"><td colspan="6" data-preset-test-result></td></tr>
     `;
   }).join('');
   el.innerHTML = `<div class="tbl-wrap"><table>
@@ -261,7 +261,7 @@ function _renderProfilesTable(profiles, presets, fallbackRoutes, routingEffectiv
       <tr>
         <td><strong>${escapedName}</strong>${name === _mrData.active_routing ? ' <span class="badge badge-success">生效中</span>' : ''}</td>
         <td>${chips}${extraFallback}${refuseHint}</td>
-        <td class="pk-nowrap">
+        <td>
           <button class="btn btn-ghost btn-sm" data-profile-name="${escapedName}" data-action="openProfileModal">${t('common.edit', '编辑')}</button>
           <button class="btn btn-ghost btn-sm" data-profile-name="${escapedName}" data-action="confirmDeleteProfile">${t('common.delete', '删除')}</button>
         </td>

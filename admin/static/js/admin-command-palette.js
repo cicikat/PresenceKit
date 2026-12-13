@@ -47,19 +47,12 @@
   const quick = window.AdminQuickTargets;
 
   function _choices() {
-    return [..._commandEntries().map(entry => ({...entry, kind:'page', id:'page:' + entry.page})), ...quick.entries()];
+    const pages = _commandEntries().map(entry => ({...entry, kind:'page', id:'page:' + entry.page}));
+    const fields = _switchEntries.map(entry => entry.labelKey
+      ? {...entry, label:t(entry.labelKey, entry.label)} : entry);
+    return [...pages, ...quick.entries(), ...fields, ..._featureCenterEntries()];
   }
 
-  // --- Switch index -------------------------------------------------------
-  // Built at runtime from real sources only (no hand-maintained table):
-  // 1. Each page fragment is fetched once (same versioned URL the shell
-  //    itself loads, so it is normally already cached) and parsed for real
-  //    checkbox switches: their DOM id, visible label and i18n key.
-  // 2. Feature-center flag switches come from centerFeatureNames(), the
-  //    same label source the feature-center page renders from; switches
-  //    already present in the live DOM (e.g. tool switches after visiting
-  //    feature-center) are picked up from their data-center-* attributes.
-  // Any fragment that fails to load simply contributes no entries.
   let _switchEntries = [];
   let _switchEntriesPromise = null;
 
@@ -73,52 +66,73 @@
     return aliases;
   }
 
-  function _fragmentSwitchEntries(page, doc) {
+  function _fragmentFields(page, doc) {
     const entries = [];
-    doc.querySelectorAll('input[type="checkbox"][id]').forEach(input => {
-      const labelEl = input.closest('label')
-        || doc.querySelector(`label[for="${input.id}"]`);
-      let label = labelEl ? labelEl.textContent.trim().replace(/\s+/g, ' ') : '';
-      const keyEl = (labelEl && labelEl.querySelector('[data-i18n]'))
-        || input.closest('[data-i18n]');
-      const i18nKey = keyEl ? keyEl.getAttribute('data-i18n') : '';
-      const aliases = [input.id];
+    const controls = doc.querySelectorAll('input[id],select[id],textarea[id]');
+    for (const input of controls) {
+      if (input.matches('[type=hidden],[type=file],[type=password],[type=button],[type=submit]') ||
+          input.closest('.modalback,[role=dialog],[hidden],.is-hidden,template')) continue;
+      const owner = input.labels?.[0] || input.closest('label');
+      const labelNode = owner?.querySelector('[data-i18n]:not(option,small,em)') || owner;
+      const labelKey = labelNode?.dataset.i18n || input.dataset.i18nAriaLabel;
+      const clone = labelNode?.cloneNode(true);
+      clone?.querySelectorAll('select,textarea,small,em,button,.admin-source-hint').forEach(node => node.remove());
+      const label = clone?.textContent.trim().replace(/\s+/g, ' ') || input.getAttribute('aria-label');
+      if (!label) continue;
+      const section = input.closest('[data-layout-key]')?.dataset.layoutKey;
+      const aliases = [input.id, ..._i18nAliases(labelKey)];
       const card = input.closest('.card');
-      if (card && card.id) aliases.push(card.id);
-      if (i18nKey) aliases.push(..._i18nAliases(i18nKey));
-      if (!label && aliases.length > 1) label = aliases[1];
-      if (!label) return;
-      entries.push({kind: 'switch', page, label, targetId: input.id, aliases});
-    });
+      if (card?.id) aliases.push(card.id);
+      entries.push({
+        id:'field:' + page + ':' + input.id, page, section, label, labelKey, aliases,
+        kind:input.type === 'checkbox' ? 'switch' : 'field', selector:'#' + CSS.escape(input.id),
+      });
+    }
     return entries;
+  }
+
+  let centerIndex = [];
+  let centerSession = -1;
+  async function _loadCenterEntries() {
+    if (centerSession === _loginSequence) return;
+    const session = _loginSequence;
+    const [flags, tools] = await Promise.allSettled([
+      api('GET', '/settings/feature-flags'), api('GET', '/settings/tools'),
+    ]);
+    if (!quick.current() || session !== _loginSequence) return;
+    centerSession = session;
+    centerIndex = [
+      ...Object.entries(flags.value?.flags || {}).map(([name, item]) => ({...item, name, source:'flag'})),
+      ...(tools.value?.tools || []).map(item => ({...item, source:'tool'})),
+    ].filter(item => !item.frozen && !item.experimental)
+      .map(({name, source, description, label}) => ({name, source, label:label || description || name}));
   }
 
   function _featureCenterEntries() {
     const entries = [];
-    const seen = new Set();
-    if (typeof centerFeatureNames === 'function') {
-      Object.entries(centerFeatureNames()).forEach(([name, label]) => {
-        if (!label) return;
-        seen.add(name);
-        entries.push({
-          kind: 'switch', page: 'feature-center', label,
-          targetSelector: `[data-center-name="${name}"]`, aliases: [name],
-        });
+    const seen = new Set(['flag:unified_owner_auth']);
+    function add(source, name, label, page = 'feature-center', section = 'feature-flags') {
+      const id = source + ':' + name;
+      if (!name || !label || seen.has(id)) return;
+      seen.add(id);
+      const key = (source === 'flag' ? 'flag.' : 'tools.description.') + name;
+      entries.push({
+        id:page === 'feature-center' ? id : undefined, kind:'switch', page, section,
+        label:t(key, label), aliases:[name, ..._i18nAliases(key)],
+        selector:'[data-center-source="' + CSS.escape(source) + '"][data-center-name="' + CSS.escape(name) + '"]',
       });
     }
+    if (typeof centerFeatureNames === 'function') {
+      for (const [name, label] of Object.entries(centerFeatureNames())) {
+        add('flag', name, label);
+      }
+    }
+    if (centerSession === _loginSequence) centerIndex.forEach(item => add(item.source, item.name, item.label));
     document.querySelectorAll('[data-center-source][data-center-name]').forEach(input => {
-      const name = input.getAttribute('data-center-name');
-      if (!name || seen.has(name)) return;
-      seen.add(name);
-      const pageEl = input.closest('.page');
-      const labelEl = input.closest('label');
-      entries.push({
-        kind: 'switch',
-        page: pageEl ? pageEl.id.replace(/^page-/, '') : 'feature-center',
-        label: labelEl ? labelEl.textContent.trim().replace(/\s+/g, ' ') : name,
-        targetSelector: `[data-center-name="${name}"]`,
-        aliases: [name],
-      });
+      const {centerSource:source, centerName:name} = input.dataset;
+      const page = input.closest('.page')?.id.slice(5);
+      if (!page || !['flag','tool'].includes(source)) return;
+      add(source, name, input.closest('label')?.textContent.trim() || name, page, input.closest('[data-layout-key]')?.dataset.layoutKey);
     });
     return entries;
   }
@@ -134,7 +148,7 @@
           `/static/pages/${encodeURIComponent(page)}.html?v=${version}`);
         if (!response.ok) return [];
         const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        return _fragmentSwitchEntries(page, doc);
+        return _fragmentFields(page, doc);
       } catch (_error) {
         return [];
       }
@@ -151,73 +165,20 @@
     return (entry.aliases || []).some(alias => alias.toLowerCase().includes(needle));
   }
 
-  function _scrollTargetIntoView(target) {
-    target.scrollIntoView({block: 'center'});
-    // scrollIntoView is a no-op for some nested scroller layouts in this
-    // shell, so verify and fall back to scrolling the nearest scrollable
-    // ancestor directly.
-    let scroller = target.parentElement;
-    while (scroller && !(scroller.scrollHeight > scroller.clientHeight
-      && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
-      scroller = scroller.parentElement;
-    }
-    if (!scroller) return;
-    const rect = target.getBoundingClientRect();
-    const box = scroller.getBoundingClientRect();
-    if (rect.top < box.top || rect.bottom > box.bottom) {
-      scroller.scrollTop += rect.top - box.top
-        - (scroller.clientHeight - rect.height) / 2;
-    }
-  }
-
-  function _focusCommandTarget(entry) {
-    const started = Date.now();
-    const poll = () => {
-      let target = null;
-      if (entry.targetId) target = document.getElementById(entry.targetId);
-      if (!target && entry.targetSelector) {
-        const pageEl = document.getElementById('page-' + entry.page);
-        target = (pageEl || document).querySelector(entry.targetSelector);
-      }
-      if (target) {
-        // V3.5 IA: the target may live in a hidden section view; reveal the
-        // owning section first, then continue with the focus treatment.
-        if (window.AdminIA && !entry._iaRevealed) {
-          entry._iaRevealed = true;
-          window.AdminIA.revealForElement(target);
-        }
-        let collapsed = target.parentElement;
-        while (collapsed && collapsed.dataset.pkCollapsed !== 'true') {
-          collapsed = collapsed.parentElement;
-        }
-        if (collapsed) {
-          collapsed.querySelector(':scope > .card-header > .pk-collapse, :scope > .cardhead > .pk-collapse')?.click();
-        }
-        const flashHost = target.closest('label, .card, .admin-toolbar') || target;
-        _scrollTargetIntoView(flashHost);
-        flashHost.classList.add('command-target-flash');
-        setTimeout(() => flashHost.classList.remove('command-target-flash'), 1800);
-        if (typeof target.focus === 'function') {
-          try { target.focus({preventScroll: true}); } catch (_error) { /* not focusable */ }
-        }
-        return;
-      }
-      if (Date.now() - started < 3000) setTimeout(poll, 120);
-    };
-    poll();
-  }
-
   async function _activateCommandEntry(entry) {
     closeCommandPalette(false);
-    if (entry.kind === 'shortcut') return window.openAdminTarget(entry.id);
-    if (entry.favorite || entry.favorited) {
-      const revision = _paletteRevision;
-      const route = _navigationGeneration;
-      if (!await quick.authorized()) { quick.warning(); return; }
-      if (revision !== _paletteRevision || route !== _navigationGeneration) return;
-    }
+    if (entry.kind !== 'page') return quick.open(entry);
+    const revision = _paletteRevision;
+    const route = _navigationGeneration;
+    if (!await quick.authorized()) { quick.warning(); return; }
+    if (revision !== _paletteRevision || route !== _navigationGeneration) return;
     await goto(entry.page);
-    if (entry.kind === 'switch') _focusCommandTarget(entry);
+    const page = document.getElementById('page-' + entry.page);
+    if (page?.classList.contains('active') && revision === _paletteRevision) {
+      const heading = page.querySelector('.subview-header, h1, h2') || page;
+      heading.tabIndex = -1;
+      heading.focus({preventScroll:true});
+    }
   }
 
   function _renderCommandResults(query) {
@@ -226,19 +187,15 @@
     const needle = (query || '').trim().toLowerCase();
     const choices = _choices();
     const saved = _favoritesAllowed ? quick.ids(choices) : new Set();
-    const pageEntries = choices.filter(entry => entry.kind === 'page' && (!needle || _entryMatches(entry,needle)));
-    const links = choices.filter(entry => entry.kind === 'shortcut' && needle &&
-      [entry.label, ...entry.aliases].some(value => value.toLowerCase().includes(needle)));
+    const favorites = !needle ? [...saved].map(id => choices.find(entry => entry.id === id)) : [];
+    const pages = choices.filter(entry => entry.kind === 'page' && (!needle || _entryMatches(entry,needle)));
+    const links = needle ? choices.filter(entry => entry.kind === 'shortcut' &&
+      [entry.label, ...entry.aliases].some(value => value.toLowerCase().includes(needle))) : [];
     const exact = links.filter(entry => entry.aliases.some(alias => alias.toLowerCase() === needle));
-    const favorites = needle ? [] : choices.filter(entry => saved.has(entry.id));
-    const switchEntries = needle
-      ? [..._switchEntries, ..._featureCenterEntries()]
-        .filter(entry => _entryMatches(entry, needle))
-      : [];
+    const fields = needle ? choices.filter(entry => ['switch','field'].includes(entry.kind) && _entryMatches(entry,needle)) : [];
     const seenTargets = new Set();
-    _commandItems = [...favorites, ...exact, ...pageEntries, ...links, ...switchEntries].filter(entry => {
-      const key = entry.kind + ':' + entry.page + ':'
-        + (entry.targetId || entry.targetSelector || entry.label);
+    _commandItems = [...favorites, ...exact, ...pages, ...links, ...fields].filter(entry => {
+      const key = entry.page + ':' + (entry.selector || '');
       if (seenTargets.has(key)) return false;
       seenTargets.add(key);
       return true;
@@ -265,9 +222,9 @@
       label.textContent = entry.label;
       const group = document.createElement('span');
       group.className = 'command-group';
-      group.textContent = entry.kind === 'switch'
-        ? `${t('search.switch', 'Switch')} · ${pageLabels.get(entry.page) || entry.page}`
-        : entry.kind === 'shortcut' ? pageLabels.get(entry.page) : entry.group;
+      const meta = entry.section && AdminIA.sectionMeta(entry.page, entry.section);
+      group.textContent = entry.kind === 'page' ? entry.group
+        : meta && !entry.sectionRoot ? t(meta[1], meta[2]) : pageLabels.get(entry.page);
       button.append(label, group);
       button.addEventListener('click', () => { _activateCommandEntry(entry); });
       row.append(button);
@@ -313,11 +270,12 @@
     if (quick.ids(_choices()).size) quick.authorized().then(allowed => {
       if (revision !== _paletteRevision || !allowed || modal.hidden) return;
       _favoritesAllowed = true;
+      quick.renderPins();
       if (document.activeElement === input && _commandSelected === 0) _renderCommandResults(input.value);
     });
     // Build the switch index in the background; refresh results when it
     // lands if the palette is still open and the user already typed.
-    _loadSwitchEntries().then(() => {
+    Promise.all([_loadSwitchEntries(), _loadCenterEntries()]).then(() => {
       if (revision === _paletteRevision && !modal.hidden && document.activeElement === input && !_commandSelected && input?.value.trim()) {
         _renderCommandResults(input.value);
       }
@@ -401,8 +359,10 @@
   document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('admin-command-modal');
     const app = document.getElementById('app');
+    quick.mountPins(_choices, _activateCommandEntry, _loadSwitchEntries, _loadCenterEntries);
     if (app) new MutationObserver(() => {
-      if (!quick.current()) { quick.cancel(); closeCommandPalette(false); }
+      quick.syncPins();
+      if (!quick.current()) { centerIndex = []; centerSession = -1; quick.cancel(); closeCommandPalette(false); }
     }).observe(app, {attributes:true, attributeFilter:['style']});
     modal?.addEventListener('click', event => {
       if (event.target === modal) closeCommandPalette();

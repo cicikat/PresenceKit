@@ -22,7 +22,7 @@
 #page-mcp .mcp-fold[open] > summary::before { border-top-width:7px; border-left-width:5px; border-right-width:5px; }
 #page-mcp .mcp-fold > .mcp-fold-body { padding:4px 0 12px; }
 #page-mcp .mcp-console { padding:4px 14px; }
-#page-mcp .mcp-meta { color:var(--muted); overflow-wrap:anywhere; font-size:.9em; }
+#page-mcp .mcp-meta { color:var(--muted); overflow-wrap:anywhere; font-size:var(--pk-body-size); }
 #page-mcp .mcp-fold > summary .mcp-meta { margin-inline-start:8px; font-weight:400; }
 #page-mcp .mcp-warning { color:var(--warn); }
 #page-mcp .mcp-error, #page-mcp .mcp-danger > summary { color:var(--danger); overflow-wrap:anywhere; }

@@ -1,9 +1,4 @@
 'use strict';
-/* Admin V3.5 drawers (split from admin-ia.js for the architecture line cap):
-   area drawers, the universal page drawer that landing/overview cards open,
-   rich drawer rows (icon chip + title + subtitle + chevron) and the
-   capture-phase interception that keeps landing cards from navigating
-   directly. IA state and navigation stay in admin-ia.js (window.AdminIA). */
 (function () {
   const IA = window.AdminIA;
   if (!IA || !IA.data) return;
@@ -109,11 +104,6 @@
 
   }
 
-  /* Cardfix: every landing/overview card now opens this page drawer instead
-     of navigating directly. Rows are the page's IA sections (the in-page
-     directory section behaviour-index is skipped: the drawer replaces it),
-     or, for section-less pages, the fragment's top-level cards as focus
-     entries. Clicking a row is the only path into the detail view. */
   function harvestCards(container, page) {
     const out = [];
     container.querySelectorAll(':scope > .card, :scope > section, :scope > div > .card')
@@ -207,11 +197,6 @@
     }
   }
 
-  /* Landing/overview cards must never navigate directly: intercept their
-     goto/gotoSection clicks in the capture phase (before the data-action
-     dispatcher runs) and open the page drawer instead. Sidebar rows, the
-     topbar and detail-page cross-links are outside landing .page hosts and
-     keep their direct behaviour; Ctrl+K stays a direct jump. */
   document.addEventListener('click', (event) => {
     const el = event.target && event.target.closest
       ? event.target.closest('[data-action="goto"], [data-action="gotoSection"]')

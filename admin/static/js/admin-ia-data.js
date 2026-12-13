@@ -22,7 +22,18 @@ const ADMIN_IA_DATA = {
     "unified-login": ["feature-center", "feature-flags", "[data-center-source=flag][data-center-name=unified_owner_auth]", "全局 · 统一登录", "Global · unified login", ["统一鉴权", "统一登录", "unified login"]],
     "voice-global": ["model-routing", "model-tts", "#tts-enabled", "全局 · 语音合成总开关", "Global · speech synthesis", ["语音总开关", "TTS 总开关"]],
     "autonomy-records": ["status", "observe-autonomy", "#autonomy-delivery-receipts", "主动活动 · 投递记录", "Autonomy · delivery records", ["投递记录"]],
-    "deployment": ["owner-turn-api", "", "#owner-turn-readiness", "部署与同步 · 服务就绪状态", "Deployment · service readiness", ["服务诊断"]]
+    "deployment": ["owner-turn-api", "", "#owner-turn-readiness", "部署与同步 · 服务就绪状态", "Deployment · service readiness", ["服务诊断"]],
+    "edit-card": ["character", "", "#char-select", "选择并编辑角色卡", "Edit a character card", ["换角色", "改人设", "角色编辑", "编辑角色", "character card"]],
+    "find-memory": ["observe-vector", "observe-vector-base", "#vec-q", "按内容搜索记忆", "Search memories by content", ["搜记忆", "查记忆", "语义检索", "相似记忆", "memory search"]],
+    "access": ["auth-tokens", "auth-tokens-base", "#at-capability-summary", "查看当前登录权限", "Check my access", ["我的权限", "登录身份", "403", "scope", "identity"]],
+    "vault-access": ["vault", "", "#vault-permission", "检查保险箱权限", "Check vault permissions", ["保险箱权限", "凭证权限", "vault access"]],
+    "group-history": ["other", "observe-group-arbiter", "#obs-arbiter-group", "查看群聊仲裁记录", "Review group arbitration", ["群聊记录", "群聊发言", "仲裁记录", "stage history"]],
+    "center-autonomy": ["feature-center", "feature-flags", "[data-center-source=autonomy][data-center-name=enabled]", "自主活动", "Autonomous activity", ["自主唤醒", "自唤醒", "autonomy"]],
+    "center-scheduler": ["feature-center", "feature-flags", "[data-center-source=scheduler][data-center-name=enabled]", "调度器", "Scheduler", ["定时调度", "计划任务"]],
+    "center-loop": ["feature-center", "feature-flags", "[data-center-source=loop][data-center-name=enabled]", "工具循环", "Tool loop", ["多步调用", "工具循环开关"]],
+    "center-tts": ["feature-center", "feature-flags", "[data-center-source=tts][data-center-name=enabled]", "语音合成", "Speech synthesis", ["朗读", "tts"]],
+    "center-screen": ["feature-center", "feature-flags", "[data-center-source=screen_peek][data-center-name=enabled]", "屏幕内容查看", "Screen access", ["查看屏幕", "screen peek"]],
+    "center-sticker": ["feature-center", "feature-flags", "[data-center-source=sticker][data-center-name=enabled]", "表情包输出", "Stickers", ["发送表情包", "sticker"]]
   },
   "groups": {
     "persona": ["nav.label.core", "nav.category.persona", "module-persona"],

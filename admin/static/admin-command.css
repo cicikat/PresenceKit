@@ -1,8 +1,35 @@
+#admin-command-modal .command-panel {box-sizing:border-box;width:min(680px,calc(100vw - 24px));max-height:80dvh;padding:16px}
+#admin-command-input {font-size:16px;padding:12px}
+#admin-command-input:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#admin-command-results {margin-top:8px;padding:0;overscroll-behavior:contain}
 #admin-command-results .command-row {display:flex;align-items:stretch;gap:4px;min-width:0}
-#admin-command-results .command-row > button {min-width:0;overflow-wrap:anywhere}
-#admin-command-results .command-row > button:first-child {flex:1;flex-wrap:wrap;gap:4px 12px}
-#admin-command-results .command-row .command-group {white-space:normal;overflow-wrap:anywhere}
-#admin-command-results .command-row button[data-favorite] {width:40px;align-items:center;justify-content:center;font-size:18px;padding:6px}
+#admin-command-results .command-row > button {min-width:0;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+#admin-command-results .command-row > button:first-child {flex:1;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+#admin-command-results .command-row .command-group {font-size:inherit;white-space:normal;overflow-wrap:anywhere;color:var(--muted)}
+#admin-command-results .command-row button[data-favorite] {width:44px;align-items:center;justify-content:center;font-size:21px;padding:6px}
 #admin-command-results button[data-favorite][aria-pressed=true] {color:var(--accent)}
 #admin-command-results button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
-#admin-command-modal .command-panel {box-sizing:border-box;max-width:calc(100vw - 24px)}
+#admin-command-results .command-empty {font-size:16px}
+#admin-pin-strip:not([hidden]) {
+  display:flex;gap:12px;align-items:center;max-width:100%;margin:0 0 16px;
+  overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;
+}
+#admin-pin-strip > span {display:inline-flex;align-items:center;gap:0}
+#admin-pin-strip button {scroll-margin-block-start:130px}
+#admin-pin-strip button, [data-feature-row] > button[data-pin-toggle] {
+  display:inline-flex;align-items:center;justify-content:center;min-height:40px;
+  background:transparent;border:0;border-radius:8px;padding:4px 8px;
+  color:var(--accent);font:inherit;font-size:16px;font-weight:500;
+  white-space:nowrap;cursor:pointer;
+}
+#admin-pin-strip > span > [data-pin-toggle], [data-feature-row] > button[data-pin-toggle] {font-size:21px;min-width:36px}
+#admin-pin-strip > span > [data-pin-go] {padding-left:3px;max-width:min(64vw,34ch);white-space:normal;text-align:start;overflow-wrap:anywhere}
+#admin-pin-strip > span {flex:none}
+#admin-pin-strip button:hover, [data-feature-row] > button[data-pin-toggle]:hover {background:var(--pk-accent-bg)}
+#admin-pin-strip button:focus-visible, [data-feature-row] > button[data-pin-toggle]:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#admin-pin-strip [aria-current=page] {text-decoration:underline;text-underline-offset:5px}
+.pk-admin .admin-topbar:has(+ #admin-pin-strip:not([hidden])) {margin-bottom:4px}
+.pk-admin [data-layout-key] .card {scroll-margin-top:100px}
+@media (prefers-reduced-motion:reduce) {
+  .pk-admin .command-target-flash {transition:none}
+}

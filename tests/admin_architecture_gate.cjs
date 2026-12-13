@@ -57,7 +57,7 @@ const RETIRED_SCRIPTS = new Set([
 ]);
 
 const MAX_HTML_ONCHANGE_INPUT = 39; // tightened to measured total after P1-E legacy domain deletions
-const MAX_TOTAL_INNER_HTML = 247; // status errors now render as literal text
+const MAX_TOTAL_INNER_HTML = 241;
 const LEGACY_HTML_ATTR_FILES = {
   'js/dream-settings.js': 2,
   'js/image-generation.js': 3,

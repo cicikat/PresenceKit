@@ -37,27 +37,27 @@ async function loadProvenance() {
     let html = '';
     records.forEach((r, i) => {
       const ts = r.ts ? new Date(r.ts * 1000).toLocaleString('zh-CN') : '—';
-      const artBadge = r.artifact ? `<span style="background:var(--bg-secondary);padding:1px 6px;border-radius:8px;font-size:11px">${escapeHtml(r.artifact)}</span>` : '';
-      const fldBadge = r.field ? `<span style="background:var(--bg-secondary);padding:1px 6px;border-radius:8px;font-size:11px">${escapeHtml(r.field)}</span>` : '';
-      const trigger  = r.trigger_signal ? `<span style="font-size:11px;color:var(--muted)">${escapeHtml(r.trigger_signal)}</span>` : '';
+      const artBadge = r.artifact ? `<span style="background:var(--bg-secondary);padding:1px 6px;border-radius:8px;">${escapeHtml(r.artifact)}</span>` : '';
+      const fldBadge = r.field ? `<span style="background:var(--bg-secondary);padding:1px 6px;border-radius:8px;">${escapeHtml(r.field)}</span>` : '';
+      const trigger  = r.trigger_signal ? `<span style="color:var(--muted)">${escapeHtml(r.trigger_signal)}</span>` : '';
       const before = r.before_gist ? escapeHtml(r.before_gist) : '<em style="color:var(--muted)">（无）</em>';
       const after  = r.after_gist  ? escapeHtml(r.after_gist)  : '<em style="color:var(--muted)">（无）</em>';
       const originId = `prov-origin-${i}`;
       const originJson = JSON.stringify(r.origin || {}, null, 2);
       html += `<div class="card" style="margin-bottom:10px;padding:12px 14px">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-          <span style="font-size:12px;color:var(--muted)">${ts}</span>
+          <span style="color:var(--muted)">${ts}</span>
           ${artBadge}${fldBadge}${trigger}
         </div>
-        <div style="font-size:12px;margin-bottom:6px">
+        <div style="margin-bottom:6px">
           <span style="color:#9ca3af">改动前：</span><span style="color:#fca5a5">${before}</span>
           <span style="margin:0 8px;color:var(--muted)">→</span>
           <span style="color:#86efac">${after}</span>
         </div>
-        <div style="font-size:12px">
+        <div>
           <span style="cursor:pointer;color:var(--muted)" onclick="togglePromptLayer('${originId}')">▶ 来源聊天（origin）</span>
           <div id="${originId}" style="display:none;margin-top:6px">
-            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:8px;border-radius:4px;max-height:160px;overflow:auto">${escapeHtml(originJson)}</pre>
+            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:8px;border-radius:4px;max-height:160px;overflow:auto">${escapeHtml(originJson)}</pre>
           </div>
         </div>
       </div>`;
@@ -115,10 +115,10 @@ async function loadVector() {
 
     // stats bar
     const badges = Object.entries(by).map(([k,v]) =>
-      `<span style="background:var(--bg-secondary);padding:2px 8px;border-radius:8px;font-size:11px">${escapeHtml(k)} ${v}</span>`
+      `<span style="background:var(--bg-secondary);padding:2px 8px;border-radius:8px;">${escapeHtml(k)} ${v}</span>`
     ).join(' ');
     if (statsEl) statsEl.innerHTML =
-      `<span style="font-size:13px">总条数 <strong>${st.total||0}</strong> · 维度 <strong>${st.dim||'—'}</strong></span> ${badges}`;
+      `<span>总条数 <strong>${st.total||0}</strong> · 维度 <strong>${st.dim||'—'}</strong></span> ${badges}`;
 
     // entries list
     const entries = d.entries || [];
@@ -131,13 +131,13 @@ async function loadVector() {
       const ts = e.ts ? new Date(e.ts * 1000).toLocaleString('zh-CN') : '—';
       const prevId = `vec-prev-${i}`;
       const preview = e.text_preview || '';
-      html += `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">
+      html += `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
         <span style="background:var(--bg-secondary);padding:1px 6px;border-radius:6px;margin-right:6px">${escapeHtml(e.source||'—')}</span>
-        <code style="font-size:11px">${escapeHtml((e.source_id||'').slice(0,60))}</code>
+        <code>${escapeHtml((e.source_id||'').slice(0,60))}</code>
         <span style="color:var(--muted);margin-left:8px">${ts}</span>
         ${preview.length > 80
           ? `<div style="cursor:pointer;color:var(--muted);margin-top:4px" onclick="togglePromptLayer('${prevId}')">▶ 预览</div>
-             <div id="${prevId}" style="display:none"><pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:6px;border-radius:4px;margin-top:4px;max-height:120px;overflow:auto">${escapeHtml(preview)}</pre></div>`
+             <div id="${prevId}" style="display:none"><pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:6px;border-radius:4px;margin-top:4px;max-height:120px;overflow:auto">${escapeHtml(preview)}</pre></div>`
           : preview ? `<div style="color:var(--muted);margin-top:2px">${escapeHtml(preview)}</div>` : ''
         }
       </div>`;
@@ -170,10 +170,10 @@ async function searchVector() {
     let html = '';
     results.forEach((r, i) => {
       const sim = ((r.similarity||0)*100).toFixed(1);
-      html += `<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">
-        <span style="background:#1a3a1a;color:#86efac;padding:1px 8px;border-radius:8px;font-size:11px">${sim}%</span>
-        <code style="margin-left:8px;font-size:11px">${escapeHtml((r.source_id||'').slice(0,60))}</code>
-        ${r.preview ? `<div style="color:var(--muted);margin-top:4px;font-size:11px">${escapeHtml((r.preview||'').slice(0,200))}${(r.preview||'').length>200?'…':''}</div>` : ''}
+      html += `<div style="padding:8px 0;border-bottom:1px solid var(--border);">
+        <span style="background:#1a3a1a;color:#86efac;padding:1px 8px;border-radius:8px;">${sim}%</span>
+        <code style="margin-left:8px;">${escapeHtml((r.source_id||'').slice(0,60))}</code>
+        ${r.preview ? `<div style="color:var(--muted);margin-top:4px;">${escapeHtml((r.preview||'').slice(0,200))}${(r.preview||'').length>200?'…':''}</div>` : ''}
       </div>`;
     });
     el.innerHTML = html;

@@ -20,30 +20,12 @@ function decorateSettingsPanels(page, root) {
     pageTitle.textContent = navigationLabel.textContent;
     pageTitle.dataset.i18n = navigationLabel.dataset.i18n;
   }
-  if (!root.querySelector('.settings-search')) {
-    const search = document.createElement('input'); search.type = 'search'; search.className = 'settings-search';
-    search.placeholder = designText('查找功能、参数或函数…','Find a feature, parameter or function…');
-    search.setAttribute('aria-label',search.placeholder);
-    search.addEventListener('input',()=>{
-      const query = search.value.trim().toLowerCase();
-      root.querySelectorAll('details.settings-disclosure').forEach(details=>{
-        const match = query && details.textContent.toLowerCase().includes(query);
-        details.classList.toggle('settings-match',Boolean(match));
-        if (match) details.open = true;
-      });
-    });
-    root.querySelector('.page-title')?.insertAdjacentElement('afterend',search);
-  }
   for (const editor of root.querySelectorAll('.vision-editor')) {
     if (editor.querySelector(':scope > .settings-footer')) continue;
     const footer = document.createElement('div'); footer.className = 'settings-footer';
     editor.querySelectorAll(':scope > .card-header button, :scope > .cardhead button').forEach(button=>footer.append(button));
     if (footer.children.length) editor.append(footer);
   }
-  // Cardfix (2026-12-05): settings cards are no longer wrapped into
-  // <details class="settings-disclosure"> folds. Detail/category views render
-  // flat (prototype parity); the search box above now matches against the
-  // always-visible cards instead of disclosures.
 }
 
 function chainReason(reason) {
@@ -85,7 +67,7 @@ async function loadChainOverview(root) {
     root.innerHTML = (blockers.length ? `<aside class="configuration-notice"><strong>${designText('以下环节需要配置或排查','These stages need configuration or attention')}</strong>${blockers.map(row=>`<p>${escapeHtml(chainReason(row.blocking_reason))} ${row.edit_page?centerLink(row.edit_page,designText('前往设置','Open settings')):''}</p>`).join('')}</aside>` : '') + renderChainTable(data.features);
     bindPageActions(root);
   } catch (error) {
-    if (root.isConnected && root._chainRequest === request) root.textContent = designText('状态读取失败，不代表功能关闭：','State unavailable; this does not mean disabled: ') + error.message;
+    if (root.isConnected && root._chainRequest === request) root.textContent = designText('状态读取失败 · ','Cannot read status · ') + error.message;
   }
 }
 function mountChainOverview(page, root) {
@@ -94,11 +76,10 @@ function mountChainOverview(page, root) {
   if (!section) {
     section = document.createElement('section'); section.className = 'card chain-overview';
     const heading = document.createElement('h3'); heading.textContent = designText('链路状态 · 从配置定位阻断','Chain state · locate configuration blockers');
-    const hint = document.createElement('p'); hint.textContent = designText('绿色表示该项运行判断通过，红色表示关闭或阻断；— 表示无数据或不适用。模型路由通过不等于上游连通，实际调用见调用记录。','Green means the runtime check passes; red means disabled or blocked. — means unavailable or not applicable. Resolved routing is not an upstream connectivity test; see call records.');
     const content = document.createElement('div'); content.className = 'chain-content'; content.setAttribute('aria-live','polite');
     const footer = document.createElement('div'); footer.className = 'settings-footer';
     const refresh = document.createElement('button'); refresh.className = 'btn btn-ghost'; refresh.textContent = designText('刷新链路状态','Refresh chain state'); refresh.onclick = ()=>loadChainOverview(content);
-    footer.append(refresh); section.append(heading,hint,content,footer);
+    footer.append(refresh); section.append(heading,content,footer);
     root.querySelector('.page-title').insertAdjacentElement('afterend',section);
   }
   return loadChainOverview(section.querySelector('.chain-content'));
@@ -124,8 +105,6 @@ function importPresetJson() {
       changes.set(field,data[key]);
     }
     if (data.params !== undefined && (!data.params || Array.isArray(data.params) || typeof data.params !== 'object')) throw new Error();
-    // The existing visual editor supports scalar parameters only; reject nested data
-    // before changing any field rather than silently coercing it to a string.
     if (data.params && Object.entries(data.params).some(([key,value])=>['__proto__','constructor','prototype'].includes(key) || !['string','number','boolean'].includes(typeof value))) throw new Error();
     if (data.force_stream !== undefined && typeof data.force_stream !== 'boolean') throw new Error();
     if (!changes.size && data.params === undefined) throw new Error();
@@ -144,6 +123,6 @@ function importPresetJson() {
     }
     bindPageActions(document.getElementById('mr-preset-params'));
     resetModelDiscovery(); input.value = '';
-    result.textContent = designText('已填入表单，请核对后保存。未识别字段不会导入。','Form filled. Review and save; unrecognized fields are ignored.');
+    result.textContent = designText('已填入支持的字段，核对后保存。','Review the imported fields and save.');
   } catch (_) { result.textContent = designText('无法导入：请检查 JSON 对象、字段类型、协议选项和 HTTP(S) 地址。表单未修改。','Cannot import: check the JSON object, field types, protocol and HTTP(S) URL. Form unchanged.'); }
 }

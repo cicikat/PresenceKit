@@ -55,7 +55,7 @@ function _renderMcpServer(server) {
     : runtime.last_init_ok === false
       ? `<span class="badge badge-danger">${escapeHtml(t('mcp.status.connection_failed', '连接失败'))}</span>`
       : `<span class="badge badge-warn">${escapeHtml(t('mcp.status.disconnected', '未连接'))}</span>`;
-  const initError = runtime.last_init_error ? `<div style="color:var(--danger);font-size:12px;margin-top:6px">${escapeHtml(runtime.last_init_error)}</div>` : '';
+  const initError = runtime.last_init_error ? `<div style="color:var(--danger);margin-top:6px">${escapeHtml(runtime.last_init_error)}</div>` : '';
   const groups = tools.reduce((out, tool) => {
     const prefix = String(tool.name || '').split('_')[0] || '—';
     (out[prefix] ||= []).push(tool);
@@ -69,7 +69,7 @@ function _renderMcpServer(server) {
     }).join('');
     return '<div class="mcp-tool-group"><h5 class="i18n-raw">' + escapeHtml(prefix) + '</h5><div class="mcp-tool-grid">' + toolRows + '</div></div>';
   }).join('');
-  const exposureWarn = exposedCount > 20 ? `<p style="font-size:12px;color:var(--danger);margin:8px 0">${escapeHtml(t('mcp.exposure_warning', '当前会暴露 {count} 个工具，超过单次暴露 ≤20 的安全红线；请收窄白名单或 domain selector。', {count: exposedCount}))}</p>` : '';
+  const exposureWarn = exposedCount > 20 ? `<p style="color:var(--danger);margin:8px 0">${escapeHtml(t('mcp.exposure_warning', '当前会暴露 {count} 个工具，超过单次暴露 ≤20 的安全红线；请收窄白名单或 domain selector。', {count: exposedCount}))}</p>` : '';
   const actionArgs = escapeHtml(JSON.stringify([server.name]));
   const collapsed = !_mcpExpandedServers.has(server.name);
   const collapseArgs = escapeHtml(JSON.stringify([server.name]));
@@ -77,11 +77,11 @@ function _renderMcpServer(server) {
   const reconnectLabel = escapeHtml(t('mcp.reconnect', '重新连接'));
   const deleteLabel = escapeHtml(t('mcp.delete_server', '删除 server'));
   const proxyControl = server.is_local_url
-    ? `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.proxy_direct', '本地地址：始终直连'))}</span>`
+    ? `<span style="color:var(--muted)">${escapeHtml(t('mcp.proxy_direct', '本地地址：始终直连'))}</span>`
     : `<label class="checkbox-row" style="margin-top:8px"><input type="checkbox" id="mcp-server-use-proxy-${escapeHtml(server.name)}" ${server.use_proxy ? 'checked' : ''}><span>${escapeHtml(t('mcp.proxy_label', '远程 MCP 使用全局代理'))}</span></label>`;
   const presets = (server.tool_presets || []).map(preset => {
     const editArgs = escapeHtml(JSON.stringify([server.name, preset.name]));
-    return `<div style="display:flex;gap:6px;align-items:center;margin-top:5px"><code>${escapeHtml(preset.name)}</code><span style="font-size:12px;color:var(--muted)">${preset.tools.length} ${escapeHtml(t('mcp.preset.tools', '个工具'))}</span><button class="btn btn-ghost btn-sm" data-action="editMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.edit', '修改'))}</button><button class="btn btn-danger btn-sm" data-action="deleteMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.delete', '删除'))}</button></div>`;
+    return `<div style="display:flex;gap:6px;align-items:center;margin-top:5px"><code>${escapeHtml(preset.name)}</code><span style="color:var(--muted)">${preset.tools.length} ${escapeHtml(t('mcp.preset.tools', '个工具'))}</span><button class="btn btn-ghost btn-sm" data-action="editMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.edit', '修改'))}</button><button class="btn btn-danger btn-sm" data-action="deleteMcpToolPreset" data-action-args="${editArgs}">${escapeHtml(t('common.delete', '删除'))}</button></div>`;
   }).join('');
 
   const id = escapeHtml(server.name);

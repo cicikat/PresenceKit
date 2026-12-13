@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>His Presence 管理面板</title>
 <script src="/static/js/admin-theme-boot.js?v=admin-topbar-font-v2"></script>
-<link rel="stylesheet" href="/static/style.css?v=pk15-17-1213">
-<link rel="stylesheet" href="/static/admin-tokens.css?v=admin-topbar-font-v2">
-<link rel="stylesheet" href="/static/admin-proto.css?v=feature-center-onboarding-20261206">
-<link rel="stylesheet" href="/static/admin-theme.css?v=admin-topbar-font-v2">
-<link rel="stylesheet" href="/static/admin-detail.css?v=admin-audit-g3-20261213">
-<link rel="stylesheet" href="/static/admin-mcp-detail.css?v=admin-detail-l23-20261211">
+<link rel="stylesheet" href="/static/style.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-tokens.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-proto.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-theme.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-detail.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-mcp-detail.css?v=panel-tasks-1213-v1">
 <link rel="stylesheet" href="/static/admin-status.css?v=admin-audit-g3-20261213">
 <script defer src="/static/js/admin-theme.js?v=feature-center-onboarding-20261206"></script>
-<link rel="stylesheet" href="/static/permission-preview.css?v=admin-audit-g3-20261213">
-<link rel="stylesheet" href="/static/admin-command.css?v=admin-audit-g3-20261213">
+<link rel="stylesheet" href="/static/permission-preview.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-command.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-settings.css?v=panel-tasks-1213-v3">
+<link rel="stylesheet" href="/static/admin-feature.css?v=panel-tasks-1213-v1">
+<link rel="stylesheet" href="/static/admin-autonomy.css?v=panel-tasks-1213-v1">
 </head>
 <body class="pk-admin">
 
@@ -28,7 +31,7 @@
         <option value="en">English</option>
       </select>
     </div>
-    <h1 data-i18n="auth.title">🤖 管理面板</h1>
+    <h1 data-i18n="auth.title">管理面板</h1>
     <p data-i18n="auth.subtitle">His Presence · 输入管理密钥登录</p>
     <input type="password" id="key-input" placeholder="secret_key" autocomplete="current-password">
     <div id="auth-progress" role="status" aria-live="polite"></div>
@@ -62,7 +65,7 @@
   <nav id="admin-navigation">
     <div class="nav-logo">
       <span class="nav-brandmark" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-24 12 12)"/><circle cx="19.2" cy="7.4" r="1.4" fill="currentColor" stroke="none"/></svg></span>
-      <div class="nav-brandtext"><strong>PresenceKit</strong><small data-i18n="nav.control_center">CONTROL CENTER</small></div>
+      <div class="nav-brandtext"><strong>PresenceKit</strong></div>
     </div>
 <div class="nav-pages">
 <div class="nav-superlabel" data-i18n="nav.label.overview">概览</div>
@@ -84,7 +87,6 @@
         <span class="nav-node-dot" aria-hidden="true"></span>
         <div class="nav-node-text"><b data-i18n="nav.instance_owner">个人实例 · Owner</b><small id="nav-host">127.0.0.1:8080</small></div>
       </div>
-      <div class="nav-version"><span>ADMIN V3.5</span><span>PresenceKit</span></div>
 <a href="#page-guide" data-page="guide" data-action="goto" data-action-args='["guide"]'><span data-i18n="nav.page.guide">使用文档与页面指南</span></a>
       <div class="key-hint" id="nav-key-hint"></div>
       <button class="btn btn-ghost btn-sm pk-w-full-top" data-action="logout" data-i18n="nav.logout">退出登录</button>
@@ -98,7 +100,7 @@
         <div class="admin-crumb" id="admin-crumb"></div>
       </div>
       <div class="admin-topbar-controls">
-      <button type="button" id="admin-search-btn" class="admin-search-pill" data-action="openCommandPalette"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span class="admin-search-label" data-i18n="search.trigger_full">搜索功能与设置</span><span class="admin-search-kbd" aria-hidden="true">Ctrl K</span></button>
+      <button type="button" id="admin-search-btn" class="admin-search-pill" aria-label="搜索功能与设置" data-i18n-aria-label="search.trigger_full" data-action="openCommandPalette"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg><span class="admin-search-label" data-i18n="search.trigger_full">搜索功能与设置</span><span class="admin-search-kbd" aria-hidden="true">Ctrl K</span></button>
       <button type="button" id="admin-theme-toggle" class="btn btn-ghost btn-sm admin-icon-button" aria-label="切换夜间模式" title="切换夜间模式"><span aria-hidden="true">☾</span></button>
       <label for="admin-language-select" class="pk-visually-hidden" data-i18n="common.language">语言</label>
       <select id="admin-language-select" class="admin-compact-select" data-language-select onchange="AdminI18n.setLanguage(this.value)">
@@ -113,6 +115,7 @@
       </div>
     </div>
 
+    <div id="admin-pin-strip" hidden></div>
     <div class="page active" id="page-overview" data-page-fragment="overview"></div>
     <div class="page" id="page-module-persona" data-page-fragment="module-persona"></div>
     <div class="page" id="page-module-memory" data-page-fragment="module-memory"></div>
@@ -504,74 +507,75 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/i18n.js?v=panel-tasks-1213-v4"></script>
 <script defer src="/static/js/i18n-runtime.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/admin-page-registry.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/core.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/core.js?v=panel-tasks-1213-v4"></script>
 <script defer src="/static/js/shared/permission-preview.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/shared/api-client.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/shared/observers.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/observe-utils.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/events.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/shared/shell.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/shared/shell.js?v=panel-tasks-1213-v1"></script>
 <script defer src="/static/js/shared/form-editors.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/modal.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/shared/feedback.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/admin-ia-data.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/shared/page-lifecycle.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/shared/admin-ia.js?v=admin-detail-l23-20261211"></script>
-<script defer src="/static/js/shared/admin-drawer.js?v=admin-detail-l23-20261211"></script>
-<script defer src="/static/js/shared/admin-quick-targets.js?v=admin-audit-g3-receipts-20261213"></script>
-<script defer src="/static/js/admin-command-palette.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/admin-ia-data.js?v=panel-tasks-1213-v1"></script>
+<script defer src="/static/js/shared/page-lifecycle.js?v=panel-tasks-1213-v1"></script>
+<script defer src="/static/js/shared/admin-ia.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/shared/admin-drawer.js?v=panel-tasks-1213-v1"></script>
+<script defer src="/static/js/shared/admin-quick-targets.js?v=panel-tasks-1213-v1"></script>
+<script defer src="/static/js/admin-command-palette.js?v=panel-tasks-1213-v1"></script>
 <script defer src="/static/js/overview.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/overview-v3.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/active-character.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/setup.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/settings-gmail.js?v=gmail-module-20261212"></script>
-<script defer src="/static/js/mcp.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/mcp-detail.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/mcp.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/mcp-detail.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/vault.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/sandbox-tasks.js?v=abcd-closure-20261206"></script>
 <script defer src="/static/js/admin-page-data.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/shared/presentation.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/tools.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/tools.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/mobile-wake.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/status-users.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/runtime-config.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/lorebook.js?v=admin-detail-l23-20261211"></script>
-<script defer src="/static/js/settings-auth-network.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/lorebook.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/settings-auth-network.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/settings-vision-image.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/settings-vision-ocr.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/settings-llm-routing.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/settings-llm-routing.js?v=panel-tasks-1213-v3"></script>
 <script defer src="/static/js/settings-llm-modals.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/image-generation.js?v=pk25-image-v1"></script>
 <script defer src="/static/js/owner-turn-api.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/agent-runtime-browser.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/relationship.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/character.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/scheduler.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/scheduler.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/integrations.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/observe-listening-mood.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/observe-memory.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/observe-memory.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/observe-memory-consolidation.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/autonomy-cards.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/observe-autonomy.js?v=admin-audit-g3-receipts-20261213"></script>
-<script defer src="/static/js/observe-prompt-debug.js?v=prompt-budget-20261212"></script>
-<script defer src="/static/js/observe-dream-probe.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/observe-runtime.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/observe-traces.js?v=visual-trace-removed-20261210"></script>
+<script defer src="/static/js/autonomy-cards.js?v=panel-tasks-1213-v4"></script>
+<script defer src="/static/js/shared/autonomy-permissions.js?v=panel-tasks-1213-v1"></script>
+<script defer src="/static/js/observe-autonomy.js?v=panel-tasks-1213-v3"></script>
+<script defer src="/static/js/observe-prompt-debug.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/observe-dream-probe.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/observe-runtime.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/observe-traces.js?v=panel-tasks-1213-v2"></script>
 <script defer src="/static/js/memory-event-control.js?v=vision-settings-20261212"></script>
 <script defer src="/static/js/dream-operations.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/user-data.js?v=sticker-options-20261212"></script>
 <script defer src="/static/js/character-cleanup.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/dream-editor.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/dream-settings.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/provenance-vector.js?v=admin-topbar-font-v2"></script>
-<script defer src="/static/js/settings-feature-center.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/settings-feature-save.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/dream-settings.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/provenance-vector.js?v=panel-tasks-1213-v2"></script>
+<script defer src="/static/js/settings-feature-center.js?v=panel-tasks-1213-v4"></script>
+<script defer src="/static/js/settings-feature-save.js?v=panel-tasks-1213-v1"></script>
 <script defer src="/static/js/settings-role-bindings.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/settings-conversation-thinking.js?v=admin-audit-g3-20261213"></script>
-<script defer src="/static/js/admin-design.js?v=admin-topbar-font-v2"></script>
+<script defer src="/static/js/admin-design.js?v=panel-tasks-1213-v1"></script>
 <script defer src="/static/js/listening-player.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/local-runtime.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/video-call-presence.js?v=admin-topbar-font-v2"></script>

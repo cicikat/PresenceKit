@@ -118,8 +118,8 @@ function renderDreamLore() {
     const kw = (e.keywords || []).join(', ');
     const preview = (e.content || '').slice(0, 80).replace(/\n/g, ' ');
     return `<tr>
-      <td style="font-size:12px;color:var(--accent)">${escapeHtml(kw)}</td>
-      <td style="font-size:12px;color:var(--muted)">${escapeHtml(preview)}…</td>
+      <td style="color:var(--accent)">${escapeHtml(kw)}</td>
+      <td style="color:var(--muted)">${escapeHtml(preview)}…</td>
       <td style="text-align:center;white-space:nowrap">
         <button class="btn btn-ghost btn-sm" onclick="openDreamLoreModal(${i})">编辑</button>
         <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteDreamLoreEntry(${i})">删除</button>
@@ -324,8 +324,8 @@ function renderDreamScenarios() {
     return;
   }
   const rows = _dreamScenarios.map(s => `<tr>
-    <td style="font-size:12px;color:var(--accent)">${escapeHtml(s.id)}</td>
-    <td style="font-size:12px">${escapeHtml(s.title)}</td>
+    <td style="color:var(--accent)">${escapeHtml(s.id)}</td>
+    <td>${escapeHtml(s.title)}</td>
     <td><span class="badge">${escapeHtml(t(`dream.scenario.source_${s.source || 'user'}`, s.source === 'legacy' ? '旧路径只读' : '用户数据'))}</span>
       ${s.progressable === false ? `<span class="badge badge-warn" style="margin-left:4px">${escapeHtml(t('dream.scenario.unprogressable', '不可推进'))}${Array.isArray(s.unprogressable_stage_ids) && s.unprogressable_stage_ids.length ? ` · ${escapeHtml(s.unprogressable_stage_ids.join(', '))}` : ''}</span>` : ''}</td>
     <td style="text-align:center;white-space:nowrap">

@@ -243,7 +243,7 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
   const editor={};
   const request=++autonomyStateRequest;
   try {
-    const view=await api('GET','/admin/autonomy/effective-state',undefined,{editor});
+    const view=await api('GET','/admin/autonomy/effective-state',undefined,{editor, timeoutMs: 25000});
     if(scope!==autonomyScope || request!==autonomyStateRequest) return;
     if(scope.tag!==editor.tag) throw new Error();
     const {scheduler,proactive,talk,trigger_sources:rows,schedule_preview:slot}=view;
@@ -263,7 +263,23 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
       label('channels',talk.delivery_observed===false?reason('unknown'):talk.delivery_channel_count),
     ];
     showTalkBudget(view,speech);
-    autonomyMessage('live-status','control',layers.join(' · '));
+    autonomyMessage('live-status', 'control', '');
+    const status = autonomyElement('live-status');
+    for (const text of layers) {
+      const item = document.createElement('span');
+      item.textContent = text;
+      status.append(item);
+    }
+    for (const card of Object.keys(autonomyFields)) {
+      const footer = autonomyCard(card).querySelector('.autonomy-dirty');
+      let target = footer.parentElement.querySelector('.au-target');
+      if (!target) {
+        target = document.createElement('span');
+        target.className = 'au-target';
+        footer.before(target);
+      }
+      target.textContent = view.char_id + designText(' · 保存后生效', ' · Applies on save');
+    }
     const next=slot.next_at
       ? new Date(slot.next_at*1000).toLocaleString(undefined,{timeZoneName:'short'})
       : reason(slot.reason);
@@ -275,6 +291,7 @@ async function refreshAutonomyState(scope=autonomyScope, saved=false) {
   } catch {
     if(scope!==autonomyScope || request!==autonomyStateRequest) return;
     showTalkBudget();
+    for (const target of document.querySelectorAll('.au-target')) target.remove();
     autonomyMessage('live-status','control',autonomyText('unknown'));
     autonomyMessage('next-slot','schedule',autonomyText('unknown'));
     if(saved) toast(autonomyText('read_failed'),'warn');

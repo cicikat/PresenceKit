@@ -4,5 +4,5 @@
 .pk-permission-preview .pk-preview-body {overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;line-height:1.7}
 .pk-permission-preview .pk-preview-body h4:not(:first-child) {margin-top:1rem}
 .pk-permission-preview .pk-preview-body details {margin:.5rem 0}
-.pk-permission-preview .pk-preview-body details > div {color:var(--pk-muted);font-size:14px}
+.pk-permission-preview .pk-preview-body details > div {color:var(--pk-muted);font-size:var(--pk-body-size)}
 .pk-permission-preview .pk-preview-body summary {cursor:pointer}

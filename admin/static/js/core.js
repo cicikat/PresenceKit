@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'admin-audit-g3-20261213';
+const ADMIN_UI_FRAGMENT_VERSION = 'panel-tasks-1213-v4';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

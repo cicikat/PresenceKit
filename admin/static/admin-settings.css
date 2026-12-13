@@ -1,0 +1,285 @@
+body.pk-admin {
+  --gutter: clamp(16px, 2.4vw, 36px);
+  font-size: var(--pk-body-size);
+  line-height: 1.55;
+  color: var(--pk-text);
+  background: var(--pk-bg);
+}
+.pk-admin :is(small, sub, sup, kbd, button, textarea, input, select, option, pre, code) {font-size: var(--pk-body-size)}
+.pk-admin :is(button, summary, label, h1, h2, h3, h4, p, small, dd, td, th) {overflow-wrap: anywhere}
+.pk-admin :is(button, summary, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--pk-accent);
+  outline-offset: 3px;
+}
+.pk-admin .btn, .pk-admin .btn.btn-sm {
+  min-height: 40px;
+  border-radius: var(--pk-control-radius);
+  padding: 7px 14px;
+  line-height: 1.45;
+  font-weight: 500;
+  white-space: normal;
+}
+.pk-admin :is(input, textarea, select):not([type=checkbox], [type=radio], [type=color], [type=range], [type=hidden]) {
+  max-width: 100%;
+  min-height: 42px;
+  border-radius: var(--pk-control-radius);
+}
+.pk-admin :is(.auth-card, .modal, .card, .ob-card, .command-panel) {border-radius: var(--pk-radius)}
+.pk-admin .auth-card {max-width: min(410px, calc(100vw - 32px)); padding: clamp(18px, 4vw, 32px)}
+.pk-admin .auth-card h1 {font-size: 24px}
+.pk-admin .auth-language {margin-bottom: 18px}
+.pk-admin .auth-card #key-input {margin-bottom: 12px}
+.pk-admin :is(.page, .modal, .drawer, .card, .cardbody, .cardhead, .form-row, .field, .modal-body, .settingrow, .pk-modal-body) {min-width: 0}
+.pk-admin .modal {max-height: 90dvh; overflow: auto; max-width: calc(100vw - 24px)}
+.pk-admin :is(.modal-header, .modal-footer, .admin-toolbar, .cardhead, .card-header, .pk-row-gap-sm) {flex-wrap: wrap}
+.pk-admin :is(.modal-header, .modal-footer, .cardhead, .cardbody, .form-row, .field, .admin-toolbar, .checkbox-row) > * {min-width: 0; max-width: 100%}
+.pk-admin .tbl-wrap {max-width: 100%; overflow-x: auto}
+.pk-admin .page .cardhead.subview-repeat {display: none}
+.pk-admin .admin-setting-row > * {min-width: 0; max-width: 100%}
+.pk-admin .resource-checks {width: 100%; border-collapse: collapse}
+.pk-admin .resource-status {
+  display: inline-flex;
+  white-space: nowrap;
+  border-radius: var(--pk-control-radius);
+  background: var(--pk-field);
+  color: var(--pk-muted);
+  padding: 3px 10px;
+}
+.pk-admin .resource-status[data-tone=ok] {background: var(--pk-success-bg); color: var(--pk-success)}
+.pk-admin .resource-status[data-tone=warn] {background: var(--pk-warn-bg); color: var(--pk-warn)}
+.pk-admin .resource-status[data-tone=error] {background: var(--pk-error-bg); color: var(--pk-error)}
+.pk-admin .page :is(.card, details, [id], label) {scroll-margin-top: 96px}
+.pk-admin main {padding: 0 var(--gutter) 48px; scroll-padding-bottom: 40px}
+.pk-admin main > .page {max-width: 1320px; margin-inline: auto}
+.pk-admin #admin-navigation {padding: 20px 14px 12px}
+.pk-admin .nav-logo {padding: 0 10px 10px}
+.pk-admin .nav-logo strong {font-size: 20px}
+.pk-admin .nav-superlabel {letter-spacing: 0; margin: 12px 10px 3px; color: var(--pk-sidebar-muted)}
+.pk-admin .nav-pages .nav-module-row {min-height: 44px; gap: 10px; margin: 1px 0; line-height: 1.45}
+.pk-admin .nav-pages .nav-module-row.active {font-weight: 650}
+.pk-admin .nav-bottom {padding-top: 10px}
+.pk-admin .nav-bottom .nav-node-card {padding: 8px 10px}
+.pk-admin .nav-node-text {min-width: 0; overflow-wrap: anywhere}
+.pk-admin .nav-bottom > a {display: block; padding: 8px 10px; white-space: normal}
+.pk-admin main .admin-topbar {
+  height: auto;
+  min-height: 72px;
+  margin: 0 calc(0px - var(--gutter)) 18px;
+  padding: 10px var(--gutter);
+  gap: 12px;
+  z-index: 45;
+}
+.pk-admin .admin-topbar-left #nav-back {height: 40px; width: 40px; min-width: 40px}
+.pk-admin .admin-topbar .admin-crumb {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+  gap: 6px;
+}
+.pk-admin .admin-crumb > * {flex: none}
+.pk-admin .admin-crumb .crumb-seg {padding: 5px 3px}
+.pk-admin .admin-crumb button:hover {color: var(--pk-accent)}
+.pk-admin .admin-topbar-controls {gap: 8px}
+.pk-admin .pk-visually-hidden {position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden}
+.pk-admin .admin-topbar .admin-compact-select {display: block}
+.pk-admin .dream-ops-count .val {overflow-wrap: anywhere}
+.pk-admin #creation-assets .admin-action-group + h3 {margin-top: 24px}
+.pk-admin #creation-assets h3 + .admin-description {margin: 6px 0}
+.pk-admin [data-layout-key=model-text] .pk-detail-fields label:has(select) {margin-bottom: 10px}
+.pk-admin :is(#mr-presets-body, #mr-profiles-body) {container-type: inline-size; min-width: 0}
+.pk-admin :is(#mr-presets-body, #mr-profiles-body) td:has(> button) {white-space: normal}
+.pk-admin :is(#mr-presets-body, #mr-profiles-body) .badge {max-width: 100%; white-space: normal; overflow-wrap: anywhere}
+@container (max-width: 760px) {
+  .pk-admin :is(#mr-presets-body, #mr-profiles-body) .tbl-wrap {
+    & table, & tbody {display: block; width: 100%; min-width: 0}
+    & tr {display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; padding: 14px; text-align: left}
+    & tr:has(th) {position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden}
+    & tr td {display: block; padding: 0; min-width: 0; border: 0; text-align: left; overflow-wrap: anywhere}
+    & tr td code {white-space: normal}
+    & tr td:has(> button) {display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px}
+    & tr td button {margin: 0}
+  }
+  .pk-admin #mr-presets-body td[data-label]::before {content: attr(data-label) " · "; color: var(--pk-muted)}
+}
+.pk-admin .admin-topbar #admin-search-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: var(--pk-field);
+  color: var(--pk-muted);
+  border: 1px solid var(--pk-border);
+  border-radius: 12px;
+  padding: 8px 14px;
+  gap: 10px;
+  width: clamp(260px, 23vw, 400px);
+  min-height: 44px;
+}
+.pk-admin .admin-search-pill svg {width: 20px; height: 20px; flex: none}
+.pk-admin .admin-search-pill .admin-search-kbd {margin-left: auto; background: var(--pk-surface)}
+.pk-admin .admin-topbar :is(#admin-language-select, #admin-font-select) {width: auto; min-width: 84px}
+.pk-admin .admin-topbar .admin-icon-button {width: 42px; height: 42px; min-width: 42px}
+.pk-admin .pagehead {margin-bottom: 16px; align-items: center}
+.pk-admin .pagehead h1, .pk-admin .page .subview-title {font-size: 24px; line-height: 1.4; margin: 0; letter-spacing: 0}
+.pk-admin .subview-header {gap: 10px 14px; flex-wrap: wrap; margin-bottom: 16px}
+.pk-admin .page .cardhead :is(h2,h3), .pk-admin .page .card-header h3, .pk-admin .modal-header h3 {
+  font-size: 19px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  font-weight: 650;
+  text-transform: none;
+  color: var(--pk-text);
+}
+.pk-admin .page > [data-layout-key].card > .cardhead :is(h2, h3) {font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--pk-text)}
+.pk-admin .modulehero {grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: stretch}
+.pk-admin .modulehero .heroidentity {padding: 20px; display: flex; flex-flow: column; justify-content: center}
+.pk-admin .modulehero .heroidentity::after {content: none}
+.pk-admin .identitytop > div {flex: 1 1 208px}
+.pk-admin .identitytop h2 {font-size: 21px}
+.pk-admin .herofoot {border: none; padding: 0; margin-top: 16px}
+.pk-admin .directory .cardhead {padding-block: 14px 4px}
+.pk-admin .directory .cardbody {padding-block: 0 8px}
+.pk-admin .directory .settingrow {padding: 0}
+.pk-admin .directory .quietlink {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 0;
+  color: var(--pk-text);
+}
+.pk-admin .directory .quietlink b {font-weight: 500}
+.pk-admin .directory .quietlink:is(:hover,:focus-visible), .pk-admin .directory .quietlink svg {color: var(--pk-accent)}
+.pk-admin .page :is(.modulecards, .detailgrid) {display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px}
+.pk-admin .page :is(.moduleentry, .detailtile) {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 16px 20px;
+  gap: 6px 16px;
+  margin: 0;
+}
+.pk-admin .page :is(.moduleentry, .detailtile) h2 {font-size: 18px; margin: 0}
+.pk-admin .page :is(.moduleentry, .detailtile) p {margin: 0; line-height: 1.5}
+.pk-admin .page :is(.moduleentry, .detailtile) :is(.actions, .entry-actions) {grid-column: 2; grid-row: 1; margin: 0}
+.pk-admin .page :is(.moduleentry, .detailtile) .btn {margin: 0; min-height: 40px; color: var(--pk-accent); background: var(--pk-accent-bg); border: none}
+.pk-admin .task-links {display: flex; flex-wrap: wrap; gap: 6px 12px; grid-column: 1/-1}
+.pk-admin .task-links button {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  line-height: 1.4;
+  color: var(--pk-accent);
+  background: var(--pk-field);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  margin: 0;
+  min-height: 40px;
+  padding: 6px 12px;
+  text-align: left;
+}
+.pk-admin .task-links button:is(:hover,:focus-visible) {background: var(--pk-accent-bg); border-color: currentColor}
+.pk-admin .panel-links {flex-basis: 100%; padding: 4px 0; gap: 8px}
+.pk-admin .panel-links button {background: var(--pk-surface); border-color: var(--pk-border)}
+.pk-admin .page details > summary {cursor: pointer; line-height: 1.55; font-weight: 600; padding-block: 10px}
+.pk-admin .page details > summary::before, .pk-admin .page details[open] > summary::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin: 0 14px 3px 2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.pk-admin .page details[open] > summary::before {transform: rotate(45deg)}
+.pk-admin .page :is(.admin-source-hint, .admin-source-note, .autonomy-hint, .form-hint, .sub, small) {line-height: 1.55; color: var(--pk-muted)}
+.pk-admin .page label.field > span {color: var(--pk-text); font-weight: 500; line-height: 1.5}
+.pk-admin label.checkbox-row {min-height: 42px; line-height: 1.5; gap: 12px}
+.pk-admin .page :where(label.checkbox-row, .field, .settingrow) > input[type=checkbox]:where([id$="-enabled"], [id$="-enable"], [id$="-active"], [id$="-on"], [id$="_enabled"], [id^="client-"]) {
+  appearance: none;
+  flex: 0 0 46px;
+  width: 46px;
+  min-width: 46px;
+  height: 26px;
+  padding: 3px;
+  background: var(--pk-muted);
+  border: 0;
+  border-radius: 20px;
+  cursor: pointer;
+}
+.pk-admin .page input[type=checkbox]:where([id$="-enabled"], [id$="-enable"], [id$="-active"], [id$="-on"], [id$="_enabled"], [id^="client-"]):checked {background-color: var(--pk-accent)}
+.pk-admin .page :where(label.checkbox-row, .field, .settingrow) > input[type=checkbox]::before {
+  display: block;
+  background: var(--pk-surface);
+  border-radius: 50%;
+  height: 20px;
+  width: 20px;
+}
+@media (forced-colors:none) {
+  .pk-admin .page :where(label.checkbox-row, .field, .settingrow) > input[type=checkbox]:where([id$="-enabled"], [id$="-enable"], [id$="-active"], [id$="-on"], [id$="_enabled"], [id^="client-"])::before {content: ""}
+}
+.pk-admin .page input[type=checkbox]:checked::before {transform: translateX(20px)}
+.pk-admin .page input[type=checkbox]:disabled {cursor: not-allowed; opacity: .6}
+@media (forced-colors:active) {
+  .pk-admin .page input[type=checkbox] {appearance: auto !important}
+}
+@media (max-width: 1160px) {
+  .pk-admin .admin-search-kbd {display: none}
+  .pk-admin .admin-topbar #admin-search-btn {min-width: 0; width: auto}
+  .pk-admin .modulehero, .pk-admin .overviewhero, .pk-admin .twocol {grid-template-columns: minmax(0,1fr)}
+  .pk-admin .metrics {grid-template-columns: repeat(2, minmax(0,1fr))}
+}
+@media (max-width: 980px) {
+  .pk-admin .admin-topbar .admin-search-label {display: none}
+  .pk-admin .admin-topbar #admin-search-btn {width: 42px; padding: 8px; justify-content: center}
+}
+@media (max-width: 850px) {
+  #app:not(.admin-sidebar-open) #admin-navigation {box-shadow: none; visibility: hidden}
+  #app.admin-sidebar-open #admin-navigation {transform: translateX(0); padding-top: 64px}
+  .pk-admin main .admin-topbar {min-height: 64px; padding-left: 64px; gap: 6px}
+  .pk-admin .admin-topbar .admin-topbar-controls {gap: 6px}
+  .pk-admin .admin-topbar .admin-topbar-left {gap: 6px}
+}
+@media (max-width: 680px) {
+  .pk-admin main .admin-topbar {flex-wrap: wrap; padding: 8px 12px; row-gap: 4px}
+  .pk-admin .admin-topbar .admin-topbar-controls {order: -1; flex: 1 1 100%; padding-left: 48px}
+  .pk-admin .admin-topbar .admin-topbar-left {width: 100%}
+  .pk-admin .admin-topbar :is(#admin-language-select, #admin-font-select) {min-width: 0; flex: 1 1 88px; width: 88px; max-width: 110px; padding-inline: 5px}
+  .pk-admin .admin-topbar #admin-search-btn {flex: 1 0 42px}
+  .pk-admin #page-feature-center .center-search {align-items: stretch; gap: 8px}
+  .pk-admin #page-feature-center .center-search .settings-search {width: 100%; flex: none}
+  .pk-admin .page :is(.card, details, [id], label), .pk-admin [data-layout-key] .card {scroll-margin-top: 130px}
+  .pk-admin .pagehead {align-items: flex-start; margin-bottom: 12px}
+  .pk-admin #creation-assets .admin-setting-row:has(select, input[type=file]) {flex-direction: column; align-items: stretch; gap: 8px}
+  .pk-admin #creation-assets :is(select, input[type=file]) {width: 100%}
+  .pk-admin .resource-checks thead {position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden}
+  .pk-admin .resource-checks tbody tr {display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center}
+  .pk-admin .resource-checks tbody td {border-bottom: 0}
+  .pk-admin .resource-checks tbody td:last-child {grid-column: 1/-1; padding-top: 0 !important}
+  .pk-admin .pagehead h1, .pk-admin .page .subview-title {font-size: 21px}
+  .pk-admin .page :is(.moduleentry, .detailtile), .pk-admin .modulehero .heroidentity {padding: 14px}
+  .pk-admin .page :is(.moduleentry, .detailtile) p {grid-column: 1/-1}
+  .pk-admin .page .cardbody, .pk-admin .page .cardhead {padding-inline: 14px}
+  .pk-admin :is(.form-row, .fieldgrid, .admin-field-grid, .status-summary-grid-wide) {grid-template-columns: minmax(0,1fr)}
+  .pk-admin .task-links {gap: 8px}
+  .pk-admin .task-links button {padding: 6px 10px}
+  .pk-admin .panel-links {flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin}
+  .pk-admin .panel-links button {flex: none; max-width: 90%}
+  .pk-admin .charrow, .pk-admin .charstats, .pk-admin .settingrow {flex-wrap: wrap}
+  .pk-admin :is(.metric, .card, .character, .identitytop, .charrow) > * {min-width: 0}
+}
+@media (min-width: 520px) and (max-width: 680px) {
+  .pk-admin .admin-topbar .admin-search-label {display: inline}
+}
+@media (max-width: 390px) {
+  .pk-admin {--gutter: 12px}
+  .pk-admin .metrics {grid-template-columns: minmax(0,1fr)}
+}
+@media (max-height: 690px) {
+  .pk-admin #admin-navigation {overflow-y: auto}
+  .pk-admin #admin-navigation .nav-pages {flex: none; overflow: visible}
+}

@@ -34,7 +34,7 @@ function renderLorebook() {
       ? '<span class="badge badge-success">启用</span>'
       : '<span class="badge badge-danger">禁用</span>';
     const regexBadge = e.regex
-      ? '<span class="badge badge-warn" style="font-size:10px">正则</span>'
+      ? '<span class="badge badge-warn">正则</span>'
       : '';
     const contentId = `lore-content-${renderIdx}`;
     const shortContent = (e.content || '').length > 60
@@ -43,11 +43,11 @@ function renderLorebook() {
     const fullContent = escapeHtml(e.content || '');
     return `<tr>
       <td>${badge}</td>
-      <td style="text-align:center;color:var(--muted);font-size:12px">${e.insertion_order ?? 100}</td>
-      <td style="font-size:12px;color:var(--accent)"><span class="i18n-raw">${escapeHtml(kws)}</span> ${regexBadge}</td>
-      <td style="font-size:12px;max-width:280px">
+      <td style="text-align:center;color:var(--muted);">${e.insertion_order ?? 100}</td>
+      <td style="color:var(--accent)"><span class="i18n-raw">${escapeHtml(kws)}</span> ${regexBadge}</td>
+      <td style="max-width:280px">
         <span id="${contentId}-short" class="i18n-raw" style="white-space:pre-wrap;cursor:pointer" onclick="toggleLoreContent(${renderIdx})" title="点击展开">${shortContent}</span>
-        <span id="${contentId}-full" style="white-space:pre-wrap;display:none"><span class="i18n-raw">${fullContent}</span><br><a href="#" style="font-size:11px;color:var(--muted)" onclick="toggleLoreContent(${renderIdx});return false;">收起</a></span>
+        <span id="${contentId}-full" style="white-space:pre-wrap;display:none"><span class="i18n-raw">${fullContent}</span><br><a href="#" style="color:var(--muted)" onclick="toggleLoreContent(${renderIdx});return false;">收起</a></span>
       </td>
       <td style="white-space:nowrap">
         <button class="btn btn-ghost btn-sm" onclick="openLoreModal('${eid}')">编辑</button>
@@ -227,11 +227,11 @@ function renderJbEntries() {
       : escapeHtml(e.content||'');
     return `<tr>
       <td>${badge}</td>
-      <td style="font-size:12px;color:var(--accent)">${escapeHtml(e.title||'')}</td>
-      <td style="font-size:11px;color:var(--muted);text-align:center">${layerLabel}</td>
-      <td style="font-size:12px;max-width:280px">
+      <td style="color:var(--accent)">${escapeHtml(e.title||'')}</td>
+      <td style="color:var(--muted);text-align:center">${layerLabel}</td>
+      <td style="max-width:280px">
         <span id="${contentId}-short" style="white-space:pre-wrap;cursor:pointer" onclick="toggleJbContent('${e.id}')" title="点击展开">${short}</span>
-        <span id="${contentId}-full" style="white-space:pre-wrap;display:none">${escapeHtml(e.content||'')}<br><a href="#" style="font-size:11px;color:var(--muted)" onclick="toggleJbContent('${e.id}');return false;">收起</a></span>
+        <span id="${contentId}-full" style="white-space:pre-wrap;display:none">${escapeHtml(e.content||'')}<br><a href="#" style="color:var(--muted)" onclick="toggleJbContent('${e.id}');return false;">收起</a></span>
       </td>
       <td style="white-space:nowrap">
         <button class="btn btn-ghost btn-sm" onclick="openJbModal('${e.id}')">编辑</button>

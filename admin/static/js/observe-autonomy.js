@@ -73,50 +73,65 @@ function _renderAutonomyFunnel(host, funnel) {
   }).join('');
 }
 
+let selfManagementRequest = 0, autonomyToolsRequest = 0;
+const autonomyPermissionRead = {timeoutMs: 25000};
+
+function renderPermissionRetry(host, error, retry) {
+  const message = document.createElement('span');
+  message.setAttribute('role', 'alert');
+  message.textContent = error.message;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-ghost';
+  button.textContent = t('common.retry', '重试');
+  button.addEventListener('click', () => { button.disabled = true; retry(); });
+  host.replaceChildren(message, button);
+}
+
 async function loadSelfManagement() {
   const capabilities = document.getElementById('self-management-capabilities');
   const audit = document.getElementById('self-management-audit');
   if (!capabilities || !audit) return;
+  const request = ++selfManagementRequest;
   try {
-    const data = await api('GET', '/admin/self-management');
-    const rows = data.capabilities || [];
-    capabilities.innerHTML = `<table><thead><tr><th>能力</th><th>可用</th><th>用户授权</th><th>代理状态</th><th>锁定</th><th>操作</th></tr></thead><tbody>${rows.map(row => {
-      const id = escapeHtml(row.capability_id);
-      const grant = row.grant || {};
-      const locked = !!row.locked;
-      return `<tr><td>${id}</td><td>${row.system_available ? '是' : '否'}</td><td>${grant.allowed ? (row.mutable_by_agent && grant.mutable_by_agent ? '可修改' : '仅用户可改') : '未授权'}<br><small>${escapeHtml(JSON.stringify(grant.constraints || {}))}</small></td><td>${escapeHtml(String(row.agent_selected_state ?? '默认'))}</td><td>${locked ? '已锁定' : '开放'}</td><td class="actions"><button class="btn btn-ghost btn-sm" data-action="selfManagementChange" data-action-args='["grant","${id}",${!!row.mutable_by_agent}]'>授权</button><button class="btn btn-ghost btn-sm" data-action="selfManagementChange" data-action-args='["revoke","${id}"]'>撤销授权</button><button class="btn btn-ghost btn-sm" data-action="selfManagementChange" data-action-args='["${locked ? 'unlock' : 'lock'}","${id}"]'>${locked ? '解锁' : '锁定'}</button><button class="btn btn-ghost btn-sm" data-action="selfManagementChange" data-action-args='["restore","${id}"]'>恢复</button><button class="btn btn-ghost btn-sm" data-action="selfManagementChange" data-action-args='["undo","${id}"]'>撤销上一步</button></td></tr>`;
-    }).join('')}</tbody></table>`;
-    bindPageActions(capabilities);
+    const data = await api('GET', '/admin/self-management', undefined, autonomyPermissionRead);
+    if (request !== selfManagementRequest || !capabilities.isConnected) return;
+    AutonomyPermissions.render(capabilities, data.capabilities || [], data.char_id);
     const events = data.audit || [];
+    audit.closest('details').hidden = !events.length;
     audit.innerHTML = `<table><thead><tr><th>时间</th><th>来源</th><th>能力</th><th>修订号</th><th>代理值</th><th>生效值</th><th>操作</th><th>结果</th><th>原因</th><th>运行 / 任务</th></tr></thead><tbody>${events.map(event => `<tr><td>${escapeHtml(_autonomyTime(event.timestamp))}</td><td>${escapeHtml(event.source || event.actor || '')}</td><td>${escapeHtml(event.capability_id || '')}</td><td>${escapeHtml(`${event.revision_before ?? '-'} -> ${event.revision_after ?? '-'}`)}</td><td>${escapeHtml(`${event.old_value ?? '-'} -> ${event.new_value ?? '-'}`)}</td><td>${escapeHtml(`${event.old_effective_value ?? '-'} -> ${event.new_effective_value ?? '-'}`)}</td><td>${escapeHtml(event.action_id || '')}</td><td>${escapeHtml(event.result || '')}</td><td>${escapeHtml(event.reason || '')}</td><td>${escapeHtml([event.run_id, event.job_id].filter(Boolean).join(' / '))}</td></tr>`).join('')}</tbody></table>`;
   } catch (error) {
-    capabilities.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+    if (request !== selfManagementRequest) return;
+    renderPermissionRetry(capabilities, error, loadSelfManagement);
+    audit.replaceChildren();
+    audit.closest('details').hidden = true;
   }
 }
 
 async function loadAutonomyTools() {
   const host = document.getElementById('autonomy-tools-list');
   if (!host) return;
+  const request = ++autonomyToolsRequest;
   try {
-    const data = await api('GET', '/admin/autonomy/tools');
+    const data = await api('GET', '/admin/autonomy/tools', undefined, autonomyPermissionRead);
+    if (request !== autonomyToolsRequest || !host.isConnected) return;
     const rows = (data.tools || []).filter(item => item.eligible && item.origin !== 'mcp');
-    if (!rows.length) { host.innerHTML = '<div class="empty">没有可开启的内置工具</div>'; return; }
-    const denial = {globally_disabled: '工具总开关已关', self_capability_disabled: '能力授权被撤销', schema_unavailable: '本角色/模式未暴露'};
-    host.innerHTML = `<table><thead><tr><th>工具</th><th>主动时段可用</th><th>类型</th><th>状态</th></tr></thead><tbody>${rows.map(item => {
-      const name = escapeHtml(item.name);
-      const note = item.allowed ? '生效中' : (item.autonomy_allowlist ? escapeHtml(denial[item.denial_reason] || item.denial_reason || '') : '未开启');
-      return `<tr><td>${name}</td><td><input type="checkbox" ${item.autonomy_allowlist ? 'checked' : ''} data-action="autonomyToolToggle" data-action-args='["${name}"]'></td><td>${item.effect === 'write' ? '会写入' : '只读'}</td><td>${note}</td></tr>`;
-    }).join('')}</tbody></table>`;
-    bindPageActions(host);
+    AutonomyPermissions.render(host, rows);
   } catch (error) {
-    host.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+    if (request === autonomyToolsRequest && host.isConnected) renderPermissionRetry(host, error, loadAutonomyTools);
   }
 }
 
 async function autonomyToolToggle(name, element) {
-  const enabled = !!(element && element.checked);
-  try { await api('POST', '/admin/autonomy/tools/bulk', {names: [name], enabled}); }
-  catch (error) { toast(`更新失败：${error.message}`, 'err'); }
+  const enabled = element.checked;
+  element.disabled = true;
+  try {
+    const result = await api('POST', '/admin/autonomy/tools/bulk', {names: [name], enabled});
+    if (result.skipped?.[name]) throw new Error(result.skipped[name]);
+  } catch (error) {
+    toast(designText('更新失败：', 'Update failed: ') + error.message, 'err');
+    element.checked = !enabled;
+  }
   await loadAutonomyTools();
 }
 
@@ -129,8 +144,9 @@ async function autonomyToolsBulk(enabled) {
   await loadAutonomyTools();
 }
 
-async function selfManagementChange(action, capabilityId, selfMutable = false) {
-  const reason = window.prompt('请输入此次用户覆盖的原因：', '用户覆盖');
+async function selfManagementChange(action, capabilityId, selfMutable = false, charId, button) {
+  const caption = [button?.textContent, charId, capabilityId].filter(Boolean).join(' · ');
+  const reason = window.prompt(caption + designText('\n操作原因', '\nReason'), designText('用户覆盖', 'Owner override'));
   if (!reason) return;
   let path, body;
   if (action === 'grant' || action === 'revoke') {
@@ -143,7 +159,12 @@ async function selfManagementChange(action, capabilityId, selfMutable = false) {
   } else {
     path = '/admin/self-management/undo'; body = {capability_id: capabilityId, reason};
   }
-  try { await api('POST', path, body); await loadSelfManagement(); toast('自主管理能力已更新', 'ok'); }
+  if (charId) body.char_id = charId;
+  try {
+    await api('POST', path, body);
+    await Promise.all([loadSelfManagement(), loadAutonomyTools(), refreshAutonomyState()]);
+    toast(designText('权限已保存', 'Permission saved'), 'ok');
+  }
   catch (error) { toast(`自主管理能力更新失败：${error.message}`, 'err'); }
 }
 

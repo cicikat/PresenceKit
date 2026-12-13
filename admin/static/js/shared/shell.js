@@ -7,7 +7,7 @@ function bindShellActions() {
   bindPageActions(document.getElementById('nav-backdrop'));
 }
 
-const MOBILE_NAV_MEDIA = window.matchMedia('(max-width: 767px)');
+const MOBILE_NAV_MEDIA = window.matchMedia('(max-width: 850px)');
 
 function setSidebarOpen(open) {
   const shouldOpen = Boolean(open) && MOBILE_NAV_MEDIA.matches;

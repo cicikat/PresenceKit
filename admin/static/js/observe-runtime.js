@@ -105,11 +105,11 @@ async function loadRuntimeSignals() {
 }
 
 const _RC_STATUS_BADGE = {
-  ok:            { bg: '#1a3a1a', color: '#86efac', text: '正常' },
-  off:           { bg: '#2d2d2d', color: '#9ca3af', text: '开关关闭' },
-  missing_asset: { bg: '#3a2a1a', color: '#fbbf24', text: '缺素材' },
-  missing_dep:   { bg: '#3a1a1a', color: '#f87171', text: '缺依赖' },
-  unknown:       { bg: '#3a1a1a', color: '#f87171', text: '检查异常' },
+  ok:            { tone: 'ok', text: '正常' },
+  off:           { tone: 'off', text: '已关闭' },
+  missing_asset: { tone: 'warn', text: '缺素材' },
+  missing_dep:   { tone: 'error', text: '缺依赖' },
+  unknown:       { tone: 'error', text: '检查异常' },
 };
 
 async function loadResourceCompleteness() {
@@ -124,32 +124,32 @@ async function loadResourceCompleteness() {
 
     let html = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">';
     for (const [status, count] of Object.entries(summary)) {
-      const b = _RC_STATUS_BADGE[status] || { bg: '#2d2d2d', color: '#9ca3af', text: status };
-      html += `<span style="font-size:12px;background:${b.bg};color:${b.color};padding:3px 10px;border-radius:10px">${escapeHtml(b.text)} × ${count}</span>`;
+      const b = _RC_STATUS_BADGE[status] || _RC_STATUS_BADGE.unknown;
+      html += `<span class="resource-status" data-tone="${b.tone}">${escapeHtml(b.text)} × ${count}</span>`;
     }
     html += '</div>';
 
-    html += '<div class="card"><table style="width:100%;border-collapse:collapse">';
-    html += `<thead><tr style="text-align:left;font-size:12px;color:var(--muted)">
+    html += '<div class="card"><table class="resource-checks">';
+    html += `<thead><tr style="text-align:left;color:var(--muted)">
       <th style="padding:8px 12px">功能</th><th style="padding:8px 12px">状态</th><th style="padding:8px 12px">详情</th>
     </tr></thead><tbody>`;
     for (const c of checks) {
-      const b = _RC_STATUS_BADGE[c.status] || { bg: '#2d2d2d', color: '#9ca3af', text: c.status };
+      const b = _RC_STATUS_BADGE[c.status] || _RC_STATUS_BADGE.unknown;
       html += `<tr style="border-top:1px solid var(--border)">
-        <td style="padding:8px 12px;font-size:13px">${escapeHtml(c.label)}</td>
-        <td style="padding:8px 12px"><span style="font-size:11px;background:${b.bg};color:${b.color};padding:2px 8px;border-radius:8px">${escapeHtml(b.text)}</span></td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--muted)">${escapeHtml(c.detail || '')}</td>
+        <td style="padding:8px 12px;">${escapeHtml(c.label)}</td>
+        <td style="padding:8px 12px"><span class="resource-status" data-tone="${b.tone}">${escapeHtml(b.text)}</span></td>
+        <td style="padding:8px 12px;color:var(--muted)">${escapeHtml(c.detail || '')}</td>
       </tr>`;
     }
     html += '</tbody></table></div>';
 
     if (gaps.length) {
-      html += '<h3 style="font-size:14px;margin:18px 0 8px">已知功能缺口（人工记录，随实现推进摘除）</h3>';
+      html += '<h3 style="margin:18px 0 8px">已知功能缺口</h3>';
       html += '<div class="card">';
       for (const g of gaps) {
         html += `<div style="padding:10px 14px;border-top:1px solid var(--border)">
-          <div style="font-size:13px"><b>${escapeHtml(g.label)}</b> <span style="font-size:11px;color:var(--muted)">来源: ${escapeHtml(g.source)}</span></div>
-          <div style="font-size:12px;color:var(--muted);margin-top:4px">${escapeHtml(g.detail)}</div>
+          <div><b>${escapeHtml(g.label)}</b> <span style="color:var(--muted)">来源: ${escapeHtml(g.source)}</span></div>
+          <div style="color:var(--muted);margin-top:4px">${escapeHtml(g.detail)}</div>
         </div>`;
       }
       html += '</div>';
@@ -174,37 +174,37 @@ async function loadApiContractCheck() {
 
     if (!d.frontend_available) {
       el.innerHTML = `<div class="card" style="padding:14px">
-        <div style="font-size:13px;color:var(--muted)">${escapeHtml(d.detail || '前端仓库不可用，跳过对比')}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:8px">后端仍可产出 ${Object.keys(d.backend_producible || {}).length} 种 action type，见下方（无对比对象）。</div>
+        <div style="color:var(--muted)">${escapeHtml(d.detail || '前端仓库不可用，跳过对比')}</div>
+        <div style="color:var(--muted);margin-top:8px">后端仍可产出 ${Object.keys(d.backend_producible || {}).length} 种 action type，见下方（无对比对象）。</div>
       </div>`;
       return;
     }
 
     const brokenSet = new Set(d.broken || []);
     const statusBadge = d.status === 'ok'
-      ? '<span style="font-size:12px;background:#1a3a1a;color:#86efac;padding:3px 10px;border-radius:10px">契约一致</span>'
-      : `<span style="font-size:12px;background:#3a1a1a;color:#f87171;padding:3px 10px;border-radius:10px">发现漂移 × ${brokenSet.size}</span>`;
+      ? '<span style="background:#1a3a1a;color:#86efac;padding:3px 10px;border-radius:10px">契约一致</span>'
+      : `<span style="background:#3a1a1a;color:#f87171;padding:3px 10px;border-radius:10px">发现漂移 × ${brokenSet.size}</span>`;
 
-    let html = `<div style="margin-bottom:10px">${statusBadge} <span style="font-size:11px;color:var(--muted);margin-left:8px">前端仓库: ${escapeHtml(d.frontend_repo_path || '')}</span></div>`;
+    let html = `<div style="margin-bottom:10px">${statusBadge} <span style="color:var(--muted);margin-left:8px">前端仓库: ${escapeHtml(d.frontend_repo_path || '')}</span></div>`;
 
     html += '<div class="card"><table style="width:100%;border-collapse:collapse">';
-    html += `<thead><tr style="text-align:left;font-size:12px;color:var(--muted)">
+    html += `<thead><tr style="text-align:left;color:var(--muted)">
       <th style="padding:8px 12px">type</th><th style="padding:8px 12px">前端是否认识</th><th style="padding:8px 12px">产出来源</th>
     </tr></thead><tbody>`;
     for (const [type, sources] of Object.entries(d.backend_producible || {})) {
       const isBroken = brokenSet.has(type);
       html += `<tr style="border-top:1px solid var(--border)">
-        <td style="padding:8px 12px;font-size:13px"><code>${escapeHtml(type)}</code></td>
+        <td style="padding:8px 12px;"><code>${escapeHtml(type)}</code></td>
         <td style="padding:8px 12px">${isBroken
-          ? '<span style="font-size:11px;background:#3a1a1a;color:#f87171;padding:2px 8px;border-radius:8px">不认识（漂移）</span>'
-          : '<span style="font-size:11px;background:#1a3a1a;color:#86efac;padding:2px 8px;border-radius:8px">认识</span>'}</td>
-        <td style="padding:8px 12px;font-size:12px;color:var(--muted)">${(sources || []).map(escapeHtml).join('<br>')}</td>
+          ? '<span style="background:#3a1a1a;color:#f87171;padding:2px 8px;border-radius:8px">不认识（漂移）</span>'
+          : '<span style="background:#1a3a1a;color:#86efac;padding:2px 8px;border-radius:8px">认识</span>'}</td>
+        <td style="padding:8px 12px;color:var(--muted)">${(sources || []).map(escapeHtml).join('<br>')}</td>
       </tr>`;
     }
     html += '</tbody></table></div>';
 
     if ((d.frontend_only || []).length) {
-      html += `<div style="font-size:12px;color:var(--muted);margin-top:12px">前端认识但本模块未扫到后端产出（不代表有问题，可能走别的推送路径）: ${d.frontend_only.map(escapeHtml).join(', ')}</div>`;
+      html += `<div style="color:var(--muted);margin-top:12px">本模块未检出的前端操作：${d.frontend_only.map(escapeHtml).join(', ')}</div>`;
     }
 
     el.innerHTML = html;
@@ -238,23 +238,23 @@ async function loadCharPermissions() {
     const qs = uid ? `?char_id=${encodeURIComponent(charId)}&uid=${encodeURIComponent(uid)}` : `?char_id=${encodeURIComponent(charId)}`;
     const d = await api('GET', '/observability/character-permissions' + qs);
 
-    let html = `<div style="margin-bottom:12px;font-size:12px;color:var(--muted)">
+    let html = `<div style="margin-bottom:12px;color:var(--muted)">
       工具默认开放，可手动调整角色权限
       · tool loop: ${d.tool_loop_enabled ? '已开启' : '已关闭'}
       · 暴露面来源: ${escapeHtml(d.tool_categories_source || '')}
     </div>`;
 
     for (const cat of (d.categories || [])) {
-      const modeBadge = '<span style="font-size:11px;color:var(--muted)">按角色权限执行</span>';
+      const modeBadge = '<span style="color:var(--muted)">按角色权限执行</span>';
       html += `<div class="card" style="margin-bottom:10px">
         <div class="cardhead" style="padding:10px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <h3 style="font-size:14px;margin:0">${escapeHtml(cat.category)}</h3>
-          ${cat.exposed_to_probe ? '<span style="font-size:11px;color:var(--muted)">探针可见</span>' : ''}
-          ${cat.exposed_to_tool_loop ? '<span style="font-size:11px;color:var(--muted)">tool loop 可见</span>' : ''}
+          <h3 style="margin:0">${escapeHtml(cat.category)}</h3>
+          ${cat.exposed_to_probe ? '<span style="color:var(--muted)">探针可见</span>' : ''}
+          ${cat.exposed_to_tool_loop ? '<span style="color:var(--muted)">tool loop 可见</span>' : ''}
           ${modeBadge}
           <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-action="testCharPermissionLink" data-action-args='${escapeHtml(JSON.stringify([cat.category]))}'>测试这条链路</button>
         </div>
-        <div style="padding:8px 14px;font-size:12px;color:var(--muted)">
+        <div style="padding:8px 14px;color:var(--muted)">
           ${(cat.tools || []).map(t => `<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:8px;background:${t.config_enabled && !t.excluded_by_char ? 'var(--bg-secondary)' : '#2d1a1a'};${t.dangerous ? 'color:#fbbf24' : ''}">${escapeHtml(t.name)}${t.dangerous ? ' ⚠' : ''}${t.excluded_by_char ? '（被角色排除）' : (t.config_enabled ? '' : '（配置关闭）')}</span>`).join('') || '（该类目下无注册工具）'}
         </div>
       </div>`;
@@ -264,16 +264,16 @@ async function loadCharPermissions() {
       const ic = d.identity_consolidation;
       html += `<div class="card" style="margin-bottom:10px">
         <div class="cardhead" style="padding:10px 14px;display:flex;align-items:center;gap:8px">
-          <h3 style="font-size:14px;margin:0">身份固化管线（角色改自己的记忆文件）</h3>
+          <h3 style="margin:0">身份固化管线（角色改自己的记忆文件）</h3>
           <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-action="testCharPermissionLink" data-action-args='["identity_consolidation"]'>测试这条链路</button>
         </div>
-        <div style="padding:8px 14px;font-size:12px;color:var(--muted)">
+        <div style="padding:8px 14px;color:var(--muted)">
           identity.yaml: ${ic.identity_file_exists ? `存在，最后修改 ${escapeHtml(ic.identity_file_mtime_human || '')}` : '尚不存在（角色还没固化过身份）'}<br>
           ${ic.would_consolidate_now ? '<span style="color:#fbbf24">当前已满足固化阈值，下一次慢队列处理时会真正触发</span>' : '当前未达固化阈值（不代表链路坏了，只是还没攒够）'}
         </div>
       </div>`;
     } else {
-      html += `<div style="font-size:12px;color:var(--muted);margin-bottom:10px">填写上方 uid 可查看该用户的身份固化管线状态。</div>`;
+      html += `<div style="color:var(--muted);margin-bottom:10px">填写上方 uid 可查看该用户的身份固化管线状态。</div>`;
     }
 
     html += `<div id="char-perm-test-result"></div>`;
@@ -298,16 +298,16 @@ async function testCharPermissionLink(link) {
       link, char_id: charId, uid: uid || 'admin_probe',
     });
     const badge = d.ok
-      ? '<span style="font-size:12px;background:#1a3a1a;color:#86efac;padding:3px 10px;border-radius:10px">通</span>'
-      : '<span style="font-size:12px;background:#3a1a1a;color:#f87171;padding:3px 10px;border-radius:10px">不通</span>';
+      ? '<span style="background:#1a3a1a;color:#86efac;padding:3px 10px;border-radius:10px">通</span>'
+      : '<span style="background:#3a1a1a;color:#f87171;padding:3px 10px;border-radius:10px">不通</span>';
     let html = `<div class="card" style="margin-top:8px;padding:12px 14px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${badge}
-        <span style="font-size:12px;color:var(--muted)">${d.executed ? '（已真实执行）' : '（仅就绪检查，未实际执行）'}</span>
+        <span style="color:var(--muted)">${d.executed ? '（已真实执行）' : '（仅就绪检查，未实际执行）'}</span>
       </div>
-      <div style="font-size:13px">${escapeHtml(d.detail || '')}</div>`;
+      <div>${escapeHtml(d.detail || '')}</div>`;
     if (d.checklist) {
       html += '<div style="margin-top:8px">' + d.checklist.map(c =>
-        `<div style="font-size:12px;color:${c.pass ? '#86efac' : '#f87171'}">${c.pass ? '✓' : '✗'} ${escapeHtml(c.item)}</div>`
+        `<div style="color:${c.pass ? '#86efac' : '#f87171'}">${c.pass ? '✓' : '✗'} ${escapeHtml(c.item)}</div>`
       ).join('') + '</div>';
     }
     html += '</div>';

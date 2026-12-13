@@ -183,7 +183,8 @@ async function goto(page, {reloadFragment = false, fromHistory = false, section 
   }
   mountChainOverview(page, pageElement);
   pageElement.dataset.pageVisited = 'true';
-  const targetScroll = (fromHistory || samePage) ? (_pageHistory.at(-1)?.scroll || 0) : 0;
+  const changedSection = samePage && section && current.section !== section;
+  const targetScroll = fromHistory || (samePage && !changedSection) ? (_pageHistory.at(-1)?.scroll || 0) : 0;
   // Avoid forcing synchronous layout of a newly mounted page just to set an
   // already-zero scroll position. Nonzero history restoration still runs.
   if (previousScroll || targetScroll) main.scrollTop = targetScroll;
@@ -193,6 +194,7 @@ async function goto(page, {reloadFragment = false, fromHistory = false, section 
       page, hint, focusId, reloadFragment || samePage);
     const top = _pageHistory.at(-1);
     if (top && top.page === page) {
+      if (!fromHistory && samePage && top.section !== activeSection) main.scrollTop = 0;
       top.section = activeSection;
       updatePageHistory();
     }

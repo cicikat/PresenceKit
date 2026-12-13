@@ -1,10 +1,7 @@
 // Settings pages reuse the existing scoped APIs; no second configuration store.
 function creationAssetRow(item, key, enabledIds) {
   const checked = (enabledIds || []).includes(item.id) ? 'checked' : '';
-  const subtitle = item.label && item.label !== item.id
-    ? t('settings_center.asset_id_hint','提交 id：{id}',{id:item.id})
-    : t('settings_center.asset_no_title_hint','无标题，回退文件名');
-  return `<label class="admin-setting-row"><span><strong>${escapeHtml(item.label||item.id)}</strong><small>${escapeHtml(subtitle)}</small></span><input type="checkbox" data-creation-asset="${key}" value="${escapeHtml(item.id)}" ${checked}></label>`;
+  return `<label class="admin-setting-row"><span><strong>${escapeHtml(item.label||item.id)}</strong></span><input type="checkbox" data-creation-asset="${key}" value="${escapeHtml(item.id)}" ${checked}></label>`;
 }
 async function loadCreationAssets() {
   const root=document.getElementById('creation-assets'); root.textContent=t('settings_center.loading',"读取中…");
@@ -15,19 +12,17 @@ async function loadCreationAssets() {
     const jailbreakRows=(data.jailbreaks||[]).map(item=>creationAssetRow(item,'enabled_jailbreaks',data.active.enabled_jailbreaks)).join('')
       || `<p class="admin-description">${escapeHtml(t('settings_center.no_jailbreaks',"暂无现实提示词"))}</p>`;
     root.innerHTML=`<div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong><small>${escapeHtml(t('settings_center.current_character_hint',"决定现实对话使用哪张角色卡。"))}</small></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
     </div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_lorebooks',"启用的现实世界书"))}</h3>
-    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_lorebooks_hint',"显示标题或关键词；保存仍提交 id。"))}</p>
     <div class="admin-settings-list">${loreRows}</div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_prompts',"启用的现实提示词"))}</h3>
-    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_prompts_hint',"破限文件优先显示条目标题。"))}</p>
     <div class="admin-settings-list">${jailbreakRows}</div>
     <div class="admin-action-group"><button class="btn btn-primary" data-action="saveCreationAssets">${t('settings_center.save_enabled_assets',"保存启用组合")}</button></div>
     <h3>${escapeHtml(t('settings_center.character_avatar',"角色头像"))}</h3>
     <p class="admin-description">${escapeHtml(t('settings_center.character_avatar_png_jpeg_webp_up_to_5_mb',"角色头像（PNG / JPEG / WebP，最大 5 MB）"))}</p>
     <div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong><small>${escapeHtml(t('settings_center.character_avatar_file_hint',"上传覆盖当前所选角色的运行时头像。"))}</small></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
     </div>
     <div class="admin-action-group"><button class="btn btn-ghost" data-action="uploadCreationAvatar">${t('settings_center.upload_selected_character_avatar',"上传所选角色头像")}</button><button class="btn btn-ghost" data-action="clearCreationAvatar">${t('settings_center.restore_selected_character_default_avatar',"恢复所选角色默认头像")}</button></div>
     <p id="creation-result" role="status"></p>`;
@@ -123,7 +118,7 @@ function centerFeatureNames() { return {
   wechat:t('wechat.title', '个人微信'),
   qq:t('settings_center.qq_channel',"QQ 通道"), qq_group:t('flag.qq_group',"QQ 群聊回复"), qq_other_users:t('flag.qq_other_users',"QQ 其他用户私聊回复"),
   mail:t('settings_center.mail_channel',"邮件通道"), visual_perception:t('settings_center.screen_perception',"视觉感知"), spend:t('settings_center.spending_intentions',"支出意向"),
-  action_trace:t('settings_center.action_trace',"行为记录"), self_management:t('settings_center.self_management',"自主管理 overlay（关=恢复全局默认）"), mcp_servers:t('settings_center.external_tool_services',"外部工具服务"), fs_access:t('settings_center.read_only_file_access',"文件只读访问"),
+  action_trace:t('settings_center.action_trace',"行为记录"), self_management:centerText('自主管理','Self management'), mcp_servers:t('settings_center.external_tool_services',"外部工具服务"), fs_access:t('settings_center.read_only_file_access',"文件只读访问"),
   fs_backend_read:t('flag.fs_backend_read',"后端代码/配置/日志只读"), fs_external_read:t('flag.fs_external_read',"本机外部普通文件只读"),
   workspace_access:t('settings_center.workspace_files',"工作区文件"), anti_collapse:t('settings_center.output_stability',"输出稳定性"), coplay:t('settings_center.coplay',"陪玩"),
   web_autosearch:t('settings_center.autonomous_web_search',"自主联网搜索"), performance_mapping:t('settings_center.performance_annotations',"表演标注"), private_exchange:t('settings_center.private_character_exchanges',"角色私下往来"),
@@ -196,20 +191,30 @@ function centerDestination(source,name) {
   return (source==='flag'?CENTER_FLAG_DESTINATIONS[name]:CENTER_DESTINATIONS[source]) || ['other','observe-runtime'];
 }
 function centerRestartRequired(value) { return value === true || (Array.isArray(value) && value.length > 0); }
-function filterCenterFeatures(value) {
-  document.querySelectorAll('#feature-center-list [data-feature-row]').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(value.toLowerCase()));
-}
-function centerSwitch(label, checked, source, name, disabled=false, note='', charId='', extra='') {
+function centerText(zh,en) { return typeof designText==='function'?designText(zh,en):zh; }
+function centerSwitch(label, checked, source, name, disabled=false, note='', charId='', extra='', item={}, fields='') {
   const [edit,observe]=centerDestination(source,name);
-  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" class="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" ${charId?`data-center-char="${escapeHtml(charId)}"`:''} data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${extra}${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
+  const links=(edit==='feature-center'||edit===observe?'':centerLink(edit,t('settings_center.detailed_settings','细分设置')))
+    +centerLink(source==='autonomy'?'observe-autonomy':observe,t('settings_center.view_records','查看记录'));
+  const bind=charId?`data-center-char="${escapeHtml(charId)}"`:'';
+  const hint=source==='flag'&&charId?note:'';
+  const details=source==='flag'&&charId?centerFlagNote(item,name):note;
+  const code=name==='enabled'?source:name;
+  return `<div class="center-row" data-feature-row>
+    <label class="checkbox-row"><input type="checkbox" role="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" ${bind} data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label>
+    <div class="center-status"><span data-center-state data-tone="${centerTone(checked,item)}" role="status">${escapeHtml(centerStateText(checked,item,source))}</span>
+      <span class="admin-source-hint">${escapeHtml(hint)}</span>${extra}</div>
+    <details class="center-more" ${source==='autonomy'?'open':''}><summary aria-label="${escapeHtml(label+' · '+centerText('详细设置','Details'))}"></summary>
+      <div class="center-body">${fields}<div class="center-info"><code>${escapeHtml(code)}</code>
+      <span data-center-timing>${escapeHtml(centerTiming(item,source))}</span>
+      ${details?`<span>${escapeHtml(details)}</span>`:''}</div><div class="center-actions">${links}</div></div>
+    </details>
+  </div>`;
 }
-// Work order 02: feature-flag context. '' = global default; otherwise the
-// bound character id. Saves in a character context write overrides for
-// that character only; global-scope flags render read-only there.
 let featureFlagContextChar='';
 let featureFlagContextRequest=0;
 function centerContextHint(char) {
-  return char?'角色开关保存为该角色覆盖，不改全局默认；全局开关在此只读':'全局开关保存为全局默认；切到某个角色可单独覆盖其角色开关';
+  return char?centerText('全局设置只读','Global settings are read-only'):'';
 }
 async function setFeatureFlagContext(select) {
   const char=select.value;
@@ -231,6 +236,7 @@ async function setFeatureFlagContext(select) {
     const replacements=[...template.content.children];
     rows.forEach((row,index)=>{
       if (index<visible.length) {
+        replacements[index].querySelector('.center-more').open=row.querySelector('.center-more').open;
         row.replaceWith(replacements[index]);
         bindPageActions(replacements[index]);
       } else row.remove();
@@ -244,7 +250,7 @@ async function setFeatureFlagContext(select) {
     queueCenterState();
     select.closest('.admin-toolbar').querySelector('.admin-source-hint').textContent=centerContextHint(char);
     const filter=root.closest('#page-feature-center').querySelector('input[type="search"]');
-    if (filter?.value) filterCenterFeatures(filter.value);
+    filterCenterFeatures(filter?.value||'');
   } catch(error) {
     if (request!==featureFlagContextRequest || !select.isConnected) return;
     select.value=featureFlagContextChar;
@@ -260,43 +266,34 @@ function centerLegacyExperiments(flags, char) {
     .map(([name,item])=>centerFlagRow(name,item,char)).join('');
 }
 function centerCharacterNote(item) {
-  if (item.consumer_wired===true) return item.override_value==null?'继承全局默认':'角色覆盖（优先于全局默认）';
+  if (item.consumer_wired===true) return item.override_value==null?centerText('继承全局','Inherited'):centerText('角色覆盖','Overridden');
   if (item.override_value==null) return t('editor.flag_global','仅支持全局设置');
   return item.override_value?t('editor.flag_old_on','仅支持全局设置 · 旧覆盖为开，未生效'):t('editor.flag_old_off','仅支持全局设置 · 旧覆盖为关，未生效');
 }
 function centerFlagRow(name, item, char=featureFlagContextChar) {
   const label=centerFeatureNames()[name]||t('flag.' + name, item.label);
-  if(!char) return centerSwitch(label,item.enabled,'flag',name,false,centerFlagNote(item,name));
-  if(item.scope!=='character') {
-    return centerSwitch(label,item.enabled,'flag',name,true,'全局设置：所有角色共用，切回「全局默认」修改');
-  }
+  if(!char||item.scope!=='character') return centerSwitch(label,item.enabled,'flag',name,!!char,centerFlagNote(item,name),'','',item);
   const overridden=item.override_value!==null&&item.override_value!==undefined;
   const note=centerCharacterNote(item);
   const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>${escapeHtml(t('editor.inherit','恢复继承'))}</button>`:'';
-  return centerSwitch(label,item.enabled,'flag',name,item.consumer_wired!==true,note,char,extra);
+  return centerSwitch(label,item.enabled,'flag',name,item.consumer_wired!==true,note,char,extra,item);
 }
 let centerAutonomyTarget={};
 function centerAutonomyControls(config) {
   const daily = Number(config.daily_evaluation_budget ?? 96);
   const interval = Number(config.min_interval_seconds ?? 900);
-  return `<div class="admin-toolbar" data-feature-row data-autonomy-controls>
-    <label class="checkbox-row"><input type="checkbox" class="switch" ${config.enabled?'checked':''} data-center-source="autonomy" data-center-name="enabled" data-change-action="saveCenterSwitch"><span>${escapeHtml(t('settings_center.autonomous_activity','自主活动'))}</span></label>
-    <label class="field"><span>${escapeHtml(t('autonomy.daily_limit','每日评估上限'))}</span><input type="number" min="1" max="100" value="${daily}" data-autonomy-field="daily_evaluation_budget"></label>
-    <label class="field"><span>${escapeHtml(t('autonomy.min_interval','最小评估间隔（秒）'))}</span><input type="number" min="0" max="86400" value="${interval}" data-autonomy-field="min_interval_seconds"></label>
-    <button type="button" class="btn btn-primary btn-sm" data-action="saveCenterAutonomy">${escapeHtml(t('settings_center.save','保存'))}</button>
-    ${centerLink('autonomy-settings',t('settings_center.detailed_settings','细分设置'))}
-    ${centerLink('observe-autonomy',t('settings_center.view_records','查看记录'))}
+  const fields=`<div class="center-fields" data-autonomy-controls>
+    <label class="field"><span>${escapeHtml(t('autonomy.daily_limit','每日评估上限'))}</span><input type="number" min="1" max="100" required value="${daily}" data-autonomy-field="daily_evaluation_budget"></label>
+    <label class="field"><span>${escapeHtml(t('autonomy.min_interval','最小评估间隔（秒）'))}</span><input type="number" min="0" max="86400" required value="${interval}" data-autonomy-field="min_interval_seconds"></label>
+    <button type="button" class="btn btn-primary" data-action="saveCenterAutonomy">${escapeHtml(t('settings_center.save','保存'))}</button>
   </div>`;
+  return centerSwitch(t('settings_center.autonomous_activity','自主活动'),config.enabled,'autonomy','enabled',false,'','','',config,fields);
 }
 function centerFlagNote(item, name) {
-  if (name === 'visual_perception') return [item.description, t('flag.visual_perception_hint')].filter(Boolean).join(' ');
-  if (name === 'affective_engine') return t('flag.affective_engine_hint',item.description) + ' (' + item.effective_state + ')';
-  if (name === 'self_management') return t('flag.self_management_hint',"关闭后 overlay 休眠、管理网关隐藏；全局工具/自主默认恢复。不删除授权或审计，也不是能力总闸。");
-  if (name === 'speech_analysis') return t('flag.speech_analysis_hint',"STT 已配置不等于声学分析可用；分析失败不挡文字。");
-  if (name === 'music_analysis') return t('flag.music_analysis_hint',"只能分析受控可读音频；关闭或不可读时保持 unavailable。");
-  if (name === 'music_control') return t('flag.music_control_hint',"开启后管理面自有播放器可接受命令；网易云/媒体键不是这个开关。");
-  if (name === 'music_autonomy') return t('flag.music_autonomy_hint',"关闭时账本仍可记账，但不入队 music_playback。");
-  return item.restart_required?t('settings_center.restart_required_after_saving',"保存后需重启"):t('settings_center.global_configuration_effective_availability_below',"全局配置；实际可用性见下方");
+  if(item.restart_required) return '';
+  if(name==='self_management') return t('flag.self_management_hint','关闭后恢复全局工具和自主活动设置。').split(/[。.]/)[0];
+  if(name==='unified_owner_auth') return centerText('开启后，手机、桌面与面板的所有者凭证共享管理权限。','Owner credentials for mobile, desktop and the panel share admin access when enabled.');
+  return item.external_prerequisite?centerText('需要 ','Requires ')+item.external_prerequisite:'';
 }
 function centerFlagSwitch(flags, name, fallbackLabel) {
   if (flags.status!=='fulfilled') return t('settings_center.could_not_load',"读取失败");
@@ -306,7 +303,7 @@ function centerFlagSwitch(flags, name, fallbackLabel) {
 }
 function centerSettledSwitch(result, label, source, enabled, note) {
   if (result.status!=='fulfilled') return label+t('settings_center.could_not_load',"：读取失败");
-  return centerSwitch(label,enabled,source,'enabled',false,note||t('settings_center.global_configuration',"全局配置"));
+  return centerSwitch(label,enabled,source,'enabled',false,note||'','','',result.value);
 }
 async function loadFeatureCenter() {
   const root=document.getElementById('feature-center-list'); root.textContent=t('settings_center.loading',"读取中…");
@@ -319,17 +316,27 @@ async function loadFeatureCenter() {
     api('GET','/scheduler/config'),api('GET','/admin/autonomy/config',undefined,{editor:autonomyEditor}),
     api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),
   ]);
-  // Stale-response guard: a late response for a previous context must not
-  // repaint the newly selected character's page.
   if(request!==featureFlagContextRequest) return;
-  const section=(title,body)=>`<section class="card"><h3>${title}</h3>${body}</section>`;
+  const section=(title,body)=>`<section class="card center-group"><h3>${title}</h3>${body}</section>`;
   const [flags,tools,loop,scheduler,autonomy,tts,peek,sticker]=results;
   if(tools.status==='fulfilled') refreshToolExecutionStates(tools.value.tools);
   const grouped=new Set(Object.values(CENTER_GROUPED_FLAGS).flat());
-  const remainingFlags=flags.status==='fulfilled'?Object.entries(flags.value.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental).map(([name,item])=>centerFlagRow(name,item)).join(''):t('settings_center.could_not_load_refresh_to_retry',"读取失败，请刷新重试");
-  const characters=flags.status==='fulfilled'?(flags.value.characters||[]):[];
-  const contextBar=section('配置上下文',`<div class="admin-toolbar"><label class="checkbox-row"><span>当前编辑：</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext"><option value="" ${!ctxChar?'selected':''}>全局默认（所有角色继承）</option>${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>角色：${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label><span class="admin-source-hint">${centerContextHint(ctxChar)}</span><span data-running-role></span><button type="button" class="btn btn-ghost btn-sm" data-action="editCenterGlobal" hidden>${escapeHtml(t('editor.global','编辑全局默认'))}</button></div>`);
-  let html=contextBar;
+  const entries=Object.entries(flags.value?.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental);
+  const byScope=personal=>entries.filter(([,item])=>!!item.consumer_wired===personal).map(([name,item])=>centerFlagRow(name,item)).join('');
+  const characters=flags.value?.characters||[];
+  let html=`<div class="admin-toolbar center-context">
+    <label><span>${centerText('编辑对象','Editing')}</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext">
+    <option value="" ${!ctxChar?'selected':''}>${centerText('全局默认','Global defaults')}</option>
+    ${characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===ctxChar?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
+    <span class="admin-source-hint">${centerContextHint(ctxChar)}</span><span data-running-role></span>
+    <button type="button" class="btn btn-ghost" data-action="editCenterGlobal" hidden>${escapeHtml(t('editor.global','编辑全局默认'))}</button></div>
+    <p data-center-empty hidden>${centerText('没有匹配的功能或工具','No matching features or tools')}</p>`;
+  const personal=byScope(true);
+  if(personal) html+=section(centerText('可按角色设置','Per-character settings'),personal);
+  html+=`<h2 data-center-global>${centerText('所有角色共用','Shared by all characters')}</h2>`;
+  const live=[[t('settings_center.scheduler','调度器'),scheduler,'scheduler'],[t('settings_center.autonomous_activity','自主活动'),autonomy,'autonomy'],[t('settings_center.speech_synthesis','语音合成'),tts,'tts']];
+  html+=section(t('settings_center.proactive_behavior_and_voice','主动行为与语音'),live.map(([label,result,source])=>source==='autonomy'&&result.status==='fulfilled'?centerAutonomyControls(result.value):centerSettledSwitch(result,label,source,result.value?.enabled)).join(''));
+  html+=section(t('settings_center.multi_step_tool_calls','多步工具调用'),loop.status==='fulfilled'?centerLoopRow(loop.value):t('settings_center.could_not_load','读取失败'));
   html+=section(t('settings_center.perception_and_computer_actions',"感知与电脑操作"), [
     centerFlagSwitch(flags,'visual_perception',t('settings_center.screen_perception',"视觉感知")),
     centerFlagSwitch(flags,'screen_observation',t('settings_center.on_demand_screenshot',"按需截图")),
@@ -345,16 +352,18 @@ async function loadFeatureCenter() {
     centerFlagSwitch(flags,'mcp_servers',t('settings_center.external_tool_services',"外部工具服务")),
     centerFlagSwitch(flags,'fs_external_read',t('flag.fs_external_read',"本机外部普通文件只读")),
   ].join(''));
-  html+=section(t('settings_center.feature_switches',"功能总开关"),remainingFlags+'<div data-legacy-flags>'+centerLegacyExperiments(flags.value?.flags||{},ctxChar)+'</div>');
-  html+=section(t('settings_center.multi_step_tool_calls',"多步工具调用"),loop.status==='fulfilled'?centerSwitch(t('settings_center.global_default',"全局默认"),loop.value.enabled,'loop','enabled',false,t('settings_center.character_cards_can_override_this_ordinary_tool_calls_are_controlled_separately',"角色卡可覆盖；普通工具调用另行控制")):t('settings_center.could_not_load',"读取失败"));
-  html+=section(t('settings_center.proactive_behavior_and_voice',"主动行为与语音"), [[t('settings_center.scheduler',"调度器"),scheduler,'scheduler'],[t('settings_center.autonomous_activity',"自主活动"),autonomy,'autonomy'],[t('settings_center.speech_synthesis',"语音合成"),tts,'tts']].map(([label,result,source])=>result.status==='fulfilled'?(source==='autonomy'?centerAutonomyControls(result.value):centerSwitch(label,result.value.enabled,source,'enabled',false,t('settings_center.global_configuration',"全局配置"))):label+t('settings_center.could_not_load',"：读取失败")).join(''));
-  html+=section(t('settings_center.built_in_tool_permissions',"内置工具执行开关"),tools.status==='fulfilled'?(tools.value.tools||[]).filter(tool=>!tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,tool.frozen,tool.frozen?t('settings_center.currently_frozen',"当前冻结"):t('settings_center.global_permission_character_scope_and_execution_conditions_still_apply',"全局执行许可；仍需满足角色范围和执行条件"))).join(''):t('settings_center.could_not_load',"读取失败"));
-  html+=section(t('settings_center.effective_state',"当前生效状态"),'<div id="center-effective-state">'+t('settings_center.loading','读取中…')+'</div>');
+  const remainingFlags=flags.status==='fulfilled'?byScope(false):t('settings_center.could_not_load_refresh_to_retry','读取失败，请刷新重试');
+  html+=section(t('settings_center.feature_switches','功能总开关'),remainingFlags+'<div data-legacy-flags>'+centerLegacyExperiments(flags.value?.flags||{},ctxChar)+'</div>');
+  html+=section(t('settings_center.built_in_tool_permissions','内置工具执行开关'),tools.status==='fulfilled'?centerToolGroups(tools.value.tools):t('settings_center.could_not_load','读取失败'));
+  html+=`<details class="pk-detail-support" data-center-overview><summary>${t('settings_center.effective_state','当前生效状态')}</summary><div id="center-effective-state">${t('settings_center.loading','读取中…')}</div></details>`;
   root.innerHTML=html; bindPageActions(root);
   centerAutonomyTarget=autonomyEditor;
   bindCenterEditor(root,editor,flags.value);
   const filter=root.closest?.('#page-feature-center')?.querySelector('input[type="search"]');
-  if(filter?.value) filterCenterFeatures(filter.value);
+  if(filter) {
+    filter.placeholder=centerText('搜索功能、工具名或类别','Search features, tools or categories');
+    if(filter.value) filterCenterFeatures(filter.value);
+  }
   queueCenterState();
   return tools.status==='fulfilled'?tools.value:null;
 }
@@ -381,7 +390,7 @@ async function loadImeObservation(more = false) {
     const summary = data.summary;
     const counts = summary ? `<p>IME 输入草稿 ${escapeHtml(String(summary.draft_count))} 条 · 测试上传 ${escapeHtml(String(summary.test_count))} 条${summary.latest_draft_updated_at ? ' · 最新草稿更新时间：' + escapeHtml(new Date(summary.latest_draft_updated_at).toLocaleString()) : ''}</p>` : '';
     if (append) host.insertAdjacentHTML('beforeend', content);
-    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>三小时内暂无接收记录。请检查输入法草稿记录和自动回传两个开关；保存配置会关闭自动回传，需要重新开启。测试成功不代表自动上传已开启；空列表也可能是草稿已过期。</p>');
+    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>近三小时暂无记录。保存配置后，请重新开启自动回传。</p>');
     imeObservationCursor = data.next_before;
     imeObservationDevice = device;
     document.getElementById('ime-more').hidden = data.next_before == null;
