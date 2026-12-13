@@ -29,7 +29,7 @@ body.pk-onboarding {
 .ob-sub {
   margin: 0;
   color: var(--muted);
-  font-size: var(--pk-body-size);
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -63,7 +63,7 @@ body.pk-onboarding {
   border-radius: 999px;
   background: var(--accent-soft, rgba(99, 102, 241, 0.14));
   color: var(--accent, #6366f1);
-  font-size: var(--pk-body-size);
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -73,7 +73,7 @@ body.pk-onboarding {
   color: var(--text);
   border-radius: 10px;
   padding: 10px 12px;
-  font-size: var(--pk-body-size);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -91,7 +91,7 @@ body.pk-onboarding {
   border: 1px solid var(--border);
   border-radius: 10px;
   cursor: pointer;
-  font-size: var(--pk-body-size);
+  font-size: 14px;
 }
 
 .ob-conditional {
@@ -116,7 +116,7 @@ body.pk-onboarding {
 }
 
 .ob-status {
-  font-size: var(--pk-body-size);
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -131,6 +131,6 @@ body.pk-onboarding {
 .ob-summary-list {
   margin: 0;
   padding-left: 18px;
-  font-size: var(--pk-body-size);
+  font-size: 13px;
   line-height: 1.7;
 }

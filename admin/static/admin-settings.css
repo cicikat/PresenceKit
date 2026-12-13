@@ -5,7 +5,6 @@ body.pk-admin {
   color: var(--pk-text);
   background: var(--pk-bg);
 }
-.pk-admin :is(small, sub, sup, kbd, button, textarea, input, select, option, pre, code) {font-size: var(--pk-body-size)}
 .pk-admin :is(button, summary, label, h1, h2, h3, h4, p, small, dd, td, th) {overflow-wrap: anywhere}
 .pk-admin :is(button, summary, a, input, textarea, select):focus-visible {
   outline: 2px solid var(--pk-accent);
@@ -152,20 +151,7 @@ body.pk-admin {
 }
 .pk-admin .directory .quietlink b {font-weight: 500}
 .pk-admin .directory .quietlink:is(:hover,:focus-visible), .pk-admin .directory .quietlink svg {color: var(--pk-accent)}
-.pk-admin .page :is(.modulecards, .detailgrid) {display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px}
-.pk-admin .page :is(.moduleentry, .detailtile) {
-  display: grid;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  padding: 16px 20px;
-  gap: 6px 16px;
-  margin: 0;
-}
-.pk-admin .page :is(.moduleentry, .detailtile) h2 {font-size: 18px; margin: 0}
-.pk-admin .page :is(.moduleentry, .detailtile) p {margin: 0; line-height: 1.5}
-.pk-admin .page :is(.moduleentry, .detailtile) :is(.actions, .entry-actions) {grid-column: 2; grid-row: 1; margin: 0}
-.pk-admin .page :is(.moduleentry, .detailtile) .btn {margin: 0; min-height: 40px; color: var(--pk-accent); background: var(--pk-accent-bg); border: none}
+.pk-admin .modulecards > .moduleentry .entry-actions {margin-top: auto}
 .pk-admin .task-links {display: flex; flex-wrap: wrap; gap: 6px 12px; grid-column: 1/-1}
 .pk-admin .task-links button {
   display: inline-flex;
@@ -261,8 +247,7 @@ body.pk-admin {
   .pk-admin .resource-checks tbody td {border-bottom: 0}
   .pk-admin .resource-checks tbody td:last-child {grid-column: 1/-1; padding-top: 0 !important}
   .pk-admin .pagehead h1, .pk-admin .page .subview-title {font-size: 21px}
-  .pk-admin .page :is(.moduleentry, .detailtile), .pk-admin .modulehero .heroidentity {padding: 14px}
-  .pk-admin .page :is(.moduleentry, .detailtile) p {grid-column: 1/-1}
+  .pk-admin .modulehero .heroidentity {padding: 14px}
   .pk-admin .page .cardbody, .pk-admin .page .cardhead {padding-inline: 14px}
   .pk-admin :is(.form-row, .fieldgrid, .admin-field-grid, .status-summary-grid-wide) {grid-template-columns: minmax(0,1fr)}
   .pk-admin .task-links {gap: 8px}
