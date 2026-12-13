@@ -43,13 +43,13 @@ async function loadProactiveLedger() {
     const recentRows = (d.recent || []).slice().reverse().map(r => {
       const ts = r.ts ? new Date(r.ts * 1000).toLocaleTimeString() : '';
       return `<tr>
-        <td style="color:var(--muted);">${ts}</td>
+        <td style="color:var(--muted);font-size:12px">${ts}</td>
         <td>${escapeHtml(r.trigger_name || '')}</td>
         <td style="color:var(--muted)">${escapeHtml(r.gist || '')}</td>
       </tr>`;
     }).join('');
     el.innerHTML = `
-      <table style="width:100%;border-collapse:collapse;margin-bottom:8px">
+      <table style="width:100%;font-size:13px;border-collapse:collapse;margin-bottom:8px">
         <tr>
           <td style="padding:6px 0;color:var(--muted);width:140px">生效全局间隔</td>
           <td style="font-weight:600">${gapH} 小时</td>
@@ -75,6 +75,15 @@ async function loadProactiveLedger() {
   }
 }
 
+const SC_FIELD_HINTS = {
+  enabled: '调度主循环总闸：同时控制例行候选、记忆维护、花园、日记与信号扫描；关闭会停止这些后台任务。',
+  morning_greeting: '早间生成问候候选，由自主活动决定是否开口。',
+  night_reminder: '晚间生成休息提醒候选，由自主活动决定是否开口。',
+  random_message: '白天按节律生成联系候选，不直接发送随机消息。',
+  daily_journal: '生成每日回顾候选；不等于静默内心日记写入。',
+  period_reminder: '按已有生理期记录生成关心候选。',
+  presence_nag: '用户长时间未互动时生成存在感候选，使用下方分钟阈值。',
+};
 const SC_NUMBERS = {
   presence_nag_minutes: 'sc-presence-minutes',
   global_proactive_min_gap_hours: 'sc-gap-hours',
@@ -123,15 +132,20 @@ async function loadSchedulerConfig() {
     const fields=SC_BOOL_FIELDS.filter(k=>typeof cfg[k]==='boolean');
     if(!editor.tag) throw new Error(t('editor.refresh','请刷新后重新选择编辑角色'));
     const pending=autonomyReadDraft(editor,'scheduler');
+    const hint=k=>k==='sensor_aware'?autonomyText('sensor_hint'):SC_FIELD_HINTS[k];
     const sources = document.getElementById('sc-config-switches');
     sources.replaceChildren();
     for (const k of fields) {
       const label = document.createElement('label');
       label.className = 'admin-setting-row';
       const name = document.createElement('span');
-      name.textContent = _scText(SC_FIELD_LABELS[k], k);
-      if (k === 'enabled') {
-        name.textContent += designText(' · 例行活动、记忆维护、花园和日记', ' · Routines, memory maintenance, garden and journal');
+      const title = document.createElement('strong');
+      title.textContent = _scText(SC_FIELD_LABELS[k], k);
+      name.append(title);
+      if (hint(k)) {
+        const detail = document.createElement('small');
+        detail.textContent = hint(k);
+        name.append(detail);
       }
       const input = document.createElement('input');
       input.type = 'checkbox';
@@ -207,11 +221,11 @@ async function loadScheduler() {
         ? `<span class="badge badge-success">${_scText('dynamic.scheduler.ready', '就绪')}</span>`
         : `<span class="badge badge-warn">${escapeHtml(_scText('dynamic.scheduler.cooldown', '冷却中 {duration}', {duration: _fmtSec(v.remaining_sec)}))}</span>`;
       const enabledBadge = v.enabled === false
-        ? `<span class="badge badge-danger">${_scText('dynamic.scheduler.disabled', '已禁用')}</span>`
+        ? `<span class="badge badge-danger" style="font-size:10px">${_scText('dynamic.scheduler.disabled', '已禁用')}</span>`
         : '';
       return `<tr>
         <td>${escapeHtml(_scTriggerLabel(key))}${key in SC_TRIGGER_LABELS ? `（${escapeHtml(key)}）` : ''} ${enabledBadge}</td>
-        <td style="color:var(--muted)">${escapeHtml(v.last_triggered || _scText('dynamic.scheduler.never', '从未'))}</td>
+        <td style="font-size:12px;color:var(--muted)">${escapeHtml(v.last_triggered || _scText('dynamic.scheduler.never', '从未'))}</td>
         <td>${badge}</td>
         <td style="min-width:120px">
           <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">

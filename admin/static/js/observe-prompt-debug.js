@@ -43,14 +43,14 @@ async function loadObservePrompt() {
     const isStage     = origin.origin === 'stage';
     const isPrivate   = origin.origin === 'private_exchange';
     const originBadge = isProactive
-      ? `<span style="background:#1a3a1a;color:#86efac;padding:2px 8px;border-radius:10px;margin-left:8px;font-weight:600">主动 · ${escapeHtml(origin.trigger_name||'')}</span>`
+      ? `<span style="font-size:11px;background:#1a3a1a;color:#86efac;padding:2px 8px;border-radius:10px;margin-left:8px;font-weight:600">主动 · ${escapeHtml(origin.trigger_name||'')}</span>`
       : isDesktop
-        ? `<span style="background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;margin-left:8px">桌宠</span>`
+        ? `<span style="font-size:11px;background:#1e3a5f;color:#93c5fd;padding:2px 8px;border-radius:10px;margin-left:8px">桌宠</span>`
         : isStage
-          ? `<span style="background:#3b2257;color:#c4b5fd;padding:2px 8px;border-radius:10px;margin-left:8px">群聊 · ${escapeHtml(origin.speaker||'')}</span>`
+          ? `<span style="font-size:11px;background:#3b2257;color:#c4b5fd;padding:2px 8px;border-radius:10px;margin-left:8px">群聊 · ${escapeHtml(origin.speaker||'')}</span>`
           : isPrivate
-            ? `<span style="background:#422006;color:#fcd34d;padding:2px 8px;border-radius:10px;margin-left:8px">私下往来 · ${escapeHtml(origin.speaker||'')}</span>`
-            : `<span style="background:#2d2d2d;color:#9ca3af;padding:2px 8px;border-radius:10px;margin-left:8px">用户</span>`;
+            ? `<span style="font-size:11px;background:#422006;color:#fcd34d;padding:2px 8px;border-radius:10px;margin-left:8px">私下往来 · ${escapeHtml(origin.speaker||'')}</span>`
+            : `<span style="font-size:11px;background:#2d2d2d;color:#9ca3af;padding:2px 8px;border-radius:10px;margin-left:8px">用户</span>`;
     document.getElementById('obs-prompt-ts').innerHTML =
       `${snap.captured_at ? snap.captured_at.slice(0,19).replace('T',' ') : ''}${originBadge} · 第 ${d.n+1}/${d.total_snapshots} 轮`;
     const statusColor = est > HARD ? '#ef4444' : est > SOFT ? '#f59e0b' : 'var(--accent)';
@@ -64,21 +64,21 @@ async function loadObservePrompt() {
       `<div style="margin-top:4px">全量总账：messages ${(totals.messages_chars ?? snap.char_estimate ?? 0).toLocaleString()} 字 / ~${Math.round(totals.messages_est_tokens ?? snap.estimated_tokens ?? est).toLocaleString()} tok` +
       ` ＋ 工具 JSON ${(totals.tools_chars ?? snap.tools_chars ?? 0).toLocaleString()} 字 / ~${Math.round(toolsTok).toLocaleString()} tok` +
       ` ＝ <strong>~${Math.round(totalTok).toLocaleString()} tok</strong>（工具 JSON 按 ${snap.tools_chars_per_token || 2.5} 字/tok 估算）</div>` +
-      `<div style="margin-top:4px">激活 tags：${(snap.active_tags||[]).map(t=>`<code style="background:var(--bg-secondary);padding:1px 4px;border-radius:3px">${escapeHtml(t)}</code>`).join(' ') || '(无)'}</div>` +
+      `<div style="margin-top:4px">激活 tags：${(snap.active_tags||[]).map(t=>`<code style="font-size:11px;background:var(--bg-secondary);padding:1px 4px;border-radius:3px">${escapeHtml(t)}</code>`).join(' ') || '(无)'}</div>` +
       (snap.removed_layers && snap.removed_layers.length
-        ? `<div style="margin-top:4px;color:#ef4444">被裁层：${snap.removed_layers.map(l=>`<code>${escapeHtml(l)}</code>`).join(' ')}</div>`
+        ? `<div style="margin-top:4px;color:#ef4444">被裁层：${snap.removed_layers.map(l=>`<code style="font-size:11px">${escapeHtml(l)}</code>`).join(' ')}</div>`
         : '<div style="margin-top:4px;color:var(--muted)">无裁剪</div>') +
       (snap.ablated_layers && snap.ablated_layers.length
-        ? `<div style="margin-top:4px;color:#a78bfa">已消融层：${snap.ablated_layers.map(l=>`<code>${escapeHtml(l)}</code>`).join(' ')}</div>`
+        ? `<div style="margin-top:4px;color:#a78bfa">已消融层：${snap.ablated_layers.map(l=>`<code style="font-size:11px">${escapeHtml(l)}</code>`).join(' ')}</div>`
         : '');
     if (isProactive) {
       const sq = (origin.search_query||'').trim();
       const sp = (origin.seed_prompt||'').trim();
       summaryHtml += `<div style="margin-top:10px;padding:10px;background:#0f2410;border-radius:6px;border:1px solid #166534">
-        <div style="font-weight:600;color:#86efac;margin-bottom:6px">主动触发详情</div>
-        <div style="margin-bottom:4px"><span style="color:var(--muted)">触发器：</span><code style="background:var(--bg-secondary);padding:1px 5px;border-radius:3px">${escapeHtml(origin.trigger_name||'')}</code></div>
-        <div style="margin-bottom:4px"><span style="color:var(--muted)">召回锚点 (search_query)：</span><span style="color:#fde68a">${sq ? escapeHtml(sq.slice(0,200)) : '<em style="color:var(--muted)">（与 seed_prompt 相同）</em>'}</span></div>
-        <div><span style="color:var(--muted)">种子 prompt：</span><pre style="margin:4px 0 0;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:6px;border-radius:4px;max-height:120px;overflow:auto">${escapeHtml(sp.slice(0,600))}${sp.length>600?'\n…':''}
+        <div style="font-size:12px;font-weight:600;color:#86efac;margin-bottom:6px">主动触发详情</div>
+        <div style="font-size:12px;margin-bottom:4px"><span style="color:var(--muted)">触发器：</span><code style="background:var(--bg-secondary);padding:1px 5px;border-radius:3px">${escapeHtml(origin.trigger_name||'')}</code></div>
+        <div style="font-size:12px;margin-bottom:4px"><span style="color:var(--muted)">召回锚点 (search_query)：</span><span style="color:#fde68a">${sq ? escapeHtml(sq.slice(0,200)) : '<em style="color:var(--muted)">（与 seed_prompt 相同）</em>'}</span></div>
+        <div style="font-size:12px"><span style="color:var(--muted)">种子 prompt：</span><pre style="margin:4px 0 0;font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:6px;border-radius:4px;max-height:120px;overflow:auto">${escapeHtml(sp.slice(0,600))}${sp.length>600?'\n…':''}
 </pre></div>
       </div>`;
     }
@@ -112,11 +112,11 @@ async function loadObservePrompt() {
     const totalChars = layers.reduce((s,l) => s + (l.chars||0), 0) || 1;
 
     function _provBadge(prov) {
-      if (!prov) return '<span style="background:#374151;color:#9ca3af;padding:1px 5px;border-radius:8px;margin-left:5px">常驻</span>';
+      if (!prov) return '<span style="font-size:10px;background:#374151;color:#9ca3af;padding:1px 5px;border-radius:8px;margin-left:5px">常驻</span>';
       const mode = prov.mode || 'always';
-      if (mode === 'always')  return '<span style="background:#374151;color:#9ca3af;padding:1px 5px;border-radius:8px;margin-left:5px">常驻</span>';
-      if (mode === 'tagged')  return '<span style="background:#1d3a6e;color:#93c5fd;padding:1px 5px;border-radius:8px;margin-left:5px">标签召回</span>';
-      if (mode === 'scored')  return '<span style="background:#3b2257;color:#c4b5fd;padding:1px 5px;border-radius:8px;margin-left:5px">打分召回</span>';
+      if (mode === 'always')  return '<span style="font-size:10px;background:#374151;color:#9ca3af;padding:1px 5px;border-radius:8px;margin-left:5px">常驻</span>';
+      if (mode === 'tagged')  return '<span style="font-size:10px;background:#1d3a6e;color:#93c5fd;padding:1px 5px;border-radius:8px;margin-left:5px">标签召回</span>';
+      if (mode === 'scored')  return '<span style="font-size:10px;background:#3b2257;color:#c4b5fd;padding:1px 5px;border-radius:8px;margin-left:5px">打分召回</span>';
       return '';
     }
     function _provDetail(prov) {
@@ -124,7 +124,7 @@ async function loadObservePrompt() {
       if (prov.mode === 'tagged') {
         const matched = (prov.matched_tags || []).join(', ') || '(无命中)';
         const checked = (prov.triggers_checked || []).join(', ') || '';
-        return `<div style="margin-top:6px;color:#93c5fd">
+        return `<div style="margin-top:6px;font-size:11px;color:#93c5fd">
           <span style="color:var(--muted)">命中 tags：</span>${escapeHtml(matched)}<br>
           <span style="color:var(--muted)">检查集：</span><span style="color:var(--muted)">${escapeHtml(checked)}</span>
         </div>`;
@@ -144,7 +144,7 @@ async function loadObservePrompt() {
           }).join('<br>');
           extra += `<br><span style="color:var(--muted)">命中：</span><br>${hitLines}`;
         }
-        return `<div style="margin-top:6px;color:#c4b5fd">
+        return `<div style="margin-top:6px;font-size:11px;color:#c4b5fd">
           <span style="color:var(--muted)">RAG 查询：</span>${escapeHtml(q.slice(0,120))}${q.length>120?'…':''}${extra}
         </div>`;
       }
@@ -153,7 +153,7 @@ async function loadObservePrompt() {
 
     const layersHtml = layers.map(lyr => {
       const prunedBadge = lyr.pruned
-        ? '<span style="background:#ef4444;color:#fff;padding:1px 6px;border-radius:10px;margin-left:6px">被裁</span>'
+        ? '<span style="font-size:11px;background:#ef4444;color:#fff;padding:1px 6px;border-radius:10px;margin-left:6px">被裁</span>'
         : '';
       const pct2 = ((lyr.chars||0)/totalChars*100).toFixed(1);
       const barColor = lyr.pruned ? '#ef4444' : 'var(--accent)';
@@ -162,11 +162,11 @@ async function loadObservePrompt() {
       return `
         <div class="card" style="margin-bottom:8px;opacity:${lyr.pruned?'0.5':'1'}">
           <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${contentId}"]'>
-            <span style="color:var(--muted);width:34px;text-align:right">${lyr.position_end !== lyr.position ? `${lyr.position}–${lyr.position_end}` : lyr.position}</span>
-            <span style="font-weight:600;flex:1">${escapeHtml(lyr.layer||'?')}${prunedBadge}${_provBadge(prov)}</span>
-            <span style="color:var(--muted)">${(lyr.chars||0).toLocaleString()} 字 / ~${Math.round(lyr.est_tokens||0)} tok</span>
-            <span style="color:var(--muted);width:42px;text-align:right">${pct2}%</span>
-            <span>▶</span>
+            <span style="font-size:11px;color:var(--muted);width:34px;text-align:right">${lyr.position_end !== lyr.position ? `${lyr.position}–${lyr.position_end}` : lyr.position}</span>
+            <span style="font-weight:600;font-size:13px;flex:1">${escapeHtml(lyr.layer||'?')}${prunedBadge}${_provBadge(prov)}</span>
+            <span style="font-size:12px;color:var(--muted)">${(lyr.chars||0).toLocaleString()} 字 / ~${Math.round(lyr.est_tokens||0)} tok</span>
+            <span style="font-size:12px;color:var(--muted);width:42px;text-align:right">${pct2}%</span>
+            <span style="font-size:11px">▶</span>
           </div>
           <div style="padding:0 14px 2px">
             <div style="height:4px;background:var(--bg-secondary);border-radius:2px;overflow:hidden">
@@ -175,7 +175,7 @@ async function loadObservePrompt() {
           </div>
           <div id="${contentId}" style="display:none;padding:0 14px 12px;margin-top:8px">
             ${_provDetail(prov)}
-            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:300px;overflow:auto;color:var(--text);margin-top:6px">${escapeHtml(lyr.content||'')}</pre>
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:300px;overflow:auto;color:var(--text);margin-top:6px">${escapeHtml(lyr.content||'')}</pre>
           </div>
         </div>`;
     }).join('');
@@ -190,12 +190,12 @@ async function loadObservePrompt() {
       toolsHtml = `
         <div class="card" style="margin-top:16px">
           <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${toolsId}"]'>
-            <span style="font-weight:600;flex:1">工具定义 JSON（全文 · ${toolsJson.length} 个）</span>
-            <span style="color:var(--muted)">${(snap.tools_chars||0).toLocaleString()} 字 / ~${Math.round(snap.tools_est_tokens||0).toLocaleString()} tok</span>
-            <span>▶</span>
+            <span style="font-weight:600;font-size:13px;flex:1">工具定义 JSON（全文 · ${toolsJson.length} 个）</span>
+            <span style="font-size:12px;color:var(--muted)">${(snap.tools_chars||0).toLocaleString()} 字 / ~${Math.round(snap.tools_est_tokens||0).toLocaleString()} tok</span>
+            <span style="font-size:11px">▶</span>
           </div>
           <div id="${toolsId}" style="display:none;padding:0 14px 12px">
-            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(toolsText)}</pre>
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(toolsText)}</pre>
           </div>
         </div>`;
     }
@@ -210,12 +210,12 @@ async function loadObservePrompt() {
         return `
         <div class="card" style="margin-top:8px">
           <div style="display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${stepId}"]'>
-            <span style="font-weight:600;flex:1">调用步骤 ${idx + 1} · ${escapeHtml(step.kind || '?')}${step.status ? ' · ' + escapeHtml(step.status) : ''}</span>
-            <span style="color:var(--muted)">${stepText.length.toLocaleString()} 字</span>
-            <span>▶</span>
+            <span style="font-weight:600;font-size:13px;flex:1">调用步骤 ${idx + 1} · ${escapeHtml(step.kind || '?')}${step.status ? ' · ' + escapeHtml(step.status) : ''}</span>
+            <span style="font-size:12px;color:var(--muted)">${stepText.length.toLocaleString()} 字</span>
+            <span style="font-size:11px">▶</span>
           </div>
           <div id="${stepId}" style="display:none;padding:0 14px 12px">
-            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(stepText)}</pre>
+            <pre style="font-size:11px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(stepText)}</pre>
           </div>
         </div>`;
       }).join('');
@@ -226,11 +226,11 @@ async function loadObservePrompt() {
     if (snap.llm_output != null) {
       layersListEl.innerHTML += `
         <div class="card" style="margin-top:16px;border:1px solid var(--accent2)">
-          <div style="padding:10px 14px;font-weight:600;border-bottom:1px solid var(--border)">
-            LLM 实际输出 <span style="color:var(--muted);font-weight:400">（本轮生成原文，含 guard 清洗前）</span>
+          <div style="padding:10px 14px;font-weight:600;font-size:13px;border-bottom:1px solid var(--border)">
+            LLM 实际输出 <span style="font-size:11px;color:var(--muted);font-weight:400">（本轮生成原文，含 guard 清洗前）</span>
           </div>
           <div style="padding:10px 14px">
-            <pre style="white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(snap.llm_output||'')}</pre>
+            <pre style="font-size:12px;white-space:pre-wrap;word-break:break-all;background:var(--bg-secondary);padding:10px;border-radius:4px;max-height:400px;overflow:auto;color:var(--text)">${escapeHtml(snap.llm_output||'')}</pre>
           </div>
         </div>`;
     }
@@ -257,22 +257,22 @@ async function loadPromptAblation() {
       const isAlwaysOn = alwaysOn.has(layer);
       const isOff = disabled.has(layer);
       const warnHtml = layer === '9_history'
-        ? '<span style="color:#ef4444;margin-left:6px">关闭短期历史将严重改变行为</span>'
+        ? '<span style="color:#ef4444;font-size:11px;margin-left:6px">关闭短期历史将严重改变行为</span>'
         : '';
       return `<label style="display:flex;align-items:center;gap:8px;padding:4px 0;${isAlwaysOn?'opacity:0.5':''}">
         <input type="checkbox" class="obs-ablation-toggle" data-layer="${escapeHtml(layer)}"
           ${isOff && !isAlwaysOn ? 'checked' : ''} ${isAlwaysOn ? 'disabled' : ''}>
-        <code style="background:var(--bg-secondary);padding:1px 5px;border-radius:3px">${escapeHtml(layer)}</code>
-        <span style="color:var(--muted)">${escapeHtml(desc||'')}</span>
-        ${isAlwaysOn ? '<span style="color:var(--muted)">（不可消融）</span>' : ''}
+        <code style="font-size:11px;background:var(--bg-secondary);padding:1px 5px;border-radius:3px">${escapeHtml(layer)}</code>
+        <span style="font-size:12px;color:var(--muted)">${escapeHtml(desc||'')}</span>
+        ${isAlwaysOn ? '<span style="font-size:11px;color:var(--muted)">（不可消融）</span>' : ''}
         ${warnHtml}
       </label>`;
     }).join('');
     const perceptionOff = !!d.perception_block_disabled;
     const perceptionRow = `<label style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border);margin-top:6px">
       <input type="checkbox" id="obs-ablation-perception" ${perceptionOff ? 'checked' : ''}>
-      <code style="background:var(--bg-secondary);padding:1px 5px;border-radius:3px">perception_block</code>
-      <span style="color:var(--muted)">感知槽位（嵌在 1_system_prompt 内，独立子开关）</span>
+      <code style="font-size:11px;background:var(--bg-secondary);padding:1px 5px;border-radius:3px">perception_block</code>
+      <span style="font-size:12px;color:var(--muted)">感知槽位（嵌在 1_system_prompt 内，独立子开关）</span>
     </label>`;
     el.innerHTML = rows + perceptionRow;
   } catch(e) {

@@ -18,10 +18,8 @@ async function loadPageFragment(page, {reload = false} = {}) {
   }
   if (container.dataset.pageLoaded === 'true') return container;
   if (!_pageFragmentLoads.has(page)) {
-    const fragmentVersion = page === "feature-center" ? "panel-feature-search-1213-v1"
-      : page.startsWith("module-") ? "panel-clean-cards-1213-v1" : ADMIN_UI_FRAGMENT_VERSION;
     const request = withAdminDeadline(async signal => {
-        const response = await fetch(`/static/pages/${encodeURIComponent(page)}.html?v=${fragmentVersion}`, {signal});
+        const response = await fetch(`/static/pages/${encodeURIComponent(page)}.html?v=${ADMIN_UI_FRAGMENT_VERSION}`, {signal});
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.text();
       }, 8000)

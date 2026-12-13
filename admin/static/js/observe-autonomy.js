@@ -76,16 +76,12 @@ function _renderAutonomyFunnel(host, funnel) {
 let selfManagementRequest = 0, autonomyToolsRequest = 0;
 const autonomyPermissionRead = {timeoutMs: 25000};
 
-function renderPermissionRetry(host, error, retry) {
-  const message = document.createElement('span');
-  message.setAttribute('role', 'alert');
+function renderPermissionError(host, error) {
+  const message = document.createElement('div');
+  message.className = 'empty';
+  message.setAttribute('role','alert');
   message.textContent = error.message;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn btn-ghost';
-  button.textContent = t('common.retry', '重试');
-  button.addEventListener('click', () => { button.disabled = true; retry(); });
-  host.replaceChildren(message, button);
+  host.replaceChildren(message);
 }
 
 async function loadSelfManagement() {
@@ -96,15 +92,15 @@ async function loadSelfManagement() {
   try {
     const data = await api('GET', '/admin/self-management', undefined, autonomyPermissionRead);
     if (request !== selfManagementRequest || !capabilities.isConnected) return;
+    capabilities.removeAttribute('data-i18n');
+    audit.removeAttribute('data-i18n');
     AutonomyPermissions.render(capabilities, data.capabilities || [], data.char_id);
     const events = data.audit || [];
-    audit.closest('details').hidden = !events.length;
     audit.innerHTML = `<table><thead><tr><th>时间</th><th>来源</th><th>能力</th><th>修订号</th><th>代理值</th><th>生效值</th><th>操作</th><th>结果</th><th>原因</th><th>运行 / 任务</th></tr></thead><tbody>${events.map(event => `<tr><td>${escapeHtml(_autonomyTime(event.timestamp))}</td><td>${escapeHtml(event.source || event.actor || '')}</td><td>${escapeHtml(event.capability_id || '')}</td><td>${escapeHtml(`${event.revision_before ?? '-'} -> ${event.revision_after ?? '-'}`)}</td><td>${escapeHtml(`${event.old_value ?? '-'} -> ${event.new_value ?? '-'}`)}</td><td>${escapeHtml(`${event.old_effective_value ?? '-'} -> ${event.new_effective_value ?? '-'}`)}</td><td>${escapeHtml(event.action_id || '')}</td><td>${escapeHtml(event.result || '')}</td><td>${escapeHtml(event.reason || '')}</td><td>${escapeHtml([event.run_id, event.job_id].filter(Boolean).join(' / '))}</td></tr>`).join('')}</tbody></table>`;
   } catch (error) {
     if (request !== selfManagementRequest) return;
-    renderPermissionRetry(capabilities, error, loadSelfManagement);
+    renderPermissionError(capabilities, error);
     audit.replaceChildren();
-    audit.closest('details').hidden = true;
   }
 }
 
@@ -118,7 +114,7 @@ async function loadAutonomyTools() {
     const rows = (data.tools || []).filter(item => item.eligible && item.origin !== 'mcp');
     AutonomyPermissions.render(host, rows);
   } catch (error) {
-    if (request === autonomyToolsRequest && host.isConnected) renderPermissionRetry(host, error, loadAutonomyTools);
+    if (request === autonomyToolsRequest && host.isConnected) renderPermissionError(host, error);
   }
 }
 

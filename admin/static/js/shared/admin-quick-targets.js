@@ -140,16 +140,13 @@
     if (active()) toast(text('该入口未就绪，请刷新后再试', 'This control is unavailable. Refresh to retry.'), 'err');
     return false;
   }
-  let pinHost, getChoices, activate, loadFields, loadCenter;
+  let getChoices, loadFields, loadCenter;
   let pinSession = -1;
   let pinRevision = 0;
 
   function clearPins() {
     ++pinRevision;
     pinSession = -1;
-    if (!pinHost) return;
-    pinHost.hidden = true;
-    pinHost.replaceChildren();
     document.querySelectorAll('[data-feature-row] > button[data-pin-toggle]').forEach(button => button.remove());
   }
 
@@ -162,23 +159,18 @@
   }
 
   function renderPins() {
-    if (!pinHost || !current()) return;
+    if (!getChoices || !current()) return;
     pinSession = _loginSequence;
     const choices = getChoices();
     const saved = ids(choices);
-    const active = document.querySelector('.page.active');
-    const page = active?.id.slice(5);
-    const section = active?.querySelector(':scope > [data-layout-key]:not(.ia-hidden)')?.dataset.layoutKey;
-    const here = choices.find(e => e.id === 'section:' + section) || choices.find(e => e.id === 'page:' + page);
-    const content = document.createDocumentFragment();
     function star(entry, marked, row) {
       const button = pinButton(marked ? '★' : '☆', async () => {
         button.disabled = true;
         const changed = await toggle(entry, choices);
         button.disabled = false;
         if (changed && document.activeElement === document.body) {
-          const next = [...(row || pinHost).querySelectorAll('[data-pin-toggle]')].find(el => el.dataset.pinToggle === entry.id);
-          (next || pinHost.querySelector('button'))?.focus({preventScroll:true});
+          const next = [...row.querySelectorAll('[data-pin-toggle]')].find(el => el.dataset.pinToggle === entry.id);
+          next?.focus({preventScroll:true});
         }
       });
       button.dataset.pinToggle = entry.id;
@@ -187,22 +179,6 @@
       button.setAttribute('aria-label', button.title);
       return button;
     }
-    for (const id of saved) {
-      const entry = choices.find(e => e.id === id);
-      const item = document.createElement('span');
-      const go = pinButton(entry.label, () => activate({...entry, favorite:true}));
-      go.dataset.pinGo = id;
-      if (here === entry) go.setAttribute('aria-current', 'page');
-      item.append(star(entry, true), go);
-      content.append(item);
-    }
-    if (here && !saved.has(here.id)) {
-      const add = star(here, false);
-      add.append(' ', text('收藏当前页', 'Pin this page'));
-      content.append(add);
-    }
-    pinHost.replaceChildren(content);
-    pinHost.hidden = !pinHost.childElementCount;
     const controls = new Map(choices.filter(entry => entry.page === 'feature-center' && entry.id && entry.selector)
       .map(entry => [entry.id, entry]));
     for (const input of document.querySelectorAll('#page-feature-center [data-center-source][data-center-name]')) {
@@ -230,15 +206,11 @@
     if (revision === pinRevision && current()) renderPins();
   }
 
-  function mountPins(choices, select, indexFields, indexCenter) {
-    pinHost = document.getElementById('admin-pin-strip');
-    if (!pinHost) return;
+  function mountPins(choices, indexFields, indexCenter) {
     getChoices = choices;
-    activate = select;
     loadFields = indexFields;
     loadCenter = indexCenter;
     const refresh = () => { if (pinSession === _loginSequence && current()) renderPins(); };
-    new MutationObserver(refresh).observe(document.getElementById('admin-crumb'), {childList:true});
     new MutationObserver(records => {
       if (records.some(change => [...change.addedNodes].some(node =>
         node.nodeType === 1 && (node.matches('[data-feature-row]') || node.querySelector('[data-feature-row]'))))) refresh();

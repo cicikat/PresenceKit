@@ -138,7 +138,7 @@ function _mcpGroupTools(tools) {
     const prefix = String(tool.name || '').split('_')[0] || '其他';
     (groups[prefix] ||= []).push(tool);
   });
-  return Object.entries(groups).map(([prefix, entries]) => `<div style="margin-top:8px"><strong class="i18n-raw" style="color:var(--muted)">${escapeHtml(prefix)}</strong><div style="display:grid;gap:5px;margin-top:4px">${entries.map(tool => `<label class="checkbox-row"><input type="checkbox" data-mcp-import-tool="${escapeHtml(tool.name)}"><span><code class="i18n-raw">${escapeHtml(tool.name)}</code>${_mcpRemoteDescription(tool)}${_mcpEffectBadge(_mcpSuggestion(tool))}${_mcpMetadataSummary(tool)}</span></label>`).join('')}</div></div>`).join('');
+  return Object.entries(groups).map(([prefix, entries]) => `<div style="margin-top:8px"><strong class="i18n-raw" style="font-size:12px;color:var(--muted)">${escapeHtml(prefix)}</strong><div style="display:grid;gap:5px;margin-top:4px">${entries.map(tool => `<label class="checkbox-row"><input type="checkbox" data-mcp-import-tool="${escapeHtml(tool.name)}"><span><code class="i18n-raw">${escapeHtml(tool.name)}</code>${_mcpRemoteDescription(tool)}${_mcpEffectBadge(_mcpSuggestion(tool))}${_mcpMetadataSummary(tool)}</span></label>`).join('')}</div></div>`).join('');
 }
 
 async function loadMcpPage() {
@@ -353,7 +353,7 @@ function _mcpPresetButtons(server) {
     const klass = 'btn btn-ghost btn-sm';
     return `<button type="button" class="${klass}" aria-pressed="${preset.name === active}" data-action="selectMcpToolPreset" data-action-args="${actionArgs}">${preset.name === active ? "✓" : escapeHtml(t("mcp.preset.apply", "应用"))} ${escapeHtml(preset.name)}</button>`;
   }).join('');
-  return `<div class="mcp-actions">${custom}${presets || `<span style="color:var(--muted)">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</span>`}</div>`;
+  return `<div class="mcp-actions">${custom}${presets || `<span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.preset.none', '还没有预设'))}</span>`}</div>`;
 }
 
 function _mcpPolicyControl(server, tool, allowlisted) {
@@ -367,7 +367,7 @@ function _mcpPolicyControl(server, tool, allowlisted) {
   ).join('');
   const args = escapeHtml(JSON.stringify([server.name, tool.name]));
   const selectId = `mcp-policy-effect-${server.name}-${tool.name}`;
-  return `${badge}<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span style="color:var(--muted)">${escapeHtml(t('mcp.policy.mode', '模式'))}</span><select id="${escapeHtml(selectId)}" aria-label="${escapeHtml(t('mcp.policy.mode', '模式'))}" style="max-width:116px">${options}</select><button class="btn btn-ghost btn-sm" data-action="saveMcpToolPolicy" data-action-args="${args}">${escapeHtml(t('mcp.policy.save_mode', '保存模式'))}</button></span>`;
+  return `${badge}<span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><span style="font-size:12px;color:var(--muted)">${escapeHtml(t('mcp.policy.mode', '模式'))}</span><select id="${escapeHtml(selectId)}" aria-label="${escapeHtml(t('mcp.policy.mode', '模式'))}" style="max-width:116px">${options}</select><button class="btn btn-ghost btn-sm" data-action="saveMcpToolPolicy" data-action-args="${args}">${escapeHtml(t('mcp.policy.save_mode', '保存模式'))}</button></span>`;
 }
 
 function _mcpMetadataControl(server, tool) {

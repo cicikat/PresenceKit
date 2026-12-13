@@ -31,12 +31,17 @@
       </div></div>
 <div class="card"><div class="cardhead"><h3 id="mr-presets-heading">Presets</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreatePresetModal">+ 新建 Preset</button></div><div class="cardbody">
 
+        <p class="pk-muted-sm-mb-12">
+          一个 preset 就是一个"模型连接"：填好服务商地址、密钥、模型名，就能在下方 Routing Profiles 里被指派任务。
+          新建后建议先点「测试」，确认这组配置真的能打通再拿去用。
+        </p>
         <div id="mr-presets-body"><div class="loading">加载中…</div></div>
       </div></div>
 <div class="card"><div class="cardhead"><h3 id="mr-profiles-heading">Routing Profiles</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openProfileModal">+ 新建/编辑 Profile</button></div><div class="cardbody">
 
+        <p class="admin-description" data-i18n="routing.profile_short">为每项用途选择主 Preset 和可选的兜底 Preset。</p>
         <details class="pk-mb-sm">
-          <summary class="pk-clickable-muted" data-i18n="routing.categories.title">模型用途</summary>
+          <summary class="pk-clickable-muted">各 category 是干什么的？点开看</summary>
           <div class="pk-muted-list">
             <div><code class="pk-mono">event_edge_proposer</code> - Generates bounded, unreviewed relation candidates in the background; it never changes deterministic edges or recall.</div>
             <div><code class="pk-mono">chat</code> —— 角色的正式回复，用户实际看到的每一句话。质量要求最高，建议配主力模型。</div>
@@ -69,6 +74,7 @@
 </div></section>
 <section class="card" id="mr-sandbox-card"><div class="cardhead"><h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由（sandbox_worker）</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
 
+  <p class="admin-description" data-i18n="routing.sandbox.hint">云沙盒子代理（第三层）独立子代理的专属模型：不吃角色卡绑定，只跟随当前全局路由方案。本卡片与 Routing Profiles 弹窗编辑的是同一份配置，改哪边都同步。</p>
   <div id="mr-sandbox-effective" class="pk-muted-sm-mb-12"></div>
   <div class="pk-row-center-wrap-lg">
     <label class="field">

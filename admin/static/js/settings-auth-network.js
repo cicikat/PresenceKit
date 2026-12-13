@@ -170,7 +170,7 @@ async function loadToolRegistry() {
     const rows = tools.map(t =>
       `<tr>
         <td><strong>${escapeHtml(t.name)}</strong></td>
-        <td style="color:var(--muted);">${escapeHtml(t.description || '')}</td>
+        <td style="color:var(--muted);font-size:12px">${escapeHtml(t.description || '')}</td>
       </tr>`
     ).join('');
     el.innerHTML = `<div class="tbl-wrap"><table>

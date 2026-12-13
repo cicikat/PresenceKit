@@ -472,6 +472,7 @@ nav a[hidden], label[hidden] {display:none!important;}
 .settings-disclosure > summary::after {content: '+'; margin-left: auto; color: var(--muted); font-size: 20px;}
 .settings-disclosure[open] > summary::after {content: '−';}
 .settings-disclosure-heading {flex: 1; min-width: 0;}
+.settings-search {width: min(100%, 560px); margin: 0 0 20px;}
 .settings-match {outline: 1px solid var(--text); outline-offset: 8px;}
 .settings-disclosure-body {padding-top: 20px;}
 .settings-disclosure-body > .card-header:empty {display: none;}

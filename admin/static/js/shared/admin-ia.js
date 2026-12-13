@@ -142,50 +142,17 @@
   function focusTarget(root, focusId) {
     if (!focusId || !root) return;
     const target = document.getElementById(focusId);
-    if (!target || !root.contains(target)) return;
+    if (!target) return;
     // Focused deep links may point into a native disclosure. Only open its ancestors.
     for (let node = target.parentElement; node && node !== root; node = node.parentElement) {
       if (node.tagName === 'DETAILS') node.open = true;
     }
-    const host = target.closest('.card, .pk-collapse, section') || target;
+    const host = target.closest('.card, .pk-collapse, section, div') || target;
     requestAnimationFrame(() => {
       host.scrollIntoView({ block: 'start', behavior: 'smooth' });
       host.classList.add('consolidated-section-focus');
       setTimeout(() => host.classList.remove('consolidated-section-focus'), 1600);
     });
-  }
-
-  function prepareLandingCards(container) {
-    for (const card of container.querySelectorAll('.moduleentry, .detailtile')) {
-      const action = card.querySelector('button[data-action="goto"][data-action-args]');
-      if (!action) continue;
-      const [page, section] = JSON.parse(action.dataset.actionArgs);
-      const sections = sectionList(page)?.filter(([id]) => id !== 'behavior-index');
-      if (section || !pageInfo(page) || !sections?.length) action.dataset.iaDirect = 'true';
-    }
-  }
-
-  function jumpLinks(container, header) {
-    const panels = container.querySelectorAll(
-      ':scope > .card, :scope > .cardbody > .card, :scope > .behavior-section-body > .card');
-    const links = document.createElement('div');
-    links.className = 'task-links panel-links';
-    for (const panel of panels) {
-      if (panel.matches('.is-hidden, [hidden], .ia-hidden') || panel.closest('.modal-backdrop')) continue;
-      const title = panel.querySelector(':scope > .cardhead :is(h2,h3), :scope > .card-header h3, :scope > summary');
-      if (!title?.textContent.trim()) continue;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = title.textContent.trim();
-      button.addEventListener('click', () => {
-        if (panel.tagName === 'DETAILS') panel.open = true;
-        panel.scrollIntoView({block:'start'});
-        title.tabIndex = -1;
-        title.focus({preventScroll:true});
-      });
-      links.append(button);
-    }
-    if (links.childElementCount >= 3) header.append(links);
   }
 
   function buildSubviewHeader(page, sectionKey) {
@@ -220,10 +187,7 @@
     const sections = Array.from(container.querySelectorAll(':scope > [data-layout-key]'));
     if (isLanding(page) || !pageInfo(page)) {
       sections.forEach((el) => el.classList.remove('ia-hidden'));
-      if (isLanding(page)) {
-        prepareLandingCards(container);
-        recordView(page, null);
-      }
+      if (isLanding(page)) recordView(page, null);
       renderCrumb(page, null);
       return null;
     }
@@ -242,14 +206,6 @@
       sections.forEach((el) => el.classList.remove('ia-hidden'));
       container.insertBefore(buildSubviewHeader(page, null), container.firstChild);
       if (focusId) focusTarget(container, focusId);
-    }
-    const scope = active ? sections.find(el => el.dataset.layoutKey === active) : container;
-    if (scope) {
-      const header = container.querySelector(':scope > .subview-header');
-      const title = scope.querySelector(':scope > .cardhead > :is(h2,h3):only-child');
-      if (title) title.parentElement.classList.toggle('subview-repeat',
-        title.textContent.trim() === header.querySelector('.subview-title').textContent.trim());
-      jumpLinks(scope, header);
     }
     recordView(page, active);
     renderCrumb(page, active);

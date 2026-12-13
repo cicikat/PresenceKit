@@ -1,7 +1,10 @@
 // Settings pages reuse the existing scoped APIs; no second configuration store.
 function creationAssetRow(item, key, enabledIds) {
   const checked = (enabledIds || []).includes(item.id) ? 'checked' : '';
-  return `<label class="admin-setting-row"><span><strong>${escapeHtml(item.label||item.id)}</strong></span><input type="checkbox" data-creation-asset="${key}" value="${escapeHtml(item.id)}" ${checked}></label>`;
+  const subtitle = item.label && item.label !== item.id
+    ? t('settings_center.asset_id_hint','提交 id：{id}',{id:item.id})
+    : t('settings_center.asset_no_title_hint','无标题，回退文件名');
+  return `<label class="admin-setting-row"><span><strong>${escapeHtml(item.label||item.id)}</strong><small>${escapeHtml(subtitle)}</small></span><input type="checkbox" data-creation-asset="${key}" value="${escapeHtml(item.id)}" ${checked}></label>`;
 }
 async function loadCreationAssets() {
   const root=document.getElementById('creation-assets'); root.textContent=t('settings_center.loading',"读取中…");
@@ -12,17 +15,19 @@ async function loadCreationAssets() {
     const jailbreakRows=(data.jailbreaks||[]).map(item=>creationAssetRow(item,'enabled_jailbreaks',data.active.enabled_jailbreaks)).join('')
       || `<p class="admin-description">${escapeHtml(t('settings_center.no_jailbreaks',"暂无现实提示词"))}</p>`;
     root.innerHTML=`<div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong><small>${escapeHtml(t('settings_center.current_character_hint',"决定现实对话使用哪张角色卡。"))}</small></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
     </div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_lorebooks',"启用的现实世界书"))}</h3>
+    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_lorebooks_hint',"显示标题或关键词；保存仍提交 id。"))}</p>
     <div class="admin-settings-list">${loreRows}</div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_prompts',"启用的现实提示词"))}</h3>
+    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_prompts_hint',"破限文件优先显示条目标题。"))}</p>
     <div class="admin-settings-list">${jailbreakRows}</div>
     <div class="admin-action-group"><button class="btn btn-primary" data-action="saveCreationAssets">${t('settings_center.save_enabled_assets',"保存启用组合")}</button></div>
     <h3>${escapeHtml(t('settings_center.character_avatar',"角色头像"))}</h3>
     <p class="admin-description">${escapeHtml(t('settings_center.character_avatar_png_jpeg_webp_up_to_5_mb',"角色头像（PNG / JPEG / WebP，最大 5 MB）"))}</p>
     <div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong><small>${escapeHtml(t('settings_center.character_avatar_file_hint',"上传覆盖当前所选角色的运行时头像。"))}</small></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
     </div>
     <div class="admin-action-group"><button class="btn btn-ghost" data-action="uploadCreationAvatar">${t('settings_center.upload_selected_character_avatar',"上传所选角色头像")}</button><button class="btn btn-ghost" data-action="clearCreationAvatar">${t('settings_center.restore_selected_character_default_avatar',"恢复所选角色默认头像")}</button></div>
     <p id="creation-result" role="status"></p>`;
@@ -48,16 +53,20 @@ async function withCreationSave(write) {
   catch(error){statusEl.textContent=t('settings_center.save_error','保存失败：{error}',{error:error.message});}
   finally{controls.forEach(el=>el.disabled=false);}
 }
+function frozenSwitch(label, checked, source, name, disabled=false, note='', charId='', extra='') {
+  const [edit,observe]=centerDestination(source,name);
+  return `<div class="admin-toolbar" data-feature-row><label class="checkbox-row"><input type="checkbox" class="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" ${charId?`data-center-char="${escapeHtml(charId)}"`:''} data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label><span class="admin-source-hint">${escapeHtml(note)}</span>${extra}${centerLink(edit,t('settings_center.detailed_settings',"细分设置"))}${centerLink(observe,t('settings_center.view_records',"查看记录"))}</div>`;
+}
 async function loadFrozenFeatures() {
   const root=document.getElementById('frozen-features-list');
   await Promise.allSettled([loadStateAuthoritySettings(),loadEventContextObserverSettings(),loadOutputSegmentEnforce(),loadBrowserRuntimePage()]);
   const results=await Promise.allSettled([api('GET','/settings/feature-flags'),api('GET','/settings/tools')]);
   let html='';
   if(results[0].status==='fulfilled') {
-    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>centerSwitch(centerFeatureNames()[name]||t('flag.' + name, item.label),item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':centerFlagNote(item,name))).join('');
+    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>frozenSwitch(centerFeatureNames()[name]||t('flag.' + name, item.label),item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':centerFlagNote(item,name))).join('');
   } else html+='<p>功能状态读取失败，请刷新重试。</p>';
   if(results[1].status==='fulfilled') {
-    html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>centerSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
+    html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>frozenSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
   } else html+='<p>工具状态读取失败，请刷新重试。</p>';
   root.innerHTML=html||'<p>暂无冻结或实验功能。</p>'; bindPageActions(root);
 }
@@ -390,7 +399,7 @@ async function loadImeObservation(more = false) {
     const summary = data.summary;
     const counts = summary ? `<p>IME 输入草稿 ${escapeHtml(String(summary.draft_count))} 条 · 测试上传 ${escapeHtml(String(summary.test_count))} 条${summary.latest_draft_updated_at ? ' · 最新草稿更新时间：' + escapeHtml(new Date(summary.latest_draft_updated_at).toLocaleString()) : ''}</p>` : '';
     if (append) host.insertAdjacentHTML('beforeend', content);
-    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>近三小时暂无记录。保存配置后，请重新开启自动回传。</p>');
+    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>三小时内暂无接收记录。请检查输入法草稿记录和自动回传两个开关；保存配置会关闭自动回传，需要重新开启。测试成功不代表自动上传已开启；空列表也可能是草稿已过期。</p>');
     imeObservationCursor = data.next_before;
     imeObservationDevice = device;
     document.getElementById('ime-more').hidden = data.next_before == null;

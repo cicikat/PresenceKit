@@ -359,7 +359,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('admin-command-modal');
     const app = document.getElementById('app');
-    quick.mountPins(_choices, _activateCommandEntry, _loadSwitchEntries, _loadCenterEntries);
+    quick.mountPins(_choices, _loadSwitchEntries, _loadCenterEntries);
     if (app) new MutationObserver(() => {
       quick.syncPins();
       if (!quick.current()) { centerIndex = []; centerSession = -1; quick.cancel(); closeCommandPalette(false); }

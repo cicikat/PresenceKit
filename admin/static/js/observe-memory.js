@@ -164,11 +164,11 @@ async function loadObserveRecallTrace() {
       const mood = r.mood || {};
       return `<div class="card" style="margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer" data-action="togglePromptLayer" data-action-args='["${contentId}"]'>
-          <span style="color:var(--muted)">${escapeHtml((r.ts||'').replace('T',' '))}</span>
-          <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r.query||'')}</span>
-          <span>▶</span>
+          <span style="font-size:12px;color:var(--muted)">${escapeHtml((r.ts||'').replace('T',' '))}</span>
+          <span style="font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(r.query||'')}</span>
+          <span style="font-size:11px">▶</span>
         </div>
-        <div id="${contentId}" style="display:none;padding:0 12px 12px;line-height:1.8">
+        <div id="${contentId}" style="display:none;padding:0 12px 12px;font-size:12px;line-height:1.8">
           <div><span style="color:var(--muted)">episodic_hits：</span>${fmtHits(r.episodic_hits)}</div>
           <div><span style="color:var(--muted)">episodic_fallback（${r.episodic_fallback_used?'已用':'未用'}）：</span>${fmtHits(r.episodic_fallback_hits)}</div>
           <div><span style="color:var(--muted)">event_log_hits：</span>${fmtHits(r.event_log_hits)}</div>

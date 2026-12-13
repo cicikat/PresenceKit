@@ -24,7 +24,7 @@ html[data-admin-font="serif"] .pk-ui, body[data-admin-font="serif"] .pk-ui {--pk
    var(--pk-sidebar-*) consumer inside follows. */
 html[data-admin-theme="day"] #admin-navigation, body[data-admin-theme="day"] #admin-navigation {
   --sidebar:#edf0f5; --side-text:#3c4356;
-  --pk-sidebar:#edf0f5; --pk-sidebar-text:#2e3444; --pk-sidebar-muted:#59657d;
+  --pk-sidebar:#edf0f5; --pk-sidebar-text:#2e3444; --pk-sidebar-muted:#788194;
   --scroll:#b7bfce;
   background:var(--sidebar); color:var(--side-text);
   border-right:1px solid var(--pk-border);
