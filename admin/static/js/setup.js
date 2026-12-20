@@ -117,7 +117,7 @@ async function loadSetupPage({section = null, expectedValues = _setupInputSnapsh
 async function _loadSetupMail({inline = false} = {}) {
   const mounted = document.getElementById('setup-mail-enabled');
   if (!mounted) return;
-  const gmail = Promise.all([loadSetupGmail(), loadSetupGmailOAuth()]).catch(e => e);
+  const gmail = Promise.all([loadSetupGmail(), loadSetupGmailOAuth()]).then(() => null, e => e);
   try {
     const mail = await api('GET', '/settings/mail');
     if (!mounted.isConnected) return;
