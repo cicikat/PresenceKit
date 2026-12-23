@@ -137,7 +137,7 @@ class DefaultPresetUpdate(BaseModel):
 
 
 
-@router.get("/settings/model-routing", summary="桌面端读取可选模型路由")
+@router.get("/settings/model-routing", summary="桌面和手机端读取可选模型路由")
 async def get_desktop_model_routing(auth=Depends(require_scopes("persona"))):
     """Return safe display data; API keys and endpoint credentials stay admin-only."""
     from core.model_registry import _get_preset_config
@@ -149,8 +149,8 @@ async def get_desktop_model_routing(auth=Depends(require_scopes("persona"))):
     profiles = mp.get("routing_profiles", {})
     from core.model_registry import resolve_category_info
     rows = []
-    for name, profile in profiles.items():
-        preset_name = profile.get("chat") or next(iter(presets), "")
+    for name in profiles:
+        preset_name = resolve_category_info("chat", profile_name=name)["effective_preset"]
         preset = presets.get(preset_name, {})
         reconcile_route = resolve_category_info("scenario_reconcile", profile_name=name)
         rows.append({
@@ -168,9 +168,9 @@ async def get_desktop_model_routing(auth=Depends(require_scopes("persona"))):
     }
 
 
-@router.put("/settings/model-routing", summary="桌面端切换已有模型路由")
+@router.put("/settings/model-routing", summary="桌面和手机端切换已有模型路由")
 async def set_desktop_model_routing(body: ActiveRoutingUpdate, auth=Depends(require_scopes("persona"))):
-    """Allow desktop selection without exposing preset secrets."""
+    """Allow client selection without exposing preset secrets."""
     full_cfg = read_config_file(config_file())
 
     mp = full_cfg.get("model_presets")
