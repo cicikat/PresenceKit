@@ -192,6 +192,7 @@ REGISTRY: dict[str, PathMeta] = {
 
     # ── canonical · dream: 梦域真值 ───────────────────────────────────────────
     "dreams_summaries_dir":   PathMeta("canonical", "dream",           "per_char_user", "ignore"),
+    "dream_recall_access_dir": PathMeta("canonical", "dream",          "per_char_user", "ignore"),
     "dreams_impressions_dir": PathMeta("canonical", "dream",           "per_char_user", "ignore"),
     "dreams_postcards_dir":   PathMeta("canonical", "dream",           "per_char",      "ignore"),
     "dreams_invariants_dir":  PathMeta("canonical", "dream",           "per_char_user", "ignore"),
