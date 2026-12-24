@@ -111,7 +111,7 @@ def serve(reader, writer):
                 send(writer, export_pack(k))
 
 
-def sync(key, reader, writer, *, tunnel):
+def sync(key, reader, writer, *, tunnel, game=None):
     from core.activity.minecraft import MinecraftService
     header = {"instance": w.profiles()[key], "catalog": w.catalog()}
     try:
@@ -127,7 +127,7 @@ def sync(key, reader, writer, *, tunnel):
     print("Ready. Figura wardrobe connected.", flush=True)
     live = w.root() / (key + ".live")
     try:
-        while tunnel.poll() is None:
+        while tunnel.poll() is None and (game is None or game.poll() is None):
             send(writer, {"ack": recent(key, ".seen", ACK)})
             lease = receive(reader)
             if lease:
@@ -237,21 +237,24 @@ def wardrobe_command(repo, service=None):
     )
 
 
-def play(options, host, repo, port, key, service=None):
+def play(options, host, repo, port, key, service=None, client=None):
     forward = f"127.0.0.1:{port}:127.0.0.1:25565"
     print(f"[1/3] Connecting to {host} via SSH ...", flush=True)
     with subprocess.Popen([*options, "-N", "-L", forward, host], stdin=subprocess.DEVNULL) as tunnel:
         try:
             protocol = wait_for_game(tunnel, port)
+            if client and protocol != 767:
+                raise ConnectionError("Expected a Java 1.21.1 server. Offline launch cancelled.")
             print(f"[2/3] Minecraft responded. Join 127.0.0.1:{port}. Keep this window open.", flush=True)
             if protocol != 767:
                 print("Warning: the server did not report Java 1.21.1 protocol 767.")
+            game = client.launch() if client else None
             if key:
                 print("[3/3] Connecting Figura wardrobe ...", flush=True)
                 command = wardrobe_command(repo, service)
                 with subprocess.Popen([*options, host, command], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
                     try:
-                        sync(key, proc.stdout, proc.stdin, tunnel=tunnel)
+                        sync(key, proc.stdout, proc.stdin, tunnel=tunnel, game=game)
                     except (EOFError, ValueError, OSError, KeyError, RuntimeError) as exc:
                         if tunnel.poll() is None:
                             print(f"Wardrobe unavailable ({type(exc).__name__}). Game tunnel remains open. "
@@ -260,6 +263,14 @@ def play(options, host, repo, port, key, service=None):
                         proc.terminate()
             else:
                 print("[3/3] Game only. No Figura sync.", flush=True)
+            if game is not None:
+                while tunnel.poll() is None:
+                    result = game.poll()
+                    if result == 0:
+                        return
+                    if result is not None:
+                        raise RuntimeError(f"Minecraft exited ({result}). Check {client.game / 'logs/latest.log'}")
+                    time.sleep(1)
             tunnel.wait()
             raise ConnectionError("The game tunnel disconnected. Reopen connect.cmd to reconnect.")
         finally:
@@ -274,6 +285,9 @@ def main():
     parser.add_argument("--repo", default="/opt/presencekit")
     parser.add_argument("--instance")
     parser.add_argument("--game-only", action="store_true")
+    parser.add_argument("--offline", action="store_true", help="Launch the installed Windows Fabric client")
+    parser.add_argument("--check", action="store_true", help="Validate offline launch without SSH or gameplay")
+    parser.add_argument("--player", help="Your whitelisted Java name for offline play")
     parser.add_argument("--local-port", type=int, default=25565)
     args = parser.parse_args()
     if args.stdio:
@@ -284,6 +298,17 @@ def main():
         return
     if not 1024 <= args.local_port <= 65535:
         parser.error("Invalid local port")
+    if (args.check or args.player) and not args.offline:
+        parser.error("--check and --player require --offline")
+    client = None
+    if args.offline:
+        from integrations.minecraft.client import offline
+        args.instance, client = offline.prepare(Path(os.environ["APPDATA"]) / ".minecraft", w.instances(),
+                                                args.instance, args.player, args.local_port, offline.java21())
+        if args.check:
+            client.check()
+            print("Java and Fabric entry point OK. No connection attempted.")
+            return
     profile = w.read_json(w.root() / "connection.json")
     target = args.host or profile.get("host") or input("SSH host alias: ").strip()
     options, host = ssh_target(target, profile)
@@ -300,7 +325,7 @@ def main():
             print("Local wardrobe scan failed. Continuing in game-only mode.")
     paired = host in (profile.get("host"), profile.get("public_host"))
     service = profile.get("service") if paired and args.repo == "/opt/presencekit" else None
-    play(options, host, args.repo, args.local_port, key, service)
+    play(options, host, args.repo, args.local_port, key, service, client)
 
 
 if __name__ == "__main__":
@@ -308,5 +333,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print("Disconnected.")
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from None
