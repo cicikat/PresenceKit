@@ -101,7 +101,7 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
             except (KeyError, ValueError, TypeError):
                 pass
             if not receipt["after"]:
-                receipt.update(status="unknown", error_code="file_receipt_unverified")
+                receipt.update(status="unknown", error_code="tool.outcome_unknown")
         if tool == "manage_self_capability" and isinstance(args, dict):
             from core.self_management.store import read_audit
             action_id = args.get("action_id")
