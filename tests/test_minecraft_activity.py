@@ -485,6 +485,7 @@ async def test_survival_authorization_is_independent_of_combat_and_collection(ru
 
 @pytest.mark.asyncio
 async def test_mc_http_keeps_raw_chat_local_world_progress_and_searchable_reference(runtime, monkeypatch):
+    """The public summary must omit coordinates even when the session ID contains the same digits."""
     import core.activity.minecraft as domain
     from core.activity import minecraft_world as worlds
     from core.tools.activity_records import query_activity_records
@@ -498,7 +499,9 @@ async def test_mc_http_keeps_raw_chat_local_world_progress_and_searchable_refere
     async def forbidden(**kwargs):
         pytest.fail("MC raw turn reached main history")
     monkeypatch.setattr(activity_dialogue, "record_assistant_turn", forbidden)
-    await service.start()
+    with monkeypatch.context() as ids:
+        ids.setattr(store, "new_session_id", lambda: "a" * 29 + "473")
+        started = await service.start()
     body = minecraft.Chat(text="秘密暗号海星，怎么烧铁矿", request_id="fixture1")
     result = await minecraft.chat(body)
     assert result == await minecraft.chat(body)
@@ -506,10 +509,19 @@ async def test_mc_http_keeps_raw_chat_local_world_progress_and_searchable_refere
     service.snapshot["receipts"] = [{"action":"plan_home", "site":{"x":473, "y":64, "z":11},
                                      "placed":80, "total":80, "status":"succeeded"}]
     service.save_progress(service.binding)
-    assert "473" not in str(service.observation())
+    public = service.observation()
+    assert public["receipts"] == [{"action": "plan_home", "placed": 80, "total": 80, "status": "succeeded"}]
+    # The decimal part of a duration can contain any three digits.
+    for field in ("snapshot_age_seconds", "last_model_latency_seconds", "reaction_latency_seconds"):
+        seconds = public.pop(field)
+        assert seconds is None or (type(seconds) in (int, float) and seconds >= 0 and seconds != 473)
+    assert "473" not in str(public)
     await service.close()
     brief = worlds.summary(*principal, MinecraftSettings(**cfg["minecraft"]))
-    assert "建好小屋" in str(brief) and "采矿与冶炼" in str(brief) and "海星" not in str(brief) and "473" not in str(brief)
+    assert brief["recent_dialogue_refs"] == [f"activity:minecraft:{started['session_id']}:dialogue"]
+    assert "建好小屋" in str(brief["progress"]) and "采矿与冶炼" in str(brief["progress"])
+    assert "海星" not in str(brief)
+    assert "473" not in str({key: value for key, value in brief.items() if key != "recent_dialogue_refs"})
     assert "海星" in await query_activity_records(principal[0], keyword="海星", char_id=principal[1])
     assert "海星" not in await query_activity_records(principal[0], keyword="海星", char_id="other")
     await service.start()
