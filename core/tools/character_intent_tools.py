@@ -89,7 +89,7 @@ def register(registry: dict) -> None:
             "revision": {**integer, "description": "最近读取的版本。"},
             "action": {**string, "enum": ["defer", "ready", "abandon"], "description": "推迟、准备或放弃。"},
             "tool": {**string, "description": "准备时选用当前已授权的工具。"},
-            "target": {**string, "description": "准备时冻结的 track_id、pending_id 或 Agent task request_id。"},
+            "target": {**string, "description": "准备时冻结的 self_create/self_update 相对 path、track_id、pending_id 或 Agent task request_id。更新前先 self_read，使用最新版本并保留已有修改。"},
             "next_check_at": {**number, "description": "推迟到此 Unix 秒，省略用默认冷却。"},
             "goal": {**string, "description": "可选的新目标，200 字以内。"},
             "motivation": {**string, "description": "可选的新动机，300 字以内。"},

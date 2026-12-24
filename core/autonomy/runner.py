@@ -447,12 +447,16 @@ def _finish(run: Run) -> Run:
     return run
 
 async def _execute_intention_bound_tool(name, args, job, session, cfg, run, context):
+    if context and name == "self_read":
+        result, outcome = await _execute_tool(name, args, job, session, cfg, run)
+        intent_context.remember_read(context, args, result, outcome)
+        return result, outcome
     if context is None or name not in intentions.ACTIONS:
         return await _execute_tool(name, args, job, session, cfg, run)
     try:
         intent_context.current(job.uid, job.char_id)
         claimed = intentions.claim(job.uid, job.char_id, run.id, name, args,
-                                  timeout=float(cfg.get("tool_timeout_seconds") or 30))
+                                  timeout=float(cfg.get("tool_timeout_seconds") or 30), run_started_at=run.started_at)
     except intentions.IntentError as exc:
         _record_event(run, "intent_action_blocked", reason=str(exc))
         return str(exc), "denied"
@@ -461,13 +465,17 @@ async def _execute_intention_bound_tool(name, args, job, session, cfg, run, cont
     _record_event(run, "intent_acting", intent_id=claimed["id"], tool_name=name)
     try:
         reason = intent_context.action_block_reason(context, claimed, name, args.get(intentions.ACTIONS[name]))
+        if name == "self_update" and (type(args.get("expected_revision")) is not int or
+                                      context.read_revisions.pop(args["path"], None) != args["expected_revision"]):
+            reason = "fresh_file_read_required"
         if reason:
             intentions.finish(job.uid, job.char_id, claimed, status="blocked", reason=reason,
                               evidence={"kind": "tool_rejected"})
             _record_event(run, "intent_action_blocked", intent_id=claimed["id"], reason=reason)
             return reason, "denied"
         baseline = intent_context.action_baseline(job.uid, job.char_id, name, args)
-        result, outcome = await _execute_tool(name, args, job, session, cfg, run)
+        with intent_context.file_write_scope(context, claimed):
+            result, outcome = await _execute_tool(name, args, job, session, cfg, run)
         feedback = intent_context.apply_tool_feedback(job.uid, job.char_id, claimed, result, outcome,
                                                       args=args, baseline=baseline)
         _record_event(run, "intent_" + feedback, intent_id=claimed["id"], tool_name=name)

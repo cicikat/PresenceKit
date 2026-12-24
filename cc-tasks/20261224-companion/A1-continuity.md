@@ -19,3 +19,7 @@
 ## 验收
 
 复用 `tests/test_autonomy_intentions.py`、`tests/test_self_wake.py`、`tests/test_scheduler_autonomy_effective_state.py`。固定时钟，覆盖静默写入、跨重启接续、撤权、重复唤醒、版本冲突、取消及无依据不声称成功。对照前后报告完成率、重复动作、错误自述、主动消息数和额外调用成本。仅开关变化即可改善时明确说明。关闭新行为应回到原有调度与读写。
+
+## 交付证据
+
+Windows Python 3.12。python -m pytest -q tests/test_autonomy_file_intentions.py tests/test_autonomy_intentions.py tests/test_self_wake.py tests/test_scheduler_autonomy_effective_state.py 共 38 通过。关闭私有意图时可见获准的 self_create，不能提议意图。开启后原先写入成功仍被记为 blocked，修复后一次合成画法案例在三个静默机会中提议、准备、创建，完成 1/1，文件版本 1，无重复写入、主动发言或无依据成功。回执只查本地版本，额外模型请求为零。验证冲突重读、撤权、取消与独立进程结果恢复。默认权限未变。关闭 character_intents_enabled 可停止私有意图接续，原有文件授权独立保留。无真实模型或线上验收。

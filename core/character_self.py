@@ -9,6 +9,8 @@ Creating executable text is not a process grant.
 from __future__ import annotations
 from core.data_paths import safe_character_id
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import os
@@ -351,6 +353,11 @@ def _normalize_rel(raw: str | None, *, allow_empty: bool = False) -> str:
     return "/".join(parts)
 
 
+def normalized_target(path: str) -> str:
+    """Canonical self target for intent and revision comparisons. Grants are checked on use."""
+    return _normalize_rel(path)
+
+
 def _resolve_rel(root: Path, meta: Path, rel: str, *, allow_missing: bool = False) -> Path:
     if rel == "":
         candidate = root
@@ -544,7 +551,36 @@ def _prune_revisions(meta: Path, rel: str, limits: dict[str, int]) -> None:
     _save_revision_state(meta, rel, state)
 
 
-def _record_revision(meta: Path, rel: str, *, previous: bytes | None, previous_exists: bool) -> int:
+_intent_write = ContextVar("self_intent_write", default=None)
+
+
+@contextmanager
+def bind_intent_write(uid: str, char_id: str, tool: str, path: str, action_id: str):
+    """Only the trusted runner can attach an action to a self revision."""
+    token = _intent_write.set((_principal(uid, char_id), tool, _normalize_rel(path), action_id))
+    try:
+        yield
+    finally:
+        _intent_write.reset(token)
+
+
+def intent_write_revision(uid: str, char_id: str, path: str, action_id: str) -> int | None:
+    """Verify a committed revision without exporting file content or replaying a write."""
+    principal = _principal(uid, char_id)
+    rel = _normalize_rel(path)
+    with _lock_for(uid, char_id):
+        _require_grant(principal)
+        _, meta = _ensure_space(principal)
+        state = _load_revision_state(meta, rel)
+        if action_id and state.get("path") == rel:
+            for item in reversed(state["versions"]):
+                if item.get("intent_action_id") == action_id:
+                    return int(item["revision"])
+    return None
+
+
+def _record_revision(meta: Path, rel: str, *, previous: bytes | None, previous_exists: bool,
+                     writer: TaskPrincipal | None = None) -> int:
     state = _load_revision_state(meta, rel)
     items = state["versions"]
     current = int(state.get("current") or (items[-1]["revision"] if items else 0))
@@ -563,6 +599,10 @@ def _record_revision(meta: Path, rel: str, *, previous: bytes | None, previous_e
         "previous_digest": hashlib.sha256(previous or b"").hexdigest()[:16] if previous_exists else "",
         "snapshot": snapshot,
     })
+    binding = _intent_write.get()
+    tool = "self_update" if previous_exists else "self_create"
+    if writer and binding and binding[:3] == (writer, tool, rel):
+        items[-1]["intent_action_id"] = binding[3]
     state["current"] = nxt
     state["path"] = rel
     state["versions"] = items
@@ -1002,7 +1042,7 @@ def create_self(
             except OSError:
                 pass
             raise SelfError("self_escape_denied")
-        revision = _record_revision(meta, rel, previous=None, previous_exists=False)
+        revision = _record_revision(meta, rel, previous=None, previous_exists=False, writer=principal)
         limits = _quota_limits(principal)
         _prune_revisions(meta, rel, limits)
         return _envelope(
@@ -1051,7 +1091,7 @@ def update_self(
             raise SelfError("quota_exhausted", extra=_quota_view(principal, root))
         if not safe_write_bytes(target, data):
             raise SelfError("atomic_write_failed")
-        revision = _record_revision(meta, rel, previous=previous, previous_exists=True)
+        revision = _record_revision(meta, rel, previous=previous, previous_exists=True, writer=principal)
         _prune_revisions(meta, rel, limits)
         return _envelope(
             principal, operation="update", path=rel, origin=origin, causation=causation,

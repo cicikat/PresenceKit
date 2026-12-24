@@ -89,6 +89,19 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
                 if status != "success":
                     receipt["error_code"] = code
             receipt["request_status"] = result.get("request_status", outcome.status)
+        if tool in {"self_create", "self_update"} and status == "success":
+            text = str(outcome.result or "")
+            try:
+                result = json.loads(text[text.index("{"):])
+                if (result["ok"] is True and result["principal"] == {"uid": uid, "char_id": char_id, "realm": "reality"}
+                        and result["path"] == args["path"] and result["operation"] == tool.removeprefix("self_")
+                        and type(result["revision"]) is int and result["revision"] > 0):
+                    receipt["after"] = result["revision"]
+                    receipt["before"] = safe_args.get("expected_revision")
+            except (KeyError, ValueError, TypeError):
+                pass
+            if not receipt["after"]:
+                receipt.update(status="unknown", error_code="file_receipt_unverified")
         if tool == "manage_self_capability" and isinstance(args, dict):
             from core.self_management.store import read_audit
             action_id = args.get("action_id")

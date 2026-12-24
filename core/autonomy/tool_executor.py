@@ -195,13 +195,16 @@ async def _execute_tool(name: str, args: dict, job: Job, session, cfg: dict, run
     except asyncio.TimeoutError:
         from core.tool_runtime.outcome import failure_outcome
         from core.tool_audit import record
-        failed = failure_outcome('timeout', '工具等待超时，未取得可确认的结果。', status='tool_failed')
+        status = "outcome_unknown" if name in intentions.FILE_ACTIONS else "tool_failed"
+        failed = failure_outcome('timeout', '工具等待超时，未取得可确认的结果。', status=status)
         record(job.uid, job.char_id, tool=name, args=args, origin=origin, outcome=failed)
-        return failed.result, "failed"
+        return failed.result, "outcome_unknown" if name in intentions.FILE_ACTIONS else "failed"
     result, ask = tool_outcome.result, tool_outcome.confirmation_request
     if ask or tool_outcome.status == "confirmation_required":
         return "tool requires user confirmation and was not executed", "denied"
     if "outcome_unknown" in statuses or tool_outcome.status == "outcome_unknown":
+        return result, "outcome_unknown"
+    if name in intentions.FILE_ACTIONS and getattr(tool_outcome, "failure_code", "") == "timeout":
         return result, "outcome_unknown"
     if "failed" in statuses:
         return result, "failed"

@@ -19,7 +19,9 @@ HISTORY_LIMIT = 200
 HISTORY_SECONDS = 30 * 86400
 COOLDOWN_SECONDS = 7200
 ACTIVE = frozenset({"proposed", "deferred", "ready", "acting", "blocked", "outcome_unknown"})
+FILE_ACTIONS = frozenset({"self_create", "self_update"})
 ACTIONS = {
+    **dict.fromkeys(FILE_ACTIONS, "path"),
     "write_track_note": "track_id",
     "gmail_mark_handled": "pending_id",
     "gmail_reply_message": "message_id",
@@ -201,6 +203,13 @@ def revise(uid: str, char_id: str, *, identity: str, revision: int, action: str,
         if action == "ready":
             if tool not in ACTIONS or not isinstance(target, str) or not 1 <= len(target) <= 128 or not run_id:
                 raise IntentError("invalid_intent_action")
+            if tool in FILE_ACTIONS:
+                from core.character_self import normalized_target, SelfError
+                try:
+                    if normalized_target(target) != target:
+                        raise IntentError("invalid_file_target")
+                except SelfError as exc:
+                    raise IntentError("invalid_file_target") from exc
             if any(other["id"] != identity and other["status"] == "ready"
                    and (other.get("armed_tool"), other.get("armed_target")) == (tool, target)
                    for other in data["rows"].values()):
@@ -217,6 +226,9 @@ def revise(uid: str, char_id: str, *, identity: str, revision: int, action: str,
             fields.update(next_check_at=min(now + COOLDOWN_SECONDS, row["expires_at"]), block_reason=block_reason)
             status = "blocked"
         elif action == "abandon":
+            if row.get("armed_tool") in FILE_ACTIONS:
+                # Keep a private fence for a model response already in flight.
+                fields.update(armed_tool=row["armed_tool"], armed_target=row["armed_target"])
             fields.update(next_check_at=None, block_reason=block_reason or "abandoned")
             status = "abandoned"
         else:
@@ -231,15 +243,29 @@ def _action_digest(tool: str, args: dict) -> str:
     return _hash([tool, {key: value for key, value in args.items() if key != "request_id"}])
 
 
-def claim(uid: str, char_id: str, run_id: str, tool: str, args: dict, *, timeout: float) -> dict | None:
+def claim(uid: str, char_id: str, run_id: str, tool: str, args: dict, *,
+          timeout: float, run_started_at: float | None = None) -> dict | None:
     if tool not in ACTIONS:
         return None
     fingerprint = _action_digest(tool, args)
+    if tool in FILE_ACTIONS:
+        from core.character_self import normalized_target, SelfError
+        try:
+            target = normalized_target(args.get("path"))
+        except SelfError as exc:
+            raise IntentError("invalid_file_target") from exc
+    else:
+        target = args.get(ACTIONS[tool])
 
     def change(data, now):
         for row in data["rows"].values():
+            same_file = (tool in FILE_ACTIONS and row.get("armed_tool") in FILE_ACTIONS
+                         and row.get("armed_target", "").casefold() == target.casefold())
+            if (same_file and row["status"] == "abandoned" and run_started_at is not None
+                    and row["updated_at"] >= run_started_at):
+                raise IntentError("intent_cancelled")
             if (row["status"] in {"acting", "outcome_unknown", "abandoned"} and _open(row)
-                    and row.get("action_fingerprint") == fingerprint):
+                    and (row.get("action_fingerprint") == fingerprint or same_file)):
                 raise IntentError("intent_previous_outcome_unresolved")
         ready = [
             row for row in data["rows"].values()
@@ -247,7 +273,7 @@ def claim(uid: str, char_id: str, run_id: str, tool: str, args: dict, *, timeout
         ]
         if not ready:
             return None, False
-        row = next((row for row in ready if row["armed_target"] == args.get(ACTIONS[tool])), None)
+        row = next((row for row in ready if row["armed_target"] == target), None)
         if row is None:
             if any(candidate.get("armed_run") == run_id for candidate in ready):
                 raise IntentError("intent_action_target_mismatch")
@@ -299,7 +325,9 @@ def observation(uid: str, char_id: str) -> dict:
             if row["status"] in ACTIVE
         ],
         "recent_outcomes": [
-            {"status": row["status"], "at": row["updated_at"], "reason": row.get("block_reason", "")}
+            {"status": row["status"], "at": row["updated_at"], "reason": row.get("block_reason", ""),
+             **({"file_revision": row["result_evidence"][0]["revision"]}
+                if (row.get("result_evidence") or [{}])[0].get("kind") == "self_file" else {})}
             for row in sorted(
                 (item for item in rows if item["status"] in {"done", "blocked", "outcome_unknown", "abandoned"}),
                 key=lambda item: item["updated_at"], reverse=True,

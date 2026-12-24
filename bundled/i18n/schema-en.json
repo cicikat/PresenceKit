@@ -20,7 +20,7 @@
   "最近读取的版本。": "Most recently read revision.",
   "推迟、准备或放弃。": "Defer, prepare or abandon.",
   "准备时选用当前已授权的工具。": "Currently authorized tool chosen when preparing.",
-  "准备时冻结的 track_id、pending_id 或 Agent task request_id。": "Frozen track_id, pending_id or Agent task request_id when preparing.",
+  "准备时冻结的 self_create/self_update 相对 path、track_id、pending_id 或 Agent task request_id。更新前先 self_read，使用最新版本并保留已有修改。": "Freeze the relative self_create/self_update path, track_id, pending_id or Agent task request_id. Read the latest revision with self_read and preserve existing edits before updating.",
   "推迟到此 Unix 秒，省略用默认冷却。": "Defer until this Unix time; omit for the default cooldown.",
   "可选的新目标，200 字以内。": "Optional revised goal, at most 200 characters.",
   "可选的新动机，300 字以内。": "Optional revised motivation, at most 300 characters.",

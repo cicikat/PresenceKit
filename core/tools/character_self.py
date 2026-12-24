@@ -364,6 +364,15 @@ def _register_recipe_tools(registry: dict) -> None:
     }
 
 
+def _classify_file_write(result, _tool_result):
+    import json
+    from core.tool_runtime.outcome import ResultDisposition
+
+    if json.loads(result).get("ok") is not True:
+        return ResultDisposition("tool_failed", "failed", "failed")
+    return None
+
+
 def register_tools(registry: dict) -> None:
     _register_db_tools(registry)
     _register_recipe_tools(registry)
@@ -409,6 +418,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["self_create"] = {
         "func": self_create_tool,
+        "classify_result": _classify_file_write,
         "description": (
             "在本角色自有文件空间新建文本文件；文件已存在时拒绝。创建可执行文本不等于获准执行。"
             "想长期记住、积累的东西可以写成笔记；根目录的 AGENT.md 是写给自己的习惯，"
@@ -432,6 +442,7 @@ def register_tools(registry: dict) -> None:
     }
     registry["self_update"] = {
         "func": self_update_tool,
+        "classify_result": _classify_file_write,
         "description": (
             "更新本角色自有文件；必须带当前 expected_revision，冲突时拒绝且不覆盖。"
             "改 AGENT.md 即改写自己长期带着的习惯（约 2000 字以内，下一轮起生效）。"

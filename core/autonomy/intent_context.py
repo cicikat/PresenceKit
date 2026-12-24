@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import time
 
@@ -22,6 +22,7 @@ class IntentContext:
     run_id: str
     facts: dict[str, dict]
     tools: frozenset[str]
+    read_revisions: dict[str, int] = field(default_factory=dict)
 
 
 _current: ContextVar[IntentContext | None] = ContextVar("character_intent_context", default=None)
@@ -114,6 +115,8 @@ def _private_projection(row: dict) -> dict:
         "sources": [anchor["kind"] for anchor in row["source_anchors"]],
         "next_check_at": row.get("next_check_at"),
         "block_reason": row.get("block_reason"),
+        **({"tool": row["armed_tool"], "target": row["armed_target"]}
+           if row["status"] == "ready" and row.get("armed_tool") in intentions.FILE_ACTIONS else {}),
     }
 
 
@@ -139,6 +142,8 @@ def prompt_message(uid: str, char_id: str, facts: dict[str, dict], *, now: float
             "A metadata-only track provides no evidence of how it sounded. "
             "Do not assume sources are related. You may defer, abandon, or remain silent. "
             "Prepare an action with revise_character_intent, then invoke the same allowed tool and target when budget permits. "
+            "Ready file actions already have a target. For self_update, read it this run, preserve edits and "
+            "use that expected_revision. Re-read after conflicts. Do not schedule a second executor. "
             "Wait for real receipts; do not retry an unresolved side effect.\n"
             + json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e")
         ),
@@ -184,6 +189,40 @@ def action_block_reason(context: IntentContext, row: dict, tool: str, target: st
     return ""
 
 
+def remember_read(context: IntentContext, args: dict, result, outcome: str) -> None:
+    """A revision supplied by a model or by a failed update is not a read."""
+    if outcome != "ok" or not isinstance(result, str) or args.get("offset", 0) != 0:
+        return
+    try:
+        data = json.loads(result[result.index("{"):])
+        if (data.get("ok") is True and data["operation"] == "read" and data["path"] == args["path"]
+                and data["principal"] == {"uid": context.uid, "char_id": context.char_id, "realm": "reality"}
+                and not data["truncated"]):
+            context.read_revisions[args["path"]] = int(data["revision"])
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return
+
+
+def file_write_scope(context: IntentContext, claimed: dict):
+    from core.character_self import bind_intent_write
+    action = claimed["action_ref"]
+    if action["tool"] not in intentions.FILE_ACTIONS:
+        return nullcontext()
+    return bind_intent_write(context.uid, context.char_id, action["tool"], claimed["armed_target"], action["id"])
+
+
+def _file_receipt(uid, char_id, row) -> bool:
+    from core import character_self
+    try:
+        revision = character_self.intent_write_revision(uid, char_id, row["armed_target"], row["action_ref"]["id"])
+    except (character_self.SelfError, OSError, ValueError):
+        return False
+    if not revision:
+        return False
+    intentions.finish(uid, char_id, row, status="done", evidence={"kind": "self_file", "revision": revision})
+    return True
+
+
 def action_baseline(uid: str, char_id: str, tool: str, args: dict) -> int:
     if tool != "write_track_note":
         return 0
@@ -193,6 +232,11 @@ def action_baseline(uid: str, char_id: str, tool: str, args: dict) -> int:
 
 def apply_tool_feedback(uid: str, char_id: str, claimed: dict, result, outcome: str, *, args: dict, baseline: int) -> str:
     tool = claimed["action_ref"]["tool"]
+    if tool in intentions.FILE_ACTIONS:
+        if _file_receipt(uid, char_id, claimed):
+            return "done"
+        if outcome == "ok":
+            outcome = "outcome_unknown"
     if outcome == "outcome_unknown" or result == "tool timeout":
         intentions.finish(uid, char_id, claimed, status="outcome_unknown", reason="tool_outcome_unknown")
         return "outcome_unknown"
@@ -252,6 +296,9 @@ def reconcile_agent_tasks(uid: str, char_id: str) -> None:
 
     rows, _ = intentions.snapshot(uid, char_id)
     for row in rows:
+        if row["status"] == "outcome_unknown" and (row.get("action_ref") or {}).get("tool") in intentions.FILE_ACTIONS:
+            _file_receipt(uid, char_id, row)
+            continue
         evidence = row.get("result_evidence") or []
         awaiting_task = row["status"] in {"acting", "abandoned"} and evidence and evidence[0]["kind"] == "agent_task_admitted"
         if not awaiting_task or not row.get("task_id"):
