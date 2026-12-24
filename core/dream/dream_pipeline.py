@@ -1342,9 +1342,11 @@ async def _do_close_dream(
     branch = state.get("branch_from")
     recall = None
     if (dream_id and not branch and state.get("char_id") == char_id
-            and state.get("dream_mode") == "sandbox" and assistant_turns):
+            and state.get("dream_mode") in {"sandbox", "scenario"} and assistant_turns):
         from core.dream.archive_reader import close_evidence
-        recall = close_evidence(char_id, dream_id, world_id, completion, bool(state.get("scenario_core")))
+        recall = close_evidence(char_id, dream_id, world_id, completion, dream_mode == "scenario" or bool(state.get("scenario_core")))
+        if recall and recall["mode"] != dream_mode:
+            recall["mode"] = "isolated"
         if recall:
             exit_metadata["recall"] = recall
     state = clear_local_state(state)  # clears body_state + emotional_tension + scene etc.

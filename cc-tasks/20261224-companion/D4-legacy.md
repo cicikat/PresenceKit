@@ -23,3 +23,7 @@
 ## 验收
 
 成组合成旧档，先证明默认角色切换不会导致认领变更。演示确认前、确认后、重复确认、撤销、删除重建和服务重启的差异。剧本同一场中已说出的约定可查，尚未公开的秘密即使用精确词也不可命中。覆盖 `tests/test_dream_scenario_private_truths.py`、`tests/test_dream_scenario_memory_isolation.py` 和 `tests/test_dream_archive_operations.py`。交付不包含生产认领、批量迁移或删除。
+
+## 后端交付
+
+D3 d810ce8。Windows Python 3.12，python -m pytest -q tests/test_dream_legacy_access.py tests/test_dream_recall.py tests/test_dream_recall_tools.py tests/test_dream_scenario_private_truths.py tests/test_dream_scenario_memory_isolation.py tests/test_dream_archive_operations.py tests/test_dream_closeout.py tests/test_dream_isolation_guard.py 共 48 项通过。修改前预览 404、剧本命中 0，修改后验证旧档逐场授权、跨主体拒绝、撤销、重复、原档重建、独立进程重启、两种剧本模式的可见投影。原档和脚本都不修改。确认记录由 data 备份覆盖，文件替换后重认领。回退停用新接口并保留确认文件。实际设备及生产旧档未验。

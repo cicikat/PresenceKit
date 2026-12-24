@@ -10,6 +10,8 @@ schema 一律以 `/openapi.json` 与各 router 定义为准，避免人工表与
 `docs/protocol-v0.md`。
 desktop / mobile 共用的聊天请求体可选字段（如 reply_to 引用回复）见 [backend-integration.md](backend-integration.md)。
 
+桌面回放可在[单场回忆权限](three-repo/dream-recall-access.md)查看旧梦确认边界。
+
 ## 鉴权与连接
 
 除根路径和明确标为禁用的旧 `/chat` 外，HTTP 管理接口均需

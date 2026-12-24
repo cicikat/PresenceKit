@@ -885,6 +885,9 @@ class DataPaths:
         char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "summaries")
 
+    def dream_recall_access_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
+        return self._p("runtime", "dreams", safe_character_id(char_id), "recall_access")
+
     def dreams_impressions_dir(self, *, char_id: str = _DEFAULT_CHAR_ID) -> Path:
         char_id = safe_character_id(char_id)
         return self._p("runtime", "dreams", char_id, "impressions")

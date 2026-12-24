@@ -17,10 +17,12 @@ from core.sandbox import get_paths
 
 _KEY = secrets.token_bytes(32)
 _MAX = 2 * 1024 * 1024
-_CONTROL = re.compile(r"<(dream_control|scenario_control|think|tool_call)\b[^>]*>.*?(?:</\1\s*>|\Z)", re.I | re.S)
+_CONTROL = re.compile(r"<(dream_control|scenario_control|think|tool_call|director|private_truths|hidden|private)\b[^>]*>.*?(?:</\1\s*>|\Z)", re.I | re.S)
 
 
 def _read(path, limit):
+    if path.resolve() != path.absolute():
+        raise ValueError("invalid")
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > limit:
         raise ValueError("invalid")
@@ -46,17 +48,19 @@ def _reference(expiry, *values):
     return f"{expiry}." + hashlib.blake2s(payload, key=_KEY, digest_size=16).hexdigest()
 
 
-def _rows(data, did, uid, cid):
+def _rows(data, did, uid, cid, mode):
     result = []
     for index, raw in enumerate(data.splitlines(), 1):
         row = json.loads(raw)
         if (not isinstance(row, dict) or row.get("dream_id") != did
                 or row.get("uid", uid) != uid or row.get("user_id", uid) != uid
                 or row.get("char_id", cid) != cid or row.get("branch_from")
-                or row.get("dream_mode", "sandbox") != "sandbox"
+                or row.get("dream_mode", mode) != mode or row.get("mode", mode) != mode or row.get("group_id")
+                or row.get("forgotten") or row.get("deleted")
                 or any(row.get(k) != v for k, v in DREAM_ARTIFACT_SENTINEL.items())):
             raise ValueError("conflict")
-        if row.get("role") not in ("user", "assistant") or row.get("hidden") or row.get("private"):
+        if (row.get("role") not in ("user", "assistant") or row.get("hidden") or row.get("private")
+                or row.get("visible") is False or row.get("audience", "both") not in ("both", "public")):
             continue
         ts = float(row["ts"])
         if not math.isfinite(ts) or ts <= 0 or not isinstance(row["content"], str):
@@ -76,27 +80,17 @@ def _fragment(meta, row, pos=0):
                 truncated=len(text) > 260)
 
 
-def _evidence(summaries, records, uid, cid, did):
-    matched = [r for r in records if r.get("dream_id") == did and r.get("recall")]
+def _evidence(summaries, records, uid, cid, did, digest, info):
+    from core.dream.recall_access import resolve
     path = summaries / f"dream_{did}.summary.json"
     try:
         summary = json.loads(_read(path, 256 * 1024)[0])
     except FileNotFoundError:
         summary = None
     else:
-        if (not isinstance(summary, dict) or summary.get("dream_id") != did
-                or summary.get("dream_mode") != "sandbox" or summary.get("branch_from")
-                or summary.get("archive_ok") is not True):
-            raise ValueError("isolated")
-        matched.append(summary)
-    if not matched:
-        raise ValueError("missing")
-    proof = matched[0]["recall"]
-    if any(r.get("uid") != uid or r.get("char_id") != cid or r.get("recall") != proof for r in matched):
-        raise ValueError("conflict")
-    if not isinstance(proof, dict) or proof.get("mode") != "sandbox":
-        raise ValueError("isolated")
-    return proof
+        if not isinstance(summary, dict) or summary.get("dream_id") != did:
+            raise ValueError("conflict")
+    return resolve(uid, cid, did, summary, records, digest, info)
 
 
 def query(uid, cid, *, keyword="", time_filter="", world="", ref="", line=0,
@@ -141,19 +135,19 @@ def query(uid, cid, *, keyword="", time_filter="", world="", ref="", line=0,
             if did == state.get("dream_id"):
                 counts["active"] = counts.get("active", 0) + 1
                 continue
-            proof = _evidence(summaries, records, uid, cid, did)
             raw, info = _read(path, _MAX)
             scanned += len(raw)
             if scanned > 32 * 1024 * 1024:
                 partial = True
                 break
             digest = hashlib.sha256(raw).hexdigest()
-            if digest != proof["digest"]:
-                raise ValueError("conflict")
-            token = _reference(expiry, uid, cid, did, digest, info.st_ino, info.st_mtime_ns)
+            proof = _evidence(summaries, records, uid, cid, did, digest, info)
+            if proof["status"] != "available":
+                continue
+            token = _reference(expiry, uid, cid, did, digest, info.st_ino, info.st_mtime_ns, proof["revision"])
             if ref and token != ref:
                 continue
-            rows = _rows(raw, did, uid, cid)
+            rows = _rows(raw, did, uid, cid, proof["mode"])
             ts = rows[0][3]
             place = proof["world"].replace(did, "[梦境]")
             if world not in place or (period and not period[0] <= ts < period[1]):

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from admin.auth import require_scopes
+from pydantic import BaseModel, Field, StrictBool
 
 router = APIRouter()
 logger = logging.getLogger("admin.routers.dream")
@@ -212,3 +213,32 @@ async def dream_archive_detail(
         "messages": messages,
         "partial_read": parse_error,
     }
+
+class RecallDecision(BaseModel):
+    char_id: str = Field(min_length=1, max_length=128)
+    dream_id: str = Field(min_length=1, max_length=160)
+    preview: str = Field(pattern=r"^\d{1,12}\.[a-f0-9]{64}$")
+    enabled: StrictBool
+
+
+@router.get("/dream/recall-access")
+def dream_recall_inventory(char_id: str, dream_id: str = "", _auth=Depends(require_scopes("activity")),
+                           *, read_character=Depends(require_character_reader)):
+    from core.dream.recall_access import inspect_access
+    cid = dream_common._validated_archive_char_id(char_id, read_character=read_character)
+    try:
+        return inspect_access(dream_common._owner_uid(), cid, dream_id)
+    except (ValueError, OSError, TypeError):
+        raise HTTPException(409, "暂时无法核对这场梦") from None
+
+
+@router.post("/dream/recall-access")
+def dream_recall_decision(body: RecallDecision, _auth=Depends(require_scopes("activity")),
+                          *, read_character=Depends(require_character_reader)):
+    from core.dream.recall_access import inspect_access
+    cid = dream_common._validated_archive_char_id(body.char_id, read_character=read_character)
+    try:
+        return inspect_access(dream_common._owner_uid(), cid, body.dream_id,
+                              enabled=body.enabled, preview=body.preview)
+    except (ValueError, OSError, TypeError):
+        raise HTTPException(409, "请重新预览这场梦") from None

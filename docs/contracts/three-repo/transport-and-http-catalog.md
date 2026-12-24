@@ -50,6 +50,7 @@
 |---|---|---|---|
 | `/dream/state`、`/dream/invariants`、`/dream/stats`、`/dream/operations` | GET | 桌面、手机、管理面 | `current`；只读状态/运维投影。`/dream/state`、`/dream/invariants`、`/dream/stats` 可选 query `char_id`，未知/隐藏角色 `422 character_unavailable`；省略则跟当前 Dream 角色，不套用 Reality session |
 | `/dream/enter`、`/dream/chat`、`/dream/exit`、`/dream/wake`、`/dream/resume` | POST | 桌面、手机 | `current`；`wake` 可能返回 retained，硬退出仍必须可达。`/dream/enter` 可选 body `char_id` 指定入梦角色，未知/隐藏角色 `422 character_unavailable` |
+| `/dream/recall-access` | GET / POST | 桌面单人回放，activity | 详见 [单场回忆权限](dream-recall-access.md)，手机端原只读回放不变 |
 | `/dream/archive`、`/dream/archive/{dream_id}` | GET | 桌面回放 | `current`；只读，不回流 Reality pipeline |
 | `/dream/settings`、`/dream/presets*`、`/dream/worlds*`、`/dream/scenarios*` | GET/PATCH/CRUD | 桌面、手机部分设置、管理面 | `current`；Reality Prompt Assets 与 Dream 设置分离。`GET /dream/settings` 可选 query `char_id`；`PATCH` 可选 body `char_id`。未知/隐藏角色 `422 character_unavailable`，省略则跟当前 Dream 角色。旧 uid-only 文件仅冻结历史默认角色可读 |
 | `/group/list`、`/group/create`、`/group/{id}/*` | GET/POST/PATCH/DELETE | 桌面、手机、管理面 | `current`；Stage transcript 和 roster 由后端拥有 |

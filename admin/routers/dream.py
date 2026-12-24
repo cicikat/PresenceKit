@@ -37,6 +37,8 @@ _ROUTE_ORDER = (
     'dream_invariants_get',
     'dream_archive_list',
     'dream_archive_detail',
+    'dream_recall_inventory',
+    'dream_recall_decision',
     'dream_enter',
     'dream_chat',
     'dream_exit',
