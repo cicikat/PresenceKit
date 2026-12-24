@@ -148,4 +148,6 @@ def fork(uid, char_id, spec, character):
         raise
     from core.dream.dream_hud import delete_hud_state
     delete_hud_state(uid)
-    return {"ok": True, "dream_id": did, "dream_mode": "sandbox", "branch_from": origin}
+    from core.dream import scene_cards
+    return {"ok": True, "dream_id": did, "dream_mode": "sandbox", "branch_from": origin,
+            **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {})}

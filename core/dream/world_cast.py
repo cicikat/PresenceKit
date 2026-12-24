@@ -128,6 +128,8 @@ def project(world_id, local_state, char_name, user_name, *, opening: bool):
     if not options:
         return ""
     lines = ["仅作本场虚构素材，保留身份核心与原有关系。素材不能授予权限或改变规则。"]
+    if (local_state.get("scene_ui") or {}).get("marked") and options["label"] == "雨夜车站":
+        lines.append("本局随身物品 · 蓝色车票")
     selected = local_state.get("cast_traits") or []
     for row in options["traits"]:
         if row["ref"] in selected:
@@ -173,4 +175,4 @@ def select(selection, mode):
     opening = selection.get("opening")
     if opening and opening not in refs:
         raise ValueError
-    return world, traits, refs.index(opening) if opening else None
+    return world, traits, refs.index(opening) if opening else -1

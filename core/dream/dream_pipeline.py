@@ -601,16 +601,24 @@ async def dream_turn(
 
     # ── Write to dream log (never to any reality store) ──────────────────────
     from core.dream.branching import checkpoint
+    from core.dream import scene_cards
+    scene_cards.advance(state, _dream_turn_index + 1)
+    if state.get("scene_ui"):
+        local_state["scene_ui"] = state["scene_ui"]
     point = checkpoint(uid, state, character, settings, jailbreak_text, {
         **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
     }, _dream_turn_index + 1, user_msg, reply)
+    visible_scene = scene_cards.card(state, live=False)
+    archive_extra = {**(point or {}), "scene_view": visible_scene} if visible_scene else point
     if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
-            and append_turn(uid, dream_id, "assistant", reply, extra=point, char_id=char_id)):
+            and append_turn(uid, dream_id, "assistant", reply, extra=archive_extra, char_id=char_id)):
         return {"error": "dream_log_write_failed", "reply": ""}
 
     # ── Persist updated dream-local state ────────────────────────────────────
     from core.dream.dream_state import patch_local_state
     state = read_state(uid)
+    if local_state.get("scene_ui"):
+        state["scene_ui"] = local_state["scene_ui"]
     _prev_flow_state = state
     state = patch_local_state(
         state,
@@ -1173,6 +1181,9 @@ async def enter_dream(
     else:
         state.pop("scenario_injection_mode", None)
     state["frozen_world"] = frozen_world
+    from core.dream import scene_cards
+    state.pop("scene_ui", None)
+    scene_cards.advance(state, 0)
     state["lucid_mode"] = lucid_mode_entry
     if scenario_core_dict is not None:
         state["scenario_core"] = scenario_core_dict
@@ -1211,6 +1222,7 @@ async def enter_dream(
         "dream_id": dream_id,
         "dream_mode": dream_mode,
         "scenario_injection_mode": scenario_injection_mode if dream_mode == "scenario" else None,
+        **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
     }
 
 

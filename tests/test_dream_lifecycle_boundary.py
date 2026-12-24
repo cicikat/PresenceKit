@@ -324,3 +324,55 @@ async def test_default_off_keeps_legacy_archive_read_only(rig, monkeypatch):
         monkeypatch.setattr(branching, "enabled", lambda: True)
         assert (await client.get("/dream/archive/" + did)).json()["branchable_turns"] == []
         assert (await client.post("/dream/enter", json=spec)).status_code == 409
+
+@pytest.mark.asyncio
+async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
+    """Only one send per card. A fork restores that turn's inventory, never later changes."""
+    from core import config_loader
+    from core.dream.archive_reader import query
+    from tests.test_world_cast import plan
+    config = dict(config_loader.get_config())
+    config["dream"] = {**config.get("dream", {}), "branching_enabled": True}
+    monkeypatch.setattr(config_loader, "get_config", lambda: config)
+    rig.pl.character_state.character = SimpleNamespace(name="Fixture", system_prompt="role A")
+
+    def action(card, name):
+        return {"dream_id": card["dream_id"], "choice": {"id": name, "turn": card["turn"], "token": card["token"]}}
+
+    async with rig.client as client:
+        url = "/dream/world-casts"
+        draft = plan()
+        rev = (await client.post(url, json={"plan": draft})).json()["revision"]
+        world = (await client.post(url, json={"plan": draft, "confirm": rev})).json()["world"]
+        cast = {"world": world, "opening": draft["entries"][1]["ref"]}
+        entered = (await client.post("/dream/enter", json={"cast": cast})).json()
+        did = entered["dream_id"]
+        assert entered["scene_card"]["turn"] == 0
+        async def chat(payload):
+            return await client.post("/dream/chat", json=payload)
+        first = (await chat({"message": "自由发言"})).json()["scene_card"]
+        assert first["turn"] == 1
+        for name in ("ask", "invent"):
+            assert (await chat(action(first, name))).status_code == 409
+        marked = (await chat(action(first, "mark"))).json()["scene_card"]
+        assert marked["status"][0]["value"] == "蓝色车票"
+        assert (await chat(action(first, "mark"))).status_code == 409
+        assert rig.model.await_count == 1
+        sent = action(marked, "go")
+        assert (await chat(sent)).json()["scene_card"]["turn"] == 2
+        assert (await chat(sent)).status_code == 409
+        assert rig.model.await_count == 2
+        await client.post("/dream/exit")
+        archive = sandbox.dreams_archive_dir(char_id=CHAR) / f"dream_{did}.jsonl"
+        before = archive.read_bytes()
+        assert first["token"].encode() not in before
+        page = (await client.get("/dream/archive/" + did)).json()
+        assert page["branchable_turns"] == [1, 2]
+        assert page["messages"][-1]["scene_view"]["status"][0]["value"] == "蓝色车票"
+        fork = (await client.post("/dream/enter", json={"fork": {"dream_id": did, "turn": 1}})).json()
+        assert fork["scene_card"]["status"][0]["value"] == "无"
+        assert (await chat(sent)).status_code == 409
+        assert (await chat({"message": "另一条路"})).status_code == 200
+        await client.post("/dream/exit")
+        assert archive.read_bytes() == before
+        assert not query(UID, CHAR, keyword="另一条路")["items"]

@@ -19,3 +19,7 @@
 ## 完成证据
 
 一次完整演示包含选开场、自由发言、点选、断线重试、原结局和第二结局。断言每次动作的回合数、本局状态、原档字节、旧引用拒绝、现实记忆无分支内容。关闭互动组件回到可读文字；禁用分叉不影响历史回放。交接 W3 时列出可复用组件、字段和事件。
+
+## 后端验收
+
+W2 f16f0a2、桌面 07cfde4，V1 桌面 1911321。Windows Python 3.12，python -m pytest -q tests/test_dream_lifecycle_boundary.py tests/test_dream_archive_operations.py tests/test_world_cast.py tests/test_dream_scenario_memory_isolation.py tests/test_dream_legacy_access.py，44 通过。雨夜车站合成场景选择开场后自由输入和发送共 2 轮，状态动作及重复请求没有增加模型调用。分叉恢复首轮物品，另一路发言后原档字节未变。回放不发凭据。断线重发按已消费拒绝，不自动重放，真实设备未验。关闭入口保留正文。

@@ -78,7 +78,7 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     Does NOT call notify_owner_turn, scheduler, or gating.
     """
     message = (body.get("message") or "").strip()
-    if not message:
+    if not message and "choice" not in body:
         raise HTTPException(status_code=422, detail="message 不能为空")
 
     uid = dream_common._owner_uid()
@@ -110,13 +110,21 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     ingress = session_control.DreamLease.bind(uid, current_state)
     view_guard = session_control.bind_view(read_character)
-    hard = message.lower() == HARD_EXIT_KEYWORD
+    hard = message.lower() == HARD_EXIT_KEYWORD and "choice" not in body
     if hard:
         result = await dream_turn(uid, message)
     else:
         async with conversation_lock(uid):
             if not ingress.current(view_guard):
                 raise HTTPException(status_code=409, detail="dream_session_mismatch")
+            if "choice" in body:
+                from core.dream import scene_cards
+                try:
+                    message = scene_cards.claim(uid, current_state, body, read_character().active_character_id)
+                except session_control.DreamSessionError as exc:
+                    raise HTTPException(409, detail=exc.detail) from None
+                if not message:
+                    return {"dream_id": ingress.dream_id, "reply": "", "scene_card": scene_cards.card(current_state)}
             result = await dream_turn(uid, message, view_guard=view_guard)
 
     scenario_reconcile_request = result.pop("scenario_reconcile_request", None)
@@ -132,6 +140,9 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
             or outgoing.dream_id != result.get("dream_id") or not outgoing.current(view_guard)):
         raise HTTPException(status_code=409, detail="dream_session_mismatch")
 
+    if state.get("scene_ui"):
+        from core.dream import scene_cards
+        result["scene_card"] = scene_cards.card(state)
     # Brief 84: pseudo-stream typewriter replay for the dream reply. Generation
     # already finished above (dream_turn is fully isolated, zero WS side effects
     # by construction); the animation itself doesn't need conversation_lock.

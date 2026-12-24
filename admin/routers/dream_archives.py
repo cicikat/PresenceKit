@@ -200,7 +200,13 @@ async def dream_archive_detail(
             ts = float(ts)
         except (TypeError, ValueError):
             ts = None
-        messages.append(_project_archive_message(role, content, ts))
+        message = _project_archive_message(role, content, ts)
+        view = item.get("scene_view")
+        if role == "assistant" and isinstance(view, dict) and view.get("version") == 1:
+            from core.dream.scene_cards import replay
+            if safe := replay(view):
+                message["scene_view"] = safe
+        messages.append(message)
     from core.dream import branching
     extra = {}
     if branching.enabled() and not parse_error:

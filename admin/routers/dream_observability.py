@@ -99,7 +99,9 @@ async def dream_state_get(
             "projection": _scenario_projection,
         }
 
+    from core.dream import scene_cards
     base = {
+        **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
         "status": state.get("status", "REALITY_CHAT"),
         "dream_id": state.get("dream_id"),
         "dream_mode": dream_mode,
