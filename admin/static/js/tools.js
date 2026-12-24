@@ -219,7 +219,7 @@ async function saveWeatherProxy() {
   input.setAttribute('aria-busy','true');
   const value=input.checked;
   try {
-    const result=await api('PUT','/settings/tools',{weather:{use_proxy:value}});
+    const result = await api('PUT', '/settings/tools', { weather: { use_proxy: value } });
     _toolsControl.weather=result.weather ?? {use_proxy:value};
     _renderWeatherProxy();
     toast(t('tools.weather_saved','天气直连设置已热更新'),'ok');

@@ -112,8 +112,8 @@
   <p>只有一个正版账号时可用隔离私服。先填写你的 Java 玩家名与不同的角色名，再保存配置。离线模式不验证身份，游戏端口只能通过私人隧道访问。</p>
   <button type="button" class="btn btn-ghost" data-action="minecraftPrivatePreset">填入双人私服设置</button>
   <div class="form-row">
-    <label class="field"><span>我的 Java 玩家名（离线服自动计算 UUID）</span><input id="mc-owner_name" maxlength="16" autocomplete="off"></label>
-    <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" maxlength="48"></label>
+    <label class="field"><span>我的 Java 玩家名（离线服自动计算 UUID）</span><input id="mc-owner_name" type="text" maxlength="16" autocomplete="off"></label>
+    <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" type="text" maxlength="48"></label>
   </div>
   <p>更换地图请使用新代号。私服玩家名、地图变更后需重新运行服务器启动脚本。生成密钥不会覆盖已有密钥，也不会启动服务器。</p>
   <div class="form-row">
@@ -206,7 +206,7 @@
     <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["craft"]'>合成一份</button>
   </details>
   <details><summary>新手手册</summary>
-    <label class="field"><span>输入问题，例如怎么烧铁</span><input id="mc-guide-query" maxlength="200"></label>
+    <label class="field"><span>输入问题，例如怎么烧铁</span><input id="mc-guide-query" type="text" maxlength="200"></label>
     <button class="btn btn-ghost" data-action="lookupMinecraftGuide">查手册</button>
     <div id="mc-guide-result" role="status"></div>
   </details>

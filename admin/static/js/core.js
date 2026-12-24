@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'mc-play-1224-v5';
+const ADMIN_UI_FRAGMENT_VERSION = 'maintenance-1225-v1';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

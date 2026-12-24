@@ -30,6 +30,18 @@ CONFIG_FILE = get_config_path()
 _FACADE_NAME = "admin.routers.settings_llm"
 
 
+def resolve_base_chat_preset_name(cfg: dict) -> str | None:
+    """当前 chat call_category 解析到的 preset 名；无 model_presets 块时返回 None。"""
+    mp = cfg.get("model_presets")
+    if not mp:
+        return None
+    active = mp.get("active_routing", "default")
+    profiles = mp.get("routing_profiles", {})
+    profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
+    from core.model_registry import _default_preset_name
+    return profile.get("chat") or _default_preset_name(mp) or next(iter(mp.get("presets", {})), None)
+
+
 def _facade():
     return sys.modules.get(_FACADE_NAME)
 

@@ -111,7 +111,7 @@ def test_model_routing_page_exposes_profile_rename_delete_and_default_preset():
     assert 'id="mr-default-preset-select"' in page
     assert "data-action=\"saveDefaultPreset\"" in page
     assert "const path = '/model-presets/routing-profiles/' + encodeURIComponent(previousName)" in source
-    assert "api('POST', path + '/rename', {new_name:name, changes:body, revision:preview.revision})" in source
+    assert "api('POST', `/model-presets/routing-profiles/${encodeURIComponent(previousName)}/rename`, {new_name:name, changes:body, revision:preview.revision})" in source
     assert "api('PUT', '/model-presets/routing-profiles/' + encodeURIComponent(name), body)" in source
     assert "const path = '/model-presets/routing-profiles/' + encodeURIComponent(name)" in source
     assert "api('GET', path + '/impact')" in source

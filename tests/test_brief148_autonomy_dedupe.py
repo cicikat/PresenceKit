@@ -122,6 +122,7 @@ def test_disabled_routine_source_is_rejected_and_pending_fact_is_not_consumed(
     sandbox, monkeypatch
 ):
     from core.autonomy import runner, store
+    from core.autonomy.models import Disposition
     from core.autonomy.signal_adapters import adapt_time_background, emit_trigger_signal
 
     monkeypatch.setattr(
@@ -158,11 +159,22 @@ def test_disabled_routine_source_is_rejected_and_pending_fact_is_not_consumed(
         "core.memory.episodic_memory._load_memories", lambda *_args, **_kwargs: []
     )
 
+    queued, = store.load("owner", "char")["pending_signals"]
+    signal = queued["signal"]
     asyncio.run(runner.tick("owner", "char"))
 
     loaded = store.load("owner", "char")
     assert loaded["pending_signals"] == []
-    assert loaded["jobs"] == []
+    # The discarded signal must leave only an audit record, never a runnable job.
+    job, = loaded["jobs"]
+    assert job["status"] == "done" and job["attempts"] == 0
+    assert job["dedupe_key"] == f"terminal:{signal['signal_id']}"
+    run, = loaded["runs"]
+    assert run["job_id"] == job["id"]
+    assert not run["talk_sent"] and not run["tool_names"]
+    assert run["disposition"] == Disposition.SUPPRESSED_PROACTIVE_OFF.value
+    assert run["events"] == [{"status": "routine_disabled", "signal_id": signal["signal_id"],
+                              "source": signal["source"]}]
 
 
 def test_memory_candidate_cooldown_skips_evaluated_memory_but_anchor_can_reactivate(

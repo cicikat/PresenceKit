@@ -58,9 +58,84 @@ function _setMemoryConsolidationSettings(data) {
   }
 }
 
+function resetMemoryMaintenance() {
+  for (const kind of ['cue', 'run']) {
+    document.getElementById(`memory-${kind}-id`).value = '';
+    document.getElementById(`memory-${kind}-options`).replaceChildren();
+  }
+  document.getElementById('memory-maintenance-result').textContent = '';
+}
+
+async function maintainMemory(action) {
+  const panel = document.getElementById('memory-maintenance');
+  if (panel.disabled) return;
+  const result = document.getElementById('memory-maintenance-result');
+  const {uid, charId} = _memoryConsolidationScope();
+  if (!uid || !charId) {
+    result.textContent = t('memory_dossiers.scope_required', '请先填写用户 ID 并选择角色。');
+    return;
+  }
+  const cue = document.getElementById('memory-cue-id').value.trim();
+  const run = document.getElementById('memory-run-id').value.trim();
+  const rollback = action === 'events' || action === 'rollback';
+  if ((action === 'consume' && !cue) || (rollback && !run)) {
+    result.textContent = t('memory_dossiers.id_required', '请填写对应的线索或批次 ID。');
+    return;
+  }
+  const current = () => {
+    const scope = _memoryConsolidationScope();
+    return panel.isConnected && scope.uid === uid && scope.charId === charId;
+  };
+  panel.disabled = true;
+  try {
+    if (action === 'list') {
+      const [cues, events] = await Promise.all([
+        api('GET', _memoryConsolidationQueryPath('/memory/rumination-cues?limit=100')),
+        api('GET', _memoryConsolidationQueryPath('/observability/life-events')),
+      ]);
+      if (!current()) return;
+      const runs = [...new Set([...events.recent_run_ids, ...cues.items.map(item => item.run_id)].filter(Boolean))];
+      resetMemoryMaintenance();
+      document.getElementById('memory-cue-options').replaceChildren(...cues.items.map(item => new Option(item.kind, item.cue_id)));
+      document.getElementById('memory-run-options').replaceChildren(...runs.map(id => new Option(id, id)));
+      result.textContent = t('memory_dossiers.ids_loaded', '已读取 {cues} 条待处理线索、{runs} 个批次。请在下方选择或输入 ID。', {cues:cues.items.length, runs:runs.length});
+      return;
+    }
+    const paths = {
+      trigger: '/memory-consolidation/rumination/trigger',
+      consume: `/memory/rumination-cues/${encodeURIComponent(cue)}/consume`,
+      events: '/memory-consolidation/life-events/rollback',
+      rollback: '/memory-consolidation/rumination/rollback',
+    };
+    if (!Object.hasOwn(paths, action)) return;
+    const target = action === 'trigger' ? t('memory_dossiers.model_notice', '可能调用模型并产生费用。') : rollback ? run : cue;
+    const question = t('memory_dossiers.confirm_action', '确认对用户 {uid}、角色 {char} 执行「{action}」？',
+      {uid, char:charId, action:t(`memory_dossiers.${action}`, action)});
+    if (!window.confirm(question + '\n' + target)) return;
+    const data = await api('POST', paths[action], {uid, char_id:charId, ...(rollback ? {run_id:run} : {})});
+    if (!current()) return;
+    resetMemoryMaintenance();
+    if (action === 'consume') {
+      result.textContent = data.consumed ? t('memory_dossiers.consumed', '已标记为处理完毕。') : t('memory_dossiers.unchanged', '没有可处理的线索。');
+    } else if (rollback) {
+      result.textContent = t('memory_dossiers.counts', '已回滚 {events} 个生活事件、{cues} 条线索。', {events:data.rolled_back, cues:data.cues_rolled_back ?? 0});
+    } else {
+      result.textContent = t('memory_dossiers.outcome', '状态 {status}，写入 {count} 条线索。', {status:data.status, count:data.cues_written});
+      if (data.error_code) result.textContent += ' ' + data.error_code;
+    }
+    if (data.run_id) result.textContent += ' ' + data.run_id;
+  } catch (error) {
+    if (current()) result.textContent = error.message;
+  } finally {
+    panel.disabled = false;
+  }
+}
+
 async function loadMemoryConsolidationStatus() {
   const host = document.getElementById('memory-consolidation-status');
   if (!host) return;
+  document.getElementById('memory-consolidation-uid').addEventListener('input', resetMemoryMaintenance);
+  document.getElementById('memory-consolidation-char').addEventListener('change', resetMemoryMaintenance);
   const revision = ++_consolidationRead;
   host.className = 'loading';
   host.textContent = '加载中…';

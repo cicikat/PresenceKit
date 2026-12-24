@@ -35,7 +35,27 @@
     <button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["resume"]' data-i18n="memory_dossiers.resume">继续</button>
 
 
-  </div><details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="static.character.advanced">高级</summary><div class="pk-mt-10"><div class="admin-action-group"><button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["recover_unknown"]' data-i18n="memory_dossiers.recover">核对并恢复</button></div><div class="admin-action-group"><button class="btn btn-danger" data-action="controlMemoryConsolidation" data-action-args='["revoke"]' data-i18n="memory_dossiers.revoke">撤销授权</button></div></div></details>
+  </div><details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="static.character.advanced">高级</summary><div class="pk-mt-10"><div class="admin-action-group"><button class="btn btn-ghost" data-action="controlMemoryConsolidation" data-action-args='["recover_unknown"]' data-i18n="memory_dossiers.recover">核对并恢复</button></div><div class="admin-action-group"><button class="btn btn-danger" data-action="controlMemoryConsolidation" data-action-args='["revoke"]' data-i18n="memory_dossiers.revoke">撤销授权</button></div>
+    <fieldset id="memory-maintenance" class="pk-box-top">
+      <legend data-i18n="memory_dossiers.maintenance">反刍与生活事件维护</legend>
+      <div class="admin-action-group">
+        <button class="btn btn-ghost" data-action="maintainMemory" data-action-args='["list"]' data-i18n="memory_dossiers.list_ids">读取待处理线索与近期批次</button>
+        <button class="btn btn-ghost" data-action="maintainMemory" data-action-args='["trigger"]' data-i18n="memory_dossiers.trigger">运行一次反刍</button>
+      </div>
+      <div class="form-row">
+        <label class="field"><span data-i18n="memory_dossiers.cue_id">线索 ID</span><input id="memory-cue-id" type="text" maxlength="64" autocomplete="off" list="memory-cue-options"></label>
+        <datalist id="memory-cue-options"></datalist>
+        <button class="btn btn-ghost" data-action="maintainMemory" data-action-args='["consume"]' data-i18n="memory_dossiers.consume">标记线索已处理</button>
+      </div>
+      <div class="form-row">
+        <label class="field"><span data-i18n="memory_dossiers.run_id">批次 ID</span><input id="memory-run-id" type="text" maxlength="64" autocomplete="off" list="memory-run-options"></label>
+        <datalist id="memory-run-options"></datalist>
+        <button class="btn btn-danger" data-action="maintainMemory" data-action-args='["events"]' data-i18n="memory_dossiers.events">仅回滚生活事件</button>
+        <button class="btn btn-danger" data-action="maintainMemory" data-action-args='["rollback"]' data-i18n="memory_dossiers.rollback">回滚线索及生活事件</button>
+      </div>
+      <div id="memory-maintenance-result" role="status" aria-live="polite"></div>
+    </fieldset>
+  </div></details>
 </div></div>
 
 <div class="card"><div class="cardhead"><h3 data-i18n="memory_dossiers.query">档案查询</h3><button class="btn btn-ghost btn-sm" data-action="searchMemoryConsolidationDossiers" data-i18n="memory_dossiers.search">搜索</button></div><div class="cardbody">

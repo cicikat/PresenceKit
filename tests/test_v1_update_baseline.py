@@ -15,6 +15,7 @@ import pytest
 
 from core.layout_baseline import (
     DATA_LAYOUT_SCHEMA_VERSION,
+    PRODUCT_BASELINE,
     LayoutBaselineError,
     ensure_v1_layout_baseline,
 )
@@ -30,9 +31,12 @@ def _tree_digest(root: Path) -> dict[str, str]:
 
 
 def test_project_declares_the_v1_baseline():
+    """A release major bump must not silently require a new data layout."""
     with Path("pyproject.toml").open("rb") as handle:
         version = tomllib.load(handle)["project"]["version"]
-    assert version.startswith("1."), version
+    assert version.startswith("2."), version
+    assert PRODUCT_BASELINE == "v1"
+    assert DATA_LAYOUT_SCHEMA_VERSION == 1
 
 
 def _installation_digest(root: Path) -> dict[str, str]:

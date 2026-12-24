@@ -103,7 +103,9 @@ def test_tts_preview_passes_selected_character_to_real_synthesis(monkeypatch):
 
     captured = {}
 
-    monkeypatch.setattr(voice_adapter, "resolve_tts_config", lambda char_id: {"char_id": char_id})
+    from tests.fixtures.public_assets import TEST_PEER_CHAR_ID
+    # Exercise real role validation and preset resolution with a non-default public card.
+    monkeypatch.setattr("admin.routers.settings_misc.get_config", lambda: {"tts": {"enabled": True}})
     monkeypatch.setattr(voice_adapter, "get_provider_status", lambda _cfg: {"ready": True, "provider": "gsv", "transport": "gsv"})
 
     async def _synthesize(_text, _emotion, *, char_id=None):
@@ -111,7 +113,7 @@ def test_tts_preview_passes_selected_character_to_real_synthesis(monkeypatch):
         return b"audio"
 
     monkeypatch.setattr(voice_adapter, "synthesize", _synthesize)
-    result = asyncio.run(test_tts_config(TtsTestRequest(text="test", char_id="role_one"), auth="test"))
+    result = asyncio.run(test_tts_config(TtsTestRequest(text="test", char_id=TEST_PEER_CHAR_ID), auth="test"))
 
-    assert captured["char_id"] == "role_one"
+    assert captured["char_id"] == TEST_PEER_CHAR_ID
     assert result["provider"] == "gsv"

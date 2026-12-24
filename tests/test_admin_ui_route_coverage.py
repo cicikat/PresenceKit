@@ -47,6 +47,10 @@ NO_ADMIN_UI_WHITELIST: dict[tuple[str, str], str] = {
     ("POST", "/computer-use/poll"): "Desktop device action lease polling",
     ("POST", "/device-file-agent/poll"): "Desktop device file command lease polling",
     ("POST", "/device-file-agent/result"): "Desktop durable file receipt submission",
+    ("POST", "/v1/chat/tasks/ack"): "Only the receiving client can acknowledge a delivered chat task",
+    ("POST", "/sensor/phone-usage"): "Mobile session only, uploads device usage summaries",
+    ("PATCH", "/sensor/phone-usage"): "Mobile session only, changes consent for the bound phone",
+    ("PUT", "/settings/minecraft/routing"): "Legacy route-only save. Admin saves routing with PUT /settings/minecraft",
     ("POST", "/sensor/ambient"): "Device-only opt-in ambient summary ingestion",
     ("PATCH", "/sensor/ambient/policy"): "Mobile session-scoped policy adapter; admin manages the same policy through /admin/autonomy/config",
     ("POST", "/computer-use/result"): "Desktop device action result submission",
@@ -230,6 +234,10 @@ def _path_pattern(full_path: str) -> re.Pattern:
     "/model-presets/routing-profiles/{name}/rename",
     "/settings/tools/enable-all-internal/preview",
     "/settings/onboarding/preview",
+    "/memory-consolidation/life-events/rollback",
+    "/memory/rumination-cues/{cue_id}/consume",
+    "/memory-consolidation/rumination/trigger",
+    "/memory-consolidation/rumination/rollback",
 ))
 def test_recent_panel_posts_are_discoverable(path):
     assert ("POST", path) not in NO_ADMIN_UI_WHITELIST

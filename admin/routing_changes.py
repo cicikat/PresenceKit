@@ -124,7 +124,7 @@ def _commit(config: dict, changes: list[BindingChange]) -> None:
 
 
 async def commit_routing(config: dict, changes: list[BindingChange]) -> list[str]:
-    from core import asset_registry, character_loader, config_loader, llm_client, pipeline_registry
+    from core import asset_registry, character_loader, config_loader, llm_client
 
     _commit(config, changes)
     names = [change.char_id for change in changes]
@@ -132,9 +132,6 @@ async def commit_routing(config: dict, changes: list[BindingChange]) -> list[str
         config_loader.reload_config()
         if names:
             asset_registry.reload_registry()
-            pipeline = pipeline_registry.get()
-            active = pipeline.character_state.current_character_id() if pipeline else None
-            if active in names:
-                character_loader.reload_active_character(active)
+            character_loader.reload_if_active_changed(names)
         await llm_client.reload_client()
     return names

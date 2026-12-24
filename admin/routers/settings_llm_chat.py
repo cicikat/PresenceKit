@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
-from admin.routers.settings_llm_shared import looks_placeholder, mask_key
+from admin.routers.settings_llm_shared import looks_placeholder, mask_key, resolve_base_chat_preset_name
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
@@ -183,22 +183,8 @@ async def update_llm_debug_requests(body: LlmDebugRequestsUpdate, _auth=Depends(
 # 只读写 model_presets 主聊天 preset。扁平 llm: 合成已退出（Brief 93 §1 收口）。
 # ---------------------------------------------------------------------------
 
-
-
-def _resolve_base_chat_preset_name(cfg: dict) -> Optional[str]:
-    """当前 chat call_category 解析到的 preset 名；无 model_presets 块时返回 None。"""
-    mp = cfg.get("model_presets")
-    if not mp:
-        return None
-    active = mp.get("active_routing", "default")
-    profiles = mp.get("routing_profiles", {})
-    profile = profiles.get(active) or (next(iter(profiles.values())) if profiles else {})
-    from core.model_registry import _default_preset_name
-    return profile.get("chat") or _default_preset_name(mp) or next(iter(mp.get("presets", {})), None)
-
-
 def _base_model_view(cfg: dict) -> dict:
-    preset_name = _resolve_base_chat_preset_name(cfg)
+    preset_name = resolve_base_chat_preset_name(cfg)
     if preset_name:
         target = cfg.get("model_presets", {}).get("presets", {}).get(preset_name, {})
     else:
@@ -245,7 +231,7 @@ async def discover_models(body: ModelDiscoveryRequest, auth=Depends(require_scop
     saved = {}
     name = body.preset_name
     if body.use_base_model:
-        name = _resolve_base_chat_preset_name(cfg)
+        name = resolve_base_chat_preset_name(cfg)
         if name is None:
             saved = {}
     if name is not None:
@@ -273,7 +259,7 @@ async def update_base_model(body: BaseModelUpdate, auth=Depends(require_scopes("
 
     full_cfg = read_config_file(config_file())
 
-    preset_name = _resolve_base_chat_preset_name(full_cfg)
+    preset_name = resolve_base_chat_preset_name(full_cfg)
     if not preset_name:
         raise HTTPException(
             status_code=400,

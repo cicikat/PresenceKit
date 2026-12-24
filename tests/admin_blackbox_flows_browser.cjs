@@ -258,6 +258,18 @@ const base = process.env.ADMIN_TEST_URL;
       if (p === '/observability/autonomy-deliveries') return json({receipts: []});
       if (p === '/observability/runtime-signals') return json({signals: [{name: 'fixture_signal', count: 2}]});
       if (p === '/observability/resource-completeness') return json({ok: true, missing: [], items: []});
+      if (p === '/memory/rumination-cues') return json({items:[{kind:'followup',cue_id:'cue1',run_id:'run1'}]});
+      if (p === '/settings/minecraft') return json({
+        runtime:{active:false}, routing:{profile:'default',presets:['fixture_fast']},
+        configured:{port:25565, model_cooldown_seconds:3, model_calls_per_session:120,
+          reaction_cooldown_seconds:3, reaction_calls_per_session:120, owner_name:'Player', world_id:'fixture'},
+      });
+      if (p === '/settings/minecraft/wardrobe') return json({instances:[],choices:{},outfits:{}});
+      if (p === '/observability/life-events') return json({recent_run_ids:['run2']});
+      if (p === '/memory/rumination-cues/cue1/consume') return json({consumed:true});
+      if (p === '/memory-consolidation/rumination/trigger') return json({status:'busy', cues_written:0});
+      if (p === '/memory-consolidation/life-events/rollback') return json({rolled_back:3, run_id:body.run_id});
+      if (p === '/memory-consolidation/rumination/rollback') return json({rolled_back:2, cues_rolled_back:4, run_id:body.run_id});
       if (p === '/observability/api-contract-check') return json({ok: true, issues: []});
       if (p === '/observability/system-diagnosis') return json({checks: []});
       if (p === '/observability/character-permissions') return json({tools: []});
@@ -288,7 +300,12 @@ const base = process.env.ADMIN_TEST_URL;
       }
     }
 
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.clearBrowserCache');
+    await cdp.send('Network.setCacheDisabled', {cacheDisabled:true});
     await page.goto(base + '/static/index.html');
+    await page.reload({waitUntil:'load'});
     await page.locator('#key-input').fill('fixture-admin');
     await page.locator('[data-action="doLogin"]').click();
     await page.locator('#page-setup.active[data-page-loaded="true"]').waitFor();
@@ -396,6 +413,63 @@ const base = process.env.ADMIN_TEST_URL;
     const xhsPut = writes.find(w => w.path === '/settings/xiaohongshu' && w.method === 'PUT');
     assert.ok(xhsPut);
     assert.equal(xhsPut.body.enabled, true);
+
+    // The unified save must persist the reaction route without a second route-only write.
+    await page.evaluate(() => gotoSection('character-behavior', 'minecraft'));
+    await revealControl(page.locator('#mc-reaction-preset'));
+    await page.locator('#mc-reaction-preset').selectOption('fixture_fast');
+    await page.locator('#mc-owner_name').fill('TestPlayer');
+    await page.locator('#mc-world_id').fill('test_world');
+    await page.locator('[data-action="saveMinecraftSettings"]').click();
+    const mcWrites = writes.filter(w => w.path.startsWith('/settings/minecraft'));
+    assert.equal(mcWrites.length, 1);
+    assert.equal(mcWrites[0].method, 'PUT');
+    assert.equal(mcWrites[0].path, '/settings/minecraft');
+    assert.equal(mcWrites[0].body.owner_name, 'TestPlayer');
+    assert.equal(mcWrites[0].body.world_id, 'test_world');
+    assert.deepEqual(mcWrites[0].body.reaction_route, {profile:'default', preset:'fixture_fast'});
+
+    // Scope, cancellation, distinct rollback endpoints and non-success receipts.
+    await page.evaluate(() => gotoSection('data-management', 'memory-consolidation'));
+    const panel = page.locator('#memory-maintenance');
+    const receipt = page.locator('#memory-maintenance-result');
+    const action = name => panel.locator(`[data-action-args*="${name}"]`);
+    await revealControl(panel);
+    await page.locator('#memory-consolidation-char').selectOption('fixture_char');
+    const uid = page.locator('#memory-consolidation-uid');
+    await uid.fill('');
+    const before = writes.length;
+    await action('trigger').click();
+    await receipt.filter({hasText:'用户 ID'}).waitFor();
+    await uid.fill('fixture-owner');
+    await action('list').click();
+    await receipt.filter({hasText:'2 个批次'}).waitFor();
+    assert.equal(await panel.locator('#memory-cue-options option').first().getAttribute('value'), 'cue1');
+    await action('rollback').click();
+    await receipt.filter({hasText:'批次 ID'}).waitFor();
+    await page.locator('#memory-run-id').fill('run1');
+    page.once('dialog', dialog => dialog.dismiss());
+    await action('rollback').click();
+    assert.equal(writes.length, before);
+    const scope = {uid:'fixture-owner',char_id:'fixture_char'};
+    for (const [name, path, run, expected] of [
+      ['trigger','/memory-consolidation/rumination/trigger',null,'busy'],
+      ['consume','/memory/rumination-cues/cue1/consume',null,'处理完毕'],
+      ['events','/memory-consolidation/life-events/rollback','run2','3 个生活事件、0 条线索'],
+      ['rollback','/memory-consolidation/rumination/rollback','run1','2 个生活事件、4 条线索'],
+    ]) {
+      if (run) await page.locator('#memory-run-id').fill(run);
+      if (name === 'consume') await page.locator('#memory-cue-id').fill('cue1');
+      let confirmation;
+      page.once('dialog', dialog => { confirmation = dialog.message(); return dialog.accept(); });
+      await action(name).click();
+      await receipt.filter({hasText:expected}).waitFor();
+      assert.match(confirmation, /fixture-owner.*fixture_char/);
+      assert.deepEqual(writes.at(-1), {method:'POST',path,body:run ? {...scope,run_id:run} : scope});
+    }
+    assert.equal(writes.length, before + 4);
+    await uid.fill('other-owner');
+    assert.equal(await receipt.textContent(), '');
 
     // 7. Observability flows via visible navigation: observe-prompt, observe-vector (memory), status (autonomy)
     await page.evaluate(() => goto('observe-prompt'));

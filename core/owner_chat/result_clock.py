@@ -20,7 +20,8 @@ def local(value, *, zone=None):
         return value.astimezone(zone) if value.tzinfo else value.replace(tzinfo=zone)
     if isinstance(value, str):
         try:
-            dt = datetime.fromisoformat(value)
+            # Python 3.10 requires an explicit UTC offset for ISO timestamps.
+            dt = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
         except ValueError:
             return None
         if dt.tzinfo:

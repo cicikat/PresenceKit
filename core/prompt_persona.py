@@ -3,8 +3,7 @@ Prompt 组装 · 人设与系统层（原 core/prompt_builder.py 拆分，Phase 
 
 承载 jailbreak / style hint / mes_example 解析与层 0–3（系统、人设、
 关系）、层 7（对话示例）、层 11（Author's Note 及历史后约束）的组装。
-行为与拆分前逐字一致；可被测试在门面 monkeypatch 的辅助函数经
-PromptAssembly 注入（见 core.prompt_context）。
+门面可替换的辅助函数经 PromptAssembly 注入（见 core.prompt_context）。
 """
 
 import logging

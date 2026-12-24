@@ -26,7 +26,8 @@ def test_midterm_prompt_interpolates_char_name_and_drops_user_subject_rule():
     text = _build_summarize_system("某某角色")
     assert "某某角色" in text
     assert "主语用「用户」" not in text
-    assert "用户：" in text and "40" in text
+    assert "来信与回复须分别归属" in text and "不超过 40 字" in text
+    assert "不把回复中的判断和结论归成来信事实" in text
 
 
 def test_important_facts_prompt_has_no_inference_categories():

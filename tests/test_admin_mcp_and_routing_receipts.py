@@ -247,6 +247,21 @@ def test_persisted_runtime_failure_is_not_an_unconfirmed_write(panel, cards, mon
     assert "synthetic consumer" not in response.text
 
 
+def test_routing_reload_reports_unavailable_active_character(panel, cards, monkeypatch):
+    """A broken live pipeline must not look like a successful standalone save."""
+    from core import pipeline_registry
+
+    def unavailable():
+        raise RuntimeError("synthetic unavailable character")
+
+    monkeypatch.setattr(pipeline_registry, "get", unavailable)
+    response = _apply(panel, "rename")
+    assert response.status_code == 503
+    assert response.headers["X-Presence-Config-Status"] == "saved-reload-failed"
+    assert "synthetic unavailable" not in response.text
+    assert _snapshot(cards)[0]["active_routing"] == "later"
+
+
 def test_mcp_edit_does_not_complete_a_pending_grant(panel):
     settings = _disk()
     cfg = settings["mcp_servers"]["servers"][0]

@@ -266,6 +266,7 @@ class TestWatchUnifiedGating:
 
 class TestFullRouteAuthInventory:
     PUBLIC_HTTP_ALLOWLIST = {
+        "/onboarding": "Static onboarding form. Configuration requires admin.",
         "/": "Static admin UI entry; it performs no management operation.",
         "/settings/gmail/oauth/authorize": "One-time admin-issued browser handoff ticket.",
         "/settings/gmail/oauth/callback": "OAuth state bound to the issuing browser and live admin grant.",
@@ -278,14 +279,19 @@ class TestFullRouteAuthInventory:
         by `_required_scopes` on the dependency (see tests/test_sec_auth2_scopes.py)."""
         from admin.admin_server import app
 
+        def scoped(dependency):
+            # A mobile session dependency enforces scopes via its own dependencies.
+            return hasattr(dependency.call, "_required_scopes") or any(
+                scoped(child) for child in dependency.dependencies
+            )
+
         violations = []
         for route in app.routes:
             if not isinstance(route, APIRoute):
                 continue
-            if route.path in self.PUBLIC_HTTP_ALLOWLIST:
+            if route.methods == {"GET"} and route.path in self.PUBLIC_HTTP_ALLOWLIST:
                 continue
-            dependency_calls = {dep.call for dep in route.dependant.dependencies}
-            if not any(hasattr(call, "_required_scopes") for call in dependency_calls):
+            if not any(scoped(dep) for dep in route.dependant.dependencies):
                 violations.append(f"{sorted(route.methods)} {route.path}")
 
         assert not violations, (

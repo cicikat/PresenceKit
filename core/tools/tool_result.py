@@ -93,9 +93,9 @@ def layer_summary(value) -> str:
     if isinstance(value, DispatchedSummary):
         boundary = value.body_start
         return value[:boundary] + sanitize_for_prompt(value[boundary:], limit=value.body_limit)
-    if isinstance(value, ToolResult):
-        return sanitize_for_prompt(value.safe_summary)
-    return to_tool_result(value).safe_summary
+    result = to_tool_result(value)
+    # Already wrapped summaries may come from outside the sanitizer.
+    return sanitize_for_prompt(result.safe_summary) if result is value else result.safe_summary
 
 
 def to_tool_result(x, *, meta: dict | None = None) -> ToolResult:

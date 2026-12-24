@@ -30,15 +30,11 @@ _character_cache: dict[str, tuple[tuple[str, int, int], "Character"]] = {}
 
 
 def _active_character_id() -> str | None:
-    """Return the running pipeline's active id without making loading depend on it."""
-    try:
-        from core import pipeline_registry
+    """Return None for a standalone admin, but surface a broken running pipeline."""
+    from core import pipeline_registry
 
-        pipeline = pipeline_registry.get()
-        return pipeline.character_state.current_character_id() if pipeline is not None else None
-    except Exception:
-        # Character loading is used during startup, before the pipeline is registered.
-        return None
+    pipeline = pipeline_registry.get()
+    return pipeline.character_state.current_character_id() if pipeline is not None else None
 
 
 def _log_load_success(
@@ -50,7 +46,11 @@ def _log_load_success(
 ) -> None:
     global _last_logged_active_asset_id, _last_logged_active_signature
     suffix = f"（{note}）" if note else ""
-    active_id = _active_character_id()
+    try:
+        active_id = _active_character_id()
+    except Exception:
+        # Logging must not prevent a card from loading during startup.
+        active_id = None
     is_initial_startup_load = active_id is None and _last_logged_active_asset_id is None
     is_active_change = active_id == asset_id and (
         _last_logged_active_asset_id != asset_id
@@ -301,3 +301,10 @@ def reload_active_character(char_id: str) -> None:
 
     new_char = pipeline.character_state.reload_character(char_id)
     logger.info(f"[character] hot-reloaded {char_id!r} ({new_char.name}) on pipeline")
+
+
+def reload_if_active_changed(changed_ids: list[str]) -> None:
+    """Refresh a changed card without switching to an inactive character."""
+    active = _active_character_id()
+    if active is not None and active in changed_ids:
+        reload_active_character(active)

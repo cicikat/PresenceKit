@@ -274,7 +274,7 @@ def test_ws_missing_token_rejected(sandbox):
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _PUBLIC_ALLOWLIST = {
-    "/", "/docs", "/openapi.json", "/redoc",
+    "/", "/onboarding", "/docs", "/openapi.json", "/redoc",
     # These two GETs use short-lived OAuth tickets and a browser-bound state cookie.
     "/settings/gmail/oauth/authorize", "/settings/gmail/oauth/callback",
 }
@@ -297,7 +297,7 @@ def test_guard_all_http_routes_declare_scopes():
     for route in _app.routes:
         if not isinstance(route, APIRoute):
             continue
-        if route.path in _PUBLIC_ALLOWLIST or route.path.startswith("/static"):
+        if route.methods == {"GET"} and (route.path in _PUBLIC_ALLOWLIST or route.path.startswith("/static")):
             continue
         if not _dependant_has_scope_marker(route.dependant):
             unprotected.append(route.path)
@@ -313,6 +313,18 @@ def test_guard_all_http_routes_declare_scopes():
 def real_client(sandbox):
     from admin.admin_server import app as real_app
     return TestClient(real_app, raise_server_exceptions=False)
+
+
+def test_public_onboarding_serves_only_the_static_form(real_client, strict_scopes):
+    """The browser can render the form before login but cannot read, preview or save settings."""
+    from pathlib import Path
+
+    page = real_client.get("/onboarding")
+    assert page.status_code == 200
+    assert page.content == (Path(__file__).parents[1] / "admin/static/onboarding.html").read_bytes()
+    assert real_client.get("/settings/onboarding").status_code == 401
+    assert real_client.put("/settings/onboarding", json={}).status_code == 401
+    assert real_client.post("/settings/onboarding/preview", json={}).status_code == 401
 
 
 def test_p2_chat_token_denied_on_diary(real_client, sandbox, strict_scopes):

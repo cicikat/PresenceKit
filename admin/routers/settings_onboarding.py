@@ -10,8 +10,7 @@ from pydantic import BaseModel, Field
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file, applying_saved_config
 from admin.permission_preview import Confirmation, Plan
-from admin.routers.settings_llm_chat import _resolve_base_chat_preset_name
-from admin.routers.settings_llm_shared import _sync_legacy_image_slot, looks_placeholder, mask_key
+from admin.routers.settings_llm_shared import _sync_legacy_image_slot, looks_placeholder, mask_key, resolve_base_chat_preset_name
 from admin.routers.settings_tools import apply_enable_all_internal_tools
 from core.config_loader import get_config, get_config_path
 from core.owner_config import OWNER_ID_RE, owner_status, valid_owner_birthday
@@ -119,7 +118,7 @@ def _snapshot(cfg: dict) -> dict:
     owner = owner_status(cfg)
     mp = cfg.get("model_presets") or {}
     presets = mp.get("presets") or {}
-    chat_name = _resolve_base_chat_preset_name(cfg)
+    chat_name = resolve_base_chat_preset_name(cfg)
     chat_preset = presets.get(chat_name, {}) if chat_name else {}
 
     active = mp.get("active_routing", "default")
@@ -206,7 +205,7 @@ def _apply_chat_model(full_cfg: dict, body: ChatModelInput, applied: list[str]) 
     active = mp.get("active_routing", "default")
     profile = profiles.setdefault(active, {})
 
-    preset_name = _resolve_base_chat_preset_name(full_cfg) or "main-chat"
+    preset_name = resolve_base_chat_preset_name(full_cfg) or "main-chat"
     if not mp.get("default_preset"):
         mp["default_preset"] = preset_name
     profile.setdefault("chat", preset_name)
@@ -351,7 +350,7 @@ def _prepare_onboarding(body: OnboardingUpdate, auth):
         full_cfg.setdefault("scheduler", {})["owner_birthday"] = bday
         applied.append("owner_birthday")
 
-    chat_preset_name = _resolve_base_chat_preset_name(full_cfg) or "main-chat"
+    chat_preset_name = resolve_base_chat_preset_name(full_cfg) or "main-chat"
     if body.chat_model is not None:
         chat_preset_name = _apply_chat_model(full_cfg, body.chat_model, applied)
 
@@ -377,7 +376,7 @@ def _prepare_onboarding(body: OnboardingUpdate, auth):
         def bindings(cfg):
             mp = cfg.get("model_presets") or {}
             profile = (mp.get("routing_profiles") or {}).get(mp.get("active_routing", "default")) or {}
-            return {k: profile.get(k) or _resolve_base_chat_preset_name(cfg) for k in _AUXILIARY_CATEGORIES}
+            return {k: profile.get(k) or resolve_base_chat_preset_name(cfg) for k in _AUXILIARY_CATEGORIES}
         before, after = bindings(full_cfg.original), bindings(full_cfg)
         routes = [{"task": k, "before": before[k], "after": after[k]} for k in before if body.multi_routing]
         plan = Plan(full_cfg, auth, "onboarding", tools=tools_summary, routing=routes)
