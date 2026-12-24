@@ -421,7 +421,8 @@ def _prepare_diary_work_context(
         )
     else:
         today_log = get_recent_days(oid, days=days, char_id=char_id)
-    today_log = today_log or ""
+    from core.memory.event_log_source import filter_recallable_text
+    today_log, _ = filter_recallable_text(today_log or "")
     if not today_log:
         return None
     persona_hint, voice_example, mood_hint = _collect_diary_voice(char_id)

@@ -110,7 +110,9 @@ async def send(
     if not result.fanout_targets:
         return False, getattr(result, "suppression_reason", "") or "no_delivery_channel"
     from core.proactive.ledger import record_send
-    record_send("autonomy", channel="autonomy", gist=text, uid=uid, char_id=char_id)
+    from core.tools.dream_recall import isolated
+    record_send("autonomy", channel="autonomy", gist="" if isolated(uid, char_id) else text,
+                uid=uid, char_id=char_id)
     if call_scoped:
         from core.video_call_presence import record_talk
         record_talk(uid, char_id)

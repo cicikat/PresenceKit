@@ -5,6 +5,7 @@ interprets the shared registration contract and invocation scope.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 import logging
 from typing import Any
@@ -14,6 +15,9 @@ from core.tool_runtime.contracts import ToolExecutionOutcome
 from core.tool_runtime.state import _TOOL_REGISTRY
 
 logger = logging.getLogger("core.tool_dispatcher")
+
+# A turn may narrow subsequent calls after receiving restricted evidence.
+turn_restriction = ContextVar("tool_turn_restriction", default=None)
 
 _EXECUTE_ALLOWED_ORIGINS: frozenset[str] = frozenset({
     "user_live", "assistant_loop", "assistant_loop_relay", "autonomy_loop", "admin_console",

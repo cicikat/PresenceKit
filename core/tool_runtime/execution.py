@@ -62,6 +62,9 @@ async def _execute_structured_impl(
 
     # B4：出口把无 properties 的 object 参数降级成了 JSON 字符串，这里还原（dict 原样通过）。
     _spec = _TOOL_REGISTRY.get(tool_name)
+    restriction = policy.turn_restriction.get()
+    if restriction is not None and restriction(tool_name):
+        return _execution_outcome("tool_failed", "本轮已读取受限资料，不能执行该操作。")
     if isinstance(_spec, dict) and isinstance(tool_args, dict):
         from core.llm_protocol import coerce_tool_args
         tool_args = coerce_tool_args(_spec.get("parameters"), tool_args)
@@ -349,13 +352,13 @@ async def _execute_structured_impl(
             _trace("outcome_unknown", tool_name if outcome.scoped_event_tool(tool_name) else safe_summary)
             await _notify_status("outcome_unknown")
             return outcome.tool_result_failure(tool_result) or _execution_outcome("outcome_unknown", safe_summary)
-        if origin == 'autonomy_loop':
+        if origin == 'autonomy_loop' and not tool_info.get("turn_only"):
             from core.context_continuity import retain_result
             retain_result(user_id, char_id, tool_name, tool_result)
         _trace("ok", tool_name if outcome.scoped_event_tool(tool_name) else safe_summary)
         await _notify_status("finished")
         outward = f"工具已执行：{tool_name}，结果：{safe_summary}"
-        if not is_group and origin in {'user_live','assistant_loop','assistant_loop_relay','autonomy_loop'}:
+        if not tool_info.get("turn_only") and not is_group and origin in {'user_live','assistant_loop','assistant_loop_relay','autonomy_loop'}:
             try:
                 from core.tool_result_pins import retain as retain_pin_candidate
                 _result_id=retain_pin_candidate(user_id,char_id,tool_name,tool_result)

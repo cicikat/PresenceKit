@@ -311,6 +311,10 @@ async def record_assistant_turn(
     if envelope is None:
         envelope = WriteEnvelope()
 
+    from core.tools.dream_recall import isolated, signal
+    if isolated(uid, char_id):
+        provenance_source = "dream_echo"
+        signal("isolated")
     source = TurnSource(source)
     _validate_inputs(assistant_text, source, trigger_name, user_text)
     if effects is None:

@@ -473,7 +473,10 @@ def get_highlights(user_id: str, days: int = 2, max_lines: int = 5, *, char_id: 
     _EMOTION_HINTS = {"好", "累", "难", "开心", "烦", "怕", "喜欢", "讨厌", "想", "忘", "哭", "笑", "气", "愁"}
 
     candidates = []
+    from core.memory.event_log_source import block_is_recallable
     for block in _split_blocks(recent_text):
+        if not block_is_recallable(block):
+            continue
         intensity = _parse_intensity(block)
         for line in block:
             stripped = line.strip()

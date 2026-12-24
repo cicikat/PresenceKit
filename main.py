@@ -548,7 +548,10 @@ async def handle_message(message: dict, *, ingress=None):
     # N2-B: qq envelope 提前构造，供 thinking helper 传入 envelope 参数
     from core.write_envelope import stamp_qq as _stamp_qq_early
     _qq_envelope = ingress.envelope if ingress else _stamp_qq_early()
-    async with (nullcontext() if ingress and ingress.lock_owned else conversation_lock(user_id)):
+    from core.tools.dream_recall import bind as bind_recall
+    from contextlib import AsyncExitStack
+    async with (nullcontext() if ingress and ingress.lock_owned else conversation_lock(user_id)), AsyncExitStack() as stack:
+        stack.enter_context(bind_recall(user_id, _char_id, enabled=not is_group))
         # ── 步骤3：统一 pre-tool routing ─────────────────────────────────────
         _loop_active = tool_dispatcher.tool_loop_active(user_id)
 

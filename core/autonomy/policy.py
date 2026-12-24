@@ -220,6 +220,8 @@ def decide_autonomy_tools(uid: str, char_id: str, state: dict) -> list[AutonomyT
         if info.get("self_management"):
             continue
         configured_policy = configured.get(name) if isinstance(configured.get(name), dict) else {}
+        if info.get("autonomy_opt_in") and configured_policy.get("enabled") is not True:
+            configured_policy = {**configured_policy, "enabled": False}
         if info.get("autonomy_only") and not state.get("config", {}).get("character_intents_enabled", False):
             configured_policy = {**configured_policy, "enabled": False}
         if info.get("category") == "qzone":

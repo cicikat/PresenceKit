@@ -90,7 +90,7 @@ def capture(uid: str, messages: list[dict], meta: dict, *, _replace: dict | None
 
     layers = []
     for i, msg in enumerate(messages):
-        if msg.get("_private_phone_usage") or (
+        if msg.get("_private_dream") or msg.get("_private_phone_usage") or (
             msg.get("_layer") == "10_tool_result" and "read_phone_usage" in str(msg.get("content"))
         ):
             continue
@@ -244,7 +244,8 @@ def update_llm_output(uid: str, reply: str) -> None:
     """Pair the LLM reply with the latest prompt snapshot for uid (in-place update)."""
     ring = _rings.get(uid)
     if ring:
-        ring[-1]["llm_output"] = reply
+        from core.tools.dream_recall import private_turn
+        ring[-1]["llm_output"] = "" if private_turn(uid) else reply
 
 
 def get_snapshots(uid: str) -> list[dict]:

@@ -339,6 +339,8 @@ async def _invoke_revise_memory(call):
 
 
 def register_tools(registry):
+    from core.tools import dream_recall
+    dream_recall.register_tools(registry)
     registry['query_activity_records'] = {
         'func': _domain_core_tools_activity_records.query_activity_records,
         'category': 'memory', 'dangerous': False,

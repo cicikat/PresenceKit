@@ -184,7 +184,7 @@ def _context_messages(
         history_chars = 0
         for item in short_term.get_history(uid, max_turns=5, char_id=char_id):
             role, content = str(item.get("role") or ""), str(item.get("content") or "").strip()
-            if item.get("_source") == "trigger_stub" or role not in {"user", "assistant"} or not content:
+            if item.get("_source") in {"trigger_stub", "dream_echo"} or role not in {"user", "assistant"} or not content:
                 continue
             remaining = _CONTEXT_BUDGETS["history_chars"] - history_chars
             if remaining <= 0:

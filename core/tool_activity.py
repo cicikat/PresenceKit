@@ -137,7 +137,8 @@ async def execute_visible(function, tool_name, tool_args, user_id, target_id,
         'tool_name': tool_name[:128], 'status': 'running', 'ts': time.time(),
         'origin': 'autonomy' if origin.startswith('autonomy') else 'chat',
     }
-    if summary and not _private_artifact_summary(tool_name, tool_args, user_id, kwargs['char_id']):
+    from core.tools.dream_recall import NAMES, blocks
+    if summary and tool_name not in NAMES and not blocks(tool_name) and not _private_artifact_summary(tool_name, tool_args, user_id, kwargs['char_id']):
         event['summary'] = summary
     token = _call.set(event)
     owner_turn = _owner_turn.get()

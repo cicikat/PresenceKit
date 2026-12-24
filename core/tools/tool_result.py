@@ -80,6 +80,7 @@ class DispatchedSummary(str):
     @classmethod
     def wrap(cls, receipt: str, name: str, result: ToolResult):
         value = cls(receipt)
+        value.evidence_source = result.meta.get("evidence_source", "")
         value.body_start = len(receipt) - len(result.safe_summary)
         value.body_limit = summary_limit(name)
         if result.meta.get("continuity_receipt"):

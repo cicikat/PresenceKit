@@ -13,6 +13,9 @@ logger = logging.getLogger("core.autonomy.runner")
 def _set_prompt_snapshot(run: Run, messages: list[dict]) -> None:
     """Persist a redacted, bounded view of the actual autonomy prompt."""
     snapshot: list[dict] = []
+    if any(message.get("_private_dream") for message in messages):
+        run.prompt_snapshot = [{"role": "system", "content": "[private dream turn omitted]"}]
+        return
     private_intent = any(message.get("_private_character_intent") for message in messages)
     for message in messages:
         if not isinstance(message, dict):

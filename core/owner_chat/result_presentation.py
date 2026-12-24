@@ -160,6 +160,10 @@ async def _condense(refs, name, text):
 
 async def for_model(name, result, status):
     """Only a derived copy for the model, never the operation receipt or idempotency cache."""
+    from core.tools.dream_recall import NAMES, present
+    if name in NAMES:
+        present(name, result, status == "tool_executed")
+        return result
     refs = presentation()
     if not refs or not isinstance(result, str) or not result:
         return result

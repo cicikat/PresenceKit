@@ -386,7 +386,7 @@ class ToolTurnRunner:
                 "outcome": outcome[0],
                 # Full final loop transcript: every message actually sent
                 # across the loop's steps, in order (panel 附带工单 C).
-                "messages": [
+                "messages": [] if any(m.get("_private_dream") for m in loop_msgs) else [
                     {"role": m.get("role", ""), "layer": m.get("_layer", ""),
                      "content": m.get("content", "")}
                     for m in loop_msgs if not m.get("_private_executor") and not m.get("_private_phone_usage")

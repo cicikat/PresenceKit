@@ -103,7 +103,9 @@ async def run_job(job: Job) -> Run:
     try:
         # Do not hold the owner conversation gate across the autonomy LLM/tool
         # evaluation.  Visible delivery re-enters the short turn-sink gate.
-        result = await _run_locked(job, state, run)
+        from core.tools.dream_recall import bind
+        with bind(job.uid, job.char_id, autonomy=True):
+            result = await _run_locked(job, state, run)
         _record_dream_exit_outcome(job, result)
         if lease_lost.is_set():
             result.disposition = Disposition.LEASE_LOST.value
@@ -236,6 +238,11 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                         run.disposition = Disposition.EXPIRED.value
                         return _finish(run)
                 name, args = call["name"], call["arguments"]
+                from core.tools import dream_recall
+                if dream_recall.blocks(name) and name not in {"talk_owner", "confirm_talk"}:
+                    messages.append({"role": "tool", "tool_call_id": call["id"],
+                                     "content": "梦中对白不可作为现实操作依据。"})
+                    continue
                 if _user_became_active_for_job(job):
                     run.disposition = Disposition.CANCELED_BY_USER_ACTIVITY.value; break
                 allowed_names = {((item.get("function") or item).get("name")) for item in active_tools}
@@ -400,7 +407,10 @@ async def _run_locked(job: Job, state: dict, run: Run) -> Run:
                     "_budget_chars": fact_limit,
                     "_provenance": {"source": "tool_result", "tool_name": name, "generated_at": generated_at, "validity": "current_turn" if outcome == "ok" else "execution_failed"},
                 })
-                if name not in gmail_tools | intent_tools:
+                if name in dream_recall.NAMES:
+                    messages[-1]["_private_dream"] = True
+                    dream_recall.present(name, result, outcome == "ok")
+                elif name not in gmail_tools | intent_tools:
                     messages.append(_tool_fact_message(name, result, outcome, now=generated_at))
                 # A tool may have created, completed, or changed a long-running
                 # hardware job. Re-read the authoritative job projection rather

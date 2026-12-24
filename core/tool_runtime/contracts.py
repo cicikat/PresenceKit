@@ -100,6 +100,8 @@ class ToolSpec(TypedDict, total=False):
     pre_invoke: PreInvokeHook
     private_context_flag: str
     private_receipt: bool
+    autonomy_opt_in: bool
+    turn_only: bool
     scoped_event_trace: bool
     receipt_validity_mode: str
     classify_result: ResultClassifier

@@ -35,6 +35,9 @@ def record(uid: str, char_id: str, *, tool: str, args: dict, origin: str, outcom
         now = datetime.now(timezone.utc)
         from core.tool_activity import current_call
         activity = current_call() or {}
+        from core.tools.dream_recall import NAMES, blocks
+        if tool in NAMES or blocks(tool):
+            args = {}
         safe_args = {key: _scalar(value) for key, value in args.items()
                      if key in _SAFE_ARG_KEYS} if isinstance(args, dict) else {}
         fingerprint = hashlib.sha256(json.dumps(args, sort_keys=True, ensure_ascii=False,
