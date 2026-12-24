@@ -1,4 +1,4 @@
-const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_defend', 'allow_mining', 'allow_building', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
+const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_mining', 'allow_building', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
 const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
 let mcRoutingProfile = '';
@@ -40,7 +40,15 @@ async function loadMinecraftPage() {
 async function saveMinecraftSettings() {
   const body = {};
   for (const key of MC_BOOLEAN_FIELDS) body[key] = document.getElementById('mc-' + key).checked;
-  for (const key of MC_NUMBER_FIELDS) body[key] = Number(document.getElementById('mc-' + key).value);
+  for (const key of MC_NUMBER_FIELDS) {
+    const input = mcEl(key);
+    if (!input.reportValidity() || !Number.isInteger(input.valueAsNumber)) {
+      input.focus();
+      toast('请填写 ' + input.min + ' 到 ' + input.max + ' 之间的整数', 'err');
+      return;
+    }
+    body[key] = input.valueAsNumber;
+  }
   for (const key of MC_TEXT_FIELDS) body[key] = document.getElementById('mc-' + key).value.trim();
   const preset = mcEl('reaction-preset').value;
   if (preset !== mcSavedPreset) body.reaction_route = {profile: mcRoutingProfile, preset};
@@ -248,6 +256,7 @@ function watchMinecraftReaction(state, cfg) {
 
 function renderMinecraftReaction(state, cfg) {
   const triggers = {owner_chat:'玩家消息', owner_in_sight:'看见玩家', distance_changed:'距离变化',
+    motion_changed:'玩家开始走动或停下', water_changed:'入水或离水',
     health_changed:'生命值变化', threat_changed:'威胁变化', dimension_changed:'维度变化', idle_check:'等待后复查'};
   const actions = {none:'主动等待', approach:'靠近', follow:'短时跟随', accompany:'持续陪伴', protect:'保护', stop:'停止'};
   const outcomes = {running:'执行中', succeeded:'成功', failed:'失败', canceled:'已取消', outcome_unknown:'结果未知'};
@@ -257,6 +266,14 @@ function renderMinecraftReaction(state, cfg) {
   const calls = state.reaction_calls || 0;
   const parts = [cfg.reaction_enabled ? '快速判断已启用' : '快速判断已关闭',
     '本次 ' + calls + '/' + cfg.reaction_calls_per_session + ' 次', '间隔 ' + cfg.reaction_cooldown_seconds + ' 秒'];
+  if (state.water?.in_water) parts.push((state.water.diving ? '任务下潜' : '正在上浮') + '，氧气 ' + (state.water.oxygen ?? '未知') + '/20');
+  if (state.chat_error) {
+    const reasons = {timeout:'请求超时', chat_invalid_response:'回复格式不符', upstream_auth_failed:'鉴权失败',
+      upstream_rate_limited:'请求过于频繁', connection_error:'连接失败', upstream_quota_exhausted:'额度不足'};
+    parts.push('聊天模型：' + (reasons[state.chat_error] || state.chat_error));
+  }
+  const objectives = {stay_together:'结伴同行', meet_up:'靠近后等候', wait_here:'原地等候'};
+  if (cfg.reaction_enabled && objectives[state.movement_objective]) parts.push('目标：' + objectives[state.movement_objective]);
   if (calls >= cfg.reaction_calls_per_session) parts.push('预算已用完');
   if (state.reaction_trigger) parts.push(triggers[state.reaction_trigger] || '环境变化');
   if (state.reaction_busy) parts.push('判断中');
@@ -275,6 +292,6 @@ function renderMinecraftReaction(state, cfg) {
   if (state.reaction_decision) parts.push('模型选择' + actions[state.reaction_decision]);
   if (state.reaction_latency_seconds != null) parts.push(state.reaction_latency_seconds + ' 秒');
   if (receipt) parts.push('最近动作回执：' + (actions[receipt.action] || '') + (reasons[receipt.error] || outcomes[receipt.status] || '未知'));
-  if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '安全停车') + '，可手动跟随恢复');
+  if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '安全停车') + '，可说“继续跟我走”恢复');
   mcEl('fast-summary').textContent = parts.join(' · ');
 }

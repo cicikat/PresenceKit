@@ -26,12 +26,13 @@ class MinecraftSettings(BaseModel):
     allow_smelting: bool = False
     allow_exploration: bool = False
     allow_pickup: bool = False
+    allow_chest: bool = False
     allow_defend: bool = False
     allow_mining: bool = False
     allow_building: bool = False
     model_enabled: bool = True
     model_calls_per_session: int = Field(default=120, ge=1, le=500)
-    model_cooldown_seconds: int = Field(default=10, ge=5, le=120)
+    model_cooldown_seconds: int = Field(default=10, ge=3, le=120)
     reaction_enabled: bool = False
     reaction_calls_per_session: int = Field(default=120, ge=1, le=500)
     reaction_cooldown_seconds: int = Field(default=5, ge=3, le=60)

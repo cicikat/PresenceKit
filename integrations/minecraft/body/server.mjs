@@ -40,6 +40,9 @@ async function mineflayerFactory(input) {
   bot.on('spawn', () => {
     const moves = new pf.Movements(bot); moves.canDig = false; moves.allow1by1towers = false;
     moves.allowParkour = false; moves.allowFreeMotion = false; moves.maxDropDown = 1;
+    // Prefer dry routes and never treat a deep drop into liquid as a safe shortcut.
+    moves.infiniteLiquidDropdownDistance = false;
+    moves.liquidCost = 6;
     moves.scafoldingBlocks = []; bot.pathfinder.setMovements(moves);
     moves.exclusionAreasStep.push(block => {
       const o = bot.pkBuildOrigin, p = block.position;

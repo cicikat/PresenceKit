@@ -1,9 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { visibleIron, startCollect, stepCollect } from './collect.mjs';
 import { CRAFT, JOBS, startJob } from './survival.mjs';
+import { beginDive, diveActive, oxygen, visibleChests, startChest, stepChest } from './water.mjs';
 import { validBuildParams, startBuild, stepBuild, planHome } from './build.mjs';
 
-const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
+const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
 const HOSTILES = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
 const WALK = new Set(['follow', 'approach', 'return', 'accompany']);
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -37,7 +38,37 @@ export class Body {
       const bot = await this.factory(input);
       this.bot = bot;
       const live = () => this.bot === bot && this.binding;
-      bot.on('spawn', () => { if (live()) this.status = 'connected'; });
+      let sample = null, floating = false;
+      this.movingUntil = 0;
+      // Runs after pathfinder, even when there is no movement job or an owner has stopped it.
+      const monitorWaterAndMotion = () => {
+        if (!live() || this.status !== 'connected' || !bot.entity || !(bot.health > 0)) return;
+        const now = this.now();
+        if (now > this.binding.lease) return;
+        const inWater = Boolean(bot.entity.isInWater && !bot.vehicle);
+        const diving = diveActive(this);
+        if (inWater && this.current && oxygen(bot) <= 8) this.halt('dive_aborted');
+        if (inWater || floating) bot.setControlState('jump', inWater && !diving);
+        floating = inWater;
+        const player = this.owner();
+        if (!player) {
+          sample = null;
+          this.movingUntil = 0;
+        } else if (!sample || sample.player !== player || now - sample.at >= 400) {
+          const { x, z } = player.position;
+          if (sample?.player === player && Math.hypot(x - sample.x, z - sample.z) >= 0.6)
+            this.movingUntil = now + 1600;
+          sample = { x, z, player, at: now };
+        }
+      };
+      // Plugins may be injected after createBot returns. Attach on first spawn
+      // so the last word on surfacing belongs to the reflex, even after respawn.
+      bot.once('spawn', () => { if (live()) bot.on('physicsTick', monitorWaterAndMotion); });
+      bot.on('spawn', () => {
+        if (!live()) return;
+        this.status = 'connected';
+        sample = null; this.movingUntil = 0; floating = false;
+      });
       bot.on('end', () => { if (live()) { this.halt('connection_lost'); this.bot = null; this.status = 'disconnected'; this.binding = null; } });
       bot.on('error', () => { if (live()) this.error = 'connection_error'; });
       bot.on('kicked', () => { if (live()) this.error = 'server_kicked'; });
@@ -106,6 +137,9 @@ export class Body {
         time_of_day: bot.time?.timeOfDay ?? null,
         dimension: bot.game?.dimension || 'unknown', position: position(bot.entity?.position),
         health: bot.health ?? null, food: bot.food ?? null, owner_visible: Boolean(owner),
+        owner_moving: Boolean(owner && this.now() < this.movingUntil),
+        in_water: Boolean(bot.entity?.isInWater), oxygen: oxygen(bot) ?? null,
+        diving: Boolean(this.current?.dive), visible_water_chests: visibleChests(bot).length,
         owner_distance: owner && bot.entity?.position ? Math.round(owner.position.distanceTo(bot.entity.position) * 10) / 10 : null,
         inventory: (bot.inventory?.items() || []).slice(0, 36).map(i => ({ name: i.name, count: i.count })),
         threats: Object.values(bot.entities || {}).filter(e => HOSTILES.has(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) < 12).slice(0, 8).map(e => ({ id: e.id, name: e.name })),
@@ -114,20 +148,20 @@ export class Body {
         terrain: 'local_loaded_only'
       } : null,
       current: this.current ? { command_id: this.current.command_id, action: this.current.action,
-        stage: this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
+        stage: this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
         placed: this.current.build?.index, total: this.current.build?.targets.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
       event_seq: this.sequence
     };
   }
   halt(reason = 'canceled') {
-    if (reason === 'bot_died' || (this.current && ['unsafe_or_owner_lost', 'path_unavailable', 'low_health'].includes(reason))) {
+    if (reason === 'bot_died' || (this.current && ['unsafe_or_owner_lost', 'path_unavailable', 'low_health', 'dive_aborted'].includes(reason))) {
       this.localStopRevision++;
       this.localStopReason = reason;
     }
     const bot = this.bot;
     if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); bot.pvp?.stop(); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
-    if (this.current) this.finish(this.current.command_id, this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
+    if (this.current) this.finish(this.current.command_id, this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
   }
   finish(id, status, error = null) {
     const r = this.receipts.get(id); if (!r || r.status !== 'running') return;
@@ -154,7 +188,7 @@ export class Body {
     if (old) { if (old.digest !== digest) throw new Fault('command_conflict'); return { ...old, digest: undefined }; }
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
     const changeTask = WALK.has(this.current?.action) && (WALK.has(input.action)
-      || JOBS.includes(input.action) || ['plan_home','build_house','collect_iron'].includes(input.action));
+      || JOBS.includes(input.action) || ['plan_home','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
     if (!['stop', 'say'].includes(input.action) && this.current && !changeTask) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
@@ -207,13 +241,16 @@ export class Body {
       try { startCollect(this, command); } catch (e) { throw new Fault(['no_visible_iron', 'pickaxe_unavailable'].includes(e.message) ? e.message : 'collection_unavailable'); }
     }
     if (JOBS.includes(command.action)) startJob(this, command);
+    if (command.action === 'retrieve_chest' && !startChest(this, command)) throw new Fault('chest_unavailable');
     if (command.action === 'plan_home') planHome(this, command);
     if (command.action === 'build_house') startBuild(this, command);
     if (command.action === 'pickup') {
       const entity = bot.entities[command.params.entity_id];
       if (!entity || !['item', 'Item'].includes(entity.name) || entity.position.distanceTo(bot.entity.position) > 8 || bot.inventory.emptySlotCount() <= 0) throw new Fault('pickup_unavailable');
       // Explicit entity selection is required; ownership cannot be inferred from a dropped item.
-      bot.pathfinder.setGoal(bot.pkGoals.near(entity.position, 0));
+      if (bot.entity.isInWater && entity.position.y < bot.entity.position.y - 0.8) {
+        if (!beginDive(this, command, entity.position)) throw new Fault('unsafe_dive');
+      } else bot.pathfinder.setGoal(bot.pkGoals.near(entity.position, 0));
     }
   }
   tick() {
@@ -227,6 +264,7 @@ export class Body {
     if (c.action === 'approach' && owner.position.distanceTo(bot.entity.position) <= 2) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'pickup' && !bot.entities[c.params.entity_id]) { this.halt('item_disappeared'); const r = this.receipts.get(c.command_id); r.status = 'outcome_unknown'; }
     if (c.action === 'collect_iron') stepCollect(this, c);
+    if (c.chest) void stepChest(this, c).catch(() => { if (this.current === c) this.halt('chest_unavailable'); });
     if (c.job && (c.job.dimension !== bot.game.dimension || this.snapshot().game.threats.length)) return this.halt('job_unsafe');
     if (c.build) stepBuild(this, c);
     if (['defend', 'protect'].includes(c.action)) {

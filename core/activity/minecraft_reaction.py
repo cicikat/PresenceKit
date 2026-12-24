@@ -49,18 +49,20 @@ def surroundings(snapshot: dict) -> str:
     game = snapshot.get("game") or {}
     distance, health = game.get("owner_distance"), game.get("health")
     if (snapshot.get("status") != "connected" or not game.get("owner_visible")
+            or (game.get("in_water") and type(game.get("oxygen")) in (int, float) and game["oxygen"] <= 8)
             or type(distance) not in (int, float) or not 0 <= distance < float("inf")
             or type(health) not in (int, float) or not health > 0
             or not 0 <= abs(time.time() * 1000 - (snapshot.get("observed_at") or 0)) <= 8000):
         return ""
     return json.dumps([game.get("dimension"), "near" if distance <= 3 else "apart" if distance <= 9 else "far",
-                       round(health), len(game.get("threats") or [])])
+                       round(health), len(game.get("threats") or []), game.get("owner_moving"),
+                       bool(game.get("in_water"))])
 
 
 def trigger_reason(previous: str, scene: str) -> str:
     if not previous:
         return "owner_in_sight"
-    for key, before, after in zip(("dimension", "distance", "health", "threat"),
+    for key, before, after in zip(("dimension", "distance", "health", "threat", "motion", "water"),
                                   json.loads(previous), json.loads(scene)):
         if before != after:
             return key + "_changed"
@@ -69,10 +71,14 @@ def trigger_reason(previous: str, scene: str) -> str:
 
 async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
     game = snapshot.get("game") or {}
-    facts = {k: game.get(k) for k in ("health", "food", "owner_visible", "owner_distance", "threats", "dimension")}
-    options = {"none": "等待或维持当前动作", "approach": "一次性走到玩家身边",
-               "follow": "短时跟随正在移动的玩家", "accompany": "持续与玩家同行",
-               "protect": "响应玩家明确要求的保护", "stop": "停止当前动作"}
+    facts = {k: game[k] for k in ("health", "food", "owner_visible", "owner_distance", "owner_moving",
+                                   "in_water", "oxygen", "threats", "dimension") if game.get(k) is not None}
+    options = {"none": "Wait if already close, unsafe, or busy. Keep an existing suitable action.",
+               "approach": "Walk up to a stationary player more than 3 blocks away, then stop.",
+               "follow": "Follow briefly if the player has just started walking nearby.",
+               "accompany": "Travel together when the player is walking away beyond 3 blocks or asks to stay together.",
+               "protect": "Guard only on an explicit request for protection.",
+               "stop": "Stop for an explicit halt request or an unsafe route."}
     allowed = list(snapshot.get("allowed_actions", options))
     messages = [{"role": "system", "_layer": "minecraft_reaction",
                  "content": "你是同一角色的Minecraft快速动作判断层，不负责聊天或独立人格。"
@@ -84,7 +90,8 @@ async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
                  "自主判断不能开启战斗或替换用户任务。只从allowed_actions中选择。"
                  "不得接管正在建造或采集的任务。受伤时也可以跟随玩家或靠近玩家。"},
                 {"role": "user", "_layer": "minecraft_reaction_facts", "content": json.dumps({
-                    "game": facts, "current": snapshot.get("current"), "owner_request": owner_text[:500],
+                    "game": facts, "current": (snapshot.get("current") or {}).get("action") or "idle",
+                    "objective": snapshot.get("objective", "stay_together"), "owner_request": owner_text[:500],
                     "trigger": snapshot.get("trigger", "owner_chat"),
                     "allowed_actions": allowed,
                 }, ensure_ascii=False)}]
@@ -95,9 +102,10 @@ async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
         from core.llm_failover import execute_create
         request = DecisionRequest('minecraft_reaction', json.loads(messages[1]['content']), {
             'action': Question('choice',
-                '依据玩家请求、距离、当前动作和触发原因，选择一个合适的陪伴动作。'
-                '请求停止时停止。无消息也可主动陪伴。初见或重逢且相距较远时可靠近，'
-                '距离拉开时可同行，已在身边或当前动作合适时维持现状。',
+                'Choose the next Minecraft action for the companion. Follow an explicit owner request first. '
+                'Otherwise advance the objective autonomously. When idle, close a gap over 3 blocks '
+                'if safe: travel with a moving player or approach a stationary player. '
+                'Keep following if already travelling together. Do not wait for chat.',
                 {key: options[key] for key in allowed}),
         }, confidence_gate=.65)
         outcome = await execute_create(call_category='minecraft_reaction', char_id=char_id,

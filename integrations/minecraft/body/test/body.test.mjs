@@ -10,6 +10,144 @@ function fixture() {
   const body = new Body(async () => bot, { now: () => clock });
   return { bot, body, advance: ms => { clock += ms; }, connect: async () => { await body.connect({ session_id: 'fixture_session', host: 'localhost', port: 25565, version: '1.21.1', username: 'BodyFixture', auth: 'offline', owner_uuid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }); bot.emit('spawn'); }, command: (id, action, params = {}) => ({ session_id: 'fixture_session', connection_epoch: body.epoch, command_id: id, action, params, expires_at: clock + 10000 }) };
 }
+test('buoyancy works while idle, after path control resets and owner stop, and releases on land', async () => {
+  const f = fixture(); await f.connect();
+  const controls = {};
+  f.bot.setControlState = (key, value) => { controls[key] = value; };
+  f.bot.clearControlStates = () => { controls.jump = false; };
+  f.bot.entity.isInWater = true;
+  f.bot.oxygenLevel = 7;
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, true);
+  assert.equal(f.body.snapshot().game.oxygen, 7);
+  f.body.submit(f.command('move', 'follow'));
+  controls.jump = false;
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, true);
+  f.bot.emit('chat', 'owner', '停下');
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, true);
+  assert.equal(f.bot.goal, null);
+  f.bot.entity.isInWater = false;
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, false);
+  controls.jump = true;
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, true); // no interference with land jumps
+  f.body.disconnect();
+  f.bot.entity.isInWater = true;
+  f.bot.emit('physicsTick');
+  assert.equal(controls.jump, false);
+});
+
+async function pool() {
+  const f = fixture(); await f.connect();
+  const point = (x, y, z) => ({x, y, z,
+    floored() { return point(Math.floor(x), Math.floor(y), Math.floor(z)); },
+    offset(a,b,c) { return point(x+a,y+b,z+c); },
+    clone() { return point(x,y,z); },
+    distanceTo(p) { return Math.hypot(x-p.x,y-p.y,z-p.z); }});
+  f.point = point;
+  f.target = point(1, 61, 0);
+  Object.assign(f.bot, {
+    entity: {position: point(0.5, 63, 0.5), isInWater: true, metadata: {1:300}},
+    game: {dimension:'overworld'}, oxygenLevel: 0,
+    setControlState(key, value) { if (key === 'jump') f.jump = value; },
+    blockAt(p) {
+      const name = p.distanceTo(f.target) === 0 ? f.block :
+        p.y >= 65 ? 'air' : p.y < 61 || (f.roof && p.y === 64) ? 'stone' : 'water';
+      return {name, position:p};
+    },
+    findBlocks({matching}) {return matching(this.blockAt(f.target)) ? [f.target] : [];},
+    canSeeBlock() {return true;}
+  });
+  f.block = 'chest';
+  f.physics = () => f.bot.emit('physicsTick');
+  return f;
+}
+
+test('a specific submerged drop permits descent only until oxygen, progress or target is lost', async () => {
+  for (const reason of ['air', 'stuck', 'lost', 'stop', 'ceiling']) {
+    const f = await pool();
+    f.bot.entities[3] = {name:'item', position:f.target};
+    f.body.submit(f.command('grab','pickup',{entity_id:3}));
+    f.physics();
+    assert.equal(f.jump, false);
+    assert.equal(f.body.snapshot().game.diving, true);
+    if (reason === 'air') f.bot.entity.metadata[1] = 120;
+    if (reason === 'stuck') f.advance(2200);
+    if (reason === 'lost') delete f.bot.entities[3];
+    if (reason === 'stop') f.bot.emit('chat','owner','停下');
+    if (reason === 'ceiling') f.roof = true;
+    f.physics();
+    assert.equal(f.jump, true, reason);
+    assert.equal(f.body.current, null);
+  }
+});
+
+test('underwater chest checks the ascent route and confirms inventory before surfacing', async () => {
+  const f = await pool();
+  f.roof = true;
+  assert.equal(f.body.submit(f.command('unsafe','retrieve_chest')).status, 'failed');
+  f.roof = false;
+  const item = {name:'apple', type:10, count:3};
+  const items = [];
+  f.bot.inventory.items = () => items;
+  f.bot.openContainer = async () => ({containerItems:()=>[item], withdraw:async()=>items.push(item)});
+  assert.equal(f.body.submit(f.command('safe','retrieve_chest')).status, 'running');
+  f.physics(); assert.equal(f.jump, false);
+  f.bot.entity.position = f.point(.5,62,.5);
+  f.body.tick(); await new Promise(r=>setImmediate(r));
+  assert.equal(f.body.receipts.get('safe').collected, 3);
+  assert.equal(f.body.receipts.get('safe').status, 'succeeded');
+  f.physics(); assert.equal(f.jump, true);
+});
+
+test('owner stop during chest opening prevents a delayed withdrawal', async () => {
+  const f = await pool();
+  let opened, withdrawals = 0;
+  f.bot.openContainer = () => new Promise(resolve=>{opened=resolve;});
+  f.body.submit(f.command('open','retrieve_chest'));
+  f.body.tick();
+  f.bot.emit('chat','owner','停止');
+  opened({containerItems:()=>[{name:'apple',type:10,count:1}],withdraw:()=>withdrawals++});
+  await new Promise(r=>setImmediate(r));
+  f.physics(); assert.equal(f.jump, true);
+  assert.equal(withdrawals, 0);
+});
+
+test('a submerged iron job descends beside the ore and never digs before reaching solid ground', async () => {
+  const f = await pool(); f.block = 'iron_ore';
+  const pick = {name:'iron_pickaxe',maxDurability:200,durabilityUsed:0};
+  f.bot.inventory.items = () => [pick];
+  Object.assign(f.bot, {equip:async()=>{},heldItem:pick,canDigBlock:()=>true,
+    digTime:()=>3000, dig:async()=>{ f.block='water'; }});
+  f.body.submit(f.command('ore','collect_iron',{count:1,radius:4}));
+  await new Promise(r=>setImmediate(r)); f.body.tick(); f.physics();
+  assert.equal(f.jump, false);
+  assert.equal(f.block, 'iron_ore');
+  f.bot.entity.position = f.point(.5,61,.5); f.bot.entity.onGround = true;
+  f.body.tick(); await new Promise(r=>setImmediate(r));
+  assert.equal(f.block,'water');
+  f.bot.entity.metadata[1] = 90; f.physics();
+  assert.equal(f.jump, true);
+  assert.equal(f.body.receipts.get('ore').status,'outcome_unknown');
+});
+
+test('owner walking is sampled over time, not from a single noisy velocity packet', async () => {
+  const f = fixture(); await f.connect();
+  const owner = f.bot.players.owner.entity;
+  owner.position = {...owner.position};
+  f.bot.emit('physicsTick');
+  f.advance(500);
+  owner.position.x += 2;
+  f.bot.emit('physicsTick');
+  assert.equal(f.body.snapshot().game.owner_moving, true);
+  f.advance(2000);
+  f.bot.emit('physicsTick');
+  assert.equal(f.body.snapshot().game.owner_moving, false);
+});
+
 test('stop preempts follow; duplicated command cannot restart motion', async () => {
   const f = fixture(); await f.connect(); const c = f.command('one', 'follow'); f.body.submit(c);
   f.body.submit(f.command('stop', 'stop')); assert.equal(f.bot.goal, null);

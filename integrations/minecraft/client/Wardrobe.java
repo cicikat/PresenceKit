@@ -14,6 +14,13 @@ import java.util.concurrent.*;
 public final class Wardrobe {
     private static Path root, live, seen;
     private static long next;
+    private record Label(UUID id, String text) {}
+    private static volatile Label label;
+
+    public static String displayName(UUID id) {
+        Label current = label;
+        return current != null && current.id.equals(id) ? current.text : null;
+    }
     private static Map<UUID, Object> users;
     private static Set<UUID> fetched;
     private static Constructor<?> user;
@@ -127,6 +134,7 @@ public final class Wardrobe {
     }
 
     static void release() throws Exception {
+        label = null;
         for (UUID id : List.copyOf(slots.keySet())) slots.remove(id).restore(id);
     }
 
@@ -157,6 +165,7 @@ public final class Wardrobe {
             release();
             return "waiting_for_players";
         }
+        label = new Label(bot, lines.length == 6 ? lines[5] : "");
         for (UUID id : List.copyOf(slots.keySet()))
             if (!id.equals(owner) && !id.equals(bot)) slots.remove(id).restore(id);
         String first = apply(owner, lines[2]), second = apply(bot, lines[3]);
@@ -173,7 +182,9 @@ public final class Wardrobe {
                     && Files.size(live) < 512) {
                 String lease = Files.readString(live).replace("\r\n", "\n");
                 String[] lines = lease.split("\n");
-                if (lines.length != 5 || !lines[2].matches("-|[a-f0-9]{64}") ||
+                if ((lines.length != 5 && lines.length != 6) ||
+                        (lines.length == 6 && !lines[5].matches("(?U)[\\w ·-]{1,32}")) ||
+                        !lines[2].matches("-|[a-f0-9]{64}") ||
                         !lines[3].matches("-|[a-f0-9]{64}")) throw new IOException("Invalid outfit");
                 digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                         .digest(lease.getBytes(StandardCharsets.UTF_8)));

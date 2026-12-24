@@ -16,6 +16,9 @@ from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
 from core.dream.dream_state import DreamGuardStatus, get_reality_guard_status
 
+CONTROLS = {"!pk follow": "follow", "!pk return": "return", "!pk chest": "retrieve_chest",
+            "取水下宝箱": "retrieve_chest", "跟我走": "accompany", "继续跟我走": "accompany"}
+
 
 def public_receipt(receipt):
     return {k: v for k, v in receipt.items() if k not in ("site", "clue")}
@@ -47,6 +50,7 @@ class Binding:
     reaction_retry_at: float = 0
     route_digest: str = ""
     companion_goal: str | None = None
+    objective: str = "stay_together"
     goal_renewed_at: float = 0
     wardrobe_instance: str = ""
     appearance: str | None = None
@@ -75,6 +79,7 @@ class MinecraftService:
         self.model_busy = False
         self.dropped_messages = 0
         self.last_model_latency_seconds: float | None = None
+        self.chat_error: str | None = None
         self.reaction_task: asyncio.Task | None = None
         self.reaction_error: str | None = None
         self.reaction_latency_seconds: float | None = None
@@ -129,6 +134,7 @@ class MinecraftService:
                 "error": self.last_error, "model_calls": b.model_calls if b else 0,
                 "dropped_messages": self.dropped_messages,
                 "last_model_latency_seconds": self.last_model_latency_seconds,
+                "chat_error": self.chat_error,
                 "reaction_calls": b.reaction_calls if b else 0, "reaction_error": self.reaction_error,
                 "reaction_latency_seconds": self.reaction_latency_seconds,
                 "reaction_paused": bool(b and b.reaction_paused),
@@ -138,6 +144,8 @@ class MinecraftService:
                 "reaction_trigger": b.reaction_trigger if b else "",
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
+                "movement_objective": b.objective if b else None,
+                "water": {k: (self.snapshot.get("game") or {}).get(k) for k in ("in_water", "oxygen", "diving")},
                 "action_outcomes": {status: sum(r.get("status") == status for r in self.snapshot.get("receipts", []))
                                     for status in ("running", "succeeded", "failed", "canceled", "outcome_unknown")}}
 
@@ -176,6 +184,7 @@ class MinecraftService:
             self.binding, self.bridge, self.snapshot = binding, bridge, snapshot
             self.dropped_messages = 0
             self.last_error = None
+            self.chat_error = self.last_model_latency_seconds = None
             self.reaction_error = self.reaction_latency_seconds = None
             self.sync_appearance()
             return {"session_id": session.session_id, "state": snapshot}
@@ -249,8 +258,10 @@ class MinecraftService:
                 raise MinecraftError("authority_changed")
             cfg = settings(self.config())
             params = params or {}
-            if action not in {"follow", "stop", "return", "pickup", "defend", "say", "collect_iron", "approach", "accompany", "protect", "build_house", *SURVIVAL}:
+            if action not in {"follow", "stop", "return", "pickup", "retrieve_chest", "defend", "say", "collect_iron", "approach", "accompany", "protect", "build_house", *SURVIVAL}:
                 raise MinecraftError("invalid_action")
+            if action == "retrieve_chest" and (not cfg.allow_chest or expected is not None):
+                raise MinecraftError("capability_disabled")
             if action == "pickup" and not cfg.allow_pickup or action in {"defend", "protect"} and not cfg.allow_defend:
                 raise MinecraftError("capability_disabled")
             if action in SURVIVAL:
@@ -298,6 +309,7 @@ class MinecraftService:
                 b.goal_renewed_at = time.monotonic()
                 if action != "stop" and expected is None:
                     b.pause_reason = ""
+                    b.objective = "stay_together"
                     b.reaction_signature = ""
             return result
 
@@ -310,10 +322,22 @@ class MinecraftService:
             b.companion_goal = None
             b.movement_id = ""
             b.revision += 1
+        elif receipt.get("status") == "succeeded" and receipt.get("action") == "approach" and b.objective == "meet_up":
+            b.objective = "wait_here"
+            b.movement_id = ""
 
     def environment_actions(self, b: Binding) -> tuple[str, ...]:
         current = (self.snapshot.get("current") or {}).get("action")
         if not current:
+            game = self.snapshot.get("game") or {}
+            if b.objective == "wait_here":
+                return ()
+            if b.objective == "meet_up":
+                return ("none", "approach")
+            if game.get("owner_moving") is True:
+                return ("none", "accompany" if (game.get("owner_distance") or 0) > 3 else "follow")
+            if game.get("owner_moving") is False:
+                return ("none", "approach")
             return ("none", "approach", "follow", "accompany")
         if current == b.companion_goal and current in {"accompany", "protect"}:
             return ("none", "stop")
@@ -349,14 +373,18 @@ class MinecraftService:
         if current.get("action") not in {None, "follow", "accompany", "protect", "approach"}:
             return None
         scene = ""
-        context = self.snapshot
-        if not text:
+        context = {**self.snapshot, "objective": b.objective}
+        if text:
+            context["allowed_actions"] = ("none", "approach", "follow", "accompany", "stop")
+            if cfg.allow_defend:
+                context["allowed_actions"] += ("protect",)
+        else:
             scene = surroundings(self.snapshot)
             allowed = self.environment_actions(b)
             if not scene or not allowed or b.reaction_paused or self.model_busy or b is not self.binding:
                 return None
             trigger = trigger_reason(b.reaction_signature, scene)
-            context = {**self.snapshot, "trigger": trigger, "allowed_actions": allowed}
+            context.update(trigger=trigger, allowed_actions=allowed)
             b.reaction_signature = scene
             b.reaction_retry_at = 0
         b.reaction_trigger = "owner_chat" if text else trigger
@@ -374,9 +402,9 @@ class MinecraftService:
             self.reaction_error = None
             action = decision.action
             b.reaction_decision = action
+            if action not in context["allowed_actions"]:
+                raise MinecraftError("reaction_not_permitted")
             if not text:
-                if action not in allowed:
-                    raise MinecraftError("reaction_not_permitted")
                 if (scene != surroundings(self.snapshot) or b.reaction_signature != scene
                         or b.reaction_paused or self.model_busy or action not in self.environment_actions(b)):
                     raise MinecraftError("stale_reaction")
@@ -488,7 +516,7 @@ class MinecraftService:
                     cfg = settings(self.config())
                     if busy or self.model_busy or snapshot.get("status") != "connected":
                         return
-                    if (text.strip() not in {"!pk follow", "!pk return"} and b.last_model_at
+                    if (text.strip() not in CONTROLS and b.last_model_at
                             and time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds):
                         return
                 self.dropped_messages += max(0, event["seq"] - b.event_seq - 1)
@@ -543,9 +571,10 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         # Fixed controls also work with models disabled or exhausted.
-        controls = {"!pk follow": "follow", "!pk return": "return", "!pk stop": "stop", "停下": "stop", "停止": "stop"}
-        if text.strip() in controls:
-            receipt = await self.command(controls[text.strip()])
+        if text.strip() in CONTROLS:
+            receipt = await self.command(CONTROLS[text.strip()])
+            if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
+                raise MinecraftError("action_failed")
             return {"reply": "指令已提交。", "receipt": receipt}
         cfg = settings(self.config())
         if not cfg.model_enabled or b.model_calls >= cfg.model_calls_per_session:
@@ -556,7 +585,13 @@ class MinecraftService:
             raise MinecraftError("model_cooldown")
         b.last_model_at = time.monotonic(); b.model_calls += 1
         rev = b.revision
-        fast = await self.react(b, text) if not self.reaction_task or self.reaction_task.done() else None
+        # Reserve pre-dialogue movement for movement requests. General conversation
+        # lets the character set a goal before the next autonomous decision.
+        movement_request = any(word in text.lower() for word in (
+            "跟", "过来", "靠近", "一起走", "同行", "保护", "停", "等我", "follow", "come here", "stop", "protect"))
+        fast = None
+        if movement_request and (not self.reaction_task or self.reaction_task.done()):
+            fast = await self.react(b, text)
         if fast:
             rev = fast["revision"]
             if fast["receipt"].get("status") in {"failed", "canceled", "outcome_unknown"}:
@@ -570,6 +605,7 @@ class MinecraftService:
             planner = self.planner
         try:
             model_started = time.monotonic()
+            self.chat_error = None
             try:
                 outfits = wardrobe.context(b.uid, b.char_id)
             except (ValueError, OSError, KeyError):
@@ -584,6 +620,7 @@ class MinecraftService:
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
                 "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining", *SURVIVAL.values())},
                 "movement_paused": b.reaction_paused,
+                "movement_objective": b.objective if cfg.reaction_enabled and not b.reaction_paused else None,
                 "accepted_fast_action": fast["action"] if fast else None})
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
@@ -598,6 +635,10 @@ class MinecraftService:
                     raise MinecraftError("outfit_not_allowed") from None
                 self.sync_appearance()
             receipt = fast["receipt"] if fast else None
+            if (plan.objective and cfg.reaction_enabled and not b.reaction_paused and not fast
+                    and plan.action == "none" and not self.snapshot.get("current")):
+                b.objective = plan.objective
+                b.reaction_signature = ""
             if plan.action != "none" and not fast and (not b.reaction_paused or plan.action == "stop"):
                 receipt = await self.command(plan.action, plan.params, expected=b, revision=rev)
                 if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
@@ -612,6 +653,9 @@ class MinecraftService:
             raise
         except Exception as exc:
             self.last_error = str(exc) if isinstance(exc, (MinecraftError, BridgeError)) else "model_failed"
+            if self.last_error == "model_failed":
+                self.chat_error = failure_code(exc).replace("reaction_", "chat_", 1)
+                self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             raise MinecraftError(self.last_error) from None
 
     async def run(self):

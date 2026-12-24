@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "presence_wardrobe",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "mixins": ["presence.mixins.json"],
   "name": "Presence Wardrobe",
   "environment": "client",
   "entrypoints": { "client": ["presence.Wardrobe::init"] },

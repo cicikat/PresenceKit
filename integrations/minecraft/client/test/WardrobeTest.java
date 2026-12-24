@@ -67,8 +67,10 @@ public final class WardrobeTest {
         inject("clear", Data.class.getMethod("clear"));
         inject("parse", WardrobeTest.class.getMethod("parse", Data.class, Path.class));
         String prefix = owner.id + "\n" + bot.id + "\n" + a + "\n";
-        Files.writeString(live, prefix + b + "\nsession");
+        Files.writeString(live, prefix + b + "\nsession\n同行者");
         client.until(seen, "loaded");
+        if (!"同行者".equals(Wardrobe.displayName(bot.id)) || Wardrobe.displayName(owner.id) != null)
+            throw new AssertionError("display name must bind to the companion only");
         if (!a.equals(users.get(owner.id).renderer) || !b.equals(users.get(bot.id).renderer))
             throw new AssertionError("swapped avatars");
         var first = users.get(owner.id);
@@ -78,12 +80,14 @@ public final class WardrobeTest {
             throw new AssertionError("outfit change affected owner");
         client.field_1724 = bot;
         client.until(seen, "waiting_for_players");
+        if (Wardrobe.displayName(bot.id) != null) throw new AssertionError("stale name after player change");
         if (users.get(owner.id) != original || users.containsKey(bot.id))
             throw new AssertionError("identity mismatch did not restore original");
         client.field_1724 = owner;
         client.until(seen, "loaded");
         Files.setLastModifiedTime(live, FileTime.fromMillis(0));
         client.until(seen, "waiting_for_players");
+        if (Wardrobe.displayName(bot.id) != null) throw new AssertionError("stale name after expiry");
         if (users.get(owner.id) != original || users.containsKey(bot.id))
             throw new AssertionError("expired lease did not restore original");
         System.out.println("PASS client identity, outfit swap, restore and expiry");

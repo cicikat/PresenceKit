@@ -30,7 +30,8 @@ def install(key, name, game, build_only):
     out.parent.mkdir(parents=True, exist_ok=True)
     config = f"{wardrobe.root().resolve()}\n{key}\n{game.resolve()}\n"
     rebuild = not out.exists() or any((HERE / f).stat().st_mtime > out.stat().st_mtime
-                                      for f in ("Wardrobe.java", "fabric.mod.json", "install.py"))
+                                      for f in ("Wardrobe.java", "BadgeMixin.java", "presence.mixins.json",
+                                                "fabric.mod.json", "install.py"))
     if not rebuild:
         with ZipFile(out) as cached:
             rebuild = cached.read("local.txt") != config.encode()
@@ -41,10 +42,16 @@ def install(key, name, game, build_only):
             compiler = next(iter(sorted(jdks.glob("jdk-*/bin/javac.exe"), reverse=True)), compiler)
         if not compiler:
             raise SystemExit("JDK 21+ required")
+        libraries = Path(os.environ.get("APPDATA", Path.home())) / ".minecraft" / "libraries"
+        mixins = sorted((libraries / "net/fabricmc/sponge-mixin").glob("*/sponge-mixin-*.jar"))
+        if not mixins:
+            raise SystemExit("Launch the Fabric 1.21.1 profile once to install Sponge Mixin.")
         with tempfile.TemporaryDirectory() as classes:
-            subprocess.run([compiler, "--release", "21", "-d", classes, HERE / "Wardrobe.java"], check=True)
+            subprocess.run([compiler, "--release", "21", "-proc:none", "-classpath", mixins[-1],
+                            "-d", classes, HERE / "Wardrobe.java", HERE / "BadgeMixin.java"], check=True)
             with ZipFile(out, "w") as jar:
                 jar.write(HERE / "fabric.mod.json", "fabric.mod.json")
+                jar.write(HERE / "presence.mixins.json", "presence.mixins.json")
                 jar.writestr("local.txt", config)
                 for path in Path(classes).rglob("*.class"):
                     jar.write(path, path.relative_to(classes))
