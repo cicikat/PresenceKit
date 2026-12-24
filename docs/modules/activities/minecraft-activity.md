@@ -1,6 +1,6 @@
 # Minecraft Activity 与 Docker 身体
 
-> 工单284当前：真实活动对话经 canonical turn sink 共享 Reality 历史与记忆，专用界面保留且无全局主聊天转播。棋步/页面/任务回执仍为结构化来源，按引用查询；Dream 不参与。以下早期阶段中的“活动不写主记忆”仅适用于结构化步骤或当时历史实现，不能用于当前 chat/comment 路由。分段摘录取代 close 强制感受回流；合同与查询详见 [Reality活动连续性](reality-activity-continuity.md)。
+> Minecraft 的逐条对话保存在独立活动记录中。主聊天按存档读取摘要和原文引用，详见 [Reality 活动连续性](reality-activity-continuity.md)。私人世界的启动和连接见[双人私服](../../user/minecraft-private.md)。
 
 ## 275：陪伴与快速判断
 
@@ -45,7 +45,7 @@ docker compose -f integrations/minecraft/compose.yaml ps
 - `POST /v1/commands`：session_id、connection_epoch、command_id、action、expires_at、params。
 - `GET /v1/events?after=N`：仅已绑定 owner UUID 的聊天，内存最多 100 条，每次最多 20 条。
 
-动作白名单 stop/follow/return/pickup/defend/say；有效期最多 120 秒，
+基础动作 stop/follow/return/pickup/defend/say；有效期最多 120 秒，
 另有默认关闭的 collect_iron（count/radius 均为1–8整数）。其阶段为装备、接近、挖掘、拾取核对、返回；只采当前可见铁矿，要求石镐或更高级非金镐、足够耐久、无附近威胁，不移除脚下或头顶支撑、不接近水/岩浆/砂砾。回执数量以实际背包增量核对，挖掘开始后中断为 outcome_unknown，不重放。它是会话内短任务，不持久续做；跨重启采集需另行 Agent Runtime capability。
 同 id 同参数返回原回执、不同参数拒绝。单动作运行；stop 可抢占。
 每连接最多 256 命令，达上限需显式重新开会话，不自动驱逐去重凭据。
@@ -86,12 +86,12 @@ token 文件就位且 startup worker 活着。管理面入口是“Minecraft 共
 `!pk follow / !pk return / !pk stop`。拾取和防守默认关闭，管理面单独授权。
 
 Minecraft registry 的 enabled=False 是客户端静态发现的默认值，并非运行时 effective state；
-不虚构桌面/手机入口。持久文件只保存 Activity 会话与有预算上限的活动 transcript；
+不虚构桌面/手机入口。持久文件保存 Activity 会话、活动 transcript、外观偏好和分世界进度；
 连续游戏状态不持久化。空闲 TTL 60 秒、会话硬上限 4 小时，运行期间每 30 秒刷新存储。
 
 ## 陪伴建造
 
-`allow_building` 默认关闭，管理面热更新；`build_house`仅接受白名单material和整数x/y/z（地板最小X/Z角）。5×5蓝图80块，保留两格入口；需足够背包材料、距owner12格内的已加载平整地基和无实体的完整空体积。不覆盖、拆块、自动补料或自由执行模型方块列表。外侧安全站位、15秒阶段预算、120秒总预算；逐块等待服务端确认，全部复核后才标记succeeded。停止/超时后不回放，已发放置请求的半成品标记outcome_unknown，回执保留placed/total。正文模型无显式施工坐标时应先询问。
+`allow_building` 默认关闭，管理面热更新；`build_house`仅接受白名单material和整数x/y/z（地板最小X/Z角）。5×5蓝图80块，保留两格入口；需足够背包材料、距owner12格内的已加载平整地基和无实体的完整空体积。不覆盖、拆块、自动补料或自由执行模型方块列表。外侧安全站位、15秒阶段预算、120秒总预算；逐块等待服务端确认，全部复核后才标记succeeded。停止/超时后不回放，已发放置请求的半成品标记outcome_unknown，回执保留placed/total。用户明确要求自动选址时，plan_home 搜索主人附近不超过 12 格的空地，从背包挑选足量的单种建材，复用相同的施工与验收流程。
 
 游戏内停车增加owner_stop_revision；后端沿心跳观察并撤销旧判断，提交非停止动作携带快照序号，身体拒绝停车前的迟到命令/模式续租。该字段是本机桥协议增量，不涉及其他端。
 

@@ -35,7 +35,8 @@ export function startBuild(body, c) {
   c.build = {origin, targets, index: 0, stage: 'approach', pending: false, changed: false,
     dimension: bot.game.dimension, deadline: body.now() + 15000, goal: null};
   bot.pkBuildOrigin = origin;
-  Object.assign(body.receipts.get(c.command_id), {placed: 0, total: targets.length, material: p.material});
+  Object.assign(body.receipts.get(c.command_id), {placed: 0, total: targets.length, material: p.material,
+    site: {x:p.x,y:p.y,z:p.z,dimension:bot.game.dimension}});
 }
 export function stepBuild(body, c) {
   const bot = body.bot, s = c.build;
@@ -88,4 +89,30 @@ export function stepBuild(body, c) {
     s.index++; s.goal = null; s.deadline = body.now() + 15000;
     body.receipts.get(c.command_id).placed = s.index;
   }).catch(() => fail('build_execution_failed')).finally(() => {s.pending = false;});
+}
+
+// Pick a nearby unoccupied lot and the most plentiful supported material.
+// Reuse the full explicit-build preflight and confirmation path.
+export function planHome(body, c) {
+  const bot = body.bot, center = body.owner().position.floored();
+  const choices = [...MATERIALS].map(material => ({material,
+    count: bot.inventory.items().filter(i => i.name === material).reduce((n,i) => n + i.count, 0)
+  })).sort((a,b) => b.count - a.count);
+  if (choices[0].count < 80) throw new Error('build_materials_insufficient');
+  if (body.snapshot().game.threats.length) throw new Error('build_unsafe');
+  for (const distance of [5,7,9]) for (const [dx,dz] of [[0,1],[1,0],[0,-1],[-1,0]]) {
+    for (const dy of [0,1,-1]) {
+      const o = center.offset(dx*distance-2,dy,dz*distance-2);
+      const door = o.offset(2,0,-1);
+      if (!solid(bot.blockAt(door.offset(0,-1,0))) || !AIR.has(bot.blockAt(door)?.name) ||
+          !AIR.has(bot.blockAt(door.offset(0,1,0))?.name)) continue;
+      c.params = {x: o.x, y: o.y, z: o.z, material: choices[0].material};
+      if (!validBuildParams(c.params)) continue;
+      try { startBuild(body,c); return; }
+      catch (e) {
+        if (!['build_site_too_far','build_site_occupied','build_foundation_unavailable','build_site_not_clear'].includes(e.message)) throw e;
+      }
+    }
+  }
+  throw new Error('build_no_safe_site');
 }

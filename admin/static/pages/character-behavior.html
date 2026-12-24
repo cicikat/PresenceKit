@@ -107,6 +107,21 @@
   <label class="field"><span>你的玩家 UUID（用于绑定游戏聊天授权）</span><input type="text" id="mc-owner_uuid" placeholder="玩家 UUID，不是显示名称"></label>
   <p>桥接 token 通过本地凭据文件配置，独立于管理密钥；这里不显示凭据。正版服的 Bot 应使用独立账号。</p>
 </div></div>
+<div class="card"><div class="cardhead"><h3>私人世界与桥接</h3></div><div class="cardbody">
+  <p>只有一个正版账号时可用隔离私服。先填写你的 Java 玩家名与不同的角色名，再保存配置。离线模式不验证身份，游戏端口只能通过私人隧道访问。</p>
+  <button type="button" class="btn btn-ghost" data-action="minecraftPrivatePreset">填入双人私服设置</button>
+  <div class="form-row">
+    <label class="field"><span>我的 Java 玩家名（离线服自动计算 UUID）</span><input id="mc-owner_name" maxlength="16" autocomplete="off"></label>
+    <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" maxlength="48"></label>
+  </div>
+  <p>更换地图请使用新代号。私服玩家名、地图变更后需重新运行服务器启动脚本。生成密钥不会覆盖已有密钥，也不会启动服务器。</p>
+  <div class="form-row">
+    <button type="button" class="btn btn-ghost" data-action="initializeMinecraftBridge">生成桥接密钥</button>
+    <button type="button" class="btn btn-ghost" data-action="checkMinecraftBridge">检查桥接连接</button>
+  </div>
+  <p id="mc-bridge-result" role="status"></p>
+  <p id="mc-progress" role="status"></p>
+</div></div>
 <div class="card"><div class="cardhead"><h3>双人衣柜 · Figura</h3>
   <button type="button" class="btn btn-ghost btn-sm" data-action="scanMinecraftWardrobe">扫描并导入本机衣柜</button>
 </div><div class="cardbody">
@@ -128,6 +143,10 @@
   
   <p>以陪伴为主：接近你、一起走、保护你；采集与建造由你单独授权，不要求硬核生存。</p>
   <label class="checkbox-row"><input type="checkbox" id="mc-model_enabled">角色参与游戏聊天和高层决策（默认开启）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_wood">允许采木（附近一棵树，最多五段）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_crafting">允许用自己的材料合成工具和用品</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_smelting">允许使用附近空熔炉烧铁（最多八份）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_exploration">允许附近探索和寻找村庄线索</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_pickup">允许指定物品拾取（默认关闭）</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_defend">允许近距离敌对生物防守（默认关闭）</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_mining">允许可见铁矿采集（默认关闭；最多 8 个、8 格、120 秒，不跨重启继续）</label>
@@ -168,6 +187,21 @@
   </div>
   <label class="field"><span>和角色聊天（可直接问“刚进世界，我第一步做什么？”）</span><input type="text" id="mc-chat" maxlength="500"></label>
   <button class="btn btn-ghost" data-action="minecraftChat">发送</button>
+  <details><summary>一起生存与探索</summary>
+    <p>先保存对应能力授权。探索只走已加载区域，找到村民或钟会记作线索。自动建家需要同种建材 80 块，找不到空地会停下。</p>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["chop_tree"]'>采木</button>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["smelt_iron"]'>烧铁</button>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["explore"]'>探索附近</button>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["find_village"]'>找村庄线索</button>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["plan_home"]'>选址并建小屋</button>
+    <label class="field"><span>合成配方</span><select id="mc-recipe"></select></label>
+    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["craft"]'>合成一份</button>
+  </details>
+  <details><summary>新手手册</summary>
+    <label class="field"><span>输入问题，例如怎么烧铁</span><input id="mc-guide-query" maxlength="200"></label>
+    <button class="btn btn-ghost" data-action="lookupMinecraftGuide">查手册</button>
+    <div id="mc-guide-result" role="status"></div>
+  </details>
   <p id="minecraft-result" role="status"></p>
   <p>游戏内“停下”“停止”或 !pk stop 直接本地停车，不等待模型。单次动作最多 120 秒；“陪着我一起走”“跟随并保护我”在已授权会话内续租，停止或危险后不自动恢复。失联 15 秒停止并断开。</p>
   <pre id="minecraft-observation"></pre>

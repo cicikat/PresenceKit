@@ -410,3 +410,134 @@ async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime,
         await service.chat("随意挑选")
     assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
     await service.close()
+
+
+def test_private_world_names_and_bridge_key_are_not_interchangeable(runtime, tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin import auth
+    from admin.routers import minecraft
+    from integrations.minecraft.private import whitelist
+    cfg = MinecraftSettings(host="world", version="1.21.1", auth="offline", owner_name="Notch", username="Companion")
+    assert cfg.owner_uuid == "b50ad385-829d-3141-a216-7e7d7539ba7f"
+    assert whitelist(cfg)[0]["uuid"] == cfg.owner_uuid != whitelist(cfg)[1]["uuid"]
+    with pytest.raises(ValidationError):
+        MinecraftSettings(auth="offline", owner_name="Alice", username="alice")
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    path = tmp_path / "key"
+    monkeypatch.setenv("PRESENCEKIT_MINECRAFT_TOKEN_FILE", str(path))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    url = "/settings/minecraft/bridge-key"
+    with TestClient(app) as client:
+        assert client.post(url, headers={"Authorization":"Bearer activity"}).status_code == 403
+        assert not path.exists()
+        client.headers["Authorization"] = "Bearer admin"
+        assert client.post(url).json() == {"ready": True, "created": True}
+        secret = path.read_text()
+        assert len(secret) >= 32
+        assert client.post(url).json() == {"ready": True, "created": False}
+        assert path.read_text() == secret
+        assert "熔炉" in client.get("/settings/minecraft/guide", params={"q":"怎么烧矿"}).json()["items"][0]["tip"]
+
+
+@pytest.mark.asyncio
+async def test_survival_authorization_is_independent_of_combat_and_collection(runtime):
+    from core.activity.minecraft_companion import SURVIVAL
+    service, bridge, cfg, _ = runtime
+    await service.start()
+    for action in SURVIVAL:
+        with pytest.raises(MinecraftError, match="capability_disabled"):
+            await service.command(action)
+    await service.close()
+    cfg["minecraft"]["allow_crafting"] = True
+    await service.start()
+    with pytest.raises(MinecraftError, match="invalid_params"):
+        await service.command("craft", {"item":"tnt"})
+    await service.command("craft", {"item":"stone_pickaxe"})
+    assert bridge.calls[-1][1]["params"] == {"item":"stone_pickaxe"}
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_mc_http_keeps_raw_chat_local_world_progress_and_searchable_reference(runtime, monkeypatch):
+    import core.activity.minecraft as domain
+    from core.activity import minecraft_world as worlds
+    from core.tools.activity_records import query_activity_records
+    from admin import activity_dialogue
+    from admin.routers import minecraft, _common
+    service, bridge, cfg, principal = runtime
+    monkeypatch.setattr(domain, "get_service", lambda: service)
+    monkeypatch.setattr(minecraft, "get_service", lambda: service)
+    monkeypatch.setattr(_common, "active_char_id", lambda: principal[1])
+    monkeypatch.setattr(activity_dialogue, "get_config", lambda: {"scheduler": {"owner_id": principal[0]}})
+    async def forbidden(**kwargs):
+        pytest.fail("MC raw turn reached main history")
+    monkeypatch.setattr(activity_dialogue, "record_assistant_turn", forbidden)
+    await service.start()
+    body = minecraft.Chat(text="秘密暗号海星，怎么烧铁矿", request_id="fixture1")
+    result = await minecraft.chat(body)
+    assert result == await minecraft.chat(body)
+    assert len([1 for p,v in bridge.calls if p == "/v1/commands" and v["action"] == "say"]) == 1
+    service.snapshot["receipts"] = [{"action":"plan_home", "site":{"x":473, "y":64, "z":11},
+                                     "placed":80, "total":80, "status":"succeeded"}]
+    service.save_progress(service.binding)
+    assert "473" not in str(service.observation())
+    await service.close()
+    brief = worlds.summary(*principal, MinecraftSettings(**cfg["minecraft"]))
+    assert "建好小屋" in str(brief) and "采矿与冶炼" in str(brief) and "海星" not in str(brief) and "473" not in str(brief)
+    assert "海星" in await query_activity_records(principal[0], keyword="海星", char_id=principal[1])
+    assert "海星" not in await query_activity_records(principal[0], keyword="海星", char_id="other")
+    await service.start()
+    previous = worlds.for_game(service.binding)
+    assert previous["home"]["x"] == 473 and "海星" in str(previous["previous_chat"])
+    await service.close()
+    cfg["minecraft"]["world_id"] = "second"
+    await service.start()
+    assert worlds.for_game(service.binding) == {"previous_chat":[]}
+    await service.close()
+
+
+def test_remote_wardrobe_revalidates_received_content_and_paths(wardrobe_files, tmp_path, monkeypatch):
+    from integrations.minecraft.client import connect
+    w = wardrobe_files
+    w.scan()
+    key = next(iter(w.catalog()))
+    files = connect.export_pack(key)
+    monkeypatch.setattr(w, "root", lambda: tmp_path / "remote")
+    connect.import_pack(key, files)
+    assert connect.export_pack(key) == files
+    with pytest.raises(ValueError):
+        connect.import_pack(key, {**files, "../script.lua":"YQ=="})
+    with pytest.raises(ValueError):
+        connect.import_pack(key, {**files, "script.lua":"YQ=="})
+
+
+def test_remote_wardrobe_handshake_serves_only_the_current_lease(wardrobe_files, tmp_path, monkeypatch):
+    from io import BytesIO
+    from integrations.minecraft.client import connect
+    w = wardrobe_files
+    w.scan()
+    key = next(iter(w.catalog()))
+    files = connect.export_pack(key)
+    directory = tmp_path / "receiver"
+    directory.mkdir()
+    monkeypatch.setattr(w, "root", lambda: directory)
+    device = "abc123abc123abcd"
+    session = "a" * 32
+    lease = "\n".join(["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "-", key, session])
+    (directory / (device + ".live")).write_text(lease)
+    src, dst = BytesIO(), BytesIO()
+    for message in [{"instance":{"id":device,"name":"fixture","installed":True},"catalog":{key:"cap"}},
+                    files, {"ack":"-\nwaiting_for_players"}, [key]]:
+        connect.send(src, message)
+    src.seek(0)
+    with pytest.raises(EOFError):
+        connect.serve(src, dst)
+    dst.seek(0)
+    assert connect.receive(dst) == [key]
+    assert connect.receive(dst) == "ready"
+    assert connect.receive(dst) == lease
+    assert connect.receive(dst) == files
+    assert w.profiles()[device]["remote"] is True
+    assert (directory / (device + ".seen")).read_text() == "-\nwaiting_for_players"

@@ -9,9 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
 from core.activity import minecraft_wardrobe as wardrobe
-from core.activity.minecraft import MinecraftError, get_service
+from core.activity.minecraft import MinecraftError, get_service, public_receipt
 from core.activity.minecraft_bridge import BridgeError
-from core.activity.minecraft_settings import MinecraftSettings, readiness, settings
+from core.activity.minecraft_settings import MinecraftSettings, readiness, settings, bridge_token, initialize_token
 from core.config_loader import get_config, get_config_path
 
 router = APIRouter()
@@ -33,8 +33,14 @@ def view():
         observed = get_service().observation()
     except MinecraftError:
         observed = {"worker_alive": False, "active": False, "connection_state": "unavailable"}
-    return {"configured": cfg.model_dump(), "effective_state": readiness(cfg) if observed["worker_alive"] else "worker_offline",
-            "apply_mode": "hot_reload", "runtime": observed,
+    from core.activity import minecraft_world
+    try:
+        uid, char_id = get_service().principal()
+        world = minecraft_world.summary(uid, char_id, cfg)
+    except (MinecraftError, OSError, ValueError, KeyError):
+        world = {}
+    return {"progress": world, "configured": cfg.model_dump(), "effective_state": readiness(cfg) if observed["worker_alive"] else "worker_offline",
+            "apply_mode": "hot_reload", "runtime": observed, "bridge_key_ready": bool(bridge_token()),
             "defaults": MinecraftSettings().model_dump(), "routing": route_view()}
 
 
@@ -66,6 +72,33 @@ async def set_reaction_routing(body: ReactionRouting, auth=Depends(require_scope
     reload_config()
     await llm_client.reload_client()
     return route_view()
+
+
+@control_router.post("/settings/minecraft/bridge-key")
+async def create_bridge_key(auth=Depends(require_scopes("admin", strict=True))):
+    try:
+        return {"created": initialize_token(), "ready": bool(bridge_token())}
+    except (OSError, ValueError):
+        raise HTTPException(409, "bridge_key_file_unavailable") from None
+
+
+@control_router.get("/settings/minecraft/guide")
+async def handbook(q: str = Query(min_length=1, max_length=200), auth=Depends(require_scopes("admin"))):
+    from core.activity.minecraft_guide import search
+    return {"items": search(q)}
+
+
+@control_router.get("/settings/minecraft/check")
+async def check_bridge(auth=Depends(require_scopes("admin"))):
+    from core.activity.minecraft_bridge import HttpBridge
+    cfg = settings(get_config())
+    if not bridge_token():
+        return {"status": "missing_bridge_token"}
+    try:
+        result = await HttpBridge(cfg.bridge_url, bridge_token()).request("GET", "/v1/state")
+    except BridgeError as exc:
+        return {"status": "bridge_unavailable" if exc.code == "bridge_unavailable" else "bridge_rejected"}
+    return {"status": "verified" if result.get("protocol_version") == 1 else "incompatible_bridge"}
 
 
 @control_router.get("/settings/minecraft/wardrobe")
@@ -128,7 +161,9 @@ async def observation(session_id: str | None = Query(default=None, pattern=r"^[a
         saved = store.load_session(char_id, uid, "minecraft", session_id)
         if not saved:
             raise HTTPException(404, detail="session_not_found")
-        return {"session_id": saved.session_id, "status": saved.status, "state": saved.state}
+        state = dict(saved.state)
+        state["receipts"] = [public_receipt(r) for r in state.get("receipts", [])]
+        return {"session_id": saved.session_id, "status": saved.status, "state": state}
     return runtime.observation()
 
 
@@ -163,7 +198,7 @@ async def state(auth=Depends(require_scopes("activity"))):
 
 class Command(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    action: Literal["follow", "stop", "return", "pickup", "defend", "collect_iron", "approach", "accompany", "protect", "build_house"]
+    action: Literal["follow", "stop", "return", "pickup", "defend", "collect_iron", "approach", "accompany", "protect", "build_house", "chop_tree", "craft", "smelt_iron", "explore", "find_village", "plan_home"]
     params: dict = Field(default_factory=dict)
     command_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
 

@@ -1,6 +1,6 @@
-const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_defend', 'allow_mining', 'allow_building', 'model_enabled', 'reaction_enabled'];
+const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_defend', 'allow_mining', 'allow_building', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
-const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid'];
+const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
 let mcRoutingProfile = '';
 
 async function loadMinecraftPage() {
@@ -11,6 +11,15 @@ async function loadMinecraftPage() {
     document.getElementById('minecraft-status').textContent = `配置状态：${data.effective_state}；身体：${data.runtime.connection_state}；共玩：${data.runtime.active ? '进行中' : '未开始'}`;
     document.getElementById('minecraft-observation').textContent = JSON.stringify(data.runtime, null, 2);
     void loadMinecraftWardrobe(data.runtime.appearance);
+    mcEl('bridge-result').textContent = data.bridge_key_ready ? '已配置密钥，可检查连接' : '未配置桥接密钥';
+    mcEl('progress').textContent = data.progress?.progress?.length ? '本存档 · ' + data.progress.progress.join('、') : '本存档还没有共玩进度';
+    if (!mcEl('recipe').options.length) {
+      const recipes = {planks:'木板',stick:'木棍',crafting_table:'工作台',torch:'火把',furnace:'熔炉'};
+      for (const [tier, t] of Object.entries({wooden:'木',stone:'石',iron:'铁'}))
+        for (const [tool, label] of Object.entries({pickaxe:'镐',axe:'斧',shovel:'锹',sword:'剑'}))
+          recipes[tier + '_' + tool] = t + label;
+      for (const [key, name] of Object.entries(recipes)) mcEl('recipe').add(new Option(name, key));
+    }
     const routing = data.routing;
     mcRoutingProfile = routing.profile || '';
     const select = document.getElementById('mc-reaction-preset');
@@ -51,6 +60,7 @@ async function minecraftSession(operation) {
 async function minecraftCommand(action) {
   try {
     const params = action === 'collect_iron' ? {count: Number(document.getElementById('mc-collect-count').value), radius: Number(document.getElementById('mc-collect-radius').value)} : {};
+    if (action === 'craft') params.item = mcEl('recipe').value;
     if (action === 'build_house') {
       params.material = document.getElementById('mc-build-material').value;
       for (const axis of ['x', 'y', 'z']) {
@@ -163,4 +173,54 @@ async function saveMinecraftWardrobe() {
     renderMinecraftWardrobe(await api('PUT', '/settings/minecraft/wardrobe', body), body.instance);
     mcEl('wardrobe-result').textContent = '已保存，刷新可查看联机加载状态。';
   } catch (error) { toast('保存失败，请重新扫描衣柜并检查搭配', 'err'); }
+}
+
+function minecraftPrivatePreset() {
+  mcEl('host').value = 'world';
+  mcEl('version').value = '1.21.1';
+  mcEl('port').value = 25565;
+  if (mcEl('auth').value !== 'offline') mcEl('username').value = '';
+  mcEl('auth').value = 'offline';
+  mcEl('owner_uuid').value = '';
+  mcEl('world_id').value ||= 'world';
+  mcEl('username').value ||= 'Companion';
+  mcEl('owner_name').focus();
+  mcEl('bridge-result').textContent = '请填写你的玩家名，确认上方的角色名，勾选启用并保存配置。';
+}
+
+async function initializeMinecraftBridge() {
+  try {
+    const result = await api('POST', '/settings/minecraft/bridge-key');
+    mcEl('bridge-result').textContent = result.created ? '已创建密钥，请在服务器启动游戏桥。' : '已有密钥，保持不变。';
+  } catch (error) { mcEl('bridge-result').textContent = '创建失败，请检查管理员权限及密钥文件。'; }
+}
+
+async function checkMinecraftBridge() {
+  try {
+    const result = await api('GET', '/settings/minecraft/check');
+    mcEl('bridge-result').textContent = ({verified:'桥接鉴权成功，尚需单独确认进服状态', missing_bridge_token:'请先生成密钥',
+      bridge_rejected:'桥接拒绝请求，请检查密钥',bridge_unavailable:'桥接未连接，请检查容器和地址',
+      incompatible_bridge:'桥接版本不兼容'})[result.status] || '未确认';
+  } catch (error) { mcEl('bridge-result').textContent = '无法检查连接'; }
+}
+
+async function lookupMinecraftGuide() {
+  const q = mcEl('guide-query').value.trim();
+  if (!q) return;
+  const output = mcEl('guide-result');
+  try {
+    const {items} = await api('GET', '/settings/minecraft/guide?q=' + encodeURIComponent(q));
+    output.replaceChildren();
+    for (const item of items) {
+      const link = document.createElement('a');
+      link.href = item.source;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = ' Minecraft 教程';
+      const line = document.createElement('p');
+      line.append(document.createTextNode(item.tip), link);
+      output.append(line);
+    }
+    if (!items.length) output.textContent = '手册没有匹配条目，试试“木镐”“村庄”或“熔炉”。';
+  } catch (error) { output.textContent = '手册读取失败'; }
 }

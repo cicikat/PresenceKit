@@ -1,8 +1,9 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { visibleIron, startCollect, stepCollect } from './collect.mjs';
-import { validBuildParams, startBuild, stepBuild } from './build.mjs';
+import { CRAFT, JOBS, startJob } from './survival.mjs';
+import { validBuildParams, startBuild, stepBuild, planHome } from './build.mjs';
 
-const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'approach', 'accompany', 'protect', 'build_house']);
+const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
 const HOSTILES = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const UUID = /^[0-9a-f-]{32,36}$/i;
@@ -93,7 +94,7 @@ export class Body {
         terrain: 'local_loaded_only'
       } : null,
       current: this.current ? { command_id: this.current.command_id, action: this.current.action,
-        stage: this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
+        stage: this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
         placed: this.current.build?.index, total: this.current.build?.targets.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
       event_seq: this.sequence
@@ -102,7 +103,7 @@ export class Body {
   halt(reason = 'canceled') {
     const bot = this.bot;
     if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); bot.pvp?.stop(); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
-    if (this.current) this.finish(this.current.command_id, this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
+    if (this.current) this.finish(this.current.command_id, this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
   }
   finish(id, status, error = null) {
     const r = this.receipts.get(id); if (!r || r.status !== 'running') return;
@@ -118,7 +119,8 @@ export class Body {
     this.check(input);
     if (!ID.test(input.command_id || '') || !ACTIONS.has(input.action) || !Number.isFinite(input.expires_at) || input.expires_at <= this.now() || input.expires_at > this.now() + 120000) throw new Fault('invalid_command', 422);
     if (input.action !== 'stop' && input.owner_stop_revision !== undefined && input.owner_stop_revision !== this.localStopRevision) throw new Fault('owner_stopped_since_snapshot');
-    const p = input.params || {}; strict(p, input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : input.action === 'build_house' ? ['material', 'x', 'y', 'z'] : []);
+    const p = input.params || {}; strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : input.action === 'build_house' ? ['material', 'x', 'y', 'z'] : []);
+    if (input.action === 'craft' && !CRAFT.has(p.item)) throw new Fault('invalid_recipe', 422);
     if (input.action === 'build_house' && !validBuildParams(p)) throw new Fault('invalid_build', 422);
     if (input.action === 'collect_iron' && (!Number.isInteger(p.count) || p.count < 1 || p.count > 8 || !Number.isInteger(p.radius) || p.radius < 1 || p.radius > 8)) throw new Fault('invalid_collection', 422);
     if (input.action === 'say' && (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 240 || /[\r\n\u0000-\u001f]/.test(p.text) || p.text.trimStart().startsWith('/'))) throw new Fault('invalid_chat', 422);
@@ -127,11 +129,14 @@ export class Body {
     const old = this.receipts.get(input.command_id);
     if (old) { if (old.digest !== digest) throw new Fault('command_conflict'); return { ...old, digest: undefined }; }
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
-    if (!['stop', 'say'].includes(input.action) && this.current) throw new Fault('body_busy');
+    const changeTask = (JOBS.includes(input.action) || ['plan_home','build_house','collect_iron'].includes(input.action))
+      && ['approach','follow','accompany'].includes(this.current?.action);
+    if (!['stop', 'say'].includes(input.action) && this.current && !changeTask) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null }; }
       throw new Fault('receipt_limit');
     }
+    if (changeTask) this.halt('owner_task');
     const receipt = { command_id: input.command_id, action: input.action, status: 'running', accepted_at: this.now(), error: null, digest };
     this.receipts.set(input.command_id, receipt);
     if (input.action === 'stop') { this.halt('owner_stop'); this.finish(input.command_id, 'succeeded'); }
@@ -172,6 +177,8 @@ export class Body {
     if (command.action === 'collect_iron') {
       try { startCollect(this, command); } catch (e) { throw new Fault(['no_visible_iron', 'pickaxe_unavailable'].includes(e.message) ? e.message : 'collection_unavailable'); }
     }
+    if (JOBS.includes(command.action)) startJob(this, command);
+    if (command.action === 'plan_home') planHome(this, command);
     if (command.action === 'build_house') startBuild(this, command);
     if (command.action === 'pickup') {
       const entity = bot.entities[command.params.entity_id];
@@ -189,7 +196,8 @@ export class Body {
     if (c.action === 'approach' && owner.position.distanceTo(bot.entity.position) <= 2) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'pickup' && !bot.entities[c.params.entity_id]) { this.halt('item_disappeared'); const r = this.receipts.get(c.command_id); r.status = 'outcome_unknown'; }
     if (c.action === 'collect_iron') stepCollect(this, c);
-    if (c.action === 'build_house') stepBuild(this, c);
+    if (c.job && (c.job.dimension !== bot.game.dimension || this.snapshot().game.threats.length)) return this.halt('job_unsafe');
+    if (c.build) stepBuild(this, c);
     if (['defend', 'protect'].includes(c.action)) {
       if (!c.defendReady) return;
       const target = Object.values(bot.entities).find(e => HOSTILES.has(e.name) && e.position.distanceTo(owner.position) <= 6 && e.position.distanceTo(bot.entity.position) <= 6);

@@ -9,7 +9,9 @@
 
 ## 工单284当前合同
 
-Reality 活动对话由同一 owner/char 的 canonical turn sink 落盘，使用原有脱敏、来源与回合去重。阅读、棋局和 Minecraft 保留独立交互界面；回复只由调用窗口消费，不进行全局主聊天伪流转播。结构化棋步、页面正文、文件和工具回执不批量转换成聊天消息。Dream 隔离不变。
+除 Minecraft 外，Reality 活动对话由同一 owner/char 的 canonical turn sink 落盘，使用原有脱敏、来源与回合去重。阅读、棋局和 Minecraft 保留独立交互界面；回复只由调用窗口消费，不进行全局主聊天伪流转播。结构化棋步、页面正文、文件和工具回执不批量转换成聊天消息。Dream 隔离不变。
+
+Minecraft 的游戏内和 HTTP 对话都只保留在活动 transcript。HTTP 请求沿用回执和 request_id 去重，msg_id 为空。按 owner、角色、服务器、端口与存档代号隔离进度；主聊天仅带话题、已确认进度与最近两个会话的原文引用，可用 query_activity_records 查证。旧的主聊天记录不回删。以下主历史写入与分段摘录规则仅用于其他活动。
 
 活动请求可携带 request_id，重试须复用同一值；返回 turn_id、msg_id、request_id、source_ref。配置 owner 是服务端身份，客户端不能用 uid 切换用户。新状态使用 revision 比较写入，旧快照拒绝覆盖；state_events 保留实际状态变化。活动对话的 canonical event 携带 activity_record 引用，派生记忆可通过源 event 回到完整分页记录。旧局部 transcript 可原地查询，不自动导入历史或增加指标。
 

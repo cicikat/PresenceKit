@@ -1,0 +1,38 @@
+# Overlay only. Both public-facing ports stay on loopback. Use an SSH tunnel.
+services:
+  body:
+    user: "${MC_SERVICE_UID:?backend user required}:${MC_SERVICE_GID:?backend group required}"
+    depends_on:
+      world:
+        condition: service_healthy
+  world:
+    image: itzg/minecraft-server:java21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:25565:25565"
+    environment:
+      EULA: "${MC_EULA:?read and accept Minecraft EULA first}"
+      VERSION: "1.21.1"
+      TYPE: VANILLA
+      ONLINE_MODE: "FALSE"
+      ENFORCE_SECURE_PROFILE: "FALSE"
+      ENABLE_WHITELIST: "TRUE"
+      ENFORCE_WHITELIST: "TRUE"
+      WHITELIST_FILE: "/config/players.json"
+      OVERRIDE_WHITELIST: "TRUE"
+      MAX_PLAYERS: "2"
+      DIFFICULTY: easy
+      PVP: "FALSE"
+      LEVEL: "${MC_LEVEL:?choose a world}"
+      VIEW_DISTANCE: "7"
+      SIMULATION_DISTANCE: "5"
+      INIT_MEMORY: 1G
+      MAX_MEMORY: 2G
+      ENABLE_RCON: "FALSE"
+    volumes:
+      - private_world:/data
+      - "${MC_PLAYERS_FILE:?missing whitelist}:/config/players.json:ro"
+    mem_limit: 3g
+    stop_grace_period: 90s
+volumes:
+  private_world:

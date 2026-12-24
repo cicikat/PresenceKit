@@ -19,6 +19,12 @@ class MinecraftSettings(BaseModel):
     username: str = ""
     auth: Literal["microsoft", "offline"] = "microsoft"
     owner_uuid: str = ""
+    world_id: str = Field(default="world", pattern=r"^[a-zA-Z0-9_-]{1,48}$")
+    owner_name: str = Field(default="", pattern=r"^[A-Za-z0-9_]{0,16}$")
+    allow_wood: bool = False
+    allow_crafting: bool = False
+    allow_smelting: bool = False
+    allow_exploration: bool = False
     allow_pickup: bool = False
     allow_defend: bool = False
     allow_mining: bool = False
@@ -32,6 +38,10 @@ class MinecraftSettings(BaseModel):
 
     @model_validator(mode="after")
     def offline_player_name(self):
+        if self.auth == "offline" and self.owner_name:
+            if self.owner_name.lower() == self.username.lower():
+                raise ValueError("two distinct player names required")
+            self.owner_uuid = offline_uuid(self.owner_name)
         if self.auth == "offline" and self.username and (
             len(self.username) > 16 or not all(c.isascii() and (c.isalnum() or c == "_") for c in self.username)
         ):
@@ -82,9 +92,33 @@ def settings(config: dict) -> MinecraftSettings:
     return MinecraftSettings.model_validate(config.get("minecraft", {}))
 
 
-def bridge_token() -> str:
+def offline_uuid(name: str) -> str:
+    # Java UUID.nameUUIDFromBytes for the exact offline player name.
+    import hashlib
+    from uuid import UUID
+    return str(UUID(bytes=hashlib.md5(("OfflinePlayer:" + name).encode(), usedforsecurity=False).digest(), version=3))
+
+
+def token_file() -> Path:
     from core.config_loader import get_config_path
-    path = os.environ.get("PRESENCEKIT_MINECRAFT_TOKEN_FILE") or str(get_config_path().parent / ".env.minecraft.bridge-token")
+    return Path(os.environ.get("PRESENCEKIT_MINECRAFT_TOKEN_FILE") or get_config_path().parent / ".env.minecraft.bridge-token")
+
+
+def initialize_token() -> bool:
+    import secrets
+    try:
+        fd = os.open(token_file(), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        if not bridge_token():
+            raise ValueError("invalid_existing_token")
+        return False
+    with os.fdopen(fd, "w", encoding="ascii") as stream:
+        stream.write(secrets.token_urlsafe(48))
+    return True
+
+
+def bridge_token() -> str:
+    path = token_file()
     try:
         token = Path(path).read_text(encoding="utf-8").strip()
         return token if 32 <= len(token) <= 256 else ""

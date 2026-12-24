@@ -139,9 +139,16 @@ def preferences(uid, char_id):
     return get_paths().activity_sessions_root(uid=uid, char_id=char_id, activity_type="minecraft") / "wardrobe.json"
 
 
+def profiles():
+    result = read_json(root() / "remote-instances.json")
+    for key, (name, game) in instances().items():
+        result[key] = {"id": key, "name": name, "installed": (game / "mods" / "presence-wardrobe.jar").is_file()}
+    return result
+
+
 def save(uid, char_id, choice: Choice):
     known = catalog()
-    if choice.instance not in instances() or any(
+    if choice.instance not in profiles() or any(
         key and (key not in known or not (root() / "avatars" / key).is_dir())
         for key in [choice.owner, choice.agent, *choice.allowed]
     ) or "" in choice.allowed:
@@ -165,9 +172,7 @@ def active(prefs):
 
 def view(uid, char_id):
     prefs = read_json(preferences(uid, char_id))
-    return {"instances": [{"id": key, "name": name,
-                            "installed": (game / "mods" / "presence-wardrobe.jar").is_file()}
-                           for key, (name, game) in instances().items()],
+    return {"instances": list(profiles().values()),
             "outfits": catalog(), "selected": active(prefs),
             "choices": {k: v for k, v in prefs.items() if k != "selected"}}
 

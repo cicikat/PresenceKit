@@ -8,11 +8,16 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from core.activity import minecraft_wardrobe as wardrobe, store, transcript
+from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, minecraft_guide, store, transcript
+from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
 from core.dream.dream_state import DreamGuardStatus, get_reality_guard_status
+
+
+def public_receipt(receipt):
+    return {k: v for k, v in receipt.items() if k not in ("site", "clue")}
 
 
 class MinecraftError(RuntimeError):
@@ -38,6 +43,8 @@ class Binding:
     goal_renewed_at: float = 0
     wardrobe_instance: str = ""
     appearance: str | None = None
+    world: str = ""
+    progress_error: bool = False
 
 
 class MinecraftService:
@@ -93,13 +100,21 @@ class MinecraftService:
             except (ValueError, OSError, KeyError):
                 b.appearance = "wardrobe_unavailable"
 
+    def save_progress(self, b, *, chat=""):
+        try:
+            minecraft_world.observe(b, self.snapshot, chat=chat)
+            b.progress_error = False
+        except (OSError, ValueError, KeyError):
+            b.progress_error = True
+
     def observation(self) -> dict:
         b = self.binding
         return {"worker_alive": self.worker_alive, "active": b is not None,
-                "appearance": b.appearance if b else None,
+                "appearance": b.appearance if b else None, "progress_error": bool(b and b.progress_error),
                 "connection_state": self.snapshot.get("status", "unavailable"),
                 "snapshot_age_seconds": max(0, time.time() - self.snapshot.get("observed_at", 0) / 1000) if self.snapshot.get("observed_at") else None,
-                "current": self.snapshot.get("current"), "receipts": self.snapshot.get("receipts", [])[-30:],
+                "current": self.snapshot.get("current"),
+                "receipts": [public_receipt(r) for r in self.snapshot.get("receipts", [])[-30:]],
                 "error": self.last_error, "model_calls": b.model_calls if b else 0,
                 "dropped_messages": self.dropped_messages,
                 "last_model_latency_seconds": self.last_model_latency_seconds,
@@ -131,6 +146,7 @@ class MinecraftService:
                 if snapshot.get("protocol_version") != 1 or snapshot.get("session_id") != session.session_id or not isinstance(snapshot.get("connection_epoch"), str):
                     raise BridgeError("invalid_bridge_response")
                 binding = Binding(uid, char_id, session.session_id, snapshot["connection_epoch"], self.digest(cfg))
+                binding.world = minecraft_world.key(cfg)
                 binding.route_digest = self.route_digest()
                 if not self.valid(binding):
                     await bridge.request("POST", "/v1/disconnect", {"session_id": session.session_id, "connection_epoch": binding.epoch})
@@ -166,6 +182,7 @@ class MinecraftService:
             except BridgeError:
                 pass  # Body lease expires independently; never claim a successful disconnect.
             finally:
+                self.save_progress(b)
                 session = store.load_session(b.char_id, b.uid, "minecraft", b.session_id)
                 if session:
                     session.state = {"connection": "closed", "close_reason": reason,
@@ -194,11 +211,18 @@ class MinecraftService:
                 raise MinecraftError("authority_changed")
             cfg = settings(self.config())
             params = params or {}
-            if action not in {"follow", "stop", "return", "pickup", "defend", "say", "collect_iron", "approach", "accompany", "protect", "build_house"}:
+            if action not in {"follow", "stop", "return", "pickup", "defend", "say", "collect_iron", "approach", "accompany", "protect", "build_house", *SURVIVAL}:
                 raise MinecraftError("invalid_action")
             if action == "pickup" and not cfg.allow_pickup or action in {"defend", "protect"} and not cfg.allow_defend:
                 raise MinecraftError("capability_disabled")
-            if action == "build_house":
+            if action in SURVIVAL:
+                if not getattr(cfg, SURVIVAL[action]):
+                    raise MinecraftError("capability_disabled")
+                try:
+                    validate_survival(action, params)
+                except ValueError:
+                    raise MinecraftError("invalid_params") from None
+            elif action == "build_house":
                 if not cfg.allow_building:
                     raise MinecraftError("capability_disabled")
                 from core.activity.minecraft_build import BuildParams
@@ -288,6 +312,7 @@ class MinecraftService:
                 b.revision += 1
                 b.companion_goal = None
             self.snapshot = snapshot
+            self.save_progress(b)
             self.sync_appearance()
             current = snapshot.get("current") or {}
             if b.companion_goal and current.get("action") == b.companion_goal and time.monotonic() - b.goal_renewed_at > 90:
@@ -383,9 +408,14 @@ class MinecraftService:
             except (ValueError, OSError, KeyError):
                 outfits = {}
             facts = {k: v for k, v in self.snapshot.items() if k != "bot_uuid"}
+            try:
+                facts["world_save"] = minecraft_world.for_game(b)
+            except (LookupError, OSError, ValueError):
+                facts["world_save"] = {"status": "unavailable"}
+            facts["handbook"] = minecraft_guide.search(text)
             plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
-                "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining")},
+                "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining", *SURVIVAL.values())},
                 "accepted_fast_action": fast["action"] if fast else None})
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
@@ -408,6 +438,7 @@ class MinecraftService:
             for kind, content in (("user_chat", text), ("assistant_chat", plan.reply)):
                 transcript.append_entry(b.char_id, b.uid, "minecraft", b.session_id,
                                         {"type": kind, "text": content, "ts": store.now_iso()})
+            self.save_progress(b, chat=text)
             return {"reply": plan.reply, "receipt": receipt, "chat_receipt": sent}
         except asyncio.CancelledError:
             raise

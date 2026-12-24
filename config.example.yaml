@@ -1080,6 +1080,12 @@ minecraft:
   username: ''
   auth: microsoft
   owner_uuid: ''
+  owner_name: ''     # 隔离私服按玩家名推导离线 UUID
+  world_id: world    # 更换地图时使用不同的存档代号
+  allow_wood: false
+  allow_crafting: false
+  allow_smelting: false
+  allow_exploration: false
   allow_pickup: false
   allow_defend: false
   allow_mining: false           # 可见铁矿：最多8个/8格/120秒，不跨重启续做

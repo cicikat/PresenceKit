@@ -142,6 +142,11 @@ def build_persona_head(state) -> None:
         _owner = str(_continuity_config().get("scheduler", {}).get("owner_id") or "")
         if _owner and _owner == str(user_id):
             _sessions = list_sessions(_owner, char_id, limit=3, active_only=True)["items"]
+            from core.activity.minecraft_world import summary as _mc_summary
+            from core.activity.minecraft_settings import settings as _mc_settings
+            _progress = _mc_summary(_owner, char_id, _mc_settings(_continuity_config()))
+            if _progress:
+                _sessions.append(_progress)
             if _sessions:
                 messages.append({"role": "system", "_layer": "activity_continuity",
                     "_drop_priority": 10, "content": _pt('真实活动状态引用（状态以记录为准，可用query_activity_records回读）：') + str(_sessions)})

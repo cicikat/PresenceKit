@@ -91,6 +91,15 @@ def reality_dialogue(kind, *, assistant_only=False):
                                "turn_id": uuid.uuid4().hex}
                     if not safe_write_json(receipt_path, receipt):
                         raise HTTPException(503, "activity receipt persistence failed")
+                if kind == "minecraft":
+                    # Full turns already live in the scoped game transcript. Only the
+                    # receipt-derived world summary enters ordinary chat context.
+                    response = receipt["response"] | {"turn_id": receipt["turn_id"], "msg_id": None,
+                        "request_id": request_id, "source_ref": f"activity:{kind}:{sid}:dialogue"}
+                    receipt.update(status="completed", response=response)
+                    if not safe_write_json(receipt_path, receipt):
+                        raise HTTPException(503, "activity receipt persistence failed")
+                    return response
                 context = EventContext.from_ingress(
                     uid=uid, char_id=char_id, ingress_event_id=f"activity:{kind}:{sid}:{key}",
                     dedupe_key=key, source="user_chat", channel=f"activity:{kind}",
