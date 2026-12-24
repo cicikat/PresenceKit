@@ -448,6 +448,7 @@ class RealityContextReader:
 
         # Context fetching is read-only; clock time never invents a mood.
 
+        forced_dream_id = ""
         # Dream impression — forced for the exact post-exit rounds, then topic recall.
         try:
             from core.dream.impression_loader import load_impression_text as _load_imp
@@ -471,6 +472,11 @@ class RealityContextReader:
                 _forced_left = max(0, int(_dream_state.get("forced_impression_rounds_left", 0)))
             except (TypeError, ValueError):
                 _forced_left = 0
+            if (_dream_state.get("char_id") != char_id
+                    or _dream_state.get("last_dream_mode", "sandbox") != "sandbox"):
+                _forced_left = 0
+            if _forced_left:
+                forced_dream_id = str(_dream_state.get("last_dream_id") or "")
             dream_impression_text = _load_imp(
                 uid,
                 char_id=char_id,
@@ -740,6 +746,7 @@ class RealityContextReader:
             "memory_dossier_context":   memory_dossier_context,
             "mid_term":                 mid_term_text,
             "dream_impression_text":    dream_impression_text,
+            "_forced_dream_id": forced_dream_id,
             "coplay_context_text":      coplay_context_text,
             "coplay_residue_text":    coplay_residue_text,
             "coplay_recall_text":       coplay_recall_text,

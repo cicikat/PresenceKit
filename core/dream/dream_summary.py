@@ -55,7 +55,8 @@ async def generate_summary(
         logger.info(f"[dream_summary] empty archive uid={uid} dream_id={dream_id}, skip")
         return "skipped"
 
-    dialogue = _format_dialogue(turns)
+    from core.dream.dialogue_sample import sample_dialogue
+    dialogue = sample_dialogue(turns, 2000)
     data = await _llm_strip_scene(dialogue, llm_client, char_id=char_id)
 
     if not data:
@@ -120,16 +121,6 @@ def _load_archive(archive_path: Path) -> list[dict[str, Any]]:
     return turns
 
 
-def _format_dialogue(turns: list[dict[str, Any]]) -> str:
-    lines: list[str] = []
-    for t in turns:
-        role = t.get("role", "?")
-        content = (t.get("content") or "")[:200]
-        if content:
-            lines.append(f"[{role}] {content}")
-    return "\n".join(lines)
-
-
 async def _llm_strip_scene(
     dialogue: str, llm_client, *, char_id: str = DEFAULT_CHAR_ID
 ) -> dict[str, Any]:
@@ -139,7 +130,7 @@ async def _llm_strip_scene(
             raw = await llm_client.chat(
                 messages=[
                     {"role": "system", "content": _STRIP_SCENE_SYSTEM},
-                    {"role": "user", "content": f"梦境对话：\n{dialogue[:2000]}"},
+                    {"role": "user", "content": f"梦境对话：\n{dialogue}"},
                 ],
                 max_tokens_override=400,
                 char_id=char_id,

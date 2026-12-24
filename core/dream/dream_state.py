@@ -272,16 +272,21 @@ def configured_forced_impression_rounds() -> int:
         return _FORCED_ROUNDS
 
 
-def consume_forced_impression_round(user_id: str | int, *, reality_owner_turn: bool) -> int:
+def consume_forced_impression_round(
+    user_id: str | int, *, reality_owner_turn: bool, char_id: str = "", dream_id: str = "",
+) -> int:
     """Consume one forced round only for a real user-driven reality turn."""
     state = read_state(user_id)
     try:
         remaining = max(0, int(state.get("forced_impression_rounds_left", 0)))
     except (TypeError, ValueError):
         remaining = 0
+    if char_id and (state.get("char_id") != char_id or state.get("last_dream_id") != dream_id
+                    or state.get("status") not in {"REALITY_CHAT", "REALITY_AFTERGLOW"}):
+        return remaining
     if reality_owner_turn and remaining > 0:
         state["forced_impression_rounds_left"] = remaining - 1
-        write_state(user_id, state)
+        write_state_if_version(user_id, state, expected_version=state.get("state_version", 0))
     return remaining
 
 

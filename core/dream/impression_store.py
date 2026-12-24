@@ -55,6 +55,8 @@ def save_impressions(uid: str, entries: list[dict[str, Any]], *, char_id: str = 
 def append_impression(uid: str, entry: dict[str, Any], *, char_id: str = DEFAULT_CHAR_ID) -> bool:
     """Append one impression, decay existing weights, enforce 50-entry cap."""
     entries = load_impressions(uid, char_id=char_id)
+    if entry.get("dream_id") and any(e.get("dream_id") == entry["dream_id"] for e in entries):
+        return True
     entries = _apply_decay(entries)
 
     stamped = {**_SENTINEL, **entry}
@@ -75,7 +77,7 @@ def get_active_impressions(
     if now is None:
         now = time.time()
     entries = load_impressions(uid, char_id=char_id)
-    entries = _apply_decay(entries)
+    entries = _apply_decay(entries, now)
     active = [
         e for e in entries
         if now < float(e.get("decay_after", 0)) and float(e.get("weight", 0)) > 0.05
@@ -84,8 +86,9 @@ def get_active_impressions(
     return active
 
 
-def _apply_decay(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    now = time.time()
+def _apply_decay(entries: list[dict[str, Any]], now: float | None = None) -> list[dict[str, Any]]:
+    if now is None:
+        now = time.time()
     result = []
     for e in entries:
         last = float(e.get("last_decay_ts") or e.get("ts") or now)

@@ -183,6 +183,11 @@ class Pipeline:
         except Exception:
             pass
         messages, debug_info = prompt_builder.build_from_context(prompt_context)
+        # Freeze the result after ablation, pruning and section grouping.
+        impression = context.get("dream_impression_text")
+        context["_dream_injected"] = bool(impression and any(
+            impression in str(message.get("content") or "") for message in messages
+        ))
         if self.character_state.is_active_character(_char_id):
             self.character_state.author_note_extra = ""
         debug_info["pending_paths"] = _pending_paths

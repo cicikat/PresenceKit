@@ -14,12 +14,7 @@ _AVATAR_DIRECTIVE_COOLDOWN_SEC = 5.0
 
 
 def _detect_dream_echo(user_id: str, char_id: str, content: str, reply: str) -> bool:
-    """Read-only check：本轮是否携带梦境印象回流（Brief 79）。
-    只读本地印象文件 + tag 匹配，毫秒级、无 LLM，不消费 forced_impression_rounds_left
-    ——计数器消费仍然只在 post_process_slow 的 consume_forced_impression_round 里发生一次，
-    这里可以安全地在 post_process_critical（capture_turn 之前）提前调用一次判定来源标记。
-    fail-open：读取异常按无回流处理。
-    """
+    """Compatibility fallback for callers without a prompt snapshot."""
     try:
         from core.dream.dream_state import read_state as _read_dream_state
         from core.dream.impression_loader import load_impression_text as _load_imp_for_echo
@@ -139,6 +134,7 @@ class TurnEffects:
         provenance_source: str = "",
         event_channel: str = "",
         event_source: str = "",
+        dream_injected: bool | None = None,
         visible_reply: str | None = None,
         raw_user_text: str | None = None,
         media_refs: list[dict] | None = None,
@@ -159,11 +155,7 @@ class TurnEffects:
         frozen_scope: 如果传入，直接使用该 scope，跳过 _current_reality_scope()（N1）。
 
         web_echo / coplay_echo（Brief 79）：本轮是否携带 web 搜索召回 / coplay 演出内容，
-        由调用方（turn_sink.record_assistant_turn）透传。连同本地重新判定的梦境印象回流
-        一起换算成 event_log 的 source 标记，堵住 event_log_salvage 抢救链绕过固化隔离的
-        通路。dream_echo 在这里独立重新判定（只读，不消费 forced_impression_rounds_left），
-        与 post_process_slow 里那份用于 mid_term 跳过判断的 dream_echo 各自独立求值，
-        两处判定逻辑一致（同一个 detect_dream_echo），只是求值时机不同。
+        由调用方传入。梦境来源优先使用实际提示词快照，随关键写入结果传给异步后处理。
         """
         from core.write_envelope import WriteEnvelope
         if envelope is None:
@@ -178,6 +170,9 @@ class TurnEffects:
         char_id = scope.character_id
         assert char_id is not None
         scope_payload = scope.to_payload()
+        dream_echo = provenance_source == "dream_echo" or (
+            dream_injected if dream_injected is not None else _detect_dream_echo(user_id, char_id, content, reply)
+        )
 
         from core.memory import locks as _locks
         from core.error_handler import log_error
@@ -224,16 +219,10 @@ class TurnEffects:
             # ── capture_turn：写 short_term + event_log（含 turn_id 血缘）───
             try:
                 from core.memory.fixation_pipeline import capture_turn as _capture_turn
-                _source = provenance_source
-                if _pin_echo and _source != "dream_echo":
-                    _source = "tool_pin"
-                if not _source:
-                    _source = (
-                        "dream_echo" if _detect_dream_echo(user_id, char_id, content, reply)
-                        else "web" if web_echo
-                        else "coplay" if coplay_echo
-                        else ""
-                    )
+                _source = (
+                    "dream_echo" if dream_echo else "tool_pin" if _pin_echo else provenance_source
+                    or ("web" if web_echo else "coplay" if coplay_echo else "")
+                )
                 _capture_turn_kwargs = {
                     "turn_id": _turn_id,
                     "trigger_name": trigger_name,
@@ -328,6 +317,7 @@ class TurnEffects:
         return {
             "turn_id": _turn_id,
             "critical_written": _critical_written,
+            "dream_echo": dream_echo,
             "emotion": "neutral",
             "char_id": char_id,
             "scope_payload": scope_payload,
@@ -379,6 +369,10 @@ class TurnEffects:
         from core.post_process import slow_queue
 
         char_id = critical_result["char_id"]
+        _dream_echo = critical_result.get("dream_echo")
+        if _dream_echo is None:
+            _dream_echo = _detect_dream_echo(user_id, char_id, content, reply)
+        _dream_echo = provenance_source == "dream_echo" or _dream_echo
         scope_payload = critical_result["scope_payload"]
         _turn_id = critical_result["turn_id"]
         _should_update_profile = critical_result["should_update_profile"]
@@ -445,7 +439,7 @@ class TurnEffects:
                 and envelope.source in (SourceType.USER_CHAT, SourceType.QQ, SourceType.WECHAT)
                 and critical_result.get("critical_written")
                 and not web_echo and not coplay_echo and not provenance_source
-                and not _detect_dream_echo(user_id, char_id, content, reply)):
+                and not _dream_echo):
             try:
                 from core import affective_appraisal
                 from core.memory import mood_state as _mood
@@ -466,21 +460,6 @@ class TurnEffects:
 
         # ── 入慢队列 ───────────────────────────────────────────
         _mt_tags = list(_reality_tags)
-
-        # Consolidation is silent exactly when this turn is a forced injection
-        # or a topic-recall hit. Read before consuming so the third forced turn
-        # still carries dream_echo=True.
-        _dream_echo = provenance_source == "dream_echo" or _detect_dream_echo(user_id, char_id, content, reply)
-        try:
-            from core.dream.dream_state import consume_forced_impression_round
-            consume_forced_impression_round(
-                user_id, reality_owner_turn=not bool(trigger_name)
-            )
-        except Exception as _consume_error:
-            logger.warning(
-                "[pipeline.post_process_slow] forced impression counter failed uid=%s: %s",
-                user_id, _consume_error,
-            )
 
         # 若 emotion 显著，handler 内部会自动入队 reflect_to_episodic（eager）
         if envelope.can_write_memory:

@@ -254,6 +254,8 @@ async def record_assistant_turn(
     frozen_scope=None,
     char_id: Optional[str] = None,
     web_echo: bool = False,
+    dream_injected: bool | None = None,
+    forced_dream_id: str = "",
     coplay_echo: bool = False,
     loop_executed: bool = False,
     provenance_source: str = "",
@@ -316,6 +318,8 @@ async def record_assistant_turn(
         provenance_source = "dream_echo"
         signal("isolated")
     source = TurnSource(source)
+    if dream_injected:
+        provenance_source = "dream_echo"
     _validate_inputs(assistant_text, source, trigger_name, user_text)
     if effects is None:
         raise RuntimeError("Turn effects must be supplied by the caller")
@@ -394,12 +398,22 @@ async def record_assistant_turn(
             provenance_source=provenance_source,
             event_channel=ledger_channel,
             event_source=source.value,
+            **({"dream_injected": dream_injected} if dream_injected is not None else {}),
             visible_reply=visible_text,
             raw_user_text=raw_user_text,
             media_refs=media_refs,
             reply_context=reply_context,
             event_context=event_context,
         )
+
+        if (forced_dream_id and char_id and source == TurnSource.USER_CHAT and not is_group
+                and not trigger_name and envelope.can_write_memory and (post_info or {}).get("critical_written")):
+            try:
+                from core.dream.dream_state import consume_forced_impression_round
+                consume_forced_impression_round(uid, reality_owner_turn=True, char_id=char_id,
+                                                dream_id=forced_dream_id)
+            except Exception:
+                logger.warning("Dream impression round commit failed")
 
     # Canonical transport identity: prefer the persisted turn_id. When critical
     # post-process did not produce one, still mint an opaque id so mobile queue,

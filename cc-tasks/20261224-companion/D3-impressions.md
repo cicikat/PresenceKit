@@ -2,6 +2,12 @@
 
 可独立施工，与 [D2](D2-tools.md) 联验。用户没有要求翻档时，角色仍有机会自然想起共同经历过的梦。保留有限印象，长期精确追溯交给工具。
 
+## 交付记录
+
+D1 a6366fe 与 D2 1dd05b5 已单独合入。D3 采用每条链路单次分布采样，避免按段调用再汇总。Windows Python 3.12 模拟模型，运行 python -m pytest -q -s tests/test_dream_impression_sampling.py，修复前 3 场失败，修复后含来源交接 5 项通过。短梦、单轮超长、12 轮长梦的摘要/印象请求用户消息字符数分别为 46/46、2006/1506、1999/1495，额外请求均为 0。硬退出前台约 55、33、40 毫秒，未计后台生成。窗口从退出起按同角色主人私聊提交计数，提炼未完成时留白。
+
+联验 python -m pytest -q tests/test_dream_{impression_sampling,impression,impression_forced_rounds,closeout,afterglow_isolation,mirror_v0,recall,recall_tools,echo_gate,isolation_guard}.py tests/test_{pipeline_event_log_source,affective_appraisal,turn_sink,ar02_dependency_directions}.py（花括号表示分别传参），526 通过，4 项已有架构失败涉及 prompt_persona 行数、routing_changes 注册表调用与 settings_onboarding 私有依赖。未验真实模型及设备。回退保留归档，旧版 loader 不识别结构化引语，需保留兼容读取或关闭召回及强注。
+
 ## 可复现的问题
 
 - `core/dream/distill_impression.py` 每条截前 200 字，再对整段截前 1500 字。24 条各超过 200 字的合成消息中，实际发往提炼器的输入只触及前 8 条。结尾不会进入模型。独立的 `core/dream/dream_summary.py` 有同类 200 和 2000 字限制，但产物用途是情绪余韵。

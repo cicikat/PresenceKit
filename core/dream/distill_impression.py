@@ -37,12 +37,12 @@ _DECAY_DAYS = 30
 _DISTILL_SYSTEM = """\
 你是梦境印象提炼器。
 
-从梦境对话中提炼一条印象记录，让叶瑄在现实里"记得一个梦"——有剧情，有一两句清晰的话，也有那份说不清的情绪余味。
+从梦境对话中提炼一条印象记录，让{char_name}在现实里"记得一个梦"——有剧情，有一两句清晰的话，也有那份说不清的情绪余味。
 
 要求：
-- `plot`：用 1–3 句话概述梦里发生了什么（可以有场景、动作、人物关系），叶瑄主视角，叙述口吻，不超过80字。
-- `vivid_lines`：梦里最清晰的 1–2 句原话或感受，直接引用（带引号），数组，最多2条；若无特别清晰的对白可留空数组。
-- `impression_text`：综合 plot 和情绪的总览，以"我好像在梦里……"开头，叶瑄自述，80–150字，像"和朋友描述昨晚做的梦"那样自然。
+- `plot`：用 1–3 句话概述梦里发生了什么（可以有场景、动作、人物关系），{char_name}主视角，叙述口吻，不超过80字。
+- `vivid_lines`：逐字摘录连续原话，每句最多120字，role 必须与原发言方 user（用户）或 assistant（角色）一致，不跨省略处，最多2条；若无特别清晰的对白可留空数组。
+- `impression_text`：综合 plot 和情绪的总览，以"我好像在梦里……"开头，{char_name}自述，80–150字，像"和朋友描述昨晚做的梦"那样自然。
   - 若该梦过于平淡（无值得留下的任何印象），impression_text 输出空字符串，其他字段也留空。
 - `emotional_tags`：2–4 个情绪词（如：温柔、慌张、被接住、快要哭……）。
 - `weight`：0.2 到 0.4 之间的小数，表示这个梦的情绪强度。
@@ -56,7 +56,7 @@ _DISTILL_SYSTEM = """\
 {
   "impression_text": "我好像在梦里……（80–150字总览）或空字符串",
   "plot": "剧情概要，≤80字，或空字符串",
-  "vivid_lines": ["清晰对白或感受1", "清晰对白或感受2"],
+  "vivid_lines": [{"role": "assistant", "text": "逐字原话"}],
   "emotional_tags": ["情绪词1", "情绪词2"],
   "weight": 0.2到0.4之间的小数
 }"""
@@ -135,7 +135,8 @@ async def _distill(
         char_name = get_char_name(char_id)
     except Exception:
         char_name = char_id
-    dialogue = _format_dialogue(turns)
+    from core.dream.dialogue_sample import sample_dialogue
+    dialogue = sample_dialogue(turns, 1500)
     data = await _llm_distill(
         dialogue,
         llm_client,
@@ -163,8 +164,7 @@ async def _distill(
     impression_text = _strip_fn(impression_text)
     plot_text = _strip_fn((data.get("plot") or "").strip().strip('"'))
     raw_vivid = _ensure_list(data.get("vivid_lines"))
-    vivid_lines = [_strip_fn(str(v)).strip().strip('"') for v in raw_vivid[:2]]
-    vivid_lines = [v for v in vivid_lines if v]
+    vivid_lines = [] if is_mirror else _verified_lines(raw_vivid, turns, _strip_fn)
 
     raw_tags = _ensure_list(data.get("emotional_tags"))
     stripped_tags = [_strip_fn(str(t)).strip() for t in raw_tags]
@@ -218,14 +218,24 @@ def _load_archive(archive_path: Path) -> list[dict[str, Any]]:
     return turns
 
 
-def _format_dialogue(turns: list[dict[str, Any]]) -> str:
-    lines: list[str] = []
-    for t in turns:
-        role = t.get("role", "?")
-        content = (t.get("content") or "")[:200]
-        if content:
-            lines.append(f"[{role}] {content}")
-    return "\n".join(lines)
+def _verified_lines(raw: list, turns: list[dict], strip_vocab) -> list[dict]:
+    """A quote must occur verbatim in a single utterance by the declared speaker."""
+    result = []
+    for item in raw[:2]:
+        if not isinstance(item, dict):
+            continue
+        role, text = item.get("role"), item.get("text")
+        if role not in ("user", "assistant") or not isinstance(text, str):
+            continue
+        text = text.strip()
+        if not text or len(text) > 120 or strip_vocab(text) != text:
+            continue
+        quote = {"role": role, "text": text}
+        if quote not in result and any(
+            t.get("role") == role and text in (t.get("content") or "") for t in turns
+        ):
+            result.append(quote)
+    return result
 
 
 async def _llm_distill(
@@ -236,7 +246,7 @@ async def _llm_distill(
     mode: str = "sandbox",
     char_id: str = DEFAULT_CHAR_ID,
 ) -> dict[str, Any]:
-    system = _DISTILL_SYSTEM.replace("叶瑄", char_name)
+    system = _DISTILL_SYSTEM.replace("{char_name}", char_name)
     if mode == "mirror":
         system += _MIRROR_DISTILL_ADDENDUM
     for attempt in range(3):
@@ -244,7 +254,7 @@ async def _llm_distill(
             raw = await llm_client.chat(
                 messages=[
                     {"role": "system", "content": system},
-                    {"role": "user", "content": f"梦境对话：\n{dialogue[:1500]}"},
+                    {"role": "user", "content": f"梦境对话：\n{dialogue}"},
                 ],
                 max_tokens_override=500,
                 char_id=char_id,
