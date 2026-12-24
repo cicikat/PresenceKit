@@ -56,7 +56,6 @@ BARE_NAME_ALLOWLIST: frozenset[str] = frozenset({
     "core/activity/chess_companion.py",
     "core/activity/gomoku_companion.py",
     "core/activity/reading_companion.py",
-    "core/dream/distill_impression.py",
 
     # Pure documentation examples for genuinely generic functions (label lookup,
     # docstring parameter samples) — the underlying code takes no character name

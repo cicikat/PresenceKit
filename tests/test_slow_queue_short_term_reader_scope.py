@@ -238,7 +238,7 @@ async def test_capture_turn_retry_writes_not_reads_short_term(sandbox):
         st_load_called.append((a, kw))
         return []
 
-    def _spy_append(u, role, content, *, turn_id=None, char_id=TEST_CHAR_ID):
+    def _spy_append(u, role, content, *, turn_id=None, char_id=TEST_CHAR_ID, occurred_at=None):
         st_append_called.append({"uid": u, "role": role, "char_id": char_id})
         return True
 

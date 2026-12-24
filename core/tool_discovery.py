@@ -114,7 +114,8 @@ class ToolDiscovery:
             name = function.get("name")
             if not name:
                 continue
-            description = " ".join(str(function.get("description") or "").split())[:80]
+            limit = 54 if category == "memory" else 80
+            description = " ".join(str(function.get("description") or "").split())[:limit]
             entries.append(f"{name}：{description}" if description and category != "mcp" else name)
         listed = "；".join(entries)
         text = (_pt('含：') + f'{listed}' + '。') if listed else ""

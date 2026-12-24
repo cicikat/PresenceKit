@@ -89,7 +89,7 @@ def test_capture_turn_passes_char_id_to_short_term(sandbox):
 
     original_st_append = _st.append
 
-    def _spy_st(user_id, role, content, turn_id=None, *, char_id=TEST_CHAR_ID):
+    def _spy_st(user_id, role, content, turn_id=None, *, char_id=TEST_CHAR_ID, occurred_at=None):
         st_char_ids.append(char_id)
         return True
 

@@ -175,6 +175,18 @@
     "source": "只读查询 Apple Watch HDS 当前心率样本、实时新鲜度、近 3 分钟统计，以及上次自动化心率评估和候选；想了解用户当前身体状态或心率变化时可主动调用。样本过期时不得称为实时，不作医疗诊断。",
     "en": "Read Apple Watch HDS heart-rate samples, freshness, recent three-minute statistics and the last automation assessment. Expired samples are not real-time; no medical diagnosis."
   },
+  "list_dreams": {
+    "source": "列出已结束的共同梦境，区分同地点场次",
+    "en": "List completed shared dreams and distinguish visits to the same place."
+  },
+  "search_dreams": {
+    "source": "搜索梦里的原话，不能作为现实证据",
+    "en": "Search verbatim dream dialogue. Never use a dream as evidence of real events."
+  },
+  "recall_dream": {
+    "source": "查看同一场梦命中行附近对白，不填行号看结尾",
+    "en": "Read nearby dialogue within one dream. Omit the line number to read the ending."
+  },
   "search_diary": {
     "source": "按主题检索最近 30 天的日记。需要确认用户曾写过的特定事件、情绪或话题、或{char}想主动回忆时调用；不得把结果当作未检索的记忆猜测。",
     "en": "Search the last 30 days of diaries by topic to verify particular events, feelings, or topics, or when {char} wants to recall them. Do not guess unsearched memories."

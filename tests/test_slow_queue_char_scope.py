@@ -614,7 +614,7 @@ def test_t02_regression_capture_turn_char_id(sandbox):
     env = WriteEnvelope(source=SourceType.INGEST, can_write_memory=True, can_affect_mood=False)
     captured: list[str] = []
 
-    def _spy_st(user_id, role, content, turn_id=None, *, char_id=TEST_CHAR_ID):
+    def _spy_st(user_id, role, content, turn_id=None, *, char_id=TEST_CHAR_ID, occurred_at=None):
         captured.append(char_id)
         return True
 

@@ -200,8 +200,11 @@ def test_static_tool_catalogue_budget(monkeypatch):
         surface = ToolDiscovery(tools, _TOOL_REGISTRY, direct=get_loop_direct_tool_names())
     # PK15: the synthetic, all-builtins catalogue includes a gated image action.
     # Keep the old sequence intact and pin the exact additional member and position.
-    assert _sequence(tools) == "8a39603562e930127ec7e338f11deb24a2252aa094ece79c788851c0bab20296"
-    previous = [row for row in tools if _name(row) != "attach_web_image"]
+    # Pin all three Dream reads and keep the complete pre-Dream ordering check.
+    assert _sequence(tools) == "e039ad0692bfe9a638ae67cd3d00bf16975c74ab6b91f37858900ea98c48ad16"
+    old_tools = [row for row in tools if _name(row) not in {"list_dreams", "search_dreams", "recall_dream"}]
+    assert _sequence(old_tools) == "8a39603562e930127ec7e338f11deb24a2252aa094ece79c788851c0bab20296"
+    previous = [row for row in old_tools if _name(row) != "attach_web_image"]
     assert _sequence(previous) == "5e06c74445304456b573957e7a29a9343bd984a3eebb70da3c4cd33211c68ccc"
     first = surface.schemas()
     assert len(first) <= 26 and len(surface.direct) <= 5
