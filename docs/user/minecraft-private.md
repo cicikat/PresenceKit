@@ -23,14 +23,22 @@
 
 1. 安装 JDK 21 或更高版本、Fabric 1.21.1、Fabric API 和 Figura 0.1.6。关游戏，在本地项目运行 [install.cmd](../../integrations/minecraft/client/install.cmd)。它只安装本机外观适配模组。
 2. 先确认本机 OpenSSH 能使用已有的可信主机别名或 用户名@主机 连接服务器，远端账号能运行后端虚拟环境、读配置并写入衣柜目录。核对服务器 SSH 主机指纹。个人 SSH 私钥和管理密码都不填进共玩面板。
-3. 每次玩之前运行 [connect.cmd](../../integrations/minecraft/client/connect.cmd)，填写该 SSH 目标。该操作会向此服务器同步已导入的模型包、名称和当前角色搭配；只在首次匹配且服务器无搭配时复制选择。若服务器项目目录不是 /opt/presencekit，改用下面的命令。保持窗口开启。
+3. 每次玩之前运行 [connect.cmd](../../integrations/minecraft/client/connect.cmd)。已配对时自动选择主机与专用密钥，未配对时填写 SSH 目标。该操作会向此服务器同步已导入的模型包、名称和当前角色搭配；只在首次匹配且服务器无搭配时复制选择。若服务器项目目录不是 /opt/presencekit，改用下面的命令。保持窗口开启。
 
 ```powershell
 .venv\Scripts\python.exe integrations/minecraft/client/connect.py --host <SSH别名> --repo <服务器项目目录>
 ```
 
-4. 看到 Ready 后在对应 Fabric 实例中打开「多人游戏 → 直接连接」，输入 127.0.0.1:25565。进世界后回面板点「开始共玩并连接」。靠近角色后刷新外观状态。远程新加的衣服需重开连接脚本同步，已导入的搭配可以直接在面板切换。退出前先关闭共玩，再关闭隧道窗口。
+4. 看到 Minecraft responded 后即可在对应 Fabric 实例中打开「多人游戏 → 直接连接」，输入 127.0.0.1:25565。进世界后回面板点「开始共玩并连接」。靠近角色后刷新外观状态。远程新加的衣服需重开连接脚本同步，已导入的搭配可以直接在面板切换。退出前先关闭共玩，再关闭隧道窗口。
 5. 如果暂时不用立体形象，也可单独运行 `ssh -N -L 127.0.0.1:25565:127.0.0.1:25565 <SSH别名>` 直接联机，不同步衣柜。
+
+### 连接排障
+
+- 第一阶段连接 SSH。遇到 Connection closed 时，先看此前的 SSH 报错。检查 Tailscale 是否连接、主机密钥是否已核对，以及该地址是否选择了正确的专用身份文件。不要禁用主机校验。
+- 第二阶段通过隧道查询 Java 服务器状态，收到服务器回应才提示可加入。若本机端口被占用，关闭旧窗口，或用 `connect.cmd --local-port 25566` 并连接 127.0.0.1:25566。服务器端保持 25565，需开启状态查询。
+- 第三阶段单独同步外观。出现 Wardrobe unavailable 时游戏隧道仍可用。只玩游戏可用 `connect.cmd --game-only`。
+- 本机配对文件为不入库的 `userdata/minecraft/connection.json`。host 为 SSH 目标，identity 仅填写私钥文件路径，alias 为可选别名。public_host 仅适用于同一台已核对主机的备用入口，需要显式指定。不要把私钥内容填入文件。
+- 当 SSH 账号与后端服务用户不同且无法读取衣柜时，可为已配对的默认项目指定 service（如 presencekit.service）。连接器核对 systemd 工作目录与非 root 服务用户，只在现有权限允许时通过 sudo -n 以该账号执行远端同步程序。不会修改 sudo 配置或放宽衣柜权限。更换配置后重开连接窗口。
 
 ## 第一天可以这样玩
 

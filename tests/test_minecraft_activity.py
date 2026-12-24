@@ -541,3 +541,77 @@ def test_remote_wardrobe_handshake_serves_only_the_current_lease(wardrobe_files,
     assert connect.receive(dst) == files
     assert w.profiles()[device]["remote"] is True
     assert (directory / (device + ".seen")).read_text() == "-\nwaiting_for_players"
+
+
+def test_local_game_profile_scopes_identity_to_its_verified_host(tmp_path):
+    from integrations.minecraft.client.connect import ssh_target
+    identity = tmp_path / "fixture key"
+    identity.touch()
+    config = {"host": "player@private.example", "alias": "game", "identity": str(identity),
+              "public_host": "player@public.example"}
+    for target in (None, "game", "player@private.example"):
+        args, host = ssh_target(target, config)
+        assert host == "player@private.example"
+        assert str(identity) in args and "StrictHostKeyChecking=yes" in args
+    args, host = ssh_target("player@public.example", config)
+    assert "HostKeyAlias=private.example" in args and host == "player@public.example"
+    assert str(identity) not in ssh_target("other.example", config)[0]
+    with pytest.raises(ValueError):
+        ssh_target("-oProxyCommand=something", config)
+
+
+def test_game_probe_requires_java_status_not_just_an_open_port(monkeypatch):
+    from integrations.minecraft.client import connect
+    from io import BytesIO
+    import json
+    class Client:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def sendall(self, request):
+            self.request = request
+        def makefile(self, mode):
+            return BytesIO(self.reply)
+    client = Client()
+    monkeypatch.setattr(connect.socket, "create_connection", lambda *a, **kw: client)
+    data = json.dumps({"version":{"protocol":767}}).encode()
+    client.reply = bytes([len(data)+2,0,len(data)]) + data
+    assert connect.check_game(25565) == 767
+    assert client.request == b"\x10\x00\xff\x05\x09localhost\x63\xdd\x01\x01\x00"
+    client.reply = b""
+    with pytest.raises(ConnectionError):
+        connect.check_game(25565)
+
+
+def test_closed_wardrobe_stream_does_not_tear_down_game_forwarding(monkeypatch, capsys):
+    from integrations.minecraft.client import connect
+    from io import BytesIO
+    streams = []
+    class Child:
+        def __init__(self, cmd, **kwargs):
+            self.cmd, self.closed = cmd, False
+            self.stdin, self.stdout = BytesIO(), BytesIO()
+            streams.append(self)
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def poll(self):
+            return 0 if self.closed else None
+        def terminate(self):
+            self.closed = True
+        def wait(self):
+            assert self is streams[0] and not self.closed and streams[1].closed
+            self.waited = True
+    monkeypatch.setattr(connect.subprocess, "Popen", Child)
+    monkeypatch.setattr(connect, "check_game", lambda port: 767)
+    monkeypatch.setattr(connect.w, "profiles", lambda: {"game": {"id":"game"}})
+    monkeypatch.setattr(connect.w, "catalog", lambda: {})
+    def no_character(self):
+        raise ValueError("unconfigured local character")
+    monkeypatch.setattr("core.activity.minecraft.MinecraftService._principal", no_character)
+    with pytest.raises(ConnectionError, match="disconnected"):
+        connect.play(["ssh"], "fixture", "/test", 25565, "game")
+    assert streams[0].waited and "-L" in streams[0].cmd and "-L" not in streams[1].cmd
+    assert "Game tunnel remains open" in capsys.readouterr().out
