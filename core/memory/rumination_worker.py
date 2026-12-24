@@ -19,7 +19,7 @@ from core.agent_runtime.models import TaskPrincipal
 from core.memory.scope import MemoryScope
 
 logger = logging.getLogger(__name__)
-RUMINATION_PROMPT_REVISION = "memory-rumination-prompt.v1"
+RUMINATION_PROMPT_REVISION = "memory-rumination-prompt.v2"
 
 
 def collect_rumination_inputs(scope: MemoryScope, *, now: float | None = None) -> dict[str, Any]:
@@ -102,6 +102,9 @@ def _build_prompt(identity: str, inputs: dict[str, Any]) -> str:
         "Synthesize cross-day threads, resolve stale/contradicted life events, promote recurring "
         "crumbs into existing dossiers (using supplied dossier_id and expected_revision), and optionally "
         "emit at most 3 gentle, non-intrusive follow-up cues (\"rumination_cues\") when warranted.\n"
+        "A cue may be an original subjective angle grounded in one to three supplied reality events. "
+        "Keep a recognizable topic from the evidence, use short concrete topic words for trigger_hint, "
+        "and never invent activities, searches or user preferences. Such angles are never self-wake candidates. "
         "Return a single JSON object with keys:\n"
         "- \"supersede_life_events\": [{\"event_id\": \"<le_id>\", \"reason\": \"...\"}]\n"
         "- \"event_edges\": [{\"from_event_id\": \"<event_id>\", \"to_event_id\": \"<event_id>\", "

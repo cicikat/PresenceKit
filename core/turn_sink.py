@@ -255,6 +255,7 @@ async def record_assistant_turn(
     char_id: Optional[str] = None,
     web_echo: bool = False,
     dream_injected: bool | None = None,
+    shown_cues: tuple[str, ...] = (),
     forced_dream_id: str = "",
     coplay_echo: bool = False,
     loop_executed: bool = False,
@@ -405,6 +406,14 @@ async def record_assistant_turn(
             reply_context=reply_context,
             event_context=event_context,
         )
+
+        if (shown_cues and frozen_scope and source == TurnSource.USER_CHAT and not is_group
+                and not trigger_name and envelope.can_write_memory and (post_info or {}).get("critical_written")):
+            try:
+                from core.memory.rumination import consume_cue
+                consume_cue(frozen_scope, shown_cues[0], reason="shown")
+            except Exception:
+                logger.warning("Rumination cue commit failed")
 
         if (forced_dream_id and char_id and source == TurnSource.USER_CHAT and not is_group
                 and not trigger_name and envelope.can_write_memory and (post_info or {}).get("critical_written")):

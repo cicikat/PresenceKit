@@ -582,8 +582,11 @@ class RealityContextReader:
 
         if not group_id and recall_policy != "none":
             try:
-                from core.memory.rumination import select_prompt_cues as _select_rumination
-                _rum_res = _select_rumination(scope, user_text=content)
+                from core.memory.rumination import select_association
+                quoted = reply_context or _turn_interp.get("is_transcript") or any(
+                    part.get("assertion_status") == "quoted" for part in _turn_interp.get("segments", [])
+                )
+                _rum_res = {} if quoted else select_association(scope, content)
                 _rumination_cues_text = str(_rum_res.get("text") or "")
                 _rumination_cue_ids = list(_rum_res.get("cue_ids") or [])
             except Exception as _re:

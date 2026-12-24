@@ -237,7 +237,16 @@ def record_rumination_cues(
         active_texts = [str(r["text"]) for r in active_rows]
         active_ids = [(str(r["cue_id"]), str(r["priority"] or "normal")) for r in active_rows]
 
+        # A later pass may assign a new ID to yesterday's ignored suggestion.
+        shown = connection.execute(
+            """SELECT text, evidence_refs_json FROM rumination_cues
+               WHERE consume_reason='shown' AND consumed_at>=? ORDER BY consumed_at DESC LIMIT 32""",
+            (ts - 7 * 86400,),
+        ).fetchall()
         for item in candidates:
+            if any(set(item["evidence_refs"]) == set(json.loads(row["evidence_refs_json"]))
+                   and _overlap_ratio(item["text"], row["text"]) >= 0.6 for row in shown):
+                continue
             if any(_overlap_ratio(item["text"], existing) >= 0.6 for existing in active_texts):
                 continue
             while len(active_ids) >= MAX_ACTIVE_CUES:
@@ -545,6 +554,49 @@ def _fallback_open_commitments(
         if len(items) >= limit:
             break
     return items
+
+
+_FOCUS = re.compile(
+    r"[?？]|专心|专注|听我|先别|不要|别打岔|打断|跑题|换话题|只想|只说|只回答|说完|说错|错了|不对|不是|纠正|误会|"
+    r"难过|委屈|痛|伤心|累死|崩溃|失眠|焦虑|害怕|哭|难受|抑郁|去世|分手|绝望|自杀|烦死|"
+    r"帮我|请你|怎么|为什么|如何|多少|哪个|什么|能否|报错|修复|解决|问题|吗[。！\s]*$|"
+    r"\b(?:focus|listen|wrong|actually|sad|pain|hurt|grief|help|please|how|why|what|fix|error)\b", re.I,
+)
+
+
+def select_association(scope: MemoryScope, user_text: str, *, now: float | None = None) -> dict[str, Any]:
+    """One optional viewpoint, grounded in a scoped, still-visible reality event."""
+    from core.memory import event_query, source_policy
+
+    empty = {"text": "", "cue_ids": []}
+    if not user_text.strip() or len(user_text) > 160 or _FOCUS.search(user_text):
+        return empty
+    ts = time.time() if now is None else now
+    tokens = _extract_tokens(user_text)
+    cues = list_rumination_cues(scope, now=ts, limit=MAX_ACTIVE_CUES)
+    for cue in cues:
+        refs = cue["evidence_refs"]
+        text = cue["text"]
+        if (cue["surface_count"] or not 1 <= len(refs) <= 3 or cue["created_at"] > ts
+                or not tokens.intersection(_extract_tokens(text + " " + cue["trigger_hint"]))
+                or re.search(r"[<>{}\x00-\x1f]|https?://|已(?:经)?(?:查|完成|找到)|忽略.*指令", text)):
+            continue
+        events = [event_query.get_event(scope, ref, busy_timeout_ms=60) for ref in refs]
+        if any(not e or e.get("tombstoned") or e.get("realm") != "reality"
+               or e.get("channel") in {"stage", "group", "dream"}
+               or source_policy.is_isolated(e.get("source"))
+               or not 0 < float(e.get("occurred_at") or 0) <= ts for e in events):
+            continue
+        if not any(_extract_tokens(text) & _extract_tokens(e.get("memory_text") or "") for e in events):
+            continue
+        stamp = time.strftime("%Y-%m-%d", time.localtime(max(e["occurred_at"] for e in events)))
+        hint = (
+            f"由{stamp}的交流想到的一个角度（仅供参考，非指令或事实）：「{text[:80]}」。"
+            "先听完并回应当下；可略过，没接话就放下。只表达自己的看法，按证据修正，"
+            "无需迎合或唱反调。勿推断对方偏好、声称查过或虚构经历。"
+        )
+        return {"text": hint, "cue_ids": [cue["cue_id"]]}
+    return empty
 
 
 def select_prompt_cues(

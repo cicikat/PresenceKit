@@ -184,6 +184,11 @@ class Pipeline:
             pass
         messages, debug_info = prompt_builder.build_from_context(prompt_context)
         # Freeze the result after ablation, pruning and section grouping.
+        curator = context.get("curator_context") or {}
+        hint = curator.get("rumination_cues_text")
+        context["_shown_cues"] = tuple(curator.get("rumination_cue_ids") or ()) if hint and any(
+            hint in str(message.get("content") or "") for message in messages
+        ) else ()
         impression = context.get("dream_impression_text")
         context["_dream_injected"] = bool(impression and any(
             impression in str(message.get("content") or "") for message in messages

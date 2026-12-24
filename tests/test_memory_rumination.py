@@ -318,3 +318,55 @@ def test_rumination_admin_endpoints_and_kill_switch(sandbox, tmp_path, monkeypat
     assert revoke_resp.status_code == 200
     assert revoke_resp.json()["settings"]["rumination_enabled"] is False
     assert revoke_resp.json()["settings"]["rumination_self_wake_enabled"] is False
+
+async def test_attention_pair_and_committed_turn(sandbox, monkeypatch):
+    """Only a surviving hint can retire evidence. A bypassed or unrelated cue must survive."""
+    from core import prompt_ablation
+    from core.character_loader import Character
+    from core.memory import rumination
+    from core.pipeline import Pipeline
+    from core.turn_sink import TurnSource, record_assistant_turn
+    from core.write_envelope import stamp_user_chat
+    from tests.test_turn_sink import _FakePipeline
+
+    scope = _scope("attention")
+    now = time.time()
+    ref = _seed_event(scope, "rain:user", "画雨时的倒影", occurred_at=now - 7200)
+    other = _seed_event(scope, "book:user", "新书到了")
+    rumination.record_rumination_cues(scope, [
+        {"cue_id": "rain", "text": "画雨时的倒影可以留白", "trigger_hint": "下雨", "evidence_refs": [ref]},
+        {"cue_id": "book", "text": "新书的封面", "evidence_refs": [other]},
+    ], run_id="private-run", now=now)
+    line = "窗外又下雨了"
+    for text in ("下雨了先听我说完", "你说错了，下雨了", "下雨让我好难过", "下雨怎么开车", "下班啦"):
+        assert not rumination.select_association(scope, text)["text"]
+    assert not rumination.select_association(_scope(scope.uid, TEST_PEER_CHAR_ID), line)["text"]
+    result = rumination.select_association(scope, line)
+    assert result["cue_ids"] == ["rain"] and len(result["text"]) <= 200
+    from unittest.mock import MagicMock
+    from tests.test_n2_fetch_context_side_effects import _apply_base_stubs
+    _apply_base_stubs(monkeypatch)
+    lore = MagicMock()
+    lore.match.return_value = ([], [])
+    pipe = Pipeline(Character(name="Fixture", description="desc", personality="kind"), lore, TEST_CHAR_ID)
+    quoted = await pipe.context.fetch(scope.uid, line, frozen_scope=scope, reply_context={"text": "下雨"})
+    assert not quoted["curator_context"]["rumination_cue_ids"]
+    context = await pipe.context.fetch(scope.uid, line, frozen_scope=scope)
+    assert context["curator_context"]["rumination_cue_ids"] == ["rain"]
+    for disabled in (True, False):
+        monkeypatch.setattr(prompt_ablation, "get_state", lambda: {
+            "disabled_layers": {"6h_rumination_cues"} if disabled else set(), "perception_block_disabled": False})
+        messages, _ = pipe.build_prompt(scope.uid, line, context, char_id=TEST_CHAR_ID, consume_pending_perception=False)
+        body = str([m["content"] for m in messages])
+        assert ("倒影可以留白" in body) == (not disabled)
+        assert "private-run" not in body and line in body
+        assert context["_shown_cues"] == (() if disabled else ("rain",))
+        await record_assistant_turn(assistant_text="我在听", uid=scope.uid, source=TurnSource.USER_CHAT,
+                                    user_text=line, fanout=[], bypass_gate=True, frozen_scope=scope,
+                                    envelope=stamp_user_chat(),
+                                    effects=_FakePipeline(), shown_cues=context["_shown_cues"])
+        assert bool(rumination.select_association(scope, line)["text"]) == disabled
+    assert rumination.record_rumination_cues(scope, [
+        {"cue_id": "rain-again", "text": "画雨时的倒影可以留白", "trigger_hint": "下雨", "evidence_refs": [ref]},
+    ], run_id="next-pass", now=now + 86400) == []
+    assert [row["cue_id"] for row in rumination.list_rumination_cues(scope)] == ["book"]
