@@ -354,6 +354,17 @@ async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
         assert first["turn"] == 1
         for name in ("ask", "invent"):
             assert (await chat(action(first, name))).status_code == 409
+        # Invalid or expired controls must never mutate inventory or invoke the model.
+        for extra in ({"url": "invalid"}, {"token": "0" * 81}, {"turn": True}):
+            invalid = action(first, "mark")
+            invalid["choice"].update(extra)
+            assert (await chat(invalid)).status_code == 409
+        with monkeypatch.context() as patch:
+            patch.setattr("core.dream.scene_cards.time", SimpleNamespace(time=lambda: int(first["token"].split(".")[0])))
+            assert (await chat(action(first, "mark"))).status_code == 409
+        rig.pl.character_state.active_character_id = "fixture_other"
+        assert (await chat(action(first, "mark"))).status_code == 409
+        rig.pl.character_state.active_character_id = CHAR
         marked = (await chat(action(first, "mark"))).json()["scene_card"]
         assert marked["status"][0]["value"] == "蓝色车票"
         assert (await chat(action(first, "mark"))).status_code == 409
