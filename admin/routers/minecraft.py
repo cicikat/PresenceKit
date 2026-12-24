@@ -106,6 +106,18 @@ async def wardrobe_view(auth=Depends(require_scopes("admin"))):
     return wardrobe.view(*service().principal())
 
 
+@control_router.get("/settings/minecraft/wardrobe/preview/{key}")
+async def preview_outfit(key: str, auth=Depends(require_scopes("admin"))):
+    import asyncio
+    from core.activity.minecraft_preview import preview
+    try:
+        return await asyncio.to_thread(preview, key)
+    except LookupError:
+        raise HTTPException(404, detail="unknown_wardrobe_item") from None
+    except (ValueError, TypeError, OSError, ArithmeticError, RecursionError, AttributeError):
+        raise HTTPException(422, detail="unsupported_model") from None
+
+
 @control_router.post("/settings/minecraft/wardrobe/scan")
 async def import_wardrobe(auth=Depends(require_scopes("admin"))):
     import asyncio

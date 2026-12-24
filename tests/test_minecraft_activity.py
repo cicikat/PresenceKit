@@ -615,3 +615,165 @@ def test_closed_wardrobe_stream_does_not_tear_down_game_forwarding(monkeypatch, 
         connect.play(["ssh"], "fixture", "/test", 25565, "game")
     assert streams[0].waited and "-L" in streams[0].cmd and "-L" not in streams[1].cmd
     assert "Game tunnel remains open" in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+async def test_silent_companion_pending_distance_and_budget(runtime):
+    """Waiting must not poll every tick or swallow a change during cooldown."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, reaction_calls_per_session=2)
+    seen = []
+    async def decide(char, facts, text):
+        seen.append((facts["trigger"], facts["game"]["owner_distance"], text))
+        return Decision(action="none" if len(seen) == 1 else "approach")
+    service.reactor = decide
+    await service.start()
+    game = {"health": 20, "owner_visible": True, "owner_distance": 2}
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "game": dict(game)}
+    bridge.request = observe
+    await service.tick()
+    await service.reaction_task
+    assert service.observation()["reaction_decision"] == "none"
+    game["owner_distance"] = 7
+    await service.tick()
+    assert len(seen) == 1
+    service.binding.last_reaction_at = 0
+    await service.tick()
+    await service.reaction_task
+    assert seen == [("owner_in_sight", 2, ""), ("distance_changed", 7, "")]
+    assert service.observation()["reaction_receipt"]["status"] == "succeeded"
+    service.binding.last_reaction_at = 0
+    game["owner_distance"] = 12
+    await service.tick()
+    assert service.observation()["reaction_calls"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["stop", "lost", "busy", "health", "disconnect", "chat", "character"])
+async def test_silent_decision_rechecks_live_scene_before_moving(runtime, change):
+    """A stale decision cannot start walking between two heartbeat polls."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, principal = runtime
+    cfg["minecraft"]["reaction_enabled"] = True
+    await service.start()
+    scene = {"game": {"health": 20, "owner_visible": True, "owner_distance": 6}}
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), **scene}
+    async def decide(*args):
+        if change == "character":
+            principal[1] = "another"
+        scene.update({"stop": {"owner_stop_revision": 1}, "lost": {"game": {}},
+                      "busy": {"current": {"action": "build_house"}}, "health": {"game": {"health": 4}},
+                      "disconnect": {"status": "disconnected"}, "chat": {"event_seq": 1}}.get(change, {}))
+        return Decision(action="accompany")
+    bridge.request = observe
+    service.reactor = decide
+    await service.tick()
+    await service.reaction_task
+    assert not any(p == "/v1/commands" for p, _ in bridge.calls)
+
+
+@pytest.mark.asyncio
+async def test_safety_receipt_before_first_poll_latches_until_explicit_resume(runtime):
+    """An ordinary conversation must not undo a path failure or owner stop."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"]["reaction_enabled"] = True
+    await service.start()
+    receipt = await service.command("follow")
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "receipts": [{**receipt, "status": "canceled", "error": "path_unavailable"}]}
+    bridge.request = observe
+    await service.tick()
+    assert service.observation()["reaction_pause_reason"] == "path_unavailable"
+    await service.chat("今天天气怎么样")
+    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["follow", "say"]
+    await service.chat("!pk follow")
+    await service.tick()
+    assert not service.observation()["reaction_paused"]
+
+
+@pytest.mark.asyncio
+async def test_preview_requires_admin_registration_and_unchanged_pack(wardrobe_files, tmp_path, monkeypatch):
+    """The renderer must never disclose pack files or follow substituted assets."""
+    import json
+    from fastapi import FastAPI
+    import httpx
+    from admin import auth
+    from admin.routers import minecraft
+
+    wd = wardrobe_files
+    folder = tmp_path / ".minecraft" / "figura" / "avatars" / "veil"
+    png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGj8AAAAASUVORK5CYII="
+    cube = dict(type="cube", uuid="box", **{"from": [0, 0, 0]}, to=[1, 1, 1],
+                faces={"north": dict(texture=0, uv=[0, 0, 1, 1])})
+    mesh = dict(type="mesh", uuid="cloth", origin=[1, 0, 0],
+                vertices=dict(a=[0, 0, 0], b=[1, 0, 0], c=[0, 1, 0]),
+                faces={"f": dict(vertices=["a", "b", "c"], texture=0,
+                                 uv=dict(a=[0, 0], b=[1, 0], c=[0, 1]))})
+    model = dict(elements=[cube, mesh], textures=[dict(source=png, path="private")],
+                 resolution=dict(width=2, height=2),
+                 outliner=[dict(name="Head", origin=[1, 0, 0], rotation=[0, 0, 90],
+                                children=["box", dict(name="Veil", children=["cloth"])])])
+    (folder / "model.bbmodel").write_text(json.dumps(model))
+    (folder / "script.lua").write_text('vanilla_model.PLAYER:setVisible(false) local veil = models.model.Head.Veil '
+                                       'veil:setPrimaryRenderType("TRANSLUCENT") veil:setOpacity(0.38)')
+    wd.scan()
+    keys = {v: k for k, v in wd.catalog().items()}
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    prefix = "/settings/minecraft/wardrobe/preview/"
+    url = prefix + keys["veil"]
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        client.headers["Authorization"] = "Bearer activity"
+        assert (await client.get(url)).status_code == 403
+        client.headers["Authorization"] = "Bearer admin"
+        assert (await client.get(prefix + "a"*64)).status_code == 404
+        assert (await client.get(prefix + keys["cap"])).status_code == 422
+        data = (await client.get(url)).json()
+        assert set(data) == {"texture", "triangles"} and data["texture"] == png
+        first, _, veil = data["triangles"]
+        assert first[1] == [0, 0, 0, 0, 0] and first[3][-2:] == [.5, .5]
+        assert veil[0] == .38 and veil[2][:3] == [1, 1, 0]
+        (wd.root() / "avatars" / keys["veil"] / "avatar.json").write_text('{"changed":true}')
+        assert (await client.get(url)).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_silent_reunion_cannot_grant_combat_or_replace_job(runtime):
+    """Even with combat enabled, an unsolicited decision has movement authority only."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_defend=True)
+    await service.start()
+    scene = {"game": {"health": 20, "owner_visible": True, "owner_distance": 7}}
+    request = bridge.request
+    seen = []
+    async def observe(*args):
+        return {**await request(*args), **scene}
+    async def decide(char, context, text):
+        seen.append(context["allowed_actions"])
+        return Decision(action="protect" if len(seen) > 1 else "none")
+    bridge.request = observe
+    service.reactor = decide
+    await service.tick()
+    await service.reaction_task
+    service.binding.last_reaction_at = 0
+    await service.tick()
+    assert len(seen) == 1
+    scene["game"]["owner_visible"] = False
+    await service.tick()
+    scene["game"]["owner_visible"] = True
+    await service.tick()
+    await service.reaction_task
+    assert len(seen) == 2 and "protect" not in seen[-1]
+    assert not any(p == "/v1/commands" for p, _ in bridge.calls)
+    scene["current"] = {"action": "build_house"}
+    service.binding.last_reaction_at = 0
+    await service.tick()
+    assert service.observation()["reaction_calls"] == 2

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, minecraft_guide, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
+from core.activity.minecraft_reaction import surroundings, trigger_reason
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
@@ -38,6 +39,12 @@ class Binding:
     reaction_calls: int = 0
     last_reaction_at: float = 0
     reaction_signature: str = ""
+    pause_reason: str = ""
+    movement_id: str = ""
+    reaction_receipt: dict | None = None
+    reaction_trigger: str = ""
+    reaction_decision: str = ""
+    reaction_retry_at: float = 0
     route_digest: str = ""
     companion_goal: str | None = None
     goal_renewed_at: float = 0
@@ -45,6 +52,10 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+
+    @property
+    def reaction_paused(self):
+        return bool(self.pause_reason)
 
 
 class MinecraftService:
@@ -120,6 +131,12 @@ class MinecraftService:
                 "last_model_latency_seconds": self.last_model_latency_seconds,
                 "reaction_calls": b.reaction_calls if b else 0, "reaction_error": self.reaction_error,
                 "reaction_latency_seconds": self.reaction_latency_seconds,
+                "reaction_paused": bool(b and b.reaction_paused),
+                "reaction_pause_reason": b.pause_reason if b else "",
+                "reaction_receipt": b.reaction_receipt if b else None,
+                "reaction_busy": self.reaction_busy,
+                "reaction_trigger": b.reaction_trigger if b else "",
+                "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "action_outcomes": {status: sum(r.get("status") == status for r in self.snapshot.get("receipts", []))
                                     for status in ("running", "succeeded", "failed", "canceled", "outcome_unknown")}}
@@ -158,6 +175,7 @@ class MinecraftService:
                 raise
             self.binding, self.bridge, self.snapshot = binding, bridge, snapshot
             self.last_error = None
+            self.reaction_error = self.reaction_latency_seconds = None
             self.sync_appearance()
             return {"session_id": session.session_id, "state": snapshot}
 
@@ -199,13 +217,32 @@ class MinecraftService:
             await self._close(reason)
 
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
-                      expected: Binding | None = None, revision: int | None = None) -> dict:
+                      expected: Binding | None = None, revision: int | None = None,
+                      environment: str = "") -> dict:
+        requested = self.binding
+        if requested and expected is None:
+            # Revoke an in-flight decision even while its final heartbeat holds the lock.
+            requested.revision += 1
         async with self.lock:
             b = self.binding
+            if requested is not b:
+                raise MinecraftError("stale_plan")
             if not b or not self.bridge:
                 raise MinecraftError("no_active_session")
             if expected is not None and (b is not expected or b.revision != revision):
                 raise MinecraftError("stale_plan")
+            if environment:
+                live = await self.bridge.request("POST", "/v1/heartbeat", {
+                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                session = store.find_active_session(b.char_id, b.uid, "minecraft")
+                if (not session or session.session_id != b.session_id or not self.valid(b)
+                        or live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
+                        or live.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0)
+                        or live.get("event_seq", 0) > b.event_seq or b.revision != revision
+                        or b.reaction_paused or self.model_busy or environment != surroundings(live)
+                        or live.get("current") != self.snapshot.get("current")
+                        or action not in self.environment_actions(b)):
+                    raise MinecraftError("stale_reaction")
             if action != "stop" and not self.valid(b):
                 await self._close("authority_changed")
                 raise MinecraftError("authority_changed")
@@ -240,57 +277,137 @@ class MinecraftService:
                     raise MinecraftError("invalid_params")
             elif params:
                 raise MinecraftError("invalid_params")
-            if expected is None:
-                b.revision += 1  # Manual actions invalidate an in-flight model plan.
-            if action != "say":
-                b.companion_goal = action if action in {"accompany", "protect"} else None
-                b.goal_renewed_at = time.monotonic()
+            if action == "stop" and not environment:
+                b.pause_reason = "owner_stop"
+                b.companion_goal = None
             result = await self.bridge.request("POST", "/v1/commands", {
                 "session_id": b.session_id, "connection_epoch": b.epoch,
                 "command_id": command_id or uuid.uuid4().hex, "action": action,
                 "params": params, "expires_at": int(time.time() * 1000) + 120000,
                 "owner_stop_revision": self.snapshot.get("owner_stop_revision", 0),
             })
+            if action not in {"stop", "say"}:
+                b.movement_id = result.get("command_id", "")
+                self.check_motion(b, result)
+            if action != "say" and result.get("status") in {"running", "succeeded"}:
+                b.companion_goal = action if action in {"accompany", "protect"} else None
+                b.goal_renewed_at = time.monotonic()
+                if action != "stop" and expected is None:
+                    b.pause_reason = ""
+                    b.reaction_signature = ""
             return result
+
+    @staticmethod
+    def check_motion(b: Binding, receipt: dict):
+        if not b.movement_id or receipt.get("command_id") != b.movement_id:
+            return
+        if receipt.get("error") in {"unsafe_or_owner_lost", "bot_died", "path_unavailable",
+                                    "low_health", "build_unsafe", "collection_unsafe", "job_unsafe"}:
+            b.pause_reason = receipt["error"]
+            b.companion_goal = None
+            b.movement_id = ""
+            b.revision += 1
+
+    def environment_actions(self, b: Binding) -> tuple[str, ...]:
+        current = (self.snapshot.get("current") or {}).get("action")
+        if not current:
+            return ("none", "approach", "follow", "accompany")
+        if current == b.companion_goal and current in {"accompany", "protect"}:
+            return ("none", "stop")
+        return ()
+
+    def consider_environment(self, b: Binding):
+        cfg = settings(self.config())
+        scene = surroundings(self.snapshot)
+        if not scene or not self.environment_actions(b):
+            b.reaction_signature = ""
+            return
+        if (not cfg.reaction_enabled or b.reaction_paused or self.model_busy
+                or b.reaction_calls >= cfg.reaction_calls_per_session
+                or (self.chat_task and not self.chat_task.done())
+                or (self.reaction_task and not self.reaction_task.done())):
+            return
+        now = time.monotonic()
+        if scene == b.reaction_signature and (not b.reaction_retry_at or now < b.reaction_retry_at):
+            return
+        if self.reaction_busy or b.last_reaction_at and now - b.last_reaction_at < cfg.reaction_cooldown_seconds:
+            return  # Keep the change pending until the cooldown expires.
+        self.reaction_task = asyncio.create_task(self.react(b))
 
     async def react(self, b: Binding, text: str = "") -> dict | None:
         cfg = settings(self.config())
         if self.reaction_busy or not cfg.reaction_enabled or not self.valid(b) or b.reaction_calls >= cfg.reaction_calls_per_session:
             return None
-        if time.monotonic() - b.last_reaction_at < cfg.reaction_cooldown_seconds:
+        if b.reaction_paused or b.last_reaction_at and time.monotonic() - b.last_reaction_at < cfg.reaction_cooldown_seconds:
             return None
         if self.snapshot.get("status") != "connected" or not self.snapshot.get("game"):
             return None
         current = self.snapshot.get("current") or {}
         if current.get("action") not in {None, "follow", "accompany", "protect", "approach"}:
             return None
-        if not text and b.companion_goal not in {"accompany", "protect"}:
-            return None
+        scene = ""
+        context = self.snapshot
+        if not text:
+            scene = surroundings(self.snapshot)
+            allowed = self.environment_actions(b)
+            if not scene or not allowed or b.reaction_paused or self.model_busy or b is not self.binding:
+                return None
+            trigger = trigger_reason(b.reaction_signature, scene)
+            context = {**self.snapshot, "trigger": trigger, "allowed_actions": allowed}
+            b.reaction_signature = scene
+            b.reaction_retry_at = 0
+        b.reaction_trigger = "owner_chat" if text else trigger
+        b.reaction_decision = ""
+        self.reaction_error = self.reaction_latency_seconds = None
         b.reaction_calls += 1; b.last_reaction_at = time.monotonic()
         self.reaction_busy = True
         rev = b.revision; started = time.monotonic()
         try:
             from core.activity.minecraft_reaction import judge
-            decision = await asyncio.wait_for((self.reactor or judge)(b.char_id, self.snapshot, text), timeout=3)
+            decision = await asyncio.wait_for((self.reactor or judge)(b.char_id, context, text), timeout=3)
             self.reaction_latency_seconds = round(time.monotonic() - started, 3)
             if b is not self.binding or not self.valid(b) or b.revision != rev:
                 raise MinecraftError("stale_reaction")
             self.reaction_error = None
             action = decision.action
+            b.reaction_decision = action
+            if not text:
+                if action not in allowed:
+                    raise MinecraftError("reaction_not_permitted")
+                if (scene != surroundings(self.snapshot) or b.reaction_signature != scene
+                        or b.reaction_paused or self.model_busy or action not in self.environment_actions(b)):
+                    raise MinecraftError("stale_reaction")
+                if action == "none":
+                    if not current and context["game"]["owner_distance"] > 3:
+                        b.reaction_retry_at = time.monotonic() + 45
+                    return None
+                result = await self.command(action, expected=b, revision=rev, environment=scene)
+                b.reaction_receipt = public_receipt(result)
+                b.revision += 1
+                if result.get("status") not in {"running", "succeeded"}:
+                    self.reaction_error = result.get("error") or "action_failed"
+                return {"action": action, "receipt": result, "revision": b.revision}
             if action == "none" or action == current.get("action"):
                 return None
-            # Autonomous changes cannot broaden a user-granted mode.
-            if not text and (action != "stop" and action != b.companion_goal):
-                return None
-            if current.get("action"):
+            if current.get("action") and action != "stop":
                 await self.command("stop", expected=b, revision=rev)
             result = await self.command(action, expected=b, revision=rev)
+            b.reaction_receipt = public_receipt(result)
+            if action != "stop" and result.get("status") in {"running", "succeeded"}:
+                b.pause_reason = ""
             b.revision += 1
             return {"action": action, "receipt": result, "revision": b.revision}
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            if b is not self.binding:
+                return None
+            self.reaction_latency_seconds = round(time.monotonic() - started, 3)
+            if scene and isinstance(exc, MinecraftError) and str(exc) == "stale_reaction":
+                b.reaction_signature = ""
             self.reaction_error = str(exc) if isinstance(exc, (MinecraftError, BridgeError)) else "reaction_failed"
+            if scene and b.revision == rev and self.reaction_error != "stale_reaction":
+                b.reaction_retry_at = time.monotonic() + 45
             return None
         finally:
             self.reaction_busy = False
@@ -311,6 +428,11 @@ class MinecraftService:
             if snapshot.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0):
                 b.revision += 1
                 b.companion_goal = None
+                b.pause_reason = snapshot.get("local_stop_reason") or "owner_stop"
+            for receipt in snapshot.get("receipts", []):
+                if b.reaction_receipt and receipt.get("command_id") == b.reaction_receipt.get("command_id"):
+                    b.reaction_receipt = public_receipt(receipt)
+                self.check_motion(b, receipt)
             self.snapshot = snapshot
             self.save_progress(b)
             self.sync_appearance()
@@ -321,17 +443,12 @@ class MinecraftService:
                 receipt = await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
                     "command_id": uuid.uuid4().hex, "action": b.companion_goal, "params": {}, "expires_at": int(time.time()*1000)+120000,
                     "owner_stop_revision": snapshot.get("owner_stop_revision", 0)})
+                b.movement_id = receipt.get("command_id", "")
+                self.check_motion(b, receipt)
                 b.goal_renewed_at = time.monotonic(); b.revision += 1
                 if receipt.get("status") != "running": b.companion_goal = None
             elif b.companion_goal and not current:
                 b.companion_goal = None  # Never restart a locally stopped/unsafe action.
-            game = snapshot.get("game") or {}
-            signature = json.dumps({"owner": game.get("owner_visible"), "health": game.get("health"),
-                                    "threats": game.get("threats"), "dimension": game.get("dimension")}, sort_keys=True)
-            if signature != b.reaction_signature:
-                b.reaction_signature = signature
-                if not self.reaction_task or self.reaction_task.done():
-                    self.reaction_task = asyncio.create_task(self.react(b))
             # Heartbeat itself keeps the activity alive without persisting all game ticks.
             if time.time() - float(session.state.get("saved_at", 0)) > 30:
                 session.state = {"connection": snapshot.get("status"), "connection_epoch": b.epoch,
@@ -357,14 +474,21 @@ class MinecraftService:
                     else:
                         self.dropped_messages += 1
                         continue
+                if self.reaction_task and not self.reaction_task.done():
+                    b.revision += 1
                 self.chat_task = asyncio.create_task(self.chat(text[:500], expected=b))
+            self.consider_environment(b)
 
     async def chat(self, text: str, *, expected: Binding | None = None) -> dict:
+        if expected is not None and expected is not self.binding:
+            raise MinecraftError("stale_plan")
         # Stop is intentionally outside the model gate, including from HTTP.
         if text.strip() in {"停下", "停止", "!pk stop"}:
             return {"reply": "指令已提交。", "receipt": await self.command("stop")}
         if self.model_busy:
             raise MinecraftError("model_busy")
+        if self.binding and self.reaction_task and not self.reaction_task.done():
+            self.binding.revision += 1  # A player's message supersedes a pending environmental decision.
         self.model_busy = True
         try:
             return await self._chat(text, expected=expected)
@@ -416,6 +540,7 @@ class MinecraftService:
             plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
                 "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining", *SURVIVAL.values())},
+                "movement_paused": b.reaction_paused,
                 "accepted_fast_action": fast["action"] if fast else None})
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
@@ -430,7 +555,7 @@ class MinecraftService:
                     raise MinecraftError("outfit_not_allowed") from None
                 self.sync_appearance()
             receipt = fast["receipt"] if fast else None
-            if plan.action != "none" and not fast:
+            if plan.action != "none" and not fast and (not b.reaction_paused or plan.action == "stop"):
                 receipt = await self.command(plan.action, plan.params, expected=b, revision=rev)
                 if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
                     raise MinecraftError("action_" + receipt["status"])

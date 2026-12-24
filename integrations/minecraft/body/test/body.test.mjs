@@ -112,3 +112,21 @@ test('snapshot identifies the spawned bot independently of the owner and reports
   assert.equal(f.body.snapshot().bot_uuid, f.bot.player.uuid);
   assert.equal(f.body.snapshot().game.time_of_day, 12500);
 });
+
+test('recovery before next heartbeat cannot revive a decision made before danger', async () => {
+  const f = fixture(); await f.connect();
+  f.body.submit(f.command('walking', 'accompany'));
+  f.bot.health = 7; f.body.tick(); f.bot.health = 20;
+  assert.equal(f.bot.goal, null);
+  assert.equal(f.body.snapshot().local_stop_reason, 'unsafe_or_owner_lost');
+  assert.throws(() => f.body.submit({...f.command('late', 'follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
+});
+
+test('a new connection has no pending owner messages from a previous game', async () => {
+  const f = fixture(); await f.connect();
+  f.bot.emit('chat', 'owner', 'hello');
+  assert.equal(f.body.snapshot().event_seq, 1);
+  f.body.disconnect();
+  await f.connect();
+  assert.equal(f.body.snapshot().event_seq, 0);
+});

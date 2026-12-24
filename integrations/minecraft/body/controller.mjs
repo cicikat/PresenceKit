@@ -20,14 +20,16 @@ export class Body {
     this.epoch = randomUUID(); this.receipts = new Map(); this.events = [];
     this.sequence = 0; this.current = null; this.error = null;
     this.localStopRevision = 0;
+    this.localStopReason = null;
   }
   async connect(input) {
     strict(input, ['session_id', 'host', 'port', 'version', 'username', 'auth', 'owner_uuid']);
     if (input.auth === 'offline' && !/^[A-Za-z0-9_]{1,16}$/.test(input.username || '')) throw new Fault('invalid_connection', 422);
     if (!ID.test(input.session_id || '') || typeof input.host !== 'string' || !input.host || input.host.length > 253 || !Number.isInteger(input.port) || input.port < 1 || input.port > 65535 || typeof input.version !== 'string' || !/^[0-9.]{3,20}$/.test(input.version) || typeof input.username !== 'string' || !input.username || input.username.length > 128 || !['offline', 'microsoft'].includes(input.auth) || !UUID.test(input.owner_uuid || '')) throw new Fault('invalid_connection', 422);
     if (this.binding) throw new Fault('body_already_bound');
-    this.epoch = randomUUID(); this.receipts.clear(); this.events = [];
+    this.epoch = randomUUID(); this.receipts.clear(); this.events = []; this.sequence = 0;
     this.localStopRevision = 0;
+    this.localStopReason = null;
     this.binding = { session: input.session_id, owner: input.owner_uuid.replaceAll('-', '').toLowerCase(), lease: this.now() + this.leaseMs };
     this.status = 'connecting'; this.error = null;
     try {
@@ -56,7 +58,7 @@ export class Body {
         const uuid = (bot.players?.[name]?.uuid || '').replaceAll('-', '').toLowerCase();
         if (uuid !== this.binding.owner) return;
         // Emergency stop is local and never waits for the backend or a model.
-        if (['!pk stop', '停下', '停止'].includes(message.trim())) { this.localStopRevision++; this.halt('owner_stop'); }
+        if (['!pk stop', '停下', '停止'].includes(message.trim())) { this.localStopRevision++; this.localStopReason = "owner_stop"; this.halt('owner_stop'); }
         if (this.events.length >= 100) this.events.shift();
         this.events.push({ seq: ++this.sequence, text: message.slice(0, 500), occurred_at: this.now() });
       });
@@ -80,7 +82,7 @@ export class Body {
     return {
       protocol_version: 1, connection_epoch: this.epoch, status: this.status,
       session_id: this.binding?.session || null, observed_at: this.now(), error: this.error,
-      owner_stop_revision: this.localStopRevision,
+      owner_stop_revision: this.localStopRevision, local_stop_reason: this.localStopReason,
       bot_uuid: bot?.player?.uuid || bot?.players?.[bot?.username]?.uuid || bot?.entity?.uuid || null,
       game: bot && this.status === 'connected' ? {
         time_of_day: bot.time?.timeOfDay ?? null,
@@ -101,6 +103,10 @@ export class Body {
     };
   }
   halt(reason = 'canceled') {
+    if (reason === 'bot_died' || (this.current && ['unsafe_or_owner_lost', 'path_unavailable', 'low_health'].includes(reason))) {
+      this.localStopRevision++;
+      this.localStopReason = reason;
+    }
     const bot = this.bot;
     if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); bot.pvp?.stop(); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
     if (this.current) this.finish(this.current.command_id, this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);

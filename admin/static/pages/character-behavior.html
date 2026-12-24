@@ -94,6 +94,7 @@
 <div class="card"><div class="cardhead"><h3>状态与连接</h3><button class="btn btn-ghost btn-sm" data-action="loadMinecraftPage">刷新</button></div><div class="cardbody">
   
   <p id="minecraft-status" role="status">加载中…</p>
+  <p id="mc-fast-summary" role="status"></p>
   <p>默认关闭。关闭后停止游戏会话，普通聊天保持原有行为。修改连接、能力或模型配置会关闭当前会话，需重新开始。</p>
   <label class="checkbox-row"><input type="checkbox" id="mc-enabled">启用 Minecraft</label>
   <label class="field"><span>Docker 桥地址（本机 HTTP）</span><input type="text" id="mc-bridge_url" placeholder="http://127.0.0.1:3210"></label>
@@ -129,7 +130,11 @@
   <label class="field"><span>游戏实例</span><select id="mc-instance" data-change-action="showMinecraftOutfits"></select></label>
   <div class="form-row">
     <label class="field"><span>我的形象</span><select id="mc-owner-outfit" data-change-action="reserveMinecraftOutfit"></select></label>
-    <label class="field"><span>角色的形象</span><select id="mc-agent-outfit"></select></label>
+    <label class="field"><span>角色的形象</span><select id="mc-agent-outfit" data-change-action="reserveMinecraftOutfit"></select></label>
+  </div>
+  <div class="mc-previews">
+    <div id="mc-owner-preview"></div>
+    <div id="mc-agent-preview"></div>
   </div>
   <details><summary id="mc-grant-count">允许角色自行换装</summary>
     <p>只勾选角色能穿的衣服。全部取消后保持指定形象。你的形象会自动保留给你。</p>

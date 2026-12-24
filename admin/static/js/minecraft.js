@@ -10,6 +10,7 @@ async function loadMinecraftPage() {
     for (const key of [...MC_NUMBER_FIELDS, ...MC_TEXT_FIELDS]) document.getElementById('mc-' + key).value = data.configured[key];
     document.getElementById('minecraft-status').textContent = `配置状态：${data.effective_state}；身体：${data.runtime.connection_state}；共玩：${data.runtime.active ? '进行中' : '未开始'}`;
     document.getElementById('minecraft-observation').textContent = JSON.stringify(data.runtime, null, 2);
+    watchMinecraftReaction(data.runtime, data.configured);
     void loadMinecraftWardrobe(data.runtime.appearance);
     mcEl('bridge-result').textContent = data.bridge_key_ready ? '已配置密钥，可检查连接' : '未配置桥接密钥';
     mcEl('progress').textContent = data.progress?.progress?.length ? '本存档 · ' + data.progress.progress.join('、') : '本存档还没有共玩进度';
@@ -152,6 +153,7 @@ function reserveMinecraftOutfit() {
     box.disabled = box.value === owner;
     if (box.disabled) box.checked = false;
   }
+  for (const role of ['owner', 'agent']) void previewMinecraftOutfit(role);
   const count = mcEl('grants').querySelectorAll('input:checked').length;
   mcEl('grant-count').textContent = '允许角色自行换装 · ' + (count ? count + ' 套可选' : '已关闭');
 }
@@ -223,4 +225,45 @@ async function lookupMinecraftGuide() {
     }
     if (!items.length) output.textContent = '手册没有匹配条目，试试“木镐”“村庄”或“熔炉”。';
   } catch (error) { output.textContent = '手册读取失败'; }
+}
+
+
+let mcStatusTimer;
+function watchMinecraftReaction(state, cfg) {
+  clearTimeout(mcStatusTimer);
+  renderMinecraftReaction(state, cfg);
+  if (!state.active) return;
+  const timer = mcStatusTimer = setTimeout(async () => {
+    if (!mcEl('fast-summary')?.getClientRects().length) return;
+    try {
+      const next = await api('GET', '/observability/minecraft');
+      if (timer === mcStatusTimer) watchMinecraftReaction(next, cfg);
+    } catch {
+      if (timer === mcStatusTimer && mcEl('fast-summary')) mcEl('fast-summary').textContent += ' · 状态刷新失败';
+    }
+  }, 5000);
+}
+
+function renderMinecraftReaction(state, cfg) {
+  const triggers = {owner_chat:'玩家消息', owner_in_sight:'看见玩家', distance_changed:'距离变化',
+    health_changed:'生命值变化', threat_changed:'威胁变化', dimension_changed:'维度变化', idle_check:'等待后复查'};
+  const actions = {none:'主动等待', approach:'靠近', follow:'短时跟随', accompany:'持续陪伴', protect:'保护', stop:'停止'};
+  const outcomes = {running:'执行中', succeeded:'成功', failed:'失败', canceled:'已取消', outcome_unknown:'结果未知'};
+  const reasons = {owner_stop:'玩家叫停', path_unavailable:'寻路失败', bot_died:'角色死亡', low_health:'生命值过低',
+    unsafe_or_owner_lost:'危险或玩家离开', build_unsafe:'施工危险', job_unsafe:'任务危险', collection_unsafe:'采集危险'};
+  const receipt = state.reaction_receipt;
+  const calls = state.reaction_calls || 0;
+  const parts = [cfg.reaction_enabled ? '快速判断已启用' : '快速判断已关闭',
+    '本次 ' + calls + '/' + cfg.reaction_calls_per_session + ' 次', '间隔 ' + cfg.reaction_cooldown_seconds + ' 秒'];
+  if (calls >= cfg.reaction_calls_per_session) parts.push('预算已用完');
+  if (state.reaction_trigger) parts.push(triggers[state.reaction_trigger] || '环境变化');
+  if (state.reaction_busy) parts.push('判断中');
+  else if (!calls) parts.push('尚未调用');
+  else if (state.reaction_error) parts.push(({stale_reaction:'现场已变，选择已作废', reaction_failed:'模型调用失败',
+    reaction_not_permitted:'动作未获授权'})[state.reaction_error] || reasons[state.reaction_error] || '动作未执行');
+  if (state.reaction_decision) parts.push('模型选择' + actions[state.reaction_decision]);
+  if (state.reaction_latency_seconds != null) parts.push(state.reaction_latency_seconds + ' 秒');
+  if (receipt) parts.push('最近动作回执：' + (actions[receipt.action] || '') + (reasons[receipt.error] || outcomes[receipt.status] || '未知'));
+  if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '安全停车') + '，可手动跟随恢复');
+  mcEl('fast-summary').textContent = parts.join(' · ');
 }

@@ -1,0 +1,26 @@
+.mc-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin-block: 12px;
+}
+.mc-previews > div {
+  border: 1px solid #84969640;
+  border-radius: 14px;
+  padding: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.mc-previews canvas {
+  display: block;
+  width: min(100%, 248px);
+  height: auto;
+  margin: 8px auto;
+  background: radial-gradient(ellipse at center, #f4f7f8, #cedae1);
+  border-radius: 10px;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.mc-previews canvas:active { cursor: grabbing; }
+.mc-previews button { margin-inline: 4px; }
+.mc-previews small { display: block; margin-top: 6px; }

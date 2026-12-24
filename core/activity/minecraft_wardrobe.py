@@ -53,7 +53,7 @@ _SCRIPT = re.compile(
 )
 
 
-def import_pack(folder: Path) -> str:
+def read_pack(folder: Path) -> tuple[str, dict[str, bytes]]:
     files = {}
     total = 0
     for item in folder.iterdir():
@@ -72,7 +72,11 @@ def import_pack(folder: Path) -> str:
     digest = hashlib.sha256()
     for name, data in sorted(files.items()):
         digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
-    key = digest.hexdigest()
+    return digest.hexdigest(), files
+
+
+def import_pack(folder: Path) -> str:
+    key, files = read_pack(folder)
     target = root() / "avatars" / key
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)

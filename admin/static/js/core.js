@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'mc-survival-1224-v2';
+const ADMIN_UI_FRAGMENT_VERSION = 'mc-companion-1224-v3';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',
