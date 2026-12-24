@@ -1,6 +1,0 @@
-# Management panel audit v2: local acceptance
-
-- G1 01–07: product ada06494, checkpoint e2e7afb4. G2 08–14: product 3dea5965, checkpoint 19e13647. Individual work orders document before/after and baseline defects.
-- G3: 15 3ae6fe63, 16 e2f6b478; merged 4ffeba99, which failed at 480px because a delayed overview shifted the focused receipt out of view. Focus test and fix 9205d8cc / d6f84da1, final per-card evidence bdd4f920. Existing scrolling behavior was not disabled.
-- Root review: 114 focused tests at G3 merge passed (one browser test separately selected); existing PK17 1440/480 scroll stayed at 7454/12680. Final mounted Chromium all 18 navigation targets at 1440/480/360 with onboarding and no JS errors; 480 status directions 33 checks, no hidden vision POST, static architecture PASS (35 fragments, 77 scripts, 247 innerHTML, 37 HTML handlers). Separate worker replay passed both Chromium and Edge in all widths; simulated delay, status/receipt focus and role changes were verified.
-- Isolated fixtures only. No live config, real devices, providers, push, deployment or release. Known unrelated failures reproduced on base are documented per card. Management panel phase complete for verified local fixes; mobile and desktop audits started in parallel, each requiring its own work order and validation.

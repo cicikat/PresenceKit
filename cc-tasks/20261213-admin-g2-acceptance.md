@@ -1,7 +1,0 @@
-# Admin audit G2 local acceptance
-
-- Integrated product: 3dea5965427b64116a9a8e6366160136f6b47e30, review/admin-g2. No push, deployment, real model calls or device operations.
-- Cards 08/09 b5b7c60c, 10 eab0d17f, 11 8aa064ab, 12 0a4074b6, 13 57a5663c, 14 de68fb09. Each card has a cc-tasks work order with red/green evidence and remaining uncertainty. Shared i18n, page registry, asset cache, and fragment cache versions were consolidated without dropping per-card JS.
-- Independent final run: 144 focused unit/route/architecture/i18n tests passed, 12 browser cases selected and passed in prior joint scheduling run (do not add overlapping counts); tool loop 21/21 per width across 1440 / 480 / 360; PK17 two widths preserve focus, scroll, draft and avatar. Joint scheduler browser/role and admin suite 105 passed on the merged candidate immediately before card 11; subsequent final checks verify gates and tool loop separately.
-- Additional root checks in staged integration: 08/09 68 routes/regressions and mounted browsers 18/8 checks; 10 52 focused tests and 4 mounted setups; 13 16 API and 2 browser tests; 14 54 validation and 3 widths in Chromium. Genuine package/device behavior and external providers not tested. Counts overlap and are deliberately not totaled.
-- G3 may proceed on product 3dea5965 in two independent branches, with stable locator coordination and existing G2 projections. After G3 passes, begin frontend audits with separate work orders.
