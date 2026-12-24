@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'panel-classic-feature-1213-v1';
+const ADMIN_UI_FRAGMENT_VERSION = 'mc-wardrobe-1224-v1';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

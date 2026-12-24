@@ -103,3 +103,12 @@ test('approach finishes near owner; protection follows and cannot chase past its
   target.position.distanceTo=()=>8; f.body.tick(); assert.equal(f.bot.pvp.target,null); assert.equal(f.bot.goal,'follow');
   f.body.submit(f.command('stop', 'stop')); assert.equal(f.bot.goal,null);
 });
+
+test('snapshot identifies the spawned bot independently of the owner and reports daylight', async () => {
+  const f = fixture();
+  await f.connect();
+  f.bot.player = { uuid: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' };
+  f.bot.time = { timeOfDay: 12500 };
+  assert.equal(f.body.snapshot().bot_uuid, f.bot.player.uuid);
+  assert.equal(f.body.snapshot().game.time_of_day, 12500);
+});

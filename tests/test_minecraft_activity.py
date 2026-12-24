@@ -320,3 +320,93 @@ async def test_local_game_stop_revokes_pending_model_before_chat_event_poll(runt
         await task
     assert not any(path == "/v1/commands" for path, _ in bridge.calls)
     await service.close()
+
+
+@pytest.fixture
+def wardrobe_files(tmp_path, monkeypatch):
+    from core.activity import minecraft_wardrobe as wardrobe
+    monkeypatch.setattr(wardrobe, "root", lambda: tmp_path / "shared")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.delenv("PRESENCEKIT_MINECRAFT_DIRS", raising=False)
+    avatars = tmp_path / ".minecraft" / "figura" / "avatars"
+    for name in ("cap", "coat", "veil", "untrusted"):
+        folder = avatars / name
+        folder.mkdir(parents=True)
+        (folder / "avatar.json").write_text("{}")
+        (folder / "model.bbmodel").write_text(name)
+        if name == "untrusted":
+            (folder / "script.lua").write_text("arbitrary()")
+    return wardrobe
+
+
+@pytest.mark.asyncio
+async def test_wardrobe_admin_import_rejects_bad_grants_and_preserves_session(runtime, wardrobe_files, monkeypatch):
+    from admin import auth
+    from admin.routers import minecraft
+    from fastapi import FastAPI
+    import httpx
+    service, _, _, principal = runtime
+    monkeypatch.setattr(minecraft, "get_service", lambda: service)
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    url = "/settings/minecraft/wardrobe"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        client.headers["Authorization"] = "Bearer activity"
+        assert (await client.post(url + "/scan")).status_code == 403
+        assert not wardrobe_files.root().exists()
+        client.headers["Authorization"] = "Bearer admin"
+        assert (await client.post(url + "/scan")).json() == {"imported": 3, "skipped": 1}
+        data = (await client.get(url)).json()
+        keys = {v: k for k, v in data["outfits"].items()}
+        choice = dict(instance=data["instances"][0]["id"], owner=keys["cap"], agent=keys["coat"])
+        for item in ("../other", keys["cap"]):
+            assert (await client.put(url, json=dict(choice, allowed=[item]))).status_code == 422
+        session = await service.start()
+        response = await client.put(url, json=dict(choice, allowed=[keys["veil"]]))
+        assert response.json()["choices"][choice["instance"]]["agent"] == keys["coat"]
+        assert service.binding.session_id == session["session_id"]
+        assert service.observation()["appearance"] == "waiting_for_distinct_players"
+        await service.close()
+        principal[1] = "different"
+        assert (await client.get(url)).json()["choices"] == {}
+
+
+@pytest.mark.asyncio
+async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime, wardrobe_files):
+    w = wardrobe_files
+    service, bridge, _, principal = runtime
+    w.scan()
+    ids = {v: k for k, v in w.catalog().items()}
+    key = next(iter(w.instances()))
+    choice = w.Choice(instance=key, owner=ids["cap"], agent=ids["coat"], allowed=[ids["veil"]])
+    w.save(*principal, choice)
+    live = w.root() / (key + ".live")
+    async def planner(*args):
+        assert args[-1]["wardrobe"]["options"] == ["veil"]
+        assert "bot_uuid" not in args[-1]
+        return Plan(reply="试试这件。", outfit=0)
+    service.planner = planner
+    await service.start()
+    service.snapshot["bot_uuid"] = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    service.sync_appearance()
+    assert not live.exists()
+    bot = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    service.snapshot["bot_uuid"] = bot
+    service.sync_appearance()
+    assert live.read_text().splitlines()[1:4] == [bot, ids["cap"], ids["coat"]]
+    await service.chat("换一件吧")
+    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    await service.close()
+    assert not live.exists()
+    await service.start()
+    service.snapshot["bot_uuid"] = bot
+    service.sync_appearance()
+    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    async def unauthorized(*args):
+        return Plan(reply="换装。", outfit=1)
+    service.planner = unauthorized
+    with pytest.raises(MinecraftError, match="outfit_not_allowed"):
+        await service.chat("随意挑选")
+    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    await service.close()

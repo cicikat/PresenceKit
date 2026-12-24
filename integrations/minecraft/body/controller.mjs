@@ -80,7 +80,9 @@ export class Body {
       protocol_version: 1, connection_epoch: this.epoch, status: this.status,
       session_id: this.binding?.session || null, observed_at: this.now(), error: this.error,
       owner_stop_revision: this.localStopRevision,
+      bot_uuid: bot?.player?.uuid || bot?.players?.[bot?.username]?.uuid || bot?.entity?.uuid || null,
       game: bot && this.status === 'connected' ? {
+        time_of_day: bot.time?.timeOfDay ?? null,
         dimension: bot.game?.dimension || 'unknown', position: position(bot.entity?.position),
         health: bot.health ?? null, food: bot.food ?? null, owner_visible: Boolean(owner),
         owner_distance: owner && bot.entity?.position ? Math.round(owner.position.distanceTo(bot.entity.position) * 10) / 10 : null,

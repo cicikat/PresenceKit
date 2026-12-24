@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "presence_wardrobe",
+  "version": "1.0.0",
+  "name": "Presence Wardrobe",
+  "environment": "client",
+  "entrypoints": { "client": ["presence.Wardrobe::init"] },
+  "depends": {
+    "minecraft": "1.21.1", "java": ">=21", "fabricloader": ">=0.16",
+    "fabric-lifecycle-events-v1": "*", "figura": "0.1.6"
+  }
+}

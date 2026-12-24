@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
+from core.activity import minecraft_wardrobe as wardrobe
 from core.activity.minecraft import MinecraftError, get_service
 from core.activity.minecraft_bridge import BridgeError
 from core.activity.minecraft_settings import MinecraftSettings, readiness, settings
@@ -65,6 +66,32 @@ async def set_reaction_routing(body: ReactionRouting, auth=Depends(require_scope
     reload_config()
     await llm_client.reload_client()
     return route_view()
+
+
+@control_router.get("/settings/minecraft/wardrobe")
+async def wardrobe_view(auth=Depends(require_scopes("admin"))):
+    return wardrobe.view(*service().principal())
+
+
+@control_router.post("/settings/minecraft/wardrobe/scan")
+async def import_wardrobe(auth=Depends(require_scopes("admin"))):
+    import asyncio
+    return await asyncio.to_thread(wardrobe.scan)
+
+
+@control_router.put("/settings/minecraft/wardrobe")
+async def save_wardrobe(body: wardrobe.Choice, auth=Depends(require_scopes("admin"))):
+    runtime = service()
+    async with runtime.lock:
+        uid, char_id = runtime.principal()
+        try:
+            wardrobe.save(uid, char_id, body)
+        except ValueError:
+            raise HTTPException(422, detail="unknown_wardrobe_item") from None
+        if runtime.binding and runtime.valid(runtime.binding):
+            runtime.binding.revision += 1
+            runtime.sync_appearance()
+        return wardrobe.view(uid, char_id)
 
 
 @control_router.get("/settings/minecraft")

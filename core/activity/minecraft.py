@@ -8,7 +8,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from core.activity import store, transcript
+from core.activity import minecraft_wardrobe as wardrobe, store, transcript
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
@@ -36,6 +36,8 @@ class Binding:
     route_digest: str = ""
     companion_goal: str | None = None
     goal_renewed_at: float = 0
+    wardrobe_instance: str = ""
+    appearance: str | None = None
 
 
 class MinecraftService:
@@ -83,9 +85,18 @@ class MinecraftService:
         except Exception:
             return False
 
+    def sync_appearance(self):
+        b = self.binding
+        if b:
+            try:
+                b.appearance = wardrobe.publish(b, settings(self.config()).owner_uuid, self.snapshot)
+            except (ValueError, OSError, KeyError):
+                b.appearance = "wardrobe_unavailable"
+
     def observation(self) -> dict:
         b = self.binding
         return {"worker_alive": self.worker_alive, "active": b is not None,
+                "appearance": b.appearance if b else None,
                 "connection_state": self.snapshot.get("status", "unavailable"),
                 "snapshot_age_seconds": max(0, time.time() - self.snapshot.get("observed_at", 0) / 1000) if self.snapshot.get("observed_at") else None,
                 "current": self.snapshot.get("current"), "receipts": self.snapshot.get("receipts", [])[-30:],
@@ -131,6 +142,7 @@ class MinecraftService:
                 raise
             self.binding, self.bridge, self.snapshot = binding, bridge, snapshot
             self.last_error = None
+            self.sync_appearance()
             return {"session_id": session.session_id, "state": snapshot}
 
     async def _close(self, reason: str):
@@ -142,6 +154,10 @@ class MinecraftService:
             self.reaction_task.cancel()
         if b:
             self.last_error = reason
+            try:
+                wardrobe.clear(b)
+            except OSError:
+                pass  # Client also expires a lease after 12 seconds.
             try:
                 if bridge:
                     final = await bridge.request("POST", "/v1/disconnect", {"session_id": b.session_id, "connection_epoch": b.epoch})
@@ -235,6 +251,7 @@ class MinecraftService:
             self.reaction_latency_seconds = round(time.monotonic() - started, 3)
             if b is not self.binding or not self.valid(b) or b.revision != rev:
                 raise MinecraftError("stale_reaction")
+            self.reaction_error = None
             action = decision.action
             if action == "none" or action == current.get("action"):
                 return None
@@ -245,7 +262,6 @@ class MinecraftService:
                 await self.command("stop", expected=b, revision=rev)
             result = await self.command(action, expected=b, revision=rev)
             b.revision += 1
-            self.reaction_error = None
             return {"action": action, "receipt": result, "revision": b.revision}
         except asyncio.CancelledError:
             raise
@@ -272,6 +288,7 @@ class MinecraftService:
                 b.revision += 1
                 b.companion_goal = None
             self.snapshot = snapshot
+            self.sync_appearance()
             current = snapshot.get("current") or {}
             if b.companion_goal and current.get("action") == b.companion_goal and time.monotonic() - b.goal_renewed_at > 90:
                 await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
@@ -361,12 +378,27 @@ class MinecraftService:
             planner = self.planner
         try:
             model_started = time.monotonic()
-            plan = await planner(b.uid, b.char_id, b.session_id, text, {**self.snapshot,
+            try:
+                outfits = wardrobe.context(b.uid, b.char_id)
+            except (ValueError, OSError, KeyError):
+                outfits = {}
+            facts = {k: v for k, v in self.snapshot.items() if k != "bot_uuid"}
+            plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
+                "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
                 "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining")},
                 "accepted_fast_action": fast["action"] if fast else None})
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
                 raise MinecraftError("stale_plan")
+            if plan.outfit is not None:
+                options = list(outfits.get("options", {}))
+                if plan.outfit >= len(options):
+                    raise MinecraftError("outfit_not_allowed")
+                try:
+                    wardrobe.change(b.uid, b.char_id, outfits, options[plan.outfit])
+                except (ValueError, OSError, KeyError):
+                    raise MinecraftError("outfit_not_allowed") from None
+                self.sync_appearance()
             receipt = fast["receipt"] if fast else None
             if plan.action != "none" and not fast:
                 receipt = await self.command(plan.action, plan.params, expected=b, revision=rev)

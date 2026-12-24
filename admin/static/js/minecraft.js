@@ -10,6 +10,7 @@ async function loadMinecraftPage() {
     for (const key of [...MC_NUMBER_FIELDS, ...MC_TEXT_FIELDS]) document.getElementById('mc-' + key).value = data.configured[key];
     document.getElementById('minecraft-status').textContent = `配置状态：${data.effective_state}；身体：${data.runtime.connection_state}；共玩：${data.runtime.active ? '进行中' : '未开始'}`;
     document.getElementById('minecraft-observation').textContent = JSON.stringify(data.runtime, null, 2);
+    void loadMinecraftWardrobe(data.runtime.appearance);
     const routing = data.routing;
     mcRoutingProfile = routing.profile || '';
     const select = document.getElementById('mc-reaction-preset');
@@ -73,4 +74,93 @@ async function minecraftChat() {
     document.getElementById('mc-chat').value = '';
     await loadMinecraftPage();
   } catch (error) { toast(`聊天失败：${error.message || error}`, 'err'); }
+}
+
+let mcWardrobe;
+const mcEl = id => document.getElementById('mc-' + id);
+const mcAppearance = {
+  waiting_for_client: '等待客户端接入', waiting_for_players: '等待两人进入彼此视野',
+  waiting_for_distinct_players: '等待桥接器返回独立的角色 UUID', loading: '正在加载',
+  loaded: '客户端已载入模型', load_failed: '加载失败，请检查 Figura 与模型',
+  write_failed: '外观同步文件写入失败', wardrobe_unavailable: '衣柜暂不可用', idle: '保留原外观'
+};
+
+async function loadMinecraftWardrobe(status) {
+  try {
+    const data = await api('GET', '/settings/minecraft/wardrobe');
+    renderMinecraftWardrobe(data);
+    mcEl('wardrobe-result').textContent = mcAppearance[status] || '';
+  } catch (error) {
+    mcEl('wardrobe-status').textContent = '衣柜读取失败，请检查当前角色与共玩服务。';
+    mcEl('save-wardrobe').disabled = true;
+  }
+}
+
+function renderMinecraftWardrobe(data, selected) {
+  mcWardrobe = data;
+  const list = mcEl('instance');
+  list.replaceChildren(...data.instances.map(item => new Option(item.name, item.id)));
+  if (data.instances.some(item => item.id === (selected || data.selected))) list.value = selected || data.selected;
+  showMinecraftOutfits();
+}
+
+function showMinecraftOutfits() {
+  const instance = mcWardrobe.instances.find(item => item.id === mcEl('instance').value);
+  const choice = mcWardrobe.choices[instance?.id] || {};
+  const entries = Object.entries(mcWardrobe.outfits);
+  mcEl('save-wardrobe').disabled = !instance;
+  mcEl('wardrobe-status').textContent = !instance ? '未发现 Figura 实例。请检查启动器配置。' :
+    '后端衣柜共 ' + entries.length + ' 套 · ' + (instance.installed ? '已安装适配模组' : '首次使用请运行 integrations/minecraft/client/install.cmd，随后重启游戏');
+  mcEl('wardrobe-result').textContent = '';
+  for (const role of ['owner', 'agent']) {
+    const select = mcEl(role + '-outfit');
+    select.replaceChildren(new Option('保留原外观', ''), ...entries.map(([id, name]) => new Option(name, id)));
+    select.value = choice[role] || '';
+  }
+  const grants = mcEl('grants');
+  grants.replaceChildren();
+  for (const [id, name] of entries) {
+    const label = document.createElement('label');
+    label.className = 'checkbox-row';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = id;
+    box.checked = Boolean(choice.allowed?.includes(id));
+    box.addEventListener('change', reserveMinecraftOutfit);
+    label.append(box, document.createTextNode(name));
+    grants.append(label);
+  }
+  reserveMinecraftOutfit();
+}
+
+function reserveMinecraftOutfit() {
+  const owner = mcEl('owner-outfit').value;
+  const agent = mcEl('agent-outfit');
+  if (owner && agent.value === owner) agent.value = '';
+  for (const option of agent.options) option.disabled = Boolean(owner && option.value === owner);
+  for (const box of mcEl('grants').querySelectorAll('input')) {
+    box.disabled = box.value === owner;
+    if (box.disabled) box.checked = false;
+  }
+  const count = mcEl('grants').querySelectorAll('input:checked').length;
+  mcEl('grant-count').textContent = '允许角色自行换装 · ' + (count ? count + ' 套可选' : '已关闭');
+}
+
+async function scanMinecraftWardrobe() {
+  try {
+    const result = await api('POST', '/settings/minecraft/wardrobe/scan');
+    await loadMinecraftWardrobe();
+    mcEl('wardrobe-result').textContent = '衣柜共 ' + result.imported + ' 套，跳过 ' + result.skipped + ' 个不支持的模型包。';
+  } catch (error) { toast('导入失败，请检查本机衣柜与文件权限', 'err'); }
+}
+
+async function saveMinecraftWardrobe() {
+  const body = {instance: mcEl('instance').value, owner: mcEl('owner-outfit').value,
+    agent: mcEl('agent-outfit').value,
+    allowed: Array.from(mcEl('grants').querySelectorAll('input:checked'), box => box.value)};
+  if (body.allowed.length > 32) return toast('角色最多可自选 32 套衣服', 'err');
+  try {
+    renderMinecraftWardrobe(await api('PUT', '/settings/minecraft/wardrobe', body), body.instance);
+    mcEl('wardrobe-result').textContent = '已保存，刷新可查看联机加载状态。';
+  } catch (error) { toast('保存失败，请重新扫描衣柜并检查搭配', 'err'); }
 }

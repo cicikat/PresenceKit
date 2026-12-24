@@ -94,3 +94,27 @@ Minecraft registry 的 enabled=False 是客户端静态发现的默认值，并�
 `allow_building` 默认关闭，管理面热更新；`build_house`仅接受白名单material和整数x/y/z（地板最小X/Z角）。5×5蓝图80块，保留两格入口；需足够背包材料、距owner12格内的已加载平整地基和无实体的完整空体积。不覆盖、拆块、自动补料或自由执行模型方块列表。外侧安全站位、15秒阶段预算、120秒总预算；逐块等待服务端确认，全部复核后才标记succeeded。停止/超时后不回放，已发放置请求的半成品标记outcome_unknown，回执保留placed/total。正文模型无显式施工坐标时应先询问。
 
 游戏内停车增加owner_stop_revision；后端沿心跳观察并撤销旧判断，提交非停止动作携带快照序号，身体拒绝停车前的迟到命令/模式续租。该字段是本机桥协议增量，不涉及其他端。
+
+## 双人衣柜
+
+后端管理本机衣柜。管理面「Minecraft 共玩 → 双人衣柜」扫描官方启动器的游戏目录，也可设置
+`PRESENCEKIT_MINECRAFT_DIRS` 追加目录，多个目录用系统路径分隔符隔开。扫描复制本机
+`figura/avatars` 下的独立目录到忽略版本控制的 `userdata/minecraft/avatars`，按内容去重。
+目前仅导入扁平的 avatar.json、bbmodel、可选 PNG 与受限的隐藏原版身体或透明头纱脚本。
+其他脚本、链接和嵌套模型包会跳过。导入保留原件，删除原件不删除已导入版本。
+
+本机安装步骤
+
+1. 准备 Java 21 以上开发包、项目虚拟环境和 Fabric 1.21.1 实例，安装 Fabric API 和 Figura 0.1.6。
+2. 关闭游戏，运行 `integrations/minecraft/client/install.cmd`。它为每个匹配的实例构建本地专用模组并导入衣柜。
+   只编译可用 `.venv/Scripts/python.exe integrations/minecraft/client/install.py --build-only`。
+   本机生成的 JAR 含本机目录，不能分发。移动后端或实例后需重新安装。
+3. 重建上文 Docker 桥以回传机器人 UUID。重启更新后的后端，在管理面选择实例、两套形象和允许角色自选的衣服。
+   留空代表保留原外观。外观保存不切断连接。主模型可以在共玩对话中从授权清单中选择一套，快层无换装权限。
+4. 进入同一世界并启动共玩。两人在本机可见时刷新查看加载状态。仅影响本机渲染，不上传模型或更改账号皮肤。
+   服务端不提供机器人 UUID、两个身份重合、客户端离线时不会猜测玩家。重连恢复上次选择，不自动进服。
+
+管理端 `GET/PUT /settings/minecraft/wardrobe` 读取或保存当前角色选择，
+`POST /settings/minecraft/wardrobe/scan` 导入，均要求 admin。选择按用户、角色和实例保存；
+客户端通过同机文件接收限时绑定，超过 12 秒未更新即解除覆盖。运行中的已配置实例优先于上次编辑的实例。
+适配依赖对应版本 Figura 的内部加载逻辑，升级前需重新检查兼容性；离线测试不验证真实渲染或 Figura 权限。
