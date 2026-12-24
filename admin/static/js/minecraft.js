@@ -2,6 +2,7 @@ const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_defend', 'allow_min
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
 const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
 let mcRoutingProfile = '';
+let mcSavedPreset = '';
 
 async function loadMinecraftPage() {
   try {
@@ -30,16 +31,10 @@ async function loadMinecraftPage() {
       option.value = name; option.textContent = name || '沿用 sensor_judge → intent → chat';
       select.append(option);
     }
-    select.value = routing.configured_preset || '';
-    document.getElementById('mc-reaction-route').textContent = `方案：${mcRoutingProfile || '未配置'}${routing.character_override ? '（角色覆盖全局）' : ''}；生效：${routing.effective?.effective_preset || '未配置'}；来源：${routing.effective?.source || '无'}`;
+    mcSavedPreset = routing.configured_preset || '';
+    select.value = mcSavedPreset;
+    document.getElementById('mc-reaction-route').textContent = `方案：${mcRoutingProfile || '未配置'}${routing.character_override ? '（角色覆盖全局）' : ''}；路由预设：${routing.effective?.effective_preset || '未配置'}；来源：${routing.effective?.source || '无'}`;
   } catch (error) { toast(`Minecraft 状态读取失败：${error.message || error}`, 'err'); }
-}
-
-async function saveMinecraftReactionRoute() {
-  try {
-    await api('PUT', '/settings/minecraft/routing', {profile: mcRoutingProfile, preset: document.getElementById('mc-reaction-preset').value});
-    toast('快速判断路由已保存；与模型路由页共用配置', 'ok'); await loadMinecraftPage();
-  } catch (error) { toast(`路由保存失败：${error.message || error}`, 'err'); }
 }
 
 async function saveMinecraftSettings() {
@@ -47,7 +42,14 @@ async function saveMinecraftSettings() {
   for (const key of MC_BOOLEAN_FIELDS) body[key] = document.getElementById('mc-' + key).checked;
   for (const key of MC_NUMBER_FIELDS) body[key] = Number(document.getElementById('mc-' + key).value);
   for (const key of MC_TEXT_FIELDS) body[key] = document.getElementById('mc-' + key).value.trim();
-  try { await api('PUT', '/settings/minecraft', body); toast('Minecraft 配置已保存', 'ok'); await loadMinecraftPage(); }
+  const preset = mcEl('reaction-preset').value;
+  if (preset !== mcSavedPreset) body.reaction_route = {profile: mcRoutingProfile, preset};
+  try {
+    const saved = await api('PUT', '/settings/minecraft', body);
+    const status = saved.configured.reaction_enabled ? '快速判断已开启' : '快速判断已关闭';
+    toast('配置已保存，' + status, 'ok');
+    await loadMinecraftPage();
+  }
   catch (error) { toast(`保存失败：${error.message || error}`, 'err'); }
 }
 
@@ -259,8 +261,17 @@ function renderMinecraftReaction(state, cfg) {
   if (state.reaction_trigger) parts.push(triggers[state.reaction_trigger] || '环境变化');
   if (state.reaction_busy) parts.push('判断中');
   else if (!calls) parts.push('尚未调用');
-  else if (state.reaction_error) parts.push(({stale_reaction:'现场已变，选择已作废', reaction_failed:'模型调用失败',
-    reaction_not_permitted:'动作未获授权'})[state.reaction_error] || reasons[state.reaction_error] || '动作未执行');
+  else if (state.reaction_error) {
+    const errors = {stale_reaction:'现场已变，选择已作废', reaction_failed:'模型调用失败',
+      reaction_low_confidence:'模型置信度低于 0.65，未执行', reaction_invalid_response:'模型返回格式不符',
+      upstream_auth_failed:'模型鉴权失败，请检查预设权限', upstream_rate_limited:'模型请求被限流',
+      upstream_unavailable:'模型服务不可用', upstream_quota_exhausted:'模型额度不足',
+      timeout:'快速判断超时', connection_error:'无法连接模型服务', breaker_open:'模型连续失败，暂缓调用',
+      geo_blocked:'模型服务地区受限', budget_exhausted:'判断时间已用完', reaction_not_permitted:'动作未获授权'};
+    const status = /^reaction_http_([45]\d\d)$/.exec(state.reaction_error);
+    parts.push(errors[state.reaction_error] || reasons[state.reaction_error] ||
+      (status ? '模型请求失败 HTTP ' + status[1] : '动作未执行'));
+  }
   if (state.reaction_decision) parts.push('模型选择' + actions[state.reaction_decision]);
   if (state.reaction_latency_seconds != null) parts.push(state.reaction_latency_seconds + ' 秒');
   if (receipt) parts.push('最近动作回执：' + (actions[receipt.action] || '') + (reasons[receipt.error] || outcomes[receipt.status] || '未知'));

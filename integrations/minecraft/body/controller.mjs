@@ -5,6 +5,7 @@ import { validBuildParams, startBuild, stepBuild, planHome } from './build.mjs';
 
 const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
 const HOSTILES = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
+const WALK = new Set(['follow', 'approach', 'return', 'accompany']);
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const UUID = /^[0-9a-f-]{32,36}$/i;
 export class Fault extends Error {
@@ -40,7 +41,12 @@ export class Body {
       bot.on('end', () => { if (live()) { this.halt('connection_lost'); this.bot = null; this.status = 'disconnected'; this.binding = null; } });
       bot.on('error', () => { if (live()) this.error = 'connection_error'; });
       bot.on('kicked', () => { if (live()) this.error = 'server_kicked'; });
-      bot.on('death', () => { if (live()) this.halt('bot_died'); });
+      bot.on('death', () => {
+        if (!live() || this.status === 'respawning') return;
+        this.status = 'respawning';
+        this.halt('bot_died');
+        bot.respawn();
+      });
       bot.on('pk_path_failed', () => { if (live()) this.halt('path_unavailable'); });
       bot.on('itemDrop', entity => {
         const s = this.current?.collect;
@@ -53,15 +59,27 @@ export class Body {
         const id = this.current.command_id; this.halt('collected');
         Object.assign(this.receipts.get(id), { status: 'succeeded', error: null });
       });
-      bot.on('chat', (name, message) => {
-        if (!live() || name === bot.username || typeof message !== 'string') return;
-        const uuid = (bot.players?.[name]?.uuid || '').replaceAll('-', '').toLowerCase();
+      const receive = (sender, message) => {
+        if (!live() || typeof sender !== 'string' || typeof message !== 'string' || !message.trim()) return;
+        const uuid = sender.replaceAll('-', '').toLowerCase();
+        if (uuid === bot.player?.uuid?.replaceAll('-', '').toLowerCase()) return;
         if (uuid !== this.binding.owner) return;
         // Emergency stop is local and never waits for the backend or a model.
-        if (['!pk stop', '停下', '停止'].includes(message.trim())) { this.localStopRevision++; this.localStopReason = "owner_stop"; this.halt('owner_stop'); }
+        if (['!pk stop', '停下', '停止'].includes(message.trim())) {
+          this.events.length = 0; // Do not replay pending requests after an explicit stop.
+          this.localStopRevision++; this.localStopReason = "owner_stop"; this.halt('owner_stop');
+        }
         if (this.events.length >= 100) this.events.shift();
         this.events.push({ seq: ++this.sequence, text: message.slice(0, 500), occurred_at: this.now() });
-      });
+      };
+      // Modern Java chat carries the sender UUID independently of display formatting.
+      if (bot._client && Number(input.version.split('.')[1]) >= 19) {
+        bot._client.on('playerChat', ({sender, plainMessage}) => receive(sender, plainMessage));
+      } else {
+        bot.on('chat', (name, message) => {
+          if (name !== bot.username) receive(bot.players?.[name]?.uuid, message);
+        });
+      }
       return this.snapshot();
     } catch (e) { this.binding = null; this.bot = null; this.status = 'disconnected'; throw e instanceof Fault ? e : new Fault('connection_failed', 503); }
   }
@@ -135,17 +153,20 @@ export class Body {
     const old = this.receipts.get(input.command_id);
     if (old) { if (old.digest !== digest) throw new Fault('command_conflict'); return { ...old, digest: undefined }; }
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
-    const changeTask = (JOBS.includes(input.action) || ['plan_home','build_house','collect_iron'].includes(input.action))
-      && ['approach','follow','accompany'].includes(this.current?.action);
+    const changeTask = WALK.has(this.current?.action) && (WALK.has(input.action)
+      || JOBS.includes(input.action) || ['plan_home','build_house','collect_iron'].includes(input.action));
     if (!['stop', 'say'].includes(input.action) && this.current && !changeTask) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
-      if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null }; }
+      if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
       throw new Fault('receipt_limit');
     }
     if (changeTask) this.halt('owner_task');
     const receipt = { command_id: input.command_id, action: input.action, status: 'running', accepted_at: this.now(), error: null, digest };
     this.receipts.set(input.command_id, receipt);
-    if (input.action === 'stop') { this.halt('owner_stop'); this.finish(input.command_id, 'succeeded'); }
+    if (input.action === 'stop') {
+      receipt.event_seq = this.sequence;
+      this.halt('owner_stop'); this.finish(input.command_id, 'succeeded');
+    }
     else if (input.action === 'say') {
       this.bot.chat(p.text); this.finish(input.command_id, 'succeeded');
     } else {
@@ -159,8 +180,10 @@ export class Body {
   }
   begin(command) {
     const bot = this.bot; const owner = this.owner();
-    if (!owner || !bot.entity || owner.position.distanceTo(bot.entity.position) > 32) throw new Fault('owner_not_nearby');
-    if (bot.health <= 8) throw new Fault('low_health');
+    if (!owner || !bot.entity) throw new Fault('owner_not_nearby');
+    if (!WALK.has(command.action)
+        && owner.position.distanceTo(bot.entity.position) > 32) throw new Fault('owner_not_nearby');
+    if (!(bot.health > 0)) throw new Fault('bot_died');
     if (command.action === 'follow') bot.pathfinder.setGoal(bot.pkGoals.follow(owner, 3), true);
     if (command.action === 'accompany') bot.pathfinder.setGoal(bot.pkGoals.follow(owner, 2.5), true);
     if (command.action === 'approach') bot.pathfinder.setGoal(bot.pkGoals.near(owner.position, 1.5));
@@ -197,7 +220,9 @@ export class Body {
     if (this.binding && this.now() > this.binding.lease) return this.disconnect('lease_expired');
     const c = this.current; if (!c || !this.bot) return;
     const bot = this.bot; const owner = this.owner();
-    if (this.now() >= c.expires_at || !owner || !bot.entity || owner.position.distanceTo(bot.entity.position) > 32 || bot.health <= 8) return this.halt(this.now() >= c.expires_at ? 'command_expired' : 'unsafe_or_owner_lost');
+    if (this.now() >= c.expires_at) return this.halt('command_expired');
+    if (!owner || !bot.entity || (!WALK.has(c.action)
+        && owner.position.distanceTo(bot.entity.position) > 32)) return this.halt('unsafe_or_owner_lost');
     if (c.action === 'return' && owner.position.distanceTo(bot.entity.position) <= 2.5) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'approach' && owner.position.distanceTo(bot.entity.position) <= 2) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'pickup' && !bot.entities[c.params.entity_id]) { this.halt('item_disappeared'); const r = this.receipts.get(c.command_id); r.status = 'outcome_unknown'; }

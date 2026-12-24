@@ -34,7 +34,7 @@ async function mineflayerFactory(input) {
   if (!protocol.supportedVersions.includes(input.version)) throw new Fault('unsupported_version', 422);
   const { default: pf } = await import('mineflayer-pathfinder');
   const { default: pvp } = await import('mineflayer-pvp');
-  const bot = mineflayer.createBot({ host: input.host, port: input.port, version: input.version, username: input.username, auth: input.auth, profilesFolder: '/auth', hideErrors: true });
+  const bot = mineflayer.createBot({ host: input.host, port: input.port, version: input.version, username: input.username, auth: input.auth, profilesFolder: '/auth', hideErrors: true, respawn: false });
   bot.loadPlugin(pf.pathfinder); bot.loadPlugin(pvp.plugin);
   bot.pkGoals = { follow: (e, r) => new pf.goals.GoalFollow(e, r), near: (p, r) => new pf.goals.GoalNear(p.x, p.y, p.z, r) };
   bot.on('spawn', () => {

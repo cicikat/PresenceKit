@@ -31,7 +31,7 @@ export function startJob(body, c) {
   const current = () => body.current === c && body.bot === bot;
   function check() {
     requireJob(current() && body.binding && body.binding.lease > body.now() && body.now() < c.expires_at &&
-      bot.game.dimension === s.dimension && bot.health > 8 && body.owner() &&
+      bot.game.dimension === s.dimension && bot.health > 0 && body.owner() &&
       body.owner().position.distanceTo(bot.entity.position) <= 32 && !body.snapshot().game.threats.length, 'job_unsafe');
   }
   function stage(name) { check(); s.stage = receipt.stage = name; }

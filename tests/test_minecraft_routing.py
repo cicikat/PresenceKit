@@ -18,3 +18,44 @@ def test_reaction_route_resolution_and_effective_view_share_fallback(monkeypatch
     monkeypatch.setattr(registry, "_build_model_client", lambda name, request_policy: captured.append((name,request_policy)) or object())
     registry.get_model_client("minecraft_reaction")
     assert captured == [("fast", {"timeout_s": 3, "max_retries": 0})]
+
+
+def test_save_minecraft_switch_budget_and_preset_together(monkeypatch):
+    """Saving a preset must not drop the checkbox or close the game for invalid input."""
+    from copy import deepcopy
+    from unittest.mock import AsyncMock
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin import auth
+    from admin.routers import minecraft
+    from core import config_loader, llm_client
+    from core.activity import minecraft_routing
+
+    config = {"minecraft": {"reaction_enabled": False}, "model_presets": {
+        "routing_profiles": {"default": {"chat": "main"}}, "presets": {"small": {}}}}
+    close = AsyncMock()
+    monkeypatch.setattr(minecraft, "get_service", lambda: SimpleNamespace(close=close))
+    monkeypatch.setattr(minecraft, "get_config", lambda: config)
+    monkeypatch.setattr(minecraft, "read_config_file", lambda path: deepcopy(config))
+    monkeypatch.setattr(minecraft, "write_config_file", lambda path, full: config.update(full))
+    monkeypatch.setattr(minecraft, "view", lambda: {"configured": config["minecraft"]})
+    monkeypatch.setattr(minecraft_routing, "route_view", lambda: {"profile": "default"})
+    monkeypatch.setattr(config_loader, "reload_config", lambda: None)
+    monkeypatch.setattr(llm_client, "reload_client", AsyncMock())
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    url = "/settings/minecraft"
+    body = {"reaction_enabled": True, "reaction_calls_per_session": 50,
+            "reaction_route": {"profile": "default", "preset": "small"}}
+    with TestClient(app, headers={"Authorization": "Bearer admin"}) as client:
+        invalid = dict(body, reaction_route={"profile": "default", "preset": "missing"})
+        assert client.put(url, json=invalid).status_code == 422
+        assert not config["minecraft"]["reaction_enabled"] and not close.called
+        assert client.put(url, json=body).status_code == 200
+        saved = client.get(url).json()["configured"]
+        assert saved["reaction_enabled"] and saved["reaction_calls_per_session"] == 50
+        assert "reaction_route" not in saved
+        assert config["model_presets"]["routing_profiles"]["default"] == {"chat": "main", "minecraft_reaction": "small"}
+        assert close.called

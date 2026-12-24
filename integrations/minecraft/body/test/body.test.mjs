@@ -36,12 +36,13 @@ test('owner UUID gates incoming messages; local stop precedes model', async () =
   assert.throws(() => f.body.submit({...f.command('late-follow', 'follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
   assert.equal(f.body.snapshot().owner_stop_revision, 1);
 });
-test('rejects arbitrary fields, server commands, missing owner and low health', async () => {
+test('rejects arbitrary fields and server commands but low health does not freeze movement', async () => {
   const f = fixture(); await f.connect();
   assert.throws(() => f.body.submit({ ...f.command('x', 'stop'), shell: 'bad' }), /invalid_fields/);
   assert.throws(() => f.body.submit(f.command('say', 'say', { text: '/op player' })), /invalid_chat/);
   assert.equal(f.body.submit(f.command('defend-empty', 'defend')).error, 'weapon_unavailable');
-  f.bot.health = 4; assert.equal(f.body.submit(f.command('f', 'follow')).error, 'low_health');
+  f.bot.health = 4; assert.equal(f.body.submit(f.command('f', 'follow')).status, 'running');
+  f.body.tick(); assert.equal(f.bot.goal, 'follow');
 });
 test('HTTP rejects unauthenticated mutation and caps request size', async () => {
   const f = fixture(); const server = createServer(f.body, 'x'.repeat(32)); await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -113,13 +114,47 @@ test('snapshot identifies the spawned bot independently of the owner and reports
   assert.equal(f.body.snapshot().game.time_of_day, 12500);
 });
 
-test('recovery before next heartbeat cannot revive a decision made before danger', async () => {
+test('losing sight invalidates old decisions even if owner returns before heartbeat', async () => {
   const f = fixture(); await f.connect();
   f.body.submit(f.command('walking', 'accompany'));
-  f.bot.health = 7; f.body.tick(); f.bot.health = 20;
+  const owner = f.bot.players.owner;
+  delete f.bot.players.owner; f.body.tick(); f.bot.players.owner = owner;
   assert.equal(f.bot.goal, null);
   assert.equal(f.body.snapshot().local_stop_reason, 'unsafe_or_owner_lost');
   assert.throws(() => f.body.submit({...f.command('late', 'follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
+});
+
+test('walking goals can replace one another while a distant player remains visible', async () => {
+  const f = fixture(); await f.connect();
+  f.body.submit(f.command('first', 'approach'));
+  assert.equal(f.body.submit(f.command('second', 'follow')).status, 'running');
+  f.bot.players.owner.entity.position.distanceTo = () => 40;
+  f.body.tick();
+  assert.equal(f.body.snapshot().current.command_id, 'second');
+  assert.equal(f.body.snapshot().receipts[0].status, 'canceled');
+});
+
+test('death requests one respawn and fresh commands work after spawn', async () => {
+  const f = fixture(); let count = 0;
+  f.bot.respawn = () => count++;
+  await f.connect(); f.body.submit(f.command('walking', 'follow'));
+  f.bot.emit('death'); f.bot.emit('death');
+  assert.equal(count, 1); assert.equal(f.bot.goal, null);
+  assert.equal(f.body.snapshot().game, null);
+  f.bot.emit('spawn');
+  assert.equal(f.body.submit(f.command('again', 'follow')).status, 'running');
+});
+
+test('modern chat accepts bound UUID without parsing display names or double delivery', async () => {
+  const f = fixture(); f.bot._client = new EventEmitter();
+  await f.connect();
+  const sender = f.bot.players.owner.uuid;
+  f.bot._client.emit('playerChat', {sender:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', plainMessage:'stop'});
+  f.bot._client.emit('playerChat', {sender, plainMessage:'在吗'});
+  f.bot.emit('chat', 'owner', '在吗');
+  delete f.bot.players.owner;
+  f.bot._client.emit('playerChat', {sender, plainMessage:'你好'});
+  assert.deepEqual(f.body.events.map(e => e.text), ['在吗','你好']);
 });
 
 test('a new connection has no pending owner messages from a previous game', async () => {

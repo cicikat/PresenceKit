@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, minecraft_guide, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
-from core.activity.minecraft_reaction import surroundings, trigger_reason
+from core.activity.minecraft_reaction import failure_code, surroundings, trigger_reason
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
@@ -174,6 +174,7 @@ class MinecraftService:
                 store.close_session(char_id, uid, "minecraft", session.session_id)
                 raise
             self.binding, self.bridge, self.snapshot = binding, bridge, snapshot
+            self.dropped_messages = 0
             self.last_error = None
             self.reaction_error = self.reaction_latency_seconds = None
             self.sync_appearance()
@@ -277,7 +278,7 @@ class MinecraftService:
                     raise MinecraftError("invalid_params")
             elif params:
                 raise MinecraftError("invalid_params")
-            if action == "stop" and not environment:
+            if action == "stop" and expected is None:
                 b.pause_reason = "owner_stop"
                 b.companion_goal = None
             result = await self.bridge.request("POST", "/v1/commands", {
@@ -286,6 +287,9 @@ class MinecraftService:
                 "params": params, "expires_at": int(time.time() * 1000) + 120000,
                 "owner_stop_revision": self.snapshot.get("owner_stop_revision", 0),
             })
+            if action == "stop" and expected is None:
+                # Do not let an unread !pk follow undo a newer manual stop.
+                b.event_seq = max(b.event_seq, result.get("event_seq", self.snapshot.get("event_seq", 0)))
             if action not in {"stop", "say"}:
                 b.movement_id = result.get("command_id", "")
                 self.check_motion(b, result)
@@ -301,9 +305,8 @@ class MinecraftService:
     def check_motion(b: Binding, receipt: dict):
         if not b.movement_id or receipt.get("command_id") != b.movement_id:
             return
-        if receipt.get("error") in {"unsafe_or_owner_lost", "bot_died", "path_unavailable",
-                                    "low_health", "build_unsafe", "collection_unsafe", "job_unsafe"}:
-            b.pause_reason = receipt["error"]
+        if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
+            b.reaction_signature = ""
             b.companion_goal = None
             b.movement_id = ""
             b.revision += 1
@@ -405,7 +408,7 @@ class MinecraftService:
             self.reaction_latency_seconds = round(time.monotonic() - started, 3)
             if scene and isinstance(exc, MinecraftError) and str(exc) == "stale_reaction":
                 b.reaction_signature = ""
-            self.reaction_error = str(exc) if isinstance(exc, (MinecraftError, BridgeError)) else "reaction_failed"
+            self.reaction_error = str(exc) if isinstance(exc, (MinecraftError, BridgeError)) else failure_code(exc)
             if scene and b.revision == rev and self.reaction_error != "stale_reaction":
                 b.reaction_retry_at = time.monotonic() + 45
             return None
@@ -428,7 +431,9 @@ class MinecraftService:
             if snapshot.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0):
                 b.revision += 1
                 b.companion_goal = None
-                b.pause_reason = snapshot.get("local_stop_reason") or "owner_stop"
+                b.reaction_signature = ""
+                if snapshot.get("local_stop_reason") in (None, "owner_stop"):
+                    b.pause_reason = "owner_stop"
             for receipt in snapshot.get("receipts", []):
                 if b.reaction_receipt and receipt.get("command_id") == b.reaction_receipt.get("command_id"):
                     b.reaction_receipt = public_receipt(receipt)
@@ -460,24 +465,62 @@ class MinecraftService:
             events = await bridge.request("GET", f"/v1/events?after={b.event_seq}")
             if events.get("connection_epoch") != b.epoch:
                 raise BridgeError("stale_event_epoch")
+            # The bridge retains unread lines. Advance only when a job can accept one.
             for event in events.get("events", [])[:20]:
                 if type(event.get("seq")) is not int or event["seq"] <= b.event_seq:
                     continue
-                b.event_seq = event["seq"]
                 text = event.get("text", "")
                 if not isinstance(text, str) or not text.strip():
+                    b.event_seq = event["seq"]
                     continue
-                # Backend starts one bounded activity-only job; there is no general pipeline reentry.
-                if self.chat_task and not self.chat_task.done():
-                    if text.strip() in {"停下", "停止", "!pk stop"}:
-                        b.revision += 1; self.chat_task.cancel()
-                    else:
-                        self.dropped_messages += 1
-                        continue
+                stop = text.strip() in {"停下", "停止", "!pk stop"}
+                busy = self.chat_task and not self.chat_task.done()
+                if stop:
+                    if busy:
+                        self.chat_task.cancel()
+                    b.revision += 1
+                    b.pause_reason = "owner_stop"
+                    b.companion_goal = None
+                    b.event_seq = event["seq"]
+                    # The bridge already stopped immediately on receiving this line.
+                    continue
+                else:
+                    cfg = settings(self.config())
+                    if busy or self.model_busy or snapshot.get("status") != "connected":
+                        return
+                    if (text.strip() not in {"!pk follow", "!pk return"} and b.last_model_at
+                            and time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds):
+                        return
+                self.dropped_messages += max(0, event["seq"] - b.event_seq - 1)
+                b.event_seq = event["seq"]
                 if self.reaction_task and not self.reaction_task.done():
                     b.revision += 1
-                self.chat_task = asyncio.create_task(self.chat(text[:500], expected=b))
+                self.chat_task = asyncio.create_task(self._game_chat(b, text[:500]))
+                return
             self.consider_environment(b)
+
+    async def _game_chat(self, b: Binding, text: str):
+        try:
+            await self.chat(text, expected=b)
+            if b is self.binding:
+                self.last_error = None
+        except (MinecraftError, BridgeError) as exc:
+            if b is not self.binding or not self.valid(b):
+                return
+            self.last_error = str(exc)
+            # Never send a generated claim about an action the bridge refused.
+            notice = {
+                "model_budget_unavailable": "游戏聊天已关闭或本次聊天次数已用完。",
+                "model_failed": "游戏聊天暂时无法生成回复。",
+                "body_busy": "当前动作还没结束，没能切换动作。",
+                "action_failed": "这个动作没能执行。",
+                "capability_disabled": "这个游戏动作没有开启。",
+            }.get(self.last_error)
+            if notice:
+                try:
+                    await self.command("say", {"text": "[MC] " + notice}, expected=b, revision=b.revision)
+                except (MinecraftError, BridgeError) as error:
+                    self.last_error = str(error)
 
     async def chat(self, text: str, *, expected: Binding | None = None) -> dict:
         if expected is not None and expected is not self.binding:

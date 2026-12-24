@@ -50,22 +50,31 @@ class ReactionRouting(BaseModel):
     preset: str = Field(max_length=128)
 
 
-@control_router.put("/settings/minecraft/routing")
-async def set_reaction_routing(body: ReactionRouting, auth=Depends(require_scopes("admin"))):
+class MinecraftSettingsUpdate(MinecraftSettings):
+    reaction_route: ReactionRouting | None = None
+
+
+def apply_reaction_route(full: dict, body: ReactionRouting):
     from core.activity.minecraft_routing import route_view
     current = route_view()
     if body.profile != current["profile"]:
         raise HTTPException(409, detail="routing_profile_changed_refresh_required")
-    full = read_config_file(CONFIG_FILE)
     mp = full.get("model_presets", {})
     if body.profile not in mp.get("routing_profiles", {}) or body.preset and body.preset not in mp.get("presets", {}):
         raise HTTPException(422, detail="unknown_model_route")
-    await service().close("routing_changed")
     route = mp["routing_profiles"][body.profile]
     if body.preset:
         route["minecraft_reaction"] = body.preset
     else:
         route.pop("minecraft_reaction", None)
+
+
+@control_router.put("/settings/minecraft/routing")
+async def set_reaction_routing(body: ReactionRouting, auth=Depends(require_scopes("admin"))):
+    from core.activity.minecraft_routing import route_view
+    full = read_config_file(CONFIG_FILE)
+    apply_reaction_route(full, body)
+    await service().close("routing_changed")
     write_config_file(CONFIG_FILE, full)
     from core.config_loader import reload_config
     from core import llm_client
@@ -145,18 +154,24 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
 
 
 @control_router.put("/settings/minecraft")
-async def put_settings(body: MinecraftSettings, auth=Depends(require_scopes("admin"))):
+async def put_settings(body: MinecraftSettingsUpdate, auth=Depends(require_scopes("admin"))):
     old = settings(get_config())
-    if body != old:
+    updated = body.model_dump(exclude={"reaction_route"})
+    full = read_config_file(CONFIG_FILE)
+    if body.reaction_route:
+        apply_reaction_route(full, body.reaction_route)
+    if body.reaction_route or updated != old.model_dump():
         try:
             await get_service().close("settings_changed")
         except MinecraftError:
             pass
-    full = read_config_file(CONFIG_FILE)
-    full["minecraft"] = body.model_dump()
+    full["minecraft"] = updated
     write_config_file(CONFIG_FILE, full)
     from core.config_loader import reload_config
     reload_config()
+    if body.reaction_route:
+        from core import llm_client
+        await llm_client.reload_client()
     return view()
 
 

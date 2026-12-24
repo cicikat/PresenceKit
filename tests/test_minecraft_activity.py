@@ -678,23 +678,90 @@ async def test_silent_decision_rechecks_live_scene_before_moving(runtime, change
 
 
 @pytest.mark.asyncio
-async def test_safety_receipt_before_first_poll_latches_until_explicit_resume(runtime):
-    """An ordinary conversation must not undo a path failure or owner stop."""
+@pytest.mark.parametrize("reason", ["path_unavailable", "bot_died", "unsafe_or_owner_lost", "job_unsafe"])
+async def test_interruption_allows_new_decision_but_owner_stop_still_wins(runtime, reason):
+    """A fresh decision can move after interruption, never after explicit stop."""
+    from core.activity.minecraft_reaction import Decision
     service, bridge, cfg, _ = runtime
     cfg["minecraft"]["reaction_enabled"] = True
     await service.start()
     receipt = await service.command("follow")
     request = bridge.request
     async def observe(*args):
-        return {**await request(*args), "receipts": [{**receipt, "status": "canceled", "error": "path_unavailable"}]}
+        return {**await request(*args), "owner_stop_revision": 1, "local_stop_reason": reason,
+                "game": {"health": 4, "owner_visible": True, "owner_distance": 6},
+                "receipts": [{**receipt, "status": "canceled", "error": reason}]}
+    async def decide(*args):
+        return Decision(action="approach")
+    service.reactor = decide
     bridge.request = observe
     await service.tick()
-    assert service.observation()["reaction_pause_reason"] == "path_unavailable"
+    assert not service.observation()["reaction_paused"]
+    await service.reaction_task
+    await service.command("stop")
+    await service.tick()
+    assert service.observation()["reaction_pause_reason"] == "owner_stop"
     await service.chat("今天天气怎么样")
-    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["follow", "say"]
+    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["follow", "approach", "stop", "say"]
     await service.chat("!pk follow")
     await service.tick()
     assert not service.observation()["reaction_paused"]
+
+
+@pytest.mark.asyncio
+async def test_game_chat_waits_for_cooldown_and_delivers_both_messages(runtime):
+    """Two chat lines in one heartbeat must both reach the game in order."""
+    service, bridge, cfg, _ = runtime
+    async def reply(uid, char, session, text, facts):
+        return Plan(reply="收到" + text)
+    service.planner = reply
+    await service.start()
+    bridge.events = [{"seq": 1, "text": "甲"}, {"seq": 2, "text": "乙"}]
+    await service.tick()
+    await service.chat_task
+    await service.tick()
+    assert service.observation()["dropped_messages"] == 0
+    service.binding.last_model_at -= cfg["minecraft"]["model_cooldown_seconds"]
+    await service.tick()
+    await service.chat_task
+    assert [p["params"]["text"] for path, p in bridge.calls if path == "/v1/commands"] == ["收到甲", "收到乙"]
+
+
+@pytest.mark.asyncio
+async def test_panel_stop_revokes_pending_game_control(runtime):
+    """A follow waiting behind chat must not undo a newer panel stop."""
+    service, bridge, _, _ = runtime
+    await service.start()
+    original = bridge.request
+    async def observed(*args):
+        return {**await original(*args), "event_seq": 1}
+    bridge.request = observed
+    bridge.events = [{"seq": 1, "text": "!pk follow"}]
+    service.model_busy = True
+    await service.tick()
+    await service.command("stop")
+    service.model_busy = False
+    await service.tick()
+    if service.chat_task:
+        await service.chat_task
+    assert service.observation()["reaction_paused"]
+    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["stop"]
+
+
+@pytest.mark.asyncio
+async def test_game_chat_failure_is_visible_without_leaking_exception(runtime):
+    """Failed generation produces a game notice without exposing provider text."""
+    service, bridge, _, _ = runtime
+    async def failed(*args):
+        raise ValueError("fixture private error")
+    service.planner = failed
+    await service.start()
+    bridge.events = [{"seq": 1, "text": "在吗"}]
+    await service.tick()
+    await service.chat_task
+    assert service.observation()["error"] == "model_failed"
+    assert [p["params"]["text"] for path, p in bridge.calls if path == "/v1/commands"] == [
+        "[MC] 游戏聊天暂时无法生成回复。"]
 
 
 @pytest.mark.asyncio
@@ -777,3 +844,41 @@ async def test_silent_reunion_cannot_grant_combat_or_replace_job(runtime):
     service.binding.last_reaction_at = 0
     await service.tick()
     assert service.observation()["reaction_calls"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply,expected", [(401, "upstream_auth_failed"), (422, "reaction_http_422"),
+                                            (200, "reaction_low_confidence"), (201, None)])
+async def test_minecraft_native_idle_choices_and_failure_visibility(runtime, monkeypatch, reply, expected):
+    """Distinguish low confidence from transport failures without leaking upstream text."""
+    import json
+    from types import SimpleNamespace
+    import httpx
+    from core import model_registry, llm_failover
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"]["reaction_enabled"] = True
+    await service.start()
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "game": {"health": 20, "owner_visible": True, "owner_distance": 6}}
+    bridge.request = observe
+    sent = []
+    async def handle(req):
+        criteria = json.loads(req.content)["questions"]["action"]["criteria"]
+        sent.append(set(criteria))
+        if reply >= 400:
+            return httpx.Response(reply, text="private detail")
+        return httpx.Response(reply, json={"model": "fixture", "answers": {"action": {
+            "type": "choice", "choice": "approach", "confidence": .51 if reply == 200 else .95,
+            "probabilities": {key: float(key == "approach") for key in criteria}}}})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        native = SimpleNamespace(name=f"native{reply}", api_protocol="systemone", client=client,
+            base_url="https://api.example/v1", api_key="fixture", model="fixture", provider_kind="openai",
+            request_timeout_s=3)
+        monkeypatch.setattr(model_registry, "get_model_client", lambda *a, **kw: native)
+        monkeypatch.setattr(llm_failover, "resolve_fallback_client", lambda *a, **kw: (None, "not_configured"))
+        await service.tick()
+        await service.reaction_task
+    assert service.observation()["reaction_error"] == expected
+    assert sent == [{"none", "approach", "follow", "accompany"}]
+    assert [c["action"] for p, c in bridge.calls if p == "/v1/commands"] == ([] if expected else ["approach"])
