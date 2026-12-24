@@ -1,4 +1,5 @@
 // Session-local iron collection. Every asynchronous continuation checks ownership.
+import { beginDive } from './water.mjs';
 const ORES = new Set(['iron_ore', 'deepslate_iron_ore']);
 const PICKS = new Set(['stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe']);
 export function visibleIron(bot, radius = 8) {
@@ -51,17 +52,24 @@ export function stepCollect(body, c) {
     if (!block || !ORES.has(block.name) || !bot.canSeeBlock(block)) return fail('ore_unavailable');
     const p = block.position, here = bot.entity.position;
     // No removal of support/ceiling, liquids, falling blocks, or underground expansion.
+    const underwater = bot.entity.isInWater && bot.blockAt(p.offset(0,1,0))?.name === 'water';
+    if (underwater) {
+      if (!c.dive && !beginDive(body, c, p)) return fail('unsafe_dive');
+      if (here.y > p.y + 0.8 || !bot.entity.onGround) return;
+    }
     if (p.y < Math.floor(here.y) || p.y > Math.floor(here.y) + 1) return fail('unsafe_ore_position');
     const neighbors = [[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]]
       .map(([x,y,z]) => bot.blockAt(p.offset(x,y,z)));
-    if (neighbors.some(b => !b || /lava|water|sand|gravel/.test(b.name))) return fail('unsafe_ore_neighbors');
+    if (neighbors.some(b => !b || /lava|sand|gravel/.test(b.name) || (!underwater && /water/.test(b.name)))) return fail('unsafe_ore_neighbors');
     if (bot.canDigBlock(block)) {
       bot.pathfinder.setGoal(null);
       if (!PICKS.has(bot.heldItem?.name) || bot.heldItem.maxDurability - bot.heldItem.durabilityUsed < 8) return fail('pickaxe_unavailable');
+      if (c.dive && !(bot.digTime(block) + 500 < c.dive.until - body.now())) return fail('unsafe_dive');
       s.stage = 'dig'; s.changed = true;
       return asyncStep(() => bot.dig(block), () => {
         if (ORES.has(bot.blockAt(p)?.name)) return fail('dig_not_confirmed');
-        s.stage = 'pickup'; bot.pathfinder.setGoal(bot.pkGoals.near(p, 0));
+        s.stage = 'pickup';
+        if (!c.dive) bot.pathfinder.setGoal(bot.pkGoals.near(p, 0));
       });
     }
     if (!s.goalSet) { bot.pathfinder.setGoal(bot.pkGoals.near(p, 2)); s.goalSet = true; }
@@ -69,6 +77,7 @@ export function stepCollect(body, c) {
   if (s.stage === 'pickup') {
     const gained = ironCount(bot) - s.baseline;
     if (s.pickupSeen && gained > s.collected) {
+      c.dive = null;
       s.collected = gained; s.index++; s.goalSet = false; s.pickupSeen = false; s.eligibleItems.clear(); s.stage = 'approach'; s.deadline = body.now() + 15000;
     }
   }

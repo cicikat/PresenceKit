@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from core.safe_write import safe_write_json, safe_write_text
+from core.character_name_provider import get_char_name
 from core.sandbox import get_paths
 
 
@@ -205,14 +206,22 @@ def change(uid, char_id, expected, outfit):
 def publish(binding, owner_uuid, snapshot):
     prefs = read_json(preferences(binding.uid, binding.char_id))
     if not prefs:
-        return None
-    key = active(prefs)
-    choice = Choice.model_validate(prefs[key])
+        # A name alone needs no outfit selection. Only bind an unambiguous live client.
+        clients = [p.stem for p in root().glob("*.seen") if re.fullmatch("[a-f0-9]{16}", p.stem)
+                   and abs(time.time() - p.stat().st_mtime) < 12]
+        if len(clients) != 1:
+            clear(binding)
+            return None
+        key = clients[0]
+        choice = Choice(instance=key)
+    else:
+        key = active(prefs)
+        choice = Choice.model_validate(prefs[key])
     if binding.wardrobe_instance and binding.wardrobe_instance != key:
         clear(binding)
     binding.wardrobe_instance = key
     file = root() / (key + ".live")
-    if not (choice.owner or choice.agent) or snapshot.get("status") != "connected":
+    if snapshot.get("status") != "connected":
         clear(binding)
         return "idle"
     try:
@@ -223,6 +232,12 @@ def publish(binding, owner_uuid, snapshot):
         clear(binding)
         return "waiting_for_distinct_players"
     lease = "\n".join([str(owner), str(agent), choice.owner or "-", choice.agent or "-", binding.session_id])
+    try:
+        alias = get_char_name(binding.char_id).strip()
+    except (ValueError, KeyError, OSError, RuntimeError):
+        alias = ""
+    if re.fullmatch(r"[\w ·-]{1,32}", alias):
+        lease += "\n" + alias
     if file.is_file() and file.read_text("utf-8") == lease:
         file.touch()
     elif not safe_write_text(file, lease):

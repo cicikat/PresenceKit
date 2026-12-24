@@ -19,7 +19,7 @@ from core.safe_write import safe_write_json, safe_write_text
 
 INSTANCE = re.compile(r"[0-9a-f]{16}")
 PACK = re.compile(r"[0-9a-f]{64}")
-LEASE = re.compile(r"[0-9a-f-]{36}\n[0-9a-f-]{36}\n(?:-|[0-9a-f]{64})\n(?:-|[0-9a-f]{64})\n[0-9a-f]{32}")
+LEASE = re.compile(r"[0-9a-f-]{36}\n[0-9a-f-]{36}\n(?:-|[0-9a-f]{64})\n(?:-|[0-9a-f]{64})\n[0-9a-f]{32}(?:\n[\w ·-]{1,32})?")
 ACK = re.compile(r"(?:-|[0-9a-f]{64})\n(?:waiting_for_players|loading|loaded|load_failed)")
 
 
@@ -102,6 +102,8 @@ def serve(reader, writer):
         if ACK.fullmatch(ack):
             safe_write_text(w.root() / (key + ".seen"), ack)
         lease = recent(key, ".live", LEASE)
+        if lease and not header.get("display_name"):
+            lease = "\n".join(lease.splitlines()[:5])
         send(writer, lease)
         if lease:
             wanted = receive(reader)
@@ -113,7 +115,7 @@ def serve(reader, writer):
 
 def sync(key, reader, writer, *, tunnel, game=None):
     from core.activity.minecraft import MinecraftService
-    header = {"instance": w.profiles()[key], "catalog": w.catalog()}
+    header = {"instance": w.profiles()[key], "catalog": w.catalog(), "display_name": True}
     try:
         uid, char_id = MinecraftService().principal()
         header.update(character=char_id, choice=w.view(uid, char_id)["choices"].get(key))

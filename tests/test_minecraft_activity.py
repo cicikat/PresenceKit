@@ -373,8 +373,30 @@ async def test_wardrobe_admin_import_rejects_bad_grants_and_preserves_session(ru
 
 
 @pytest.mark.asyncio
-async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime, wardrobe_files):
+async def test_display_name_without_outfit_needs_one_live_client(runtime, wardrobe_files, monkeypatch):
+    """A name-only lease must leave the skin untouched and never guess which client to bind."""
     w = wardrobe_files
+    monkeypatch.setattr(w, "get_char_name", lambda _: "同行者")
+    w.root().mkdir(exist_ok=True)
+    key = "a" * 16
+    (w.root() / f"{key}.seen").write_text("-\nwaiting_for_players")
+    service, _, _, _ = runtime
+    await service.start()
+    service.snapshot["bot_uuid"] = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    service.sync_appearance()
+    lease = w.root() / f"{key}.live"
+    lines = lease.read_text("utf-8").splitlines()
+    assert lines[2:4] == ["-", "-"] and lines[-1] == "同行者"
+    (w.root() / ("b" * 16 + ".seen")).write_text("-\nwaiting_for_players")
+    service.sync_appearance()
+    assert not lease.exists()
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime, wardrobe_files, monkeypatch):
+    w = wardrobe_files
+    monkeypatch.setattr(w, "get_char_name", lambda _: "同行者")
     service, bridge, _, principal = runtime
     w.scan()
     ids = {v: k for k, v in w.catalog().items()}
@@ -395,6 +417,8 @@ async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime,
     service.snapshot["bot_uuid"] = bot
     service.sync_appearance()
     assert live.read_text().splitlines()[1:4] == [bot, ids["cap"], ids["coat"]]
+    from integrations.minecraft.client.connect import LEASE
+    assert LEASE.fullmatch(live.read_text("utf-8")) and live.read_text("utf-8").endswith("\n同行者")
     await service.chat("换一件吧")
     assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
     await service.close()
@@ -652,7 +676,7 @@ async def test_silent_companion_pending_distance_and_budget(runtime):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["stop", "lost", "busy", "health", "disconnect", "chat", "character"])
+@pytest.mark.parametrize("change", ["stop", "lost", "busy", "health", "disconnect", "chat", "character", "low_air"])
 async def test_silent_decision_rechecks_live_scene_before_moving(runtime, change):
     """A stale decision cannot start walking between two heartbeat polls."""
     from core.activity.minecraft_reaction import Decision
@@ -667,6 +691,7 @@ async def test_silent_decision_rechecks_live_scene_before_moving(runtime, change
         if change == "character":
             principal[1] = "another"
         scene.update({"stop": {"owner_stop_revision": 1}, "lost": {"game": {}},
+                      "low_air": {"game": {**scene["game"], "in_water": True, "oxygen": 6}},
                       "busy": {"current": {"action": "build_house"}}, "health": {"game": {"health": 4}},
                       "disconnect": {"status": "disconnected"}, "chat": {"event_seq": 1}}.get(change, {}))
         return Decision(action="accompany")
@@ -746,6 +771,84 @@ async def test_panel_stop_revokes_pending_game_control(runtime):
         await service.chat_task
     assert service.observation()["reaction_paused"]
     assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["stop"]
+
+
+@pytest.mark.asyncio
+async def test_chest_is_owner_only_and_walk_can_resume_without_panel(runtime):
+    """Model decisions cannot turn generic item pickup permission into a container withdrawal."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_pickup=True, model_enabled=False)
+    await service.start()
+    with pytest.raises(MinecraftError, match="capability_disabled"):
+        await service.chat("取水下宝箱")
+    await service.close()
+    cfg["minecraft"]["allow_chest"] = True
+    await service.start()
+    with pytest.raises(MinecraftError, match="capability_disabled"):
+        await service.command("retrieve_chest", expected=service.binding, revision=service.binding.revision)
+    await service.chat("取水下宝箱")
+    await service.chat("停下")
+    await service.chat("继续跟我走")
+    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["retrieve_chest", "stop", "accompany"]
+    assert not service.observation()["reaction_paused"]
+
+
+@pytest.mark.asyncio
+async def test_persona_goal_and_owner_motion_drive_choices_without_a_panel(runtime):
+    """Starting to walk in the same distance band must trigger a decision, not a forced follow."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"]["reaction_enabled"] = True
+    game = {"health":20, "owner_visible":True, "owner_distance":6, "owner_moving":False}
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "game":dict(game)}
+    bridge.request = observe
+    choices = []
+    async def choose(char, context, text):
+        choices.append((context["objective"], context["allowed_actions"]))
+        return Decision(action="accompany" if len(choices) == 2 else "none")
+    service.reactor = choose
+    await service.start()
+    await service.tick()
+    await service.reaction_task
+    game["owner_moving"] = True
+    service.binding.last_reaction_at = 0
+    await service.tick()
+    await service.reaction_task
+    assert service.observation()["reaction_trigger"] == "motion_changed"
+    assert [p["action"] for path, p in bridge.calls if path == "/v1/commands"] == ["accompany"]
+    async def meet(*args):
+        return Plan(reply="我们在这里碰头吧。", objective="meet_up")
+    service.planner = meet
+    await service.chat("我们在哪里会合？")
+    service.binding.last_reaction_at = 0
+    await service.tick()
+    await service.reaction_task
+    assert choices == [("stay_together", ("none", "approach")), ("stay_together", ("none", "accompany")),
+                       ("meet_up", ("none", "approach"))]
+
+
+@pytest.mark.asyncio
+async def test_game_plain_speech_is_chat_only_even_with_action_words(runtime, monkeypatch):
+    """A plain response from a chat preset should reach the game without gaining motion authority."""
+    from core.activity import minecraft_companion as companion
+    from types import SimpleNamespace
+    service, bridge, _, _ = runtime
+    service.planner = None
+    monkeypatch.setattr(companion, "load", lambda _: SimpleNamespace(description="fixture"))
+    monkeypatch.setattr(companion, "get_char_name", lambda _: "测试角色")
+    monkeypatch.setattr(companion, "get_user_display_name", lambda: "测试玩家")
+    monkeypatch.setattr(companion, "load_main_chat_recall", lambda *_: "")
+    async def reply(messages, **kwargs):
+        return "我们一起走吧。"
+    monkeypatch.setattr(companion.llm_client, "chat", reply)
+    await service.start()
+    bridge.events = [{"seq": 1, "text": "出发吗"}]
+    await service.tick()
+    await service.chat_task
+    assert [(p["action"], p["params"]) for path, p in bridge.calls if path == "/v1/commands"] == [
+        ("say", {"text": "我们一起走吧。"})]
 
 
 @pytest.mark.asyncio

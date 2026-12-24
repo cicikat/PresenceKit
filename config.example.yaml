@@ -1087,6 +1087,7 @@ minecraft:
   allow_smelting: false
   allow_exploration: false
   allow_pickup: false
+  allow_chest: false            # 明确指令取唯一可见浅水普通箱子的第一组物品
   allow_defend: false
   allow_mining: false           # 可见铁矿：最多8个/8格/120秒，不跨重启续做
   allow_building: false         # 5×5小屋80块：用户材料与显式坐标，不拆块、不自动续建
