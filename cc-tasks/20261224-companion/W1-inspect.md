@@ -15,6 +15,10 @@
 3. 报告按可直接使用、需转换、需宿主、无法识别分组。区分“只出现标签”“能看不能点”“模型没产出标签”“远程素材不可用”。同时检查世界书负责生成的标签与正则负责显示的标签是否配套。生成预设只列可迁移项，不应用到现实模型路由、凭据或全局参数。
 4. 先交可独立验证的分析入口与结果格式，再将结果接进桌面端现有梦境资源选择流程。私有原件留在用户指定的本地环境，远程后端部署下不自动上传脚本或整文件夹。契约写明哪些字段可提交到 W2。
 
+## 本地交付
+
+本地分析入口与合成结果见 [梦境世界素材](../../docs/contracts/three-repo/dream-world-import.md)。Windows，Node 22，vitest run src/windows/dream/resourceInspector.test.ts 共 3 项通过。双块 PNG 和损坏降级测试最初发现 chara 关键字长度判断错误，修复后通过。tsc --noEmit 通过。Python 3.12，python -m pytest -q tests/test_authored_legacy_writer_gate.py 通过 1 项。桌面实际 WebView 文件夹选择与拖放未验，原生宿主拦截拖放时可用文件选择。取消丢弃内存报告；回退移除预览入口，不涉及已保存内容或网络写入。
+
 ## 验收
 
 自制双块 PNG、空人设重前端卡、普通预设、脚本、冲突 JSON、残缺块、冒充图片、非法编码、超限内容与重复文件。一次导入中单项失败不吞其他结果。验证没有网络、执行、配置写入或角色切换，取消后不落资源。复用 `tests/test_authored_legacy_writer_gate.py` 并补真实入口用例。交付一份无私有内容的样例结果给 [W2](W2-casting.md) 与 [W3](W3-extensions.md)。
