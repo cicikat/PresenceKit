@@ -414,7 +414,7 @@ afterglow 完整路径：Dream exit → summary → Reality prompt `6f_dream_aft
 
 | 产物 | 内容 | 去向 | 谁能读 |
 |---|---|---|---|
-| **archive 原文** | 梦境全文 | `archive/dream_*.jsonl` | **仅她复盘，任何 loader 永不读** |
+| **archive 原文** | 梦境全文 | `archive/dream_*.jsonl` | 用户复盘和授权的梦境域只读查询，现实记忆 loader 禁读 |
 | **afterglow summary** | 剥场景的情绪余韵 | `summaries/*.summary.json` | `wire_afterglow_from_summary()` 读取后转写 `afterglow_residue.json`（Phase 6 已接线）；summary 本身 never_retrieve |
 | **impression residue** | 梦境印象（D2：plot + vivid_lines + 情绪总览） | `impressions/{uid}.json` → 6g | impression_loader 唯一读；对应轮 pipeline 标记 `dream_echo=True`，跳过 mid_term 固化 |
 
@@ -429,7 +429,7 @@ afterglow 完整路径：Dream exit → summary → Reality prompt `6f_dream_aft
 ```
 data/runtime/dreams/{char_id}/     独立 dream 根（不并入 reality memory 树）默认 char_id=yexuan
 ├── tmp/current_dream_{uid}.jsonl  梦境原文（dream_only，退出转 archive）
-├── archive/dream_*.jsonl          归档原文（仅复盘，永不进任何 loader）
+├── archive/dream_*.jsonl          归档原文（复盘及受限梦境查询，永不进现实记忆 loader）
 ├── summaries/dream_*.summary.json afterglow 摘要（→ 6f）
 ├── impressions/{uid}.json         低权印象（→ 6g，唯 impression_loader 读）
 ├── state/{uid}/dream_state.json   per-uid 会话状态

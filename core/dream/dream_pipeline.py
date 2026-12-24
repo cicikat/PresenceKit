@@ -1340,6 +1340,13 @@ async def _do_close_dream(
     }
 
     branch = state.get("branch_from")
+    recall = None
+    if (dream_id and not branch and state.get("char_id") == char_id
+            and state.get("dream_mode") == "sandbox" and assistant_turns):
+        from core.dream.archive_reader import close_evidence
+        recall = close_evidence(char_id, dream_id, world_id, completion, bool(state.get("scenario_core")))
+        if recall:
+            exit_metadata["recall"] = recall
     state = clear_local_state(state)  # clears body_state + emotional_tension + scene etc.
     state["status"] = DreamStatus.REALITY_AFTERGLOW.value
     # force_exit_dream() is documented idempotent ("safe to call from any state"),
@@ -1386,6 +1393,7 @@ async def _do_close_dream(
                 lifecycle="waiting_afterglow",
                 reason_code="afterglow_not_ready",
                 closeout=plan(dream_mode),
+                recall=recall,
             ))
         except Exception as exc:
             logger.warning("[dream_pipeline] exit lifecycle seed failed uid=%s dream_id=%s: %s", uid, dream_id, exc)

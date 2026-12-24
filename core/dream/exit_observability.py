@@ -127,6 +127,7 @@ def _safe_row(row: dict[str, Any]) -> dict[str, Any]:
         "delivery_kind": delivery_kind,
         "lifecycle": lifecycle,
         "closeout": _finish_progress(row.get("closeout")),
+        "recall": row.get("recall") if isinstance(row.get("recall"), dict) else None,
         "reason_code": reason,
         "created_at": float(row.get("created_at") or time.time()),
         "owner_turn_seq": owner_turn_seq,
@@ -156,6 +157,7 @@ def record(
     delivery_status: str | None = None,
     written_to_memory: bool | None = None,
     closeout: dict | None = None,
+    recall: dict | None = None,
 ) -> dict[str, Any]:
     """Upsert one bounded record and return the sanitized row."""
     rows = _load(char_id)
@@ -179,6 +181,7 @@ def record(
         "delivery_kind": delivery_kind,
         "lifecycle": lifecycle,
         "closeout": previous.get("closeout") if closeout is None else closeout,
+        "recall": previous.get("recall") if recall is None else recall,
         "reason_code": reason_code,
         "expires_at": expires_at if expires_at is not None else previous.get("expires_at"),
         "last_error": last_error,
