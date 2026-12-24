@@ -51,6 +51,8 @@ def _world_write_dir(world: str) -> Path:
 
 def _materialize_world_for_write(world: str) -> Path:
     """Copy one effective world package into userdata before mutating it."""
+    if world.startswith("cast_"):
+        raise HTTPException(409, "请另存为新版本")
     read_dir = _world_dir(world)
     write_dir = _world_write_dir(world)
     if write_dir.exists():
@@ -155,6 +157,8 @@ async def rename_dream_world(world: str, body: dict, _auth=Depends(require_scope
     - anchor_weights.json 是全局字符→权重表，不含世界名字符串，核实后确认无需同步。
     """
     _validate_world_name(world)
+    if world.startswith("cast_"):
+        raise HTTPException(409, "请另存为新版本")
     new_name = (body.get("new_name") or "").strip()
     if not new_name:
         raise HTTPException(status_code=422, detail="new_name 不能为空")
@@ -317,3 +321,21 @@ async def put_dream_preset(world: str, body: dict, _auth=Depends(require_scopes(
     world_authoring.write_preset(p, str(content))
     reload_registry()
     return {"ok": True, "world": world, "bytes": len(content.encode("utf-8"))}
+
+@router.get("/dream/world-casts")
+def list_world_casts(_auth=Depends(require_scopes("activity"))):
+    from core.dream.world_cast import catalogue
+    return {"worlds": catalogue()}
+
+
+@router.post("/dream/world-casts")
+def publish_world_cast(body: dict, _auth=Depends(require_scopes("activity"))):
+    from core.dream.world_cast import Cast, publish
+    try:
+        if set(body) - {"plan", "confirm"} or not isinstance(body.get("confirm", ""), str):
+            raise ValueError
+        return publish(Cast.model_validate(body.get("plan")), confirm=body.get("confirm", ""))
+    except ValueError:
+        raise HTTPException(422, "请核对选中的纯文本和触发条件") from None
+    except OSError:
+        raise HTTPException(409, "请重新预览后另存") from None

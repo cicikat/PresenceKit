@@ -367,6 +367,21 @@ def build_dream_prompt(
         _records.append(_LayerRec("DG_group_presence", flags=["DISABLED"], note=_dg_note))
 
     # ── D2: world_ruleset (loaded from world package, subordinate to D1) ─────
+    cast_world = world_id.startswith("cast_")
+    cast_allowed = dream_mode == "sandbox" and dream_domain == "solo"
+    if cast_world and not cast_allowed:
+        lore_entries = []
+        world.ruleset = world.mes_example = ""
+    elif cast_world:
+        from core.dream.world_cast import bind, project
+        preface = project(world_id, local_state, char_name, user_name, opening=dream_turn == 0)
+        if preface:
+            world.ruleset = preface + "\n" + bind(world.ruleset, char_name, user_name)
+            world.mes_example = bind(world.mes_example, char_name, user_name)
+            lore_entries = [bind(text, char_name, user_name) for text in (lore_entries or [])]
+        else:
+            world.ruleset = world.mes_example = ""
+            lore_entries = []
     if world.ruleset and not _scenario_profile:
         _d2 = (_pt('# D2·今晚梦的世界规则\n') + f'{world.ruleset}')
         system_layers.append(_d2)

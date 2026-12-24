@@ -302,6 +302,8 @@ def get_local_state(state: dict[str, Any]) -> dict[str, Any]:
         "emotional_tension": float(state.get("emotional_tension", 0.0)),
         "scene_state": state.get("scene_state"),
         "symbolic_anchors": list(state.get("symbolic_anchors", [])),
+        "cast_traits": list(state.get("cast_traits") or []),
+        "cast_opening_index": state.get("cast_opening_index"),
         # her cyber body state (dream-local, cleared at close)
         "body_state": state.get("body_state") or {},
     }
@@ -334,7 +336,7 @@ def clear_local_state(state: dict[str, Any]) -> dict[str, Any]:
         "emotional_tension", "scene_state", "symbolic_anchors",
         "body_state",  # her cyber body — dream-local, cleared at close
         "context_snapshot", "dream_id", "dream_started_at", "dream_history_cursor",
-        "branch_chain", "branch_from",
+        "branch_chain", "branch_from", "cast_traits", "cast_opening_index",
         "frozen_world",  # re-frozen from settings at next enter_dream
         "lucid_mode",  # session-local, cleared at dream close
         "dream_mode",  # session-local, cleared at dream close

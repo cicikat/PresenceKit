@@ -55,6 +55,8 @@ _ROUTE_ORDER = (
     'dream_settings_get',
     'dream_settings_patch',
     'list_dream_worlds',
+    'list_world_casts',
+    'publish_world_cast',
     'create_dream_world',
     'rename_dream_world',
     'delete_dream_world',

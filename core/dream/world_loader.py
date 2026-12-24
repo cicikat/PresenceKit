@@ -65,6 +65,28 @@ def resolve_dream_world(world_id: str) -> LayeredAsset | None:
     return next((item for item in resolve_dream_worlds() if item.logical_id == world_id), None)
 
 
+def cast_options(world_id: str) -> dict:
+    """Read only packages whose reviewed manifest still matches the immutable version."""
+    if not world_id.startswith("cast_"):
+        return {}
+    item = resolve_dream_world(world_id)
+    if item is None:
+        return {}
+    try:
+        from core.dream.world_cast import Cast, _digest
+        raw = json.loads((item.path / "cast.json").read_text(encoding="utf-8"))
+        revision = raw.pop("revision")
+        if revision != _digest(raw) or world_id != "cast_" + revision[:24]:
+            return {}
+        plan = Cast.model_validate(raw)
+        entries = sorted(plan.entries, key=lambda row: row.order)
+        return {**raw, "revision": revision, "rendered": plan.render(),
+                "openings": [row.text for row in entries if row.kind == "opening"],
+                "traits": [row.model_dump() for row in entries if row.kind == "optional"]}
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
+        return {}
+
+
 def discover_worlds() -> list[str]:
     """Return sorted list of available world_ids by scanning characters/dream_worlds/."""
     worlds = [item.logical_id for item in resolve_dream_worlds() if not item.logical_id.startswith("_")]
@@ -85,6 +107,10 @@ def load_world(world_id: str) -> WorldPackage:
     Falls back to reality_derived if world directory does not exist.
     Falls back to _default/ for missing or empty ruleset, mes_example, vocab.
     """
+    if world_id.startswith("cast_"):
+        options = cast_options(world_id)
+        rules, examples, _ = options.get("rendered", ("", "", []))
+        return WorldPackage(world_id, rules, examples)
     item = resolve_dream_world(world_id)
     if item is None:
         logger.warning(
@@ -207,6 +233,8 @@ def load_dream_lore_entries(world_id: str) -> list[dict[str, Any]]:
     Reads characters/dream_worlds/{world_id}/lorebook.yaml.
     Returns empty list when file missing or empty.
     """
+    if world_id.startswith("cast_"):
+        return cast_options(world_id).get("rendered", ("", "", []))[2]
     item = resolve_dream_world(world_id)
     if item is None:
         world_id = _FALLBACK_WORLD

@@ -20,3 +20,7 @@
 ## 验收
 
 自制样例的主角名写在多处，两个 NPC 同姓，含一条禁用人格、一条夹杂职业与性格的设定。核对实际首轮和第二轮请求，当前角色名和自有关系保留，职业生效，原主角性格不越界。选择一项语言习惯重试，退出后普通聊天不受影响。覆盖重复导入、删除、旧回放及强退。复用 `tests/test_dream_world_isolation.py`、`tests/test_dream_scenario_profile.py`。
+
+## 后端验证
+
+Windows Python 3.12，python -m pytest -q tests/test_world_cast.py tests/test_dream_world_isolation.py tests/test_dream_scenario_profile.py tests/test_dream_world_management.py tests/test_dream_world_fallback.py，72 通过。预览、拒绝脚本、版本差异、重复导入、入梦和首轮及第二轮提示已用合成场景核验。原有分层世界目录由 world_loader 发现，asset_registry 仅登记独立梦境预设，不把世界当作预设。删除沿用原接口。回退切回普通世界；真实设备及模型未验。

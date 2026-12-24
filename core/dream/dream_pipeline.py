@@ -961,7 +961,7 @@ def _force_exit_rpg_dream(uid: str, state: dict[str, Any], dream_id: str) -> dic
 
 async def enter_dream(
     uid: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID,
-    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None,
+    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None,
 ) -> dict[str, Any]:
     """
     Transition uid into DREAM_ACTIVE.
@@ -1018,6 +1018,8 @@ async def enter_dream(
                 "ok": False,
                 "error": "dream already active; cannot switch character mid-session",
             }
+        if cast is not None:
+            return {"ok": False, "error": "cannot_replace_active_cast"}
         _current_mode = state.get("dream_mode")
         if dream_mode != _current_mode:
             return {
@@ -1060,6 +1062,8 @@ async def enter_dream(
     if state.get("status") not in allowed:
         return {"ok": False, "error": f"cannot enter dream from status={state.get('status')}"}
 
+    if cast is not None and dream_mode != "sandbox":
+        return {"ok": False, "error": "invalid_cast"}
     if dream_mode == "rpg":
         if not script_id:
             return {"ok": False, "error": "dream_mode=rpg requires script_id"}
@@ -1102,6 +1106,12 @@ async def enter_dream(
     from core.dream.dream_settings import load as _load_settings_enter
     _settings_enter = _load_settings_enter(uid, char_id=char_id)
     frozen_world = _settings_enter.get("world_layer", "reality_derived")
+    if cast is not None:
+        from core.dream.world_cast import select
+        try:
+            frozen_world, state["cast_traits"], state["cast_opening_index"] = select(cast, dream_mode)
+        except ValueError:
+            return {"ok": False, "error": "invalid_cast"}
     lucid_mode_entry = _settings_enter.get("lucid_mode", "lucid_shared")
     scenario_injection_mode = _settings_enter.get("scenario_injection_mode", "strict_stage")
     if scenario_injection_mode not in {"strict_stage", "full_script"}:

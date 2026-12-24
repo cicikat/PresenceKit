@@ -89,6 +89,7 @@ NO_ADMIN_UI_WHITELIST: dict[tuple[str, str], str] = {
     ("POST", "/integrations/garden/test-wake"): "仅供管理员受保护的 Garden 手动测试入口；Integrations 页面冻结为兼容深链，不提供生产操作 UI",
 
     # ── 梦境正式对话流程（区别于管理面板做的"世界/剧本编辑"与"梦境状态观测"）
+    ("POST", "/dream/world-casts"): "桌面端在本地审阅选角后另存版本",
     ("POST", "/dream/recall-access"): "逐场确认仅由桌面单人梦境回放页发起",
     ("POST", "/dream/enter"): "梦境对话流程由桌宠客户端驱动，管理面板只做世界/剧本编辑与状态观测",
     ("POST", "/dream/chat"): "同上，梦境对话由 Emerald-client 驱动",

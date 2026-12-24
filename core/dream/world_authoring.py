@@ -35,6 +35,32 @@ def materialize_world(read_dir: Path, write_dir: Path) -> None:
     _shutil.copytree(read_dir, write_dir)
 
 
+def publish_cast(destination: Path, manifest: dict, rules: str, examples: str, lore: list) -> None:
+    """Only the final rename makes a complete private package discoverable."""
+    import json
+    import tempfile
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix="_cast_", dir=destination.parent))
+    try:
+        label = manifest["label"] + " · " + manifest["revision"][:6]
+        for name, text in {
+            "meta.json": json.dumps({"label": label}, ensure_ascii=False),
+            "cast.json": json.dumps(manifest, ensure_ascii=False),
+            "ruleset.md": rules or "沿用既有身份和关系。",
+            "mes_example.md": examples or "沿用角色自己的说话方式。",
+            "vocab.json": "[]",
+        }.items():
+            (stage / name).write_bytes(text.encode())
+        write_lorebook(stage, lore)
+        if destination.exists():
+            raise FileExistsError
+        stage.rename(destination)
+    except BaseException:
+        _shutil.rmtree(stage, ignore_errors=True)
+        raise
+
+
 def rename_world(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     source.rename(destination)
