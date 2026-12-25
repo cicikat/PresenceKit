@@ -74,6 +74,7 @@ class ModelClient:
     reasoning_native: bool = False                       # Brief 32：preset 声明原生 reasoning 支持
     reasoning_extra_body: dict[str, Any] = field(default_factory=dict)  # 原样透传 extra_body，绕过参数白名单（逃生舱）
     request_timeout_s: float = _DEFAULT_CALL_TIMEOUT
+    image_input: str = "auto"
 
 
 # preset_name → built ModelClient; cleared on reload_registry()
@@ -538,6 +539,7 @@ def _build_model_client(preset_name: str, *, request_policy: dict[str, float | i
         params=params,
         client=client,
         api_protocol=api_protocol,
+        image_input=preset.get("image_input", "auto"),
         force_stream=force_stream,
         stream_compatibility=stream_compatibility,
         protocol_recovery=protocol_recovery,

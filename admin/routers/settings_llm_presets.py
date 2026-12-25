@@ -286,6 +286,7 @@ class PresetUpsert(BaseModel):
     stream_compatibility: Optional[Literal["strict", "openlux"]] = None
     protocol_recovery: Optional[Literal["off", "fallback", "nonstream_then_fallback"]] = None
     api_protocol: Optional[str] = None
+    image_input: Optional[str] = None
     anthropic_auth_mode: Optional[str] = None
     base_url: Optional[str] = None
     api_key: Optional[str] = None
@@ -336,6 +337,8 @@ def _merge_preset(mp: dict, name: str, body: PresetUpsert) -> bool:
             status_code=422,
             detail=f"未知 provider_kind: {body.provider_kind!r}，可选: {sorted(PROVIDER_PROFILES)}",
         )
+    if body.image_input not in (None, "auto", "enabled", "disabled"):
+        raise HTTPException(status_code=422, detail="未知图片输入模式")
     if body.api_protocol is not None:
         from core.llm_protocol import VALID_API_PROTOCOLS
         if body.api_protocol not in VALID_API_PROTOCOLS:
@@ -507,7 +510,7 @@ async def delete_preset(name: str, auth=Depends(require_scopes("admin"))):
 # ---------------------------------------------------------------------------
 
 @router.post("/model-presets/presets/{name}/test", summary="模型连通性与协议诊断")
-async def test_preset_connectivity(name: str, auth=Depends(require_scopes("admin"))):
+async def test_preset_connectivity(name: str, auth=Depends(require_scopes("admin")), image: bool = False):
     """Bounded probe; report protocol failures without echoing provider bodies."""
     from core.model_registry import build_client_for_preset
     import time as _time
@@ -522,7 +525,12 @@ async def test_preset_connectivity(name: str, auth=Depends(require_scopes("admin
     t0 = _time.monotonic()
     try:
         from core.llm_protocol import create as create_protocol_response
-        if client.api_protocol == 'systemone':
+        if image:
+            from core.image_input import probe as image_probe
+            expected, messages = image_probe()
+            probe = create_protocol_response(client, messages, tools=None, tool_choice=None,
+                                             gen_kwargs={"max_tokens": 256, "timeout": 30.0})
+        elif client.api_protocol == 'systemone':
             from core.decision_contract import DecisionRequest, Question, create
             probe = create(client, DecisionRequest('connectivity', 'ping', {
                 'ping': Question('choice', 'Select the literal state.', {'ping': 'ping', 'other': 'Any other state'}),
@@ -532,6 +540,8 @@ async def test_preset_connectivity(name: str, auth=Depends(require_scopes("admin
                 tools=None, tool_choice=None, gen_kwargs={"max_tokens": 256, "timeout": 30.0})
         resp = await asyncio.wait_for(probe, timeout=30.0)
         latency_ms = round((_time.monotonic() - t0) * 1000, 1)
+        if image:
+            return {"ok": (resp.assistant_text or "").strip() == expected, "latency_ms": latency_ms}
         reply_preview = ""
         try:
             reply_preview = resp.assistant_text[:20]

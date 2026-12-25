@@ -81,11 +81,14 @@ def request(mc, messages, tools, tool_choice, gen_kwargs, *, stream=False):
             wire_role = "user"
         elif role in {"user", "assistant"}:
             text = message.get("content") or ""
-            if not isinstance(text, str):
+            if not isinstance(text, str) and not (role == "user" and isinstance(text, list)):
                 raise ValueError("Gemini native text protocol accepts text messages only")
             generic_calls = message.get("tool_calls") or []
             native = message.get("gemini_content")
             parts = deepcopy(native["parts"]) if native is not None else ([{"text": text}] if text else [])
+            if isinstance(text, list):
+                from core.image_input import parts as image_parts
+                parts = image_parts(text, "gemini")
             native_calls = [part["functionCall"] for part in parts if "functionCall" in part]
             if native is not None and (native.get("role") != "model" or len(native_calls) != len(generic_calls)):
                 raise ValueError("Gemini continuation call identity mismatch")

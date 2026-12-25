@@ -10,7 +10,22 @@ function openPresetModal(name) {
   _openPresetModal(name);
 }
 
+async function testPresetImage() {
+  const name = _mrEditingPresetName;
+  const result = document.getElementById('mr-image-result');
+  result.textContent = t('vision.chat.testing', '正在识别合成图片…');
+  try {
+    const response = await api('POST', '/model-presets/presets/' + encodeURIComponent(name) + '/test?image=true');
+    if (_mrEditingPresetName === name) result.textContent = response.ok
+      ? t('vision.chat.success', '识别正确。如需启用，请选择支持原生图片并保存。') : t('vision.chat.unknown', '未能确认视觉能力');
+  } catch {
+    if (_mrEditingPresetName === name) result.textContent = t('vision.chat.failure', '测试失败，请检查连接');
+  }
+}
 function _openPresetModal(name) {
+  document.getElementById('mr-preset-image-input').value = (name && _mrData.presets[name]?.image_input) || 'auto';
+  document.getElementById('mr-image-result').textContent = '';
+  document.getElementById('mr-image-test').disabled = !name;
   document.getElementById('mr-preset-advanced').open = false;
   document.getElementById('preset-parameters').open = false;
   document.getElementById('preset-import-json').value = '';
@@ -143,6 +158,7 @@ async function submitPresetModal() {
   const body = {
     provider_kind: document.getElementById('mr-preset-kind').value,
     api_protocol: document.getElementById('mr-preset-api-protocol').value,
+    image_input: document.getElementById('mr-preset-image-input').value,
     force_stream: document.getElementById('mr-preset-force-stream').checked,
     stream_compatibility: document.getElementById('mr-preset-stream-compatibility').value,
     protocol_recovery: document.getElementById('mr-preset-protocol-recovery').value,

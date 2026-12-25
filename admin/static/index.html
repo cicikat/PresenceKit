@@ -239,6 +239,17 @@
             <p id="mr-discovery-status" role="status" data-i18n="routing.discovery_hint">可从中转站获取模型，也可手动填写。</p>
           </div>
         </div>
+        <div class="form-row">
+          <label class="field"><span data-i18n="vision.chat.label">聊天图片输入</span>
+            <select id="mr-preset-image-input">
+              <option value="auto" data-i18n="vision.chat.auto">自动（默认，未知型号走独立识图）</option>
+              <option value="enabled" data-i18n="vision.chat.enabled">支持原生图片</option>
+              <option value="disabled" data-i18n="vision.chat.disabled">仅文本（沿用独立识图）</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-ghost" id="mr-image-test" data-action="testPresetImage" data-i18n="vision.chat.probe">测试已保存连接的原生视觉</button>
+          <small id="mr-image-result" role="status"></small>
+        </div>
         <details class="pk-detail-support" id="mr-preset-advanced">
           <summary data-i18n="pk.detail.preset_advanced">高级协议与生成参数</summary>
           <div class="pk-detail-fields">
@@ -505,7 +516,7 @@
 
 <div id="toast"></div>
 
-<script defer src="/static/i18n.js?v=maintenance-1225-v1"></script>
+<script defer src="/static/i18n.js?v=mc-home-vision-1225a"></script>
 <script defer src="/static/js/i18n-runtime.js?v=admin-topbar-font-v2"></script>
 <script defer src="/static/js/admin-page-registry.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/core.js?v=maintenance-1225-v1"></script>
@@ -544,7 +555,7 @@
 <script defer src="/static/js/settings-vision-image.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/settings-vision-ocr.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/settings-llm-routing.js?v=panel-classic-feature-1213-v1"></script>
-<script defer src="/static/js/settings-llm-modals.js?v=admin-audit-g3-20261213"></script>
+<script defer src="/static/js/settings-llm-modals.js?v=vision-1225a"></script>
 <script defer src="/static/js/image-generation.js?v=pk25-image-v1"></script>
 <script defer src="/static/js/owner-turn-api.js?v=admin-audit-g3-20261213"></script>
 <script defer src="/static/js/agent-runtime-browser.js?v=admin-topbar-font-v2"></script>

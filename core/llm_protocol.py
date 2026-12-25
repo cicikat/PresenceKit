@@ -390,7 +390,10 @@ def responses_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         role = message.get("role")
         content = message.get("content")
-        if role in {"system", "developer", "user"}:
+        if role == "user" and isinstance(content, list):
+            from core.image_input import parts
+            result.append({"type": "message", "role": role, "content": parts(content, "responses")})
+        elif role in {"system", "developer", "user"}:
             result.append({
                 "type": "message",
                 "role": role,
@@ -485,6 +488,11 @@ def anthropic_messages_input(messages: list[dict[str, Any]]) -> tuple[str | None
         flush_tool_results()
         if role not in {"user", "assistant"}:
             raise ValueError(f"unsupported message role for Anthropic Messages API: {role!r}")
+        if role == "user" and isinstance(content, list) and any(
+            isinstance(item, dict) and item.get("type") == "image_url" for item in content
+        ):
+            from core.image_input import parts
+            content = parts(content, "anthropic")
         # Chat-compatible dispatches may carry null text alongside structured calls.
         if role == "assistant" and content is None and message.get("tool_calls"):
             content = ""
