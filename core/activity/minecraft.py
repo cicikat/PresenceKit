@@ -6,11 +6,14 @@ import hashlib
 import json
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, minecraft_guide, store, transcript
+from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
-from core.activity.minecraft_reaction import failure_code, surroundings, trigger_reason
+from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
+from core.activity import minecraft_household as household
+from core.activity.minecraft_context import live_facts, recent_dialogue
+from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
@@ -21,7 +24,7 @@ CONTROLS = {"!pk follow": "follow", "!pk return": "return", "!pk chest": "retrie
 
 
 def public_receipt(receipt):
-    return {k: v for k, v in receipt.items() if k not in ("site", "clue")}
+    return {k: v for k, v in receipt.items() if k not in ("site", "clue", "container", "contents")}
 
 
 class MinecraftError(RuntimeError):
@@ -45,6 +48,7 @@ class Binding:
     pause_reason: str = ""
     movement_id: str = ""
     reaction_receipt: dict | None = None
+    failed_motion_revision: int = -1
     reaction_trigger: str = ""
     reaction_decision: str = ""
     reaction_retry_at: float = 0
@@ -56,6 +60,7 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+    moments: Moments = field(default_factory=Moments)
 
     @property
     def reaction_paused(self):
@@ -119,6 +124,7 @@ class MinecraftService:
     def save_progress(self, b, *, chat=""):
         try:
             minecraft_world.observe(b, self.snapshot, chat=chat)
+            minecraft_world.attach(b, self.snapshot)
             b.progress_error = False
         except (OSError, ValueError, KeyError):
             b.progress_error = True
@@ -145,6 +151,7 @@ class MinecraftService:
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "movement_objective": b.objective if b else None,
+                "proactive_score": round(b.moments.score(), 2) if b else 0,
                 "water": {k: (self.snapshot.get("game") or {}).get(k) for k in ("in_water", "oxygen", "diving")},
                 "action_outcomes": {status: sum(r.get("status") == status for r in self.snapshot.get("receipts", []))
                                     for status in ("running", "succeeded", "failed", "canceled", "outcome_unknown")}}
@@ -173,6 +180,7 @@ class MinecraftService:
                 binding = Binding(uid, char_id, session.session_id, snapshot["connection_epoch"], self.digest(cfg))
                 binding.world = minecraft_world.key(cfg)
                 binding.route_digest = self.route_digest()
+                minecraft_world.attach(binding, snapshot)
                 if not self.valid(binding):
                     await bridge.request("POST", "/v1/disconnect", {"session_id": session.session_id, "connection_epoch": binding.epoch})
                     raise MinecraftError("authority_changed")
@@ -228,7 +236,7 @@ class MinecraftService:
 
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
-                      environment: str = "") -> dict:
+                      environment: str = "", proactive: bool = False) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -241,6 +249,15 @@ class MinecraftService:
                 raise MinecraftError("no_active_session")
             if expected is not None and (b is not expected or b.revision != revision):
                 raise MinecraftError("stale_plan")
+            if proactive:
+                live = await self.bridge.request("POST", "/v1/heartbeat", {
+                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                if (action != "say" or b.revision != revision or b.reaction_paused
+                        or live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
+                        or live.get("event_seq", 0) > b.event_seq or live.get("status") != "connected"
+                        or not (live.get("game") or {}).get("owner_visible")
+                        or live.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0)):
+                    raise MinecraftError("stale_plan")
             if environment:
                 live = await self.bridge.request("POST", "/v1/heartbeat", {
                     "session_id": b.session_id, "connection_epoch": b.epoch})
@@ -268,7 +285,17 @@ class MinecraftService:
                 if not getattr(cfg, SURVIVAL[action]):
                     raise MinecraftError("capability_disabled")
                 try:
-                    validate_survival(action, params)
+                    if action == "plan_home":
+                        from core.activity.minecraft_build import BuildParams
+                        params = BuildParams.model_validate(params).model_dump(exclude_none=True)
+                    else:
+                        validate_survival(action, params)
+                    if action in household.GRANTS:
+                        game = self.snapshot.get("game") or {}
+                        if (action, params) not in household.options(game):
+                            raise ValueError("target_unavailable")
+                        if action in {"inspect_chest","deposit","withdraw"}:
+                            params = {**params, "container": {k:game["storage"][k] for k in ("x","y","z","dimension")}}
                 except ValueError:
                     raise MinecraftError("invalid_params") from None
             elif action == "build_house":
@@ -276,6 +303,8 @@ class MinecraftService:
                     raise MinecraftError("capability_disabled")
                 from core.activity.minecraft_build import BuildParams
                 params = BuildParams.model_validate(params).model_dump()
+                if not params["site"]:
+                    raise MinecraftError("invalid_params")
             elif action == "collect_iron":
                 if not cfg.allow_mining:
                     raise MinecraftError("capability_disabled")
@@ -292,12 +321,21 @@ class MinecraftService:
             if action == "stop" and expected is None:
                 b.pause_reason = "owner_stop"
                 b.companion_goal = None
+            if action in ("plan_home","build_house"):
+                from core.activity.minecraft_build import Blueprint
+                command_id = command_id or uuid.uuid4().hex
+                design = Blueprint.model_validate(params["design"])
+                project = {**params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
+                minecraft_world.save_project(b, project)
             result = await self.bridge.request("POST", "/v1/commands", {
                 "session_id": b.session_id, "connection_epoch": b.epoch,
                 "command_id": command_id or uuid.uuid4().hex, "action": action,
                 "params": params, "expires_at": int(time.time() * 1000) + 120000,
                 "owner_stop_revision": self.snapshot.get("owner_stop_revision", 0),
             })
+            if action in ("plan_home","build_house"):
+                minecraft_world.observe(b, {"receipts":[{**result, "action":action}]})
+                minecraft_world.attach(b, self.snapshot)
             if action == "stop" and expected is None:
                 # Do not let an unread !pk follow undo a newer manual stop.
                 b.event_seq = max(b.event_seq, result.get("event_seq", self.snapshot.get("event_seq", 0)))
@@ -322,6 +360,7 @@ class MinecraftService:
             b.companion_goal = None
             b.movement_id = ""
             b.revision += 1
+            b.failed_motion_revision = b.revision
         elif receipt.get("status") == "succeeded" and receipt.get("action") == "approach" and b.objective == "meet_up":
             b.objective = "wait_here"
             b.movement_id = ""
@@ -334,11 +373,12 @@ class MinecraftService:
                 return ()
             if b.objective == "meet_up":
                 return ("none", "approach")
+            work = work_actions(settings(self.config()), game)
             if game.get("owner_moving") is True:
-                return ("none", "accompany" if (game.get("owner_distance") or 0) > 3 else "follow")
+                return ("none", "accompany" if (game.get("owner_distance") or 0) > 3 else "follow", *work)
             if game.get("owner_moving") is False:
-                return ("none", "approach")
-            return ("none", "approach", "follow", "accompany")
+                return ("none", "approach", *work)
+            return ("none", "approach", "follow", "accompany", *work)
         if current == b.companion_goal and current in {"accompany", "protect"}:
             return ("none", "stop")
         return ()
@@ -361,23 +401,45 @@ class MinecraftService:
             return  # Keep the change pending until the cooldown expires.
         self.reaction_task = asyncio.create_task(self.react(b))
 
+    async def perform(self, b, action, params, rev, text, scene=""):
+        if action in ("plan_home", "redesign_home"):
+            from core.activity.minecraft_build import design_house
+            cfg = settings(self.config())
+            if not cfg.allow_building or not cfg.model_enabled:
+                raise MinecraftError("capability_disabled")
+            project = minecraft_world.read(b.uid,b.char_id,b.world).get("project")
+            if project and action == "plan_home":
+                params = {k:project[k] for k in ("design","site") if k in project}
+            else:
+                design = await design_house(self,b,text,rev,cfg,project)
+                params = {"design":design.model_dump()}
+            action = "plan_home"
+        return await self.command(action,params,expected=b,revision=rev,environment=scene)
+
     async def react(self, b: Binding, text: str = "") -> dict | None:
         cfg = settings(self.config())
         if self.reaction_busy or not cfg.reaction_enabled or not self.valid(b) or b.reaction_calls >= cfg.reaction_calls_per_session:
             return None
-        if b.reaction_paused or b.last_reaction_at and time.monotonic() - b.last_reaction_at < cfg.reaction_cooldown_seconds:
+        if b.reaction_paused or (not text and b.last_reaction_at and time.monotonic() - b.last_reaction_at < cfg.reaction_cooldown_seconds):
             return None
         if self.snapshot.get("status") != "connected" or not self.snapshot.get("game"):
             return None
         current = self.snapshot.get("current") or {}
-        if current.get("action") not in {None, "follow", "accompany", "protect", "approach"}:
+        busy = current.get("action") not in {None, "follow", "accompany", "protect", "approach", "return"}
+        if busy and not (text and self.model_busy):
             return None
         scene = ""
-        context = {**self.snapshot, "objective": b.objective}
+        context = {**self.snapshot, "objective": b.objective, "last_result": b.reaction_receipt,
+                   "recent_dialogue": recent_dialogue(b.char_id, b.uid, b.session_id, rounds=3)}
         if text:
-            context["allowed_actions"] = ("none", "approach", "follow", "accompany", "stop")
+            context["allowed_actions"] = ("none", "approach", "follow", "accompany", "stop", *work_actions(cfg, context["game"]))
             if cfg.allow_defend:
                 context["allowed_actions"] += ("protect",)
+            if busy:
+                context["allowed_actions"] = ("none", "stop")
+            if not busy and cfg.allow_building and context["game"].get("project"):
+                context["allowed_actions"] += ("redesign_home",)
+            context["allowed_actions"] += ("ask_main",)
         else:
             scene = surroundings(self.snapshot)
             allowed = self.environment_actions(b)
@@ -400,6 +462,7 @@ class MinecraftService:
             if b is not self.binding or not self.valid(b) or b.revision != rev:
                 raise MinecraftError("stale_reaction")
             self.reaction_error = None
+            decision = resolve(decision, choices(context["allowed_actions"], context["game"]))
             action = decision.action
             b.reaction_decision = action
             if action not in context["allowed_actions"]:
@@ -409,25 +472,32 @@ class MinecraftService:
                         or b.reaction_paused or self.model_busy or action not in self.environment_actions(b)):
                     raise MinecraftError("stale_reaction")
                 if action == "none":
-                    if not current and context["game"]["owner_distance"] > 3:
+                    if not current:
                         b.reaction_retry_at = time.monotonic() + 45
                     return None
-                result = await self.command(action, expected=b, revision=rev, environment=scene)
+                result = await self.perform(b,action,decision.params,rev,text,scene)
                 b.reaction_receipt = public_receipt(result)
                 b.revision += 1
                 if result.get("status") not in {"running", "succeeded"}:
                     self.reaction_error = result.get("error") or "action_failed"
                 return {"action": action, "receipt": result, "revision": b.revision}
+            if action == "ask_main":
+                return {"action": "none", "handoff": "player_question", "receipt": None, "revision": rev}
             if action == "none" or action == current.get("action"):
-                return None
-            if current.get("action") and action != "stop":
+                return {"action": action, "receipt": None, "revision": rev}
+            if (action in {*SURVIVAL, "collect_iron", "pickup"}
+                    and action not in work_actions(cfg, self.snapshot.get("game") or {})):
+                raise MinecraftError("stale_reaction")
+            # The bridge replaces a walking goal atomically. Stopping before a slow
+            # design would invalidate the drawing when the old movement receipt arrives.
+            if current.get("action") and action not in ("stop", "plan_home", "redesign_home"):
                 await self.command("stop", expected=b, revision=rev)
-            result = await self.command(action, expected=b, revision=rev)
+            result = await self.perform(b,action,decision.params,rev,text)
             b.reaction_receipt = public_receipt(result)
-            if action != "stop" and result.get("status") in {"running", "succeeded"}:
-                b.pause_reason = ""
+            if result.get("status") in {"running", "succeeded"}:
+                b.pause_reason = "owner_stop" if action == "stop" else ""
             b.revision += 1
-            return {"action": action, "receipt": result, "revision": b.revision}
+            return {"action": action, "params": decision.params, "receipt": result, "revision": b.revision}
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -466,6 +536,7 @@ class MinecraftService:
                 if b.reaction_receipt and receipt.get("command_id") == b.reaction_receipt.get("command_id"):
                     b.reaction_receipt = public_receipt(receipt)
                 self.check_motion(b, receipt)
+            b.moments.observe(self.snapshot, snapshot)
             self.snapshot = snapshot
             self.save_progress(b)
             self.sync_appearance()
@@ -516,7 +587,7 @@ class MinecraftService:
                     cfg = settings(self.config())
                     if busy or self.model_busy or snapshot.get("status") != "connected":
                         return
-                    if (text.strip() not in CONTROLS and b.last_model_at
+                    if (not text.strip().startswith("!pk ") and text.strip() != "取水下宝箱" and b.last_model_at
                             and time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds):
                         return
                 self.dropped_messages += max(0, event["seq"] - b.event_seq - 1)
@@ -570,32 +641,36 @@ class MinecraftService:
         b = expected or self.binding
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
-        # Fixed controls also work with models disabled or exhausted.
-        if text.strip() in CONTROLS:
+        cfg = settings(self.config())
+        # Keep explicit controls and the offline fallback available.
+        if text.strip() in CONTROLS and (text.startswith("!pk ") or text.strip() == "取水下宝箱"
+                or not cfg.model_enabled or b.model_calls >= cfg.model_calls_per_session or b.reaction_paused):
             receipt = await self.command(CONTROLS[text.strip()])
             if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
                 raise MinecraftError("action_failed")
             return {"reply": "指令已提交。", "receipt": receipt}
-        cfg = settings(self.config())
         if not cfg.model_enabled or b.model_calls >= cfg.model_calls_per_session:
             raise MinecraftError("model_budget_unavailable")
         if self.snapshot.get("status") != "connected" or time.time() * 1000 - self.snapshot.get("observed_at", 0) > 8000:
             raise MinecraftError("snapshot_not_ready")
         if time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds:
             raise MinecraftError("model_cooldown")
+        b.moments.consume()
+        if b.moments.last_spoke:
+            from core.proactive.ledger import record_user_message
+            record_user_message(b.uid)
         b.last_model_at = time.monotonic(); b.model_calls += 1
         rev = b.revision
-        # Reserve pre-dialogue movement for movement requests. General conversation
-        # lets the character set a goal before the next autonomous decision.
-        movement_request = any(word in text.lower() for word in (
-            "跟", "过来", "靠近", "一起走", "同行", "保护", "停", "等我", "follow", "come here", "stop", "protect"))
         fast = None
-        if movement_request and (not self.reaction_task or self.reaction_task.done()):
+        if cfg.reaction_enabled:
+            if self.reaction_task and not self.reaction_task.done():
+                self.reaction_task.cancel()
+                await asyncio.gather(self.reaction_task, return_exceptions=True)
+                if b.revision != rev:
+                    raise MinecraftError("stale_plan")
             fast = await self.react(b, text)
-        if fast:
-            rev = fast["revision"]
-            if fast["receipt"].get("status") in {"failed", "canceled", "outcome_unknown"}:
-                raise MinecraftError("action_" + fast["receipt"]["status"])
+            if fast:
+                rev = fast["revision"]
         if b.revision != rev or not self.valid(b):
             raise MinecraftError("stale_plan")
         if self.planner is None:
@@ -610,18 +685,41 @@ class MinecraftService:
                 outfits = wardrobe.context(b.uid, b.char_id)
             except (ValueError, OSError, KeyError):
                 outfits = {}
-            facts = {k: v for k, v in self.snapshot.items() if k != "bot_uuid"}
+            facts = live_facts(self.snapshot, fast)
+            facts["judgement_enabled"] = cfg.reaction_enabled
+            if not cfg.reaction_enabled:
+                allowed = ("none", "approach", "follow", "accompany", "stop", *work_actions(cfg, facts["game"]))
+                if cfg.allow_defend:
+                    allowed += ("protect",)
+                facts["available_actions"] = [d.model_dump() for d in choices(allowed, facts["game"]).values()]
+            elif not fast:
+                facts["decision"] = {"status": "not_started", "handoff": "judgement_unavailable",
+                                     "reason": self.reaction_error or "unavailable"}
             try:
                 facts["world_save"] = minecraft_world.for_game(b)
             except (LookupError, OSError, ValueError):
                 facts["world_save"] = {"status": "unavailable"}
-            facts["handbook"] = minecraft_guide.search(text)
             plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
                 "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining", *SURVIVAL.values())},
                 "movement_paused": b.reaction_paused,
                 "movement_objective": b.objective if cfg.reaction_enabled and not b.reaction_paused else None,
-                "accepted_fast_action": fast["action"] if fast else None})
+                "accepted_fast_action": fast["action"] if fast and fast["receipt"] and fast["receipt"].get("status") in {"succeeded", "running"} else None})
+            # A physical failure during speech generation invalidates the draft.
+            # Only the exact action's terminal receipt can request a corrected line.
+            initial = (fast or {}).get("receipt") or {}
+            latest = b.reaction_receipt or {}
+            if (b is self.binding and self.valid(b) and not b.reaction_paused
+                    and b.revision == rev + 1 == b.failed_motion_revision
+                    and initial.get("status") == "running" and initial.get("command_id")
+                    and latest.get("command_id") == initial["command_id"]
+                    and latest.get("status") in {"failed","canceled","outcome_unknown"}
+                    and b.model_calls < cfg.model_calls_per_session):
+                rev = b.revision
+                b.model_calls += 1
+                fast = {**fast, "receipt":latest, "revision":rev}
+                facts.update(live_facts(self.snapshot, fast), world_save=minecraft_world.for_game(b))
+                plan = await planner(b.uid,b.char_id,b.session_id,text,facts)
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
                 raise MinecraftError("stale_plan")
@@ -635,15 +733,23 @@ class MinecraftService:
                     raise MinecraftError("outfit_not_allowed") from None
                 self.sync_appearance()
             receipt = fast["receipt"] if fast else None
-            if (plan.objective and cfg.reaction_enabled and not b.reaction_paused and not fast
+            if (plan.objective and cfg.reaction_enabled and not b.reaction_paused and (not fast or fast["action"] == "none")
                     and plan.action == "none" and not self.snapshot.get("current")):
                 b.objective = plan.objective
                 b.reaction_signature = ""
-            if plan.action != "none" and not fast and (not b.reaction_paused or plan.action == "stop"):
-                receipt = await self.command(plan.action, plan.params, expected=b, revision=rev)
-                if receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
+            if plan.action != "none" and not cfg.reaction_enabled and (not b.reaction_paused or plan.action == "stop"):
+                receipt = await self.perform(b,plan.action,plan.params,rev,text)
+                if plan.action == "plan_home" and b.model_calls < cfg.model_calls_per_session:
+                    b.model_calls += 1
+                    rev = b.revision
+                    facts.update(live_facts(self.snapshot, {"action":plan.action, "receipt":receipt}),
+                                 world_save=minecraft_world.for_game(b), judgement_enabled=True)
+                    plan = await planner(b.uid,b.char_id,b.session_id,text,facts)
+                elif receipt.get("status") in {"failed", "canceled", "outcome_unknown"}:
                     raise MinecraftError("action_" + receipt["status"])
             sent = await self.command("say", {"text": plan.reply}, expected=b, revision=rev)
+            if sent.get("status") != "succeeded":
+                raise MinecraftError("chat_failed")
             for kind, content in (("user_chat", text), ("assistant_chat", plan.reply)):
                 transcript.append_entry(b.char_id, b.uid, "minecraft", b.session_id,
                                         {"type": kind, "text": content, "ts": store.now_iso()})

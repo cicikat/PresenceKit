@@ -21,7 +21,16 @@ export function createServer(body, token) {
       let input; try { input = JSON.parse(raw); } catch { throw new Fault('invalid_json', 422); }
       if (req.url === '/v1/connect') return send(200, await body.connect(input));
       if (req.url === '/v1/heartbeat') return send(200, body.heartbeat(input));
-      if (req.url === '/v1/commands') return send(200, body.submit(input));
+      if (req.url === '/v1/commands') {
+        const receipt = body.submit(input);
+        // Let immediate async preflight failures settle without waiting for travel or work.
+        if (receipt.status === 'running') {
+          await new Promise(resolve => setImmediate(resolve));
+          const latest = body.receipts.get(input.command_id);
+          if (body.epoch === input.connection_epoch && latest) return send(200, {...latest, digest: undefined});
+        }
+        return send(200, receipt);
+      }
       if (req.url === '/v1/disconnect') { strict(input, ['session_id', 'connection_epoch']); body.check(input); return send(200, body.disconnect()); }
       throw new Fault('not_found', 404);
     } catch (e) { send(e instanceof Fault ? e.status : 500, { error: e instanceof Fault ? e.message : 'internal_error' }); }
@@ -44,10 +53,6 @@ async function mineflayerFactory(input) {
     moves.infiniteLiquidDropdownDistance = false;
     moves.liquidCost = 6;
     moves.scafoldingBlocks = []; bot.pathfinder.setMovements(moves);
-    moves.exclusionAreasStep.push(block => {
-      const o = bot.pkBuildOrigin, p = block.position;
-      return o && p.x >= o.x && p.x < o.x + 5 && p.z >= o.z && p.z < o.z + 5 ? Infinity : 0;
-    });
     bot.pathfinder.searchRadius = 32; bot.pathfinder.thinkTimeout = 1000; bot.pathfinder.tickTimeout = 10;
   });
   bot.on('path_update', result => { if (result.status === 'noPath' || result.status === 'timeout') bot.emit('pk_path_failed'); });

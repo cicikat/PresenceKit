@@ -188,6 +188,227 @@ async def test_collection_grant_and_bounds_checked_before_bridge(runtime):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("trees,action", [([], "find_tree"), ([{"name": "oak_log"}], "chop_tree")])
+async def test_game_suggestion_starts_work_before_speech_and_passes_receipt(runtime, trees, action):
+    """Suggestions without movement keywords must reach judgement and never start two jobs."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_wood=True, allow_exploration=True)
+    async def judge(char, context, text):
+        assert text == "我们是不是应该去砍树？"
+        assert action in context["allowed_actions"]
+        assert ("chop_tree" in context["allowed_actions"]) == bool(trees)
+        return Decision(action=action)
+    async def speak(*args):
+        assert bridge.calls[-1][1]["action"] == action
+        assert args[-1]["decision"]["receipt"]["status"] == "running"
+        return Plan(reply="一起吧。", action="follow")
+    request = bridge.request
+    async def observe(method, path, payload=None):
+        result = await request(method, path, payload)
+        if path == "/v1/commands" and payload["action"] != "say":
+            return {**result, "action": payload["action"], "status": "running"}
+        return {**result, "game": {"health":20, "visible_trees": trees}}
+    service.planner, service.reactor, bridge.request = speak, judge, observe
+    await service.start()
+    bridge.events = [{"seq":1, "text":"我们是不是应该去砍树？"}]
+    await service.tick()
+    await service.chat_task
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == [action, "say"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("decision", ["ask_main", "timeout", "breaker_open", "budget"])
+async def test_unanswered_player_question_goes_to_main_without_interrupting_work(runtime, decision):
+    """Unknown questions always get a main-model answer, never a speculative command."""
+    from core.activity.minecraft_reaction import Decision, ReactionUnavailable
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_mining=True)
+    question = "这个附魔为什么打不上去呀"
+    async def judge(char, context, text):
+        assert "ask_main" in context["allowed_actions"]
+        if decision == "timeout":
+            raise asyncio.TimeoutError
+        if decision == "breaker_open":
+            raise ReactionUnavailable(decision)
+        return Decision(action="ask_main")
+    async def speak(*args):
+        assert args[-2] == question
+        assert args[-1]["decision"]["handoff"] == ("player_question" if decision == "ask_main" else "judgement_unavailable")
+        assert args[-1]["current"]["action"] == "collect_iron"
+        return Plan(reply="你想把哪两种附魔放在一起？", action="stop")
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "current":{"command_id":"active", "action":"collect_iron"}}
+    service.planner, service.reactor, bridge.request = speak, judge, observe
+    await service.start()
+    if decision == "budget":
+        service.binding.reaction_calls = cfg["minecraft"]["reaction_calls_per_session"]
+    bridge.events = [{"seq":1,"text":question}]
+    await service.tick()
+    await service.chat_task
+    assert [(p["action"],p["params"]) for path,p in bridge.calls if path == "/v1/commands"] == [
+        ("say", {"text":"你想把哪两种附魔放在一起？"})]
+    await service.close()
+
+
+DRAWING = {"direction":"east", "palette":{"A":"cherry_planks","B":"stone"},
+           "layers":[["AAAA","AAAA","AAAA"],["A.AA","A..A","AAAA"],
+                     ["A.AA","A..A","AAAA"],["BBBB","BBBB","BBBB"]]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("selection,params", [
+    ("collect_iron_2", {"count":2, "radius":8}),
+    ("plan_home", {"design":DRAWING}),
+])
+async def test_decision_selects_parameters_and_main_model_gets_real_context(runtime, monkeypatch, selection, params):
+    """Two real routes, one command. The main model sees a failed preflight and the correct memory scope."""
+    from types import SimpleNamespace
+    from core.activity import minecraft_companion as companion
+    from core.memory import short_term
+    service, bridge, cfg, (uid, cid) = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_mining=True, allow_building=True)
+    service.planner = None
+    monkeypatch.setattr("core.model_registry.get_model_client", lambda *a, **kw: SimpleNamespace(api_protocol="chat"))
+    monkeypatch.setattr(companion, "load", lambda _: SimpleNamespace(description="角色设定"))
+    monkeypatch.setattr(companion, "get_char_name", lambda _: "同伴")
+    monkeypatch.setattr(companion, "get_user_display_name", lambda: "玩家")
+    short_term.append(uid, "user", "现实里的清晨", char_id=cid)
+    short_term.append(uid, "user", "无关对话", char_id="somebody_else")
+    async def identity(user, *, char_id):
+        assert (user, char_id) == (uid, cid)
+        return "喜欢绣球花"
+    monkeypatch.setattr("core.memory.user_identity.format_for_prompt", identity)
+    calls = []
+    async def reply(messages, **kwargs):
+        calls.append((kwargs["call_category"], messages))
+        if kwargs["call_category"] == "minecraft_reaction":
+            return '{"action":"' + selection + '"}'
+        if messages[0].get("_layer")=="minecraft_architect":
+            import json
+            return json.dumps(DRAWING)
+        return "这里不合适，再看看吧。"
+    monkeypatch.setattr(companion.llm_client, "chat", reply)
+    request = bridge.request
+    async def observe(method, path, payload=None):
+        result = await request(method, path, payload)
+        if path == "/v1/commands" and payload["action"] != "say":
+            return {**result, "status":"failed", "error":"fixture_refusal"}
+        return result
+    bridge.request = observe
+    await service.start()
+    service.snapshot["game"].update(build_materials=["cobblestone", "cherry_planks"],
+                                    visible_iron=[{"x":1}, {"x":2}, {"x":3}])
+    await service.chat("你看，咱们现在做点什么好？")
+    assert [name for name, _ in calls] == ["minecraft_reaction"] + (["chat"] if selection=="plan_home" else []) + ["chat"]
+    for _, messages in calls:
+        assert messages[-1]["content"].startswith("【MC游戏内发生的】")
+        assert messages[-1]["content"].endswith("【MC游戏内结束】")
+    assert selection in str(calls[0]) and "现实里的清晨" not in str(calls[0])
+    assert all(word in str(calls[-1]) for word in ("角色设定", "现实里的清晨", "喜欢绣球花", "fixture_refusal"))
+    assert "无关对话" not in str(calls) and "handbook" not in str(calls)
+    commands = [c for path,c in bridge.calls if path == "/v1/commands"]
+    assert commands[0]["params"] == params
+    assert commands[1]["params"] == {"text":"这里不合适，再看看吧。"}
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupted", [False, True])
+async def test_backend_autonomy_accumulates_game_evidence_without_reality_delivery(runtime, monkeypatch, interrupted):
+    """Repeated heartbeats cannot pad the score. New player input wins over a pending remark."""
+    from core.activity import minecraft, transcript
+    from core.autonomy import runner, store as jobs, policy
+    from core.proactive import ledger
+    from tests.test_autonomy_admission_budget_stale_activity import _admission_ready
+    _admission_ready(monkeypatch)
+    monkeypatch.setattr("core.autonomy.talk_gate.is_dnd", lambda uid: False)
+    monkeypatch.setattr("core.autonomy.talk_gate.can_send", lambda *a, **kw: (True, "ok"))
+    monkeypatch.setattr("core.autonomy.talk_gate.continuity_status", lambda uid: {"consecutive_unanswered_talks":0})
+    sends = []
+    monkeypatch.setattr(ledger, "record_send", lambda *a, **kw: sends.append(kw))
+    service, bridge, cfg, principal = runtime
+    # A reserved last call must still be deliverable after the post-generation gate.
+    cfg["minecraft"]["model_calls_per_session"] = 1
+    uid, cid = principal
+    monkeypatch.setattr(minecraft, "get_service", lambda: service)
+    state = jobs.load(uid, cid)
+    state["config"].update(enabled=True, overflow={"enabled": True, "threshold": 1.6})
+    jobs.save(uid, cid, state)
+    receipts = [{"action":"craft", "status":"succeeded", "command_id":"first"}]
+    seq = 0
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "game":{"health":20, "owner_visible":True, "owner_distance":3},
+                "receipts":list(receipts), "event_seq":seq}
+    bridge.request = observe
+    async def speak(*args):
+        nonlocal seq
+        assert not args[-2] and "craft:succeeded" in args[-1]["proactive_events"]
+        if interrupted:
+            seq = 1
+        return Plan(reply="背包里又多了点东西。", action="follow")
+    service.planner = speak
+    sid = (await service.start())["session_id"]
+    assert policy.admission(uid, cid, state) == "blocked_user_active"
+    await service.tick()
+    await service.tick()
+    await runner.tick(uid, cid)
+    assert service.binding.model_calls == 0
+    receipts.append({"action":"chop_tree", "status":"succeeded", "command_id":"second"})
+    await service.tick()
+    await runner.tick(uid, cid)
+    saved = jobs.load(uid, cid)
+    assert service.binding.model_calls == 1, saved["runs"]
+    assert saved["daily"]["talks"] == int(not interrupted)
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == ([] if interrupted else ["say"])
+    entries = transcript.load_recent(cid, uid, "minecraft", sid)
+    assert [e.get("proactive") for e in entries] == ([] if interrupted else [True])
+    assert [s["channel"] for s in sends] == ([] if interrupted else ["minecraft"])
+    assert "背包" not in str(saved)
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_reality_game_lookup_is_framed_isolated_and_expires(runtime):
+    """Real dispatcher and sink keep game quotes out of normal history and stop after three rounds."""
+    from core.activity import minecraft_recall
+    from core.memory import short_term, event_query
+    from core.memory.scope import MemoryScope
+    from core.tool_dispatcher import execute_structured
+    from core.turn_sink import record_assistant_turn, TurnSource
+    from core.write_envelope import stamp_user_chat
+    from tests.test_tool_loop import _make_pipeline
+    service, _, _, (uid, cid) = runtime
+    await service.start()
+    await service.chat("我们在林地捡到紫晶了")
+    await service.close()
+    assert not minecraft_recall.prompt_reference(uid, cid)
+    with minecraft_recall.bind(uid, cid):
+        answer = await execute_structured("query_activity_records", {"keyword":"紫晶"}, uid, uid, False,
+                                          None, origin="assistant_loop", char_id=cid)
+        assert answer.status == "tool_executed"
+        assert "【MC游戏内发生的】" in answer.result and "紫晶" in answer.result and "【MC游戏内结束】" in answer.result
+        assert "result_id=" not in answer.result
+        assert minecraft_recall.recalled(uid, cid) and not minecraft_recall.recalled(uid, "another")
+        scope = MemoryScope.reality_scope(uid, cid)
+        saved = await record_assistant_turn(envelope=stamp_user_chat(), uid=uid, user_text="那次捡到了什么？",
+            assistant_text="我们捡到了紫晶。", source=TurnSource.USER_CHAT, effects=_make_pipeline().effects,
+            frozen_scope=scope, fanout=[], schedule_slow=False)
+    assert not minecraft_recall.recalled(uid, cid)
+    assert "紫晶" not in str(short_term.load_for_prompt(uid, char_id=cid))
+    assert event_query.get_event(scope, saved.turn_id + ":assistant") is None
+    for i in range(3):
+        value = minecraft_recall.prompt_reference(uid, cid)
+        assert value.startswith("【MC游戏内发生的】") and "紫晶" in value and value.endswith("【MC游戏内结束】")
+        for role in ("user", "assistant"):
+            short_term.append(uid, role, "另一件事", char_id=cid, turn_id=f"new{i}")
+    assert not minecraft_recall.prompt_reference(uid, cid)
+
+
+@pytest.mark.asyncio
 async def test_fast_judgement_executes_before_slow_persona_and_has_separate_budget(runtime):
     from core.activity.minecraft_reaction import Decision
     service, bridge, cfg, _ = runtime
@@ -277,21 +498,127 @@ def test_http_scopes_reject_mutation_before_bridge_or_storage(runtime, monkeypat
 async def test_building_is_separately_authorized_and_has_strict_coordinates(runtime):
     service, bridge, cfg, _ = runtime
     await service.start()
-    params = {"material": "oak_planks", "x": 4, "y": 64, "z": 0}
+    params = {"design":DRAWING, "site":{"x":4,"y":64,"z":0,"dimension":"overworld"}}
     with pytest.raises(MinecraftError, match="capability_disabled"):
         await service.command("build_house", params)
     cfg["minecraft"]["allow_building"] = True
     await service.close()
     await service.start()
     with pytest.raises(ValidationError):
-        await service.command("build_house", {**params, "material": "tnt"})
+        await service.command("build_house", {**params, "design":{**DRAWING,"palette":{"A":"tnt","B":"stone"}}})
     with pytest.raises(ValidationError):
-        await service.command("build_house", {**params, "x": True})
+        await service.command("build_house", {**params, "site":{**params["site"],"x":True}})
     with pytest.raises(ValidationError):
         Plan(reply="可以开始。", action="build_house", params={"material": "oak_planks"})
     await service.command("build_house", params)
     assert bridge.calls[-1][1]["params"] == params
     assert service.binding.companion_goal is None
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_architect_repair_missing_supplies_and_world_resume(runtime,monkeypatch):
+    """A corrected design and its real site survive a reconnect, not a different save."""
+    import json
+    from types import SimpleNamespace
+    from core.activity.minecraft_reaction import Decision
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(reaction_enabled=True,allow_building=True)
+    draws=[]
+    async def model(messages, **kwargs):
+        assert kwargs["call_category"]=="chat"
+        assert messages[0]["_layer"]=="minecraft_architect"
+        assert "石头屋顶" in messages[1]["content"]
+        draws.append(messages)
+        return json.dumps(DRAWING if len(draws)>1 else {**DRAWING,"layers":[["A"]]})
+    monkeypatch.setattr("core.llm_client.chat",model)
+    monkeypatch.setattr("core.character_loader.load",lambda _: SimpleNamespace(personality="简洁"))
+    monkeypatch.setattr("core.character_name_provider.get_char_name",lambda _: "同伴")
+    async def judge(char,ctx,text):
+        return Decision(action="plan_home")
+    service.reactor=judge
+    original=bridge.request
+    requests=[]
+    site={"x":6,"y":64,"z":1,"dimension":"overworld"}
+    async def body(method,path,payload=None):
+        answer=await original(method,path,payload)
+        if path=="/v1/commands" and payload["action"]=="plan_home":
+            requests.append(payload["params"])
+            return {**answer,"status":"failed","error":"build_materials_insufficient","site":site,
+                    "missing":{"stone":12},"placed":0,"total":42}
+        return answer
+    bridge.request=body
+    await service.start()
+    await service.chat("设计一座石头屋顶的小房子")
+    assert len(draws)==2 and "correction" in str(draws[-1])
+    assert service.snapshot["game"]["project"]["missing"]=={"stone":12}
+    await service.close()
+    await service.start()
+    await service.chat("我们继续吧")
+    assert len(draws)==2
+    assert requests==[{"design":DRAWING},{"design":DRAWING,"site":site}]
+    await service.close()
+    cfg["minecraft"]["world_id"]="another"
+    await service.start()
+    assert "project" not in service.snapshot["game"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_game_job_fails_while_model_speaks(runtime):
+    """A late refusal requires a fresh main-model reply, never a second physical action."""
+    from core.activity.minecraft_reaction import Decision
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(reaction_enabled=True,allow_crafting=True)
+    async def judge(*args):
+        return Decision(action="craft_chest")
+    original=bridge.request
+    receipts=[]
+    async def body(method,path,payload=None):
+        result=await original(method,path,payload)
+        if path=="/v1/commands" and payload["action"]=="craft":
+            return {**result,"action":"craft","status":"running"}
+        return {**result,"receipts":receipts} if path=="/v1/heartbeat" else result
+    async def speak(*args):
+        result=args[-1]["decision"]["receipt"]
+        if result["status"]=="running":
+            receipts.append({**result,"status":"failed","error":"job_ingredients_missing",
+                             "missing":{"planks":4},"requested":"chest"})
+            await service.tick()
+            return Plan(reply="已经做好了。")
+        assert args[-1]["game"]["craft_goal"]["missing"]=={"planks":4}
+        return Plan(reply="还缺四块木板。")
+    service.reactor,service.planner,bridge.request=judge,speak,body
+    await service.start()
+    await service.chat("做个箱子吧")
+    assert [(c["action"],c["params"]) for path,c in bridge.calls if path=="/v1/commands"]==[
+        ("craft",{"item":"chest"}),("say",{"text":"还缺四块木板。"})]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_authorized_storage_choices_before_full_inventory(runtime):
+    """The model may store early but cannot name an unverified chest or override its site."""
+    from core.activity.minecraft_reaction import Decision,choices
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(reaction_enabled=True,allow_storage=True)
+    await service.start()
+    site={"x":3,"y":64,"z":0,"dimension":"overworld"}
+    game=service.snapshot["game"]
+    game.update(free_slots=32,inventory=[{"name":"iron_ingot","count":4}],dimension="overworld")
+    with pytest.raises(MinecraftError,match="invalid_params"):
+        await service.command("deposit",{"item":"iron_ingot","count":4})
+    service.snapshot["receipts"]=[{"action":"place_station","container":site,"status":"succeeded"}]
+    service.save_progress(service.binding)
+    async def judge(char,ctx,text):
+        assert "deposit_iron_ingot_4" in choices(ctx["allowed_actions"],ctx["game"])
+        return Decision(action="deposit_iron_ingot_4")
+    service.reactor=judge
+    await service.chat("出门之前收拾一下")
+    assert [c["params"] for path,c in bridge.calls if path=="/v1/commands" and c["action"]=="deposit"]==[
+        {"item":"iron_ingot","count":4,"container":site}]
+    with pytest.raises(MinecraftError,match="invalid_params"):
+        await service.command("deposit",{"item":"iron_ingot","count":4,"container":{**site,"x":123}})
     await service.close()
 
 
@@ -838,6 +1165,7 @@ async def test_persona_goal_and_owner_motion_drive_choices_without_a_panel(runti
     await service.tick()
     await service.reaction_task
     assert choices == [("stay_together", ("none", "approach")), ("stay_together", ("none", "accompany")),
+                       ("stay_together", ("none", "approach", "follow", "accompany", "stop", "ask_main")),
                        ("meet_up", ("none", "approach"))]
 
 
@@ -927,6 +1255,34 @@ async def test_preview_requires_admin_registration_and_unchanged_pack(wardrobe_f
 
 
 @pytest.mark.asyncio
+async def test_wait_near_owner_reconsiders_without_movement(runtime):
+    """A deliberate wait must not freeze idle play until the player moves."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_wood=True)
+    await service.start()
+    request = bridge.request
+    async def observe(*args):
+        return {**await request(*args), "game": {"health": 20, "owner_visible": True,
+                "owner_distance": 2, "visible_trees": [{"x": 3, "y": 64, "z": 2}]}}
+    async def decide(char, context, text):
+        return Decision(action="chop_tree" if context["trigger"] == "idle_check" else "none")
+    bridge.request, service.reactor = observe, decide
+    await service.tick()
+    await service.reaction_task
+    b = service.binding
+    assert b.reaction_retry_at > time.monotonic()
+    b.last_reaction_at -= 46
+    await service.tick()
+    assert b.reaction_calls == 1
+    b.reaction_retry_at -= 46
+    await service.tick()
+    await service.reaction_task
+    assert [c["action"] for path, c in bridge.calls if path == "/v1/commands"] == ["chop_tree"]
+    await service.close()
+
+
+@pytest.mark.asyncio
 async def test_silent_reunion_cannot_grant_combat_or_replace_job(runtime):
     """Even with combat enabled, an unsolicited decision has movement authority only."""
     from core.activity.minecraft_reaction import Decision
@@ -963,9 +1319,9 @@ async def test_silent_reunion_cannot_grant_combat_or_replace_job(runtime):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reply,expected", [(401, "upstream_auth_failed"), (422, "reaction_http_422"),
-                                            (200, "reaction_low_confidence"), (201, None)])
+                                            (200, None), (201, None), (202, None)])
 async def test_minecraft_native_idle_choices_and_failure_visibility(runtime, monkeypatch, reply, expected):
-    """Distinguish low confidence from transport failures without leaking upstream text."""
+    """A valid choice moves even at zero confidence. Transport failures never send commands."""
     import json
     from types import SimpleNamespace
     import httpx
@@ -984,7 +1340,7 @@ async def test_minecraft_native_idle_choices_and_failure_visibility(runtime, mon
         if reply >= 400:
             return httpx.Response(reply, text="private detail")
         return httpx.Response(reply, json={"model": "fixture", "answers": {"action": {
-            "type": "choice", "choice": "approach", "confidence": .51 if reply == 200 else .95,
+            "type": "choice", "choice": "approach", "confidence": {200: .51, 201: .95, 202: 0.0}[reply],
             "probabilities": {key: float(key == "approach") for key in criteria}}}})
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
         native = SimpleNamespace(name=f"native{reply}", api_protocol="systemone", client=client,

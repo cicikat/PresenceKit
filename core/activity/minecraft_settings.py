@@ -30,6 +30,11 @@ class MinecraftSettings(BaseModel):
     allow_defend: bool = False
     allow_mining: bool = False
     allow_building: bool = False
+    allow_placement: bool = False
+    allow_storage: bool = False
+    allow_giving: bool = False
+    allow_farming: bool = False
+    allow_cooking: bool = False
     model_enabled: bool = True
     model_calls_per_session: int = Field(default=120, ge=1, le=500)
     model_cooldown_seconds: int = Field(default=10, ge=3, le=120)

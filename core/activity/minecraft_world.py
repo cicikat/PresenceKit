@@ -6,9 +6,11 @@ from core.activity import transcript
 from core.safe_write import safe_write_json
 from core.sandbox import get_paths
 
-LABELS = {"chop_tree": "采木", "craft": "合成物品", "smelt_iron": "冶炼铁锭", "collect_iron": "采铁",
+LABELS = {"place_station":"摆放设施", "inspect_chest":"查看箱子", "deposit":"存放物品",
+          "withdraw":"取出物品", "give":"向玩家丢出物品", "cook":"烹饪", "bake_bread":"制作面包",
+          "till":"耕地", "plant":"播种", "harvest":"收获", "feed":"饲喂", "chop_tree": "采木", "craft": "合成物品", "smelt_iron": "冶炼铁锭", "collect_iron": "采铁",
           "build_house": "建好小屋", "plan_home": "选址建好小屋", "explore": "勘察周围",
-          "find_village": "寻找村庄", "protect": "护送", "accompany": "结伴同行"}
+          "find_tree": "寻找树木", "find_village": "寻找村庄", "protect": "护送", "accompany": "结伴同行"}
 
 
 def key(cfg):
@@ -30,6 +32,37 @@ TOPICS = {"采木与工具": ("砍树", "采木", "木头", "斧", "工具", "�
           "找村庄": ("村庄", "村民", "村子"), "过夜与生存": ("天黑", "过夜", "床", "生存", "食物")}
 
 
+def save_project(b, project):
+    save = read(b.uid, b.char_id, b.world)
+    save["project"] = project
+    if not safe_write_json(path(b.uid, b.char_id, b.world), save, keep_bak=False):
+        raise OSError("project_not_saved")
+
+
+def attach(b, snapshot):
+    game = snapshot.get("game")
+    if not game:
+        return
+    save = read(b.uid,b.char_id,b.world)
+    project = save.get("project")
+    if project:
+        game["project"] = {k:v for k,v in project.items() if k not in ("design","command_id")}
+        if "remaining" in project:
+            missing = dict(project["remaining"])
+            for stack in game.get("inventory", []):
+                name = stack["name"]
+                if name in missing:
+                    missing[name] -= stack["count"]
+            game["project"]["missing"] = {k:n for k,n in missing.items() if n > 0}
+    if save.get("craft_goal"):
+        game["craft_goal"] = save["craft_goal"]
+    else:
+        game.pop("craft_goal", None)
+    chest = save.get("storage")
+    if chest and chest.get("dimension") == game.get("dimension"):
+        game["storage"] = chest
+
+
 def observe(b, snapshot, chat=""):
     save = read(b.uid, b.char_id, b.world)
     old = dict(save)
@@ -42,6 +75,15 @@ def observe(b, snapshot, chat=""):
         action = r.get("action")
         if action not in LABELS:
             continue
+        if action in ("place_station", "inspect_chest", "deposit", "withdraw") and r.get("container") and r.get("status") == "succeeded":
+            save["storage"] = {**r["container"], "contents": r.get("contents", {})}
+        if action == "craft" and r.get("requested") and r.get("status") == "failed":
+            save["craft_goal"] = {k:r[k] for k in ("requested","missing","error") if k in r}
+        if action == "craft" and r.get("status") == "succeeded" and r.get("item") == save.get("craft_goal", {}).get("requested"):
+            save.pop("craft_goal", None)
+        project = save.get("project")
+        if project and r.get("command_id") == project.get("command_id") and action in ("plan_home","build_house"):
+            save["project"] = {**project, **{k:r[k] for k in ("site","placed","total","status","error","missing","remaining") if k in r}}
         if action in {"plan_home", "build_house"} and r.get("site"):
             site = {k: r[k] for k in ("site", "material", "placed", "total", "status") if k in r}
             save["construction"] = site
@@ -66,6 +108,12 @@ def for_game(b):
             history = transcript.load_recent(b.char_id, b.uid, "minecraft", sid, limit=8-len(history)) + history
         if len(history) >= 8:
             break
+    # The live game already carries the latest inventory, shortages and chest.
+    save.pop("storage", None)
+    save.pop("craft_goal", None)
+    if "project" in save:
+        save["design"] = save.pop("project")["design"]
+        save.pop("construction", None)
     return {**save, "previous_chat": history}
 
 

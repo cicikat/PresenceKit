@@ -1,8 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { visibleIron, startCollect, stepCollect } from './collect.mjs';
-import { CRAFT, JOBS, startJob } from './survival.mjs';
+import { CRAFT, JOBS, startJob, visibleTrees } from './survival.mjs';
 import { beginDive, diveActive, oxygen, visibleChests, startChest, stepChest } from './water.mjs';
-import { validBuildParams, startBuild, stepBuild, planHome } from './build.mjs';
+import { HOUSEHOLD,validHousehold } from './household.mjs';
+import { observe } from './scene.mjs';
+import { buildPalette, availableMaterials, validBuildParams, startBuild, stepBuild } from './build.mjs';
 
 const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
 const HOSTILES = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
@@ -38,6 +40,12 @@ export class Body {
       const bot = await this.factory(input);
       this.bot = bot;
       const live = () => this.bot === bot && this.binding;
+      this.swings = new Map();
+      bot.on('entitySwingArm', e => {
+        if (!live() || !e || e===bot.entity || e.type!=='player') return;
+        if (this.swings.size >= 64) this.swings.clear();
+        this.swings.set(e.id,this.now());
+      });
       let sample = null, floating = false;
       this.movingUntil = 0;
       // Runs after pathfinder, even when there is no movement job or an owner has stopped it.
@@ -127,6 +135,12 @@ export class Body {
   }
   snapshot() {
     const bot = this.bot; const owner = this.owner();
+    // Internal physics checks also call snapshot. Do not scan chunks each frame.
+    if (bot && this.status === 'connected' && (this.treeEpoch !== this.epoch || this.now() >= this.treeRefresh)) {
+      this.trees = visibleTrees(bot).slice(0, 4).map(b => ({name: b.name, position: b.position}));
+      this.treeEpoch = this.epoch;
+      this.treeRefresh = this.now() + 1500;
+    }
     const position = p => p ? { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z * 10) / 10 } : null;
     return {
       protocol_version: 1, connection_epoch: this.epoch, status: this.status,
@@ -134,6 +148,7 @@ export class Body {
       owner_stop_revision: this.localStopRevision, local_stop_reason: this.localStopReason,
       bot_uuid: bot?.player?.uuid || bot?.players?.[bot?.username]?.uuid || bot?.entity?.uuid || null,
       game: bot && this.status === 'connected' ? {
+        ...observe(this), build_palette: buildPalette(bot),
         time_of_day: bot.time?.timeOfDay ?? null,
         dimension: bot.game?.dimension || 'unknown', position: position(bot.entity?.position),
         health: bot.health ?? null, food: bot.food ?? null, owner_visible: Boolean(owner),
@@ -143,13 +158,15 @@ export class Body {
         owner_distance: owner && bot.entity?.position ? Math.round(owner.position.distanceTo(bot.entity.position) * 10) / 10 : null,
         inventory: (bot.inventory?.items() || []).slice(0, 36).map(i => ({ name: i.name, count: i.count })),
         threats: Object.values(bot.entities || {}).filter(e => HOSTILES.has(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) < 12).slice(0, 8).map(e => ({ id: e.id, name: e.name })),
-        dropped_items: Object.values(bot.entities || {}).filter(e => ['item', 'Item'].includes(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) <= 8).slice(0, 8).map(e => ({ entity_id: e.id })),
+        dropped_items: Object.values(bot.entities || {}).filter(e => ['item', 'Item'].includes(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) <= 8).slice(0, 8).map(e => ({ entity_id: e.id, name:e.getDroppedItem?.()?.name, count:e.getDroppedItem?.()?.count })),
+        build_materials: availableMaterials(bot),
+        visible_trees: (this.trees || []).map(t => ({name: t.name, ...position(t.position)})),
         visible_iron: visibleIron(bot).map(b => ({x: b.position.x, y: b.position.y, z: b.position.z})),
         terrain: 'local_loaded_only'
       } : null,
       current: this.current ? { command_id: this.current.command_id, action: this.current.action,
         stage: this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
-        placed: this.current.build?.index, total: this.current.build?.targets.length } : null,
+        placed: this.current.build?.index, total: this.current.build?.all.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
       event_seq: this.sequence
     };
@@ -177,9 +194,14 @@ export class Body {
     this.check(input);
     if (!ID.test(input.command_id || '') || !ACTIONS.has(input.action) || !Number.isFinite(input.expires_at) || input.expires_at <= this.now() || input.expires_at > this.now() + 120000) throw new Fault('invalid_command', 422);
     if (input.action !== 'stop' && input.owner_stop_revision !== undefined && input.owner_stop_revision !== this.localStopRevision) throw new Fault('owner_stopped_since_snapshot');
-    const p = input.params || {}; strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : input.action === 'build_house' ? ['material', 'x', 'y', 'z'] : []);
+    const p = input.params || {};
+    if (HOUSEHOLD.includes(input.action)) {
+      strict(p,Object.keys(p));
+      if (!validHousehold(input.action,p)) throw new Fault('invalid_household',422);
+    } else strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : ['build_house','plan_home'].includes(input.action) ? ['design','site'] : []);
     if (input.action === 'craft' && !CRAFT.has(p.item)) throw new Fault('invalid_recipe', 422);
-    if (input.action === 'build_house' && !validBuildParams(p)) throw new Fault('invalid_build', 422);
+    if (['build_house','plan_home'].includes(input.action) && (!validBuildParams(p,this.bot) ||
+        (input.action==='build_house' && !p.site))) throw new Fault('invalid_build', 422);
     if (input.action === 'collect_iron' && (!Number.isInteger(p.count) || p.count < 1 || p.count > 8 || !Number.isInteger(p.radius) || p.radius < 1 || p.radius > 8)) throw new Fault('invalid_collection', 422);
     if (input.action === 'say' && (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 240 || /[\r\n\u0000-\u001f]/.test(p.text) || p.text.trimStart().startsWith('/'))) throw new Fault('invalid_chat', 422);
     if (input.action === 'pickup' && !Number.isInteger(p.entity_id)) throw new Fault('invalid_pickup', 422);
@@ -242,8 +264,7 @@ export class Body {
     }
     if (JOBS.includes(command.action)) startJob(this, command);
     if (command.action === 'retrieve_chest' && !startChest(this, command)) throw new Fault('chest_unavailable');
-    if (command.action === 'plan_home') planHome(this, command);
-    if (command.action === 'build_house') startBuild(this, command);
+    if (['plan_home','build_house'].includes(command.action)) startBuild(this, command);
     if (command.action === 'pickup') {
       const entity = bot.entities[command.params.entity_id];
       if (!entity || !['item', 'Item'].includes(entity.name) || entity.position.distanceTo(bot.entity.position) > 8 || bot.inventory.emptySlotCount() <= 0) throw new Fault('pickup_unavailable');

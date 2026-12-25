@@ -11,6 +11,10 @@ class Point {
   distanceTo(p) {return Math.hypot(this.x-p.x,this.y-p.y,this.z-p.z);}
 }
 const settle = () => new Promise(r => setImmediate(r));
+// One deliberately square input exercises old saved dimensions, not a runtime template.
+const wall=['AA.AA','A...A','A...A','A...A','AAAAA'], slab=Array(5).fill('AAAAA');
+const drawing={palette:{A:'oak_planks'},layers:[slab,wall,wall,slab],direction:'south'};
+const site={x:4,y:64,z:0,dimension:'overworld'};
 async function fixture() {
   const bot = new EventEmitter(), blocks = new Map(), owner = new Point(0,64,0);
   const key = p => `${p.x},${p.y},${p.z}`;
@@ -24,11 +28,11 @@ async function fixture() {
     pvp:{stop(){}},clearControlStates(){},quit(){}});
   const body = new Body(async()=>bot,{now:()=>1000});
   await body.connect({session_id:'build_fixture',host:'localhost',port:25565,version:'1.21.1',username:'BodyFixture',auth:'offline',owner_uuid:'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'});bot.emit('spawn');
-  const command = (id,action='build_house',params={material:'oak_planks',x:4,y:64,z:0})=>({session_id:'build_fixture',connection_epoch:body.epoch,command_id:id,action,params,expires_at:121000});
+  const command = (id,action='build_house',params={design:drawing,site})=>({session_id:'build_fixture',connection_epoch:body.epoch,command_id:id,action,params,expires_at:121000});
   return {bot,body,blocks,key,command,placements:()=>placements,setMaterials:n=>{materialCount=n;}};
 }
 test('hut confirms 80 placements, keeps doorway/interior air and never digs',async()=>{
-  const f=await fixture(); assert.equal(blueprint(new Point(4,64,0)).length,80);
+  const f=await fixture(); assert.equal(blueprint(drawing).targets.length,80);
   assert.equal(f.body.submit(f.command('hut')).status,'running');
   for(let n=0;n<90;n++){f.body.tick();await settle();}
   const r=f.body.receipts.get('hut');assert.equal(r.status,'succeeded');assert.equal(r.placed,80);
@@ -38,8 +42,8 @@ test('hut confirms 80 placements, keeps doorway/interior air and never digs',asy
 test('missing materials, occupied terrain and invalid schema cannot start placing',async()=>{
   const f=await fixture();f.setMaterials(79);assert.equal(f.body.submit(f.command('short')).error,'build_materials_insufficient');
   f.setMaterials(100);f.blocks.set('4,64,0','chest');assert.equal(f.body.submit(f.command('occupied')).error,'build_site_not_clear');
-  assert.throws(()=>f.body.submit(f.command('bad','build_house',{material:'tnt',x:4,y:64,z:0})),/invalid_build/);
-  assert.throws(()=>f.body.submit(f.command('missing','build_house',{material:'oak_planks'})),/invalid_build/);
+  assert.throws(()=>f.body.submit(f.command('bad','build_house',{design:{...drawing,palette:{A:'tnt'}},site})),/invalid_build/);
+  assert.throws(()=>f.body.submit(f.command('missing','build_house',{design:drawing})),/invalid_build/);
   assert.equal(f.placements(),0);
 });
 test('stop during sent placement leaves unknown partial outcome and cannot continue',async()=>{
@@ -58,12 +62,12 @@ test('another entity entering the footprint halts a partial build',async()=>{
   assert.equal(f.body.receipts.get('hut').status,'outcome_unknown');assert.equal(f.placements(),1);
 });
 
-test('automatic home selects materials and a free site, then verifies the actual hut', async () => {
+test('automatic home preserves the drawing and finds a clear site on the requested side', async () => {
   const f = await fixture();
   f.blocks.set('-2,64,3','chest');
-  const r = f.body.submit(f.command('home','plan_home',{}));
+  const r = f.body.submit(f.command('home','plan_home',{design:drawing}));
   assert.equal(r.status,'running');
-  assert.notEqual(r.site.z,3);
+  assert.ok(r.site.z>0 && !(r.site.x===-2 && r.site.z===3));
   for(let n=0;n<100;n++){f.body.tick();await settle();}
   assert.equal(f.body.receipts.get('home').status,'succeeded');
   assert.equal(f.placements(),80);
@@ -102,6 +106,78 @@ test('surveys loaded safe ground, only reports village evidence, never claims a 
   assert.equal(f.body.receipts.get('search').clue.evidence,'villager');
 });
 
+test('selected stock wins over a larger pile and never silently substitutes a different material', async () => {
+  const f = await fixture();
+  f.bot.registry = {blocksByName:{oak_planks:{boundingBox:'block'},cobblestone:{boundingBox:'block'},cherry_planks:{boundingBox:'block'}}};
+  f.bot.inventory.items = () => [{name:'oak_planks',count:100},{name:'cherry_planks',count:80}];
+  assert.deepEqual(f.body.snapshot().game.build_materials, ['oak_planks', 'cherry_planks']);
+  const plan=material=>({design:{...drawing,palette:{A:material}}});
+  assert.equal(f.body.submit(f.command('missing','plan_home',plan('cobblestone'))).error, 'build_materials_insufficient');
+  assert.throws(()=>f.body.submit(f.command('bad','plan_home',plan('tnt'))), /invalid_build/);
+  const result = f.body.submit(f.command('selected','plan_home',plan('cherry_planks')));
+  assert.equal(result.status, 'running');
+  assert.ok(f.body.current.build.targets.every(t=>t.material==='cherry_planks'));
+});
+
+test('non-square two-material drawing resumes by actual cells, never overwrites foreign blocks',async()=>{
+  const f=await fixture();
+  const floor=['AAAAAA','AAAAAA','AAAAAA','AAAA..'];
+  const sides=['AA.AAA','A....A','A..AAA','AAAA..'];
+  const design={direction:'east',palette:{A:'oak_planks',B:'stone'},layers:[floor,sides,sides,floor.map(s=>s.replaceAll('A','B'))]};
+  const plan=(id)=>f.command(id,'build_house',{design,site});
+  const first=f.body.submit(plan('short'));
+  assert.equal(first.error,'build_materials_insufficient');
+  assert.deepEqual(first.missing,{stone:22});
+  assert.equal(f.placements(),0);
+  f.bot.inventory.items=()=>[{name:'oak_planks',count:90},{name:'stone',count:22}];
+  const original=f.bot.placeBlock;
+  f.bot.placeBlock=async (ref,face)=>{
+    await original(ref,face);
+    f.blocks.set(f.key(ref.position.offset(face.x,face.y,face.z)),f.bot.heldItem.name);
+  };
+  f.body.submit(plan('go'));
+  for(let i=0;i<13;i++){f.body.tick();await settle();}
+  f.body.submit(f.command('halt','stop',{}));
+  assert.equal(f.placements(),13);
+  f.blocks.set('9,65,0','chest');
+  assert.equal(f.body.submit(plan('blocked')).error,'build_site_not_clear');
+  assert.equal(f.blocks.get('9,65,0'),'chest');
+  f.blocks.delete('9,65,0');
+  const resumed=f.body.submit(plan('again'));
+  assert.equal(resumed.placed,13);
+  for(let i=0;i<100;i++){f.body.tick();await settle();}
+  assert.equal(f.body.receipts.get('again').status,'succeeded');
+  assert.equal(f.placements(),resumed.total);
+  assert.equal(f.blocks.get('9,67,0'),'stone');
+  assert.equal(f.blocks.has('9,64,3'),false);
+  assert.equal(f.blocks.has('6,65,0'),false);
+});
+
+test('invalid layers, closed entrances and unsupported roofs cannot alter the world',async()=>{
+  const f=await fixture();
+  for(const layers of [[slab,wall,wall,['A']], [slab,slab,slab,slab], [slab,wall,wall,wall.map(()=> '?????')]]) {
+    assert.throws(()=>f.body.submit(f.command('invalid','plan_home',{design:{...drawing,layers}})),/invalid_build/);
+  }
+  const floating=['.....','.....','..A..','.....','.....'];
+  const design={...drawing,layers:[slab,wall,wall,slab,floating,floating.map(s=>s.replace('..A..','....A'))]};
+  assert.equal(f.body.submit(f.command('roof','plan_home',{design})).error,'build_unsupported_layer');
+  assert.equal(f.placements(),0);
+});
+
+test('search walks and reports evidence without breaking blocks when there is no tree', async () => {
+  const f = await fixture();
+  f.bot.findBlocks = () => [];
+  f.bot.canSeeBlock = () => true;
+  assert.deepEqual(f.body.snapshot().game.visible_trees, []);
+  f.body.submit(f.command('search','find_tree',{}));
+  await settle();
+  const r = f.body.receipts.get('search');
+  assert.equal(r.status,'succeeded');
+  assert.ok(r.visited > 0);
+  assert.equal(r.evidence,'none_nearby');
+  assert.equal(f.blocks.size, 0);
+});
+
 test('tree requires foliage and matching logs, confirms inventory gain', async () => {
   const f=await fixture();
   f.bot.canSeeBlock=f.bot.canDigBlock=()=>true;
@@ -116,8 +192,92 @@ test('tree requires foliage and matching logs, confirms inventory gain', async (
   f.body.submit(f.command('beam','chop_tree',{}));await settle();
   assert.equal(f.body.receipts.get('beam').error,'job_no_tree'); assert.equal(inventory.length,0);
   f.blocks.set('2,67,0','oak_leaves');
+  f.body.now = () => 3000;
+  assert.deepEqual(f.body.snapshot().game.visible_trees, [{name:'oak_log',x:2,y:64,z:0}]);
   f.body.submit(f.command('tree','chop_tree',{}));await settle();
   assert.equal(f.body.receipts.get('tree').collected,2);
+});
+
+test('scene includes equipment, swing, crops and animals without guessing player stats',async()=>{
+  const f=await fixture(), player=f.bot.players.owner.entity;
+  f.body.now=()=>5000;
+  Object.assign(player,{type:'player',id:81,heldItem:{name:'stone_axe'},food:12,equipment:[null,{name:'iron_helmet'}]});
+  f.bot.emit('entitySwingArm',player);
+  f.bot.entities={82:{id:82,name:'cow',position:new Point(3,64,1)}};
+  f.bot.findBlocks=({matching})=>[new Point(3,64,2)].filter(p=>matching(f.bot.blockAt(p)));
+  f.bot.canSeeBlock=()=>true;
+  f.blocks.set('3,64,2','farmland');
+  const scene=f.body.snapshot().game;
+  assert.equal(scene.players[0].held,'stone_axe');
+  assert.equal(scene.players[0].swinging,true);
+  assert.equal(scene.players[0].food,undefined);
+  assert.equal(scene.nearby_blocks[0].name,'farmland');
+  assert.equal(scene.animals[0].name,'cow');
+  assert.equal(scene.ground_map.rows.length,13);
+  f.body.now=()=>8000;
+  assert.equal(f.body.snapshot().game.players[0].swinging,false);
+});
+
+async function job(f,action,params={},id=action) {
+  f.body.submit(f.command(id,action,params));await settle();return f.body.receipts.get(id);
+}
+
+test('independent chest round trip with 32 empty slots refuses a joined container',async()=>{
+  const f=await fixture(), bot=f.bot;
+  bot.canSeeBlock=()=>true;
+  let stored=0, carried=4, closed=0;
+  bot.inventory={emptySlotCount:()=>32,items:()=>[{name:'chest',count:1},{name:'iron_ingot',type:5,count:carried}]};
+  bot.placeBlock=async(ref,face)=>{f.blocks.set(f.key(ref.position.offset(face.x,face.y,face.z)),bot.heldItem.name);};
+  bot.openContainer=async()=>({
+    containerItems:()=>stored?[{name:'iron_ingot',type:5,count:stored}]:[],
+    deposit:async(t,m,n)=>{stored+=n;carried-=n;},withdraw:async(t,m,n)=>{stored-=n;carried+=n;},
+    close(){closed++;}
+  });
+  const placed=await job(f,'place_station',{item:'chest'});
+  assert.equal(placed.status,'succeeded');
+  const {container}=placed;
+  const deposited=await job(f,'deposit',{container,item:'iron_ingot',count:4});
+  assert.deepEqual(deposited.contents,{iron_ingot:4});assert.equal(carried,0);
+  const withdrawn=await job(f,'withdraw',{container,item:'iron_ingot',count:1});
+  assert.deepEqual(withdrawn.contents,{iron_ingot:3});assert.equal(carried,1);
+  f.blocks.set([container.x+1,container.y,container.z].join(','),'chest');
+  assert.equal((await job(f,'inspect_chest',{container})).error,'job_container_unavailable');
+  assert.equal(closed,2);
+});
+
+test('a stop while opening storage blocks late writes and closes the window',async()=>{
+  const f=await fixture();f.blocks.set('2,64,0','chest');f.bot.canSeeBlock=()=>true;
+  let close=0,writes=0,release;
+  f.bot.openContainer=()=>new Promise(resolve=>{release=resolve;});
+  await job(f,'deposit',{container:{x:2,y:64,z:0,dimension:'overworld'},item:'oak_planks',count:1});
+  f.body.submit(f.command('halt','stop',{}));
+  release({deposit:async()=>{writes++;},close(){close++;}});
+  await settle();assert.equal(writes,0);assert.equal(close,1);
+});
+
+test('farm verifies soil, seed, maturity, feeding and drop without claiming pickup',async()=>{
+  const f=await fixture(), bot=f.bot, field=new Point(2,64,0), top=field.offset(0,1,0);
+  f.blocks.set(f.key(field),'dirt');
+  const items=[{name:'wooden_hoe',count:1},{name:'wheat_seeds',count:2},{name:'wheat',count:2},{name:'bread',count:2,type:4}];
+  bot.inventory.items=()=>items;
+  let age=1;
+  const read=bot.blockAt;
+  bot.blockAt=p=>({...read(p),getProperties:()=>({age})});
+  bot.canSeeBlock=bot.canDigBlock=()=>true;
+  bot.findBlocks=({matching})=>[field,top].filter(p=>matching(bot.blockAt(p)));
+  bot.activateBlock=async b=>{if(b.name==='dirt')f.blocks.set(f.key(field),'farmland');else f.blocks.set(f.key(top),'wheat');};
+  bot.dig=async b=>f.blocks.delete(f.key(b.position));
+  bot.entities={4:{id:4,name:'cow',position:new Point(1,64,0)}};
+  bot.activateEntity=async e=>{assert.equal(e.id,4);items[2].count--;};
+  bot.lookAt=async()=>{};
+  bot.toss=async(t,m,n)=>{assert.equal(t,4);items[3].count-=n;};
+  assert.equal((await job(f,'till')).status,'succeeded');
+  assert.equal((await job(f,'plant',{item:'wheat_seeds'})).planted,'wheat');
+  assert.equal((await job(f,'harvest',{},'early')).status,'failed');
+  age=7;assert.equal((await job(f,'harvest')).harvested,'wheat');
+  assert.equal((await job(f,'feed',{item:'wheat',entity_id:4})).fed,'cow');
+  const dropped=await job(f,'give',{item:'bread',count:1});
+  assert.equal(dropped.dropped,1);assert.equal(dropped.received,undefined);
 });
 
 test('smelting refuses occupied furnaces and confirms ingots after taking output', async () => {
@@ -139,6 +299,11 @@ test('smelting refuses occupied furnaces and confirms ingots after taking output
   input=null;
   f.body.submit(f.command('smelt','smelt_iron',{}));await settle();
   assert.equal(f.body.receipts.get('smelt').produced,3); assert.equal(closed,2);
+  input=null;output=null;inventory[0].name='beef';
+  const bot=f.bot, open=bot.openFurnace;
+  bot.openFurnace=async()=>({...await open(),async putFuel(){output={name:'cooked_beef',count:3};}});
+  assert.equal((await job(f,'cook',{item:'beef'})).status,'succeeded');
+  assert.equal(inventory.at(-1).name,'cooked_beef');
 });
 
 test('making a wooden pickaxe handles intermediate planks and sticks beside a table', async () => {

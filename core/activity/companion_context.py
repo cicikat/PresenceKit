@@ -65,7 +65,7 @@ def load_main_chat_recall(uid: str, char_id: str, rounds: int = MAIN_CHAT_RECALL
         char_name = get_char_name(char_id)
         lines: list[str] = []
         for msg in history:
-            if msg.get("_source") == "dream_echo":
+            if msg.get("_source") in {"dream_echo", "minecraft_echo", "trigger_stub"}:
                 continue
             content = str(msg.get("content") or "").strip()
             if not content:
