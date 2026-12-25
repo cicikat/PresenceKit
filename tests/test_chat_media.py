@@ -466,3 +466,33 @@ async def test_native_index_requires_committed_scope_and_reuses_original(sandbox
     assert "blue umbrella" in await media_processor.reread_cached_image(digest, mode="cached")
     assert search(uid, TEST_CHAR_ID, sha256=digest)
     assert len(list(sandbox.inbox_dir().glob("*.png"))) == 1
+
+
+@pytest.mark.asyncio
+async def test_native_qq_batch_and_external_caption_are_separate(sandbox, monkeypatch):
+    """Consumer tools require prose even when the active chat can receive multiple images."""
+    from unittest.mock import AsyncMock
+    from core import media_processor as media, model_registry, config_loader, chat_images
+    from core.tools.life_media_definitions import _reread_image_wrapper
+
+    monkeypatch.setattr(config_loader, "get_config", lambda: {})
+    monkeypatch.setattr(model_registry, "resolve_category_info", lambda *a, **kw: {"model": "gpt-4o"})
+    monkeypatch.setattr(media, "download_bytes", AsyncMock(return_value=PNG))
+    caption = AsyncMock(return_value=["tool caption"])
+    monkeypatch.setattr(media, "ingest_image_bytes", caption)
+    args = dict(uid="fixture", char_id=TEST_CHAR_ID)
+    assert await media.process_image("https://example.invalid/a.png", **args) == "tool caption"
+    refs, context = await chat_images.qq_upload(["https://example.invalid/a.png",
+                                                "https://example.invalid/b.png"], **args)
+    assert len(refs) == 2 and "图2" in context
+    assert len(refs[0].batch.blocks) == 2
+    assert caption.await_count == 1
+    digest = _digest(PNG)
+    _append_ref("fixture", digest)
+    from core import llm_client
+    vision = AsyncMock(return_value="reread result")
+    monkeypatch.setattr(llm_client, "chat", vision)
+    assert "找不到" in await _reread_image_wrapper("other", digest, mode="vision", char_id=TEST_CHAR_ID)
+    assert "没有" in await _reread_image_wrapper("fixture", digest, mode="cached", char_id=TEST_CHAR_ID)
+    vision.assert_not_awaited()
+    assert await _reread_image_wrapper("fixture", digest, mode="vision", char_id=TEST_CHAR_ID) == "reread result"

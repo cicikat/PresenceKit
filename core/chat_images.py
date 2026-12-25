@@ -98,7 +98,7 @@ async def ingest(items, refs, *, uid, char_id):
 
 
 def attach(messages, refs):
-    batch = getattr(refs[0], "batch", None) if refs else None
+    batch = next((r.batch for r in refs or () if isinstance(r, ImageRef)), None)
     if batch:
         for i in reversed(range(len(messages))):
             if messages[i].get("role") == "user":
@@ -152,3 +152,46 @@ async def index_after_reply(batch):
                                        reuse_original=True)
     except Exception as exc:
         append(source="chat_image_index", error=type(exc).__name__, image_count=len(batch.items))
+
+
+async def qq_upload(urls, *, uid, char_id):
+    """Batch QQ attachments like HTTP uploads. Keep failed positions in the prompt."""
+    from core import media_processor as media
+    items, refs, positions = [], [], []
+    for url in urls[:10]:
+        try:
+            data = await media.download_bytes(url)
+        except Exception:
+            data = None
+        name = media._guess_image_filename(url, data or b"")
+        if not data or len(data) > media.MAX_IMAGE_SIZE:
+            refs.append({**media._media_ref("image", name, None, availability="unavailable"),
+                         "error": "media.provider_unavailable"})
+            continue
+        positions.append(len(refs))
+        items.append((data, name))
+        refs.append(media._media_ref("image", name, data))
+    selected = [refs[i] for i in positions]
+    lines = ["未能看清，不要猜测内容"] * len(refs)
+    if items:
+        try:
+            descriptions = await ingest(items, selected, uid=uid, char_id=char_id)
+        except media.MediaIngestError as exc:
+            for ref in selected:
+                ref["error"] = media._registry_error_code(exc.code)
+            descriptions = None
+        for n, i in enumerate(positions):
+            refs[i] = selected[n]
+            desc = descriptions[n] if descriptions and n < len(descriptions) else None
+            if desc:
+                lines[i] = f"[指纹 {refs[i]['sha256'][:8]}] {desc}"
+            elif not await asyncio.to_thread(media.retain_unrecognized_image, *items[n]):
+                refs[i]["availability"] = "unavailable"
+    context = "本轮新图，历史图片不属于本轮：" + "；".join(
+        f"图{i + 1} {line}" for i, line in enumerate(lines)
+    )
+    if any(not desc.startswith("[指纹") for desc in lines):
+        context += "；未能看清的图片请如实说明，不能声称看过。"
+    if len(urls) > len(refs):
+        context += "；仅处理前十张图片。"
+    return refs, context

@@ -508,7 +508,7 @@ async def record_assistant_turn(
                 background_tasks.add_task(after_send)
             else:
                 asyncio.create_task(call())
-        chat_image_batch = getattr(media_refs[0], "batch", None) if media_refs else None
+        chat_image_batch = next((r.batch for r in media_refs or () if hasattr(r, "batch")), None)
         if (chat_image_batch and chat_image_batch.index_route and post_info.get("critical_written")
                 and chat_image_batch.uid == uid and chat_image_batch.char_id == char_id
                 and source == TurnSource.USER_CHAT and not is_group and envelope.can_write_memory):

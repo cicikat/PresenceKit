@@ -74,7 +74,18 @@ async def _reread_image_wrapper(user_id: str, sha256: str, instruction: str = ""
     from core.character_document_library import search
     rows = search(user_id, char_id, source="upload_image", sha256=sha256)
     if not rows:
-        return "当前角色的资料库中找不到这张图片，请先用 search_documents 查找已上传图片。"
+        # Native uploads have scoped ledger evidence but may have no caption.
+        from core.chat_media import ChatMediaError, resolve_chat_media
+        from core.media_processor import reread_cached_image
+        try:
+            original = resolve_chat_media(sha256, uid=user_id, char_id=char_id)
+        except ChatMediaError:
+            return "当前角色的资料库中找不到这张图片，请先用 search_documents 查找已上传图片。"
+        if not original.mime.startswith("image/"):
+            return "当前角色找不到这张图片。"
+        if mode == "cached":
+            return "这张图片没有保存描述，可用 vision 或 ocr 重新查看。"
+        return await reread_cached_image(sha256, instruction, mode=mode, original=original)
     if mode == "cached":
         from core.tools.character_recall import read_document_for_user
         cached = await read_document_for_user(user_id, char_id, rows[0]["document_id"])

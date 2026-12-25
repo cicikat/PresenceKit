@@ -130,16 +130,11 @@ async def process_image_with_evidence(url: str, user_text: str = "", *, uid: str
                           "error": "media.provider_unavailable"}
 
         filename = _guess_image_filename(url, data)
-        from core.chat_images import ingest
-        refs = [_media_ref("image", filename, data)]
-        if uid and char_id:
-            result = await ingest([(data, filename)], refs, uid=uid, char_id=char_id)
-        else:
-            result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
+        result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
         if not result:
             return None, {**_media_ref("image", filename, data, availability="unavailable"),
                           "error": "media.provider_unavailable"}
-        return result[0], refs[0]
+        return result[0], _media_ref("image", filename, data)
 
     except MediaIngestError as e:
         log_error("media_processor.process_image", e)
@@ -575,7 +570,7 @@ def parse_file_bytes(data: bytes, filename: str) -> str | None:
     return None
 
 
-async def reread_cached_image(sha256: str, instruction: str = "请重新仔细描述这张图片中的可见内容。", *, mode: str = "auto") -> str:
+async def reread_cached_image(sha256: str, instruction: str = "请重新仔细描述这张图片中的可见内容。", *, mode: str = "auto", original=None) -> str:
     """主动再次调用视觉模型读取已接收的图片，而不是复用首次缓存。"""
     from core import llm_client
     safe = str(sha256).lower()
@@ -584,10 +579,11 @@ async def reread_cached_image(sha256: str, instruction: str = "请重新仔细�
     if mode not in {"auto", "cached", "vision", "ocr"}:
         return "请选择 cached（已有描述）、vision（通用视觉）或 ocr（文字识别）。"
     meta_path = get_paths().image_cache_dir() / f"{safe}.json"
-    if not meta_path.exists():
+    if original is None and not meta_path.exists():
         return "找不到这张图片的缓存；请让用户重新发送图片。"
     try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = ({"image_path": str(original.path), "source_filename": original.filename}
+                if original else json.loads(meta_path.read_text(encoding="utf-8")))
         if mode == "cached":
             from core.image_observability import append as record_image
             record_image(source="image_reread", result=meta.get("description") or "", cached=True)
@@ -596,6 +592,8 @@ async def reread_cached_image(sha256: str, instruction: str = "请重新仔细�
         if not image_path.resolve().is_relative_to(get_paths().inbox_dir().resolve()):
             return "图片源文件不在上传目录中，无法重读。"
         data = image_path.read_bytes()
+        if _hash_bytes(data) != safe:
+            return "重新读取图片失败，原图指纹不匹配。"
         normalized, media_type = _normalize_image(data, str(meta.get("source_filename") or image_path.name))
         from core import image_recognition
         from core.config_loader import get_config
