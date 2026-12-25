@@ -16,6 +16,8 @@ def native_allowed(char_id):
     from types import SimpleNamespace
 
     cfg = get_config()
+    if (cfg.get("image_presets") or {}).get("chat_native", True) is not True:
+        return False
     try:
         route = image_presets.resolve_purpose("chat_upload", cfg)
     except KeyError:
@@ -42,6 +44,8 @@ class Batch:
         from core import media_processor as media
         self.items, self.uid, self.char_id = items, uid, char_id
         self.description = None
+        self.seen = False
+        self.index_route = index_route()
         self.blocks = []
         for data, name in items:
             if len(data) > media.MAX_IMAGE_SIZE:
@@ -49,6 +53,14 @@ class Batch:
             normalized, mime = media._normalize_image(data, name)
             url = f"data:{mime};base64," + base64.b64encode(normalized).decode()
             self.blocks.append({"type": "image_url", "image_url": {"url": url}})
+
+    def observe(self, model, error=""):
+        if self.description is not None:
+            return
+        self.seen = self.seen or not error
+        from core.image_observability import append
+        append(source="chat_native", model=model.model, provider=model.provider_kind,
+               error=error, image_count=len(self.items))
 
     async def render(self, messages, target, *, rejected=False):
         from core import media_processor as media
@@ -112,3 +124,31 @@ def rejected_image(status, detail):
     return status in (400, 415, 422) and bool(re.search(
         r"image_url|input_image|image (?:input|format|type)|(?:support|accept|invalid|unsupported).*?(?:image|vision|multimodal)|only supports text|不支持.{0,8}(?:图片|图像)", detail, re.I
     ))
+
+
+def index_route():
+    from core.config_loader import get_config
+    from core.image_presets import cache_signature
+    cfg = get_config()
+    if (cfg.get("image_presets") or {}).get("chat_index") is True:
+        return cache_signature(config=cfg)
+    return None
+
+
+async def index_after_reply(batch):
+    """Reuse caption caching and library import only for authorized, committed originals."""
+    from core import media_processor as media
+    from core.chat_media import resolve_chat_media
+    from core.image_observability import append
+    try:
+        if not batch.seen or batch.description is not None or not batch.index_route:
+            return
+        for data, _ in batch.items:
+            await asyncio.to_thread(resolve_chat_media, media._hash_bytes(data),
+                                    uid=batch.uid, char_id=batch.char_id)
+        if batch.index_route != index_route() or not native_allowed(batch.char_id):
+            return
+        await media.ingest_image_bytes(batch.items, uid=batch.uid, char_id=batch.char_id,
+                                       reuse_original=True)
+    except Exception as exc:
+        append(source="chat_image_index", error=type(exc).__name__, image_count=len(batch.items))

@@ -37,6 +37,8 @@ class ImageRoutesUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     artifact_vision: Optional[str] = None
     chat_upload: Optional[str] = None
+    chat_native: Optional[bool] = None
+    chat_index: Optional[bool] = None
     life_diet: Optional[str] = None
     life_cart: Optional[str] = None
     life_bill: Optional[str] = None
@@ -241,6 +243,9 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
     routes = dict(block.get("routes") or {})
     updates = body.model_dump(exclude_none=True)
     fallback_updates = updates.pop("fallbacks", {})
+    for option in ("chat_native", "chat_index"):
+        if option in updates:
+            block[option] = updates.pop(option)
     for purpose, name in updates.items():
         if purpose not in PURPOSES:
             raise HTTPException(status_code=422, detail=f"未知用途 {purpose}")

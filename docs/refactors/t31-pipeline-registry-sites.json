@@ -406,7 +406,7 @@
       "source": "core/model_registry.py",
       "owner": "_active_char_model_routing",
       "operation": "get",
-      "line": 144,
+      "line": 145,
       "decision": "retain",
       "classification": "legacy unscoped routing",
       "chain": "model route resolution(char_id=None) -> active card",

@@ -248,7 +248,7 @@ from core.conversation_stats import attributed as _stats_attributed
 @_stats_attributed
 async def ingest_image_bytes(
     items: list[tuple[bytes, str]],
-    *, uid: str = "", char_id: str = "",
+    *, uid: str = "", char_id: str = "", reuse_original: bool = False,
 ) -> list[str] | None:
     """批量图片落盘 + vision 识别 + cache。"""
     global LAST_IMAGE_STORED_PATHS
@@ -383,7 +383,14 @@ async def ingest_image_bytes(
                 path = inbox_dir / f"{ts}_{sha8}_{stem}_{counter}{suffix}"
                 counter += 1
 
-            path.write_bytes(item["data"])
+            if reuse_original:
+                from core.chat_media import resolve_chat_media
+                resolve_chat_media(item["sha256"], uid=uid, char_id=char_id)
+                path = inbox_dir / (item["sha256"] + Path(filename).suffix.lower())
+                if not path.is_file() or _hash_bytes(path.read_bytes()) != item["sha256"]:
+                    continue
+            else:
+                path.write_bytes(item["data"])
             _save_image_cache(item["sha256"], description, path, filename, signature)
             try:
                 from core.chat_media import invalidate_live_media_cache

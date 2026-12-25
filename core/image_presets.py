@@ -173,6 +173,8 @@ def snapshot(config: dict | None = None) -> dict:
         })
     return {
         "synthesized": cat["synthesized"],
+        "chat_native": (config.get("image_presets") or {}).get("chat_native", True) is True,
+        "chat_index": (config.get("image_presets") or {}).get("chat_index") is True,
         "presets": presets,
         "routes": dict(cat["routes"]),
         "fallbacks": dict(cat["fallbacks"]),

@@ -85,6 +85,12 @@ function renderImageRoutes() {
         + available.filter(name => name !== selected && (purpose !== 'chat_upload' || (presets[name].kind === 'vision' && presets[name].is_local))).map(name => `<option value="${escapeHtml(name)}" ${name === chosen ? 'selected' : ''} data-i18n-skip>${escapeHtml(name)}</option>`).join('');
       fallbackCell = `<div><label>${t('routing.fallback.connection', '备用连接（主连接不可达时才启用）')} <select id="image-fallback-${purpose}">${fallbackOptions}</select></label></div>`;
     }
+    if (purpose === 'chat_upload') {
+      const native = _imagePresetCatalog.chat_native !== false;
+      const index = _imagePresetCatalog.chat_index === true;
+      fallbackCell += `<div><label><input id="chat-native" type="checkbox" data-initial="${native}" ${native ? 'checked' : ''}> ${escapeHtml(t('vision.chat.prefer'))}</label></div>
+        <div><label><input id="chat-index" type="checkbox" data-initial="${index}" ${index ? 'checked' : ''}> ${escapeHtml(t('vision.chat.index'))}</label></div>`;
+    }
     const visionState = computerUse ? (_imagePresetCatalog.purposes || []).find(row => row.purpose === purpose) : null;
     const visionSummary = visionState ? [visionState.transport_mode, visionState.blocking_reason]
       .filter(Boolean).map(value => t('computer_use.vision.' + value, value)).join(' · ') : '';
@@ -311,6 +317,10 @@ async function saveImageRoutes() {
     const select = document.getElementById('image-route-' + purpose);
     if (select && select.value !== select.dataset.initial) body[purpose] = select.value;
   }
+  for (const name of ['chat_native', 'chat_index']) {
+    const field = document.getElementById(name.replace('_', '-'));
+    if (field && String(field.checked) !== field.dataset.initial) body[name] = field.checked;
+  }
   const fallbacks = {};
   for (const purpose of FALLBACK_PURPOSES) {
     const select = document.getElementById('image-fallback-' + purpose);
@@ -325,6 +335,7 @@ async function saveImageRoutes() {
     const result = await api('PUT', '/image-presets/routes', body);
     const inspection = result.purposes?.find(row => row.purpose === 'artifact_vision');
     const verified = Object.entries(body).every(([key, value]) => {
+      if (key === 'chat_native' || key === 'chat_index') return result[key] === value;
       if (key === 'fallbacks') return Object.entries(value).every(([k,v]) => (result.fallbacks?.[k] || '') === v);
       if (key === 'artifact_vision' && !value) return inspection?.inherited === true;
       return result.routes?.[key] === value && (key !== 'artifact_vision' || inspection?.inherited === false);

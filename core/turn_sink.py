@@ -508,6 +508,12 @@ async def record_assistant_turn(
                 background_tasks.add_task(after_send)
             else:
                 asyncio.create_task(call())
+        chat_image_batch = getattr(media_refs[0], "batch", None) if media_refs else None
+        if (chat_image_batch and chat_image_batch.index_route and post_info.get("critical_written")
+                and chat_image_batch.uid == uid and chat_image_batch.char_id == char_id
+                and source == TurnSource.USER_CHAT and not is_group and envelope.can_write_memory):
+            from core.chat_images import index_after_reply
+            _schedule_slow(partial(index_after_reply, chat_image_batch))
         _schedule_slow(
             partial(effects.run_deferred_effects,
                 uid,

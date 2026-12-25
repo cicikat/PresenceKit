@@ -431,3 +431,38 @@ def test_tombstone_releases_live_ref_for_gc(sandbox):
     assert result.ok and result.changed
     assert media_processor.gc_inbox(max_age_days=0) == 1
     assert not inbox.exists()
+
+
+@pytest.mark.asyncio
+async def test_native_index_requires_committed_scope_and_reuses_original(sandbox, monkeypatch):
+    """Background captions need a live grant and must not duplicate photos or billing."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from core import chat_images, config_loader, llm_client, media_processor, model_registry
+    from core.character_document_library import search
+
+    cfg = {"image_presets": {"chat_index": True}, "vision": {"model": "caption"}}
+    monkeypatch.setattr(config_loader, "get_config", lambda: cfg)
+    monkeypatch.setattr(model_registry, "resolve_category_info", lambda *a, **kw: {"model": "gpt-4o"})
+    vision = AsyncMock(return_value="blue umbrella")
+    monkeypatch.setattr(llm_client, "chat", vision)
+    uid = "fixture"
+    digest = _digest(PNG)
+    refs = [{"kind": "image", "sha256": digest}]
+    await chat_images.ingest([(PNG, "photo.png")], refs, uid=uid, char_id=TEST_CHAR_ID)
+    batch = refs[0].batch
+    batch.observe(SimpleNamespace(model="gpt-4o", provider_kind="openai"))
+    _append_ref("other", digest)
+    await chat_images.index_after_reply(batch)
+    vision.assert_not_awaited()
+    _append_ref(uid, digest)
+    cfg["image_presets"]["chat_index"] = False
+    await chat_images.index_after_reply(batch)
+    vision.assert_not_awaited()
+    cfg["image_presets"]["chat_index"] = True
+    await chat_images.index_after_reply(batch)
+    await chat_images.index_after_reply(batch)
+    assert vision.await_count == 1
+    assert "blue umbrella" in await media_processor.reread_cached_image(digest, mode="cached")
+    assert search(uid, TEST_CHAR_ID, sha256=digest)
+    assert len(list(sandbox.inbox_dir().glob("*.png"))) == 1

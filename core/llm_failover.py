@@ -513,11 +513,15 @@ async def _image_create(create, prepared, mc, kwargs):
     for retry in (False, True):
         messages = await prepared.images.render(prepared.messages, mc, rejected=retry)
         try:
-            return await create(mc, messages, tools=prepared.tools, tool_choice=prepared.tool_choice,
-                                gen_kwargs=kwargs)
+            response = await create(mc, messages, tools=prepared.tools, tool_choice=prepared.tool_choice,
+                                    gen_kwargs=kwargs)
         except Exception as exc:
+            prepared.images.observe(mc, type(exc).__name__)
             if retry or not can_retry(prepared, exc):
                 raise
+        else:
+            prepared.images.observe(mc)
+            return response
 
 
 async def _image_stream(stream, prepared, mc, kwargs):
@@ -529,8 +533,10 @@ async def _image_stream(stream, prepared, mc, kwargs):
             async for piece in stream(mc, messages, gen_kwargs=kwargs):
                 emitted = emitted or bool(piece)
                 yield piece
+            prepared.images.observe(mc)
             return
         except Exception as exc:
+            prepared.images.observe(mc, type(exc).__name__)
             if emitted or retry or not can_retry(prepared, exc):
                 raise
 
