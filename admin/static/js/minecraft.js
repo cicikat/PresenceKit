@@ -1,4 +1,4 @@
-const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_mining', 'allow_building', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
+const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_mining', 'allow_building', 'allow_placement', 'allow_storage', 'allow_giving', 'allow_farming', 'allow_cooking', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
 const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
 let mcRoutingProfile = '';
@@ -10,18 +10,10 @@ async function loadMinecraftPage() {
     for (const key of MC_BOOLEAN_FIELDS) document.getElementById('mc-' + key).checked = Boolean(data.configured[key]);
     for (const key of [...MC_NUMBER_FIELDS, ...MC_TEXT_FIELDS]) document.getElementById('mc-' + key).value = data.configured[key];
     document.getElementById('minecraft-status').textContent = `配置状态：${data.effective_state}；身体：${data.runtime.connection_state}；共玩：${data.runtime.active ? '进行中' : '未开始'}`;
-    document.getElementById('minecraft-observation').textContent = JSON.stringify(data.runtime, null, 2);
     watchMinecraftReaction(data.runtime, data.configured);
     void loadMinecraftWardrobe(data.runtime.appearance);
     mcEl('bridge-result').textContent = data.bridge_key_ready ? '已配置密钥，可检查连接' : '未配置桥接密钥';
     mcEl('progress').textContent = data.progress?.progress?.length ? '本存档 · ' + data.progress.progress.join('、') : '本存档还没有共玩进度';
-    if (!mcEl('recipe').options.length) {
-      const recipes = {planks:'木板',stick:'木棍',crafting_table:'工作台',torch:'火把',furnace:'熔炉'};
-      for (const [tier, t] of Object.entries({wooden:'木',stone:'石',iron:'铁'}))
-        for (const [tool, label] of Object.entries({pickaxe:'镐',axe:'斧',shovel:'锹',sword:'剑'}))
-          recipes[tier + '_' + tool] = t + label;
-      for (const [key, name] of Object.entries(recipes)) mcEl('recipe').add(new Option(name, key));
-    }
     const routing = data.routing;
     mcRoutingProfile = routing.profile || '';
     const select = document.getElementById('mc-reaction-preset');
@@ -66,35 +58,6 @@ async function minecraftSession(operation) {
   if (!paths[operation]) return;
   try { await api('POST', paths[operation]); await loadMinecraftPage(); }
   catch (error) { toast(`会话操作失败：${error.message || error}`, 'err'); }
-}
-
-async function minecraftCommand(action) {
-  try {
-    const params = action === 'collect_iron' ? {count: Number(document.getElementById('mc-collect-count').value), radius: Number(document.getElementById('mc-collect-radius').value)} : {};
-    if (action === 'craft') params.item = mcEl('recipe').value;
-    if (action === 'build_house') {
-      params.material = document.getElementById('mc-build-material').value;
-      for (const axis of ['x', 'y', 'z']) {
-        const raw = document.getElementById('mc-build-' + axis).value.trim();
-        if (!raw || !Number.isInteger(Number(raw))) throw new Error('请填写三个整数施工坐标');
-        params[axis] = Number(raw);
-      }
-    }
-    const receipt = await api('POST', '/activity/minecraft/command', {action, params, command_id: crypto.randomUUID()});
-    document.getElementById('minecraft-result').textContent = `动作 ${action}：${receipt.status}${receipt.error ? '；原因：' + receipt.error : ''}${receipt.total ? `；已确认 ${receipt.placed}/${receipt.total} 块` : ''}`;
-    await loadMinecraftPage();
-  } catch (error) { toast(`动作提交失败：${error.message || error}`, 'err'); }
-}
-
-async function minecraftChat() {
-  const text = document.getElementById('mc-chat').value.trim();
-  if (!text) return;
-  try {
-    const result = await api('POST', '/activity/minecraft/chat', {text});
-    document.getElementById('minecraft-result').textContent = result.reply;
-    document.getElementById('mc-chat').value = '';
-    await loadMinecraftPage();
-  } catch (error) { toast(`聊天失败：${error.message || error}`, 'err'); }
 }
 
 let mcWardrobe;
@@ -216,28 +179,6 @@ async function checkMinecraftBridge() {
   } catch (error) { mcEl('bridge-result').textContent = '无法检查连接'; }
 }
 
-async function lookupMinecraftGuide() {
-  const q = mcEl('guide-query').value.trim();
-  if (!q) return;
-  const output = mcEl('guide-result');
-  try {
-    const {items} = await api('GET', '/settings/minecraft/guide?q=' + encodeURIComponent(q));
-    output.replaceChildren();
-    for (const item of items) {
-      const link = document.createElement('a');
-      link.href = item.source;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = ' Minecraft 教程';
-      const line = document.createElement('p');
-      line.append(document.createTextNode(item.tip), link);
-      output.append(line);
-    }
-    if (!items.length) output.textContent = '手册没有匹配条目，试试“木镐”“村庄”或“熔炉”。';
-  } catch (error) { output.textContent = '手册读取失败'; }
-}
-
-
 let mcStatusTimer;
 function watchMinecraftReaction(state, cfg) {
   clearTimeout(mcStatusTimer);
@@ -258,7 +199,11 @@ function renderMinecraftReaction(state, cfg) {
   const triggers = {owner_chat:'玩家消息', owner_in_sight:'看见玩家', distance_changed:'距离变化',
     motion_changed:'玩家开始走动或停下', water_changed:'入水或离水',
     health_changed:'生命值变化', threat_changed:'威胁变化', dimension_changed:'维度变化', idle_check:'等待后复查'};
-  const actions = {none:'主动等待', approach:'靠近', follow:'短时跟随', accompany:'持续陪伴', protect:'保护', stop:'停止'};
+  const actions = {ask_main:'交由主模型回答', none:'主动等待', approach:'靠近', follow:'短时跟随', accompany:'持续陪伴', protect:'保护', stop:'停止',
+    return:'返回', defend:'防守', pickup:'拾取', collect_iron:'采铁', plan_home:'按图建造', redesign_home:'重新设计', craft:'合成',
+    place_station:'摆放设施', inspect_chest:'检查储物箱', deposit:'存入', withdraw:'取出', give:'递送物品',
+    plant:'播种', till:'耕地', harvest:'采收', feed:'饲喂', cook:'烹饪', bake_bread:'做面包',
+    chop_tree:'采木', smelt_iron:'冶炼', explore:'探索', find_tree:'找树', find_village:'寻找村庄'};
   const outcomes = {running:'执行中', succeeded:'成功', failed:'失败', canceled:'已取消', outcome_unknown:'结果未知'};
   const reasons = {owner_stop:'玩家叫停', path_unavailable:'寻路失败', bot_died:'角色死亡', low_health:'生命值过低',
     unsafe_or_owner_lost:'危险或玩家离开', build_unsafe:'施工危险', job_unsafe:'任务危险', collection_unsafe:'采集危险'};
@@ -279,8 +224,9 @@ function renderMinecraftReaction(state, cfg) {
   if (state.reaction_busy) parts.push('判断中');
   else if (!calls) parts.push('尚未调用');
   else if (state.reaction_error) {
-    const errors = {stale_reaction:'现场已变，选择已作废', reaction_failed:'模型调用失败',
-      reaction_low_confidence:'模型置信度低于 0.65，未执行', reaction_invalid_response:'模型返回格式不符',
+    const errors = {invalid_blueprint:'设计图未通过校验',design_budget_unavailable:'设计预算已用完',
+      build_materials_insufficient:'已保存蓝图，材料不足',build_no_safe_site:'未找到合适的空地',stale_reaction:'现场已变，选择已作废', reaction_failed:'模型调用失败',
+      reaction_invalid_response:'模型返回格式不符',
       upstream_auth_failed:'模型鉴权失败，请检查预设权限', upstream_rate_limited:'模型请求被限流',
       upstream_unavailable:'模型服务不可用', upstream_quota_exhausted:'模型额度不足',
       timeout:'快速判断超时', connection_error:'无法连接模型服务', breaker_open:'模型连续失败，暂缓调用',
@@ -289,9 +235,9 @@ function renderMinecraftReaction(state, cfg) {
     parts.push(errors[state.reaction_error] || reasons[state.reaction_error] ||
       (status ? '模型请求失败 HTTP ' + status[1] : '动作未执行'));
   }
-  if (state.reaction_decision) parts.push('模型选择' + actions[state.reaction_decision]);
+  if (state.reaction_decision) parts.push('模型选择' + (actions[state.reaction_decision] || state.reaction_decision));
   if (state.reaction_latency_seconds != null) parts.push(state.reaction_latency_seconds + ' 秒');
   if (receipt) parts.push('最近动作回执：' + (actions[receipt.action] || '') + (reasons[receipt.error] || outcomes[receipt.status] || '未知'));
-  if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '安全停车') + '，可说“继续跟我走”恢复');
+  if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '暂停') + '，可说“继续跟我走”恢复');
   mcEl('fast-summary').textContent = parts.join(' · ');
 }

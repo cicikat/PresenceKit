@@ -50,6 +50,8 @@ NO_ADMIN_UI_WHITELIST: dict[tuple[str, str], str] = {
     ("POST", "/v1/chat/tasks/ack"): "Only the receiving client can acknowledge a delivered chat task",
     ("POST", "/sensor/phone-usage"): "Mobile session only, uploads device usage summaries",
     ("PATCH", "/sensor/phone-usage"): "Mobile session only, changes consent for the bound phone",
+    ("POST", "/activity/minecraft/chat"): "Game chat belongs to the Minecraft client.",
+    ("POST", "/activity/minecraft/command"): "Game actions are chosen in-world. Admin manages grants only.",
     ("PUT", "/settings/minecraft/routing"): "Legacy route-only save. Admin saves routing with PUT /settings/minecraft",
     ("POST", "/sensor/ambient"): "Device-only opt-in ambient summary ingestion",
     ("PATCH", "/sensor/ambient/policy"): "Mobile session-scoped policy adapter; admin manages the same policy through /admin/autonomy/config",

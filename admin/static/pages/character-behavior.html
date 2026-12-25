@@ -95,6 +95,11 @@
   
   <p id="minecraft-status" role="status">加载中…</p>
   <p id="mc-fast-summary" role="status"></p>
+  <div class="form-row">
+    <button class="btn btn-primary" data-action="minecraftSession" data-action-args='["start"]'>开始共玩并连接</button>
+    <button class="btn btn-ghost" data-action="minecraftSession" data-action-args='["close"]'>关闭共玩并断开</button>
+  </div>
+  <p>在游戏聊天框里直接和角色商量。发送“停下”可立即中止动作。</p>
   <p>默认关闭。关闭后停止游戏会话，普通聊天保持原有行为。修改连接、能力或模型配置会关闭当前会话，需重新开始。</p>
   <label class="checkbox-row"><input type="checkbox" id="mc-enabled">启用 Minecraft</label>
   <label class="field"><span>Docker 桥地址（本机 HTTP）</span><input type="text" id="mc-bridge_url" placeholder="http://127.0.0.1:3210"></label>
@@ -146,17 +151,22 @@
 </div></div>
 <div class="card"><div class="cardhead"><h3>游戏能力与模型预算</h3></div><div class="cardbody">
   
-  <p>以陪伴为主：接近你、一起走、保护你；采集与建造由你单独授权，不要求硬核生存。</p>
-  <label class="checkbox-row"><input type="checkbox" id="mc-model_enabled">角色参与游戏聊天和高层决策（默认开启）</label>
-  <label class="checkbox-row"><input type="checkbox" id="mc-allow_wood">允许采木（附近一棵树，最多五段）</label>
+  <p>角色可根据现场自主使用已开启的能力。请只授权你愿意让角色自行操作的项目。</p>
+  <label class="checkbox-row"><input type="checkbox" id="mc-model_enabled">主模型参与游戏聊天（默认开启）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_wood">允许采木</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_crafting">允许用自己的材料合成工具和用品</label>
-  <label class="checkbox-row"><input type="checkbox" id="mc-allow_smelting">允许使用附近空熔炉烧铁（最多八份）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_smelting">允许使用附近空熔炉烧铁</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_exploration">允许附近探索和寻找村庄线索</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_pickup">允许指定物品拾取（默认关闭）</label>
-  <label class="checkbox-row"><input type="checkbox" id="mc-allow_chest">允许浅水取物（默认关闭）。仅在你发送“取水下宝箱”或点击取物时，从唯一可见的普通水下箱子取第一组物品。请确认箱子归属。</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_chest">允许浅水取物（默认关闭）。仅在你发送“取水下宝箱”时，从唯一可见的普通水下箱子取第一组物品。请确认箱子归属。</label>
   <label class="checkbox-row"><input type="checkbox" id="mc-allow_defend">允许近距离敌对生物防守（默认关闭）</label>
-  <label class="checkbox-row"><input type="checkbox" id="mc-allow_mining">允许可见铁矿采集（默认关闭；最多 8 个、8 格、120 秒，不跨重启继续）</label>
-  <label class="checkbox-row"><input type="checkbox" id="mc-allow_building">允许建造小屋（默认关闭；使用背包材料，不拆块、不自动采集）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_mining">允许采集可见铁矿</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_building">允许主模型设计房屋、选址并按图施工</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_placement">允许摆放工作台、熔炉和独立储物箱</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_storage">允许存取角色在此存档最近放置的储物箱</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_giving">允许在你身旁丢出背包物品</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_farming">允许耕地、播种、采收和喂养动物</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_cooking">允许制作面包、使用附近空熔炉烹饪</label>
   <div class="form-row">
     <label class="field"><span>每会话模型调用上限（默认 120）</span><input id="mc-model_calls_per_session" type="number" min="1" max="500"></label>
     <label class="field"><span>聊天间隔（3–120 秒，默认 10）</span><input id="mc-model_cooldown_seconds" type="number" min="3" max="120" required></label>
@@ -164,8 +174,8 @@
 </div></div>
 <div class="card"><div class="cardhead"><h3>快速判断模型</h3></div><div class="cardbody">
   
-  <p>开启后，角色会看你是否在走、相距多远，自行决定等候、靠近或同行。说“停下”可暂停，说“继续跟我走”可恢复。落水自救始终生效。</p>
-  <p>主模型负责对话和同行目标。快速判断可用 Jev 原生 System One 或支持 JSON 的小模型，与模型分工页共用 minecraft_reaction 路由。每次最多 3 秒，Jev 置信度低于 0.65 时不执行动作。修改后需重新开始共玩。</p>
+  <p>快速判断根据游戏聊天、背包和周围环境选择行动。主模型结合执行结果回复。主动发言沿用后端的主动行为与勿扰设置。</p>
+  <p>可选 Jev 原生 System One 或支持 JSON 的模型。与模型分工页共用 minecraft_reaction 路由。</p>
   <p id="mc-reaction-route"></p>
   <label class="field"><span>快速判断预设</span><select id="mc-reaction-preset"></select></label>
   <label class="checkbox-row"><input type="checkbox" id="mc-reaction_enabled">开启模型快速判断（默认关闭）</label>
@@ -173,58 +183,6 @@
   <label class="field"><span>快层最短间隔（秒，默认5）</span><input type="number" id="mc-reaction_cooldown_seconds" min="3" max="60"></label>
   <button class="btn btn-primary" data-action="saveMinecraftSettings" data-i18n="readiness.save_fast_route">保存共玩配置与快速判断</button>
   <p data-i18n="readiness.mc_save_hint">开关、预设和预算一起保存。修改配置后需重新开始共玩。</p>
-</div></div>
-<div class="card"><div class="cardhead"><h3>会话与动作</h3></div><div class="cardbody">
-  
-  <div class="form-row">
-    <button class="btn btn-primary" data-action="minecraftSession" data-action-args='["start"]'>开始共玩并连接</button>
-    <button class="btn btn-ghost" data-action="minecraftSession" data-action-args='["close"]'>关闭共玩并断开</button>
-    <button class="btn btn-danger" data-action="minecraftCommand" data-action-args='["stop"]'>立即停下</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["follow"]'>跟随你</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["return"]'>回到你附近</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["defend"]'>附近防守</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["approach"]'>靠近我</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["accompany"]'>陪着我一起走</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["protect"]'>跟随并保护我</button>
-  </div>
-  <div class="form-row">
-    <label class="field"><span>采铁数量（1–8）</span><input id="mc-collect-count" type="number" min="1" max="8" value="1"></label>
-    <label class="field"><span>采铁半径（1–8 格）</span><input id="mc-collect-radius" type="number" min="1" max="8" value="4"></label>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["collect_iron"]'>采集附近可见铁矿并返回</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["retrieve_chest"]'>从水下箱子取第一组物品</button>
-  </div>
-  <label class="field"><span>和角色聊天（可直接问“刚进世界，我第一步做什么？”）</span><input type="text" id="mc-chat" maxlength="500"></label>
-  <button class="btn btn-ghost" data-action="minecraftChat">发送</button>
-  <details><summary>一起生存与探索</summary>
-    <p>先保存对应能力授权。探索只走已加载区域，找到村民或钟会记作线索。自动建家需要同种建材 80 块，找不到空地会停下。</p>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["chop_tree"]'>采木</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["smelt_iron"]'>烧铁</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["explore"]'>探索附近</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["find_village"]'>找村庄线索</button>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["plan_home"]'>选址并建小屋</button>
-    <label class="field"><span>合成配方</span><select id="mc-recipe"></select></label>
-    <button class="btn btn-ghost" data-action="minecraftCommand" data-action-args='["craft"]'>合成一份</button>
-  </details>
-  <details><summary>新手手册</summary>
-    <label class="field"><span>输入问题，例如怎么烧铁</span><input id="mc-guide-query" type="text" maxlength="200"></label>
-    <button class="btn btn-ghost" data-action="lookupMinecraftGuide">查手册</button>
-    <div id="mc-guide-result" role="status"></div>
-  </details>
-  <p id="minecraft-result" role="status"></p>
-  <p>游戏内“停下”“停止”或 !pk stop 直接本地停车，不等待模型。单次动作最多 120 秒；“陪着我一起走”“跟随并保护我”在已授权会话内续租，停止或危险后不自动恢复。失联 15 秒停止并断开。</p>
-  <pre id="minecraft-observation"></pre>
-</div></div>
-<div class="card"><div class="cardhead"><h3>一起建个小屋</h3></div><div class="cardbody">
-  
-  <p>5×5 小屋，共 80 块，留两格高入口。先在背包放够所选材料，准备平整空地；坐标是地板西北角（最小 X/Z），Y 是地板高度。你和 Bot 请站在施工范围外，位置需离你 12 格以内。不会覆盖已有方块；120 秒内未完成或中途停止会保留半成品，状态显示已确认数量，不自动续建。</p>
-  <label class="field"><span>建房材料</span><select id="mc-build-material"><option value="oak_planks">橡木木板</option><option value="spruce_planks">云杉木板</option><option value="birch_planks">白桦木板</option><option value="cobblestone">圆石</option><option value="stone_bricks">石砖</option></select></label>
-  <div class="form-row">
-    <label class="field"><span>小屋 X</span><input id="mc-build-x" type="number" step="1" placeholder="整数坐标"></label>
-    <label class="field"><span>地板 Y</span><input id="mc-build-y" type="number" min="-60" max="316" step="1" placeholder="整数坐标"></label>
-    <label class="field"><span>小屋 Z</span><input id="mc-build-z" type="number" step="1" placeholder="整数坐标"></label>
-  </div>
-  <button class="btn btn-primary" data-action="minecraftCommand" data-action-args='["build_house"]'>在指定空地建小屋</button>
-  <button class="btn btn-danger" data-action="minecraftCommand" data-action-args='["stop"]'>停止施工</button>
 </div></div>
   </div>
 </section>

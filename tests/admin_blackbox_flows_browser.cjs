@@ -417,6 +417,15 @@ const base = process.env.ADMIN_TEST_URL;
     // The unified save must persist the reaction route without a second route-only write.
     await page.evaluate(() => gotoSection('character-behavior', 'minecraft'));
     await revealControl(page.locator('#mc-reaction-preset'));
+    // Connection remains accessible without bringing the old remote controls back.
+    assert.equal(await page.locator('[data-action="minecraftSession"]').count(), 2);
+    assert.equal(await page.locator('[data-action="minecraftCommand"], #mc-chat, #mc-guide-query, #mc-build-material').count(), 0);
+    // Each separate grant must survive the unified save without silently enabling the others.
+    for (const name of ['building','placement','storage','giving','farming','cooking']) {
+      const grant=page.locator('#mc-allow_'+name);
+      assert.equal(await grant.isChecked(),false);
+      if (name!=='giving') await grant.check();
+    }
     await page.locator('#mc-reaction-preset').selectOption('fixture_fast');
     await page.locator('#mc-owner_name').fill('TestPlayer');
     await page.locator('#mc-world_id').fill('test_world');
@@ -427,6 +436,9 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(mcWrites[0].path, '/settings/minecraft');
     assert.equal(mcWrites[0].body.owner_name, 'TestPlayer');
     assert.equal(mcWrites[0].body.world_id, 'test_world');
+    for (const name of ['building','placement','storage','giving','farming','cooking']) {
+      assert.equal(mcWrites[0].body['allow_'+name],name!=='giving');
+    }
     assert.deepEqual(mcWrites[0].body.reaction_route, {profile:'default', preset:'fixture_fast'});
 
     // Scope, cancellation, distinct rollback endpoints and non-success receipts.
