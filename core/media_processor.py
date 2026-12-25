@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import mimetypes
+import re
 from pathlib import Path
 import time
 from urllib.parse import unquote, urlparse
@@ -59,7 +60,7 @@ _VISION_PROMPT_TEMPLATE = """你正在替{name}"看"一张{pronoun}朋友发来�
 5. 不要"这张图片显示了..."这种总结开头,直接说内容。
 6. 整体输出 ≤ 80 字。如有文字转写,转写部分不计入字数限制。
 
-多张图按"图1:... / 图2:... / 图3:..."格式分别给。"""
+多张图按顺序逐张描述。每张另起一行，用图1:、图2:、图3:这样的编号开头。"""
 
 
 def _build_vision_prompt(char_id: str) -> str:
@@ -267,6 +268,9 @@ async def ingest_image_bytes(
         signature = image_recognition.cache_signature(recognition_config)
         scope_signature = hashlib.sha256(json.dumps([uid, char_id], ensure_ascii=False).encode("utf-8")).hexdigest()
         signature = f"{signature}:{scope_signature}"
+        if recognition["mode"] == "vision":
+            # Older entries could bind one combined caption to every digest.
+            signature += ":numbered-v2"
         prepared = []
         descriptions: list[str | None] = [None] * len(items)
 
@@ -334,16 +338,22 @@ async def ingest_image_bytes(
         if recognition["mode"] == "ocr":
             parsed = [await image_recognition.recognize_ocr(block["image_url"]["url"], recognition, source="chat_upload")
                       for block in content_blocks if block["type"] == "image_url"]
-            result = "\n".join(parsed)
         else:
             try:
                 result = await llm_client.chat(vision_messages, use_vision=True, vision_purpose='chat_upload')
             except llm_client.VisionRouteError as exc:
-                # 让用户看到真实原因（路由不可用 / 拒连 / 超时 / 401），
-                # 而不是笼统的「图片识别服务未返回结果」。
-                raise MediaIngestError("vision_failed", f"图片识别失败：{exc.reason}") from exc
-            parsed = _split_vision_result(result, len(prepared)) if result else []
-        if not result or not result.strip():
+                # A provider may accept individual images but reject a batch.
+                # Do not multiply authentication, rate-limit or timeout failures.
+                if len(prepared) > 1 and exc.reason == "upstream_request_rejected":
+                    result = ""
+                elif any(descriptions):
+                    result = None
+                else:
+                    raise MediaIngestError("vision_failed", f"图片识别失败：{exc.reason}") from exc
+            parsed = _split_vision_result(result or "", len(prepared))
+            if result is not None and len(prepared) > 1 and not all(parsed):
+                await _recover_missing_descriptions(content_blocks, parsed)
+        if not any(desc.strip() for desc in parsed) and not any(descriptions):
             if uid and char_id:
                 try:
                     from core.character_document_library import record_failure
@@ -356,6 +366,8 @@ async def ingest_image_bytes(
         ts = int(time.time())
 
         for item, description in zip(prepared, parsed):
+            if not description.strip():
+                continue
             filename = item["filename"]
             sha8 = item["sha256"][:8]
             path = inbox_dir / f"{ts}_{sha8}_{filename}"
@@ -427,19 +439,45 @@ def retain_unrecognized_image(data: bytes, filename: str) -> bool:
 
 
 def _split_vision_result(result: str, count: int) -> list[str]:
-    parsed: dict[int, str] = {}
-    for line in result.splitlines():
-        stripped = line.strip()
-        for i in range(1, count + 1):
-            prefix = f"图{i}:"
-            if stripped.startswith(prefix):
-                parsed[i - 1] = stripped[len(prefix):].strip()
+    """Only bind a description to a digest when its position is unambiguous."""
+    if count == 1:
+        return [re.sub(r"^图\s*1\s*[:：]\s*", "", result.strip())]
+    parts = re.split(r"(?:^|\n|[ \t]+/[ \t]+)[ \t]*图[ \t]*([0-9]{1,4})[ \t]*[:：]", result)
+    parsed = [""] * count
+    seen = set()
+    for number, description in zip(parts[1::2], parts[2::2]):
+        index = int(number) - 1
+        if index not in range(count) or index in seen:
+            return [""] * count
+        parsed[index] = description.strip()
+        seen.add(index)
+    return parsed
 
-    if not parsed:
-        return [result.strip()] * count
 
-    fallback = result.strip()
-    return [parsed.get(i, fallback) for i in range(count)]
+async def _recover_missing_descriptions(blocks: list[dict], parsed: list[str]) -> None:
+    """Retry only unresolved images, serially under one shared vision timeout."""
+    from core import llm_client
+    from core.llm_failover import CATEGORY_TIMEOUTS
+
+    deadline = time.monotonic() + CATEGORY_TIMEOUTS["vision"]
+    for index, description in enumerate(parsed):
+        if description:
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            result = await asyncio.wait_for(llm_client.chat(
+                [{"role": "user", "content": [blocks[index], blocks[-1]]}],
+                use_vision=True, vision_purpose="chat_upload",
+            ), timeout=remaining)
+            parsed[index] = _split_vision_result(result or "", 1)[0]
+        except asyncio.TimeoutError:
+            break
+        except llm_client.VisionRouteError as exc:
+            if exc.reason in {"upstream_auth_failed", "upstream_rate_limited", "timeout",
+                              "connection_error", "vision_route_unavailable", "upstream_unavailable"}:
+                break
 
 
 def _guess_image_filename(url: str, data: bytes) -> str:

@@ -646,13 +646,18 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
 
         # 工单 B 防串图：每张图带指纹短码标明是本轮新图，历史里的旧图
         # 描述属于过去轮次，不得当作本轮图片内容（与 main.py 图片分支同口径）。
-        vision_failed = (not descriptions or len(descriptions) != len(items)
-                         or not all(isinstance(d, str) and d.strip() for d in descriptions))
-        if vision_failed:
-            logger.warning("[upload] vision_failed count=%d", len(items))
-            for ref, (data, filename) in zip(media_refs, items):
+        if not descriptions or len(descriptions) != len(items):
+            descriptions = [""] * len(items)
+        missing = [i for i, d in enumerate(descriptions) if not isinstance(d, str) or not d.strip()]
+        if missing:
+            logger.warning("[upload] vision_failed count=%d total=%d", len(missing), len(items))
+            for i in missing:
+                ref = media_refs[i]
+                data, filename = items[i]
                 if not await asyncio.to_thread(media_processor.retain_unrecognized_image, data, filename):
                     ref["availability"] = "unavailable"
+                descriptions[i] = "未能识别，请说明没看清这张图，不要猜测内容"
+        if len(missing) == len(items):
             media_context = (
                 f"（用户本轮发送了{len(items)}张图片，但未能识别图片内容。"
                 "请直接告诉用户你没能看清，回应附言，必要时请对方重发。"
@@ -680,7 +685,7 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
             message, trusted=message, turn_context_texts=[media_context], refs=media_refs,
             # Let the main model explain the missing evidence. A direct tool
             # response or rereading the failed route would bypass that reply.
-            vision_failed=vision_failed,
+            vision_failed=bool(missing),
             digest_payload={"sha256": [item["sha256"] for item in media_refs]},
         )
         response["media_refs"] = media_refs

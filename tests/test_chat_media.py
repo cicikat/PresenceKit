@@ -243,15 +243,28 @@ def test_upload_ingest_omits_stored_paths(sandbox, monkeypatch):
     assert "kind" in body["media_refs"][0]
 
 
-@pytest.mark.parametrize("caption,vision_ok", [("", True), ("", False), ("看一下", False)])
-def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, caption, vision_ok):
+@pytest.mark.parametrize("caption,mode", [
+    ("", "single"), ("", "offline"), ("看一下", "offline"),
+    ("", "numbered"), ("", "rejected"), ("", "unlabeled"), ("", "partial"), ("", "gap"),
+])
+def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, caption, mode):
     """An empty caption or vision outage must not lose the turn, original or reply."""
+    import base64
+    import io
+    from PIL import Image
     from unittest.mock import AsyncMock
     from uuid import uuid4
     from core import config_loader, llm_client
     from core.character_loader import Character
     from core.pipeline import Pipeline
 
+    vision_ok = mode not in {"offline", "partial"}
+    photos = []
+    for color in ("blue", "red", "green")[:1 if mode in {"single", "offline"} else 3]:
+        buf = io.BytesIO()
+        Image.new("RGB", (720, 1600), color).save(buf, "PNG")
+        photos.append(buf.getvalue())
+    labels = ["blue umbrella", "red book", "green leaf"]
     config = {**config_loader.get_config(), "image_recognition": {"mode": "vision"}}
     monkeypatch.setattr(config_loader, "get_config", lambda: config)
     pipeline = Pipeline(Character(name="Fixture"), None, TEST_CHAR_ID)
@@ -266,11 +279,24 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     }))
     monkeypatch.setattr(pipeline.effects, "run_deferred_effects", AsyncMock(return_value={}))
     prompts = []
+    single_reads = []
 
     async def vision(messages, **kwargs):
-        if not vision_ok:
+        images = [base64.b64decode(b["image_url"]["url"].split(",")[1])
+                  for b in messages[0]["content"] if b["type"] == "image_url"]
+        if len(images) > 1:
+            if mode == "numbered":
+                return "图1：blue umbrella\n图2：red book\n图3：green leaf"
+            if mode == "gap":
+                return "图1:blue umbrella / 图3:green leaf"
+            if mode == "unlabeled":
+                return "ambiguous combined description"
+            raise llm_client.VisionRouteError("chat_upload", "upstream_request_rejected")
+        index = photos.index(images[0])
+        single_reads.append(index)
+        if mode == "offline" or (mode == "partial" and index == 1):
             raise llm_client.VisionRouteError("chat_upload", "private-provider-error")
-        return "blue umbrella"
+        return labels[index]
 
     async def reply(messages, **kwargs):
         prompts.append(messages)
@@ -283,7 +309,7 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     headers = {"Authorization": "Bearer emt_chat"}
     response = client.post(
         "/upload/ingest", headers={**headers, "X-Presence-Tasks": "1"},
-        files=[("files", ("photo.png", PNG, "image/png"))],
+        files=[("files", (f"screen-{i}.png", photo, "image/png")) for i, photo in enumerate(photos)],
         data={"channel": "mobile", "message": caption, "request_id": uuid4().hex},
     )
     assert response.status_code == 200, response.text
@@ -291,7 +317,17 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     assert body["critical_written"] and body["reply"]
     assert prompts[0][-1]["role"] == "user" and prompts[0][-1]["content"].strip()
     current = "".join(m["content"] for m in prompts[0] if m.get("_layer") == "12_turn_context")
-    assert ("blue umbrella" in current) == vision_ok
+    assert len(prompts) == 1
+    if mode == "gap":
+        assert single_reads == [1]  # no extra provider charges for readable screenshots
+    if mode == "numbered":
+        assert not single_reads
+    assert "ambiguous combined description" not in current
+    for i, photo in enumerate(photos):
+        readable = mode != "offline" and not (mode == "partial" and i == 1)
+        assert current.count(labels[i]) == int(readable)
+        if readable and len(photos) > 1:
+            assert f"图{i + 1}[指纹 {_digest(photo)[:8]}]:{labels[i]}" in current
     if not vision_ok:
         assert "未能识别" in current and "private-provider-error" not in str(prompts)
     day = client.get("/chat-log/dates", headers=headers).json()["dates"][0]
@@ -299,10 +335,12 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     entry, = [e for e in entries if e.get("turn_id") == body["turn_id"]]
     assert entry["user"] == caption and entry["assistant"] == body["reply"]
     assert entry["media_refs"] == body["media_refs"]
-    assert entry["media_refs"][0]["availability"] == "available"
-    digest = entry["media_refs"][0]["sha256"]
-    assert digest == _digest(PNG)
-    assert client.get(f"/chat/media/{digest}", headers=headers).content == PNG
+    assert len(entry["media_refs"]) == len(photos)
+    for photo, ref in zip(photos, entry["media_refs"]):
+        assert ref["availability"] == "available"
+        digest = ref["sha256"]
+        assert digest == _digest(photo)
+        assert client.get(f"/chat/media/{digest}", headers=headers).content == photo
 
 
 def test_upload_ingest_returns_typed_media_error(sandbox, monkeypatch):
