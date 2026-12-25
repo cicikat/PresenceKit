@@ -55,11 +55,14 @@ def _validate_inputs(
     source: TurnSource,
     trigger_name: Optional[str],
     user_text: Optional[str],
+    media_refs: Optional[list[dict]] = None,
 ) -> None:
     if not assistant_text:
         raise ValueError("assistant_text cannot be empty")
     if source == TurnSource.USER_CHAT:
-        if not user_text:
+        # Upload captions are optional. Keep the actual empty caption in the
+        # ledger, while still rejecting missing input and empty text-only turns.
+        if user_text is None or (not user_text and not media_refs):
             raise ValueError("USER_CHAT requires user_text")
         if trigger_name:
             raise ValueError("USER_CHAT must not set trigger_name")
@@ -321,7 +324,7 @@ async def record_assistant_turn(
     source = TurnSource(source)
     if dream_injected:
         provenance_source = "dream_echo"
-    _validate_inputs(assistant_text, source, trigger_name, user_text)
+    _validate_inputs(assistant_text, source, trigger_name, user_text, media_refs)
     if effects is None:
         raise RuntimeError("Turn effects must be supplied by the caller")
 

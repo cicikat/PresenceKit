@@ -73,9 +73,14 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
         reply = _pretool_direct_reply
     else:
         _t0 = time.monotonic()
+        # Some model APIs reject a blank final user block. Only the model
+        # sees this attachment marker, never the probe or persisted caption.
+        prompt_message = message
+        if not message.strip() and media_refs:
+            prompt_message = "[图片]" if media_refs[0].get("kind") == "image" else "[附件]"
         messages, _ = pipeline.build_prompt(
             user_id,
-            message,
+            prompt_message,
             context,
             tool_result=tool_result_text,
             tool_result_status=_tool_result_status,

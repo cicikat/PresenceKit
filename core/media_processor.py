@@ -158,7 +158,7 @@ def _load_image_cache(sha256: str, signature: str | None = None) -> str | None:
         if signature is not None and payload.get("recognition_signature") != signature:
             return None
         description = payload.get("description")
-        return description if isinstance(description, str) and description else None
+        return description if isinstance(description, str) and description.strip() else None
     except Exception:
         return None
 
@@ -343,7 +343,7 @@ async def ingest_image_bytes(
                 # 而不是笼统的「图片识别服务未返回结果」。
                 raise MediaIngestError("vision_failed", f"图片识别失败：{exc.reason}") from exc
             parsed = _split_vision_result(result, len(prepared)) if result else []
-        if not result:
+        if not result or not result.strip():
             if uid and char_id:
                 try:
                     from core.character_document_library import record_failure
@@ -394,6 +394,36 @@ async def ingest_image_bytes(
         log_error("media_processor.ingest_image_bytes", e)
         LAST_IMAGE_STORED_PATHS = []
         raise MediaIngestError("vision_failed", "图片识别失败") from e
+
+
+def retain_unrecognized_image(data: bytes, filename: str) -> bool:
+    """Keep a validated original for chat history without caching a failed recognition."""
+    from core.chat_media import invalidate_live_media_cache
+    from core.safe_write import safe_write_bytes
+
+    # A route/configuration error can occur before ingest validates the bytes.
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_IMAGE_SUFFIXES or len(data) > MAX_IMAGE_SIZE:
+        return False
+    try:
+        _normalize_image(data, filename)
+        digest = _hash_bytes(data)
+        path = get_paths().inbox_dir() / f"{digest}{suffix}"
+        if not safe_write_bytes(path, data):
+            return False
+        invalidate_live_media_cache()
+    except (MediaIngestError, OSError):
+        logger.warning("[media_processor] could not retain unrecognized image")
+        return False
+    try:
+        # Leave a good recognition from another turn intact. An empty
+        # description permits reread_image but never counts as a cache hit.
+        if not (get_paths().image_cache_dir() / f"{digest}.json").exists():
+            _save_image_cache(digest, "", path, Path(filename).name)
+    except OSError:
+        # The scoped ledger still authorizes the original in the inbox.
+        logger.warning("[media_processor] image metadata unavailable")
+    return True
 
 
 def _split_vision_result(result: str, count: int) -> list[str]:

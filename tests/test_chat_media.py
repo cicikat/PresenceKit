@@ -4,6 +4,8 @@ from tests.fixtures.session_grants import issue
 
 from pathlib import Path
 
+import pytest
+
 from tests.fixtures.public_assets import TEST_CHAR_ID
 
 PNG = (
@@ -38,14 +40,14 @@ def _append_ref(uid: str, digest: str, filename: str = "photo.png"):
     })
 
 
-def _client(monkeypatch, *, owner="test_owner", char=TEST_CHAR_ID):
+def _client(monkeypatch, *, owner="test_owner", char=TEST_CHAR_ID, raise_errors=False):
     monkeypatch.setattr("admin.auth.get_admin_secret", lambda: "media-admin-secret")
     from admin.admin_server import app
     from fastapi.testclient import TestClient
     from tests.fixtures.runtime_capabilities import read_registered_character
     from admin.character_dependencies import require_character_reader
     monkeypatch.setitem(app.dependency_overrides, require_character_reader, lambda: read_registered_character)
-    return TestClient(app, raise_server_exceptions=False, headers={"X-Presence-Session": issue(monkeypatch, owner=owner, char=char, label="t-media").session_id})
+    return TestClient(app, raise_server_exceptions=raise_errors, headers={"X-Presence-Session": issue(monkeypatch, owner=owner, char=char, label="t-media").session_id})
 
 
 def _scoped(sandbox, raw, scopes):
@@ -239,6 +241,68 @@ def test_upload_ingest_omits_stored_paths(sandbox, monkeypatch):
     assert "stored_paths" not in body
     assert body["media_refs"][0]["sha256"] == _digest(PNG)
     assert "kind" in body["media_refs"][0]
+
+
+@pytest.mark.parametrize("caption,vision_ok", [("", True), ("", False), ("看一下", False)])
+def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, caption, vision_ok):
+    """An empty caption or vision outage must not lose the turn, original or reply."""
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+    from core import config_loader, llm_client
+    from core.character_loader import Character
+    from core.pipeline import Pipeline
+
+    config = {**config_loader.get_config(), "image_recognition": {"mode": "vision"}}
+    monkeypatch.setattr(config_loader, "get_config", lambda: config)
+    pipeline = Pipeline(Character(name="Fixture"), None, TEST_CHAR_ID)
+    monkeypatch.setattr("core.pipeline_registry.get", lambda: pipeline)
+    # With tools active an unreadable image must still reach the normal reply
+    # model instead of being sent back into the same failing vision route.
+    monkeypatch.setattr("core.tool_dispatcher.tool_loop_active", lambda uid: not vision_ok)
+    monkeypatch.setattr("core.owner_chat.prepare._probe_and_execute_tools", AsyncMock(return_value=None))
+    monkeypatch.setattr(pipeline.context, "fetch", AsyncMock(return_value={
+        "history": [], "relation": {}, "profile": {}, "group_context": [],
+        "user_identity_text": "", "event_search_result": "", "lore_entries": [],
+    }))
+    monkeypatch.setattr(pipeline.effects, "run_deferred_effects", AsyncMock(return_value={}))
+    prompts = []
+
+    async def vision(messages, **kwargs):
+        if not vision_ok:
+            raise llm_client.VisionRouteError("chat_upload", "private-provider-error")
+        return "blue umbrella"
+
+    async def reply(messages, **kwargs):
+        prompts.append(messages)
+        return "我看见伞了。" if vision_ok else "我没看清，可以再发一次吗？"
+
+    monkeypatch.setattr(llm_client, "chat", vision)
+    monkeypatch.setattr(pipeline.generation, "run_llm", reply)
+    client = _client(monkeypatch, raise_errors=True)
+    _scoped(sandbox, "emt_chat", ["chat", "memory.read"])
+    headers = {"Authorization": "Bearer emt_chat"}
+    response = client.post(
+        "/upload/ingest", headers={**headers, "X-Presence-Tasks": "1"},
+        files=[("files", ("photo.png", PNG, "image/png"))],
+        data={"channel": "mobile", "message": caption, "request_id": uuid4().hex},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["critical_written"] and body["reply"]
+    assert prompts[0][-1]["role"] == "user" and prompts[0][-1]["content"].strip()
+    current = "".join(m["content"] for m in prompts[0] if m.get("_layer") == "12_turn_context")
+    assert ("blue umbrella" in current) == vision_ok
+    if not vision_ok:
+        assert "未能识别" in current and "private-provider-error" not in str(prompts)
+    day = client.get("/chat-log/dates", headers=headers).json()["dates"][0]
+    entries = client.get(f"/chat-log/{day}", headers=headers).json()["entries"]
+    entry, = [e for e in entries if e.get("turn_id") == body["turn_id"]]
+    assert entry["user"] == caption and entry["assistant"] == body["reply"]
+    assert entry["media_refs"] == body["media_refs"]
+    assert entry["media_refs"][0]["availability"] == "available"
+    digest = entry["media_refs"][0]["sha256"]
+    assert digest == _digest(PNG)
+    assert client.get(f"/chat/media/{digest}", headers=headers).content == PNG
 
 
 def test_upload_ingest_returns_typed_media_error(sandbox, monkeypatch):
