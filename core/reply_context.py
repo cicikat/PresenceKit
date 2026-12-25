@@ -155,7 +155,7 @@ def resolve_reply_context(
             raw = event_query.get_event(scope, message_id, include_isolated=True)
         except Exception:
             raw = None
-        if raw is not None and (raw.get("tombstoned") or raw.get("source") == "dream_echo"):
+        if raw is not None and (raw.get("tombstoned") or raw.get("source") in {"dream_echo", "minecraft_echo"}):
             return {
                 "text": "",
                 "ts": None,

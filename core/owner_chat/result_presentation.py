@@ -164,6 +164,9 @@ async def for_model(name, result, status):
     if name in NAMES:
         present(name, result, status == "tool_executed")
         return result
+    if name == "query_activity_records" and isinstance(result, str) and "【MC游戏内发生的】" in result:
+        # The activity reader already budgets these pages, including the closing marker.
+        return result
     refs = presentation()
     if not refs or not isinstance(result, str) or not result:
         return result

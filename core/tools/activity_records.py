@@ -1,5 +1,6 @@
 """Reality records are scoped by dispatcher identity, never by model arguments."""
 import json
+from core.activity.minecraft_recall import render_records
 from core.activity import records
 
 
@@ -14,6 +15,6 @@ async def query_activity_records(user_id, source_ref="", offset=0, limit=20,
                   records.search(str(user_id), char_id, keyword=keyword, since=since, until=until,
                                  offset=offset, limit=limit) if keyword or since or until else
                   records.list_sessions(str(user_id), char_id, offset=offset, limit=limit))
-        return json.dumps(result, ensure_ascii=False)
+        return render_records(user_id, char_id, result)
     except (LookupError, ValueError):
         return json.dumps({"error": "source_unavailable_or_revision_changed"})

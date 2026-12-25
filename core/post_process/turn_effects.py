@@ -200,7 +200,7 @@ class TurnEffects:
                 if _hist_len_after > 0 and _hist_len_after % every_n == 0:
                     _should_update_profile = True
                     _profile_recent = [row for row in _st.load(user_id, char_id=char_id)
-                                       if row.get("_source") != "dream_echo"][-(every_n * 2):]
+                                       if row.get("_source") not in {"dream_echo", "minecraft_echo"}][-(every_n * 2):]
             except Exception as e:
                 log_error("post_process.check_conditions", e)
 
@@ -396,7 +396,7 @@ class TurnEffects:
         _reality_tags = set(_get_tags(content))
         try:
             from core.memory.user_hidden_state_reality_signals import process_reality_turn
-            if provenance_source != "dream_echo" and not provenance_source.startswith("activity:"):
+            if provenance_source not in {"dream_echo", "minecraft_echo"} and not provenance_source.startswith("activity:"):
                 process_reality_turn(
                     uid=user_id,
                     content=content,
@@ -495,7 +495,7 @@ class TurnEffects:
             "reply": reply,
             "char_id": char_id,
         })
-        if envelope.can_write_memory and _should_update_profile and provenance_source != "dream_echo":
+        if envelope.can_write_memory and _should_update_profile and provenance_source not in {"dream_echo", "minecraft_echo"}:
             slow_queue.enqueue("user_profile_update", {
                 "uid": user_id,
                 "recent": _profile_recent,
@@ -503,7 +503,7 @@ class TurnEffects:
                 "scope": scope_payload,
             })
             logger.info(f"[pipeline.post_process_slow] 用户画像更新已入队: {user_id}")
-        if envelope.can_write_memory and provenance_source != "dream_echo":
+        if envelope.can_write_memory and provenance_source not in {"dream_echo", "minecraft_echo"}:
             slow_queue.enqueue("trait_tracker_update", {
                 "uid": user_id,
                 "char_id": char_id,

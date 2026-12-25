@@ -317,6 +317,10 @@ async def record_assistant_turn(
     if envelope is None:
         envelope = WriteEnvelope()
 
+    from core.activity.minecraft_recall import recalled
+    if not provenance_source and recalled(uid, char_id):
+        provenance_source = "minecraft_echo"
+        coplay_echo = True
     from core.tools.dream_recall import isolated, signal
     if isolated(uid, char_id):
         provenance_source = "dream_echo"

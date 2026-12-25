@@ -186,7 +186,8 @@ async def run_owner_chat_turn(
                 turn_context_texts=tuple(turn_context_texts or ()),
             )
             from core.tools.dream_recall import bind as bind_recall
-            with bind_recall(user_id, _frozen_scope.character_id, enabled=bool(
+            from core.activity.minecraft_recall import bind as bind_minecraft_recall
+            with bind_minecraft_recall(user_id, _frozen_scope.character_id), bind_recall(user_id, _frozen_scope.character_id, enabled=bool(
                 _loop_active and turn_source == "user_chat" and not provenance_source
                 and _frozen_scope.domain == "reality" and _frozen_scope.uid == user_id
                 and provenance_channel in ("desktop", "mobile")

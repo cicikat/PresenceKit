@@ -407,18 +407,18 @@ def capture_turn(
         if (trigger_name in CONVERSATIONAL_TRIGGERS or trigger_name.startswith("activity_comment:")) and _scrubbed_reply is not None:
             writes.append(
                 short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id,
-                                  **({"source": "dream_echo"} if source == "dream_echo" else {}), char_id=char_id)
+                                  **({"source": source} if source in {"dream_echo", "minecraft_echo"} else {}), char_id=char_id)
             )
     else:
         user_ts = event_context.occurred_at if event_context is not None and event_context.occurred_at > 0 else ts
         writes = [
             short_term.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id,
-                              **({"source": "dream_echo"} if source == "dream_echo" else {}),
+                              **({"source": source} if source in {"dream_echo", "minecraft_echo"} else {}),
                               occurred_at=user_ts,
                               **({"reply_to": _reply_sidecar} if _reply_sidecar else {}),
                               **_voice_kw),
             short_term.append(uid, "assistant", _scrubbed_reply, turn_id=turn_id,
-                                  **({"source": "dream_echo"} if source == "dream_echo" else {}), char_id=char_id, occurred_at=ts)
+                                  **({"source": source} if source in {"dream_echo", "minecraft_echo"} else {}), char_id=char_id, occurred_at=ts)
             if _scrubbed_reply is not None else True,
             event_log.append(uid, "user", user_msg, turn_id=turn_id, char_id=char_id, source=source, occurred_at=user_ts, **_voice_kw),
             event_log.append(uid, "assistant", _scrubbed_reply, emotion=emotion, turn_id=turn_id, char_id=char_id, source=source, occurred_at=ts)

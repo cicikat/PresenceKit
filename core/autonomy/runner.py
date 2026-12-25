@@ -37,7 +37,7 @@ from core.autonomy.routine_guard import refresh_routines, routines_current
 
 async def run_job(job: Job) -> Run:
     state = store.load(job.uid, job.char_id)
-    allowed = refresh_routines(job)
+    allowed = job.source == "minecraft" or refresh_routines(job)
     opportunity = job.opportunity or {}
     run = Run(
         uid=job.uid,
@@ -48,6 +48,10 @@ async def run_job(job: Job) -> Run:
         signal_count=len(opportunity.get("signals") or []),
         evaluation_status="evaluating",
     )
+    if job.source == "minecraft":
+        from core.activity.minecraft_proactive import deliver
+        run.disposition = await deliver(job, run, state)
+        return _finish(run)
     if not allowed:
         run.disposition = Disposition.SUPPRESSED_PROACTIVE_OFF.value
         return _finish(run)

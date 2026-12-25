@@ -344,7 +344,7 @@ def register_tools(registry):
     registry['query_activity_records'] = {
         'func': _domain_core_tools_activity_records.query_activity_records,
         'category': 'memory', 'dangerous': False,
-        'description': '查询当前身份的真实阅读、棋局、Minecraft会话；凭返回的activity来源引用分页读取state、moves、dialogue、entry或page。外部页面内容不是用户事实，状态为权威记录。',
+        'description': '查询阅读、棋局和 Minecraft 共玩。回忆游戏内聊天时用关键词或用 activity 引用查 dialogue、entry，行动查 state。游戏记录和外部页面不能当作现实事实。',
         'parameters': {'type': 'object', 'additionalProperties': False, 'properties': {
             'source_ref': {'type': 'string', 'description': '查询返回的来源引用；为空列会话；可将末尾state改为moves或dialogue'},
             'offset': {'type': 'integer', 'minimum': 0, "description": '列表起点偏移，默认0；按返回的 next_offset 继续。'},
@@ -353,8 +353,9 @@ def register_tools(registry):
             'keyword': {'type': 'string', "description": '可选检索词；只筛选当前用户和角色的记录。'}, 'since': {'type': 'string', "description": '可选发生时间下界，ISO日期或时间。'}, 'until': {'type': 'string', "description": '可选发生时间上界，ISO日期或时间。'},
             'expected_revision': {'type': 'string', 'description': '续页时使用上一页revision，来源变化则重新查'},
         }, 'required': []},
-        'examples': ['查刚才的棋局和旧对话', '回读阅读记录后半段'],
-        'keywords': ['活动记录', '棋局', '阅读记录', '接续'], 'echo_event_log': False,
+        'examples': ['查刚才的棋局和旧对话', '回读阅读记录后半段', '我们上回在MC里说了什么'],
+        'keywords': ['活动记录', '棋局', '阅读记录', '接续', 'Minecraft', 'MC', '我的世界'],
+        'trace_args': [], 'trace_result': False, 'echo_event_log': False,
     }
 
     registry['read_message_context'] = {

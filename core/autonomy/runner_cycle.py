@@ -229,6 +229,8 @@ async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_s
                 action_mode=ActionMode.REFLECT.value,
             ))
             dedupe_parts.append(f"overflow:{int(now // max(60, effective_minimum or 900))}")
+        from core.activity.minecraft_proactive import propose
+        propose(uid, char_id, state)
     if due_signals:
         expiry = min((signal.expiry for signal in due_signals if signal.expiry > now), default=now + 20 * 60)
         try:

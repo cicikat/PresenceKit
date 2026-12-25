@@ -89,7 +89,7 @@ class AutonomyToolDecision:
 
 def admission(uid: str, char_id: str, state: dict, *, allow_observed_activity: bool = False,
               allow_camera_silence: bool = False, allow_post_call: bool = False,
-              call_scoped: bool = False) -> str | None:
+              call_scoped: bool = False, minecraft_session: str = "") -> str | None:
     """``call_scoped`` (camera job during a live call, feature on) swaps three global
     rules for call-scoped ones; see core/video_call_presence.py.  The per-source
     ``latest`` below applies to every camera job, scoped or not."""
@@ -144,8 +144,13 @@ def admission(uid: str, char_id: str, state: dict, *, allow_observed_activity: b
     try:
         from core.activity.store import find_active_session
         from core.activity.types import ALLOWED_ACTIVITY_TYPES
-        if any(find_active_session(char_id, str(uid), kind) for kind in ALLOWED_ACTIVITY_TYPES):
-            return Disposition.BLOCKED_USER_ACTIVE.value
+        for kind in ALLOWED_ACTIVITY_TYPES:
+            active = find_active_session(char_id, str(uid), kind)
+            if kind == "minecraft" and minecraft_session:
+                if not active or active.session_id != minecraft_session:
+                    return Disposition.BLOCKED_USER_ACTIVE.value
+            elif active:
+                return Disposition.BLOCKED_USER_ACTIVE.value
         from core.coplay.session import is_active as coplay_active
         if coplay_active(uid, char_id=char_id):
             return Disposition.BLOCKED_USER_ACTIVE.value

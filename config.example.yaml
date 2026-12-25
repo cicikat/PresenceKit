@@ -1090,7 +1090,12 @@ minecraft:
   allow_chest: false            # 明确指令取唯一可见浅水普通箱子的第一组物品
   allow_defend: false
   allow_mining: false           # 可见铁矿：最多8个/8格/120秒，不跨重启续做
-  allow_building: false         # 5×5小屋80块：用户材料与显式坐标，不拆块、不自动续建
+  allow_building: false         # 主模型设计分层图纸，已放方块按原址核验
+  allow_placement: false        # 在附近摆放工作台、熔炉或独立普通箱子
+  allow_storage: false          # 只访问此存档中角色自建的储物箱
+  allow_giving: false           # 在绑定玩家身旁丢出物品
+  allow_farming: false          # 耕作、采收、播种、饲喂
+  allow_cooking: false          # 制作面包、烹饪食物
   model_enabled: true
   model_calls_per_session: 120
   model_cooldown_seconds: 10
