@@ -45,7 +45,7 @@ CAMERA_PURPOSES = ("video_call", "video_call_tool")
 # Every screenshot chain — the on-demand tool (desktop and phone), the shadow
 # ingress, and phone automation — shares one route, and may name one fallback.
 SCREEN_PURPOSES = ("screen",)
-FALLBACK_PURPOSES = frozenset(SCREEN_PURPOSES)
+FALLBACK_PURPOSES = frozenset((*SCREEN_PURPOSES, "chat_upload"))
 VISION_KINDS = frozenset({"vision"})
 OCR_KINDS = frozenset({"ocr"})
 KINDS = VISION_KINDS | OCR_KINDS
@@ -118,6 +118,11 @@ def _read_fallbacks(block: dict, presets: dict, routes: dict) -> dict:
             continue
         if presets[name].get("kind") != "vision":
             continue
+        if purpose == "chat_upload":
+            from core.chat_images import local_only
+            primary = presets.get(routes.get(purpose), {})
+            if primary.get("kind") != "vision" or not local_only(presets[name]):
+                continue
         chosen[purpose] = name
     return chosen
 

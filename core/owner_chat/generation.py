@@ -92,6 +92,8 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
             reply_context=turn.reply_context,
             turn_context_texts=list(turn.turn_context_texts),
         )
+        from core.chat_images import attach
+        attach(messages, media_refs)
         if isinstance(pretool_result, PreToolRouteResult):
             _cu_prompt = pretool_result.computer_use_prompt()
             if _cu_prompt:

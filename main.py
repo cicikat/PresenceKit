@@ -613,6 +613,8 @@ async def handle_message(message: dict, *, ingress=None):
             char_id=_char_id,
             turn_context_texts=turn_context_texts,
         )
+        from core.chat_images import attach
+        attach(messages, media_refs)
         _cu_prompt = _pretool.computer_use_prompt()
         if _cu_prompt:
             messages.insert(max(0, len(messages) - 1), _cu_prompt)

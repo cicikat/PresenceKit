@@ -638,7 +638,8 @@ async def _ingest_chat_upload(upload_files, message, channel, grant, request_id,
         owner_uid = grant.owner_id
         active_char = grant.char_id
         try:
-            descriptions = await media_processor.ingest_image_bytes(items, uid=owner_uid, char_id=active_char)
+            from core.chat_images import ingest
+            descriptions = await ingest(items, media_refs, uid=owner_uid, char_id=active_char)
         except media_processor.MediaIngestError as e:
             if e.code != "vision_failed":
                 raise HTTPException(status_code=422, detail={"code": e.code, "message": e.message}) from e

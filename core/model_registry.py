@@ -287,6 +287,7 @@ def resolve_category_info(
         "provider_kind": preset.get("provider_kind", "openai"),
         "model": preset.get("model", ""),
         "model_version": preset.get("model_version", ""),
+        "image_input": preset.get("image_input", "auto"),
         "api_protocol": preset.get("api_protocol", "chat_completions"),
         "decision_backend": "systemone" if preset.get("api_protocol") == "systemone" else "json_chat",
         "open_fields": call_category in {"ime_judge", "probe"} and preset.get("api_protocol") == "systemone",

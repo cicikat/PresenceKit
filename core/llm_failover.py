@@ -142,6 +142,7 @@ class PreparedAttempt:
     refuse_reason: str = ""
     decision: Any = None
     has_tool_results: bool = False
+    images: Any = None
 
 
 def has_tool_results(messages: list[dict[str, Any]]) -> bool:
@@ -507,6 +508,33 @@ async def _invoke_prepare(prepare: PrepareFn, mc: ModelClient, call_category: st
     return prepared
 
 
+async def _image_create(create, prepared, mc, kwargs):
+    from core.chat_images import can_retry
+    for retry in (False, True):
+        messages = await prepared.images.render(prepared.messages, mc, rejected=retry)
+        try:
+            return await create(mc, messages, tools=prepared.tools, tool_choice=prepared.tool_choice,
+                                gen_kwargs=kwargs)
+        except Exception as exc:
+            if retry or not can_retry(prepared, exc):
+                raise
+
+
+async def _image_stream(stream, prepared, mc, kwargs):
+    from core.chat_images import can_retry
+    emitted = False
+    for retry in (False, True):
+        messages = await prepared.images.render(prepared.messages, mc, rejected=retry)
+        try:
+            async for piece in stream(mc, messages, gen_kwargs=kwargs):
+                emitted = emitted or bool(piece)
+                yield piece
+            return
+        except Exception as exc:
+            if emitted or retry or not can_retry(prepared, exc):
+                raise
+
+
 async def execute_create(
     *,
     call_category: str,
@@ -643,6 +671,8 @@ async def execute_create(
                 if call_category not in SYSTEMONE_CATEGORIES or prepared.decision is None or prepared.tools:
                     raise ValueError("System One requires a typed decision, never chat or tools")
                 request = create_decision(mc, prepared.decision, timeout=req_timeout)
+            elif prepared.images:
+                request = _image_create(create_protocol_response, prepared, mc, gen_kwargs)
             else:
                 request = create_protocol_response(
                     mc, prepared.messages, tools=prepared.tools,
@@ -877,7 +907,9 @@ async def execute_stream(
         emitted = False
         cache_token, cache_counts = begin_stream_measurement(call_category == "chat")
         try:
-            async for piece in stream_text(mc, prepared.messages, gen_kwargs=gen_kwargs):
+            source = (_image_stream(stream_text, prepared, mc, gen_kwargs) if prepared.images
+                      else stream_text(mc, prepared.messages, gen_kwargs=gen_kwargs))
+            async for piece in source:
                 if piece:
                     emitted = True
                 yield piece

@@ -107,11 +107,18 @@ def _format_error(
 ) -> UpstreamResponseFormatError:
     status = getattr(response, "status_code", None)
     normalized_status = status if isinstance(status, int) else None
-    return UpstreamResponseFormatError(
+    error = UpstreamResponseFormatError(
         f"{message}; {_diagnostic(mc, response)}",
         http_status=normalized_status,
         category=category or _http_error_category(normalized_status),
     )
+    if status in (400, 415, 422):
+        from core.chat_images import rejected_image
+        try:
+            error.image_rejected = rejected_image(status, response.text[:2048])
+        except (AttributeError, RuntimeError):
+            pass
+    return error
 
 
 def _as_dict(value: Any) -> dict[str, Any]:

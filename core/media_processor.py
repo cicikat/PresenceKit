@@ -130,11 +130,16 @@ async def process_image_with_evidence(url: str, user_text: str = "", *, uid: str
                           "error": "media.provider_unavailable"}
 
         filename = _guess_image_filename(url, data)
-        result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
+        from core.chat_images import ingest
+        refs = [_media_ref("image", filename, data)]
+        if uid and char_id:
+            result = await ingest([(data, filename)], refs, uid=uid, char_id=char_id)
+        else:
+            result = await ingest_image_bytes([(data, filename)], uid=uid, char_id=char_id)
         if not result:
             return None, {**_media_ref("image", filename, data, availability="unavailable"),
                           "error": "media.provider_unavailable"}
-        return result[0], _media_ref("image", filename, data)
+        return result[0], refs[0]
 
     except MediaIngestError as e:
         log_error("media_processor.process_image", e)
@@ -340,7 +345,7 @@ async def ingest_image_bytes(
                       for block in content_blocks if block["type"] == "image_url"]
         else:
             try:
-                result = await llm_client.chat(vision_messages, use_vision=True, vision_purpose='chat_upload')
+                result = await _chat_upload_vision(vision_messages)
             except llm_client.VisionRouteError as exc:
                 # A provider may accept individual images but reject a batch.
                 # Do not multiply authentication, rate-limit or timeout failures.
@@ -454,6 +459,22 @@ def _split_vision_result(result: str, count: int) -> list[str]:
     return parsed
 
 
+async def _chat_upload_vision(messages):
+    from core import llm_client
+    from core.image_presets import resolve_purpose_chain, should_try_fallback
+    try:
+        return await llm_client.chat(messages, use_vision=True, vision_purpose="chat_upload")
+    except llm_client.VisionRouteError as exc:
+        if not (should_try_fallback(exc.reason) or exc.reason == "vision_route_unavailable"):
+            raise
+        backup = next((r for r in resolve_purpose_chain("chat_upload")
+                       if r["route_role"] == "fallback" and r["ready"]), None)
+        if not backup:
+            raise
+        return await llm_client.chat(messages, use_vision=True, vision_purpose="chat_upload",
+                                     vision_connection=backup["name"])
+
+
 async def _recover_missing_descriptions(blocks: list[dict], parsed: list[str]) -> None:
     """Retry only unresolved images, serially under one shared vision timeout."""
     from core import llm_client
@@ -467,9 +488,8 @@ async def _recover_missing_descriptions(blocks: list[dict], parsed: list[str]) -
         if remaining <= 0:
             break
         try:
-            result = await asyncio.wait_for(llm_client.chat(
+            result = await asyncio.wait_for(_chat_upload_vision(
                 [{"role": "user", "content": [blocks[index], blocks[-1]]}],
-                use_vision=True, vision_purpose="chat_upload",
             ), timeout=remaining)
             parsed[index] = _split_vision_result(result or "", 1)[0]
         except asyncio.TimeoutError:

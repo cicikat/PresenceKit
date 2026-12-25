@@ -23,7 +23,7 @@ const IMAGE_ROUTE_GROUPS = [
   {id: 'other', label: () => t('routing.group.other', '其他'), purposes: ['chat_upload', 'life_diet', 'life_cart', 'life_bill', 'artifact_vision']},
 ];
 const IMAGE_ROUTE_PURPOSES = IMAGE_ROUTE_GROUPS.flatMap(group => group.purposes);
-const FALLBACK_PURPOSES = ['screen'];
+const FALLBACK_PURPOSES = ['screen', 'chat_upload'];
 function toggleVisionEditor(id) {
   const editor = document.getElementById(id);
   editor.hidden = !editor.hidden;
@@ -67,10 +67,10 @@ function renderImageRoutes() {
     const computerUse = purpose === 'computer_use';
     const available = computerUse ? names.filter(name => presets[name]?.computer_use_ready === true || name === selected)
       : camera ? names.filter(name => presets[name]?.camera_ready === true || name === selected)
-      : inspection || FALLBACK_PURPOSES.includes(purpose) ? names.filter(name => (presets[name] || {}).kind === 'vision') : names;
+      : inspection || purpose === 'screen' ? names.filter(name => (presets[name] || {}).kind === 'vision') : names;
     const offOption = computerUse ? `<option value="">${t('routing.computer_use_off', '关闭 · 仅使用 UIA')}</option>`
       : camera ? '<option value="">关闭 · 未指定摄像头连接</option>'
-      : FALLBACK_PURPOSES.includes(purpose) ? `<option value="">${t('routing.screen_off', '关闭 · 不分析屏幕截图')}</option>` : '';
+      : purpose === 'screen' ? `<option value="">${t('routing.screen_off', '关闭 · 不分析屏幕截图')}</option>` : '';
     const inherit = inspection ? t('g2.08.inherit', '跟随上级：{connection}', {
       connection:inspection.inherit_connection || '—',
     }) : '';
@@ -82,7 +82,7 @@ function renderImageRoutes() {
     if (FALLBACK_PURPOSES.includes(purpose)) {
       const chosen = fallbacks[purpose] || '';
       const fallbackOptions = `<option value="">${t('routing.fallback.none', '无备用连接')}</option>`
-        + available.filter(name => name !== selected).map(name => `<option value="${escapeHtml(name)}" ${name === chosen ? 'selected' : ''} data-i18n-skip>${escapeHtml(name)}</option>`).join('');
+        + available.filter(name => name !== selected && (purpose !== 'chat_upload' || (presets[name].kind === 'vision' && presets[name].is_local))).map(name => `<option value="${escapeHtml(name)}" ${name === chosen ? 'selected' : ''} data-i18n-skip>${escapeHtml(name)}</option>`).join('');
       fallbackCell = `<div><label>${t('routing.fallback.connection', '备用连接（主连接不可达时才启用）')} <select id="image-fallback-${purpose}">${fallbackOptions}</select></label></div>`;
     }
     const visionState = computerUse ? (_imagePresetCatalog.purposes || []).find(row => row.purpose === purpose) : null;

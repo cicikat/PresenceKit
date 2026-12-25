@@ -245,7 +245,7 @@ def test_upload_ingest_omits_stored_paths(sandbox, monkeypatch):
 
 @pytest.mark.parametrize("caption,mode", [
     ("", "single"), ("", "offline"), ("看一下", "offline"),
-    ("", "numbered"), ("", "rejected"), ("", "unlabeled"), ("", "partial"), ("", "gap"),
+    ("", "numbered"), ("", "rejected"), ("", "unlabeled"), ("", "partial"), ("", "gap"), ("", "native"),
 ])
 def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, caption, mode):
     """An empty caption or vision outage must not lose the turn, original or reply."""
@@ -267,6 +267,18 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     labels = ["blue umbrella", "red book", "green leaf"]
     config = {**config_loader.get_config(), "image_recognition": {"mode": "vision"}}
     monkeypatch.setattr(config_loader, "get_config", lambda: config)
+    if mode == "native":
+        # A real HTTP upload must pass the actual ordered photos to the chat
+        # request without serializing inline data into history or calling VLM.
+        from core import model_registry, llm_protocol
+        model = model_registry.ModelClient("test", "openai", "gpt-4o", "function_calling", "narrative", {}, None)
+        monkeypatch.setattr(model_registry, "resolve_category_info", lambda *a, **kw: {"model": model.model})
+        monkeypatch.setattr(llm_client, "_routed_model_client", lambda *a, **kw: model)
+
+        async def request(mc, messages, **kwargs):
+            prompts.append(messages)
+            return llm_protocol.NormalizedResponse("看见了。", [], "completed", None, [], None)
+        monkeypatch.setattr(llm_protocol, "create", request)
     pipeline = Pipeline(Character(name="Fixture"), None, TEST_CHAR_ID)
     monkeypatch.setattr("core.pipeline_registry.get", lambda: pipeline)
     # With tools active an unreadable image must still reach the normal reply
@@ -302,8 +314,9 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
         prompts.append(messages)
         return "我看见伞了。" if vision_ok else "我没看清，可以再发一次吗？"
 
-    monkeypatch.setattr(llm_client, "chat", vision)
-    monkeypatch.setattr(pipeline.generation, "run_llm", reply)
+    if mode != "native":
+        monkeypatch.setattr(llm_client, "chat", vision)
+        monkeypatch.setattr(pipeline.generation, "run_llm", reply)
     client = _client(monkeypatch, raise_errors=True)
     _scoped(sandbox, "emt_chat", ["chat", "memory.read"])
     headers = {"Authorization": "Bearer emt_chat"}
@@ -315,7 +328,13 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["critical_written"] and body["reply"]
-    assert prompts[0][-1]["role"] == "user" and prompts[0][-1]["content"].strip()
+    if mode == "native":
+        blocks = prompts[0][-1]["content"]
+        assert blocks[0]["text"].strip()
+        assert [base64.b64decode(b["image_url"]["url"].split(",")[1]) for b in blocks[1:]] == photos
+        assert "base64" not in response.text
+    else:
+        assert prompts[0][-1]["role"] == "user" and prompts[0][-1]["content"].strip()
     current = "".join(m["content"] for m in prompts[0] if m.get("_layer") == "12_turn_context")
     assert len(prompts) == 1
     if mode == "gap":
@@ -323,7 +342,7 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     if mode == "numbered":
         assert not single_reads
     assert "ambiguous combined description" not in current
-    for i, photo in enumerate(photos):
+    for i, photo in enumerate(photos if mode != "native" else []):
         readable = mode != "offline" and not (mode == "partial" and i == 1)
         assert current.count(labels[i]) == int(readable)
         if readable and len(photos) > 1:
@@ -334,6 +353,7 @@ def test_mobile_photo_reaches_chat_and_desktop_history(sandbox, monkeypatch, cap
     entries = client.get(f"/chat-log/{day}", headers=headers).json()["entries"]
     entry, = [e for e in entries if e.get("turn_id") == body["turn_id"]]
     assert entry["user"] == caption and entry["assistant"] == body["reply"]
+    assert "base64" not in str(entry)
     assert entry["media_refs"] == body["media_refs"]
     assert len(entry["media_refs"]) == len(photos)
     for photo, ref in zip(photos, entry["media_refs"]):

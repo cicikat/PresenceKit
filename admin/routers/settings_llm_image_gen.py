@@ -45,7 +45,7 @@ class ImageRoutesUpdate(BaseModel):
     video_call_tool: Optional[str] = None
     screen: Optional[str] = None
     computer_use: Optional[str] = None
-    # purpose -> fallback connection name; "" clears it. Only screen purposes accept one.
+    # purpose -> fallback connection name; "" clears it. Screen and chat uploads accept one.
     fallbacks: Optional[dict[str, str]] = None
 
 
@@ -283,6 +283,10 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
                 raise HTTPException(status_code=422, detail="备用连接需要 vision 类型")
             if name == routes.get(purpose):
                 raise HTTPException(status_code=422, detail="备用连接不能与主连接相同")
+            if purpose == "chat_upload":
+                from core.chat_images import local_only
+                if not local_only(presets[name]) or presets.get(routes.get(purpose), {}).get("kind") != "vision":
+                    raise HTTPException(status_code=422, detail="普通识图备用仅支持本地视觉连接，OCR 不启用备用")
             fallbacks[purpose] = name
         block["fallbacks"] = fallbacks
     write_config_file(config_file(), full_cfg)

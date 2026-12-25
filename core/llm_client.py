@@ -38,6 +38,7 @@ from core.llm_reasoning_store import (
 )
 from core.prompt_layer import sanitize_messages
 from core.prompt_style import apply_prompt_style
+from core.chat_images import current as current_images
 from core.tool_grounding import ToolProtocolStreamFilter, tool_protocol_offset
 
 logger = logging.getLogger(__name__)
@@ -402,7 +403,7 @@ async def chat(
         vision_cfg = _resolve_vision_config(vision_purpose)
         if vision_connection is not None:
             from core.image_presets import resolve_purpose_chain
-            if vision_purpose != "screen":
+            if vision_purpose not in {"screen", "chat_upload"}:
                 raise VisionRouteError(vision_purpose or "vision", "screen_connection_required")
             selected = next((row for row in resolve_purpose_chain(vision_purpose)
                              if row.get("name") == vision_connection and row.get("kind") == "vision"), None)
@@ -586,6 +587,7 @@ async def chat(
         )
         return PreparedAttempt(
             messages=request_messages,
+            images=current_images(semantic_messages, call_category),
             tools=request_tools,
             tool_choice="auto" if request_tools else None,
             gen_kwargs=gen_kwargs,
@@ -781,6 +783,7 @@ async def chat_turn(
         )
         return PreparedAttempt(
             messages=styled,
+            images=current_images(semantic_messages, call_category),
             tools=tools,
             tool_choice="auto",
             gen_kwargs=turn_kwargs,
@@ -925,7 +928,8 @@ async def chat_stream(
             tools=None,
             request_kwargs={"api_protocol": getattr(target, "api_protocol", "chat_completions"), "stream": True, **gen_kwargs},
         )
-        return PreparedAttempt(messages=styled, gen_kwargs=gen_kwargs)
+        return PreparedAttempt(messages=styled, gen_kwargs=gen_kwargs, images=current_images(semantic_messages, call_category),
+                               has_tool_results=has_tool_results(semantic_messages))
 
     think_filter = thinking.ThinkTextFilter()
 
