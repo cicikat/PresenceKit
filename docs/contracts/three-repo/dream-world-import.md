@@ -30,3 +30,7 @@ POST /dream/world-casts 的 plan 可含 lore={version:1,budget:1–6000,depth:0�
 Cast 可选 transforms 数组（最多 12 条），每项仅 {stage: "input" | "context" | "display", pattern: string, replacement: string}。原始脚本、标记及未选规则仍留本地。仅支持区分大小写的全局匹配，1–48 个字符的普通字面量（拒绝反斜杠、正则元字符，首 ^ 和尾 $ 锚点除外），不接受分组、重复和嵌套。替换为 0–128 字纯文本，无捕获引用。按顺序执行，每条最多 64 次，输入和结果最多 4096 个 Unicode 码点，超限保留该步原文并报告序号和原因。
 
 启用转换后，当前用户消息先展开 {{char}}、{{user}}、{{time}}（UTC HH:mm）、{{getvar::key}}（当前公开场景变量，按 id 读取显示值），再执行 input，context 只改本次发给模型的用户文本。display 单独作用于清理后的助手正文（先展开相同宏）。宏单遍，未知保持原样。档案 content 保留双方原文，助手可选 display_content 记录显示结果，实时 reply 和 segments 使用显示结果，实时 original_reply 提供原文。回看只读已存结果。空白替换结果跳过该条。实时 transform_warnings 含 stage、index（规则从 1 起，宏为 0）、reason（length、matches、invalid、rules）。历史、控制指令、系统提示与世界书触发不运行替换。
+
+## 21 · 场景卡受限模板
+
+scene_card v1 可选 presentation: "station-v1" | "journal-v1"，仅实时且有 choices 的卡提供。雨夜车站使用 station-v1，其余使用 journal-v1。旧端忽略，缺失、未知、关闭或模板校验失败时只用原生状态、正文与选项。档案无模板与动作。桌面只编译内置模板的受限 HTML/CSS，文本绑定仅来自已投影 status、chapter、location、time，按钮只能引用本轮 choices 并与原生按钮共用 sceneHost。禁止传输源 HTML 或运行导入脚本。切页不发消息，实际 send 仍由用户明确点击。MVU 仅支持既有变量定义和校验后的 set/add，未知指令只提示。
