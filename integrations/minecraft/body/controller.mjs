@@ -1,3 +1,4 @@
+import { retryFollow, stepFollow, cancelTrail } from './follow.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { visibleIron, startCollect, stepCollect } from './collect.mjs';
 import { CRAFT, JOBS, startJob, visibleTrees } from './survival.mjs';
@@ -137,7 +138,7 @@ export class Body {
           this.reflex.avoidFight = true;
           this.reflex.blocked = this.reflex.destination;
           bot.pathfinder.setGoal(null);
-        } else this.halt('path_unavailable');
+        } else if (!retryFollow(this)) this.halt('path_unavailable');
       });
       bot.on('itemDrop', entity => {
         const s = this.current?.collect;
@@ -218,13 +219,14 @@ export class Body {
         terrain: 'local_loaded_only'
       } : null,
       current: this.current ? { command_id: this.current.command_id, action: this.current.action,
-        stage: this.reflex?.mode || this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
+        stage: this.reflex?.mode || this.current.route?.stage || this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
         placed: this.current.build?.index, total: this.current.build?.all.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
       event_seq: this.sequence
     };
   }
   halt(reason = 'canceled') {
+    cancelTrail(this);
     this.reflex = null;
     if (['owner_stop', 'bot_died', 'command_expired', 'unsafe_or_owner_lost'].includes(reason)) this.paused = true;
     if (reason === 'bot_died' || (this.current && ['unsafe_or_owner_lost', 'path_unavailable', 'low_health', 'dive_aborted'].includes(reason))) {
@@ -232,8 +234,9 @@ export class Body {
       this.localStopReason = reason;
     }
     const bot = this.bot;
+    if (bot?.pathfinder?.movements) bot.pathfinder.movements.maxDropDown = 1;
     if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); bot.pvp?.stop(); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
-    if (this.current) this.finish(this.current.command_id, this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
+    if (this.current) this.finish(this.current.command_id, this.current.changedTerrain || this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
   }
   finish(id, status, error = null) {
     const r = this.receipts.get(id); if (!r || r.status !== 'running') return;
@@ -253,6 +256,9 @@ export class Body {
     if (HOUSEHOLD.includes(input.action)) {
       strict(p,Object.keys(p));
       if (!validHousehold(input.action,p)) throw new Fault('invalid_household',422);
+    } else if (input.action === 'follow') {
+      strict(p, ['trail']);
+      if (p.trail !== undefined && typeof p.trail !== 'boolean') throw new Fault('invalid_params', 422);
     } else strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : ['build_house','plan_home','plan_pen'].includes(input.action) ? ['design','site'] : []);
     if (['protect','defend'].includes(input.action) && !this.binding.allowDefend) throw new Fault('capability_disabled');
     if (input.action === 'craft' && !CRAFT.has(p.item) && !penPalette(this.bot).includes(p.item)) throw new Fault('invalid_recipe', 422);
@@ -297,6 +303,12 @@ export class Body {
     if (!WALK.has(command.action)
         && owner.position.distanceTo(bot.entity.position) > 32) throw new Fault('owner_not_nearby');
     if (!(bot.health > 0)) throw new Fault('bot_died');
+    if (['follow','accompany','protect'].includes(command.action)) {
+      command.followOwner = owner;
+      command.dimension = bot.game?.dimension;
+      // Pathfinder measures feet to solid floor, including the support block.
+      if (bot.pathfinder.movements) bot.pathfinder.movements.maxDropDown = 4;
+    }
     if (command.action === 'follow') bot.pathfinder.setGoal(bot.pkGoals.follow(owner, 3), true);
     if (command.action === 'accompany') bot.pathfinder.setGoal(bot.pkGoals.follow(owner, 2.5), true);
     if (command.action === 'approach') bot.pathfinder.setGoal(bot.pkGoals.near(owner.position, 1.5));
@@ -356,6 +368,7 @@ export class Body {
       && owner.position.distanceTo(bot.entity.position) <= 32 && !previous?.avoidFight;
     const mode = fight ? 'fight' : 'retreat';
     if (previous?.mode !== mode) {
+      cancelTrail(this);
       bot.pvp.stop(); bot.pathfinder.setGoal(null);
       if (c) c.followingOwner = false;
       this.reflex = {mode, next:0, ready:guard || usable(bot.heldItem), avoidFight:previous?.avoidFight};
@@ -394,6 +407,8 @@ export class Body {
     if (!owner || !bot.entity || (!WALK.has(c.action)
         && owner.position.distanceTo(bot.entity.position) > 32)) return this.halt('unsafe_or_owner_lost');
     if ((WALK.has(c.action) || ['protect', 'defend'].includes(c.action)) && this.respond(c, owner)) return;
+    if (['follow','accompany','protect'].includes(c.action) && (c.action !== 'protect' || c.followingOwner))
+      stepFollow(this, c, owner);
     if (c.action === 'return' && owner.position.distanceTo(bot.entity.position) <= 2.5) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'approach' && owner.position.distanceTo(bot.entity.position) <= 2) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
     if (c.action === 'pickup' && !bot.entities[c.params.entity_id]) { this.halt('item_disappeared'); const r = this.receipts.get(c.command_id); r.status = 'outcome_unknown'; }

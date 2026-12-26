@@ -21,6 +21,7 @@ from core.dream.dream_state import DreamGuardStatus, get_reality_guard_status
 
 CANCEL_PLAN = {"取消计划", "!pk cancel"}
 STOP_REQUESTS = {"停下", "停止", "!pk stop"} | CANCEL_PLAN
+TRAIL_REQUESTS = {"开路跟我走", "!pk trail"}
 CONTROLS = {"!pk follow": "follow", "!pk return": "return", "!pk chest": "retrieve_chest",
             "取水下宝箱": "retrieve_chest", "跟我走": "accompany", "继续跟我走": "accompany"}
 
@@ -238,7 +239,7 @@ class MinecraftService:
 
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
-                      environment: str = "", proactive: bool = False) -> dict:
+                      environment: str = "", proactive: bool = False, trail: bool = False) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -335,6 +336,8 @@ class MinecraftService:
                     raise MinecraftError("invalid_params")
             elif params:
                 raise MinecraftError("invalid_params")
+            elif action == "follow" and trail:
+                params = {"trail": True}  # Only the explicit player control below, never model params.
             if action == "stop" and expected is None:
                 b.pause_reason = "owner_stop"
                 b.companion_goal = None
@@ -639,7 +642,7 @@ class MinecraftService:
                     cfg = settings(self.config())
                     if busy or self.model_busy or snapshot.get("status") != "connected":
                         return
-                    if (not text.strip().startswith("!pk ") and text.strip() != "取水下宝箱" and b.last_model_at
+                    if (not text.strip().startswith("!pk ") and text.strip() not in TRAIL_REQUESTS and text.strip() != "取水下宝箱" and b.last_model_at
                             and time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds):
                         return
                 self.dropped_messages += max(0, event["seq"] - b.event_seq - 1)
@@ -698,6 +701,13 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         cfg = settings(self.config())
+        if text.strip() in TRAIL_REQUESTS:
+            receipt = await self.command("follow", trail=True, expected=b, revision=b.revision)
+            if receipt.get("status") not in {"running", "succeeded"}:
+                raise MinecraftError("action_failed")
+            b.pause_reason = ""
+            b.objective = "stay_together"
+            return {"reply": "本次跟随允许有限开路和垫脚。", "receipt": receipt}
         # Keep explicit controls and the offline fallback available.
         if text.strip() in CONTROLS and (text.startswith("!pk ") or text.strip() == "取水下宝箱"
                 or not cfg.model_enabled or b.model_calls >= cfg.model_calls_per_session or b.reaction_paused):

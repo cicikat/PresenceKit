@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
-  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs" },
+  "scripts": { "start": "node server.mjs", "test": "node --test test/*.test.mjs test/terrain.integration.mjs" },
   "dependencies": {
     "mineflayer": "4.39.0",
     "mineflayer-pathfinder": "2.4.5",
