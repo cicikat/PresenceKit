@@ -92,7 +92,7 @@ def test_model_routing_page_renders_the_override_warning_without_html_injection(
     source = read_admin_client_source()
 
     assert 'id="mr-active-character-routing-warning"' in page
-    assert 'data-i18n="routing.active_binding_hint"' in page
+    assert 'data-i18n="routing.active_binding_hint"' not in page  # Only show actual overrides.
     assert "function _renderActiveCharacterRoutingWarning(override)" in source
     assert "_renderActiveCharacterRoutingWarning(data.active_character_routing);" in source
     assert "window.addEventListener('admin-language-changed'" in source

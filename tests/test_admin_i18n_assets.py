@@ -185,7 +185,10 @@ def test_status_page_and_feature_flags_use_semantic_i18n_keys():
     assert 'data-i18n="status.pronoun.title"' in read_admin_page("character")
 
     for key in (
-        "tts_config.title",
+        "model.tts.presets",
+        "model.tts.route",
+        "model.stt.presets",
+        "model.stt.route",
         "stt.title",
         "status.tts.provider",
         "status.tts.provider_openai_compatible",
@@ -262,7 +265,8 @@ def test_setup_page_and_common_empty_state_are_localized():
     for key in (
         "setup.base.title",
         "setup.owner.description",
-        "setup.embedding.title",
+        "model.embed.presets",
+        "model.embed.route",
         "setup.optional_models.title",
         "gmail.title",
         "gmail.oauth.title",

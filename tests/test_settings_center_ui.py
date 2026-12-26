@@ -41,7 +41,8 @@ def test_thinking_controls_live_on_model_routing_not_conversation_page():
     assert "function showThinkingRouteStatus" in source
     assert "jumpToMonologueCategory" in source
     assert 'id="mr-thinking-route"' in routing
-    assert "routing.thinking.live_profile" in source
+    assert "routing.thinking.live_profile" not in source
+    assert "routing.thinking.last_status" not in source
     assert "未配置直接回落 chat" not in routing
     assert "if (typeof loadThinkingSettings === 'function') loadThinkingSettings();" in settings
     assert "['enabled'" in source

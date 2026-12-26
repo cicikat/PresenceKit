@@ -171,6 +171,10 @@ async def get_tts_config(char_id: Optional[str] = None, auth=Depends(require_sco
         "runtime_status": get_tts_runtime_status(),
         "char_id": char_id,
         "character_binding": binding,
+        "voice_presets": sorted(
+            name for name in (cfg.get("presets") or {})
+            if isinstance(name, str) and name not in (cfg.get("role_routes") or {}).values()
+        ),
         "resource_options": _tts_resource_options(char_id or _current_tts_character_id()),
         "available_providers": [
             {"id": "gsv", "label": "GPT-SoVITS / GSV", "active": True},

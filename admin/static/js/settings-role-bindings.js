@@ -190,6 +190,7 @@ function voiceBeginRead() {
   voiceEl('provider-status').textContent = '—';
   voiceEl('provider-status').className = 'badge';
   voiceEl('inherit').hidden = true;
+  voiceEl('card-route').hidden = true;
   voiceEl('go-global').hidden = true;
   voiceEl('provider-api-key').value = '';
   for (const control of ['enabled', 'desktop-enabled', 'emotion-enabled']) voiceEl(control).checked = false;
@@ -209,6 +210,14 @@ function voiceRender(d, id) {
   voiceEl('enabled-label').textContent = id ? voiceText('角色合成', 'Character synthesis') : voiceText('全局合成', 'Global synthesis');
   voiceEl('desktop-enabled').closest('label').hidden = !!id;
   voiceEl('character-binding').textContent = voiceSource(decision);
+  const card = voiceEl('card-preset');
+  const selected = d.character_binding?.card_tts_preset || '';
+  const choices = new Set(d.voice_presets || []);
+  if (selected) choices.add(selected);
+  card.replaceChildren(new Option(t('settings_center.follow_global', '跟随全局'), ''));
+  for (const name of choices) card.add(new Option(name, name));
+  card.value = selected;
+  voiceEl('card-route').hidden = !id || !!decision.role_route || !choices.size;
   const status = voiceEl('provider-status');
   status.textContent = voiceStatus(decision);
   status.className = 'badge ' + (decision.available ? 'badge-success' : 'badge-danger');
@@ -269,6 +278,37 @@ function voiceVerified(data, patch, id) {
   const {api_key, ...plain} = params;
   if (api_key && !data.provider_status?.api_key_configured) return false;
   return !Object.keys(voiceDiff(plain, data.provider_params || {})).length;
+}
+
+async function saveVoiceBinding() {
+  const id = voiceScope();
+  if (!id || voiceSaving || voiceSnapshot?.id !== id || voiceSnapshot.decision.role_route) return;
+  if (Object.keys(voicePatch(id)).length) {
+    toast(voiceText('请先保存或刷新音色修改', 'Save or refresh voice changes first'), 'err');
+    return;
+  }
+  const preset = voiceEl('card-preset').value || null;
+  voiceSaving = true;
+  voiceLock(true);
+  try {
+    const path = `/character/${encodeURIComponent(id)}/asset-bindings`;
+    await api('PATCH', path, {tts_preset: preset});
+    const saved = await api('GET', path);
+    if ((saved.tts_preset || null) !== preset) throw Error(voiceText('绑定回读不一致', 'Binding mismatch'));
+    if (document.getElementById('binding-character').value === id) {
+      const input = document.querySelector('[data-binding-asset="tts_preset"]');
+      if (input && input.value === input.defaultValue) {
+        input.value = input.defaultValue = preset || '';
+        refreshVoiceCardPreview();
+      }
+    }
+    if (voiceScope() === id) await loadTtsConfig();
+    toast(voiceText('已保存绑定', 'Binding saved'), 'ok');
+  } catch (error) { toast(error.message, 'err'); }
+  finally {
+    voiceSaving = false;
+    voiceLock(!voiceSnapshot);
+  }
 }
 
 async function persistVoice(inherit = false) {

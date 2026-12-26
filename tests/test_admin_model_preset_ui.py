@@ -46,7 +46,8 @@ def test_thinking_card_exposes_live_monologue_route():
 
 
 def test_profile_editor_exposes_independent_fallback_selects():
-    assert 'data-i18n="routing.failover.hint"' in PAGE
+    assert 'data-i18n="pk.detail.routing_notes"' not in PAGE
+    assert 'id="mr-default-preset-select"' in PAGE
     assert 'id="mr-failover-stats"' in PAGE
     assert "mr-profile-fallback-${cat}" in SCRIPT
     assert "id=\"mr-profile-cat-${cat}\"" in SCRIPT
