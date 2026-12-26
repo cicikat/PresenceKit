@@ -1622,3 +1622,66 @@ async def test_minecraft_native_idle_choices_and_failure_visibility(runtime, mon
     assert service.observation()["reaction_error"] == expected
     assert sent == [{"none", "approach", "follow", "accompany"}]
     assert [c["action"] for p, c in bridge.calls if p == "/v1/commands"] == ([] if expected else ["approach"])
+
+
+@pytest.mark.parametrize("modern", [False, True])
+def test_sync_matches_installed_mod_and_acknowledges_original_lease(wardrobe_files, monkeypatch, modern):
+    """A legacy jar rejects a sixth line. Its receipt must still match the backend lease."""
+    import hashlib
+    from io import BytesIO
+    from zipfile import ZipFile
+    from integrations.minecraft.client import connect
+
+    w = wardrobe_files
+    w.scan()
+    device, (_, game) = next(iter(w.instances().items()))
+    (game / "mods").mkdir()
+    with ZipFile(game / "mods" / "presence-wardrobe.jar", "w") as jar:
+        if modern:
+            jar.writestr("presence/mixin/BadgeMixin.class", b"fixture")
+    pack = next(iter(w.catalog()))
+    lease = "\n".join(["a" * 36, "b" * 36, "-", pack, "c" * 32, "同行者"])
+    incoming, outgoing = BytesIO(), BytesIO()
+    for msg in [[], "ready", lease, ""]:
+        connect.send(incoming, msg)
+    incoming.seek(0)
+    monkeypatch.setattr("core.activity.minecraft.MinecraftService", lambda: MinecraftService(
+        principal=lambda: ("test_owner", "fixture_character")))
+    live = w.root() / (device + ".live")
+    def tick(seconds):
+        if live.exists():
+            payload = live.read_text("utf8")
+            assert payload == (lease if modern else lease.rsplit("\n", 1)[0])
+            live.with_suffix(".seen").write_bytes((hashlib.sha256(payload.encode()).hexdigest() + "\nloaded").encode())
+    monkeypatch.setattr(connect.time, "sleep", tick)
+    with pytest.raises(EOFError):
+        connect.sync(device, incoming, outgoing, tunnel=type("Tunnel", (), {"poll": lambda self: None})())
+    outgoing.seek(0)
+    for _ in range(3):
+        connect.receive(outgoing)
+    assert connect.receive(outgoing) == {"ack": hashlib.sha256(lease.encode()).hexdigest() + "\nloaded"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_body_receives_session_defense_permission(runtime, enabled):
+    """A follow command cannot grant itself combat privileges."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"]["allow_defend"] = enabled
+    await service.start()
+    assert next(data for path, data in bridge.calls if path == "/v1/connect").get("allow_defend", False) is enabled
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_retreat_prevents_new_environment_follow(runtime):
+    """Local escape must not compete with a model trying to follow a moving player."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"]["reaction_enabled"] = True
+    await service.start()
+    game = service.snapshot["game"]
+    game.update(owner_moving=True, owner_distance=8, self_preservation="retreat")
+    assert not service.environment_actions(service.binding)
+    game["self_preservation"] = None
+    assert "accompany" in service.environment_actions(service.binding)
+    await service.close()

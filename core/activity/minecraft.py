@@ -175,7 +175,7 @@ class MinecraftService:
                 snapshot = await bridge.request("POST", "/v1/connect", {
                     "session_id": session.session_id, "host": cfg.host, "port": cfg.port,
                     "version": cfg.version, "username": cfg.username, "auth": cfg.auth,
-                    "owner_uuid": cfg.owner_uuid,
+                    "owner_uuid": cfg.owner_uuid, "allow_defend": cfg.allow_defend,
                 })
                 if snapshot.get("protocol_version") != 1 or snapshot.get("session_id") != session.session_id or not isinstance(snapshot.get("connection_epoch"), str):
                     raise BridgeError("invalid_bridge_response")
@@ -390,6 +390,8 @@ class MinecraftService:
             b.movement_id = ""
 
     def environment_actions(self, b: Binding) -> tuple[str, ...]:
+        if (self.snapshot.get("game") or {}).get("self_preservation"):
+            return ()  # Local evasion or combat owns movement until clear.
         current = (self.snapshot.get("current") or {}).get("action")
         if not current:
             game = self.snapshot.get("game") or {}
@@ -452,7 +454,9 @@ class MinecraftService:
         if self.snapshot.get("status") != "connected" or not self.snapshot.get("game"):
             return None
         current = self.snapshot.get("current") or {}
-        busy = current.get("action") not in {None, "follow", "accompany", "protect", "approach", "return"}
+        busy = bool(self.snapshot["game"].get("self_preservation")) or current.get("action") not in {
+            None, "follow", "accompany", "protect", "approach", "return"
+        }
         if busy and not (text and self.model_busy):
             return None
         scene = ""
@@ -743,6 +747,8 @@ class MinecraftService:
                 allowed = ("none", "approach", "follow", "accompany", "stop", *work_actions(cfg, facts["game"]))
                 if cfg.allow_defend:
                     allowed += ("protect",)
+                if facts["game"].get("self_preservation"):
+                    allowed = ("none", "stop")
                 facts["available_actions"] = [d.model_dump() for d in choices(allowed, facts["game"]).values()
                                               if d.action != "finish_plan"]
             elif not fast:
