@@ -103,8 +103,12 @@ async def dream_state_get(
             from core.dream.scenario_graph import projection
             scenario_info.update(graph=projection(state["frozen_script"], _sc), ending_state=_sc.get("ending_state"))
 
-    from core.dream import scene_cards
+    from core.dream import scene_cards, scenario_collection
+    if scenario_info and "graph" in scenario_info and state.get("collection_run"):
+        scenario_info["graph"].update(scenario_collection.graph(state))
+    galleries = scenario_collection.galleries(uid, selected_char)
     base = {
+        **({"galleries": galleries} if galleries else {}),
         **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
         "status": state.get("status", "REALITY_CHAT"),
         "dream_id": state.get("dream_id"),

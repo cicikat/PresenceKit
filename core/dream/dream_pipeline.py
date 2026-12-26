@@ -621,20 +621,11 @@ async def dream_turn(
     new_body = _analyze_body(user_msg, reply, current_body)
     new_projection = project_body_for_yexuan(new_body, boundary_level, current_yexuan_tension)
 
-    # ── Write to dream log (never to any reality store) ──────────────────────
+    # Checkpoint the scene after applying the deterministic stage decision.
     from core.dream.branching import checkpoint
     if next_scene.get("scene_ui"):
         state["scene_ui"] = next_scene["scene_ui"]
         local_state["scene_ui"] = state["scene_ui"]
-    point = checkpoint(uid, state, character, settings, jailbreak_text, {
-        **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
-    }, _dream_turn_index + 1, user_msg, reply)
-    visible_scene = scene_cards.card(state, live=False)
-    archive_extra = {**(point or {}), "scene_view": visible_scene} if visible_scene else point
-    if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
-            and append_turn(uid, dream_id, "assistant", reply, extra=archive_extra, char_id=char_id)):
-        return {"error": "dream_log_write_failed", "reply": ""}
-
     # ── Persist updated dream-local state ────────────────────────────────────
     from core.dream.dream_state import patch_local_state
     state = read_state(uid)
@@ -858,6 +849,24 @@ async def dream_turn(
     assistant_turn_id = f"{dream_id}:assistant:{_dream_turn_index + 1}"
     if state.get("dream_mode") == "scenario":
         state["last_assistant_turn_id"] = assistant_turn_id
+    pending_collection = None
+    if state.get("collection_run"):
+        from core.dream import scenario_collection
+        try:
+            pending_collection = scenario_collection.prepare(uid, state)
+        except ValueError:
+            return {"error": "dream_collection_unavailable", "reply": ""}
+    point = checkpoint(uid, state, character, settings, jailbreak_text, {
+        **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
+    }, _dream_turn_index + 1, user_msg, reply)
+    visible_scene = scene_cards.card(state, live=False)
+    archive_extra = {**(point or {}), "scene_view": visible_scene} if visible_scene else point
+    if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
+            and append_turn(uid, dream_id, "assistant", reply, extra=archive_extra, char_id=char_id)):
+        return {"error": "dream_log_write_failed", "reply": ""}
+
+    if pending_collection and not scenario_collection.commit(pending_collection):
+        return {"error": "dream_collection_unavailable", "reply": ""}
     if point:
         state["branch_chain"] = point["branch_point"]["digest"]
     save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id)
@@ -1241,7 +1250,14 @@ async def enter_dream(
     except ValueError:
         return {"ok": False, "error": "dream_event_rejected"}
     state["lucid_mode"] = lucid_mode_entry
+    state.pop("collection_run", None)
     if scenario_core_dict is not None:
+        if script.get("collection"):
+            from core.dream import scenario_collection
+            try:
+                state["collection_run"] = scenario_collection.begin(uid, char_id, script)
+            except ValueError:
+                return {"ok": False, "error": "dream_collection_unavailable"}
         state["frozen_script"] = script
         state["scenario_core"] = scenario_core_dict
     else:

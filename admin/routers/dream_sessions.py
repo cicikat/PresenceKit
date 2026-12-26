@@ -53,7 +53,8 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         if dream_mode != "sandbox" or script_id or entry_reason or char_id != pl.active_character_id:
             raise HTTPException(status_code=409, detail="dream_branch_scope_mismatch")
         try:
-            return branching.fork(uid, char_id, body["fork"], pl.character)
+            return branching.fork(uid, char_id, body["fork"], pl.character,
+                                  graph_version=body.get("scenario_graph_version"))
         except session_control.DreamSessionError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
