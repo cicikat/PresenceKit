@@ -92,6 +92,11 @@ def _current(
     dream_id = str(state.get("dream_id") or "")
     if state.get("dream_mode") != "rpg" or not dream_id:
         return None
+    from core.dream import session_control
+    try:
+        session_control.check_active_character(state, read_character)
+    except session_control.DreamSessionError as exc:
+        raise HTTPException(409, detail={"code": "RPG_DREAM_ID_MISMATCH", "retryable": False}) from exc
     core, health = load(_uid(), dream_id, char_id=str(state.get("char_id") or _char_id(read_character=read_character)))
     if core is None:
         # Do not manufacture a resumable core from a partial write. This is a

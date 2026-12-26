@@ -154,7 +154,7 @@ def scenario_projection_metadata(
     try:
         from core.dream.scenario_loader import load_script
 
-        script = load_script(str(scenario_core.get("script_id") or ""))
+        script = scenario_core.get("_script") or load_script(str(scenario_core.get("script_id") or ""))
         budget = full_script_budget(script)
         result.update({
             "stage_count": budget["stage_count"],

@@ -45,11 +45,14 @@ async def test_open_turn_exit_replay(rig, tmp_path, monkeypatch, mode, title, ac
     async with rig.client as client:
         caps = await client.get("/dream/capabilities")
         assert mode in caps.json()["supported_modes"]
+        initial_char = rig.pl.character_state.active_character_id
         opened = await client.post("/dream/enter", json=entry)
         assert opened.status_code == 200, opened.text
         assert opened.json()["dream_mode"] == mode
         did = opened.json()["dream_id"]
-        body = {"dream_id": did, "message": action}
+        if mode in ("scenario", "rpg"):
+            (tmp_path / f"{mode}.yaml").unlink()  # a running session owns its version
+        body = {"dream_id": did, "message": action + " 蓝色邮票"}
         path = "/dream/chat"
         if mode == "rpg":
             path = "/dream/rpg/turn"
@@ -60,9 +63,35 @@ async def test_open_turn_exit_replay(rig, tmp_path, monkeypatch, mode, title, ac
             assert turn.json()["status"] == "completed", turn.text
             assert any(e["kind"] == "resolution" and e["content"] == "success"
                        for e in turn.json()["entries"])
+            rig.pl.character_state.active_character_id = "another"
+            assert (await client.post(path, json=body)).status_code == 409
+            rig.pl.character_state.active_character_id = initial_char
+            private = dict(body, request_id="snow2", lane="kp", message="暗线询问", expected_scene_revision=1)
+            result = await client.post(path, json=private)
+            assert result.json()["status"] == "completed"
+            assert not result.json()["character_reply_generated"]
+            assert all("暗线询问" not in str(call.args) for call in rig.model.await_args_list
+                       if call.kwargs.get("call_category") == "chat")
         closed = await client.post("/dream/exit", json={"dream_id": did})
         assert closed.status_code == 200, closed.text
         replay = await client.get(f"/dream/archive/{did}")
         assert replay.status_code == 200, replay.text
         messages = json.dumps(replay.json()["messages"], ensure_ascii=False)
         assert action in messages and reply in messages, messages
+
+        from core.dream.archive_reader import query
+        from tests.fixtures.public_assets import TEST_CHAR_ID
+        scope = {"dream_id": did, "char_id": TEST_CHAR_ID}
+        def visible():
+            return query(UID, TEST_CHAR_ID, keyword="蓝色邮票")["items"]
+
+        assert bool(visible()) == (mode == "sandbox")
+        assert not query(UID, TEST_CHAR_ID, keyword="暗线询问")["items"]
+        if mode == "scenario":
+            for allow in (True, False):
+                preview = (await client.get("/dream/recall-access", params=scope)).json()
+                decision = await client.post("/dream/recall-access", json={
+                    **scope, "enabled": allow, "preview": preview["preview"],
+                })
+                assert decision.is_success, decision.text
+                assert bool(visible()) == allow

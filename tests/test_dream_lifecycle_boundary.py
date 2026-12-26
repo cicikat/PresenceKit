@@ -176,7 +176,7 @@ async def test_continuation_receipts_are_not_client_acks(rig, monkeypatch, outco
 
 @pytest.mark.asyncio
 async def test_role_switch_does_not_rebind_dream(rig, monkeypatch):
-    """Reality B may keep viewing an A dream, but cannot address it as B."""
+    """Reality B cannot submit an old A request. Returning to A restores access."""
     async with rig.client as client:
         did = await enter(client)
         rig.pl.character_state.active_character_id = "fixture_other"
@@ -184,7 +184,13 @@ async def test_role_switch_does_not_rebind_dream(rig, monkeypatch):
         invalid = await client.post("/dream/chat", json={"message": "wrong", "char_id": "fixture_other"})
         assert invalid.status_code == 409
         rig.model.assert_not_awaited()
-        valid = await client.post("/dream/chat", json={"message": "same dream", "char_id": CHAR, "dream_id": did})
+        original = {"message": "same dream", "char_id": CHAR, "dream_id": did}
+        assert (await client.post("/dream/chat", json=original)).status_code == 409
+        rig.model.assert_not_awaited()
+        for route in ("wake", "resume"):
+            assert (await client.post("/dream/" + route, json={"dream_id": did})).status_code == 409
+        rig.pl.character_state.active_character_id = CHAR
+        valid = await client.post("/dream/chat", json=original)
         assert valid.status_code == 200
         assert rig.model.await_args.kwargs["char_id"] == rig.push.await_args.kwargs["char_id"] == CHAR
         assert not dream_log.read_current(UID, char_id="fixture_other")

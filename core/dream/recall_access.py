@@ -35,7 +35,7 @@ def resolve(uid, cid, did, summary, records, digest, info):
     for row in evidence:
         if (row.get("uid", uid) != uid or row.get("user_id", uid) != uid
                 or row.get("char_id", cid) != cid or row.get("branch_from")
-                or any(row.get(k) for k in ("deleted", "forgotten", "tombstone", "group_id", "mirror_core"))
+                or any(row.get(k) for k in ("deleted", "forgotten", "tombstone", "group_id", "mirror_core", "recall_isolated"))
                 or row.get("archive_ok") is False):
             raise ValueError("isolated")
         if row.get("dream_mode"):
@@ -57,9 +57,10 @@ def resolve(uid, cid, did, summary, records, digest, info):
     world = source.get("world", source.get("world_id")) or "未知"
     result = dict(mode=mode, world=str(world)[:96], completion=source.get("completion") or "unknown",
                   status="available", revision="", reviewable=False)
-    if proofs or (mode and summary.get("char_id") == cid and summary.get("archive_ok") is True):
+    # Authorship proves scope, never consent to recall scripted dialogue.
+    if mode == "sandbox" and (proofs or (summary.get("char_id") == cid and summary.get("archive_ok") is True)):
         return result
-    version = _hash(uid, cid, did, digest, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, summary)
+    version = _hash(uid, cid, did, digest, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, source)
     path = _path(uid, cid, did)
     if path.resolve() != path.absolute():
         raise ValueError("isolated")

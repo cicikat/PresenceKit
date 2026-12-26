@@ -830,7 +830,7 @@ def _format_scenario_layer(
             current_stage_id = str(scenario_core.get("current_stage_id") or "")
             if not script_id or not current_stage_id:
                 return ""
-            return render_full_script(load_script(script_id), current_stage_id)
+            return render_full_script(scenario_core.get("_script") or load_script(script_id), current_stage_id)
         except Exception as exc:
             logger.warning("[dream_prompt] full scenario projection failed: %s", exc)
             return ""
@@ -841,7 +841,7 @@ def _format_scenario_layer(
         stage_id = scenario_core.get("current_stage_id", "")
         if not script_id or not stage_id:
             return ""
-        script = load_script(script_id)
+        script = scenario_core.get("_script") or load_script(script_id)
         stage = get_stage(script, stage_id)
         if not stage:
             logger.warning("[dream_prompt] DS stage %r not found in script %r", stage_id, script_id)
