@@ -342,10 +342,14 @@ async function saveCenterLoop(button) {
     centerBusy(button,false);
   }
 }
+// Tool descriptions remain searchable without rendering them beside every switch.
+const centerToolKeywords = new Map();
 function centerToolGroups(tools=[]) {
+  centerToolKeywords.clear();
   const groups=new Map();
   for(const tool of tools) {
     if(tool.frozen) continue;
+    centerToolKeywords.set(tool.name, t('tools.description.' + tool.name, tool.description || ''));
     const category=tool.category||'other';
     if(!groups.has(category)) groups.set(category,[]);
     groups.get(category).push(tool);
@@ -367,7 +371,9 @@ function filterCenterFeatures(value) {
     let found=0;
     for(const row of rows) {
       const category=row.closest('details[data-tool-category]');
-      const labels=[title,category?.dataset.toolCategory,category?.querySelector('summary').textContent,row.textContent,row.querySelector('[data-center-name]').dataset.centerName];
+      const {centerName, centerSource} = row.querySelector('[data-center-name]').dataset;
+      const keywords = centerSource === 'tool' ? centerToolKeywords.get(centerName) : '';
+      const labels=[title,category?.dataset.toolCategory,category?.querySelector('summary').textContent,row.textContent,centerName,keywords];
       row.hidden=!!query&&!labels.join(' ').toLowerCase().replace(/\s/g,'').includes(query);
       if(!row.hidden) found++;
     }

@@ -35,9 +35,10 @@ def test_dream_preset_ui_uses_independent_asset_and_settings_endpoints():
 
 
 def test_dream_preset_decoupling_copy_is_localized():
+    # The separate save actions remain localized without a paragraph above them.
+    assert "dream.preset.independent_hint" not in PAGE
     for key in (
         "dream.preset.independent_title",
-        "dream.preset.independent_hint",
         "dream.preset.save_selection",
         "dream.preset.save_content",
         "dynamic.dream.preset_selection_saved",

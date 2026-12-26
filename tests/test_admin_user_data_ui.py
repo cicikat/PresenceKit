@@ -35,8 +35,11 @@ def test_user_data_upload_is_driven_by_backend_category_contract():
     assert "meta.extensions" in source
     assert "meta.max_bytes" in source
     assert "form.append(field, values[field])" in source
-    assert "canonical user data" in source
-    assert "legacy and bundled sources stay read-only" in source
+    # Verify the read-only action boundary instead of requiring its old explanatory text.
+    assert "const readonly = asset.source !== 'user'" in source
+    assert 'class="user-data-readonly-note"' in source
+    assert 'data-action="deleteUserDataAsset"' in source
+    assert 'class="user-data-field-hint"' not in source
     assert "@media (max-width: 767px)" in css
     assert ".user-data-category-grid" in css
     assert ".user-data-asset-meta" in css

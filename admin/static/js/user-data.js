@@ -168,7 +168,7 @@ async function loadUserDataPage() {
   const renderUploadField = (meta, field, charId) => {
     const id = `user-data-upload-${field}`;
     if (field === 'file') {
-      return `<label class="field"><span>${fieldLabel('file')}</span><input type="file" id="${id}" accept="${escapeHtml(meta.accept || '')}" required></label>`;
+      return `<label class="field"><span>${fieldLabel('file')}</span><input type="file" id="${id}" accept="${escapeHtml(meta.accept || (meta.extensions || []).join(','))}" required></label>`;
     }
     if (field === 'char_id') {
       return `<label class="field"><span>${fieldLabel('char_id')}</span><input type="text" id="${id}" value="${escapeHtml(charId || '')}" placeholder="char_id" required></label>`;
@@ -240,6 +240,10 @@ async function loadUserDataPage() {
     if (!meta) return toast(ui('upload.no_category', 'Choose an asset category first.'), 'error');
     const file = document.getElementById('user-data-upload-file')?.files?.[0];
     if (!file) return toast(ui('choose_file', 'Choose a file first.'), 'error');
+    if (meta.max_bytes > 0 && file.size > meta.max_bytes) {
+      const limit = _userDataFormatSize(meta.max_bytes);
+      return toast(designText('文件超过上限 ', 'File exceeds limit of ') + limit, 'error');
+    }
     const values = {};
     for (const field of meta.upload_fields) {
       if (field === 'file') continue;
