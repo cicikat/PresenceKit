@@ -26,11 +26,16 @@ def generate_seed() -> tuple[str, str]:
     return secrets.token_hex(32), secrets.token_hex(16)
 
 
-def resolve_roll(spec: RollSpec, *, seed: str, nonce: str) -> DiceResolution:
-    """Replayable NdM+modifier vs DC. No expression parsing or code evaluation."""
+def roll_faces(spec: RollSpec, *, seed: str, nonce: str) -> tuple[int, ...]:
+    """Shared deterministic source for legacy and rule-pack rolls."""
     material = f"{seed}:{nonce}:{spec.dice_count}:{spec.dice_sides}:{spec.modifier}:{spec.dc}".encode()
     rng = random.Random(int.from_bytes(hashlib.sha256(material).digest(), "big"))
-    faces = tuple(rng.randint(1, spec.dice_sides) for _ in range(spec.dice_count))
+    return tuple(rng.randint(1, spec.dice_sides) for _ in range(spec.dice_count))
+
+
+def resolve_roll(spec: RollSpec, *, seed: str, nonce: str) -> DiceResolution:
+    """Replayable NdM+modifier vs DC. No expression parsing or code evaluation."""
+    faces = roll_faces(spec, seed=seed, nonce=nonce)
     total = sum(faces) + spec.modifier
     if all(face == 1 for face in faces):
         outcome = "critical_failure"

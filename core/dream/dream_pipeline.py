@@ -1134,6 +1134,8 @@ async def enter_dream(
             script = load_script(script_id)
             if script.get("graph_version"):
                 return {"ok": False, "error": "剧情图仅支持单人剧本模式。"}
+            if "rpg_rules" in script and party is None:
+                return {"ok": False, "error": "此模组需在新版桌面确认双方人物卡"}
             if party is not None:
                 try:
                     party = rpg_party.freeze(party, script)
@@ -1144,7 +1146,8 @@ async def enter_dream(
         dream_id = new_dream_id(uid)
         now = time.time()
         core = RpgCore(dream_id=dream_id, script_id=script_id, owner_uid=str(uid), char_id=char_id,
-                       created_at=now, updated_at=now, party_version=1 if party else None)
+                       created_at=now, updated_at=now, party_version=1 if party else None,
+                       rules=script.get("rpg_rules"))
         if party and not rpg_party.save(core, party):
             return {"ok": False, "error": "人物卡写入失败，未开团"}
         if not create(core):

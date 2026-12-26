@@ -83,7 +83,7 @@ def _examples() -> list[dict[str, Any]]:
     return examples
 
 
-def _resolution(proposal: KpProposal, outcome: str) -> str:
+def _resolution(proposal: KpProposal, outcome: str, effect=None) -> str:
     """Only the adjudicated branch's public facts may cross into shared text."""
     branch = proposal.outcome_branches.get(outcome)
     label = _OUTCOME_TEXT.get(outcome, "未能裁决")
@@ -91,6 +91,9 @@ def _resolution(proposal: KpProposal, outcome: str) -> str:
         label = "检定" + label
     elif proposal.decision.startswith("automatic"):
         label = "无需掷骰，" + label
+    if effect:
+        names = {"player": "玩家", "character": "同行者"}
+        label += f" · {names[effect['first']]}先手，{names[effect['target']]}损失 {effect['damage']} 点生命"
     facts = [fact.value.strip() for fact in branch.projections.public] if branch else []
     return "\n\n".join([label, *filter(None, facts)])
 
@@ -116,6 +119,12 @@ def _kp_prompt(script: dict[str, Any], snapshot: dict[str, Any], *, lane: str, m
             "scene_updates 只改公开场景，私密情报按归属放 player、character 或 kp_private，禁止在公开后果复述。",
         ],
     }
+    if script.get("rpg_rules"):
+        body["rpg_rules"] = script["rpg_rules"]
+        body["rules"].append(
+            "骰型、临界和伤害由规则包决定。低骰包 dc 是上限，高骰包 dc 是下限。"
+            "不得在公开文本披露难度和骰面。双方对抗用 opposed=true，战斗另设 combat=true 和 skill=fight。"
+        )
     if party is not None:
         body["rpg_party"] = party
         body["examples"][1]["roll_spec"].update(actor="player", skill="fight")
@@ -248,8 +257,11 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
             if not rpg_store.append_transcript(uid, dream_id, user_entry, char_id=char_id):
                 raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
             core, events, snapshot = _load_context(uid, dream_id, char_id)
+            if core.rules:
+                kp_party = rpg_party.view(core, "kp")
+                character_party = rpg_party.view(core, "character")
             outcome = str(result.get("outcome") or "rejected")
-            resolution = _entry(lane="shared", kind="resolution", content=_resolution(proposal, outcome), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
+            resolution = _entry(lane="shared", kind="resolution", content=_resolution(proposal, outcome, result.get("combat")), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
             if not rpg_store.append_transcript(uid, dream_id, resolution, char_id=char_id):
                 raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
             entries.extend([user_entry, resolution])
@@ -290,7 +302,9 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                     check_proposal = KpProposal.model_validate(check_data)
                     check_result = apply_proposal(uid, dream_id, check_proposal, expected_revision=core.scene_revision, char_id=char_id)
                     core, events, snapshot = _load_context(uid, dream_id, char_id)
-                    check_entry = _entry(lane="shared", kind="character_check", content=_resolution(check_proposal, str(check_result.get("outcome") or "rejected")), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
+                    if core.rules:
+                        character_party = rpg_party.view(core, "character")
+                    check_entry = _entry(lane="shared", kind="character_check", content=_resolution(check_proposal, str(check_result.get("outcome") or "rejected"), check_result.get("combat")), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
                     if rpg_store.append_transcript(uid, dream_id, check_entry, char_id=char_id):
                         entries.append(check_entry)
                         if check_proposal.character_should_respond:

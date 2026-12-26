@@ -110,7 +110,7 @@ async def dream_state_get(
     if scenario_info and "graph" in scenario_info and state.get("collection_run"):
         scenario_info["graph"].update(scenario_collection.graph(state))
     galleries = scenario_collection.galleries(uid, selected_char)
-    party = None
+    party = rules = None
     if (dream_mode == "rpg" and state.get("status") == DreamStatus.DREAM_ACTIVE.value
             and state.get("dream_id") and state.get("char_id") == selected_char):
         from core.dream import rpg_party, rpg_store
@@ -118,9 +118,13 @@ async def dream_state_get(
         if core and core.party_version:
             try:
                 party = rpg_party.view(core, "player")
+                if core.rules:
+                    from core.dream import rpg_rules
+                    rules = rpg_rules.public(core.rules)
             except ValueError:
                 raise HTTPException(409, "本团人物卡损坏，请恢复备份") from None
     base = {
+        **({"rpg_rules": rules} if rules else {}),
         **({"rpg_party": party} if party else {}),
         **({"galleries": galleries} if galleries else {}),
         **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),

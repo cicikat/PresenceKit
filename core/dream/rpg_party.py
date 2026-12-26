@@ -111,6 +111,23 @@ def view(core: RpgCore, actor: str) -> dict[str, Any] | None:
         party = _validate(data["party"], points(data), stored=True)
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
         raise ValueError("RPG party unavailable") from None
+    if core.rules:
+        from core.dream.rpg_projection import events_for_branch
+        events, health = rpg_store.read_events_with_health(core.owner_uid, core.dream_id, char_id=core.char_id)
+        if health == "invalid" or len(events) < core.next_event_seq - 1:
+            raise ValueError("incomplete RPG history")
+        for event in events_for_branch(events, core.active_branch_id or "root"):
+            effect = event.get("combat")
+            if not effect or event["seq"] >= core.next_event_seq:
+                continue
+            if (not isinstance(effect, dict) or effect.get("target") not in _ACTORS
+                    or type(effect.get("damage")) is not int or not 1 <= effect["damage"] <= 5):
+                raise ValueError("invalid combat record")
+            card = party[effect["target"]]
+            card["hp"] = max(0, card["hp"] - effect["damage"])
+            status = "受伤" if card["hp"] else "失去行动能力"
+            if status not in card["statuses"]:
+                card["statuses"].append(status)
     for owner in _ACTORS:
         if actor not in ("kp", owner):
             del party[owner]["background"]

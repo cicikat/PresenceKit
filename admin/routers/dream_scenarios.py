@@ -103,8 +103,12 @@ async def list_dream_scenarios(_auth=Depends(require_scopes("activity"))):
                 from core.dream.rpg_party import points
                 try:
                     party_info["rpg_points"] = points(data)
+                    if "rpg_rules" in data:
+                        from core.dream import rpg_rules
+                        rules = rpg_rules.validate(data["rpg_rules"])
+                        party_info["rpg_rules"] = rpg_rules.public(rules)
                 except ValueError:
-                    pass
+                    continue
             merged[script_id] = {
                 **party_info,
                 "id": script_id,
