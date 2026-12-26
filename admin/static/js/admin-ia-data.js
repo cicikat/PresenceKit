@@ -283,8 +283,20 @@ const ADMIN_IA_DATA = {
       ["ig.constraints", "生图提示词约束", "model-routing", "model-generation", "ig-prompt-heading"]
     ]],
     "services-stt": ["services", "stt.title", [
-      ["ia.sec.cloud_stt", "云端语音识别", "model-routing", "model-stt", "stt-config-card"],
+      ["model.stt.presets", "Presets · 转写连接", "model-routing", "model-stt", "stt-config-card"],
+      ["model.stt.route", "Routing · 语音消息", "model-routing", "model-stt", "stt-routing-heading"],
+      ["stt.vocabulary.title", "自定义识别词", "model-routing", "model-stt", "stt-vocabulary-heading"],
       ["local_runtime.stt.title", "本地语音识别", "model-routing", "model-stt", "stt-local-heading"]
+    ]],
+    "services-tts": ["services", "section.voice_tts", [
+      ["model.tts.route", "Routing · 角色声音", "model-routing", "model-tts", "tts-routing-heading"],
+      ["model.tts.presets", "Presets · 合成连接与音色", "model-routing", "model-tts", "tts-presets-heading"],
+      ["tts_config.advanced_title", "高级 Provider 参数", "model-routing", "model-tts", "tts-advanced-panel"],
+      ["tts_config.verify_title", "试听与调用记录", "model-routing", "model-tts", "tts-verify-heading"]
+    ]],
+    "services-embedding": ["services", "settings_center.embedding_configuration", [
+      ["model.embed.route", "Routing · 记忆检索", "model-routing", "model-embedding", "embed-routing-heading"],
+      ["model.embed.presets", "Presets · 向量连接", "model-routing", "model-embedding", "embed-presets-heading"]
     ]]
   }
 };
