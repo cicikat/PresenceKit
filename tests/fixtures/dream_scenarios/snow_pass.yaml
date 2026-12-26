@@ -1,0 +1,40 @@
+id: snow_pass
+title: 雪山来信
+rpg_points: 9
+rpg_rules: {version: 1, id: survival}
+rpg_views: {version: 1, player: lodge, character: lodge}
+stages:
+  - id: lodge
+    name: 山庄
+    dramatic_task: 整理补给，向同行者要回铜钥匙。
+    entry_pressure: 断电十分钟后，风雪掩住了最后一串脚印。
+    exit_signs: [准备出发]
+  - id: cellar
+    name: 地下室
+    dramatic_task: 检查积灰的暗房。
+    entry_pressure: 水管里传来冰裂的声音。
+    exit_signs: [冲洗照片]
+  - id: loft
+    name: 阁楼
+    dramatic_task: 对照登山队的名册。
+    entry_pressure: 风从破窗卷进来。
+    exit_signs: [找到证明]
+  - id: radio
+    name: 电台
+    dramatic_task: 恢复联络，报告失踪时间。
+    entry_pressure: 电池只能再撑一分钟。
+    exit_signs: [呼叫救援]
+rpg_map:
+  version: 1
+  supplies: 4
+  links:
+    - {a: lodge, b: cellar, key: brass}
+    - {a: lodge, b: loft}
+    - {a: cellar, b: radio}
+  items:
+    - {id: brass, label: 铜钥匙, owner: character, kind: key, tradable: true}
+    - {id: coat, label: 防风外套, owner: player, kind: gear}
+    - {id: nuts, label: 松子饼, owner: cellar, kind: food}
+    - {id: ration, label: 压缩干粮, owner: drop, kind: food}
+  quests:
+    - {id: signal, label: 追查求救信号, steps: [lodge, cellar, radio]}

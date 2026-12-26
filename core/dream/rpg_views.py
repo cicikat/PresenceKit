@@ -56,15 +56,15 @@ def view(script: dict[str, Any], events: list[dict[str, Any]], core: RpgCore, ac
         if not isinstance(perspective, dict) or perspective.get("actor") not in _ACTORS:
             raise ValueError("invalid RPG perspective")
         action = perspective.get("action")
-        if action == "move":
+        if action == "move" or (action == "auto" and "to" in perspective):
             if perspective.get("to") not in places:
                 raise ValueError("unknown RPG destination")
             locations[perspective["actor"]] = perspective["to"]
-        elif action == "manual":
+        if action == "manual":
             left = _AUTO_LIMIT
         elif action == "auto":
             left = max(0, left - 1)
-        elif action != "share":
+        elif action not in ("move", "share", "give", "take", "pickup", "equip", "consume"):
             raise ValueError("invalid RPG perspective action")
         text = perspective.get("witnessed")
         if locations["player"] == locations["character"] and isinstance(text, str) and text.strip():
@@ -75,7 +75,19 @@ def view(script: dict[str, Any], events: list[dict[str, Any]], core: RpgCore, ac
         for key, fact in snapshot[_SCOPES[actor]].items()
         if key not in snapshot["shared_facts"] and fact["knowledge"] in (None, "known")
     ]
+    extra = {}
+    if "rpg_map" in script:
+        from core.dream import rpg_map
+        places = [locations[actor]]
+        try:
+            layout = rpg_map.view(script, history, actor)
+            places.extend(route["to"] for route in layout["routes"])
+            extra["map"] = layout
+        except (ValueError, KeyError, TypeError):
+            # Keep the location and manual channel available if the map cannot be replayed.
+            pass
     return {
+        **extra,
         "version": 1, "place": locations[actor], "places": places,
         "together": locations["player"] == locations["character"],
         "auto_left": left, "private_facts": private, "witnessed": witnessed,
