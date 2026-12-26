@@ -1775,6 +1775,40 @@ async def test_survival_preference_ranks_feasible_choices_only(runtime):
 
 
 @pytest.mark.asyncio
+async def test_cooperation_changes_jobs_and_supplies_without_chat(runtime):
+    """A nearby builder gets matching supplies once, then a miner gets light, then independent work."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_giving=True, allow_crafting=True,
+                            allow_wood=True, model_enabled=False)
+    await service.start()
+    original = bridge.request
+    scene = dict(owner_visible=True, owner_moving=True, owner_distance=6,
+                 survival={"activity": "building", "material": "oak_planks", "episode": 1},
+                 inventory=[{"name": "oak_planks", "count": 12}])
+
+    async def observe(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(scene)
+        return result
+
+    bridge.request = observe
+    await service.tick()
+    await service.tick()
+    scene.update(owner_moving=False, survival={"activity": "mining", "episode": 2},
+                 inventory=[{"name": "stick", "count": 2}, {"name": "coal", "count": 1}])
+    await service.tick()
+    scene.update(inventory=[{"name": "torch", "count": 8}])
+    await service.tick()
+    scene.update(survival={"activity": "idle"}, inventory=[], visible_trees=[{"name": "oak_log"}])
+    await service.tick()
+    assert [(d["action"], d["params"]) for p, d in bridge.calls if p == "/v1/commands"] == [
+        ("give", {"item": "oak_planks", "count": 12}), ("craft", {"item": "torch"}),
+        ("give", {"item": "torch", "count": 8}), ("chop_tree", {})]
+    await service.close()
+
+
+@pytest.mark.asyncio
 async def test_survival_revalidates_movement_before_submitting(runtime):
     """If the player stops while the service is choosing a route, discard the stale walk."""
     service, bridge, cfg, _ = runtime
@@ -1793,4 +1827,51 @@ async def test_survival_revalidates_movement_before_submitting(runtime):
     await service.tick()
     assert service.observation()["reaction_paused"]
     assert not any(p == "/v1/commands" for p, _ in bridge.calls)
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_cooperation_rechecks_owner_activity_before_giving(runtime):
+    """A builder who switches to farming before dispatch must not receive stale supplies."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_giving=True, model_enabled=False)
+    await service.start()
+    original = bridge.request
+    phases = iter(["building", "farming"])
+
+    async def changed(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(owner_visible=True, owner_distance=2, owner_moving=False,
+                                  survival={"activity": next(phases), "material": "oak_planks"},
+                                  inventory=[{"name": "oak_planks", "count": 8}])
+        return result
+
+    bridge.request = changed
+    await service.tick()
+    assert service.last_error == "stale_plan"
+    assert not any(p == "/v1/commands" for p, _ in bridge.calls)
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_lived_in_base_survives_reconnect(runtime):
+    """Remember the player's furnished sleeping place even without a bot-built house."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, model_enabled=False)
+    await service.start()
+    original = bridge.request
+    base = {"dimension": "overworld", "x": 3, "y": 62, "z": -4}
+
+    async def sleeping(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"]["survival"] = {"base": base}
+        return result
+
+    bridge.request = sleeping
+    await service.tick()
+    await service.close()
+    await service.start()
+    assert base in [d for p, d in bridge.calls if p == "/v1/connect"][-1]["protected_sites"]
     await service.close()

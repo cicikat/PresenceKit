@@ -1,5 +1,5 @@
 """Autonomous supply and movement choices within the current character's grants."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from core.activity import minecraft_household as household
 
@@ -11,30 +11,96 @@ class Intent:
     needs: tuple[str, ...]
     night: bool
     owner_moving: bool
+    activity: str
+    place: str
+    material: str | None
 
 
-def select(cfg, game, preference=None):
+def episode(game):
+    state = game.get("survival") or {}
+    return (game.get("dimension"), state.get("episode"), state.get("activity"), state.get("material"))
+
+
+@dataclass
+class Work:
+    # One actual attempt per opportunity. New resources, targets or a change
+    # of activity open new choices without a timer or repeated item handoffs.
+    context: tuple = ()
+    attempted: set = field(default_factory=set)
+    delivered: set = field(default_factory=set)
+    command: str = ""
+    pending: tuple = ()
+
+    def refresh(self, game, receipts):
+        if self.context != episode(game):
+            self.context = episode(game)
+            self.attempted.clear()
+            self.delivered.clear()
+        for r in receipts:
+            if self.command and r.get("command_id") == self.command and r.get("status") != "running":
+                if self.pending and self.pending[0] == self.context and r.get("status") in ("succeeded", "outcome_unknown"):
+                    self.delivered.add(self.pending[1])
+                self.command = ""
+                self.pending = ()
+
+    def key(self, game, choice):
+        action, params = choice
+        stock = tuple(sorted((i["name"], i["count"]) for i in game.get("inventory", [])))
+        targets = {"chop_tree": "visible_trees", "collect_iron": "visible_iron",
+                   "plant": "nearby_blocks", "harvest": "nearby_blocks"}
+        if action == "explore":
+            return (action,)
+        target = game.get(targets.get(action, "nearby_blocks"), [])
+        return action, tuple(sorted(params.items())), stock, tuple(
+            tuple(block.get(k) for k in ("name", "x", "y", "z", "age", "vacant")) for block in target
+        )
+
+    def available(self, game, choice):
+        action, params = choice
+        if action == "accompany":
+            return True
+        if action == "give" and params["item"] in self.delivered:
+            return False
+        return self.key(game, choice) not in self.attempted
+
+    def submitted(self, game, choice, receipt):
+        action, params = choice
+        if action == "accompany":
+            return
+        self.attempted.add(self.key(game, choice))
+        self.pending = (self.context, params["item"]) if action == "give" else ()
+        self.command = receipt.get("command_id", "")
+        self.refresh(game, [receipt])
+
+
+def select(cfg, game, preference=None, work=None):
     """An optional role/personality scorer can rank safe choices but cannot supply parameters."""
-    candidates = list(options(cfg, game))
+    candidates = [c for c in options(cfg, game) if not work or work.available(game, c)]
     if not candidates or preference is None:
         return candidates[0] if candidates else None
     state = game.get("survival") or {}
     def score(choice):
         action, params = choice
         intent = Intent(action, params.get("item"), tuple(state.get("needs", ())),
-                        bool(state.get("hazards", {}).get("night")), bool(game.get("owner_moving")))
+                        bool(state.get("hazards", {}).get("night")), bool(game.get("owner_moving")),
+                        state.get("activity", "unknown"), state.get("place", "unknown"), state.get("material"))
         return preference(intent)
     return max(candidates, key=score)
 
 
 def options(cfg, game):
     """Choose a low-cost next step. Existing plans and explicit waits take precedence."""
-    if game.get("work_plan"):
+    if game.get("work_plan") or (game.get("survival") or {}).get("sleeping"):
         return
-    if game.get("owner_moving") and (game.get("owner_distance") or 0) > 4:
+    state = game.get("survival") or {}
+    activity = state.get("activity")
+    distance = game.get("owner_distance") or 0
+    traveling = game.get("owner_moving") and activity in (None, "travel")
+    if ((traveling and distance > 4) or (activity and distance > 20)
+            or (activity == "combat" and distance > 5)):
         yield "accompany", {}
         return
-    if game.get("threats") or game.get("in_water"):
+    if game.get("threats") or game.get("in_water") or activity == "combat":
         return
     needs = (game.get("survival") or {}).get("needs", [])
     stacks = {}
@@ -70,4 +136,49 @@ def options(cfg, game):
             yield "craft", {"item": "stone_pickaxe"}
         if table and "weapon" in needs and cfg.allow_defend and stacks.get("cobblestone", 0) >= 2:
             yield "craft", {"item": "stone_sword"}
-    return
+
+    if not activity or activity == "travel":
+        return
+    yield from cooperation(cfg, game, state, stacks)
+
+
+def cooperation(cfg, game, state, stacks):
+    """Use current resources and re-evaluate the next step after each receipt."""
+    activity = state["activity"]
+    fuel = stacks.get("coal") or stacks.get("charcoal")
+    logs = [k for k in stacks if k.endswith("_log")]
+    boards = sum(n for k, n in stacks.items() if k.endswith("_planks"))
+    material = state.get("material")
+    if activity == "building" and material:
+        if cfg.allow_giving and stacks.get(material):
+            yield "give", {"item": material, "count": min(64, stacks[material])}
+        elif cfg.allow_crafting and logs and logs[0].removesuffix("_log") + "_planks" == material:
+            yield "craft", {"item": "planks"}
+    if activity == "mining":
+        if cfg.allow_giving and stacks.get("torch", 0) >= 4:
+            yield "give", {"item": "torch", "count": min(64, stacks["torch"])}
+        elif cfg.allow_crafting and fuel and stacks.get("torch", 0) < 4:
+            if stacks.get("stick"):
+                yield "craft", {"item": "torch"}
+            elif boards >= 2 or logs:
+                yield "craft", {"item": "stick"}
+        if cfg.allow_mining and game.get("visible_iron") and any(
+                stacks.get(t + "_pickaxe") for t in ("stone", "iron", "diamond", "netherite")):
+            yield "collect_iron", {"count": 1, "radius": 8}
+    if cfg.allow_farming and activity in ("farming", "idle"):
+        blocks = game.get("nearby_blocks", [])
+        empty = any(b["name"] == "farmland" and b.get("vacant") for b in blocks)
+        for action, params in household.options(game):
+            if (action == "plant" and empty) or action == "harvest":
+                yield action, params
+    if cfg.allow_smelting and fuel and stacks.get("raw_iron") and any(
+            b["name"] == "furnace" for b in game.get("nearby_blocks", [])):
+        yield "smelt_iron", {}
+    if cfg.allow_wood and game.get("visible_trees") and not logs and boards < 4:
+        yield "chop_tree", {}
+    if cfg.allow_crafting and logs and boards < 4 and activity in ("idle", "logging"):
+        yield "craft", {"item": "planks"}
+    if activity == "idle" and state.get("lost_sight") and (game.get("owner_distance") or 0) > 6:
+        yield "accompany", {}
+    if cfg.allow_exploration and activity == "idle" and not state.get("hazards", {}).get("night"):
+        yield "explore", {}

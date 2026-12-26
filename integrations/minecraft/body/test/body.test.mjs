@@ -379,3 +379,13 @@ test('an unreachable path retries without abandoning companionship or changing b
   f.body.submit(f.command('cancel','stop'));
   f.advance(3200); f.body.tick(); assert.equal(f.bot.goal,null);
 });
+
+test('long sessions accept new tasks past 256 receipts and still deduplicate recent commands',async()=>{
+  const f=fixture(); await f.connect();
+  for (let i=0;i<260;i++) f.body.submit(f.command('msg'+i,'say',{text:'hello'}));
+  const command=f.command('walk','follow');
+  const receipt=f.body.submit(command);
+  assert.equal(receipt.status,'running');
+  assert.equal(f.bot.goal,'follow');
+  assert.deepEqual(f.body.submit(command),receipt);
+});

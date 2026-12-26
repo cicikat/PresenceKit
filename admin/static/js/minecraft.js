@@ -218,6 +218,14 @@ function renderMinecraftReaction(state, cfg) {
   const needs = {food:'食物', light:'火把', pickaxe:'镐', space:'背包空间', blocks:'垫脚材料', weapon:'武器'};
   if (state.survival?.enabled) {
     parts.push('自主生存：' + (state.survival.paused ? '已暂停' : modes[state.survival.mode] || '观察中'));
+    const activity = {building:'施工', mining:'挖矿', farming:'农活', logging:'伐木', combat:'战斗', travel:'赶路', idle:'休息'};
+    const place = {home:'像是家或工地', settled:'附近有人造痕迹', wild:'野外'};
+    const task = {give:'递物资', chop_tree:'备木材', craft:'合成', plant:'补种', harvest:'收获',
+      collect_iron:'采铁', smelt_iron:'炼铁', explore:'探路', accompany:'会合', cook:'做饭', bake_bread:'做面包',
+      deposit:'整理物资', withdraw:'取补给', pickup:'捡拾'};
+    if (activity[state.survival.activity]) parts.push('推测玩家在' + activity[state.survival.activity]);
+    if (place[state.survival.place]) parts.push(place[state.survival.place]);
+    if (state.current?.automatic && task[state.current.action]) parts.push('自主选择' + task[state.current.action]);
     const missing = (state.survival.needs || []).map(key => needs[key]).filter(Boolean);
     if (missing.length) parts.push('需要' + missing.join('、'));
     if (state.survival.blocked) parts.push('没有安全路线，正在重试');

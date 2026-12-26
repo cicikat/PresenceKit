@@ -32,7 +32,9 @@ export function observe(body) {
     body.scanKey = key;
     const points = bot.findBlocks && bot.blockAt ? bot.findBlocks({matching:b=>station.has(b.name),maxDistance:10,count:48}) : [];
     const blocks = points.map(p=>bot.blockAt(p)).filter(b=>b && station.has(b.name) &&
-      (!bot.canSeeBlock || bot.canSeeBlock(b))).map(b=>({name:b.name,...xyz(b.position),age:b.getProperties?.()?.age}));
+      (!bot.canSeeBlock || bot.canSeeBlock(b))).map(b=>({name:b.name,...xyz(b.position),
+        ...(b.name==='farmland'?{vacant:['air','cave_air'].includes(bot.blockAt(b.position.offset(0,1,0))?.name)}:{}),
+        age:b.getProperties?.()?.age}));
     const ground = [];
     if (bot.blockAt && eye.floored) {
       const center = eye.floored();

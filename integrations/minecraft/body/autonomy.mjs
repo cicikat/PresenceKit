@@ -1,3 +1,4 @@
+import { activity, placeValue } from './cooperation.mjs';
 // Local survival decisions belong to the current connection. No model or network
 // call is required to interrupt a meal, block a shot or resume a walk.
 const foods = new Map(Object.entries({
@@ -9,7 +10,16 @@ const armor = [['helmet','head',5],['chestplate','torso',6],['leggings','legs',7
 const durable = i => i && i.maxDurability-i.durabilityUsed>=8;
 const grade = i => grades.indexOf(i.name.split('_')[0]);
 const air = b => ['air','cave_air'].includes(b?.name);
-const natural = b => ['stone','grass_block','dirt','deepslate','andesite','granite','diorite','coarse_dirt'].includes(b?.name);
+export const supports = ['dirt','cobblestone','cobbled_deepslate','netherrack','stone','andesite','granite','diorite'];
+export function support(bot,automatic=true) {
+  const items=bot.inventory.items();
+  for (const name of automatic?supports:['dirt']) {
+    const item=items.find(i=>i.name===name && i.count>0);
+    if (item) return item;
+  }
+}
+const ground = new Set([...supports,'grass_block','deepslate','coarse_dirt']);
+const natural = b => ground.has(b?.name);
 const near = (p,q,r) => p.distanceTo(q)<=r;
 const burning = bot => Boolean(bot.entity.isInLava || (bot.entity.metadata?.[0] & 1));
 export const visible = (bot,e) => !bot.canSeeEntity || bot.canSeeEntity(e);
@@ -19,33 +29,22 @@ export const weaponFor = bot => bot.inventory.items().filter(i=>durable(i) && /_
   .sort((a,b)=>grade(b)-grade(a) || Number(b.name.endsWith('_sword'))-Number(a.name.endsWith('_sword')))[0];
 
 export function allowedSites(sites) {
-  return sites===undefined || sites===null || (Array.isArray(sites) && sites.length<=64 && sites.every(s=>s &&
+  return sites===undefined || sites===null || (Array.isArray(sites) && sites.every(s=>s &&
     typeof s.dimension==='string' && [s.x,s.y,s.z].every(Number.isSafeInteger)));
 }
 export function createSurvival(input) {
   return {enabled:input.allow_survival===true, recover:input.allow_survival===true && input.recover_drops===true, sites:input.protected_sites===undefined?[]:input.protected_sites, local:[],
-    steps:[], cooldown:{}, edits:[], care:null, hurtUntil:0, last:null};
+    steps:[], cooldown:{}, care:null, hurtUntil:0, last:null};
 }
 export function protectSite(body,p) {
   const list=body.survival.local;
   list.push({dimension:body.bot.game.dimension,x:p.x,y:p.y,z:p.z});
   if (list.length>16) list.shift();
 }
-export function protectedArea(body,p) {
-  const {bot,survival:s}=body;
-  if (!s.sites) return true; // Excess site data locks terrain changes instead of dropping protections.
-  if ([...s.sites,...s.local].some(q=>q.dimension===bot.game.dimension &&
-      Math.abs(p.x-q.x)<=20 && Math.abs(p.z-q.z)<=20 && Math.abs(p.y-q.y)<=12)) return true;
-  for (let x=-2;x<=2;x++) for (let z=-2;z<=2;z++) for(let y=-1;y<=2;y++) {
-    const b=bot.blockAt(p.offset(x,y,z),false);
-    if (!b || /chest|barrel|furnace|bed$|door|planks|brick|redstone|glass|rail|fence|crafting_table|hopper|sign$|stairs|slab|carpet|lantern|concrete|wool/.test(b.name)) return true;
-  }
-  return false;
-}
-export function mayChange(body,p) {
-  const s=body.survival;
-  s.edits=s.edits.filter(at=>body.now()-at<120000);
-  return s.edits.length<8 && !protectedArea(body,p);
+export function mayChange(body,p,benefit=5) {
+  const cost=placeValue(body,p);
+  const urgency=body.now()<body.survival.hurtUntil?5:0;
+  return benefit+urgency>cost;
 }
 export function rememberStep(body,owner) {
   const {survival:s,bot}=body;
@@ -64,7 +63,7 @@ function needs(bot) {
   const inv=bot.inventory.items(), result=[];
   if (!inv.some(i=>foods.has(i.name))) result.push('food');
   if (!inv.some(i=>i.name==='torch')) result.push('light');
-  if (!inv.some(i=>i.name==='dirt')) result.push('blocks');
+  if (!support(bot)) result.push('blocks');
   if (!inv.some(i=>i.name.endsWith('_pickaxe') && durable(i))) result.push('pickaxe');
   if (!weaponFor(bot)) result.push('weapon');
   if (bot.inventory.emptySlotCount?.()<=1) result.push('space');
@@ -83,7 +82,13 @@ export function observeSurvival(body) {
       return e && e.isValid!==false && near(e.position,loss.pos,3) && visible(bot,e) &&
         loss.items.has(e.getDroppedItem?.()?.name) && natural(bot.blockAt(e.position.floored().offset(0,-1,0)));
     }) : [];
-  return {enabled:true,recoverable,paused:body.paused,mode:r?.tactic || (r?.rescue?'rescue':r?.mode) || s.care?.mode ||
+  const pos=bot.entity?.position?.floored?.();
+  if (!s.place || s.place.dimension!==bot.game?.dimension || s.place.until<=body.now() || !s.place.pos || !pos?.equals?.(s.place.pos))
+    s.place={pos,dimension:bot.game?.dimension,until:body.now()+1000,value:placeValue(body,pos)};
+  const value=s.place.value;
+  const owner=body.owner();
+  return {enabled:true,...activity(body),base:s.base,sleeping:!!owner && owner===s.sleepingOwner,
+    lost_sight:!!owner && !visible(bot,owner),place:value>=5?'home':value>=2?'settled':'wild',recoverable,paused:body.paused,mode:r?.tactic || (r?.rescue?'rescue':r?.mode) || s.care?.mode ||
       c?.route?.stage || (c?.tracking?'trail':null),
     needs:needs(bot), blocked:!!c?.route, last:s.last, objective:c?.action || null,
     hazards:{burning:burning(bot),owner_hurt:body.now()<s.hurtUntil,night:bot.time?.isDay===false}};
@@ -113,7 +118,7 @@ function meal(bot) {
 // Only empty a bucket where the water cannot run into wiring, crops or a drop.
 function basin(body,p) {
   const bot=body.bot;
-  return mayChange(body,p) && air(bot.blockAt(p)) && natural(bot.blockAt(p.offset(0,-1,0))) &&
+  return mayChange(body,p,16) && air(bot.blockAt(p)) && natural(bot.blockAt(p.offset(0,-1,0))) &&
     [[1,0],[-1,0],[0,1],[0,-1]].every(([x,z])=>natural(bot.blockAt(p.offset(x,0,z))));
 }
 
@@ -241,7 +246,7 @@ export function tend(body,c,owner) {
         if (!burning(bot) || !feet.equals(bot.entity.position.floored()) || !basin(body,feet)) return false;
         await bot.lookAt(feet.offset(.5,0,.5),true);
         if (!live() || !basin(body,feet) || bot.heldItem?.name!=='water_bucket') return false;
-        s.edits.push(body.now());
+
         bot.activateItem();
         await bot.waitForTicks(4);
         return bot.blockAt(feet)?.name==='water';
@@ -255,7 +260,7 @@ export function tend(body,c,owner) {
         if (!mayChange(body,feet) || !air(bot.blockAt(feet)) || !near(bot.entity.position,feet,1.6)) return false;
         const floor=bot.blockAt(feet.offset(0,-1,0));
         if (!natural(floor)) return false;
-        s.edits.push(body.now());
+
         await bot.placeBlock(floor,feet.minus(floor.position));
         return bot.blockAt(feet)?.name==='torch';
       }
@@ -279,7 +284,7 @@ function cover(body,owner,enemy) {
   if (side.equals(p) || !bot.entity.onGround || bot.vehicle || bot.entity.isInWater) return;
   for (const y of [0,1]) {
     const dest=side.offset(0,y,0), base=bot.blockAt(dest.offset(0,-1,0));
-    if (!air(bot.blockAt(dest)) || !natural(base) || !mayChange(body,dest)) continue;
+    if (!air(bot.blockAt(dest)) || !natural(base) || !mayChange(body,dest,bot.health<=10?18:10)) continue;
     const center=dest.offset(.5,.5,.5);
     if (near(owner.position,center,1.6) || Object.values(bot.entities).some(e=>e.position &&
       Math.abs(e.position.x-center.x)<.9 && Math.abs(e.position.z-center.z)<.9 && Math.abs(e.position.y-center.y)<2)) continue;
@@ -298,7 +303,7 @@ export function defend(body,state,threats,owner,ranged) {
     Object.values(bot.entities).includes(enemy) && visible(bot,enemy);
   const off=bot.inventory.slots?.[45];
   const shield=off?.name==='shield' && durable(off)?off:!off && bot.inventory.items().find(i=>i.name==='shield' && durable(i));
-  const dirt=bot.inventory.items().find(i=>i.name==='dirt' && i.count>0);
+  const dirt=support(bot);
   const screen=!state.destination && !state.raised && dirt && bot.entity.position.floored && cover(body,owner,enemy);
   const block=shield && enemy.name!=='enderman' && (ranged || distance<=4 || !state.destination);
   if (!screen && !block) {
@@ -318,12 +323,12 @@ export function defend(body,state,threats,owner,ranged) {
     } else if (screen) {
       state.tactic='shelter';
       await bot.equip(dirt,'hand');
-      if (!live() || bot.heldItem?.name!=='dirt' || state.destination) return;
+      if (!live() || bot.heldItem?.name!==dirt.name || state.destination) return;
       const current=cover(body,owner,enemy);
       if (!current || !current.dest.equals(screen.dest)) return;
-      s.edits.push(body.now());
+
       await bot.placeBlock(current.base,current.dest.minus(current.base.position));
-      if (live() && bot.blockAt(current.dest)?.name==='dirt') s.last={mode:'shelter',status:'done'};
+      if (live() && bot.blockAt(current.dest)?.name===dirt.name) s.last={mode:'shelter',status:'done'};
     }
   };
   void act().catch(()=>{state.nextGuard=body.now()+3000;state.tactic=null;}).finally(()=>{state.pending=false;});
