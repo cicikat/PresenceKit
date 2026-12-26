@@ -152,9 +152,9 @@ def apply(options: dict, values: dict, changes: list[dict], actor: Actor) -> dic
     return result
 
 
-def project(options: dict, values: dict, actor: Actor) -> list[dict[str, str]]:
+def project(options: dict, values: dict, actor: Actor | Literal["public"]) -> list[dict[str, str]]:
     """Only project declared, viewer-visible text. Never pass through stored objects."""
-    if actor not in ("player", "character", "director") or not isinstance(values, dict):
+    if actor not in ("player", "character", "director", "public") or not isinstance(values, dict):
         raise ValueError("invalid scene view")
     rows = []
     for key, variable in _definitions(options).items():

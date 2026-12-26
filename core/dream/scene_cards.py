@@ -54,6 +54,10 @@ def card(state, *, live=True):
     if live and local.get("receipt"):
         panel["receipt"] = {k: local["receipt"][k] for k in ("id", "turn")}
     if live and "choices" in allowed and not local["sent"]:
+        if "values" in local:
+            public = scene_variables.project(options, local["values"], "public")
+            if public:
+                panel["draft_adapter"] = {"version": 1, "rows": public}
         panel["presentation"] = "station-v1" if station else "journal-v1"
         panel.update(dream_id=state["dream_id"], token=_token(state, int(time.time()) + 600))
         if turn and state.get("branch_chain") and not state.get("branch_from"):
