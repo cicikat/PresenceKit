@@ -1020,7 +1020,7 @@ def _force_exit_rpg_dream(uid: str, state: dict[str, Any], dream_id: str) -> dic
 
 async def enter_dream(
     uid: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID,
-    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None, graph_version=None,
+    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None, graph_version=None, party=None,
 ) -> dict[str, Any]:
     """
     Transition uid into DREAM_ACTIVE.
@@ -1128,16 +1128,25 @@ async def enter_dream(
             return {"ok": False, "error": "dream_mode=rpg requires script_id"}
         try:
             from core.dream.scenario_loader import load_script
+            from core.dream import rpg_party
             from core.dream.rpg_models import RpgCore
             from core.dream.rpg_store import create
             script = load_script(script_id)
             if script.get("graph_version"):
                 return {"ok": False, "error": "剧情图仅支持单人剧本模式。"}
+            if party is not None:
+                try:
+                    party = rpg_party.freeze(party, script)
+                except ValueError:
+                    return {"ok": False, "error": "请核对双方人物卡和模组分配点数"}
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"rpg scenario load failed: {exc}"}
         dream_id = new_dream_id(uid)
         now = time.time()
-        core = RpgCore(dream_id=dream_id, script_id=script_id, owner_uid=str(uid), char_id=char_id, created_at=now, updated_at=now)
+        core = RpgCore(dream_id=dream_id, script_id=script_id, owner_uid=str(uid), char_id=char_id,
+                       created_at=now, updated_at=now, party_version=1 if party else None)
+        if party and not rpg_party.save(core, party):
+            return {"ok": False, "error": "人物卡写入失败，未开团"}
         if not create(core):
             return {"ok": False, "error": "rpg_session_create_failed"}
         state.update({"status": DreamStatus.DREAM_ACTIVE.value, "dream_id": dream_id, "dream_started_at": now,

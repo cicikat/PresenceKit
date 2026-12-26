@@ -98,7 +98,15 @@ async def list_dream_scenarios(_auth=Depends(require_scopes("activity"))):
                 pass
             from core.dream.scenario_loader import unprogressable_stage_ids
             unprogressable = unprogressable_stage_ids(data) if isinstance(data, dict) else []
+            party_info = {}
+            if isinstance(data, dict) and "graph_version" not in data:
+                from core.dream.rpg_party import points
+                try:
+                    party_info["rpg_points"] = points(data)
+                except ValueError:
+                    pass
             merged[script_id] = {
+                **party_info,
                 "id": script_id,
                 "title": title,
                 "source": source,

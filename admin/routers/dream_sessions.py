@@ -46,6 +46,8 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         body.get("char_id"), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
     )
 
+    if "rpg_party" in body and (dream_mode != "rpg" or not isinstance(body["rpg_party"], dict)):
+        raise HTTPException(422, "人物卡仅适用于跑团，请检查建团资料")
     if "fork" in body and "cast" in body:
         raise HTTPException(409, "分叉沿用原场景")
     if "fork" in body:
@@ -62,6 +64,7 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         uid, entry_reason=entry_reason, char_id=char_id,
         dream_mode=dream_mode, script_id=script_id, view_guard=session_control.bind_view(read_character),
         **({"graph_version": body["scenario_graph_version"]} if "scenario_graph_version" in body else {}),
+        **({"party": body["rpg_party"]} if "rpg_party" in body else {}),
         **({"cast": body["cast"]} if "cast" in body else {}),
     )
     if not result.get("ok"):

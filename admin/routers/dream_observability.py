@@ -7,7 +7,7 @@ from admin.routers import dream_common
 import logging
 import json
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from admin.auth import require_scopes
 from core.dream.dream_settings import SCENARIO_INJECTION_MODES
 
@@ -110,7 +110,18 @@ async def dream_state_get(
     if scenario_info and "graph" in scenario_info and state.get("collection_run"):
         scenario_info["graph"].update(scenario_collection.graph(state))
     galleries = scenario_collection.galleries(uid, selected_char)
+    party = None
+    if (dream_mode == "rpg" and state.get("status") == DreamStatus.DREAM_ACTIVE.value
+            and state.get("dream_id") and state.get("char_id") == selected_char):
+        from core.dream import rpg_party, rpg_store
+        core, _ = rpg_store.load(uid, state["dream_id"], char_id=selected_char)
+        if core and core.party_version:
+            try:
+                party = rpg_party.view(core, "player")
+            except ValueError:
+                raise HTTPException(409, "本团人物卡损坏，请恢复备份") from None
     base = {
+        **({"rpg_party": party} if party else {}),
         **({"galleries": galleries} if galleries else {}),
         **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
         "status": state.get("status", "REALITY_CHAT"),

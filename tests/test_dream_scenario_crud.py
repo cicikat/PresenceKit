@@ -70,6 +70,7 @@ def test_create_then_list_and_get(sandbox):
             "id": "crud_demo",
             "title": "CRUD Demo",
             "source": "user",
+            "rpg_points": 9,
             "progressable": True,
             "unprogressable_stage_ids": [],
         }]
@@ -372,6 +373,7 @@ def test_new_or_edited_scenario_requires_signals_existing_canonical_is_marked(sa
         "id": "stuck_legacy",
         "title": "Stuck Demo",
         "source": "user",
+        "rpg_points": 9,
         "progressable": False,
         "unprogressable_stage_ids": ["opening"],
     }]
