@@ -148,6 +148,9 @@ def test_failed_turn_receipt_keeps_scene_and_allows_manual_retry(sandbox, monkey
 
 def test_lost_receipt_storage_cannot_repeat_model_call(sandbox, monkeypatch):
     """Fail closed on a lost failure receipt instead of charging for a retry."""
+    from core.errors.registry import get_spec
+    spec = get_spec("RPG_RECEIPT_WRITE_FAILED")
+    assert spec.code == "execution.outcome_unknown" and not spec.retryable_default
     app, did = _app(monkeypatch)
     calls = []
 
