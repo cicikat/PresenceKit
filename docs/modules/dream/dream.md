@@ -6,7 +6,7 @@ owner 同时仍只有一个单人梦境会话，state 保持既有会话指针�
 现实角色切换后梦境生成与挽留仍加载会话角色。桌面保留单人错误详情，不再显示群梦重试文案。
 定向回归与桌面构建通过；真实 Tauri 窗口/模型验收 observe。
 
-跑团模式的设计提案见 [`docs/modules/dream/rpg-dream-mode-design.md`](rpg-dream-mode-design.md)。该模式尚未实现；后端接口、隔离测试和观测端点完成前，不属于当前可用 Dream mode。
+跑团模式的设计提案见 [`docs/modules/dream/rpg-dream-mode-design.md`](rpg-dream-mode-design.md)。后端已提供跑团会话、回合、回放与观测。客户端应查询 `GET /dream/capabilities`，具体边界见下文 RPG Dream Backend。
 
 ## Path authority（以代码和 data-taxonomy 为准）
 
@@ -754,7 +754,7 @@ QUIET、DND、gap、budget 或 winner；发送成功后才写 `last_greeted_drea
 
 ## RPG Dream Backend (Briefs 219-222)
 
-`rpg` is a fourth, backend-only Dream mode. Entry requires an existing authored
+`rpg` is a fourth Dream mode. Entry requires an existing authored
 Scenario `script_id`; owner, active character, script, mode, and dream ID are
 frozen for the session. Its authoritative core lives in the isolated
 `runtime/dreams/{char_id}/rpg/{uid}/{dream_id}/session.json` tree and contains
