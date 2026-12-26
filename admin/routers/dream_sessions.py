@@ -46,6 +46,16 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         body.get("char_id"), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
     )
 
+    if "improv" in body:
+        from core.dream import rpg_improv
+        if (dream_mode != "rpg" or char_id != pl.active_character_id
+                or body.keys() - {"dream_mode", "improv", "char_id"}):
+            raise HTTPException(422, "请在当前角色下单独操作模组")
+        try:
+            return await rpg_improv.handle(uid, char_id, body["improv"])
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
     if "rpg_party" in body and (dream_mode != "rpg" or not isinstance(body["rpg_party"], dict)):
         raise HTTPException(422, "人物卡仅适用于跑团，请检查建团资料")
     if "fork" in body and "cast" in body:

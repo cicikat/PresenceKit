@@ -119,6 +119,14 @@ def _kp_prompt(script: dict[str, Any], snapshot: dict[str, Any], *, lane: str, m
             "scene_updates 只改公开场景，私密情报按归属放 player、character 或 kp_private，禁止在公开后果复述。",
         ],
     }
+    if script.get("rpg_truth"):
+        body["rpg_truth"] = script["rpg_truth"]
+        body["rules"].append(
+            "rpg_truth 是开团前锁定的唯一版本。玩家的猜测不是事实。不得变更凶手、动机、时间线和证据。"
+            "仅在调查者抵达证据地点并调查时将该线索给本人，使用原始线索 ID 和原文。"
+            "调查者集齐 required 之前，不得揭晓答案、动机和时间线。"
+            "不得把 culprit、timeline、required、clues、npcs 作为事实 ID 或更新字段。"
+        )
     if script.get("rpg_rules"):
         body["rpg_rules"] = script["rpg_rules"]
         body["rules"].append(

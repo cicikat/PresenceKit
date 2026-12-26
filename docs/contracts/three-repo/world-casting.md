@@ -84,3 +84,9 @@ POST /dream/rpg/turn 复用原字段并可附 action=move|share|auto|stop。lane
 可选模组字段 rpg_map 依赖 rpg_views。结构 {version:1,links:[{a,b,key?}],items:[{id,label,kind,owner,tradable?}],quests:[{id,label,steps:[地点 ID]}],supplies:整数}。阶段 ID 作为地点，双向连接，key 指定每次通行要携带的物品。kind 为 key、gear 或 food，owner 为 player、character、drop 或地点 ID，tradable 默认 false。首次战斗胜方获得 drop。移动消耗 1 份个人补给，0 时须先消耗 food 补充 3。任务按 steps 顺序到访推进。
 
 GET /dream/rpg/state 的 session.views 新增可选 map={version:1,visited:string[],routes:[{to,locked:boolean}],inventory:[{id,label,kind,equipped:boolean,tradable:boolean}],ground:[{id,label}],offers:[{id,label}],quests:[{id,label,done:number,total:number}],supplies:number}。places 只列当前地点与相邻地点。仅同地可看对方愿意交换的 offers。沿用 16 的 turn，action 可为 move、pickup、give、take、equip、consume，message 填目标地点或单件物品 ID。give 和 take 要求同地且可交换。装备再次点击卸下。同行者意图可为 {kind:"move",text:目标地点 ID}，受相同通行规则约束。旧端无地图仍可手动发言。
+
+## 即兴开团 v1
+
+POST /dream/enter 的 dream_mode=rpg 可另带 improv 对象，不与 script_id、rpg_party 共用。通过现有 dream_scene_action 的 fork=true 通道发送。op=generate 时提交 {op,theme,difficulty:"easy"|"normal"|"hard",minutes:30|60|90,exclude:string[]}，只返回 {ok:true,preview:{id,title,summary,version:1}}。预览限当前角色，十分钟失效。op=cancel 携 id 取消草稿。op=confirm 携 id 保存不可改的版本并返回同形 preview，不创建活动团。op=list 返回 {ok:true,modules:[同形 preview]}。新建或重开已确认模组使用普通跑团入梦，script_id 为返回的 improv_ 开头 ID，须配 9 点双方人物卡，规则 d20。失败保留选已有本。手机未接入。
+
+模型内部 JSON 为 {title,summary,culprit,timeline:[{minute,place,event}],npcs:[{name,motive}],clues:[{id,place,text}],required:[线索 ID],places:[{id,name}],links:[{a,b}]}，culprit 引用 NPC name，地点使用地点 ID，首个地点为双方起点。公开部分只含标题与简介。锁定内容在模组和会话中均放 rpg_truth={version:1,culprit,timeline,npcs,clues,required}，主持人只读。
