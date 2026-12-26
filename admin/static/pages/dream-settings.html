@@ -17,14 +17,12 @@
               <button class="btn btn-ghost btn-sm" data-action="loadDreamWorlds">刷新</button>
               <button class="btn btn-primary btn-sm" data-action="newDreamWorld">＋ 新建</button>
 
-
             </div></div><div class="cardbody">
           
           <div class="pk-row-center-lg">
             <select aria-label="世界" data-i18n-aria-label="admin_editor.world" id="dream-world-select" onchange="onDreamWorldChange()" class="pk-input-min-180">
               <option value="">-- 选择世界 --</option>
             </select>
-            <span data-i18n="dream.world.hint" class="pk-muted-sm">Switching worlds loads its lorebook. _default / reality_derived are reserved and cannot be renamed or deleted.</span>
           </div><details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="mod.manage">管理</summary><div class="pk-mt-10"><div class="admin-action-group"><button class="btn btn-ghost btn-sm" data-action="renameDreamWorld">✏️ 重命名</button><button class="btn btn-danger btn-sm" data-action="deleteDreamWorld">🗑 删除</button></div></div></details>
         </div></div>
 
@@ -44,7 +42,6 @@
 
             </div></div><div class="cardbody">
           
-          <p data-i18n="dream.preset.independent_hint" class="pk-muted-sm-mb-10">Presets are independent assets. Select one or more for the next dream; a world and its lorebook are optional.</p>
           <div class="pk-row-start-wrap">
             <select id="dream-preset-select" multiple size="5" onchange="onStandaloneDreamPresetChange()" aria-label="Dream jailbreak presets" class="pk-input-min-260"></select>
             <button class="btn btn-ghost btn-sm" data-i18n="dream.preset.save_selection" disabled data-action="saveStandaloneDreamPresetSelection">Save selected presets</button>
@@ -62,7 +59,6 @@
               <button class="btn btn-primary btn-sm" data-action="openDreamScenarioEditor" data-action-args='[null]' data-i18n="dream.scenario.create">＋ 新建剧本</button>
             </div></div><div class="cardbody">
           
-          <p class="admin-source-hint" data-i18n="dream.scenario.storage_hint">新建和编辑写入 userdata/characters/dream/scenarios；旧 data/dream/scenarios 仅作只读兼容来源。</p>
           <div id="dream-scenario-list"><div class="loading" data-i18n="common.loading">加载中…</div></div>
         </div></div>
 
@@ -71,9 +67,7 @@
               <button class="btn btn-primary btn-sm" data-action="saveDreamScenario" data-i18n="common.save">保存</button>
             </div></div><div class="cardbody">
 
-          <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="admin_editor.transfer">导入与导出</summary><div class="pk-mt-10"><div class="pk-muted-sm-mb-10" data-i18n="dream.scenario.editor_hint">
-            使用结构化表单创作阶段；YAML 是剧本权威格式，导入与导出由后端解析并规范化。载入表单后重新导出不会保留 YAML 注释。
-          </div>
+          <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="admin_editor.transfer">导入与导出</summary><div class="pk-mt-10">
           <div class="admin-toolbar dream-scenario-toolbar">
             <label class="field dream-scenario-import"><span data-i18n="dream.scenario.import_file">导入剧本文件</span><input type="file" id="ds-json-file" accept=".yaml,.yml,.json,application/yaml,text/yaml,application/json" data-i18n-aria-label="dream.scenario.import_file" aria-label="导入剧本文件" onchange="onDreamScenarioFileChange(this)"></label>
             <span id="ds-import-format" class="admin-source-hint" aria-live="polite" data-i18n="dream.scenario.import_format_none">未选择文件</span>
@@ -94,7 +88,6 @@
           <div class="cardhead dream-scenario-stages-header">
             <div>
               <h3 data-i18n="dream.scenario.private_truths">角色私密真相</h3>
-              <p class="admin-source-hint" data-i18n="dream.scenario.private_truths_hint">角色始终知道真相，但每个阶段分别控制隐藏、暗示或揭露；不会注入后续阶段正文。</p>
             </div>
             <button class="btn btn-ghost btn-sm" data-action="addDreamScenarioPrivateTruth" data-i18n="dream.scenario.add_private_truth">＋ 添加私密真相</button>
           </div>
@@ -114,7 +107,6 @@
 <div id="dream-authoring-mirror" class="is-hidden">
         <div class="card"><div class="cardhead"><h3>镜像模式（mirror）</h3></div><div class="cardbody">
 
-          <p data-i18n="admin_editor.mirror">镜像模式从用户隐性状态生成梦境意象，没有可编辑的世界或剧本。</p>
         </div></div>
       </div>
 

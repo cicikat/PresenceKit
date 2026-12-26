@@ -264,7 +264,7 @@ def test_setup_page_and_common_empty_state_are_localized():
 
     for key in (
         "setup.base.title",
-        "setup.owner.description",
+        "setup.owner.id_label",
         "model.embed.presets",
         "model.embed.route",
         "setup.optional_models.title",
@@ -302,7 +302,7 @@ def test_setup_page_and_common_empty_state_are_localized():
         key = button.get("data-i18n")
         assert key in _dictionary_keys(runtime, "zh-CN"), button
         assert key in _dictionary_keys(runtime, "en"), button
-    assert 'data-i18n-placeholder="setup.secret.keep"' in page
+    assert 'data-i18n-placeholder="setup.secret.keep"' not in page  # No instructions inside secret fields.
 
 
 def test_chinese_and_english_dictionaries_have_identical_semantic_keys():

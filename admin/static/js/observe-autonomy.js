@@ -330,7 +330,7 @@ async function loadSelfWakeupSettings() {
     document.getElementById('sw-max-steps').value = data.max_steps ?? '';
     document.getElementById('sw-max-active-pins').value = data.max_active_pins ?? '';
     document.getElementById('sw-total-timeout').value = data.total_timeout_s ?? '';
-    if (status) status.textContent = t('autonomy.self_wakeup.loaded', 'Settings loaded; changes apply without restart.');
+    if (status) status.textContent = '';
   } catch (error) {
     if (status) status.textContent = t('common.load_failed', '加载失败：{error}', {error: error.message});
   }

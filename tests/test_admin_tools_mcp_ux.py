@@ -34,7 +34,10 @@ def test_every_builtin_tool_has_bilingual_ui_description_without_changing_schema
     assert "tools.description.clear_midterm" in zh
     assert "仅在用户明确要求清除最近记忆时调用" in runtime
     assert "does not affect episodic memory or the stable profile" in runtime
-    assert "_toolUiDescription(tool)" in read_admin_client_source()
+    # Keep tool descriptions available to search without repeating them in each registry row.
+    source = read_admin_client_source()
+    assert "_toolUiDescription(tool)" not in source
+    assert 'data-tool-state="' in source
 
 
 def test_mcp_ux_preserves_remote_raw_boundary_and_domain_selector_contract():

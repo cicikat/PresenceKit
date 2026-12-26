@@ -1,5 +1,5 @@
 <div class="admin-page owner-turn-api-page">
-  <div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.devices">设备与连接</div><h1 class="page-title" data-i18n="owner_turn.title">接口与部署</h1><p class="pagehead-sub" data-i18n="mod.sub_owner-turn-api">外部接入、回执观测与部署预检。</p></div></div>
+  <div class="pagehead"><div class="pagehead-main"><div class="eyebrow" data-i18n="nav.category.devices">设备与连接</div><h1 class="page-title" data-i18n="owner_turn.title">接口与部署</h1></div></div>
 
   <div class="admin-toolbar owner-turn-tabs" role="tablist">
     <button type="button" class="btn btn-primary" data-action="ownerTurnSelectTab" data-action-args='["api"]' data-i18n="owner_turn.tab.api">Owner Turn API</button>
@@ -10,7 +10,6 @@
   <section id="owner-turn-tab-api" class="owner-turn-tab" role="tabpanel">
     <div class="card"><div class="cardhead"><div>
           <h3 data-i18n="owner_turn.api.title">Owner Turn API</h3>
-          <p class="admin-source-hint" data-i18n="owner_turn.api.security_hint">只显示协议元数据；token 明文不会出现在页面或接口返回中。</p>
         </div><span class="badge badge-accent" data-i18n="owner_turn.api.profile_badge">owner-input · v1</span></div><div class="cardbody">
       
       <div class="admin-field-grid owner-turn-contract-grid">
@@ -20,17 +19,15 @@
         <div><span class="admin-source-hint" data-i18n="owner_turn.api.profile">Profile</span><code>owner-input</code></div>
         <div><span class="admin-source-hint" data-i18n="owner_turn.api.version">Version</span><code>v1</code></div>
       </div>
-      <div class="admin-source-note" data-i18n="owner_turn.api.fields">字段：client_turn_id、message，以及可选 reply_to；upload_ids 当前明确不支持。</div>
     </div></div>
 
     <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.token_title">Owner-input token 元数据</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadOwnerTurnTokenMetadata" data-i18n="owner_turn.api.refresh">刷新</button></div><div class="cardbody">
       
-      <p class="admin-source-note" data-i18n="owner_turn.api.token_hint">来源于 Token 管理；这里只展示 label、停用状态、过期时间和 hash 前缀。</p>
       <div id="owner-turn-token-metadata" class="admin-result-panel"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       <button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-action-args='["auth-tokens"]' data-i18n="owner_turn.api.token_link">打开 Token 管理</button>
     </div></div>
 
-    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.templates_title">调用模板</h3><span class="badge" data-i18n="owner_turn.api.copy_hint">复制后在受保护的本地环境执行</span></div><div class="cardbody">
+    <div class="card"><div class="cardhead"><h3 data-i18n="owner_turn.api.templates_title">调用模板</h3></div><div class="cardbody">
       
       <div class="owner-turn-template-grid">
         <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="owner_turn.api.template_curl">curl</summary><pre id="owner-turn-template-curl" class="code-block"></pre><button type="button" class="btn btn-ghost btn-sm" data-action="copyOwnerTurnTemplate" data-action-args='["curl"]' data-i18n="owner_turn.api.copy">复制</button></details>
@@ -46,7 +43,7 @@
   </section>
 
   <section id="owner-turn-tab-observability" class="owner-turn-tab" role="tabpanel" hidden>
-    <div class="card"><div class="cardhead"><div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3><p class="admin-source-hint" data-i18n="owner_turn.obs.hint">只读、分页、脱敏；不展示正文、hash、prompt、工具参数或 token。</p></div></div><div class="cardbody">
+    <div class="card"><div class="cardhead"><div><h3 data-i18n="owner_turn.obs.title">Owner Turn receipt 观测</h3></div></div><div class="cardbody">
 
       <div class="admin-toolbar owner-turn-filters">
         <label class="field"><span data-i18n="owner_turn.obs.status">状态</span><select id="owner-turn-filter-status"><option value="" data-i18n="owner_turn.obs.all">全部</option><option value="running">running</option><option value="completed">completed</option><option value="failed">failed</option><option value="interrupted_unknown">interrupted_unknown</option></select></label>

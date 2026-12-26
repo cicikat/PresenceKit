@@ -29,26 +29,6 @@
       </div></div>
 <div class="card"><div class="cardhead"><h3 id="mr-profiles-heading">Routing Profiles</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openProfileModal">+ 新建/编辑 Profile</button></div><div class="cardbody">
 
-        <details class="pk-mb-sm">
-          <summary class="pk-clickable-muted">各 category 是干什么的？点开看</summary>
-          <div class="pk-muted-list">
-            <div><code class="pk-mono">event_edge_proposer</code> - Generates bounded, unreviewed relation candidates in the background; it never changes deterministic edges or recall.</div>
-            <div><code class="pk-mono">chat</code> —— 角色的正式回复，用户实际看到的每一句话。质量要求最高，建议配主力模型。</div>
-            <div><code class="pk-mono">sandbox_worker</code> <span data-i18n="routing.category.sandbox_worker">—— 云沙盒子代理（第三层）的专属模型：独立子代理在隔离沙盒里多步跑工具（写脚本/抓取/调试），不带角色人设与记忆。建议配强 Tool Calling 与代码推理的模型；未配置时回退 default_preset → chat。</span></div>
-            <div><code class="pk-mono">intent</code> —— 判断"要不要触发某个动作"的轻量辅助判断，不面向用户，配便宜模型即可。</div>
-            <div><code class="pk-mono">probe</code> —— 每轮先判断要不要调用工具的轻量"探针"调用，配便宜模型即可。</div>
-            <div><code class="pk-mono">summary</code> —— 生成摘要（压缩长对话、总结一局陪玩/一场梦），配便宜模型即可。</div>
-            <div><code class="pk-mono">detect_emotion</code> <span data-i18n="routing.affective_hint">—— 发送后评价真实对话的混合情绪与认知重评；爱意探针也复用此路由，支持闭合决策模型。</span></div>
-            <div><code class="pk-mono">consolidation</code> —— 把短期记忆整理沉淀为长期记忆、提炼关系事实等后台整理，配便宜模型即可。</div>
-            <div><code class="pk-mono">perform</code> —— 把回复文字映射成动作/表情演出指令（只有开启"表演意图映射"功能时才会用到）。</div>
-            <div><code class="pk-mono">monologue</code> <span data-i18n="routing.category.monologue">—— 前置独白：角色说话前的内心独白草稿（只有开启思考链时才会用到）。未单独映射时按 default_preset → chat → 第一个 preset 解析，不是“直接回落 chat”。</span></div>
-            <div><code class="pk-mono">sensor_judge</code> <span data-i18n="routing.category.sensor_judge">—— 后台 sensor 裁决；未配置时沿用 intent / chat。短超时、零 SDK 重试。</span></div>
-            <div><code class="pk-mono">ime_judge</code> <span data-i18n="routing.category.ime_judge">—— IME 活动和有价值线索判断；未配置时沿用 sensor_judge / intent / chat。</span></div>
-            <div><code class="pk-mono">minecraft_reaction</code> <span>—— Minecraft 快速动作判断，可选小模型 JSON 或 Jev 原生 systemone 预设；3秒总预算、零SDK重试，主模型负责角色表达。</span></div>
-            <div><code class="pk-mono">rpg_kp</code> <span data-i18n="routing.category.rpg_kp">—— RPG Dream 中立裁决（KP）；未配置时回退 chat。30 秒超时、零 SDK 重试。</span></div>
-            <div><code class="pk-mono">scenario_reconcile</code> <span data-i18n="routing.category.scenario_reconcile">—— 场景梦回合后的语义阶段校准；只允许保守地停留或推进相邻阶段。</span></div>
-          </div>
-        </details>
         <div id="mr-profiles-body"><div class="loading">加载中…</div></div>
       </div></div>
 <section class="card" id="mr-thinking-card"><div class="cardhead"><h3 data-i18n="settings_center.reasoning">思考</h3><button class="btn btn-ghost btn-sm" data-action="loadThinkingSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
@@ -100,20 +80,20 @@
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.connection">连接</th><th data-i18n="routing.kind">类型</th><th>Provider</th><th data-i18n="status.vision.model">模型</th><th data-i18n="routing.is_local">本地模型</th><th data-i18n="common.status">状态</th><th data-i18n="common.actions">操作</th></tr></thead><tbody id="vision-connections-body"></tbody></table></div>
       <div class="vision-editor" id="vision-image-editor" hidden>
         <div class="cardhead"><h3 id="image-preset-editor-title" data-i18n="status.vision.title">视觉模型配置（图片识别）</h3><button class="btn btn-primary btn-sm" data-action="saveImagePreset" data-i18n="common.save">保存</button></div>
-        <div class="form-row"><label class="field"><span data-i18n="routing.connection_name">连接名</span><input id="image-preset-name" type="text" autocomplete="off" placeholder="本地连接别名，如 local_vision" data-i18n-placeholder="routing.connection_placeholder"><small data-i18n="routing.connection_hint">内部别名：字母开头，最多 64 字符；完整模型 ID 填在下方「模型」。</small></label><label class="field"><span data-i18n="routing.kind">类型</span><select id="image-preset-kind"><option value="vision" data-i18n="routing.kind.vision">视觉理解</option><option value="ocr">OCR</option></select></label></div>
+        <div class="form-row"><label class="field"><span data-i18n="routing.connection_name">连接名</span><input id="image-preset-name" type="text" autocomplete="off"></label><label class="field"><span data-i18n="routing.kind">类型</span><select id="image-preset-kind"><option value="vision" data-i18n="routing.kind.vision">视觉理解</option><option value="ocr">OCR</option></select></label></div>
         <div id="image-vision-fields">
         <div class="form-row"><label class="field"><span data-i18n="status.vision.enable">启用</span><input type="checkbox" id="vision-enabled"></label><label class="field"><span data-i18n="settings_center.api_protocol">API 协议</span><select id="vision-api-protocol"><option value="chat_completions">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option><option value="anthropic_messages">Anthropic Messages</option></select></label></div>
-        <div class="form-row"><label class="field"><span>Provider</span><select id="vision-provider"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="glm">GLM</option><option value="custom" data-i18n="status.vision.custom">自定义</option></select></label><label class="field"><span data-i18n="status.vision.model">模型</span><input type="text" id="vision-model-select" list="vision-model-options" placeholder="完整模型 ID，可含 / 和 :" data-i18n-placeholder="routing.model_placeholder"><datalist id="vision-model-options"></datalist></label><button class="btn btn-ghost btn-sm" data-action="discoverVisionModels" type="button" data-i18n="routing.discover_models">读取可用模型</button><span id="vision-model-discovery-status" role="status"></span></div>
-        <div class="form-row"><label class="field"><span>API Key</span><input type="password" id="vision-api-key" autocomplete="off" placeholder="留空则保留已有 API Key" data-i18n-placeholder="status.vision.key_placeholder"></label><label class="field"><span>Base URL</span><input type="url" id="vision-base-url"></label></div>
-        <label class="field"><span data-i18n="routing.camera_private_endpoint">摄像头授权的私网端点</span><input type="url" id="vision-camera-private-endpoint"><small data-i18n="routing.camera_private_hint">默认留空。仅在确认节点位于可信加密私网后，填入与 Base URL 相同的私网 IP 地址。清空后撤销授权。</small></label>
+        <div class="form-row"><label class="field"><span>Provider</span><select id="vision-provider"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="glm">GLM</option><option value="custom" data-i18n="status.vision.custom">自定义</option></select></label><label class="field"><span data-i18n="status.vision.model">模型</span><input type="text" id="vision-model-select" list="vision-model-options"><datalist id="vision-model-options"></datalist></label><button class="btn btn-ghost btn-sm" data-action="discoverVisionModels" type="button" data-i18n="routing.discover_models">读取可用模型</button><span id="vision-model-discovery-status" role="status"></span></div>
+        <div class="form-row"><label class="field"><span>API Key</span><input type="password" id="vision-api-key" autocomplete="off"></label><label class="field"><span>Base URL</span><input type="url" id="vision-base-url"></label></div>
+        <label class="field"><span data-i18n="routing.camera_private_endpoint">摄像头授权的私网端点</span><input type="url" id="vision-camera-private-endpoint"></label>
         </div>
         <div id="image-ocr-fields" hidden>
         <div class="form-row"><label class="field"><span>Provider</span><select id="ocr-provider"><option value="glm">GLM</option><option value="custom">自定义</option></select></label></div>
         <div class="form-row"><label class="field"><span data-i18n="settings_center.api_protocol">API 协议</span><select id="ocr-protocol"><option value="glm_layout_parsing">GLM Layout Parsing</option><option value="chat_completions">OpenAI Chat Completions</option></select></label><label class="field"><span>模型</span><input type="text" id="ocr-model" placeholder="glm-ocr"></label></div>
-        <div class="form-row"><label class="field" id="ocr-endpoint-field"><span data-i18n="settings_center.endpoint_url">Endpoint URL（完整地址）</span><input id="ocr-endpoint" type="url"></label><label class="field" id="ocr-base-field" hidden><span>Base URL</span><input id="ocr-base-url" type="url"></label><label class="field"><span>API Key <small id="ocr-key-state"></small></span><input id="ocr-api-key" type="password" autocomplete="off" placeholder="留空则保留已有 API Key"></label></div>
+        <div class="form-row"><label class="field" id="ocr-endpoint-field"><span data-i18n="settings_center.endpoint_url">Endpoint URL（完整地址）</span><input id="ocr-endpoint" type="url"></label><label class="field" id="ocr-base-field" hidden><span>Base URL</span><input id="ocr-base-url" type="url"></label><label class="field"><span>API Key <small id="ocr-key-state"></small></span><input id="ocr-api-key" type="password" autocomplete="off"></label></div>
         <p>请求地址：<code id="ocr-request-url" class="settings-url">-</code></p>
         </div>
-        <div class="form-row"><label class="field"><span data-i18n="routing.is_local">本地模型</span><input type="checkbox" id="image-preset-is-local"><small data-i18n="routing.is_local_hint">本机或局域网连接请勾选本地模型。</small><small id="image-preset-is-local-warn" class="warn" role="status" hidden></small></label></div>
+        <div class="form-row"><label class="field"><span data-i18n="routing.is_local">本地模型</span><input type="checkbox" id="image-preset-is-local"><small id="image-preset-is-local-warn" class="warn" role="status" hidden></small></label></div>
       </div>
       <select id="image-recognition-mode" hidden><option value="vision">vision</option><option value="ocr">ocr</option></select>
       <button hidden data-action="saveImageRoute" data-i18n="common.save" type="button"></button>
@@ -123,13 +103,12 @@
 
   <p id="image-recognition-state" role="status"></p>
   <p id="vision-video-summary" role="status" data-i18n="routing.video_unconfigured">视频电话视觉未配置，摄像头预览仍可用。</p>
-  <p data-i18n="routing.video_local_hint">视频通话默认仅使用本机 HTTP 视觉连接。管理员可授权一个私网端点用于摄像头，两者均使用 OpenAI Chat Completions。</p>
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.purpose">用途</th><th data-i18n="routing.connection">连接</th></tr></thead><tbody id="image-routes-body"></tbody></table></div>
 
 </div></section>
 <section class="card" id="inference-gpu-limits-card"><div class="cardhead"><h3 data-i18n="routing.gpu_limits">推理 GPU 并发组</h3><div><button class="btn btn-ghost btn-sm" data-action="loadInferenceGpuLimits" data-i18n="common.refresh">刷新</button><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveInferenceGpuLimits" data-i18n="common.save">保存</button></div></div><div class="cardbody">
 
-  <label class="field"><span data-i18n="routing.gpu_limits_hint">默认留空对象 {}。将同一 GPU 的 VLM、STT 和 TTS 连接地址归到一组，填 origins（协议、主机和端口）与 max_concurrency（1–16）。保存后生效，清空恢复原有调度。</span><textarea id="inference-gpu-limits" rows="5" placeholder="{&quot;gpu_a&quot;:{&quot;origins&quot;:[&quot;http://gpu.example:8000&quot;],&quot;max_concurrency&quot;:1}}">{}</textarea></label>
+  <label class="field"><span data-i18n="routing.gpu_limits">推理 GPU 并发组</span><textarea id="inference-gpu-limits" rows="5" placeholder="{&quot;gpu_a&quot;:{&quot;origins&quot;:[&quot;http://gpu.example:8000&quot;],&quot;max_concurrency&quot;:1}}">{}</textarea></label>
   <pre id="inference-gpu-status" role="status"></pre>
 </div></section>
 
@@ -211,14 +190,13 @@
 <div class="card"><div class="cardhead"><h3 id="stt-routing-heading" data-i18n="model.stt.route">Routing · 语音消息</h3></div><div class="cardbody">
   <label class="checkbox-row"><input id="stt-enabled" type="checkbox"><span data-i18n="stt.enabled">启用语音感知</span></label>
   <label class="field"><span data-i18n="stt.purpose">语音消息使用连接</span><select id="stt-route"></select></label>
-  <label class="field"><span data-i18n="stt.fallback">语音消息备用连接</span><select id="stt-fallback"></select><small data-i18n="stt.fallback_hint">默认不发送到备用连接。显式选择后，主连接遇到连接失败、超时或 HTTP 502–504 才发送到备用连接一次。清空即关闭。</small></label>
+  <label class="field"><span data-i18n="stt.fallback">语音消息备用连接</span><select id="stt-fallback"></select></label>
   <button class="btn btn-ghost pk-detail-secondary" data-action="saveSttPurpose" data-i18n="stt.route_save">保存用途与开关</button>
   <details><summary data-i18n="local_runtime.effective.title">实际生效状态</summary><pre id="stt-state"></pre></details>
 </div></div>
 <div class="card">
   <div class="cardhead"><h3 id="stt-vocabulary-heading" data-i18n="stt.vocabulary.title">自定义识别词</h3><button class="btn btn-ghost btn-sm" data-action="loadSttVocabulary" data-i18n="common.refresh">刷新</button></div>
   <div class="cardbody">
-  <p data-i18n="stt.vocabulary.hint">每行填写“拼音或常见误识别词 =&gt; 正确写法”，例如 jiao se =&gt; 角色名。保存后作为转写提示，并只替换明确匹配的词；不会根据声调猜测名字。</p>
   <label class="checkbox-row"><input id="stt-vocabulary-enabled" type="checkbox"><span data-i18n="stt.vocabulary.enabled">启用自定义识别词</span></label>
   <label class="field"><span data-i18n="stt.vocabulary.mapping">读音或误识别词映射（最多 32 行）</span><textarea id="stt-vocabulary-lines" rows="5" placeholder="jiao se => 角色名" data-i18n-placeholder="stt.vocabulary.placeholder"></textarea></label>
   <button class="btn btn-ghost pk-detail-secondary" data-action="saveSttVocabulary" data-i18n="stt.vocabulary.save">保存自定义词</button>
@@ -248,7 +226,6 @@
       <input type="number" id="local-runtime-timeout" min="5" max="120" step="1">
     </label>
   </div>
-  <p class="pk-muted-sm-mb-12" id="local-runtime-engine-note"></p>
 
   <div id="local-runtime-whisper-group">
     <div class="form-row">
@@ -261,8 +238,6 @@
         <select id="local-runtime-device"></select>
       </label>
     </div>
-    <p class="pk-muted-sm-mb-12" id="local-runtime-size-note"></p>
-    <p class="pk-muted-sm-mb-12" id="local-runtime-device-note"></p>
     <div class="form-row">
       <label class="field">
         <span data-i18n="local_runtime.field.compute_type">计算精度</span>
@@ -273,8 +248,6 @@
         <input type="number" id="local-runtime-beam-size" min="1" max="10" step="1">
       </label>
     </div>
-    <p class="pk-muted-sm-mb-12" id="local-runtime-compute-note"></p>
-    <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.beam_note">beam_size 越大越准但越慢；延迟要紧时可调小。第一次换更大的模型可能要联网下载权重，保存会等到加载完成，可能需要几分钟。</p>
   </div>
 
   <div id="local-runtime-sherpa-group" hidden>
@@ -295,7 +268,6 @@
         <select id="local-runtime-sherpa-decoding"></select>
       </label>
     </div>
-    <p class="pk-muted-sm-mb-12" id="local-runtime-sherpa-decoding-note"></p>
     <div class="form-row">
       <label class="field">
         <span data-i18n="local_runtime.sherpa.num_threads">计算线程数（1–16）</span>
@@ -324,7 +296,6 @@
       <span data-i18n="local_runtime.sherpa.download_base">模型下载源（访问 HuggingFace 不通时可填镜像地址；下载内容仍会按 SHA-256 校验）</span>
       <input type="text" id="local-runtime-sherpa-base" autocomplete="off" spellcheck="false">
     </label>
-    <p class="pk-muted-sm-mb-12" data-i18n="local_runtime.sherpa.note">sherpa-onnx 只做整段离线转写，不是边说边出字。它会按停顿切句、用束搜索解码，并折叠异常连续重复；专有名词词表会作为热词偏置（只在束搜索下生效）。选了它而加载失败时不会偷偷换回 Whisper，会明确报错。</p>
   </div>
 
   <div id="local-runtime-result" role="status" aria-live="polite"></div>
@@ -367,22 +338,19 @@
     <label class="field"><span data-i18n="status.tts.api_url">API URL</span><input type="url" id="tts-api-url" placeholder="http://tts.example:9880"></label>
   </div>
   <label class="field"><span data-i18n="tts_config.gsv_version">GPT-SoVITS 版本路由</span><select id="tts-gsv-version" onchange="onTtsVersionChange()"><option value="auto" data-i18n="tts_config.gsv_auto">自动（沿用旧配置）</option><option value="v2">v2</option><option value="v3">v3</option><option value="v2Pro">v2Pro</option><option value="v2ProPlus">v2ProPlus</option></select></label>
-  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.gsv_version_hint">每个版本分别保存 GPT 与 SoVITS 权重。明确版本须配齐两项；自动沿用旧权重与底模回退。实际模型架构由 GPT-SoVITS 从权重识别。</p>
   <div class="form-row">
     <label class="field"><span data-i18n="status.tts.ref_audio">参考音频资源</span><select id="tts-ref-audio" onchange="onTtsReferenceAudioChange()"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
     <label class="field"><span data-i18n="status.tts.gpt_model">GPT 模型资源</span><select id="tts-gpt-model-path"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
     <label class="field"><span data-i18n="status.tts.sovits_model">SoVITS 模型资源</span><select id="tts-sovits-model-path"><option value="" data-i18n="status.tts.unselected">未选择</option></select></label>
   </div>
   <label class="field"><span data-i18n="status.tts.ref_text">参考文本</span><input type="text" id="tts-prompt-text" placeholder="参考音频对应文本" data-i18n-placeholder="status.tts.ref_placeholder"></label>
-  <p class="pk-muted-sm-mb-12" data-i18n="tts_config.reference_text_hint">每份参考音频可保存独立的手填文本；切换音频时自动带出其文本，保存后该角色合成使用这组配对。</p>
   <label for="tts-speed" class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="pk-range-full" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
-  <div class="config-item-meta"><span data-i18n="tts_config.resource_source">来源：用户私有 authored 资产 / 当前 provider</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
 </div></div>
 <details class="card tts-advanced" id="tts-advanced-panel">
   <summary data-i18n="tts_config.advanced_title">高级 Provider 参数</summary>
-  <label class="field"><span data-i18n="tts_config.api_key">Provider API Key（只写入）</span><input type="password" id="tts-provider-api-key" autocomplete="new-password" placeholder="留空则保留已有值" data-i18n-placeholder="setup.secret.keep"></label>
+  <label class="field"><span data-i18n="tts_config.api_key">Provider API Key（只写入）</span><input type="password" id="tts-provider-api-key" autocomplete="new-password"></label>
   <label class="field"><span data-i18n="status.tts.provider_params">其他 Provider 参数</span><div id="tts-provider-params"></div></label>
-  <label class="field"><span data-i18n="tts_config.gsv_node_url">GPT-SoVITS 私网节点 URL</span><input id="tts-gsv-node-url" type="url"><small data-i18n="tts_config.gsv_node_hint">默认留空，沿用本地 Gradio。配置后须填节点令牌，并在其他 Provider 参数中以 JSON 对象配置 node_resources，将已选资源映射为节点上的逻辑 ID。</small></label>
+  <label class="field"><span data-i18n="tts_config.gsv_node_url">GPT-SoVITS 私网节点 URL</span><input id="tts-gsv-node-url" type="url"></label>
   <button type="button" class="btn btn-ghost btn-sm" data-action="addTtsProviderParam" data-i18n="status.tts.add_param">新增参数</button>
   <label class="field"><span data-i18n="tts_config.emotion_tiers">情绪分档参数</span><div id="tts-emotion-tiers"></div></label>
 </details>
@@ -401,12 +369,11 @@
 <div class="card pk-detail-primary"><div class="cardhead"><h3 id="embed-routing-heading" data-i18n="model.embed.route">Routing · 记忆检索</h3><span id="setup-embedding-status" class="pk-muted-sm"></span></div><div class="cardbody">
   <label class="field"><span data-i18n="routing.default_preset">默认 Preset</span><select id="embed-route"></select></label>
   <button class="btn btn-primary btn-sm" data-action="activateEmbeddingPreset" data-i18n="pk.detail.switch_route">切换方案</button>
-  <small data-i18n="embed.rebuild">更换模型或维度后需重建向量索引。</small>
 </div></div>
 <div class="card"><div class="cardhead"><h3 id="embed-presets-heading" data-i18n="model.embed.presets">Presets · 向量连接</h3><button class="btn btn-ghost btn-sm" data-action="newEmbeddingPreset" data-i18n="routing.image_preset.new">+ 新建连接</button></div><div class="cardbody">
         <div class="form-row">
           <label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="embed-saved" onchange="selectEmbeddingPreset()"></select></label>
-          <label class="field"><span data-i18n="stt.name">连接名</span><input type="text" id="embed-name" maxlength="64" data-i18n-placeholder="embed.direct" placeholder="留空直接更新当前配置"></label>
+          <label class="field"><span data-i18n="stt.name">连接名</span><input type="text" id="embed-name" maxlength="64"></label>
         </div>
         <div class="form-row col-1">
           <label class="field">
@@ -427,7 +394,7 @@
         <div class="form-row col-1">
           <label class="field">
             <span>api_key <span id="setup-embed-key-state" class="pk-muted-xs"></span></span>
-            <input type="password" id="setup-embed-api-key" placeholder="留空=不修改已有值" data-i18n-placeholder="setup.secret.keep">
+            <input type="password" id="setup-embed-api-key">
           </label>
         </div>
         <div class="modal-footer pk-footer-start-xs">

@@ -4,7 +4,7 @@ async function loadObservePromptUidList() {
     const d = await api('GET', '/observe/prompt-layers');
     const uids = d.uids || [];
     if (!uids.length) {
-      listEl.textContent = '暂无快照（发送一条消息后刷新）';
+      listEl.textContent = '暂无快照';
     } else {
       renderUidQuickLinks(listEl, '有快照的 uid：', uids, 'obs-prompt-uid', loadObservePrompt);
     }
@@ -264,7 +264,7 @@ async function loadPromptAblation() {
           ${isOff && !isAlwaysOn ? 'checked' : ''} ${isAlwaysOn ? 'disabled' : ''}>
         <code style="font-size:11px;background:var(--bg-secondary);padding:1px 5px;border-radius:3px">${escapeHtml(layer)}</code>
         <span style="font-size:12px;color:var(--muted)">${escapeHtml(desc||'')}</span>
-        ${isAlwaysOn ? '<span style="font-size:11px;color:var(--muted)">（不可消融）</span>' : ''}
+        ${isAlwaysOn ? '<span style="font-size:11px;color:var(--muted)">不可消融</span>' : ''}
         ${warnHtml}
       </label>`;
     }).join('');

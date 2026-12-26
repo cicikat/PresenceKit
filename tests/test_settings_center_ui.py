@@ -65,8 +65,9 @@ def test_feature_center_groups_category_switches():
     assert "settings_center.perception_and_computer_actions" in source
     assert "settings_center.output_and_interaction" in source
     assert "settings_center.external_capabilities" in source
-    assert "centerFlagNote(item,name)" in source
-    assert "flag.self_management_hint" in source
+    # Switches retain their state and actions without explanatory copy.
+    assert "data-center-state" in source
+    assert "flag.self_management_hint" not in source
     assert 'id="metamode-ttl"' not in device
     assert "status.dangermode.ttl" not in device
     assert 'data-action-args=\'["output-settings"]\'' not in page

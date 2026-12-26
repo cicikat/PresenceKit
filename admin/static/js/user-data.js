@@ -149,10 +149,8 @@ async function loadUserDataPage() {
     const body = meta.id === 'sticker' || meta.id === 'sticker_pack'
       ? renderStickerGroups(rows, meta)
       : renderAssetList(rows, meta);
-    const note = meta.desktop_available === false ? ui('category_note.backend_only', 'Uploads are stored by the backend; desktop consumption is not connected yet.') : '';
     return `<article class="card user-data-category" data-category="${escapeHtml(meta.id)}">
       <div class="cardhead"><div><h3>${escapeHtml(ui(`category.${meta.id}`, meta.label || meta.id))}</h3><p class="user-data-category-summary">${ui('category_summary', '{count} assets · {sources} · {scope}', {count: rows.length, sources, scope})}</p></div><span class="badge badge-accent">${rows.length}</span></div>
-      ${note ? `<p class="admin-source-note">${note}</p>` : ''}
       ${body}
     </article>`;
   };
@@ -162,7 +160,7 @@ async function loadUserDataPage() {
     if (!groupCategories.length) return '';
     const count = groupCategories.reduce((total, category) => total + assetsFor(category.id).length, 0);
     return `<section class="user-data-group" data-asset-group="${escapeHtml(group)}">
-      <div class="user-data-group-head"><div><h2>${escapeHtml(groupLabel(group))}</h2><p>${ui(`group.${group}.hint`, '')}</p></div><span class="badge badge-accent">${ui('group_count', '{count} assets', {count})}</span></div>
+      <div class="user-data-group-head"><div><h2>${escapeHtml(groupLabel(group))}</h2></div><span class="badge badge-accent">${ui('group_count', '{count} assets', {count})}</span></div>
       <div class="user-data-category-grid">${groupCategories.map(category => renderCategory(category, assets.filter(asset => asset.category === category.id))).join('')}</div>
     </section>`;
   };
@@ -170,7 +168,7 @@ async function loadUserDataPage() {
   const renderUploadField = (meta, field, charId) => {
     const id = `user-data-upload-${field}`;
     if (field === 'file') {
-      return `<label class="field"><span>${fieldLabel('file')}</span><input type="file" id="${id}" accept="${escapeHtml(meta.accept || '')}" required><small class="user-data-field-hint">${escapeHtml((meta.extensions || []).join(', ') || ui('file.any', 'Supported files'))} · ${ui('max_size', 'max {size}', {size: _userDataFormatSize(meta.max_bytes)})}</small></label>`;
+      return `<label class="field"><span>${fieldLabel('file')}</span><input type="file" id="${id}" accept="${escapeHtml(meta.accept || '')}" required></label>`;
     }
     if (field === 'char_id') {
       return `<label class="field"><span>${fieldLabel('char_id')}</span><input type="text" id="${id}" value="${escapeHtml(charId || '')}" placeholder="char_id" required></label>`;
@@ -185,7 +183,7 @@ async function loadUserDataPage() {
       const category = field === 'pack' ? 'sticker_pack' : meta.id;
       const values = [...new Set(assetsFor(category).map(asset => asset.scope?.[field]).filter(Boolean))].sort();
       const listId = `${id}-options`;
-      return `<label class="field"><span>${fieldLabel(field)}</span><input type="text" id="${id}" list="${listId}" placeholder="${field}" required><datalist id="${listId}">${values.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist><small class="user-data-field-hint">${ui('safe_id_hint', 'Use a safe ID; existing values can be selected.')}</small></label>`;
+      return `<label class="field"><span>${fieldLabel(field)}</span><input type="text" id="${id}" list="${listId}" placeholder="${field}" required><datalist id="${listId}">${values.map(value => `<option value="${escapeHtml(value)}"></option>`).join('')}</datalist></label>`;
     }
     return `<label class="field"><span>${fieldLabel(field)}</span><input type="text" id="${id}" placeholder="${field}" required></label>`;
   };
@@ -199,7 +197,7 @@ async function loadUserDataPage() {
       root.replaceChildren();
       return;
     }
-    root.innerHTML = `<div class="form-row user-data-upload-grid">${meta.upload_fields.map(field => renderUploadField(meta, field, document.getElementById('user-data-char')?.value || '')).join('')}</div><p class="admin-source-note user-data-upload-note">${meta.desktop_available === false ? ui('upload.backend_only', 'This category is backend-only / partial until the desktop consumer contract exists.') : ui('upload.canonical_note', 'New uploads are written to canonical user data; legacy and bundled sources stay read-only.')}</p>`;
+    root.innerHTML = `<div class="form-row user-data-upload-grid">${meta.upload_fields.map(field => renderUploadField(meta, field, document.getElementById('user-data-char')?.value || '')).join('')}</div>`;
   };
 
   const render = async () => {
@@ -214,7 +212,7 @@ async function loadUserDataPage() {
         try { bindings = await api('GET', `/character/${encodeURIComponent(charId)}/asset-bindings`); } catch (_error) { /* Optional role binding detail. */ }
       }
       pageData = {categories: data.categories || [], assets: data.assets || [], bindings, errors: data.errors || []};
-      el.innerHTML = `<div class="card user-data-toolbar"><div class="admin-toolbar"><label class="field"><span>${ui('character', 'Character')}</span><input type="text" id="user-data-char" value="${escapeHtml(charId)}" placeholder="char_id"></label><button type="button" class="btn btn-ghost btn-sm" data-action="reloadUserData">${ui('refresh', 'Refresh')}</button></div><p class="admin-source-note">${ui('toolbar_note', 'The inventory is grouped by logical category. Physical roots are intentionally not shown.')}</p></div>`;
+      el.innerHTML = `<div class="card user-data-toolbar"><div class="admin-toolbar"><label class="field"><span>${ui('character', 'Character')}</span><input type="text" id="user-data-char" value="${escapeHtml(charId)}" placeholder="char_id"></label><button type="button" class="btn btn-ghost btn-sm" data-action="reloadUserData">${ui('refresh', 'Refresh')}</button></div></div>`;
       el.insertAdjacentHTML('beforeend', `<div class="user-data-groups">${USER_DATA_GROUP_ORDER.map(group => renderGroup(group, pageData.categories, pageData.assets)).join('')}</div>`);
       for (const error of pageData.errors) {
         const host = el.querySelector(`[data-category="${error.category}"]`);
@@ -226,8 +224,8 @@ async function loadUserDataPage() {
           host.append(notice);
         }
       }
-      el.insertAdjacentHTML('beforeend', `<div class="card user-data-upload"><div class="cardhead"><div><h2>${ui('upload.title', 'Upload authored asset')}</h2><p class="user-data-category-summary">${ui('upload.subtitle', 'Only fields required by the selected category are shown.')}</p></div></div><div class="form-row"><label class="field"><span>${ui('upload.category', 'Asset category')}</span><select id="user-data-upload-category">${pageData.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(categoryLabel(category.id))}</option>`).join('')}</select></label></div><div id="user-data-upload-fields"></div><div class="admin-action-group"><button type="button" class="btn btn-primary" data-action="uploadUserDataAsset">${ui('upload.action', 'Upload')}</button></div><div id="user-data-status" class="admin-status-text" aria-live="polite"></div></div>`);
-      el.insertAdjacentHTML('beforeend', `<details class="card user-data-advanced"><summary>${ui('advanced.title', 'Advanced inventory table')}</summary><p class="admin-source-note">${ui('advanced.note', 'Diagnostic view only; the grouped cards above are the primary interface.')}</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${ui('logical_id', 'Logical ID')}</th><th>${ui('category', 'Category')}</th><th>${ui('scope.label', 'Scope')}</th><th>${ui('source', 'Source')}</th><th>${ui('status', 'Status')}</th><th>${ui('size', 'Size')}</th><th>${ui('updated_at', 'Updated')}</th></tr></thead><tbody>${pageData.assets.length ? pageData.assets.map(asset => `<tr><td>${escapeHtml(asset.logical_id)}</td><td>${escapeHtml(categoryLabel(asset.category))}</td><td>${renderScope(asset, findCategory(asset.category))}</td><td>${escapeHtml(ui(`source.${_userDataSourceKey(asset.source)}`, asset.source || 'unknown'))}</td><td>${renderStatusBadges(asset, findCategory(asset.category))}</td><td>${_userDataFormatSize(asset.size)}</td><td>${asset.updated_at ? escapeHtml(new Date(Number(asset.updated_at) * 1000).toLocaleString()) : '—'}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">${ui('empty.all', 'No assets found.')}</td></tr>`}</tbody></table></div></details>`);
+      el.insertAdjacentHTML('beforeend', `<div class="card user-data-upload"><div class="cardhead"><div><h2>${ui('upload.title', 'Upload authored asset')}</h2></div></div><div class="form-row"><label class="field"><span>${ui('upload.category', 'Asset category')}</span><select id="user-data-upload-category">${pageData.categories.map(category => `<option value="${escapeHtml(category.id)}">${escapeHtml(categoryLabel(category.id))}</option>`).join('')}</select></label></div><div id="user-data-upload-fields"></div><div class="admin-action-group"><button type="button" class="btn btn-primary" data-action="uploadUserDataAsset">${ui('upload.action', 'Upload')}</button></div><div id="user-data-status" class="admin-status-text" aria-live="polite"></div></div>`);
+      el.insertAdjacentHTML('beforeend', `<details class="card user-data-advanced"><summary>${ui('advanced.title', 'Advanced inventory table')}</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th>${ui('logical_id', 'Logical ID')}</th><th>${ui('category', 'Category')}</th><th>${ui('scope.label', 'Scope')}</th><th>${ui('source', 'Source')}</th><th>${ui('status', 'Status')}</th><th>${ui('size', 'Size')}</th><th>${ui('updated_at', 'Updated')}</th></tr></thead><tbody>${pageData.assets.length ? pageData.assets.map(asset => `<tr><td>${escapeHtml(asset.logical_id)}</td><td>${escapeHtml(categoryLabel(asset.category))}</td><td>${renderScope(asset, findCategory(asset.category))}</td><td>${escapeHtml(ui(`source.${_userDataSourceKey(asset.source)}`, asset.source || 'unknown'))}</td><td>${renderStatusBadges(asset, findCategory(asset.category))}</td><td>${_userDataFormatSize(asset.size)}</td><td>${asset.updated_at ? escapeHtml(new Date(Number(asset.updated_at) * 1000).toLocaleString()) : '—'}</td></tr>`).join('') : `<tr><td colspan="7" class="empty">${ui('empty.all', 'No assets found.')}</td></tr>`}</tbody></table></div></details>`);
       renderUploadFields();
       document.getElementById('user-data-upload-category')?.addEventListener('change', renderUploadFields);
       bindPageActions(el);

@@ -198,8 +198,8 @@ async function refreshListeningPlayer() {
     const control = document.getElementById('listening-control-state');
     if (control) {
       control.textContent = state.music_control_enabled
-        ? t('listening_player.control_on', 'music_control 已开启；命令会被接受，实际出声仍看本页 audio。')
-        : t('listening_player.control_off', 'music_control 默认关闭。可绑定宿主并导入歌曲，但播放命令会被拒绝。');
+        ? designText('播放控制已开启', 'Playback controls enabled')
+        : designText('播放控制已关闭', 'Playback controls disabled');
     }
     const sessionEl = document.getElementById('listening-session');
     if (sessionEl) sessionEl.textContent = JSON.stringify(state.session || {}, null, 2);
