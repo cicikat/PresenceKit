@@ -119,7 +119,6 @@ def _read_fallbacks(block: dict, presets: dict, routes: dict) -> dict:
         if presets[name].get("kind") != "vision":
             continue
         if purpose == "chat_upload":
-            from core.chat_images import local_only
             primary = presets.get(routes.get(purpose), {})
             if primary.get("kind") != "vision" or not local_only(presets[name]):
                 continue
@@ -142,6 +141,9 @@ def snapshot(config: dict | None = None) -> dict:
         diagnostics = {}
         if purpose in CAMERA_PURPOSES:
             ready = video_call_ready(preset)[0]
+        elif purpose == "chat_upload":
+            ready = connection_ready(preset) if preset else False
+            diagnostics["native_policy"] = chat_upload_plan("preview", config=config)["skip"]
         elif purpose == "artifact_vision":
             raw = (config.get("image_presets") or {}).get("routes") or {}
             ready = preset.get("kind") == "vision" and connection_ready(preset)
@@ -225,6 +227,48 @@ def resolve_purpose_chain(purpose: str, config: dict | None = None) -> list[dict
                       "ready": connection_ready(preset),
                       "synthesized": cat["synthesized"]})
     return chain
+
+
+def local_only(config):
+    from core.model_network import is_loopback_url, private_node_url
+    url = config.get("base_url") or ""
+    return bool(config.get("is_local") or is_loopback_url(url) or private_node_url(url))
+
+
+def chat_upload_plan(operation, *, char_id=None, target=None, config=None):
+    """One policy for direct attachment and text-producing chat image operations."""
+    from types import SimpleNamespace
+    from core import config_loader, image_input, model_registry
+    cfg = config_loader.get_config() if config is None else config
+    chain = resolve_purpose_chain("chat_upload", cfg)
+    if operation not in {"turn", "caption", "index", "reread", "preview"}:
+        raise ValueError(operation)
+    if not chain:
+        return {"routes": [], "skip": "unconfigured"}
+    primary = chain[0]
+    if operation not in {"turn", "preview"}:
+        reason = "description_required"
+    elif (cfg.get("image_presets") or {}).get("chat_native", True) is not True:
+        reason = "disabled"
+    elif primary["kind"] != "vision":
+        reason = "ocr"
+    elif local_only(primary["config"]):
+        reason = "local_only"
+    elif operation == "preview":
+        reason = "conditional"
+    else:
+        if target is None:
+            try:
+                target = SimpleNamespace(**model_registry.resolve_category_info("chat", char_id=char_id))
+            except (ValueError, KeyError, RuntimeError, TypeError):
+                target = None
+        if target is not None and image_input.enabled(target):
+            chain.insert(0, {"purpose": "chat_upload", "name": "chat", "kind": "native",
+                             "route_role": "inline", "ready": True})
+            reason = ""
+        else:
+            reason = "text_only"
+    return {"routes": chain, "skip": reason}
 
 
 def screen_vision_chain(config: dict | None = None) -> list[dict]:

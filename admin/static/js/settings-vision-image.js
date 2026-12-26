@@ -88,8 +88,11 @@ function renderImageRoutes() {
     if (purpose === 'chat_upload') {
       const native = _imagePresetCatalog.chat_native !== false;
       const index = _imagePresetCatalog.chat_index === true;
+      const policy = _imagePresetCatalog.purposes?.find(row => row.purpose === purpose)?.native_policy;
+      const reason = ['ocr', 'local_only', 'conditional', 'disabled'].includes(policy)
+        ? t('vision.chat.policy.' + policy) : '';
       fallbackCell += `<div><label><input id="chat-native" type="checkbox" data-initial="${native}" ${native ? 'checked' : ''}> ${escapeHtml(t('vision.chat.prefer'))}</label></div>
-        <div><label><input id="chat-index" type="checkbox" data-initial="${index}" ${index ? 'checked' : ''}> ${escapeHtml(t('vision.chat.index'))}</label></div>`;
+        <div><label><input id="chat-index" type="checkbox" data-initial="${index}" ${index ? 'checked' : ''}> ${escapeHtml(t('vision.chat.index'))}</label></div><small>${escapeHtml(reason)}</small>`;
     }
     const visionState = computerUse ? (_imagePresetCatalog.purposes || []).find(row => row.purpose === purpose) : null;
     const visionSummary = visionState ? [visionState.transport_mode, visionState.blocking_reason]

@@ -71,27 +71,41 @@ async def _write_toy_file_wrapper(
 
 
 async def _reread_image_wrapper(user_id: str, sha256: str, instruction: str = "", mode: str = "cached", *, char_id: str) -> str:
-    from core.character_document_library import search
-    rows = search(user_id, char_id, source="upload_image", sha256=sha256)
-    if not rows:
-        # Native uploads have scoped ledger evidence but may have no caption.
-        from core.chat_media import ChatMediaError, resolve_chat_media
-        from core.media_processor import reread_cached_image
-        try:
-            original = resolve_chat_media(sha256, uid=user_id, char_id=char_id)
-        except ChatMediaError:
-            return "当前角色的资料库中找不到这张图片，请先用 search_documents 查找已上传图片。"
-        if not original.mime.startswith("image/"):
-            return "当前角色找不到这张图片。"
-        if mode == "cached":
-            return "这张图片没有保存描述，可用 vision 或 ocr 重新查看。"
-        return await reread_cached_image(sha256, instruction, mode=mode, original=original)
-    if mode == "cached":
-        from core.tools.character_recall import read_document_for_user
-        cached = await read_document_for_user(user_id, char_id, rows[0]["document_id"])
-        return cached.safe_summary if hasattr(cached, "safe_summary") else cached
+    import asyncio
+    from core.chat_image_history import ImageReading, locate, original
+    from core.chat_media import ChatMediaError
+    from core.memory.event_query import EventQueryError
     from core.media_processor import reread_cached_image
-    return await reread_cached_image(sha256, instruction, mode=mode)
+    from core.character_document_library import search
+    try:
+        digest = await asyncio.to_thread(locate, user_id, char_id, sha256)
+        if not digest:
+            return "当前角色找不到这张图片，请确认日期和图序。"
+        if mode == "cached":
+            rows = await asyncio.to_thread(search, user_id, char_id, source="upload_image", sha256=digest)
+            if rows:
+                from core.tools.character_recall import read_document_for_user
+                cached = await read_document_for_user(user_id, char_id, rows[0]["document_id"])
+                body = cached.safe_summary if hasattr(cached, "safe_summary") else cached
+                return ImageReading(f"历史识别描述（入库于{rows[0].get('created_at')}，未重新看图）\n{body}", digest)
+        record = await asyncio.to_thread(original, user_id, char_id, digest)
+    except ChatMediaError:
+        return "重新读取失败，当前角色找不到原图。可尝试 cached 查询已有描述。"
+    except EventQueryError:
+        return "图片历史暂时不可用。"
+    except ValueError as exc:
+        return str(exc)
+    if mode == "cached":
+        return "这张图片没有保存描述，可用 vision 或 ocr 重新查看。"
+    if mode in ("auto", "vision"):
+        from core.chat_images import request_replay
+        try:
+            replay = await request_replay(record)
+        except OSError:
+            replay = None
+        if replay:
+            return ImageReading(replay, digest)
+    return await reread_cached_image(digest, instruction, mode=mode, original=record)
 
 
 async def _inspect_image_wrapper(
@@ -133,26 +147,10 @@ async def _inspect_image_wrapper(
             return "产物图片文件不存在，无法查看。"
         data = target.read_bytes()
     elif image_sha256:
-        from core.character_document_library import search
-        rows = search(user_id or "", char_id or "",
-                      source="upload_image", sha256=image_sha256)
-        if not rows:
-            return "当前角色的资料库中找不到这张图片，请先用 search_documents 查找已上传图片。"
-        import json as _json
-        from core.sandbox import get_paths
-        safe = str(image_sha256).lower()
-        meta_path = get_paths().image_cache_dir() / f"{safe}.json"
-        if not meta_path.exists():
-            return "找不到这张图片的缓存文件，无法查看。"
-        meta = _json.loads(meta_path.read_text(encoding="utf-8"))
-        from pathlib import Path as _Path
-        image_path = _Path(str(meta.get("image_path") or ""))
-        if not image_path.resolve().is_relative_to(get_paths().inbox_dir().resolve()):
-            return "图片源文件不在上传目录中，无法查看。"
-        if not image_path.is_file():
-            return "图片源文件不存在，无法查看。"
-        filename = str(meta.get("source_filename") or image_path.name)
-        data = image_path.read_bytes()
+        if not user_id or not char_id:
+            return "未指定用户与角色，无法查看。"
+        focus = "重点检查画面布局、文字与遮挡。" if mode == "layout_review" else ""
+        return await _reread_image_wrapper(user_id, image_sha256, focus + question, "auto", char_id=char_id)
     else:
         return "请提供 artifact_id（图片产物）或 image_sha256（已上传图片）之一。"
     try:
@@ -216,6 +214,10 @@ async def _invoke_read_toy_file(call):
     char_id = call.char_id
     result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
+    from core.chat_image_history import ImageReading
+    if isinstance(result, ImageReading):
+        from core.tools.tool_result import to_tool_result
+        return to_tool_result(str(result), meta={"tool_name": "inspect_image", "image_digest": result.digest})
     return result
 
 
@@ -288,7 +290,7 @@ def register_tools(registry):
         "trace_result": False, "echo_event_log": False,
         "category": "info",
         "parameters": {"type": "object", "properties": {
-            "sha256": {"type": "string", "description": "图片的 64 位 sha256 指纹"},
+            "sha256": {"type": "string", "description": "图片指纹（8 或 64 位），或 latest#2 表示最近一组第 2 张，YYYY-MM-DD#2 表示当天按发送顺序第 2 张"},
             "instruction": {"type": "string", "description": "本次想重点查看的内容"},
             "mode": {"type": "string", "enum": ["cached", "vision", "ocr"], "description": "回读方式，不修改全局识别配置。"},
         }, "required": ["sha256"]},
@@ -311,7 +313,7 @@ def register_tools(registry):
         "trace_result": False, "echo_event_log": False,
         "parameters": {"type": "object", "additionalProperties": False, "properties": {
             "artifact_id": {"type": "string", "description": "图片产物的 32 位 ID，来自 list_artifacts 或沙盒任务产物；与 image_sha256 二选一。"},
-            "image_sha256": {"type": "string", "description": "已上传图片的 64 位 sha256 指纹，来自图片消息或 search_documents；与 artifact_id 二选一。"},
+            "image_sha256": {"type": "string", "description": "已上传图片的 8 或 64 位指纹，来自图片消息或 search_documents；与 artifact_id 二选一。"},
             "question": {"type": "string", "description": "想重点查看的问题，可选。"},
             "mode": {"type": "string", "enum": ["general", "layout_review"], "description": "general 描述内容（默认）；layout_review 检查页面排版。"},
         }, "required": []},

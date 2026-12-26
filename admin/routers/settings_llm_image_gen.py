@@ -289,7 +289,7 @@ async def update_image_routes(body: ImageRoutesUpdate, auth=Depends(require_scop
             if name == routes.get(purpose):
                 raise HTTPException(status_code=422, detail="备用连接不能与主连接相同")
             if purpose == "chat_upload":
-                from core.chat_images import local_only
+                from core.image_presets import local_only
                 if not local_only(presets[name]) or presets.get(routes.get(purpose), {}).get("kind") != "vision":
                     raise HTTPException(status_code=422, detail="普通识图备用仅支持本地视觉连接，OCR 不启用备用")
             fallbacks[purpose] = name
