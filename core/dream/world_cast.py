@@ -11,9 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from core.dream import scene_events, scene_variables, world_authoring, world_loader
 from core.sandbox import get_paths
 from core.dream.world_lore import LorePolicy, ReviewedLore
+from core.dream.world_transforms import MAX_RULES, UNSAFE, Transform
 
-_UNSAFE = re.compile(r"[<>\x00-\x08\x0b\x0c\x0e-\x1f]|https?://|javascript:|__TAURI__|"
-                     r"\b(?:fetch|eval|require)\s*\(|\b(?:window|document)\s*\.|=>", re.I)
 _BIND = re.compile(r"{{\s*(char|user)\s*}}", re.I)
 _TEXT = Annotated[str, Field(min_length=1, max_length=3000)]
 _KEY = Annotated[str, Field(min_length=1, max_length=64)]
@@ -21,7 +20,7 @@ _KEY = Annotated[str, Field(min_length=1, max_length=64)]
 
 def _plain(text: str) -> str:
     rest = _BIND.sub("", text)
-    if not text.strip() or _UNSAFE.search(text) or "{{" in rest or "}}" in rest:
+    if not text.strip() or UNSAFE.search(text) or "{{" in rest or "}}" in rest:
         raise ValueError("unsupported world fragment")
     return text.strip()
 
@@ -56,6 +55,7 @@ class Cast(BaseModel):
     capabilities: list[Literal["choices", "status"]] = Field(max_length=2)
 
     lore: LorePolicy | None = None
+    transforms: list[Transform] = Field(default_factory=list, max_length=MAX_RULES)
     variables: list[scene_variables.Variable] = Field(default_factory=list, max_length=32)
     clock: scene_events.Clock | None = None
     events: list[scene_events.Event] = Field(default_factory=list, max_length=32)

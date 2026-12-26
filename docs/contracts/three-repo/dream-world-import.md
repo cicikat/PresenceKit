@@ -24,3 +24,9 @@ W2 可取用户选中并预览的纯文本、来源指纹、稳定条目标识�
 ## 世界书增强 v1
 
 POST /dream/world-casts 的 plan 可含 lore={version:1,budget:1–6000,depth:0–4,limit:1–64}，三项均为整数。未提供沿用旧静态与直接匹配。桌面本地报告仅在用户选择增强后添加此配置。禁用条目不发送。常驻走原有 6000 字独立预算。动态条目扫描本轮与最近五条正文以及常驻素材，命中一次后其原文可触发下一层。每层按 order 稳定升序，深度 0 只直接匹配。字数按原文 Unicode 码点，计数按不同文本，超限跳过且不参与递归。最终注入按 order 稳定升序。关键词按字面忽略大小写。原始文件及未选文本不离开本机。手机保持原有路径。
+
+## 20 · 逐条确认的纯文本转换
+
+Cast 可选 transforms 数组（最多 12 条），每项仅 {stage: "input" | "context" | "display", pattern: string, replacement: string}。原始脚本、标记及未选规则仍留本地。仅支持区分大小写的全局匹配，1–48 个字符的普通字面量（拒绝反斜杠、正则元字符，首 ^ 和尾 $ 锚点除外），不接受分组、重复和嵌套。替换为 0–128 字纯文本，无捕获引用。按顺序执行，每条最多 64 次，输入和结果最多 4096 个 Unicode 码点，超限保留该步原文并报告序号和原因。
+
+启用转换后，当前用户消息先展开 {{char}}、{{user}}、{{time}}（UTC HH:mm）、{{getvar::key}}（当前公开场景变量，按 id 读取显示值），再执行 input，context 只改本次发给模型的用户文本。display 单独作用于清理后的助手正文（先展开相同宏）。宏单遍，未知保持原样。档案 content 保留双方原文，助手可选 display_content 记录显示结果，实时 reply 和 segments 使用显示结果，实时 original_reply 提供原文。回看只读已存结果。空白替换结果跳过该条。实时 transform_warnings 含 stage、index（规则从 1 起，宏为 0）、reason（length、matches、invalid、rules）。历史、控制指令、系统提示与世界书触发不运行替换。
