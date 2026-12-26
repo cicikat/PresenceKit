@@ -44,7 +44,7 @@ def rig(sandbox, monkeypatch):
     monkeypatch.setattr("core.llm_client.chat", model)
     monkeypatch.setattr("channels.ui_push.pseudo_stream_push", push)
     return SimpleNamespace(
-        client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://fixture"),
+        app=app, client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://fixture"),
         pl=pipeline, model=model, push=push,
     )
 
