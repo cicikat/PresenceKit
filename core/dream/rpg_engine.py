@@ -35,7 +35,7 @@ def _digest(proposal: KpProposal) -> str:
     data = proposal.model_dump(mode="json")
     if proposal.roll_spec:
         # Old receipts predate the optional actor and skill fields.
-        data["roll_spec"] = proposal.roll_spec.model_dump(exclude_none=True)
+        data["roll_spec"] = proposal.roll_spec.audit()
     raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
 
@@ -46,6 +46,8 @@ def _apply_cards(core: RpgCore, proposal: KpProposal) -> KpProposal:
     except ValueError:
         raise RpgKernelError("RPG_SESSION_UNCERTAIN") from None
     spec = proposal.roll_spec
+    if spec and not core.rules and (spec.combat or spec.opposed):
+        raise RpgKernelError("RPG_INVALID_PROPOSAL")
     if party is None:
         if spec and (spec.actor or spec.skill):
             raise RpgKernelError("RPG_INVALID_PROPOSAL")
@@ -63,6 +65,12 @@ def _apply_cards(core: RpgCore, proposal: KpProposal) -> KpProposal:
         return proposal
     if not spec.actor or not spec.skill:
         raise RpgKernelError("RPG_INVALID_PROPOSAL")
+    if core.rules:
+        from core.dream.rpg_rules import effective
+        try:
+            return proposal.model_copy(update={"roll_spec": effective(core.rules, spec, party)})
+        except ValueError:
+            raise RpgKernelError("RPG_INVALID_PROPOSAL") from None
     modifier = party[spec.actor]["skills"][spec.skill]
     return proposal.model_copy(update={"roll_spec": spec.model_copy(update={"modifier": modifier})})
 
@@ -148,6 +156,7 @@ def _result(event: dict[str, Any], *, idempotent: bool = False) -> dict[str, Any
         "revision": event.get("revision"),
         "outcome": payload.get("outcome"),
         "decision": payload.get("decision"),
+        **({"combat": event["combat"]} if event.get("combat") else {}),
         "idempotent": idempotent,
     }
 
@@ -274,13 +283,23 @@ def apply_proposal(
         receipt = receipt or {"status": "pending", "proposal_digest": digest, "kind": "proposal", "created_at": time.time()}
         outcome = "rejected"
         dice_record: dict[str, Any] | None = None
+        effect = {}
         if proposal.decision == "roll":
             seed = receipt.get("seed")
             nonce = receipt.get("nonce")
             if not isinstance(seed, str) or not isinstance(nonce, str):
                 seed, nonce = generate_seed()
                 receipt = {**receipt, "seed": seed, "nonce": nonce}
-            rolled = resolve_roll(proposal.roll_spec, seed=seed, nonce=nonce)  # type: ignore[arg-type]
+            if core.rules:
+                from core.dream import rpg_rules
+                try:
+                    party = rpg_party.view(core, "kp")
+                    rolled, effect = rpg_rules.resolve(core.rules, proposal.roll_spec, party,
+                                                       seed=seed, nonce=nonce)
+                except ValueError:
+                    raise RpgKernelError("RPG_INVALID_PROPOSAL") from None
+            else:
+                rolled = resolve_roll(proposal.roll_spec, seed=seed, nonce=nonce)  # type: ignore[arg-type]
             outcome = rolled.outcome
             prior_dice = next((item for item in dice if item.get("request_id") == proposal.request_id), None)
             if prior_dice is not None:
@@ -294,7 +313,7 @@ def apply_proposal(
                     "schema_version": 1, "dice_id": "dice_" + uuid.uuid4().hex,
                     "dream_id": dream_id, "round_id": core.active_round_id or f"round_{core.next_round_seq}",
                     "branch_id": core.active_branch_id or "root", "request_id": proposal.request_id,
-                    "proposal_digest": digest, "ts": time.time(), "roll_spec": proposal.roll_spec.model_dump(exclude_none=True),
+                    "proposal_digest": digest, "ts": time.time(), "roll_spec": proposal.roll_spec.audit(),
                     **rolled.audit_dict(),
                 }
             receipt = {**receipt, "outcome": outcome}
@@ -314,6 +333,8 @@ def apply_proposal(
                           next_event_seq=core.next_event_seq + 1, scene_revision=core.scene_revision + 1,
                           updated_at=time.time())
         event = _event(core=core, proposal=proposal, outcome=outcome, causation_id="cause_" + uuid.uuid4().hex, proposal_digest=digest, core_after=updated)
+        if effect:
+            event["combat"] = effect
         event["revision"] = updated.scene_revision
         if not rpg_store.append_event(uid, dream_id, event, char_id=char_id):
             raise RpgKernelError("RPG_EVENT_WRITE_FAILED")

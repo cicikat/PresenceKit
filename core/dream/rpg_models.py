@@ -90,6 +90,11 @@ class RollSpec(_StrictModel):
     dc: int = Field(ge=1, le=200)
     actor: Literal["player", "character"] | None = None
     skill: Literal["observe", "persuade", "fight"] | None = None
+    opposed: bool = Field(default=False, strict=True)
+    combat: bool = Field(default=False, strict=True)
+
+    def audit(self):
+        return self.model_dump(exclude_none=True, exclude_defaults=True)
 
     @model_validator(mode="before")
     @classmethod
@@ -196,9 +201,12 @@ class RpgCore:
     scene_revision: int = 0
     last_error_code: str | None = None
     party_version: int | None = None
+    rules: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
+        if self.rules is None:
+            del data["rules"]
         if self.party_version is None:
             del data["party_version"]
         return data
@@ -213,6 +221,12 @@ class RpgCore:
         if int(raw.get("schema_version", 0)) != RPG_SCHEMA_VERSION:
             raise ValueError("unsupported rpg session schema")
         version = raw.get("party_version")
+        rules = None
+        if "rules" in raw:
+            from core.dream import rpg_rules
+            rules = rpg_rules.validate(raw["rules"])
+            if version is None:
+                raise ValueError("rules require character sheets")
         if version is not None and (type(version) is not int or version != 1):
             raise ValueError("invalid RPG party version")
         if raw.get("status") not in RPG_SESSION_STATUSES:
@@ -232,4 +246,4 @@ class RpgCore:
                    status=raw["status"], active_branch_id=raw.get("active_branch_id"),
                    active_round_id=raw.get("active_round_id"), round_status=raw.get("round_status", "idle"),
                    next_round_seq=next_round_seq, next_event_seq=next_event_seq, scene_revision=scene_revision,
-                   last_error_code=raw.get("last_error_code"), party_version=version)
+                   last_error_code=raw.get("last_error_code"), party_version=version, rules=rules)

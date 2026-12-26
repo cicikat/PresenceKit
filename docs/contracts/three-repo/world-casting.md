@@ -66,3 +66,9 @@ GET /dream/state 顶层可选 galleries，按 script_id 索引，每本 {endings
 GET /dream/scenarios 每个非图本返回 rpg_points 整数（本内可选同名字段，6–12，默认 9）。桌面见此字段在跑团入梦前展示建团向导。POST /dream/enter 在 dream_mode=rpg 时可附 rpg_party={version:1,player:卡,character:卡}，提交即确认。卡字段为 job、trait（必填各 1–40 字），background（私人背景 0–500 字），attributes={body,mind,agility}，skills={observe,persuade,fight}。六项均为 0–5 整数，每张卡合计等于模组点数。后端新增每卡 hp=10+body、sanity=10+mind、statuses=[]，冻结创建版本。GET /dream/state 仅活动跑团增加 rpg_party，结构同上，移除 character.background。角色请求看不到 player.background，主持人可见双方。未配置不返回该键，旧端和手机不传沿用旧团逻辑，旧团可回放。
 
 有卡时，主持人检定须带 roll_spec.actor（player 或 character）及 roll_spec.skill（observe、persuade、fight），程序取该行动者卡上数值替换 modifier。背景和冻结卡保存在当前角色的跑团目录，不进入公开事件、现实角色卡和日志。
+
+## 跑团规则包 v1
+
+模组可声明 rpg_rules={version:1,id:light|d100|d20|survival|custom}。仅 custom 增加 sides（6–100）、direction（low 或 high）、critical（1–5）、damage（1–5）整数或枚举。未声明时沿用原算法。未知配置或未确认双方人物卡禁止开团。GET /dream/scenarios 在配置时附 rpg_rules={version:1,id}，custom 另公开 direction、damage，桌面建团显示规则名。GET /dream/state 同样附公开规则名，rpg_party 的生命和状态已按当前分支结算。手机未接入建卡。
+
+主持人 roll_spec 仍给 actor、skill 和隐藏 dc，规则包接管骰型、修正与临界。可选 opposed=true 表示与另一方对抗，combat=true 仅用于双方 fight 对抗，按敏捷定先手，平敏玩家先，平局守方胜。胜者使败者损失包内固定伤害。骰面和难度不进入公开响应。

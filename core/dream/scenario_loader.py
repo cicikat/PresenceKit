@@ -226,6 +226,9 @@ def _validate_script(data: dict[str, Any], *, require_progressable: bool = False
                 raise ValueError("invalid director event")
             if any(item["truth"].strip() in event["clue"] for item in private_truths):
                 raise ValueError("director clue contains private truth")
+    if "rpg_rules" in data:
+        from core.dream import rpg_rules
+        rpg_rules.validate(data["rpg_rules"])
     if "rpg_points" in data:
         from core.dream.rpg_party import points
         points(data)
