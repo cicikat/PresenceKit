@@ -38,19 +38,36 @@ def allowed(uid,char_id,tool):
     return bool(get_tools_schema(uid=uid,char_id=char_id,only_names=frozenset({tool})))
 
 
+def _visible(uid, char_id, row):
+    if row["tool"] not in {"reread_image", "inspect_image"}:
+        return True
+    from core.chat_image_history import pin_visible
+    return pin_visible(uid, char_id, row["validity"].removeprefix("upload:"))
+
+
 def retain(uid,char_id,tool,result):
     if not _owner(uid) or tool in {'pin_tool_result','unpin_tool_result','list_tool_result_pins'}:
         return ''
     from core.tool_dispatcher import _TOOL_REGISTRY
-    if _TOOL_REGISTRY.get(tool,{}).get('trace_result') is False:
-        return ''
     now=time.time(); meta=result.meta or {}
+    validity = str(meta.get("validity") or "current_turn")
+    if tool in {"reread_image", "inspect_image"}:
+        from core.chat_image_history import pin_visible
+        digest = str(meta.get("image_digest") or "")
+        if not pin_visible(uid, char_id, digest):
+            return ""
+        validity = "upload:" + digest
+    elif _TOOL_REGISTRY.get(tool,{}).get("trace_result") is False:
+        return ""
     if meta.get('execution_status') in {'execution_failed','outcome_unknown','tool_failed'}:
         return ''
     expires=meta.get('expires_at')
     expires=min(now+86400,float(expires)) if isinstance(expires,(int,float)) else now+86400
     if not math.isfinite(expires) or expires<=now:
         return ''
+    content = result.safe_summary[:summary_limit(tool)]
+    if tool in {"reread_image", "inspect_image"} and content.startswith("已将历史原图"):
+        content = f"曾请求回看历史原图 {digest[:8]}，未保存独立描述，需看细节请用 reread_image。"
     identifier=uuid.uuid4().hex
     generated=meta.get('generated_at')
     generated=float(generated) if isinstance(generated,(int,float)) else now
@@ -58,7 +75,7 @@ def retain(uid,char_id,tool,result):
         generated=now
     with _db(uid,char_id,True) as db:
         db.execute('INSERT INTO pin_candidates VALUES(?,?,?,?,?,?,?)',(identifier,tool,now,generated,expires,
-            str(meta.get('validity') or 'current_turn'),result.safe_summary[:summary_limit(tool)]))
+            validity,content))
         db.execute('DELETE FROM pin_candidates WHERE id NOT IN (SELECT id FROM pin_candidates ORDER BY captured_at DESC LIMIT 30) AND id NOT IN (SELECT id FROM result_pins WHERE remaining>0)')
     return identifier
 
@@ -74,7 +91,7 @@ def pin(uid,char_id,result_id,rounds):
             'Use the complete result_id returned by a successful result or list_tool_result_pins. A result without an ID cannot be pinned.'))
     with _db(uid,char_id,True) as db:
         row=db.execute('SELECT * FROM pin_candidates WHERE id=?',(result_id,)).fetchone()
-        if row is None or row['expires_at']<=time.time() or not allowed(uid,char_id,row['tool']):
+        if row is None or not _visible(uid,char_id,row) or row['expires_at']<=time.time() or not allowed(uid,char_id,row['tool']):
             raise PinError('result_unavailable_or_permission_revoked', choose(
                 '结果已过期、已不在候选中，或原工具已撤权。请用 list_tool_result_pins 查询当前候选。',
                 'This result expired, left the candidate list, or its tool permission was revoked. Check list_tool_result_pins for current candidates.'))
@@ -102,7 +119,8 @@ def view(uid,char_id):
         if db is None:
             return []
         try:
-            return [dict(row) for row in db.execute('SELECT c.*,p.remaining,p.revision FROM result_pins p JOIN pin_candidates c ON c.id=p.id WHERE p.remaining>0 AND c.expires_at>? ORDER BY c.captured_at',(time.time(),))]
+            return [dict(row, validity="historical_image") if row["tool"] in {"reread_image", "inspect_image"}
+                    else dict(row) for row in db.execute('SELECT c.*,p.remaining,p.revision FROM result_pins p JOIN pin_candidates c ON c.id=p.id WHERE p.remaining>0 AND c.expires_at>? ORDER BY c.captured_at',(time.time(),)) if _visible(uid,char_id,row)]
         except Exception:
             return []  # Existing databases may not yet have a pin schema.
 
@@ -114,7 +132,7 @@ def candidates(uid, char_id):
         with _db(uid, char_id) as db:
             if db is None or db.execute("SELECT 1 FROM sqlite_master WHERE name='pin_candidates'").fetchone() is None:
                 return []
-            rows = db.execute('SELECT id AS result_id,tool,generated_at,expires_at FROM pin_candidates '
+            rows = db.execute('SELECT id AS result_id,tool,generated_at,expires_at,validity FROM pin_candidates '
                               'WHERE expires_at>? ORDER BY captured_at DESC', (time.time(),)).fetchall()
     except sqlite3.Error:
         logging.getLogger(__name__).warning('Pin candidate storage temporarily unavailable', exc_info=True)
@@ -125,8 +143,8 @@ def candidates(uid, char_id):
         tool = row['tool']
         if tool not in exposed:
             exposed[tool] = allowed(uid, char_id, tool)
-        if exposed[tool]:
-            result.append(dict(row))
+        if exposed[tool] and _visible(uid, char_id, row):
+            result.append({k:row[k] for k in row.keys() if k != "validity"})
             if len(result) == 5:
                 break
     return result

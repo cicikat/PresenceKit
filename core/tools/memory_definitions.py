@@ -227,6 +227,10 @@ async def _invoke_read_life_records(call):
     _require_memory_read_scope(user_id, char_id)
     result = await func(user_id=user_id, char_id=char_id, **tool_args)
 
+    from core.chat_image_history import ImageReading
+    if isinstance(result, ImageReading):
+        from core.tools.tool_result import to_tool_result
+        return to_tool_result(str(result), meta={"tool_name": "reread_image", "image_digest": result.digest})
     return result
 
 

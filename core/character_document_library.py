@@ -122,11 +122,17 @@ def _summary(text: str) -> str:
     return clean[:280] + ("..." if len(clean) > 280 else "")
 
 
+def image_deleted(uid, char_id, digest):
+    return any(row.get("deleted_at") and row.get("sha256") == digest
+               and row.get("source") == "upload_image" for row in _load(uid, char_id))
+
+
 def store_upload(
     *, uid: str, char_id: str, filename: str, media_type: str,
     sha256: str, searchable_text: str,
     source: Literal["upload_file", "upload_image", "character_note"],
     raw_bytes: bytes | None = None,
+    background: bool = False,
 ) -> str | None:
     """Store a bounded derived representation; raw bytes require explicit opt-in."""
     uid, char_id = safe_user_id(uid), safe_character_id(char_id)
@@ -155,6 +161,8 @@ def store_upload(
         with scope_lock(uid, char_id):
             rows = _load(uid, char_id)
             previous = next((row for row in rows if row.get("document_id") == document_id), None)
+            if background and previous:
+                return None if previous.get("deleted_at") else previous["document_id"]
             payload = asdict(record)
             if previous and not previous.get("deleted_at") and previous.get("searchable_text") == text:
                 for key in ("created_at", "overview", "reading", "notes"):

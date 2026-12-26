@@ -19,6 +19,7 @@ _INTERNAL = {"_thread_states", "_summary_rows", "_typed_evidence", "_history_day
 
 
 def _history(rows, cap):
+    from core.owner_chat.relative_projection import _REFERENCE
     turns = []
     for row in rows:
         if row.get("_layer") != "9_history" or row.get("role") == "system":
@@ -28,13 +29,26 @@ def _history(rows, cap):
                 or (not tid and row.get("role") == "user" and turns[-1][-1]["role"] != "user")):
             turns.append([])
         turns[-1].append(row)
-    kept, used = [], 0
-    for group in reversed(turns):
-        cost = sum(len(r["content"]) + (13 if r.get("_history_day") else 0) for r in group)
-        if kept and used + cost > cap:
+    # Prefer explicit references when a recent but unrelated turn consumes the budget.
+    question = next((r["content"] for r in reversed(rows) if r.get("_layer") == "12_user_message"), "")
+    cues = set(_REFERENCE.findall(question)) if isinstance(question, str) else set()
+    costs = [sum(len(r["content"]) + (13 if r.get("_history_day") else 0) for r in group)
+             for group in turns]
+    order = list(reversed(range(len(turns))))
+    if cues and sum(costs) > cap and len(turns) > 2:
+        def relevance(index):
+            return max((len(cues.intersection(_REFERENCE.findall(row["content"])))
+                        * (2 if row["role"] == "user" else 1) for row in turns[index]), default=0)
+        order[1:] = sorted(order[1:], key=relevance, reverse=True)
+    selected, used = set(), 0
+    for index in order:
+        if selected and used + costs[index] > cap:
+            if cues:
+                continue
             break
-        kept[:0] = group
-        used += cost
+        selected.add(index)
+        used += costs[index]
+    kept = [r for index, group in enumerate(turns) if index in selected for r in group]
     last = None
     for row in kept:
         day = row.get("_history_day")

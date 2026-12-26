@@ -468,6 +468,9 @@ def build_history_layers(state) -> None:
             _history_for_prompt = history
 
     from core.prompt_history_projection import history_messages
+    if not stage_transcript and _history_for_prompt:
+        from core.chat_image_history import annotate
+        _history_for_prompt = annotate(_history_for_prompt, ctx.user_id, ctx.char_id)
     messages.extend(history_messages(_history_for_prompt))
     messages.append({
         "role": "system",

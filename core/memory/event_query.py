@@ -762,6 +762,34 @@ def recall_inventory(scope: MemoryScope, *, event_ids=None) -> list[dict]:
         )]
 
 
+def image_turns(scope, *, turn_ids=None, prefix="", start=None, end=None, limit=40, offset=0):
+    """Visible user uploads, newest turn first. Never load bodies or assistant copies."""
+    if turn_ids is not None and not turn_ids:
+        return []
+    opened = _connect(scope, busy_timeout_ms=40)
+    if not opened:
+        return []
+    path, connection = opened
+    with _query_guard(scope, path, connection):
+        source_sql, params = source_policy.sql_predicate()
+        where = ["uid=? AND char_id=? AND realm=?", _visible_sql() + source_sql,
+                 "actor='user' AND kind='user_message' AND media_refs_json LIKE '%image%'"]
+        args = [scope.uid, scope.character_id, scope.domain, *params]
+        if turn_ids is not None:
+            where.append("event_id IN (SELECT value FROM json_each(?))")
+            args.append(json.dumps([f"{tid}:user" for tid in turn_ids]))
+        if prefix:
+            where.append("media_refs_json LIKE ?")
+            args.append("%" + prefix + "%")
+        if start is not None:
+            where.append("occurred_at >= ? AND occurred_at < ?")
+            args.extend([start, end])
+        sql = ("SELECT turn_id,occurred_at,media_refs_json FROM events WHERE " + " AND ".join(where)
+               + " ORDER BY occurred_at DESC,ingested_at DESC,event_id DESC LIMIT ? OFFSET ?")
+        return [(tid, ts, _safe_media_refs(raw)) for tid, ts, raw in
+                connection.execute(sql, (*args, limit, offset))]
+
+
 def visible_evidence_ids(scope: MemoryScope, ids) -> set[str]:
     """Existence/visibility proof without loading bodies or materializing a corpus."""
     if not ids:

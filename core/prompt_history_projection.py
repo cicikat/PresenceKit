@@ -25,6 +25,9 @@ def history_messages(_history_for_prompt):
                     _hm_content = _reply_rendered + "\n" + _hm_content
             except Exception:
                 pass
+        if _hm.get("_image_marker") and _hm.get("role") == "user":
+            marker = "[历史附件·可用 reread_image 回看：" + _hm["_image_marker"] + "]"
+            _hm_content = marker + (" " + _hm_content if _hm_content else "")
         # Mark day boundaries in the projection only. No turn-by-turn time boilerplate.
         moment = evidence_time(_hm.get("timestamp"))
         added_day = bool(moment and moment.date() != _day)

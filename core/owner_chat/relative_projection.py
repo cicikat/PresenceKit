@@ -14,13 +14,45 @@ _DERIVED = {"10_tool_result", "10.5_action_trace", "6b_memory_dossiers", "sandbo
 _DECISION = re.compile(r"决定|确定|就按|定了|答应|约好|不要|取消|下一步|待办|承诺|改为|改成")
 
 
+_REFERENCE = re.compile(
+    r"第[一二两三四五六七八九十百0-9]+(?:家|张|个|位|件|组|款|份|条|人|名|次|种)"
+    r"|(?:人物|角色|选项|方案|店铺|套餐|图)[一二两三四五六七八九十0-9A-Za-z]+"
+    r"|[甲乙丙丁][店方组]|[“「《][^”」》\n]{1,20}[”」》]"
+    r"|\b(?:first|second|third|fourth|fifth) (?:shop|store|person|image|option)\b", re.I)
+_RELATION = re.compile(r"替|送给|转交|委托|收到|转给|帮.{1,10}(?:买|订)|套餐|[0-9]+(?:元|块|人份)|on behalf of", re.I)
+
+
 def _shorten(value):
     if len(value) <= 900:
         return value
-    middle = [s for s in re.split(r"(?<=[。！？\n])", value) if _DECISION.search(s)
-              and s not in value[:300] and s not in value[-300:]]
-    decisions = "".join(middle)[:240]
-    return value[:300] + "…（中段节选）" + decisions + "…" + value[-300:]
+    # Keep source sentences intact, including the subject before the amount.
+    sentences = re.split(r"(?<=[。！？\n])", value)
+    head, tail, selected = [], [], set()
+    used = 0
+    for i, sentence in enumerate(sentences):
+        if used + len(sentence) > 300:
+            break
+        head.append(sentence)
+        selected.add(i)
+        used += len(sentence)
+    used = 0
+    for i in reversed(range(len(sentences))):
+        if used + len(sentences[i]) > 300:
+            break
+        tail.append(sentences[i])
+        selected.add(i)
+        used += len(sentences[i])
+    middle = {}
+    left = 240
+    for pattern in (_DECISION, _REFERENCE, _RELATION):
+        for i in reversed(range(len(sentences))):
+            sentence = sentences[i]
+            if i not in selected and len(sentence) <= left and pattern.search(sentence):
+                selected.add(i)
+                middle[i] = sentence
+                left -= len(sentence)
+    excerpt = "".join(middle[i] for i in sorted(middle))
+    return ("".join(head) or value[:300]) + "…（中段节选）" + excerpt + "…" + ("".join(reversed(tail)) or value[-300:])
 
 
 def _unwrap(rows):

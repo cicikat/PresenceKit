@@ -219,7 +219,9 @@ async def _execute_owner_chat_turn_locked(turn: OwnerChatTurn):
         prepared = await prepare.prepare_turn(turn)
         stage = "generate"
         logger.debug("[owner_chat] stage=%s request_id=%s", stage, request_id)
-        generated = await generate_turn(turn, prepared)
+        from core.chat_images import replay_scope
+        with replay_scope(turn):
+            generated = await generate_turn(turn, prepared)
         stage = "commit/deliver"
         result = await commit_and_deliver(turn, prepared, generated)
         stage = "complete"
