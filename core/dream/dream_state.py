@@ -344,6 +344,7 @@ def clear_local_state(state: dict[str, Any]) -> dict[str, Any]:
         "dream_mode",  # session-local, cleared at dream close
         "scenario_injection_mode",  # session-local, cleared at dream close
         "last_assistant_turn_id",  # reconciler CAS identity, cleared at dream close
+        "director_event",
         "scenario_core",  # scenario kernel — session-local, cleared at dream close
         "mirror_core",  # mirror kernel — session-local, cleared at dream close
         "rpg_session", "frozen_script",

@@ -874,6 +874,8 @@ def _format_scenario_layer(
             _pt('【本轮行动契约】\n保持当前阶段赋予角色的公开立场。不要把内在关心自动写成退让、放弃目标或解除限制。\n除非这一轮自然处于观察或停顿节点，否则回复必须包含至少一个会改变现场状态、信息、距离、资源或选择空间的具体角色行动；只有口头威胁、重复警告或气氛描写不算行动推进。\n行动不得越过本阶段的禁止事项，也不得替用户决定动作、感受或台词。')
         )
 
+        if script.get("director") is True and (clue := scenario_core.get("_director_clue")):
+            parts.append("本轮可见的现场变化：" + clue)
         private_truths = script.get("private_truths") or []
         for private_truth in private_truths:
             if not isinstance(private_truth, dict):
@@ -885,6 +887,8 @@ def _format_scenario_layer(
             rule = disclosure.get(stage_id) if isinstance(disclosure, dict) else None
             rule = rule if isinstance(rule, dict) else {}
             policy = rule.get("policy", "hidden")
+            if script.get("director") is True and policy not in {"reveal_allowed", "reveal_required"}:
+                continue
             truth_parts = [
                 _pt('【角色私下知道的真相】'),
                 truth,

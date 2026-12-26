@@ -203,6 +203,8 @@ async def dream_operations_get(_auth=Depends(require_scopes("activity")),
         or "strict_stage",
         "latest": scenario_reconciler_rows[0] if scenario_reconciler_rows else None,
         "recent": scenario_reconciler_rows,
+        "director_calls": sum(row.get("reconciler_trigger") == "director"
+                              and row.get("reconciler_status") == "running" for row in scenario_reconciler_rows),
         "trigger_count": len(scenario_reconciler_rows),
         "applied_count": sum(1 for row in scenario_reconciler_rows if row.get("reconciler_applied")),
         "stale_count": sum(1 for status in reconciler_statuses if status == "stale"),

@@ -505,7 +505,9 @@ async def dream_turn(
     scenario_recovery_injected = False
     scenario_reconcile_request: dict[str, Any] | None = None
     if state.get("scenario_core"):
+        from core.dream.scenario_reconciler import visible_clue
         scenario_prompt_core = {
+            "_director_clue": visible_clue(state),
             **state["scenario_core"],
             "_script": state.get("frozen_script"),
             "_arc_mode": settings.get("scenario_arc_mode", "linear"),
@@ -758,6 +760,7 @@ async def dream_turn(
         if not _did_advance:
             sc = sc.increment_stage_turns()
         state["scenario_core"] = sc.to_dict()
+        state.pop("director_event", None)
         try:
             from core.dream.scenario_progress_audit import record as _record_scenario_progress
 
@@ -782,12 +785,17 @@ async def dream_turn(
             )
         except Exception as _audit_exc:
             logger.warning("[dream_pipeline] scenario progress audit failed: %s", _audit_exc)
-        if not _did_advance and next_stage is not None and not exit_accepted:
+        directed = (state.get("frozen_script") or {}).get("director") is True and scenario_injection_mode == "strict_stage"
+        if not _did_advance and (directed or next_stage is not None) and not exit_accepted:
             try:
                 from core.dream.scenario_reconciler import stall_threshold
 
                 trigger = ""
-                if normalized.get("status") == "missing":
+                if directed:
+                    from core.dream.scenario_reconciler import candidates
+                    if sc.ending_state != "completed" and candidates(current_stage, sc.stage_turns):
+                        trigger = "director"
+                elif normalized.get("status") == "missing":
                     trigger = "control_missing"
                 elif normalized.get("status") == "invalid":
                     trigger = "control_invalid"
