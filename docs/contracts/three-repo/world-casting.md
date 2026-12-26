@@ -32,3 +32,9 @@ GET /dream/world-casts 的每个世界可额外返回 performances 数组。每�
 世界 plan 可选 variables、actions 数组。变量示例 `{"id":"trust","label":"信任","type":"int","initial":10,"min":0,"max":100,"visibility":"public","writers":["player"],"format":"{value}点"}`。type 支持 int、bool、string。visibility 为 public、player、character、director，后者只供程序使用。writers 可列 player、character、director，客户端无法指定写入主体。format 只替换一次 {value}。
 
 动作示例 `{"id":"take","label":"拿钥匙","changes":[{"id":"trust","op":"add","value":5},{"id":"key","op":"set","value":true}]}`。启用 choices 后按原场景卡 state 动作提交，id 加前缀 var_。服务端仅执行已发布动作，任一改动越界整批拒绝。成功后本轮相同凭据重试不重复执行，换轮或分叉后旧凭据失效。状态响应的 scene_card.status 只含公开和玩家变量，旧客户端继续读取现有字段。
+
+## 本局时钟与事件 v1
+
+plan 可选 clock，示例 `{"start":1070,"step":10}`，从第 1 天零点计分钟。每次成功对话推进一次。状态操作处理事件但不走时。可选公开布尔变量 paused 为真时暂停推进和事件，恢复后没有补时。回放和查询只读。scene_card.time 显示第几天及 HH:MM，事件观测 scene_card.timeline 仅含每轮末尾最多 16 个已触发事件的序号与分钟，不返回条件和变量。没有 clock 或 events 的旧世界沿用原叙事。
+
+events 数组每项含 id、when、changes，可选 once（默认 true）、cooldown（分钟，默认 0）、daily（默认 false，启用时须 once=false）。条件为 `{"id":"$minute","op":"ge","value":1080}` 或 all、any 数组、not 单条件嵌套。id 为变量或 $minute（当天分钟）、$day（从 1 开始）、$time（总分钟）。比较 eq、ne、lt、le、gt、ge。事件按声明顺序以 director 权限写入，后项读取前项结果，重新扫描至稳定，超过 32 次触发整批回滚。重复事件需条件先失效再满足，daily 每日最多触发一次。动作可附 when，限玩家可见条件，未满足时隐藏。

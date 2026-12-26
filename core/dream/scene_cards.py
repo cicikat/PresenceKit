@@ -4,7 +4,7 @@ import json
 import secrets
 import time
 
-from core.dream import dream_state, scene_variables
+from core.dream import dream_state, scene_events, scene_variables
 from core.dream.session_control import DreamSessionError
 from core.dream.world_loader import cast_options
 
@@ -15,11 +15,12 @@ def advance(state, turn):
     if state.get("dream_mode") != "sandbox" or not state.get("frozen_world", "").startswith("cast_"):
         return
     previous = state.get("scene_ui") or {}
-    state["scene_ui"] = {"turn": turn, "marked": previous.get("marked", False),
-                         "state_used": False, "sent": False}
+    local = dict(previous, turn=turn, marked=previous.get("marked", False), state_used=False, sent=False)
+    local.pop("receipt", None)
     options = cast_options(state["frozen_world"])
     if options.get("variables"):
-        state["scene_ui"]["values"] = previous["values"] if "values" in previous else scene_variables.initial(options)
+        local["values"] = previous["values"] if "values" in previous else scene_variables.initial(options)
+    state["scene_ui"] = scene_events.step(options, local, tick=turn > 0)
 
 
 def _token(state, expiry):
@@ -41,6 +42,10 @@ def card(state, *, live=True):
     panel = dict(version=1, turn=turn, chapter=options["label"],
                  location="候车厅" if station else "", time="雨夜" if station else "",
                  status=[], choices=[])
+    if "time" in local:
+        panel["time"] = scene_events.display(local["time"])
+    if "timeline" in local:
+        panel["timeline"] = local["timeline"]
     if "status" in allowed:
         panel["status"] = [dict(label="随身物品" if station else "书签",
                                 value=("蓝色车票" if station else "已标记") if marked else "无")]
@@ -60,7 +65,8 @@ def card(state, *, live=True):
             panel["choices"].append(dict(id="mark", action="state", label=label, text=""))
         if not local.get("receipt"):
             panel["choices"].extend(dict(id="var_" + action["id"], label=action["label"],
-                                         action="state", text="") for action in options.get("actions", []))
+                                         action="state", text="") for action in options.get("actions", [])
+                                    if scene_events.allowed(action, local))
     return panel
 
 
@@ -95,9 +101,10 @@ def claim(uid, state, body, active_char):
             raise invalid
         try:
             updated = scene_variables.apply(options, local["values"], action["changes"], "player")
+            local = scene_events.step(options, dict(local, values=updated), tick=False)
         except ValueError:
             raise DreamSessionError(409, "dream_change_rejected") from None
-        local.update(values=updated, receipt=receipt)
+        state["scene_ui"] = dict(local, receipt=receipt)
     elif selected["action"] == "state":
         local.update(marked=not local["marked"], state_used=True)
     else:
