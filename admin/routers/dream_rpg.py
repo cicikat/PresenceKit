@@ -42,6 +42,7 @@ class RpgSessionProjection(BaseModel):
     since: float | None
     last_error_code: str | None
     session_health: str
+    views: dict | None = None
 
 
 class RpgStateResponse(BaseModel):
@@ -114,7 +115,15 @@ def _current(
             "last_error_code": "RPG_SESSION_" + health.upper(),
             "session_health": health,
         }
-    return projection(core, health=health, since=state.get("dream_started_at"))
+    result = projection(core, health=health, since=state.get("dream_started_at"))
+    script = state.get("frozen_script") or {}
+    if script.get("rpg_views") and result:
+        from core.dream import rpg_views, rpg_store
+        events, ledger = rpg_store.read_events_with_health(_uid(), dream_id, char_id=core.char_id)
+        if ledger == "invalid":
+            raise HTTPException(409, detail={"code": "RPG_SESSION_UNCERTAIN"})
+        result["views"] = rpg_views.view(script, events, core, "player")
+    return result
 
 
 def _kernel_http(exc: Exception) -> HTTPException:
@@ -130,7 +139,7 @@ async def dream_capabilities(_auth=Depends(require_scopes("activity"))):
     return DreamCapabilitiesResponse(supported_modes=[item.value for item in DreamMode], rpg=RpgCapability())
 
 
-@router.get("/dream/rpg/state", response_model=RpgStateResponse, summary="RPG Dream safe session state")
+@router.get("/dream/rpg/state", response_model=RpgStateResponse, response_model_exclude_unset=True, summary="RPG Dream safe session state")
 async def rpg_state(_auth=Depends(require_scopes("activity")),
     *, read_character=Depends(require_character_reader),
 ):
@@ -158,7 +167,8 @@ async def rpg_turn(body: RpgTurnRequest, _auth=Depends(require_scopes("activity"
         raise _kernel_http(type("E", (), {"code": "RPG_DREAM_ID_MISMATCH"})())
     try:
         from core.dream.rpg_runtime import run_turn
-        return await run_turn(_uid(), dream_id=body.dream_id, request_id=body.request_id, lane=body.lane, message=body.message, expected_revision=body.expected_scene_revision, char_id=state["char_id"])
+        return await run_turn(_uid(), dream_id=body.dream_id, request_id=body.request_id, lane=body.lane, message=body.message, expected_revision=body.expected_scene_revision, char_id=state["char_id"],
+                              **({"action": body.action} if body.action else {}))
     except Exception as exc:
         if hasattr(exc, "code"):
             raise _kernel_http(exc) from exc

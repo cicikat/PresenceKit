@@ -185,13 +185,20 @@ def _load_context(uid: str, dream_id: str, char_id: str):
     return core, events, snapshot
 
 
-async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, message: str, expected_revision: int, char_id: str) -> RpgTurnResponse:
+async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, message: str, expected_revision: int, char_id: str, action: str | None = None) -> RpgTurnResponse:
     if lane not in {"character", "kp"}:
         raise RpgKernelError("RPG_INVALID_LANE")
     if not isinstance(message, str) or not message.strip() or len(message.strip()) > 12000:
         raise RpgKernelError("RPG_INVALID_MESSAGE")
     message = message.strip()
     digest = _digest(lane=lane, message=message, expected_revision=expected_revision)
+    from core.dream import rpg_split
+    if action:
+        if lane != "kp" or (action in ("auto", "stop") and message != action):
+            raise RpgKernelError("RPG_INVALID_MESSAGE")
+        digest = hashlib.sha256((digest + action).encode()).hexdigest()
+        if action == "stop":
+            return rpg_split.stop(uid, dream_id, char_id, request_id, expected_revision)
     async with conversation_lock(uid):
         core, events, snapshot = _load_context(uid, dream_id, char_id)
         receipts = rpg_store.load_turn_receipts(uid, dream_id, char_id=char_id)
@@ -237,6 +244,18 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                 character_party = rpg_party.view(core, "character")
             except ValueError:
                 raise RpgKernelError("RPG_SESSION_UNCERTAIN") from None
+            if script.get("rpg_views"):
+                try:
+                    response = await rpg_split.play(
+                        core, script, snapshot, events, lane, message, action, request_id, kp_request_id,
+                        kp_party, character_party)
+                except RpgKernelError as exc:
+                    return failed(exc.code)
+                except (ValueError, TypeError, KeyError, RecursionError):
+                    return failed("RPG_KP_OUTPUT_INVALID")
+                return record(response)
+            if action:
+                return failed("RPG_INVALID_MESSAGE")
             prompt = _kp_prompt(script, snapshot, lane=lane, message=message, events=events, request_id=kp_request_id, party=kp_party)
             try:
                 raw = await _call(prompt, category="rpg_kp", char_id=char_id, timeout=_KP_TIMEOUT)
