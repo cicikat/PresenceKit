@@ -111,3 +111,45 @@ async def test_tied_exits_use_authored_order_not_model_order(route):
         assert (await client.post("/dream/chat", json=dict(message="调查。"))).is_success
         assert (await client.get("/dream/state")).json()["scenario"]["current_stage_id"] == "stairs"
         assert (await client.post("/dream/exit")).is_success
+
+
+@pytest.mark.parametrize("hit,known,unknown", [
+    ("E1", "客人左手有墨迹", "楼梯缺一块木板"),
+    ("E2", "楼梯缺一块木板", "客人左手有墨迹"),
+])
+async def test_manor_director_and_branch_share_only_public_evidence(route, hit, known, unknown):
+    from core.dream import scenario_reconciler
+    from tests.test_dream_scenario_director import CLUE, SECRET, settle
+
+    plan = rain()
+    plan.update(director=True, private_truths=[dict(id="killer", truth=SECRET)])
+    hall = plan["stages"][0]
+    hall["director_events"] = [dict(after_turn=1, clue=CLUE)]
+    hall["edges"][1]["until"] = 2
+    actors, directors = [], []
+    signals = iter([[], [hit], ["E1"], []])
+
+    async def model(messages, *, call_category, **kwargs):
+        if call_category == "scenario_reconcile":
+            directors.append(str(messages))
+            return '{"event":"C1"}'
+        actors.append(str(messages))
+        return "窗外雷声响起。<scenario_control>" + json.dumps(dict(hit=next(signals))) + "</scenario_control>"
+
+    route.model.side_effect = model
+    async with route.client as client:
+        assert (await client.post("/dream/scenarios", json=dict(id=plan["id"], document=plan))).is_success
+        assert (await client.post("/dream/enter", json=dict(ENTER, scenario_graph_version=1))).is_success
+        try:
+            for text in ("我捡起来信。", "我选定路线。", "我走进书房。", "我查看记录。"):
+                result = await client.post("/dream/chat", json=dict(message=text))
+                assert result.is_success and SECRET not in result.text
+                await settle()
+            state = (await client.get("/dream/state")).json()["scenario"]
+            assert state["current_stage_id"] == "study" and state["graph"]["clues"] == [known]
+            assert len(directors) == 1 and SECRET in directors[0]
+            assert len(actors) == 4 and CLUE in actors[1] and known in actors[-1]
+            assert all(SECRET not in actor and unknown not in actor for actor in actors)
+        finally:
+            await scenario_reconciler.shutdown()
+            await client.post("/dream/exit")
