@@ -1,4 +1,4 @@
-"""Opt-in sandbox replay checkpoints. Never clone or fetch a Reality snapshot."""
+"""Opt-in sandbox and scenario graph checkpoints. Never clone or fetch a Reality snapshot."""
 from __future__ import annotations
 
 import hashlib
@@ -29,26 +29,33 @@ def _hash(data):
                                       separators=(",", ":")).encode("utf8")).hexdigest()
 
 
-def _asset_id(character, world_id, settings, preset):
+def _asset_id(character, world_id, settings, preset, *, graph=False):
     from core.dream.world_loader import load_world, load_dream_lore_entries
+    identity = {name: getattr(character, name, None) for name in
+                ("name", "gender", "system_prompt", "description", "personality", "presence_ext")}
+    if graph:
+        return _hash([identity, world_id, settings, preset])
     world = load_world(world_id)
     if world.world_id != world_id:
         raise ValueError("world unavailable")
-    identity = {name: getattr(character, name, None) for name in
-                ("name", "gender", "system_prompt", "description", "personality", "presence_ext")}
     return _hash([identity, asdict(world), load_dream_lore_entries(world_id), settings, preset])
 
 
 def checkpoint(uid, state, character, settings, preset, local, turn, user_msg, reply):
-    if state.get("dream_mode") != "sandbox" or state.get("branch_from") or not enabled():
+    script = state.get("frozen_script") or {}
+    graph = state.get("dream_mode") == "scenario" and script.get("graph_version") == 1
+    if (not graph and state.get("dream_mode") != "sandbox") or state.get("branch_from") or not enabled():
         return None
     try:
         world = state["frozen_world"]
         frame = {"v": 1, "turn": turn, "uid": uid, "char_id": state["char_id"],
                  "world": world, "lucid": state.get("lucid_mode"),
-                 "assets": _asset_id(character, world, settings, preset),
+                 "assets": _asset_id(character, world, settings, preset, graph=graph),
                  "local": local}
-        if world.startswith("cast_"):
+        if graph:
+            frame.update(v=3, revision=_hash(script), scenario_core=state["scenario_core"],
+                         collection_run=state.get("collection_run", {}))
+        elif world.startswith("cast_"):
             from core.dream.world_loader import cast_options
             frame.update(v=2, revision=cast_options(world)["revision"], extensions={})
         frame["digest"] = _hash([state.get("branch_chain", ""), state["dream_id"], frame, user_msg, reply])
@@ -68,7 +75,7 @@ def _prefix(rows, uid, char_id, did, *, through=None):
                            and isinstance(row.get("content"), str) for row in (user, assistant))):
             break
         saved = assistant.get("branch_point")
-        if (not isinstance(saved, dict) or type(saved.get("v")) is not int or saved["v"] not in (1, 2) or saved.get("turn") != turn
+        if (not isinstance(saved, dict) or type(saved.get("v")) is not int or saved["v"] not in (1, 2, 3) or saved.get("turn") != turn
                 or saved.get("uid") != uid or saved.get("char_id") != char_id):
             break
         frame = saved.copy()
@@ -88,6 +95,11 @@ def _complete(frame):
     world = frame.get("world")
     if not isinstance(local, dict) or not isinstance(world, str) or not {"assets", "lucid"} <= frame.keys():
         return False
+    if frame["v"] == 3:
+        core = frame.get("scenario_core")
+        return (isinstance(core, dict) and isinstance(core.get("visited"), list) and bool(core["visited"])
+                and core.get("current_stage_id") == core["visited"][-1] and isinstance(core.get("script_id"), str)
+                and isinstance(frame.get("collection_run"), dict) and isinstance(frame.get("revision"), str))
     if not world.startswith("cast_"):
         return frame["v"] == 1
     ui = local.get("scene_ui")
@@ -120,9 +132,11 @@ def _slots(row, frame):
 def archive_options(rows, uid, char_id, did):
     turns, saves = [], []
     worlds = {}
+    graph = False
     incomplete = False
     for frame in _prefix(rows, uid, char_id, did):
         turn = frame["turn"]
+        graph = frame["v"] == 3
         turns.append(turn)
         row = rows[2 * turn - 1]
         slots = list(_slots(row, frame))
@@ -130,7 +144,7 @@ def archive_options(rows, uid, char_id, did):
             _restore(frame, worlds)
             for _, manual in slots:
                 _restore(manual, worlds)
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             incomplete = True
             break
         saves.extend(dict(turn=turn, slot=i) for i, _ in slots)
@@ -138,6 +152,8 @@ def archive_options(rows, uid, char_id, did):
         if not isinstance(raw, list) or len(raw) != len(slots):
             incomplete = True
     result = {"branchable_turns": turns, "saves": saves}
+    if graph:
+        result["scenario_graph_version"] = 1
     if incomplete or not turns or len(turns) * 2 != len(rows):
         return {"branchable_turns": [], "saves": [], "readonly_reason": "存档不完整或世界版本不兼容，仅供回放。"}
     return result
@@ -184,6 +200,25 @@ def save(uid, state):
 def _restore(frame, worlds):
     from core.dream import scene_variables, world_loader
     local = dream_state.get_local_state(frame["local"])
+    if frame["v"] == 3:
+        from core.dream.scenario_loader import load_script
+        core = frame["scenario_core"]
+        key = core["script_id"]
+        if key not in worlds:
+            worlds[key] = load_script(key)
+        script = worlds[key]
+        if script.get("graph_version") != 1 or frame["revision"] != _hash(script):
+            raise ValueError("graph revision unavailable")
+        stages = {s["id"]: s for s in script["stages"]}
+        route = core["visited"]
+        if (route[0] != script["stages"][0]["id"] or len(route) > len(stages)
+                or any(b not in {e["to"] for e in stages[a]["edges"]} for a, b in zip(route, route[1:]))
+                or (script.get("collection") and not frame["collection_run"])):
+            raise ValueError("incomplete graph save")
+        from core.dream.scenario_collection import validate_run
+        validate_run(script, core, frame["collection_run"])
+        return dict(local, scenario_core=core, frozen_script=script, scenario_injection_mode="strict_stage",
+                    collection_run=frame["collection_run"])
     if not frame["world"].startswith("cast_"):
         return local
     world = frame["world"]
@@ -210,7 +245,7 @@ def _restore(frame, worlds):
     return dict(local, scene_ui=ui)
 
 
-def fork(uid, char_id, spec, character):
+def fork(uid, char_id, spec, character, *, graph_version=None):
     from core.dream.dream_settings import load
     from core.dream.dream_pipeline import _load_presets_text
     from core.stage.dream_state import has_active_group_dream_for_owner
@@ -246,7 +281,11 @@ def fork(uid, char_id, spec, character):
             raise DreamSessionError(409, "dream_branch_unavailable")
         settings = load(uid, char_id=char_id)
         presets = settings.get("jailbreak_presets") or [settings.get("jailbreak_preset", "default")]
-        if frame["assets"] != _asset_id(character, frame["world"], settings, _load_presets_text(presets)[0]):
+        graph = frame["v"] == 3
+        if graph and (type(graph_version) is not int or graph_version != 1):
+            raise DreamSessionError(409, "请升级客户端以支持此剧情图。")
+        if frame["assets"] != _asset_id(character, frame["world"], settings, _load_presets_text(presets)[0],
+                                        graph=graph):
             raise DreamSessionError(409, "dream_branch_assets_changed")
         local = _restore(frame, {})
     except DreamSessionError:
@@ -260,6 +299,7 @@ def fork(uid, char_id, spec, character):
     did = new_dream_id(uid)
     if did == source or (archive.parent / f"dream_{did}.jsonl").exists():
         raise DreamSessionError(409, "dream_branch_collision")
+    mode = "scenario" if graph else "sandbox"
     origin = {"dream_id": source, "turn": turn}
     if "slot" in spec:
         origin["slot"] = spec["slot"]
@@ -273,7 +313,7 @@ def fork(uid, char_id, spec, character):
         version = state.get("state_version", 0)
         state = dream_state.clear_local_state(state)
         state.update(local, status="DREAM_ACTIVE", char_id=char_id, dream_id=did, dream_epoch=uuid.uuid4().hex,
-                     dream_mode="sandbox", dream_started_at=time.time(), context_snapshot={},
+                     dream_mode=mode, dream_started_at=time.time(), context_snapshot={},
                      frozen_world=frame["world"], lucid_mode=frame["lucid"], branch_from=origin,
                      flow_entries=[])
         if not dream_state.write_state_if_version(uid, state, expected_version=version):
@@ -284,5 +324,5 @@ def fork(uid, char_id, spec, character):
     from core.dream.dream_hud import delete_hud_state
     delete_hud_state(uid)
     from core.dream import scene_cards
-    return {"ok": True, "dream_id": did, "dream_mode": "sandbox", "branch_from": origin,
+    return {"ok": True, "dream_id": did, "dream_mode": mode, "branch_from": origin,
             **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {})}

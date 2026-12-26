@@ -228,6 +228,9 @@ def _validate_script(data: dict[str, Any], *, require_progressable: bool = False
                 raise ValueError("director clue contains private truth")
     from core.dream.scenario_graph import validate
     validate(data, stage_ids)
+    if "collection" in data:
+        from core.dream import scenario_collection
+        scenario_collection.validate(data)
     if require_progressable:
         blocked = unprogressable_stage_ids(data)
         if blocked:

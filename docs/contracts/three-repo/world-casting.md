@@ -48,3 +48,11 @@ events 数组每项含 id、when、changes，可选 once（默认 true）、cool
 09 后端沿用剧本列表、入梦、对话与状态。剧本声明 graph_version: 1，GET /dream/scenarios 的对应行附 graph_version=1。客户端须在 POST /dream/enter 同时传 dream_mode=scenario、script_id 和 scenario_graph_version=1。旧桌面与手机未声明版本时返回 409 和升级提示，旧线性剧本无此要求。图只使用严格阶段。GET /dream/state 的 scenario.graph 返回 version、当前路线获得的公开 clues 和本幕出口不可用时的 hint，不返回候选目的地、未选线索或真相。
 
 首幕为入口，每幕显式 edges 数组，空数组表示终幕。边含 to 和命中编号 on_hit，可选 priority（大者优先，同分按声明顺序）、requires（所需已到访节点列表）、until（本幕第几轮仍可用，含当轮）。节点可有 clue，进入即获得。每轮至多沿一条可用边前进。无可用边时停留并提示；不允许循环。示例见 09 工单。
+
+## 剧本结局与二周目 v1
+
+后端及桌面 10。桌面按列表的 graph_version=1 通过 dream_scene_action 的 fork=true 调用 POST /dream/enter，传 {dream_mode:"scenario",script_id,scenario_graph_version:1}。图自动存档仍由 branching_enabled 控制，复用梦册 branchable_turns，回放详情另附 scenario_graph_version:1，读档发送 {fork:{dream_id,turn},char_id,scenario_graph_version:1}。原档只读。旧端不声明图版本则拒绝。
+
+图可选 collection={carry:["badge"],endings:[{id:"truth",kind:"hidden",title:"钟声",text:"找到了日记。",art:"moon",requires:["diary"],reward:"badge"},{id:"late",kind:"missed",title:"错过",text:"只剩雨声。",art:"rain",requires:["stairs"]},{id:"home",kind:"normal",title:"归途",text:"天亮了。",art:"dawn"}]}。按声明顺序匹配已访问节点，最后必须是无条件普通结局，reward 可省略。art 限 moon、rain、dawn 三幅桌面本地原创插图。仅 carry 中声明的奖励进入新周目。已读和画廊按用户、角色、剧本版本隔离。
+
+GET /dream/state 顶层可选 galleries，按 script_id 索引，每本 {endings:[{id,kind,title,text,art}],read:[节点id],rewards:[奖励id]}，仅返回已解锁内容。进行中 scenario.graph 另有 read 布尔值（入场前已读）、items 字符串数组、可选 ending 同上述单个结局。桌面可在选本处打开结局插图库并回看正文，已读跳过仅快进阅读展示，不提交对话或重新结算。旧线性剧本无变化。
