@@ -150,6 +150,20 @@ def tool_message_content(result, ask_confirm, *, generated_at=None,
     return pt("（工具无结果或执行失败）")
 
 
+def close_timed_out_packet(messages):
+    """A provider rejects a closing prompt with unanswered function calls."""
+    answered = set()
+    for message in reversed(messages):
+        if message.get("role") == "tool":
+            answered.add(message.get("tool_call_id"))
+            continue
+        for call in message.get("tool_calls") or []:
+            if call.get("id") and call["id"] not in answered:
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": "本轮等待超时，未取得可确认的结果。请勿假设操作成功或重复执行。"})
+        break
+
+
 def private_context_fields(tool_registry, tool_name: str) -> dict[str, bool]:
     flag = (tool_registry.get(tool_name) or {}).get("private_context_flag")
     return {flag: True} if isinstance(flag, str) and flag.startswith("_private_") else {}
@@ -277,15 +291,19 @@ async def run_tool_steps(
             )
 
         state.pending_call = call
-        tool_outcome = await execute_with_ephemeral_status(
-            call_id=call["id"], tool_name=name, tool_args=canonical,
-            index=index, total=total, origin=origin, uid=uid, char_id=char_id,
-            is_group=is_group, session_state=session_state,
-            bypass_read_log=bypass_read_log, pin_tool=pin_tool,
-            pin_hashes=pin_hashes,
-            caller_allowed_tool_names=delegate if delegate is not None else caller_allowed_tool_names,
-            tool_event_observer=tool_event_observer, waiting_after_s=waiting_after_s,
-        )
+        spec = tool_registry.get(name) or {}
+        can_yield = (kind == "read" and not is_group and not is_proactive
+                     and background_read(name, spec))
+        async with outside_gate(can_yield):
+            tool_outcome = await execute_with_ephemeral_status(
+                call_id=call["id"], tool_name=name, tool_args=canonical,
+                index=index, total=total, origin=origin, uid=uid, char_id=char_id,
+                is_group=is_group, session_state=session_state,
+                bypass_read_log=bypass_read_log, pin_tool=pin_tool,
+                pin_hashes=pin_hashes,
+                caller_allowed_tool_names=delegate if delegate is not None else caller_allowed_tool_names,
+                tool_event_observer=tool_event_observer, waiting_after_s=waiting_after_s,
+            )
         state.pending_call = None
         action_receipts[action_key] = tool_outcome
         if read_key is not None:
@@ -315,6 +333,7 @@ async def run_tool_steps(
 
     from core.owner_chat.dispatch_packet import DISPATCH_TOOL_NAME
     from core.owner_chat.slim_dispatch import run_reads
+    from core.owner_chat.tool_continuation import background_read, outside_gate, refresh_context
     from core.owner_chat.result_presentation import for_model
     route = current_route()
     while budget.should_continue(discovery_cap):
@@ -332,6 +351,7 @@ async def run_tool_steps(
             record_discovery(category="tool_loop_capacity", code="tool_schema_over_budget", status="attention",
                              context={"tool_count": len(state.tools), "category_count": len(state.discovery.loaded)})
         offered_names = {(tool.get("function") or tool)["name"] for tool in state.tools} - {DISPATCH_TOOL_NAME}
+        refresh_context(state.loop_msgs)
         turn = await llm_client.chat_turn(
             state.loop_msgs, state.tools, char_id=char_id, is_proactive=is_proactive,
         )
@@ -429,10 +449,11 @@ async def run_tool_steps(
             if len(turn.tool_calls) != 1:
                 status = "mixed_packet"
             elif plan:
-                status, evidence = await run_reads(
-                    plan, turn.tool_calls[0]["arguments"], char_id=char_id, registry=tool_registry,
-                    llm_client=llm_client, call_tool=call_tool, budget=budget, deadline=deadline, route=route,
-                )
+                async with outside_gate(not is_group and not is_proactive):
+                    status, evidence = await run_reads(
+                        plan, turn.tool_calls[0]["arguments"], char_id=char_id, registry=tool_registry,
+                        llm_client=llm_client, call_tool=call_tool, budget=budget, deadline=deadline, route=route,
+                    )
             retry_main = (plan and plan.single and not evidence and
                           status not in {"unknown", "invalid_packet", "mixed_packet", "not_offered", "deadline"})
             if retry_main:
@@ -473,6 +494,10 @@ async def run_tool_steps(
                     origin=("assistant_self_management" if call["name"] == "manage_self_capability" else "assistant_loop"),
                 )
             except Exception as error:
+                from core.conversation_control import ControlError
+                from core.session_scope import SessionScopeError
+                if isinstance(error, (ControlError, SessionScopeError)):
+                    raise
                 if state.pending_call and is_side_effect_tool(call["name"]):
                     state.outcome = ("unknown", "")
                     return

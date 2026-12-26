@@ -245,18 +245,22 @@ async def _execute_selected(
             status="tool_failed", result="tool capability unavailable for this caller",
         )
     else:
-        outcome = await tool_dispatcher.execute_structured(
-            tool_name=name,
-            tool_args=arguments,
-            user_id=uid,
-            target_id=target_id,
-            is_group=is_group,
-            session_state=session_state,
-            origin="user_live",
-            char_id=char_id,
-            bypass_read_log=detect_bypass_intent(trusted_user_text),
-            allowed_tool_names=allowed_tool_names,
-        )
+        from core.owner_chat.tool_continuation import background_read, outside_gate
+        spec = tool_dispatcher._TOOL_REGISTRY.get(name, {})
+        async with outside_gate(not is_group and not tool_dispatcher.is_side_effect_tool(name)
+                                and background_read(name, spec)):
+            outcome = await tool_dispatcher.execute_structured(
+                tool_name=name,
+                tool_args=arguments,
+                user_id=uid,
+                target_id=target_id,
+                is_group=is_group,
+                session_state=session_state,
+                origin="user_live",
+                char_id=char_id,
+                bypass_read_log=detect_bypass_intent(trusted_user_text),
+                allowed_tool_names=allowed_tool_names,
+            )
     result.selected_tool = name
     result.execution_status = outcome.status
     result.tool_result_generated_at = time.time()

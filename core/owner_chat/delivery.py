@@ -27,7 +27,8 @@ async def commit_and_deliver(turn: OwnerChatTurn, prepared: PreparedTurn,
     provenance_source = turn.provenance_source
     schedule_slow = turn.schedule_slow
     media_refs = turn.media_refs
-    event_context = turn.event_context
+    from core.owner_chat.tool_continuation import delivery_context
+    event_context = delivery_context(turn.event_context)
     _loop_active = turn._loop_active
     _t_start = turn._t_start
     request_id = turn.request_id
@@ -108,6 +109,10 @@ async def commit_and_deliver(turn: OwnerChatTurn, prepared: PreparedTurn,
         request_id=request_id,
     )
     _t_post = time.monotonic() - _t0
+    if (not turn_result.written_to_memory and turn_source == 'user_chat'
+            and not provenance_source and (envelope is None or envelope.can_write_memory)):
+        from core.conversation_execution import retain_unwritten_input
+        retain_unwritten_input(turn_result.turn_id)
 
     # Visible reply: strip render/NMP tags only so action descriptions survive
     # for chat texture.  Memory is already scrubbed inside record_assistant_turn.

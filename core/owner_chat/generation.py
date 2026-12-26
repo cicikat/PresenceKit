@@ -104,6 +104,8 @@ async def generate_turn(turn: OwnerChatTurn, prepared: PreparedTurn) -> Generate
                 "content": prompt_context_note,
                 "_layer": "companion_ingress",
             })
+        from core.owner_chat.tool_continuation import refresh_context
+        refresh_context(messages)
         _t_prompt = time.monotonic() - _t0
     if _use_stream:
         from core.output.segment_enforcer import (

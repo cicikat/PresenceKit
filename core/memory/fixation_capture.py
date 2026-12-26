@@ -544,4 +544,6 @@ async def handler_capture_turn_retry(payload: dict) -> None:
             payload.get("emotion", "neutral"),
             **capture_kwargs,
         )
+    from core.conversation_execution import finish_recovered_input
+    finish_recovered_input(scope, payload["turn_id"])
     logger.info(f"[fixation] capture_turn retry 完成: {payload['turn_id']}")

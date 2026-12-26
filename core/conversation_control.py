@@ -23,7 +23,7 @@ TERMINAL = frozenset({'completed', 'stopped', 'failed', 'interrupted'})
 # History-affecting mutations (chat-ordering work order, Phase A): only these
 # may advance ``history_revision``. Plain execution-state flow
 # (queued/running/committing) must never signal a history rebuild.
-HISTORY_KINDS = frozenset({'turn_deleted', 'turn_restored', 'turn_committed', 'turn_stopped'})
+HISTORY_KINDS = frozenset({'turn_deleted', 'turn_restored', 'turn_committed', 'turn_stopped', 'turn_pending'})
 _HISTORY_EXECUTION_STATES = frozenset({'completed', 'stopped'})
 
 
@@ -146,7 +146,10 @@ def _mutation(db, kind: str, payload: dict) -> int:
 
 
 def projection(row) -> dict:
-    return {k: row[k] for k in ('execution_id', 'request_id', 'state', 'turn_id', 'created_at', 'updated_at')}
+    result = {k: row[k] for k in ('execution_id', 'request_id', 'state', 'turn_id', 'created_at', 'updated_at')}
+    if row['turn_id'] == 'query_' + row['execution_id']:
+        result['background'] = True
+    return result
 
 
 def admit(scope: MemoryScope, *, label: str, request_id: str, digest: str) -> dict:
@@ -172,7 +175,8 @@ def admit(scope: MemoryScope, *, label: str, request_id: str, digest: str) -> di
         return projection(db.execute('SELECT * FROM executions WHERE execution_id=?', (execution_id,)).fetchone())
 
 
-def transition(scope: MemoryScope, execution_id: str, state: str, *, turn_id: str = '') -> dict:
+def transition(scope: MemoryScope, execution_id: str, state: str, *, turn_id: str = '',
+               retain_input: bool = False) -> dict:
     allowed = {'running': {'queued'}, 'committing': {'running'},
                'completed': {'committing'}, 'stop_requested': {'queued', 'running'},
                'stopped': {'queued', 'running', 'stop_requested'}, 'failed': {'queued', 'running', 'committing'}}
@@ -188,6 +192,8 @@ def transition(scope: MemoryScope, execution_id: str, state: str, *, turn_id: st
                 raise ControlError('execution_state_conflict')
             db.execute('UPDATE executions SET state=?,turn_id=?,updated_at=? WHERE execution_id=?',
                        (state, turn_id or row['turn_id'], time.time(), execution_id))
+            if state == 'completed' and not retain_input and row['turn_id'] == 'query_' + execution_id:
+                db.execute('DELETE FROM stopped_turns WHERE execution_id=?', (execution_id,))
             _mutation(db, 'execution_state', {'execution_id': execution_id, 'request_id': row['request_id'], 'turn_id': turn_id or row['turn_id'], 'state': state})
         return projection(db.execute('SELECT * FROM executions WHERE execution_id=?', (execution_id,)).fetchone())
 
@@ -303,4 +309,11 @@ def snapshot(scope):
         if 'turn_request_links' in tables:
             withdrawn=sorted(set(withdrawn)|{row[0] for row in db.execute('SELECT r.request_id FROM turn_request_links r JOIN visibility v ON v.turn_id=r.turn_id WHERE v.hidden=1')})
         terminal=db.execute("SELECT * FROM executions WHERE state IN ('stopped','interrupted') ORDER BY updated_at DESC LIMIT 128").fetchall()
-        return {'revision':revision,'history_revision':history_revision,'executions':[projection(row) for row in active_rows],'visibility':visibility,'recent_terminal':[projection(row) for row in terminal],'withdrawn_requests':withdrawn}
+        # An unwritten reply is not a successful delivery receipt.
+        durable = (" AND NOT EXISTS (SELECT 1 FROM stopped_turns s WHERE s.execution_id=executions.execution_id)"
+                   if 'stopped_turns' in tables else '')
+        results=db.execute("SELECT * FROM executions WHERE state='failed' OR (state='completed'" + durable +
+                           ") ORDER BY updated_at DESC LIMIT 128").fetchall()
+        return {'revision':revision,'history_revision':history_revision,'executions':[projection(row) for row in active_rows],
+                'recent_results':[projection(row) for row in results], 'visibility':visibility,
+                'recent_terminal':[projection(row) for row in terminal],'withdrawn_requests':withdrawn}

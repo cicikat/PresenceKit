@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from contextvars import ContextVar
 from uuid import uuid4
 
 from core import conversation_control as control
@@ -16,6 +17,7 @@ _TASKS: dict[tuple[str, str], asyncio.Task] = {}
 _CANCEL_SENT: set[tuple[str, str]] = set()
 _PREFIX: dict[tuple[str, str], str] = {}
 _INPUT: dict[tuple[str, str], tuple[str, list]] = {}
+_GRANT = ContextVar('execution_grant', default=None)
 
 
 def _key(scope, execution_id):
@@ -48,6 +50,37 @@ def stopped_turns(scope) -> list[dict]:
         return [dict(row) for row in db.execute('SELECT * FROM stopped_turns ORDER BY created_at') if row['turn_id'] not in hidden]
 
 
+def publish_query_input(scope, execution_id):
+    """Commit the user side before yielding, under the final turn's identity."""
+    message, refs = _INPUT[_key(scope, execution_id)]
+    turn_id = 'query_' + execution_id
+    with control.connection(scope) as db:
+        _stopped_schema(db)
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT * FROM executions WHERE execution_id=?', (execution_id,)).fetchone()
+        if row['state'] != 'running':
+            raise control.ControlError('execution_state_conflict')
+        if not row['turn_id']:
+            db.execute('INSERT INTO stopped_turns VALUES(?,?,?,?,?,?,?)',
+                       (turn_id, execution_id, row['request_id'], message, '', row['created_at'],
+                        json.dumps(refs, ensure_ascii=False)))
+            db.execute('UPDATE executions SET turn_id=? WHERE execution_id=?', (turn_id, execution_id))
+            control._mutation(db, 'turn_pending', {'turn_id': turn_id, 'request_id': row['request_id']})
+    return turn_id
+
+
+def validate_query(scope, execution_id, turn_id):
+    from core.conversation_recovery import hidden
+    from core.session_scope import resolve_session
+    grant = _GRANT.get()
+    if grant is not None:
+        resolved = resolve_session(grant.session_id, token_label=grant.token_label)
+        if resolved.memory_scope != scope:
+            raise control.ControlError('character_not_authorized', 403)
+    if hidden(scope, turn_id) or _row(scope, execution_id)['state'] != 'running':
+        raise control.ControlError('query_withdrawn')
+
+
 def _stopped_result(scope, row, message=''):
     with control.connection(scope) as db:
         _stopped_schema(db)
@@ -64,10 +97,14 @@ def _stopped_result(scope, row, message=''):
         text = strip_render_tags(strip_control_markers(strip_think_tags(text)))
         text = clean_reality_reply_text(text, '')
         message, refs = _INPUT.get(_key(scope, row['execution_id']), (message, []))
-        db.execute('INSERT OR IGNORE INTO stopped_turns VALUES(?,?,?,?,?,?,?)',
+        db.execute('''INSERT INTO stopped_turns VALUES(?,?,?,?,?,?,?)
+                      ON CONFLICT(turn_id) DO UPDATE SET assistant_text=excluded.assistant_text
+                      WHERE stopped_turns.assistant_text='' AND excluded.assistant_text!='' ''',
                    (turn_id, row['execution_id'], row['request_id'], message, text, row['created_at'], json.dumps(refs, ensure_ascii=False)))
         saved = db.execute('SELECT * FROM stopped_turns WHERE turn_id=?', (turn_id,)).fetchone()
         db.execute("UPDATE executions SET turn_id=? WHERE execution_id=? AND state='stopped'", (turn_id, row['execution_id']))
+        if row['state'] == 'stopped' and not row['turn_id']:
+            control._mutation(db, 'turn_stopped', {'turn_id': turn_id, 'request_id': row['request_id']})
     if row['state'] != 'stopped':
         control.transition(scope, row['execution_id'], 'stopped', turn_id=turn_id)
     return {'status': 'stopped', 'state': 'stopped', 'turn_id': turn_id, 'msg_id': turn_id,
@@ -80,6 +117,35 @@ def input_message(text: str, media_refs=None):
     current = control.CURRENT.get()
     if current:
         _INPUT[_key(*current)] = (text, list(media_refs or []))
+
+
+def retain_unwritten_input(turn_id):
+    """Bridge a failed critical capture until its existing retry succeeds."""
+    current = control.CURRENT.get()
+    if not current or not turn_id:
+        return
+    scope, eid = current
+    text, refs = _INPUT[_key(scope, eid)]
+    with control.connection(scope) as db:
+        _stopped_schema(db)
+        db.execute('''INSERT OR IGNORE INTO stopped_turns
+                      SELECT ?,execution_id,request_id,?,'',created_at,?
+                      FROM executions WHERE execution_id=? AND state='committing' ''',
+                   (turn_id, text, json.dumps(refs, ensure_ascii=False), eid))
+
+
+def finish_recovered_input(scope, turn_id):
+    """Retire only a failed capture's fallback, never a paused turn."""
+    if scope.domain != 'reality' or not control._path(scope).exists():
+        return
+    with control.connection(scope) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='stopped_turns'").fetchone():
+            return
+        removed = db.execute("""DELETE FROM stopped_turns WHERE turn_id=? AND execution_id IN
+                                (SELECT execution_id FROM executions WHERE state IN ('completed','committing'))""",
+                             (turn_id,))
+        if removed.rowcount:
+            control._mutation(db, 'turn_committed', {'turn_id': turn_id})
 
 
 def started():
@@ -127,10 +193,12 @@ async def execute(*, grant, request_id, payload, executor, allow_retry=False):
     async def run():
         from core.tools.web_image_attachment import bind_session
         token = control.CURRENT.set((scope, row['execution_id']))
+        grant_token = _GRANT.set(grant)
         try:
             with bind_session(grant.token_label):
                 return await executor()
         finally:
+            _GRANT.reset(grant_token)
             control.CURRENT.reset(token)
     task = asyncio.create_task(run())
     _TASKS[key] = task
@@ -145,7 +213,8 @@ async def execute(*, grant, request_id, payload, executor, allow_retry=False):
             state = 'running'
         if state == 'running':
             control.transition(scope, row['execution_id'], 'committing')
-        control.transition(scope, row['execution_id'], 'completed', turn_id=str(result.get('turn_id') or ''))
+        control.transition(scope, row['execution_id'], 'completed', turn_id=str(result.get('turn_id') or ''),
+                           retain_input=result.get('critical_written') is False)
         return result
     except asyncio.CancelledError:
         if _row(scope, row['execution_id'])['state'] == 'stop_requested':

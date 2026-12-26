@@ -1,4 +1,4 @@
-"""Owner admission, frozen identity and lock across all turn phases."""
+"""Owner admission and frozen identity with serialized generation and commit."""
 
 import logging
 import time
@@ -49,8 +49,8 @@ async def run_owner_chat_turn(
 ) -> dict:
     """
     手机/桌宠共用的 owner 对话入口。
-    conversation_lock 覆盖 fetch_context → LLM → critical post_process，
-    保证同一用户多端输入不会并行读取旧上下文。
+    conversation_lock 串行化生成与提交。只读查询可临时让出锁，
+    恢复后重新核对角色和可见历史。
 
     trusted_user_text: 媒体拼接前的原始用户文本，仅用于 probe；
       不传时退化为 message（纯文字消息两者相同）。
@@ -146,7 +146,10 @@ async def run_owner_chat_turn(
     _loop_session_state = _get_loop_state(f"user_{user_id}")
 
     _t_start = time.monotonic()
-    async with conversation_lock(user_id):
+    from core.owner_chat.tool_continuation import owner_gate
+    allow_yield = (tool_execution_enabled and turn_source == 'user_chat' and not provenance_source
+                   and provenance_channel in ('mobile', 'desktop') and _frozen_scope.domain == 'reality')
+    async with owner_gate(conversation_lock(user_id), _frozen_scope, allow_yield):
         from core.conversation_execution import started
         started()
         from core.tools.chat_artifacts import begin_turn_collection, drain_turn_artifacts

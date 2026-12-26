@@ -18,6 +18,43 @@ def scope(sandbox):
     return MemoryScope.reality_scope('owner_fixture', 'character_fixture')
 
 
+@pytest.mark.asyncio
+async def test_deleting_a_background_input_fences_the_reply(scope, monkeypatch):
+    import asyncio
+    from core import conversation_execution as execution, conversation_recovery as recovery
+    from core.conversation_gate import conversation_lock
+    from core.owner_chat.tool_continuation import owner_gate, outside_gate
+    from core.memory.short_term import load_for_prompt
+    from tests.fixtures.session_grants import issue
+    grant = issue(monkeypatch, owner=scope.uid, char=scope.character_id, label='desktop_fixture')
+    ready, finish = asyncio.Event(), asyncio.Event()
+
+    async def run():
+        execution.input_message('pending question')
+        async with owner_gate(conversation_lock(scope.uid), scope, True):
+            execution.started()
+            async with outside_gate(True):
+                ready.set()
+                await finish.wait()
+            pytest.fail('deleted original reached reply generation')
+
+    task = asyncio.create_task(execution.execute(grant=grant, request_id='withdraw_query',
+        payload={'message': 'pending question'}, executor=run))
+    await asyncio.wait_for(ready.wait(), 3)
+    try:
+        row = control.snapshot(scope)['executions'][0]
+        assert row['background']
+        deleted = await recovery.delete(scope, turn_id=row['turn_id'], operation_id='delete_query', label='desktop_fixture')
+        assert deleted['state'] == 'completed'
+        assert not load_for_prompt(scope.uid, char_id=scope.character_id)
+    finally:
+        finish.set()
+    with pytest.raises(control.ControlError, match='query_withdrawn'):
+        await task
+    assert not conversation_lock(scope.uid).locked()
+    assert not execution.stopped_turns(scope)
+
+
 def test_stop_wins_before_commit_and_duplicate_admission_cannot_restart(scope):
     """A stopped request cannot reach commit even when a duplicate POST arrives."""
     row = control.admit(scope, label='mobile_fixture', request_id='req_fixture', digest='digest')
@@ -134,6 +171,10 @@ async def test_stop_cancels_executor_behind_shield_and_keeps_display_only(scope,
     saved = execution.stopped_turns(scope)
     assert saved[0]['user_text'] == 'fixture question'
     assert saved[0]['assistant_text'] == 'safe prefix'
+    from core.memory import short_term
+    history = short_term.load_for_prompt(scope.uid, char_id=scope.character_id)
+    assert [(m['role'], m['content']) for m in history] == [('user', 'fixture question')]
+    assert short_term.load(scope.uid, char_id=scope.character_id) == []
     assert not control.active(scope)
     _, replay = await session_scope.execute_request(grant=grant, request_id='req_stop',
         payload={'kind':'mobile_chat','message':'fixture question'}, executor=provider)

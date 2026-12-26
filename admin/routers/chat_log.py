@@ -455,7 +455,15 @@ async def get_day(
                          msg_id=final["msg_id"], request_id=final["request_id"], artifacts=final["artifacts"])
     from core.conversation_execution import stopped_turns
     from datetime import datetime
-    for stopped in stopped_turns(grant.memory_scope):
+    committed = {e.get('turn_id') for e in entries if 'tool_activity' not in e}
+    pending = stopped_turns(grant.memory_scope)
+    if pending:
+        from core.conversation_control import snapshot
+        current = snapshot(grant.memory_scope)
+        states = {e['turn_id']: e['state'] for e in current['executions'] + current['recent_terminal'] + current['recent_results']}
+    for stopped in pending:
+        if stopped['turn_id'] in committed:
+            continue
         at = datetime.fromtimestamp(stopped['created_at'])
         if at.strftime('%Y-%m-%d') == date:
             from core.reply_context import strip_legacy_reply_prefix
@@ -464,7 +472,8 @@ async def get_day(
                             'turn_id': stopped['turn_id'], 'request_id': stopped['request_id'],
                             'user': stopped_user, 'assistant': stopped['assistant_text'],
                             **({'reply_to': stopped_reply} if stopped_reply else {}),
-                            'state': 'stopped', 'incomplete': True,
+                            'state': states.get(stopped['turn_id'], 'stopped' if stopped['turn_id'].startswith('stopped_')
+                                                 else 'incomplete'), 'incomplete': True,
                             'media_refs': _json.loads(stopped['media_refs'])})
     # Turn-level grouping + strictly monotonic ordering (Phase B).
     # The old (minute, has_ts, ts) key reversed same-minute order: a no-ts

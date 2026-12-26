@@ -183,6 +183,88 @@ async def test_conversation_stop_cancels_tool_loop_without_retry_or_closing_gene
     assert calls == ['tool_model']
 
 
+def test_timeout_closes_only_missing_tool_receipts():
+    from core.llm_protocol import canonical_tool_history
+    from core.owner_chat.tool_loop_steps import close_timed_out_packet
+    messages = [{'role': 'assistant', 'content': '', 'tool_calls': [
+        {'id': key, 'type': 'function', 'function': {'name': 'web_search', 'arguments': '{}'}}
+        for key in ('first', 'second')]},
+        {'role': 'tool', 'tool_call_id': 'first', 'content': 'preserved'}]
+    close_timed_out_packet(messages)
+    close_timed_out_packet(messages)
+    assert len(messages) == 3 and messages[-1]['tool_call_id'] == 'second'
+    assert '超时' in messages[-1]['content']
+    canonical_tool_history(messages + [{'role': 'user', 'content': 'latest'}])
+
+
+@pytest.mark.parametrize('stop', [False, True])
+async def test_read_yields_to_intervening_chat_and_resumes_once(sandbox, monkeypatch, stop):
+    from core import conversation_control as control, conversation_execution as execution
+    from core.memory import short_term
+    from core.owner_chat.tool_continuation import owner_gate
+    from core.tool_dispatcher import ToolExecutionOutcome
+    from tests.fixtures.session_grants import issue
+    _patch_tool_loop_config(monkeypatch)
+    _patch_tools_schema(monkeypatch, ['web_search'])
+    grant = issue(monkeypatch, owner='fixture_owner', char=TEST_CHAR_ID, label='mobile_fixture')
+    scope = grant.memory_scope
+    calls = _script_chat_turn(monkeypatch, [
+        ChatTurn(content='', tool_calls=[{'id': 'query', 'name': 'web_search', 'arguments': {'query': 'weather'}}],
+                 assistant_message={'role': 'assistant', 'content': None}),
+        ChatTurn(content='查到了', tool_calls=[], assistant_message={'role': 'assistant', 'content': '查到了'}),
+    ])
+    finals = _patch_final_chat(monkeypatch, text='查到了最新天气')
+    lock, entered, finish = asyncio.Lock(), asyncio.Event(), asyncio.Event()
+
+    async def lookup(*args, **kwargs):
+        entered.set()
+        await finish.wait()
+        return ToolExecutionOutcome(status='tool_executed', result='sunny')
+
+    monkeypatch.setattr('core.tool_dispatcher.execute_structured', lookup)
+    pipeline = _make_pipeline()
+
+    async def run():
+        execution.input_message('initial')
+        async with owner_gate(lock, scope, True):
+            execution.started()
+            reply = await pipeline.tools.run([{'role': 'user', 'content': 'initial'}],
+                uid=scope.uid, char_id=scope.character_id, session_state=object())
+            assert lock.locked()
+            return {'turn_id': control.active(scope)[0]['turn_id'], 'reply': reply}
+
+    task = asyncio.create_task(execution.execute(grant=grant, request_id='query_fixture',
+        payload={'message': 'initial'}, executor=run))
+    try:
+        await asyncio.wait_for(entered.wait(), 5)
+        row = control.snapshot(scope)['executions'][0]
+        assert row['background'] and not lock.locked()
+        async with lock:
+            assert short_term.load_for_prompt(scope.uid, char_id=scope.character_id)[-1]['content'] == 'initial'
+            for who in ('desktop', 'mobile'):
+                for role in ('user', 'assistant'):
+                    short_term.append(scope.uid, role, who + role, turn_id=who, char_id=scope.character_id)
+            if stop:
+                execution.stop_execution(scope, row['execution_id'])
+                assert (await asyncio.wait_for(task, 2))['state'] == 'stopped'
+                assert lock.locked() and len(calls) == 1 and not finals
+                assert len(execution.stopped_turns(scope)) == 1
+                return
+            finish.set()
+            await asyncio.sleep(0)
+            assert len(calls) == 1
+        result = await asyncio.wait_for(task, 5)
+        assert result['turn_id'] == row['turn_id']
+        assert not execution.stopped_turns(scope)
+        assert not lock.locked() and len(calls) == 2
+        for messages in (calls[1]['messages'], finals[-1]):
+            assert [m['content'] for m in messages if m['role'] == 'user'] == ['initial', 'desktopuser', 'mobileuser']
+            assert any('sunny' in str(m.get('content')) for m in messages if m['role'] == 'tool')
+    finally:
+        finish.set()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 def _script_execute(monkeypatch, results: list[tuple]):
     from core.tool_dispatcher import ToolExecutionOutcome
 

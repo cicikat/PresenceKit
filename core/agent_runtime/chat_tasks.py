@@ -172,6 +172,8 @@ def bind_turn(scope, turn_id):
             if row and not row["turn_id"]:
                 row.update(turn_id=turn_id, revision=row["revision"] + 1)
                 task_store.save_unlocked(uid, char_id, state)
+                from core.agent_runtime.chat_task_replies import watch
+                watch(uid, char_id, task_id, row)
                 notify_changed(char_id)
 
 
@@ -200,6 +202,10 @@ def list_cards(grant):
     for row in state.get("chat_tasks", {}).values():
         if not _visible(row, hidden):
             continue
+        from core.agent_runtime.chat_task_replies import pending
+        if pending(uid, char_id, row['task_id']):
+            row.pop('reply', None)
+            row['status'] = 'running'
         row.pop("dispatch_digest", None)
         reply = row.get("reply")
         if reply:

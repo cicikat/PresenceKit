@@ -22,8 +22,7 @@ async def prepare_turn(turn: OwnerChatTurn, *, probe=None) -> PreparedTurn:
     turn_source = turn.turn_source
     _frozen_scope = frozen_scope
     # probe（探针自读 short_term 最近 4 条，不吃 context）与 fetch_context
-    # 互不依赖，并行跑掉其中较短的一段；两者都在 conversation_lock 内，
-    # gather 不改变锁语义。各自计时供 [owner_chat/timing] 打点使用。
+    # 并行执行。只读工具让出锁时，合流后重新核对历史。
     _t_probe = 0.0
     _t_ctx = 0.0
 
@@ -70,6 +69,8 @@ async def prepare_turn(turn: OwnerChatTurn, *, probe=None) -> PreparedTurn:
         context_task = asyncio.create_task(_timed_ctx())
         try:
             pretool_result, context = await asyncio.gather(probe_task, context_task)
+            from core.owner_chat.tool_continuation import reconcile_pretool
+            reconcile_pretool(context)
         except BaseException:
             # gather does not stop its sibling after one fails. A failed
             # request must not leave a tool probe executing behind a retry.

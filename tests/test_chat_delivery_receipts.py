@@ -140,6 +140,26 @@ def test_automatic_receipt_is_scoped_and_idempotent(mounted, channel):
     assert "delivery_receipt" not in query and len(items()) == 1
 
 
+def test_unwritten_reply_keeps_original_user_input_without_claiming_delivery(mounted):
+    from core import conversation_control
+    from core.memory import short_term
+    client, _, model = mounted
+    model.write = False
+    result = send(client, grant(client, "mobile-fixture"), 'mobile', message='保留这条消息')
+    assert result['critical_written'] is False
+    history = short_term.load_for_prompt(UID, char_id=CHAR)
+    assert [m['content'] for m in history] == ['保留这条消息']
+    state = conversation_control.snapshot(c.MemoryScope.reality_scope(UID, CHAR))
+    assert not state['recent_results']
+    short_term.append(UID, 'user', '保留这条消息', turn_id=result['turn_id'], char_id=CHAR)
+    assert len(short_term.load_for_prompt(UID, char_id=CHAR)) == 1
+    from core.conversation_execution import finish_recovered_input, stopped_turns
+    scope = c.MemoryScope.reality_scope(UID, CHAR)
+    finish_recovered_input(scope, result['turn_id'])
+    assert not stopped_turns(scope)
+    assert conversation_control.snapshot(scope)['recent_results'][0]['turn_id'] == result['turn_id']
+
+
 def test_no_receipt_for_drafts_unwritten_disabled_withdrawn_or_unrelated(mounted):
     from core.memory.event_store import tombstone_event
     client, config, model = mounted

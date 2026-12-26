@@ -341,6 +341,10 @@ class ToolTurnRunner:
         try:
             await asyncio.wait_for(_run_steps(), timeout=total_timeout_s)
         except (asyncio.TimeoutError, TimeoutError):
+            from core.owner_chat.tool_continuation import resume_gate
+            from core.owner_chat.tool_loop_steps import close_timed_out_packet
+            await resume_gate()
+            close_timed_out_packet(state.loop_msgs)
             if state.pending_call:
                 from core.tool_runtime.outcome import rejected_call
                 rejected_call(state.pending_call['name'], state.pending_call['arguments'], uid, char_id,
@@ -370,6 +374,8 @@ class ToolTurnRunner:
             if self._end_tool_turn is not None:
                 self._end_tool_turn()
 
+        from core.owner_chat.tool_continuation import refresh_context
+        refresh_context(state.loop_msgs)
         if route:
             route.phase = "closing"
         loop_msgs = state.loop_msgs

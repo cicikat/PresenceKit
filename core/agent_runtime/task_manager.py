@@ -336,6 +336,9 @@ def _save_records(
     try:
         task_store.save_unlocked(principal.uid, principal.char_id, state)
         if notify:
+            from core.agent_runtime.chat_task_replies import ready
+            for key, row in state.get('chat_tasks', {}).items():
+                ready((principal.uid, principal.char_id, key), row)
             notify_changed(principal.char_id)
     except task_store.TaskStoreError as exc:
         raise TaskManagerError(exc.code) from exc

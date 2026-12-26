@@ -438,6 +438,33 @@ def get_history(user_id: str, max_turns: int | None = None, *, char_id: str = DE
     return [entry for group in groups[-max_turns:] for entry in group]
 
 
+def _include_unanswered(raw, user_id, char_id):
+    # Display-only assistant fragments must never become model history.
+    from core import conversation_control, conversation_execution
+    scope = MemoryScope.reality_scope(str(user_id), char_id)
+    if not conversation_control._path(scope).exists():
+        return
+    known = {m.get("_turn_id") for m in raw if m.get("role") == "user"}
+    for row in conversation_execution.stopped_turns(scope):
+        if row["turn_id"] in known or not (row["user_text"] or row["media_refs"] != "[]"):
+            continue
+        item = {"role": "user", "speaker_id": _default_speaker_id("user", char_id),
+                "content": row["user_text"][:LONG_USER_LIMIT] or "[用户发送了附件，未读取内容]",
+                "timestamp": row["created_at"],
+                "_turn_id": row["turn_id"], "_source": "unanswered"}
+        # Insert between whole rounds, never split an existing pair during scoring.
+        index = next((i for i, m in enumerate(raw) if m.get("role") == "user"
+                      and (m.get("timestamp") or 0) > row["created_at"]), len(raw))
+        raw.insert(index, item)
+
+
+def _prompt_order(messages):
+    # Select complete groups first. A delayed reply belongs after intervening chat.
+    if any(str(m.get("_turn_id")).startswith("query_") for m in messages):
+        messages.sort(key=lambda m: m.get("timestamp") or 0)
+    return messages
+
+
 def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str = DEFAULT_CHAR_ID) -> list[dict]:
     """读取已 sanitize 的 short_term，并按 turn-group 加权选择 prompt 子集。"""
     raw = load(user_id, char_id=char_id)
@@ -457,6 +484,7 @@ def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str 
     # 都绕过评分，导致 [触发: xxx] 被当成用户消息喂给 LLM。这里在入口统一剔除，
     # 覆盖所有下游路径；磁盘上的 stub 仍保留供记忆血缘使用（get_history 不受影响）。
     raw = [m for m in raw if m.get("_source") not in {"trigger_stub", "dream_echo", "minecraft_echo"}]
+    _include_unanswered(raw, user_id, char_id)
     groups = _group_turns(raw)
     if budget_rounds is None:
         cfg = get_config()
@@ -469,7 +497,7 @@ def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str 
     if len(groups) <= budget:
         for group in groups:
             _log_turn_group_score(user_id, group, True)
-        return raw
+        return _prompt_order(raw)
 
     near_count = min(near_k, budget)
     near_start = len(groups) - near_count
@@ -504,7 +532,7 @@ def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str 
     for idx, group in enumerate(groups):
         if idx in selected_indexes:
             selected.extend(group)
-    return selected
+    return _prompt_order(selected)
 
 
 def append(

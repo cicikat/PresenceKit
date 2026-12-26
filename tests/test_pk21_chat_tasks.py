@@ -45,9 +45,13 @@ def _app(monkeypatch):
 async def test_dispatch_then_chat_offline_replay(sandbox,monkeypatch,compact):
     app,model=_app(monkeypatch)
     monkeypatch.setattr("core.tool_dispatcher.tool_loop_active", lambda uid: True)
-    async def forbid_fallback(*a, **kw):
-        pytest.fail("Unexpected unmocked plain-model fallback")
-    monkeypatch.setattr("core.llm_client.chat", forbid_fallback)
+    reply_prompts = []
+    async def compose(messages, **kw):
+        reply_prompts.append((messages, kw))
+        if compact:
+            raise TimeoutError()
+        return "文件里已经写好 42 了。"
+    monkeypatch.setattr("core.llm_client.chat", compose)
     _patch_tools_schema(monkeypatch,["start_sandbox_task"])
     if compact:
         from core.config_loader import get_config
@@ -106,6 +110,16 @@ async def test_dispatch_then_chat_offline_replay(sandbox,monkeypatch,compact):
             assert second.json()["reply"]=="好。" and not executions
         release.set()
         await asyncio.wait_for(asyncio.gather(*(v["task"] for v in sandbox_tasks._running.values())),10)
+        from core.agent_runtime import chat_task_replies
+        for _ in range(100):
+            if not chat_task_replies.pending(UID, CHAR, running[0]['task_id']):
+                break
+            await asyncio.sleep(0.01)
+        assert len(reply_prompts) == 1
+        prompt, options = reply_prompts[0]
+        assert options['char_id'] == CHAR
+        assert [m['content'] for m in prompt if m['role'] == 'user'][:2] == ['生成文件', '聊别的']
+        assert '已写入 42。' in prompt[-1]['content']
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
             headers=await _headers(client)
             assert (await client.get(PATH)).status_code==401
@@ -115,7 +129,8 @@ async def test_dispatch_then_chat_offline_replay(sandbox,monkeypatch,compact):
             assert len(cards)==1 and cards[0]["status"]=="succeeded",cards
             card=cards[0]
             reply=card["reply"]
-            assert reply["delivered_at"] is None and reply["content"]=="已写入 42。"
+            assert reply["delivered_at"] is None
+            assert reply["content"] == ("已写入 42。" if compact else "文件里已经写好 42 了。")
             assert len(reply["artifacts"])==1 and reply["artifacts"][0]["filename"]=="result.txt"
             assert (await client.get(PATH,headers=headers)).json()["tasks"]==cards
             ack={"task_id":card["task_id"],"msg_id":reply["msg_id"]}
