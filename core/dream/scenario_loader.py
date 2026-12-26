@@ -97,6 +97,8 @@ def get_next_stage(script: dict[str, Any], current_stage_id: str) -> dict[str, A
     Returns None when current_stage_id is the last stage.
     Raises ValueError when current_stage_id is not found in the script (fail-loud).
     """
+    if script.get("graph_version"):
+        raise ValueError("graph transitions require local signals")
     stages = script.get("stages") or []
     for i, stage in enumerate(stages):
         if stage.get("id") == current_stage_id:
@@ -224,6 +226,8 @@ def _validate_script(data: dict[str, Any], *, require_progressable: bool = False
                 raise ValueError("invalid director event")
             if any(item["truth"].strip() in event["clue"] for item in private_truths):
                 raise ValueError("director clue contains private truth")
+    from core.dream.scenario_graph import validate
+    validate(data, stage_ids)
     if require_progressable:
         blocked = unprogressable_stage_ids(data)
         if blocked:

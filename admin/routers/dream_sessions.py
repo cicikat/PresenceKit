@@ -60,6 +60,7 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
     result = await enter_dream(
         uid, entry_reason=entry_reason, char_id=char_id,
         dream_mode=dream_mode, script_id=script_id, view_guard=session_control.bind_view(read_character),
+        **({"graph_version": body["scenario_graph_version"]} if "scenario_graph_version" in body else {}),
         **({"cast": body["cast"]} if "cast" in body else {}),
     )
     if not result.get("ok"):

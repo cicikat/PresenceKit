@@ -58,7 +58,7 @@ def _scenario_bucket_rank(value: float) -> int:
     return {"low": 0, "rising": 1, "high": 2, "critical": 3}[_bucket_for_scenario(value)]
 
 
-def _parse_scenario_control(reply: str) -> tuple[str, dict | None, str]:
+def _parse_scenario_control(reply: str, *, graph: bool = False) -> tuple[str, dict | None, str]:
     """
     Strip <scenario_control>…</scenario_control> from the LLM reply and parse it.
 
@@ -108,6 +108,8 @@ def _parse_scenario_control(reply: str) -> tuple[str, dict | None, str]:
 
     # v2 is the only format taught by the current Scenario prompt. It reports
     # short, current-stage IDs; the model cannot submit a stage/next-stage id.
+    if graph and data.keys() - {"hit", "blocked"}:
+        return visible, None, "invalid"
     if "hit" in data:
         hit = data.get("hit")
         blocked = data.get("blocked", [])
@@ -587,7 +589,9 @@ async def dream_turn(
     parsed_control: dict | None = None
     scenario_control_status = "missing"
     if state.get("dream_mode") == "scenario":
-        reply, parsed_control, scenario_control_status = _parse_scenario_control(reply)
+        reply, parsed_control, scenario_control_status = _parse_scenario_control(
+            reply, graph=bool((state.get("frozen_script") or {}).get("graph_version")),
+        )
 
     # Detect soft exit acceptance only from the structured control contract.
     exit_accepted = is_exit_request and exit_control.decision == DREAM_CONTROL_ACCEPT
@@ -661,12 +665,20 @@ async def dream_turn(
         try:
             script = state.get("frozen_script") or load_script(sc.script_id)
             current_stage = get_stage(script, sc.current_stage_id)
-            next_stage = get_next_stage(script, sc.current_stage_id)
+            graph = script.get("graph_version")
+            next_stage = None if graph else get_next_stage(script, sc.current_stage_id)
             normalized = _normalize_scenario_control(
                 parsed_control,
                 current_stage,
                 parse_status=scenario_control_status,
             )
+            if graph:
+                from core.dream.scenario_graph import target
+                if (normalized["unknown_exit_sign_count"]
+                        or normalized["unknown_blocked_event_count"] or normalized["control_version"] != 2):
+                    normalized = _normalize_scenario_control(None, current_stage, parse_status="invalid")
+                destination = target(current_stage, sc, normalized["matched_exit_ids"])
+                next_stage = get_stage(script, destination) if destination else None
             decision = _adjudicate_scenario_progress(
                 normalized,
                 current_stage=current_stage,
@@ -675,6 +687,9 @@ async def dream_turn(
                 scenario_arc_mode=str(settings.get("scenario_arc_mode", "linear")),
                 current_bucket=_bucket_for_scenario(current_yexuan_tension),
             )
+            if (graph and current_stage["edges"] and decision["disposition"] == "completed"
+                    and sc.ending_state != "completed"):
+                decision.update(disposition="no_progress", blocked_reason="no_graph_exit")
         except Exception as _tr_exc:
             logger.warning("[dream_pipeline] scenario progress adjudication failed: %s", _tr_exc)
             normalized = _normalize_scenario_control(
@@ -786,7 +801,8 @@ async def dream_turn(
         except Exception as _audit_exc:
             logger.warning("[dream_pipeline] scenario progress audit failed: %s", _audit_exc)
         directed = (state.get("frozen_script") or {}).get("director") is True and scenario_injection_mode == "strict_stage"
-        if not _did_advance and (directed or next_stage is not None) and not exit_accepted:
+        reconcile = next_stage is not None and not (state.get("frozen_script") or {}).get("graph_version")
+        if not _did_advance and (directed or reconcile) and not exit_accepted:
             try:
                 from core.dream.scenario_reconciler import stall_threshold
 
@@ -992,7 +1008,7 @@ def _force_exit_rpg_dream(uid: str, state: dict[str, Any], dream_id: str) -> dic
 
 async def enter_dream(
     uid: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID,
-    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None,
+    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None, graph_version=None,
 ) -> dict[str, Any]:
     """
     Transition uid into DREAM_ACTIVE.
@@ -1103,6 +1119,8 @@ async def enter_dream(
             from core.dream.rpg_models import RpgCore
             from core.dream.rpg_store import create
             script = load_script(script_id)
+            if script.get("graph_version"):
+                return {"ok": False, "error": "剧情图仅支持单人剧本模式。"}
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"rpg scenario load failed: {exc}"}
         dream_id = new_dream_id(uid)
@@ -1177,6 +1195,11 @@ async def enter_dream(
             from core.dream.scenario_loader import load_script
             from core.dream.scenario_core import ScenarioCore
             script = load_script(script_id)
+            if script.get("graph_version"):
+                if type(graph_version) is not int or graph_version != script["graph_version"]:
+                    return {"ok": False, "error": "请升级客户端以支持此剧情图。"}
+                if scenario_injection_mode != "strict_stage":
+                    return {"ok": False, "error": "剧情图需使用严格阶段，完整剧本可能剧透。"}
             if scenario_injection_mode == "full_script":
                 from core.dream.scenario_projection import validate_full_script_budget
 

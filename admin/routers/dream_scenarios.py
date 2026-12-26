@@ -101,6 +101,7 @@ async def list_dream_scenarios(_auth=Depends(require_scopes("activity"))):
                 "id": script_id,
                 "title": title,
                 "source": source,
+                **({"graph_version": data["graph_version"]} if isinstance(data, dict) and type(data.get("graph_version")) is int else {}),
                 "progressable": not bool(unprogressable),
                 "unprogressable_stage_ids": unprogressable,
             }

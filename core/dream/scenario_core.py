@@ -60,9 +60,11 @@ class ScenarioCore:
     advance_blocked_target_bucket: str | None = None
     stall_turns: int = 0
     recovery_pending: bool = False
+    visited: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **({"visited": list(self.visited)} if self.visited else {}),
             "script_id": self.script_id,
             "current_stage_id": self.current_stage_id,
             "stage_turns": self.stage_turns,
@@ -89,6 +91,7 @@ class ScenarioCore:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ScenarioCore":
         return cls(
+            visited=tuple(data.get("visited") or ()),
             script_id=str(data["script_id"]),
             current_stage_id=str(data["current_stage_id"]),
             stage_turns=int(data.get("stage_turns", 0)),
@@ -155,6 +158,7 @@ class ScenarioCore:
         """
         return replace(
             self,
+            visited=(*self.visited, next_stage_id) if self.visited else (),
             current_stage_id=next_stage_id,
             stage_turns=0,
             last_progress_signal=None,
@@ -185,6 +189,7 @@ class ScenarioCore:
             raise ValueError(f"script {script.get('id')!r} has no stages")
         return cls(
             script_id=str(script["id"]),
+            visited=(stages[0]["id"],) if script.get("graph_version") else (),
             current_stage_id=str(stages[0]["id"]),
             stage_turns=0,
             ending_state=None,
