@@ -154,6 +154,8 @@ ALIASES: dict[str, str] = {
     "invalid_worker_plan": "agent.planning_failed",
     "agent_task_worker_failed": "agent.child_failed",
     "sandbox_worker_unavailable": "sandbox.worker_unavailable",
+    # Persisted RPG sessions retain this diagnostic when the turn receipt was lost.
+    "RPG_RECEIPT_WRITE_FAILED": "execution.outcome_unknown",
     "execution_outcome_unknown_legacy": "execution.outcome_unknown",
 }
 
