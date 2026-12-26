@@ -8,7 +8,14 @@ def recent_message_times(messages):
     result = list(messages)
     tail = [i for i, row in enumerate(result)
             if row.get("_layer") == "9_history" and row.get("role") in {"user", "assistant"}]
-    for i in tail[-12:]:
+    # A shared batch timestamp across several turns carries no timing
+    # information within that batch. Keep the original date boundary.
+    tail = tail[-12:]
+    turns = {result[i].get("_turn_id") for i in tail} - {None}
+    if len(turns) > 1 and len({result[i].get("_history_ts") for i in tail
+                               if isinstance(result[i].get("_history_ts"), (float, int))}) == 1:
+        return result
+    for i in tail:
         row = result[i]
         moment = evidence_time(row.get("_history_ts"))
         text = row.get("content")
