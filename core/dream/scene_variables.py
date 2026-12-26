@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from core.dream.scene_events import Condition
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -83,6 +84,7 @@ class Change(_Model):
 
 
 class Action(_Named):
+    when: Condition | None = None
     changes: list[Change] = Field(min_length=1, max_length=32)
 
 

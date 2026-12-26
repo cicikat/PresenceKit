@@ -483,6 +483,13 @@ async def dream_turn(
     # If user is requesting a soft exit, append a redundant local-turn hint.
     # The authoritative contract also lives in dream_prompt's D8 layer so the
     # model sees it even when this message is transformed by a provider.
+    from core.dream import scene_cards
+    next_scene = dict(state)
+    try:
+        scene_cards.advance(next_scene, _dream_turn_index + 1)
+    except ValueError:
+        return {"error": "dream_event_rejected", "reply": ""}
+
     is_exit_request = _looks_like_exit_request(user_msg)
     user_msg_for_llm = user_msg
     if is_exit_request:
@@ -610,9 +617,8 @@ async def dream_turn(
 
     # ── Write to dream log (never to any reality store) ──────────────────────
     from core.dream.branching import checkpoint
-    from core.dream import scene_cards
-    scene_cards.advance(state, _dream_turn_index + 1)
-    if state.get("scene_ui"):
+    if next_scene.get("scene_ui"):
+        state["scene_ui"] = next_scene["scene_ui"]
         local_state["scene_ui"] = state["scene_ui"]
     point = checkpoint(uid, state, character, settings, jailbreak_text, {
         **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
@@ -1199,7 +1205,10 @@ async def enter_dream(
     state["frozen_world"] = frozen_world
     from core.dream import scene_cards
     state.pop("scene_ui", None)
-    scene_cards.advance(state, 0)
+    try:
+        scene_cards.advance(state, 0)
+    except ValueError:
+        return {"ok": False, "error": "dream_event_rejected"}
     state["lucid_mode"] = lucid_mode_entry
     if scenario_core_dict is not None:
         state["frozen_script"] = script
