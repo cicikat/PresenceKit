@@ -53,8 +53,16 @@ async function mineflayerFactory(input) {
     // Prefer dry routes and never treat a deep drop into liquid as a safe shortcut.
     moves.infiniteLiquidDropdownDistance = false;
     limitDrops(moves);
+    if (input.allow_survival) moves.climbables.add(bot.registry.blocksByName.vine.id);
     moves.liquidCost = 6;
     moves.scafoldingBlocks = []; bot.pathfinder.setMovements(moves);
+    bot.pvp.movements = moves;
+    // Mineflayer exposes block visibility but not entity visibility on all versions.
+    bot.canSeeEntity ??= entity => {
+      const eye = bot.entity.position.offset(0,bot.entity.eyeHeight || 1.62,0);
+      const delta = entity.position.offset(0,(entity.height || 1.8)*.7,0).minus(eye);
+      return delta.norm()<.2 || !bot.world.raycast(eye,delta.normalize(),delta.norm());
+    };
     bot.pkTrail = trailPlanner(bot, pf);
     bot.pathfinder.searchRadius = 32; bot.pathfinder.thinkTimeout = 1000; bot.pathfinder.tickTimeout = 10;
   });

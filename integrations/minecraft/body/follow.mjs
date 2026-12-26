@@ -1,5 +1,7 @@
+import { mayChange } from './autonomy.mjs';
+
 // The live pathfinder never edits terrain. Use a separate planner for an
-// explicitly requested trail and validate each edit again at execution time.
+// authorized trail and validate each edit again at execution time.
 const soft = new Set(['dirt','grass_block','coarse_dirt','rooted_dirt']);
 const rock = new Set(['stone','deepslate','andesite','diorite','granite']);
 const air = b => b && ['air','cave_air'].includes(b.name);
@@ -58,25 +60,56 @@ export function trailPlanner(bot, pf) {
   moves.allowParkour = false;
   moves.infiniteLiquidDropdownDistance = false;
   moves.maxDropDown = 4;
+  moves.climbables.add(bot.registry.blocksByName.vine.id);
   limitDrops(moves);
   moves.scafoldingBlocks = [bot.registry.itemsByName.dirt.id];
   moves.liquidCost = 6;
   let hasPick;
   moves.exclusionAreasBreak.push(b => safeDig(bot,b,hasPick) ? 0 : 100);
+  let bridges = false;
   const neighbors = moves.getNeighbors.bind(moves);
   moves.getNeighbors = node => neighbors(node).filter(m =>
-    m.toPlace.every(p=>p.jump) && m.toBreak.every(p=>p.x!==node.x || p.z!==node.z));
-  return goal => {
+    m.toPlace.every(p=>p.jump || (bridges && p.dy===0 && !p.useOne && !m.toBreak.length &&
+      Math.abs(p.dx)+Math.abs(p.dz)===1 && bridgeSite(bot,p))) && m.toBreak.every(p=>p.x!==node.x || p.z!==node.z));
+  return (goal, allowBridge=false) => {
+    bridges = allowBridge;
     hasPick = Boolean(pick(bot));
     return bot.pathfinder.getPathFromTo(moves, bot.entity.position, goal,
       {optimizePath:false, searchRadius:24, timeout:1800, tickTimeout:12});
   };
 }
 
+// A step across a shallow, loaded trench. No sneak-walking over void or liquids.
+function bridgeSite(bot,place) {
+  const feet=bot.entity.position.floored();
+  const base=feet.offset(place.x-feet.x,place.y-feet.y,place.z-feet.z);
+  const dest=base.offset(place.dx,0,place.dz);
+  const solid=b=>soft.has(b?.name)||rock.has(b?.name);
+  if (!solid(bot.blockAt(base)) || ![0,1,2].every(y=>air(bot.blockAt(dest.offset(0,y,0))))) return;
+  for (let n=1;n<=3;n++) {
+    const b=bot.blockAt(dest.offset(0,-n,0));
+    if (solid(b)) return {base,dest};
+    if (!air(b)) return;
+  }
+}
+
+function authorized(body,c,p) {
+  return c.autoTrail ? mayChange(body,p) : c.params.trail;
+}
+
+function spend(body,c) {
+  c.edits++;
+  if (c.autoTrail) body.survival.edits.push(body.now());
+  c.changedTerrain = true;
+}
+
 export function cancelTrail(body) {
   const c = body.current;
   if (!c) return;
+  if (c.climbing) body.bot.setControlState('jump',false);
+  c.climbing=false;
   c.waypoint = false;
+  c.tracking = false;
   if (!c.route) return;
   if (c.route.stage === 'pillaring') body.bot.setControlState('jump',false);
   if (c.route.stage === 'digging' && c.changedTerrain) body.bot.stopDigging?.();
@@ -117,21 +150,37 @@ async function edit(body,c,owner,r,move) {
     const p = move.toBreak[0];
     const block = bot.blockAt(p);
     const tool = pick(bot);
-    if ((feet.x===p.x && feet.z===p.z) || !safeDig(bot,block,tool)) return;
+    if (!authorized(body,c,p) || (feet.x===p.x && feet.z===p.z) || !safeDig(bot,block,tool)) return;
     r.stage = 'digging';
     if (rock.has(block.name)) await bot.equip(tool,'hand');
     if (!canEdit(body,c,owner,r) || !bot.entity.position.floored().equals(feet)
-        || !bot.entity.onGround || bot.blockAt(p)?.name!==block.name || !safeDig(bot,block,tool)
+        || !authorized(body,c,p) || !bot.entity.onGround || bot.blockAt(p)?.name!==block.name || !safeDig(bot,block,tool)
         || !bot.canDigBlock(block) || !bot.canSeeBlock(block)
         || (rock.has(block.name) && bot.heldItem?.name!==tool.name)) return;
-    c.edits++;
-    c.changedTerrain = true;
+    spend(body,c);
     await bot.dig(block,true);
     if (!air(bot.blockAt(p))) throw new Error('dig_unconfirmed');
     c.changedTerrain = false;
   } else {
     const dirt = bot.inventory.items().find(i=>i.name==='dirt' && i.count>0);
-    if (!dirt || !move.toPlace[0]?.jump || Math.floor(owner.position.y)<=feet.y) return;
+    if (!dirt) return;
+    const place=move.toPlace[0];
+    if (!place.jump) {
+      if (!c.autoTrail) return;
+      const site=bridgeSite(bot,place);
+      if (!site || !mayChange(body,site.dest) || !site.base.equals(feet.offset(0,-1,0))) return;
+      r.stage='bridging';
+      await bot.equip(dirt,'hand');
+      if (!canEdit(body,c,owner,r) || bot.heldItem?.name!=='dirt' || !bot.entity.onGround ||
+          !bot.entity.position.floored().equals(feet) || !bridgeSite(bot,place) || !mayChange(body,site.dest)
+          || Object.values(bot.entities).some(e=>e.position?.distanceTo(site.dest.offset(.5,.5,.5))<1)) return;
+      spend(body,c);
+      await bot.placeBlock(bot.blockAt(site.base),site.dest.minus(site.base));
+      if (bot.blockAt(site.dest)?.name!=='dirt') throw new Error('bridge_unconfirmed');
+      c.changedTerrain=false;
+      return;
+    }
+    if (!authorized(body,c,feet) || Math.floor(owner.position.y)<=feet.y) return;
     const base = feet.offset(0,-1,0);
     const clear = () => {
       const floor = bot.blockAt(base);
@@ -148,10 +197,9 @@ async function edit(body,c,owner,r,move) {
       await bot.waitForTicks(1);
       if (c.route!==r) return;
     }
-    if (!canEdit(body,c,owner,r) || !clear() || bot.heldItem?.name!=='dirt'
+    if (!canEdit(body,c,owner,r) || !authorized(body,c,feet) || !clear() || bot.heldItem?.name!=='dirt'
         || !bot.entity.position.floored().equals(feet.offset(0,1,0))) return;
-    c.edits++;
-    c.changedTerrain = true;
+    spend(body,c);
     await bot.placeBlock(bot.blockAt(base),feet.minus(base));
     if (bot.blockAt(feet)?.name!=='dirt') throw new Error('place_unconfirmed');
     c.changedTerrain = false;
@@ -162,10 +210,16 @@ export function stepFollow(body,c,owner) {
   const bot = body.bot, now = body.now(), pos = bot.entity.position;
   if (c.followOwner !== owner || c.dimension !== bot.game?.dimension) return body.halt('unsafe_or_owner_lost');
   const r = c.route;
+  if (c.autoTrail && !r && !body.survival.care && pos.floored && bot.blockAt) {
+    const climbing=owner.position.y>pos.y+.8 && ['ladder','vine'].includes(bot.blockAt(pos.floored())?.name);
+    if (climbing || c.climbing) bot.setControlState('jump',climbing);
+    c.climbing=climbing;
+  }
   if (!r) {
     if (!pos.floored) return;
     if (c.waypoint && (!bot.pathfinder.goal || bot.pathfinder.goal.isEnd(pos.floored()))) {
       c.waypoint = false;
+      if (c.tracking) return resume(body,c,owner);
       return retryFollow(body);
     }
     if (!c.lastPosition || pos.distanceTo(c.lastPosition)>.8 || bot.pathfinder.goal?.isEnd(pos.floored())) {
@@ -175,13 +229,26 @@ export function stepFollow(body,c,owner) {
   }
   if (r.pending || now<r.next) return;
   c.edits ??= 0;
-  if (!c.params.trail || c.changedTerrain || !bot.pkTrail || c.edits>=8 || owner.position.distanceTo(pos)>32 || !bot.entity.onGround)
+  if (!r.search && c.autoTrail && pos.floored && !c.tracking) {
+    const s=body.survival;
+    const step=s.owner===owner && s.dimension===c.dimension && s.steps.find(({p,at})=>
+      at>(c.lastStep??-1) && now-at<24000 && pos.distanceTo(p)>2 && pos.distanceTo(p)<12 &&
+      p.distanceTo(owner.position)>1 && air(bot.blockAt(p)) && air(bot.blockAt(p.offset(0,1,0)))
+      && bot.blockAt(p.offset(0,-1,0))?.boundingBox==='block');
+    if (step) {
+      c.lastStep=step.at;
+      c.route=null; c.waypoint=true; c.tracking=true; c.lastPosition=null;
+      bot.pathfinder.setGoal(bot.pkGoals.near(step.p,0));
+      return;
+    }
+  }
+  if ((!c.params.trail && !c.autoTrail) || c.changedTerrain || !bot.pkTrail || c.edits>=8 || owner.position.distanceTo(pos)>32 || !bot.entity.onGround)
     return resume(body,c,owner);
   if (!r.search) {
     r.dimension = bot.game.dimension;
     r.target = owner.position.clone();
     r.origin = pos.floored();
-    r.search = bot.pkTrail(bot.pkGoals.follow(owner,2));
+    r.search = bot.pkTrail(bot.pkGoals.follow(owner,2),c.autoTrail);
   }
   if (!pos.floored().equals(r.origin)) return resume(body,c,owner);
   const result = r.search.next().value?.result;

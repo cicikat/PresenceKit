@@ -1699,3 +1699,98 @@ async def test_only_explicit_trail_request_allows_terrain_changes(runtime):
     moves = [d for path, d in bridge.calls if path == "/v1/commands" and d["action"] == "follow"]
     assert [m["params"] for m in moves] == [{"trail": True}, {}]
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_survival_uses_world_protection_and_respects_owner_stop(runtime):
+    """Session grants must not imply combat, or restart motion after an owner stop."""
+    service, bridge, cfg, principal = runtime
+    from core.activity import minecraft_world
+    cfg["minecraft"].update(allow_survival=True, model_enabled=False)
+    world = minecraft_world.key(MinecraftSettings.model_validate(cfg["minecraft"]))
+    site = {"dimension": "overworld", "x": 1, "y": 60, "z": 3}
+    from core.safe_write import safe_write_json
+    assert safe_write_json(minecraft_world.path(*principal, world), {"project": {"site": site}})
+    await service.start()
+    data = next(d for p, d in bridge.calls if p == "/v1/connect")
+    assert data["allow_survival"] and not data["allow_defend"]
+    assert site in data["protected_sites"]
+    original = bridge.request
+    async def moving(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(owner_moving=True, owner_visible=True, owner_distance=7)
+        return result
+    bridge.request = moving
+    await service.tick()
+    await service.chat("停下")
+    await service.tick()
+    assert [d["action"] for p, d in bridge.calls if p == "/v1/commands"] == ["accompany", "stop"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("grant", [False, True])
+async def test_survival_supplies_respect_separate_crafting_grant(runtime, grant):
+    """Torch shortages may only start one authorized craft while the owner is resting."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_crafting=grant, model_enabled=False)
+    await service.start()
+    original = bridge.request
+    async def resting(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(owner_visible=True, owner_moving=False, owner_distance=2,
+                                  survival={"needs": ["light"]},
+                                  inventory=[{"name": "stick", "count": 1}, {"name": "coal", "count": 2}])
+        return result
+    bridge.request = resting
+    await service.tick()
+    await service.tick()
+    commands = [(d["action"], d["params"]) for p, d in bridge.calls if p == "/v1/commands"]
+    assert commands == ([("craft", {"item": "torch"})] if grant else [])
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_survival_preference_ranks_feasible_choices_only(runtime):
+    """Role hooks can prefer equipment over lighting without granting weapon access."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_crafting=True, model_enabled=False)
+    service.survival_preference = lambda intent: {"stone_sword": 5, "stone_pickaxe": 3}.get(intent.item, 0)
+    await service.start()
+    original = bridge.request
+    async def workshop(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(owner_visible=True, owner_moving=False, owner_distance=2,
+                                  nearby_blocks=[{"name": "crafting_table"}],
+                                  survival={"needs": ["light", "pickaxe", "weapon"]},
+                                  inventory=[{"name": name, "count": 4} for name in ("stick", "coal", "cobblestone")])
+        return result
+    bridge.request = workshop
+    await service.tick()
+    assert [d["params"] for p, d in bridge.calls if p == "/v1/commands"] == [{"item": "stone_pickaxe"}]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_survival_revalidates_movement_before_submitting(runtime):
+    """If the player stops while the service is choosing a route, discard the stale walk."""
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, model_enabled=False)
+    await service.start()
+    original = bridge.request
+    async def stopped(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(owner_visible=True, owner_moving=True, owner_distance=6)
+            if service.snapshot.get("game", {}).get("owner_moving"):
+                result.update(owner_stop_revision=1, local_stop_reason="owner_stop")
+        return result
+    bridge.request = stopped
+    await service.tick()
+    await service.tick()
+    assert service.observation()["reaction_paused"]
+    assert not any(p == "/v1/commands" for p, _ in bridge.calls)
+    await service.close()

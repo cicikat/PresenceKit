@@ -1,3 +1,5 @@
+import { createSurvival, observeSurvival, rememberStep, tend, interruptCare, defend, releaseGuard,
+  weaponFor, allowedSites, visible, urgent, protectSite } from './autonomy.mjs';
 import { retryFollow, stepFollow, cancelTrail } from './follow.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { visibleIron, startCollect, stepCollect } from './collect.mjs';
@@ -8,18 +10,26 @@ import { observe } from './scene.mjs';
 import { penPalette, buildPalette, availableMaterials, validBuildParams, startBuild, stepBuild } from './build.mjs';
 
 const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', 'plan_pen', ...JOBS]);
-const HOSTILES = new Set(['creeper', 'witch', 'pillager', 'vindicator', 'bogged', 'zombie_villager', 'phantom', 'zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
+const HOSTILES = new Set(['creeper', 'witch', 'wither_skeleton', 'blaze', 'piglin_brute', 'ravager', 'warden', 'evoker', 'vex', 'guardian', 'ghast', 'pillager', 'vindicator', 'bogged', 'zombie_villager', 'phantom', 'zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
 const WALK = new Set(['follow', 'approach', 'return', 'accompany']);
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const UUID = /^[0-9a-f-]{32,36}$/i;
-const RANGED = new Set(['skeleton', 'stray', 'bogged', 'witch', 'pillager']);
+const RANGED = new Set(['skeleton', 'stray', 'bogged', 'witch', 'pillager', 'guardian', 'blaze', 'ghast']);
 const usable = item => item && /_(sword|axe)$/.test(item.name)
   && Number.isFinite(item.maxDurability) && item.maxDurability - item.durabilityUsed >= 8;
+
+// Stop immediately before a new route is installed. The plugin's graceful
+// stop can otherwise clear that new route when its path_stop timer expires.
+function stopCombat(bot) {
+  if (bot.pvp?.forceStop) bot.pvp.forceStop();
+  else bot.pvp?.stop();
+}
 
 function nearby(bot) {
   if (!bot.entity?.position) return [];
   return Object.values(bot.entities || {})
-    .filter(e => e.type !== 'player' && e.isValid !== false && e.position && HOSTILES.has(e.name))
+    .filter(e => e.type !== 'player' && e.isValid !== false && e.position && (HOSTILES.has(e.name)
+      || (e.name==='enderman' && e.metadata?.[bot.registry?.entitiesByName?.enderman?.metadataKeys?.indexOf('creepy')]===true)))
     .map(entity => ({entity, distance:entity.position.distanceTo(bot.entity.position)}))
     .filter(t => t.distance < 12).sort((a,b) => a.distance - b.distance);
 }
@@ -71,7 +81,10 @@ export class Body {
     this.localStopReason = null;
   }
   async connect(input) {
-    strict(input, ['session_id', 'host', 'port', 'version', 'username', 'auth', 'owner_uuid', 'allow_defend']);
+    strict(input, ['session_id', 'host', 'port', 'version', 'username', 'auth', 'owner_uuid', 'allow_defend', 'allow_survival', 'protected_sites', 'recover_drops']);
+    if ((input.allow_survival !== undefined && typeof input.allow_survival !== 'boolean')
+        || (input.recover_drops !== undefined && typeof input.recover_drops !== 'boolean')
+        || !allowedSites(input.protected_sites)) throw new Fault('invalid_connection', 422);
     if (input.allow_defend !== undefined && typeof input.allow_defend !== 'boolean') throw new Fault('invalid_connection', 422);
     if (input.auth === 'offline' && !/^[A-Za-z0-9_]{1,16}$/.test(input.username || '')) throw new Fault('invalid_connection', 422);
     if (!ID.test(input.session_id || '') || typeof input.host !== 'string' || !input.host || input.host.length > 253 || !Number.isInteger(input.port) || input.port < 1 || input.port > 65535 || typeof input.version !== 'string' || !/^[0-9.]{3,20}$/.test(input.version) || typeof input.username !== 'string' || !input.username || input.username.length > 128 || !['offline', 'microsoft'].includes(input.auth) || !UUID.test(input.owner_uuid || '')) throw new Fault('invalid_connection', 422);
@@ -79,12 +92,22 @@ export class Body {
     this.epoch = randomUUID(); this.receipts.clear(); this.events = []; this.sequence = 0;
     this.localStopRevision = 0;
     this.localStopReason = null;
+    this.survival = createSurvival(input);
     this.paused = false;
     this.binding = { allowDefend: input.allow_defend === true, session: input.session_id, owner: input.owner_uuid.replaceAll('-', '').toLowerCase(), lease: this.now() + this.leaseMs };
     this.status = 'connecting'; this.error = null;
     try {
       const bot = await this.factory(input);
       this.bot = bot;
+      bot.on('entitySleep', e => {
+        if (this.bot===bot && e===this.owner()) this.survival.sleepingOwner=e;
+      });
+      bot.on('entityWake', e => {
+        if (this.bot===bot && e===this.survival.sleepingOwner) this.survival.sleepingOwner=null;
+      });
+      bot.on('entityHurt', entity => {
+        if (this.bot === bot && entity === this.owner()) this.survival.hurtUntil = this.now()+4000;
+      });
       const live = () => this.bot === bot && this.binding;
       this.swings = new Map();
       bot.on('entitySwingArm', e => {
@@ -109,6 +132,7 @@ export class Body {
           sample = null;
           this.movingUntil = 0;
         } else if (!sample || sample.player !== player || now - sample.at >= 400) {
+          rememberStep(this,player);
           const { x, z } = player.position;
           if (sample?.player === player && Math.hypot(x - sample.x, z - sample.z) >= 0.6)
             this.movingUntil = now + 1600;
@@ -120,6 +144,8 @@ export class Body {
       bot.once('spawn', () => { if (live()) bot.on('physicsTick', monitorWaterAndMotion); });
       bot.on('spawn', () => {
         if (!live()) return;
+        if (this.status==='respawning' && this.survival.enabled && this.localStopReason==='bot_died' &&
+            !this.survival.stopped) this.paused=false;
         this.status = 'connected';
         sample = null; this.movingUntil = 0; floating = false;
       });
@@ -128,19 +154,29 @@ export class Body {
       bot.on('kicked', () => { if (live()) this.error = 'server_kicked'; });
       bot.on('death', () => {
         if (!live() || this.status === 'respawning') return;
+        if (this.survival.recover && !this.paused && bot.entity?.position) {
+          this.survival.loss = {dimension:bot.game.dimension, at:this.now(), pos:bot.entity.position.clone(),
+            items:new Set(bot.inventory.items().map(i=>i.name)), ids:new Set()};
+        }
         this.status = 'respawning';
         this.halt('bot_died');
         bot.respawn();
       });
       bot.on('pk_path_failed', () => {
         if (!live()) return;
+        if (this.survival.care) { this.survival.care.finish(false); return; }
         if (this.reflex) {
           this.reflex.avoidFight = true;
           this.reflex.blocked = this.reflex.destination;
+          this.reflex.destination = null;
           bot.pathfinder.setGoal(null);
         } else if (!retryFollow(this)) this.halt('path_unavailable');
       });
       bot.on('itemDrop', entity => {
+        const loss = this.survival.loss;
+        if (live() && loss && this.now()-loss.at<2500 && loss.ids.size<40
+            && bot.game.dimension===loss.dimension && entity.position.distanceTo(loss.pos)<3
+            && loss.items.has(entity.getDroppedItem?.()?.name)) loss.ids.add(entity.id);
         const s = this.current?.collect;
         if (!live() || !s || !s.changed || s.existingItems.has(String(entity.id)) || s.eligibleItems.size >= 16) return;
         if (entity.getDroppedItem?.()?.name === 'raw_iron' && entity.position.distanceTo(s.targets[s.index]) <= 2) s.eligibleItems.add(entity.id);
@@ -180,7 +216,9 @@ export class Body {
     if (this.now() > this.binding.lease) { this.disconnect('lease_expired'); throw new Fault('lease_expired'); }
   }
   heartbeat(input) {
-    strict(input, ['session_id', 'connection_epoch']); this.check(input);
+    strict(input, ['session_id', 'connection_epoch','protected_sites']); this.check(input);
+    if (!allowedSites(input.protected_sites)) throw new Fault('invalid_fields',422);
+    if (input.protected_sites !== undefined) this.survival.sites = input.protected_sites;
     this.binding.lease = this.now() + this.leaseMs; return this.snapshot();
   }
   owner() {
@@ -210,7 +248,8 @@ export class Body {
         diving: Boolean(this.current?.dive), visible_water_chests: visibleChests(bot).length,
         owner_distance: owner && bot.entity?.position ? Math.round(owner.position.distanceTo(bot.entity.position) * 10) / 10 : null,
         inventory: (bot.inventory?.items() || []).slice(0, 36).map(i => ({ name: i.name, count: i.count })),
-        self_preservation: this.reflex?.mode || null,
+        self_preservation: this.reflex?.mode || this.survival.care?.mode || null,
+        survival: observeSurvival(this),
         threats: nearby(bot).slice(0, 8).map(({entity, distance}) => ({ id: entity.id, name: entity.name, distance: Math.round(distance * 10) / 10 })),
         dropped_items: Object.values(bot.entities || {}).filter(e => ['item', 'Item'].includes(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) <= 8).slice(0, 8).map(e => ({ entity_id: e.id, name:e.getDroppedItem?.()?.name, count:e.getDroppedItem?.()?.count })),
         build_materials: availableMaterials(bot),
@@ -219,7 +258,7 @@ export class Body {
         terrain: 'local_loaded_only'
       } : null,
       current: this.current ? { command_id: this.current.command_id, action: this.current.action,
-        stage: this.reflex?.mode || this.current.route?.stage || this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
+        stage: this.reflex?.mode || this.survival.care?.mode || this.current.route?.stage || this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
         placed: this.current.build?.index, total: this.current.build?.all.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
       event_seq: this.sequence
@@ -227,21 +266,35 @@ export class Body {
   }
   halt(reason = 'canceled') {
     cancelTrail(this);
+    interruptCare(this);
+    releaseGuard(this);
     this.reflex = null;
     if (['owner_stop', 'bot_died', 'command_expired', 'unsafe_or_owner_lost'].includes(reason)) this.paused = true;
+    if (this.survival?.enabled && reason==='command_expired' && !this.survival.stopped) this.paused=false;
+    if (this.survival && ['owner_stop','bot_died','unsafe_or_owner_lost'].includes(reason)) {
+      if (reason==='owner_stop') {
+        this.survival.stopped=true;
+        this.survival.loss=null;
+      }
+      this.survival.steps=[];
+      this.survival.door=null;
+    }
     if (reason === 'bot_died' || (this.current && ['unsafe_or_owner_lost', 'path_unavailable', 'low_health', 'dive_aborted'].includes(reason))) {
       this.localStopRevision++;
       this.localStopReason = reason;
     }
     const bot = this.bot;
     if (bot?.pathfinder?.movements) bot.pathfinder.movements.maxDropDown = 1;
-    if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); bot.pvp?.stop(); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
+    if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); stopCombat(bot); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
     if (this.current) this.finish(this.current.command_id, this.current.changedTerrain || this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
   }
   finish(id, status, error = null) {
     const r = this.receipts.get(id); if (!r || r.status !== 'running') return;
     Object.assign(r, { status, error, finished_at: this.now() });
-    if (this.current?.command_id === id) this.current = null;
+    if (this.current?.command_id === id) {
+      if (this.current.build?.origin && this.bot) protectSite(this,this.current.build.origin);
+      this.current = null;
+    }
   }
   disconnect(reason = 'disconnected') {
     this.halt(reason); const bot = this.bot; this.bot = null; this.binding = null;
@@ -273,7 +326,7 @@ export class Body {
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
     const changeTask = WALK.has(this.current?.action) && (WALK.has(input.action)
       || JOBS.includes(input.action) || ['plan_home','plan_pen','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
-    if (!['stop', 'say'].includes(input.action) && (this.reflex || (this.current && !changeTask))) throw new Fault('body_busy');
+    if (!['stop', 'say'].includes(input.action) && (this.reflex || this.survival.care || (this.current && !changeTask))) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
       throw new Fault('receipt_limit');
@@ -289,6 +342,7 @@ export class Body {
       this.bot.chat(p.text); this.finish(input.command_id, 'succeeded');
     } else {
       this.paused = false;
+      this.survival.stopped=false;
       this.current = { ...input, params: p, started_at: this.now() };
       try { this.begin(this.current); } catch (e) {
         const code = e instanceof Fault || /^build_[a-z_]+$/.test(e.message) ? e.message : 'execution_failed';
@@ -305,6 +359,7 @@ export class Body {
     if (!(bot.health > 0)) throw new Fault('bot_died');
     if (['follow','accompany','protect'].includes(command.action)) {
       command.followOwner = owner;
+      command.autoTrail = this.survival.enabled;
       command.dimension = bot.game?.dimension;
       // Pathfinder measures feet to solid floor, including the support block.
       if (bot.pathfinder.movements) bot.pathfinder.movements.maxDropDown = 4;
@@ -314,7 +369,7 @@ export class Body {
     if (command.action === 'approach') bot.pathfinder.setGoal(bot.pkGoals.near(owner.position, 1.5));
     if (command.action === 'return') bot.pathfinder.setGoal(bot.pkGoals.near(owner.position, 2));
     if (['defend', 'protect'].includes(command.action)) {
-      const weapon = bot.inventory.items().find(usable);
+      const weapon = weaponFor(bot);
       if (!weapon) throw new Fault('weapon_unavailable');
       command.defendReady = false;
       Promise.resolve().then(() => {
@@ -345,36 +400,50 @@ export class Body {
   respond(c, owner) {
     const bot = this.bot, now = this.now();
     const guard = ['protect','defend'].includes(c?.action);
+    const auto = this.survival.enabled;
+    if (auto && !this.reflex && (bot.entity.isInLava || (bot.entity.metadata?.[0] & 1))
+        && tend(this,c,owner)) return true;
+    const assist = auto && this.binding.allowDefend && now < this.survival.hurtUntil;
     const threats = nearby(bot).filter(({entity,distance}) =>
-      distance <= (RANGED.has(entity.name) ? 11 : 6)
-      && (!bot.canSeeEntity || bot.canSeeEntity(entity)));
+      (distance <= (RANGED.has(entity.name) ? 11 : 6)
+       || (assist && distance<=9 && entity.position.distanceTo(owner.position)<=3))
+      && visible(bot,entity));
+    if (threats.length && !bot.entity.isInWater) interruptCare(this);
     const previous = this.reflex;
     if (!threats.length || bot.entity.isInWater || !(bot.health > 0)) {
       if (!previous) return false;
       if (!threats.length && previous.mode !== 'fight' && now < previous.until && !bot.entity.isInWater) return true;
-      bot.pvp.stop(); bot.pathfinder.setGoal(null);
+      releaseGuard(this);
+      stopCombat(bot); bot.pathfinder.setGoal(null);
       this.reflex = null;
       if (c && WALK.has(c.action) && bot.health > 0) this.begin(c);
       return false;
     }
     const {entity, distance} = threats[0];
-    const weapon = usable(bot.heldItem) ? bot.heldItem : bot.inventory.items().find(usable);
-    if (previous?.mode === 'fight' && (guard ? c.defendReady : previous.ready) && bot.heldItem && !usable(bot.heldItem)) {
+    if (auto && entity.name==='enderman' && bot.look) {
+      // Look below its eyes even while waiting for a path out.
+      void bot.look(bot.entity.yaw,-.95,true).catch(()=>{});
+    }
+    const weapon = usable(bot.heldItem) ? bot.heldItem : weaponFor(bot);
+    if (previous?.mode === 'fight' && previous.ready && (auto || bot.heldItem) && !usable(bot.heldItem)) {
       previous.avoidFight = true;
     }
-    const fight = this.binding.allowDefend && weapon && bot.health > 10
-      && threats.length === 1 && !['creeper','witch','vindicator'].includes(entity.name)
-      && distance <= (guard ? 6 : 4) && (!guard || entity.position.distanceTo(owner.position) <= 6)
+    const rescue = assist && entity.position.distanceTo(owner.position)<=3;
+    const fight = this.binding.allowDefend && weapon && bot.health > (rescue ? 13 : 10)
+      && threats.length === 1 && !['creeper','witch','vindicator','enderman','warden','ravager','piglin_brute','ghast','evoker','blaze'].includes(entity.name)
+      && distance <= (rescue ? 9 : guard ? 6 : auto && !RANGED.has(entity.name) ? 5 : 4) && (!guard || auto || entity.position.distanceTo(owner.position) <= 6)
       && owner.position.distanceTo(bot.entity.position) <= 32 && !previous?.avoidFight;
     const mode = fight ? 'fight' : 'retreat';
     if (previous?.mode !== mode) {
       cancelTrail(this);
-      bot.pvp.stop(); bot.pathfinder.setGoal(null);
+      releaseGuard(this);
+      stopCombat(bot); bot.pathfinder.setGoal(null);
       if (c) c.followingOwner = false;
-      this.reflex = {mode, next:0, ready:guard || usable(bot.heldItem), avoidFight:previous?.avoidFight};
+      this.reflex = {mode, next:0, ready:usable(bot.heldItem) || (guard && !bot.heldItem && !auto), avoidFight:previous?.avoidFight};
     }
     const state = this.reflex;
     state.until = now + 1600;
+    state.rescue = !!(fight && rescue);
     if (!fight) {
       if (now >= state.next) {
         state.next = now + 750;
@@ -382,13 +451,23 @@ export class Body {
         state.destination = route;
         bot.pathfinder.setGoal(route ? bot.pkGoals.near(route, 0) : null);
       }
-    } else if (guard ? c.defendReady : state.ready) {
-      if (bot.pvp.target !== entity) bot.pvp.attack(entity);
-    } else if (!guard && !state.equipping) {
+      if (auto) defend(this, state, threats, owner, RANGED.has(entity.name));
+    } else if (state.ready && (!guard || c.defendReady)) {
+      if (bot.pvp.target !== entity && !state.attacking) {
+        if (bot.pvp.target) stopCombat(bot);
+        state.attacking = true;
+        Promise.resolve(bot.pvp.attack(entity)).then(() => {
+          if (this.reflex !== state && bot.pvp.target === entity) stopCombat(bot);
+        }).catch(()=>{state.avoidFight = true;}).finally(()=>{state.attacking = false;});
+      }
+    } else if ((!guard || c.defendReady) && !state.equipping) {
       state.equipping = true;
       Promise.resolve().then(() => {
         if (this.reflex === state) return bot.equip(weapon, 'hand');
-      }).then(() => { state.ready = true; }).catch(() => { state.avoidFight = true; });
+      }).then(() => {
+        state.ready = !auto || usable(bot.heldItem);
+        if (!state.ready) state.avoidFight = true;
+      }).catch(() => { state.avoidFight = true; });
     }
     return true;
   }
@@ -398,15 +477,25 @@ export class Body {
     const c = this.current; if (!this.bot || this.status !== 'connected') return;
     const bot = this.bot; const owner = this.owner();
     if (!c) {
-      if (!this.paused && bot.health > 0 && owner && bot.entity && owner.position.distanceTo(bot.entity.position) <= 32) this.respond(null, owner);
-      else if (this.reflex) this.halt('unsafe_or_owner_lost');
+      if (!this.paused && bot.health > 0 && owner && bot.entity && owner.position.distanceTo(bot.entity.position) <= 32) {
+        if (!this.respond(null, owner)) tend(this, null, owner);
+      } else if (this.reflex || this.survival.care) this.halt('unsafe_or_owner_lost');
       return;
     }
     if (!(bot.health > 0)) return this.halt('bot_died');
     if (this.now() >= c.expires_at) return this.halt('command_expired');
     if (!owner || !bot.entity || (!WALK.has(c.action)
         && owner.position.distanceTo(bot.entity.position) > 32)) return this.halt('unsafe_or_owner_lost');
-    if ((WALK.has(c.action) || ['protect', 'defend'].includes(c.action)) && this.respond(c, owner)) return;
+    if (c.followOwner && (c.followOwner!==owner || c.dimension!==bot.game?.dimension))
+      return this.halt('unsafe_or_owner_lost');
+    if (WALK.has(c.action) || ['protect', 'defend'].includes(c.action)) {
+      if (this.respond(c, owner)) return;
+      if (c.action !== 'defend' && (c.action !== 'protect' || c.defendReady) && tend(this,c,owner)) return;
+    } else if (this.survival.enabled && !c.dive && urgent(bot,nearby(bot))) {
+      this.halt('job_unsafe');
+      if (!this.respond(null, owner)) tend(this,null,owner);
+      return;
+    }
     if (['follow','accompany','protect'].includes(c.action) && (c.action !== 'protect' || c.followingOwner))
       stepFollow(this, c, owner);
     if (c.action === 'return' && owner.position.distanceTo(bot.entity.position) <= 2.5) { this.halt('arrived'); const r = this.receipts.get(c.command_id); r.status = 'succeeded'; r.error = null; }
@@ -416,6 +505,7 @@ export class Body {
     if (c.chest) void stepChest(this, c).catch(() => { if (this.current === c) this.halt('chest_unavailable'); });
     if (c.job && (c.job.dimension !== bot.game.dimension || this.snapshot().game.threats.length)) return this.halt('job_unsafe');
     if (c.build) stepBuild(this, c);
+    if (this.current !== c) return;
     if (c.action === 'protect' && c.defendReady && !c.followingOwner) {
       bot.pathfinder.setGoal(bot.pkGoals.follow(owner, 2.5), true);
       c.followingOwner = true;

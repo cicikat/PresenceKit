@@ -260,7 +260,7 @@ const base = process.env.ADMIN_TEST_URL;
       if (p === '/observability/resource-completeness') return json({ok: true, missing: [], items: []});
       if (p === '/memory/rumination-cues') return json({items:[{kind:'followup',cue_id:'cue1',run_id:'run1'}]});
       if (p === '/settings/minecraft') return json({
-        runtime:{active:false, reaction_receipt:{action:'breed',status:'succeeded',fed_ids:[7,8],offspring_seen:false}},
+        runtime:{active:false, survival:{enabled:true,mode:'eat',needs:['light']}, reaction_receipt:{action:'breed',status:'succeeded',fed_ids:[7,8],offspring_seen:false}},
         routing:{profile:'default',presets:['fixture_fast']},
         configured:{port:25565, model_cooldown_seconds:3, model_calls_per_session:120,
           reaction_cooldown_seconds:3, reaction_calls_per_session:120, owner_name:'Player', world_id:'fixture'},
@@ -425,8 +425,9 @@ const base = process.env.ADMIN_TEST_URL;
     assert.match(await page.locator('label:has(#mc-allow_storage)').innerText(), /分箱/);
     assert.match(await page.locator('label:has(#mc-allow_farming)').innerText(), /配对喂食/);
     assert.match(await page.locator('#mc-fast-summary').innerText(), /已确认喂食 2 只.*观察期间未见新幼崽/);
+    assert.match(await page.locator('#mc-fast-summary').innerText(), /自主生存：进食.*需要火把/);
     // Each separate grant must survive the unified save without silently enabling the others.
-    for (const name of ['building','placement','storage','giving','farming','cooking']) {
+    for (const name of ['building','placement','storage','giving','farming','cooking','survival']) {
       const grant=page.locator('#mc-allow_'+name);
       assert.equal(await grant.isChecked(),false);
       if (name!=='giving') await grant.check();
@@ -441,7 +442,7 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(mcWrites[0].path, '/settings/minecraft');
     assert.equal(mcWrites[0].body.owner_name, 'TestPlayer');
     assert.equal(mcWrites[0].body.world_id, 'test_world');
-    for (const name of ['building','placement','storage','giving','farming','cooking']) {
+    for (const name of ['building','placement','storage','giving','farming','cooking','survival']) {
       assert.equal(mcWrites[0].body['allow_'+name],name!=='giving');
     }
     assert.deepEqual(mcWrites[0].body.reaction_route, {profile:'default', preset:'fixture_fast'});
