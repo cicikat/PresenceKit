@@ -412,7 +412,11 @@ function _renderDreamScenarioStages(stages) {
       <details><summary>${escapeHtml(t('dream.scenario.drift_title', '可选：停滞后加压'))}</summary><div class="form-row"><label class="field"><span>${escapeHtml(t('dream.scenario.drift_after_turns', '连续多少轮后触发'))}</span><input type="number" min="1" data-stage-drift-turns value="${escapeHtml(drift.after_turns ?? '')}"></label><label class="field"><span>${escapeHtml(t('dream.scenario.drift_instruction', '加压指令'))}</span><textarea data-stage-drift-instruction>${escapeHtml(drift.instruction || '')}</textarea></label></div></details>
     </section>`;
   }).join('');
+  root.querySelectorAll('[data-scenario-stage]').forEach((node, i) => {
+    node._stageSource = values[i];
+  });
   bindPageActions(root);
+  dreamStudio.render();
 }
 
 function _scenarioListValue(element) {
@@ -424,6 +428,7 @@ function _readDreamScenarioDocument() {
   const title = document.getElementById('ds-title').value.trim();
   const stages = [...document.querySelectorAll('[data-scenario-stage]')].map(stage => {
     const result = {
+      ...stage._stageSource,
       id: stage.querySelector('[data-stage-id]').value.trim(),
       name: stage.querySelector('[data-stage-name]').value.trim(),
       dramatic_task: stage.querySelector('[data-stage-dramatic-task]').value.trim(),
@@ -433,6 +438,7 @@ function _readDreamScenarioDocument() {
     };
     const turns = stage.querySelector('[data-stage-drift-turns]').value.trim();
     const instruction = stage.querySelector('[data-stage-drift-instruction]').value.trim();
+    delete result.drift_pressure;
     if (turns || instruction) result.drift_pressure = {after_turns: Number(turns), instruction};
     return result;
   });
@@ -452,14 +458,17 @@ function _readDreamScenarioDocument() {
       disclosure,
     };
   });
-  const result = {id, title, stages};
+  const result = {...dreamStudio.source, id, title, stages};
+  delete result.private_truths;
   if (private_truths.length) result.private_truths = private_truths;
   return result;
 }
 
 function addDreamScenarioStage() {
   const scenario = _readDreamScenarioDocument();
-  scenario.stages.push(_emptyDreamScenarioStage(scenario.stages.length + 1));
+  const stage = _emptyDreamScenarioStage(scenario.stages.length + 1);
+  if (scenario.graph_version === 1) stage.edges = [];
+  scenario.stages.push(stage);
   _renderDreamScenarioStages(scenario.stages);
   _renderDreamScenarioPrivateTruths(scenario.private_truths || [], scenario.stages);
 }
@@ -488,6 +497,8 @@ function removeDreamScenarioPrivateTruth(index) {
 
 async function openDreamScenarioEditor(id) {
   _dreamScenarioEditingId = id;
+  dreamStudio.reset();
+  document.getElementById('dream-scenario-editor-card').classList.remove('is-hidden');
   document.getElementById('dream-scenario-editor-card').style.display = 'block';
   const fileInput = document.getElementById('ds-json-file');
   fileInput.value = '';
@@ -504,6 +515,7 @@ async function openDreamScenarioEditor(id) {
     try {
       const d = await api('GET', `/dream/scenarios/${encodeURIComponent(id)}`);
       const scenario = d.document || {};
+      dreamStudio.reset(scenario);
       document.getElementById('ds-title').value = scenario.title || '';
       _renderDreamScenarioStages(scenario.stages || []);
       _renderDreamScenarioPrivateTruths(scenario.private_truths || [], scenario.stages || []);
@@ -539,6 +551,7 @@ function onDreamScenarioFileChange(input) {
 
 function _applyDreamScenarioDocument(scenario) {
   const documentValue = scenario || {};
+  dreamStudio.source = documentValue;
   if (!_dreamScenarioEditingId) document.getElementById('ds-id').value = String(documentValue.id || '').trim();
   document.getElementById('ds-title').value = String(documentValue.title || '').trim();
   const stages = Array.isArray(documentValue.stages) ? documentValue.stages : [];
@@ -558,6 +571,7 @@ async function saveDreamScenario() {
   if (!documentValue.title) { toast(t('dream.scenario.title_required', '标题不能为空'), 'err'); return; }
   try {
     if (_dreamScenarioEditingId) {
+      if (!dreamStudio.review(documentValue)) return;
       await api('PUT', `/dream/scenarios/${encodeURIComponent(_dreamScenarioEditingId)}`, { document: documentValue });
       toast(t('dream.scenario.saved', '剧本已保存'), 'ok');
     } else {
@@ -591,6 +605,7 @@ async function importDreamScenarioJson() {
       if (_dreamScenarioEditingId && importedId !== _dreamScenarioEditingId) {
         throw new Error(t('dream.scenario.import_id_mismatch', '导入文件的 id 必须与当前剧本一致'));
       }
+      if (scenario.graph_version != null) scenario = (await _validateDreamScenarioDraft(scenario)).document;
     }
     _applyDreamScenarioDocument(scenario);
     toast(t('dream.scenario.imported', '剧本已导入草稿，请检查后保存'), 'ok');

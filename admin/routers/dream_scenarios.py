@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
+from admin.character_dependencies import require_character_reader
 from core import sandbox
 
 router = APIRouter()
@@ -109,7 +110,8 @@ async def list_dream_scenarios(_auth=Depends(require_scopes("activity"))):
 
 
 @router.post("/dream/scenarios/validate", summary="校验并规范化剧本（不落盘）")
-async def validate_dream_scenario(body: dict, _auth=Depends(require_scopes("activity"))):
+async def validate_dream_scenario(body: dict, _auth=Depends(require_scopes("activity")),
+                                  *, read_character=Depends(require_character_reader)):
     """Validate/serialize an authored draft without creating a real scenario file.
 
     YAML is parsed here so the browser never needs a second YAML implementation.
@@ -137,7 +139,23 @@ async def validate_dream_scenario(body: dict, _auth=Depends(require_scopes("acti
     else:
         raise HTTPException(status_code=422, detail="需要提供 yaml 或 document")
 
-    return {"ok": True, "id": parsed["id"], "document": parsed, "yaml": canonical}
+    result = {"ok": True, "id": parsed["id"], "document": parsed, "yaml": canonical}
+    if "preview" in body:
+        from core.dream import scenario_studio
+
+        request = body["preview"]
+        if (not isinstance(request, dict) or request.keys() != {"kind", "stage_id"}
+                or not isinstance(request["stage_id"], str) or request["kind"] not in ("rehearse", "draft")):
+            raise HTTPException(status_code=422, detail="请选择节点和预览方式")
+        try:
+            if request["kind"] == "rehearse":
+                result["preview"] = scenario_studio.preview(parsed, request["stage_id"])
+            else:
+                char_id = dream_common._active_dream_char_id(read_character=read_character)
+                result["preview"] = await scenario_studio.draft(parsed, request["stage_id"], char_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+    return result
 
 
 @router.get("/dream/scenarios/{script_id}", summary="读取剧本 YAML 原文")
