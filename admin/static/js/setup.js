@@ -410,6 +410,12 @@ async function saveSetupOwner() {
 
 async function saveSetupEmbedding() {
   const body = {};
+  const name = document.getElementById('embed-name').value.trim();
+  if (name) body.preset = name;
+  else if (document.getElementById('embed-saved').selectedIndex !== 0) {
+    document.getElementById('embed-name').focus();
+    return;
+  }
   const url   = document.getElementById('setup-embed-base-url').value.trim();
   const model = document.getElementById('setup-embed-model').value.trim();
   const dim   = document.getElementById('setup-embed-dim').value.trim();
@@ -422,7 +428,7 @@ async function saveSetupEmbedding() {
   try {
     await api('PUT', '/settings/embedding', body);
     toast(t('setup.embedding.saved', 'Embedding 配置已保存'), 'ok');
-    loadSetupEmbedding();
+    await loadSetupEmbedding(name);
   } catch (e) {
     toast(t('common.save_failed', '保存失败: {error}', {error: _setupErrMsg(e)}), 'err');
   }
@@ -573,16 +579,55 @@ function restoreNavGroups(){
 //  MCP 管理（Brief 110）
 // ══════════════════════════════════════════════════════════
 
-async function loadSetupEmbedding() {
-  try {
-    const {embedding: embed} = await api("GET", "/settings/setup-status");
-    document.getElementById('setup-embed-base-url').value = embed.base_url || '';
-    document.getElementById('setup-embed-model').value = embed.model || '';
-    document.getElementById('setup-embed-dim').value = embed.dim || '';
-    document.getElementById('setup-embed-api-key').value = '';
-    document.getElementById('setup-embed-key-state').textContent = embed.api_key_set
+let embeddingCatalog;
+function newEmbeddingPreset() {
+  document.getElementById('embed-saved').selectedIndex = -1;
+  for (const id of ['embed-name', 'setup-embed-base-url', 'setup-embed-model', 'setup-embed-dim', 'setup-embed-api-key'])
+    document.getElementById(id).value = '';
+  document.getElementById('setup-embed-key-state').textContent = '';
+  document.getElementById('embed-name').focus();
+}
+
+function selectEmbeddingPreset() {
+  const name = document.getElementById('embed-saved').value;
+  const embed = embeddingCatalog?.presets?.[name] || (name ? {} : embeddingCatalog || {});
+  document.getElementById('embed-name').value = name;
+  document.getElementById('setup-embed-base-url').value = embed.base_url || '';
+  document.getElementById('setup-embed-model').value = embed.model || '';
+  document.getElementById('setup-embed-dim').value = embed.dim || '';
+  document.getElementById('setup-embed-api-key').value = '';
+  document.getElementById('setup-embed-key-state').textContent = embed.api_key_set
       ? t('setup.secret.configured', '（已配置 {value}）', {value: embed.api_key_masked})
       : `（${t('common.not_configured', '未配置')}）`;
+}
+
+async function activateEmbeddingPreset() {
+  const activate = document.getElementById('embed-route').value;
+  if (!activate) return;
+  try {
+    await api('PUT', '/settings/embedding', {activate});
+    await loadSetupEmbedding(activate);
+    toast(t('setup.embedding.saved', 'Embedding 配置已保存'), 'ok');
+  } catch (error) { toast(_setupErrMsg(error), 'err'); }
+}
+
+async function loadSetupEmbedding(selected = '') {
+  try {
+    const embed = await api('GET', '/settings/embedding');
+    embeddingCatalog = embed;
+    const saved = document.getElementById('embed-saved');
+    const route = document.getElementById('embed-route');
+    saved.replaceChildren(new Option(t('embed.current', '当前配置'), ''));
+    const current = new Option(embed.model || '—', '');
+    current.disabled = true;
+    route.replaceChildren(current);
+    for (const [name, preset] of Object.entries(embed.presets || {})) {
+      saved.add(new Option(name, name));
+      route.add(new Option(name + ' · ' + preset.model, name));
+    }
+    route.value = embed.active_preset || '';
+    saved.value = typeof selected === 'string' && selected ? selected : (embed.active_preset || '');
+    selectEmbeddingPreset();
     document.getElementById('setup-embedding-status').innerHTML = embed.configured
       ? _setupBadge(true)
       : `<span class="badge">○ ${escapeHtml(t('setup.embedding.not_configured', '未配置（召回自动降级为关键词匹配，不影响聊天）'))}</span>`;

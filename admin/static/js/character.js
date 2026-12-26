@@ -636,7 +636,10 @@ async function loadSttConfig() {
     host.textContent = JSON.stringify({enabled: data.enabled, configured: data.configured,
       effective: data.effective, blocking_reason: data.blocking_reason, source: data.source,
       fallback_effective: data.fallback_effective, legacy_local_transcribe: data.legacy_local_transcribe}, null, 2);
-  } catch (error) { host.textContent = error.message; }
+  } catch (error) {
+    host.textContent = error.message;
+    host.closest('details').open = true;
+  }
 }
 function selectSttConnection() {
   const name = document.getElementById('stt-saved').value;
