@@ -374,6 +374,8 @@ def _classify_file_write(result, _tool_result):
 
 
 def register_tools(registry: dict) -> None:
+    from core.tools.self_knowledge import register_tools as register_knowledge
+    register_knowledge(registry, _classify_file_write)
     _register_db_tools(registry)
     _register_recipe_tools(registry)
     registry["self_list"] = {
