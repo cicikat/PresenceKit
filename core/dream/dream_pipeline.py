@@ -1127,11 +1127,11 @@ async def enter_dream(
         if not script_id:
             return {"ok": False, "error": "dream_mode=rpg requires script_id"}
         try:
-            from core.dream.scenario_loader import load_script
+            from core.dream import rpg_improv
             from core.dream import rpg_party
             from core.dream.rpg_models import RpgCore
             from core.dream.rpg_store import create
-            script = load_script(script_id)
+            script = rpg_improv.load(uid, char_id, script_id)
             if script.get("graph_version"):
                 return {"ok": False, "error": "剧情图仅支持单人剧本模式。"}
             if "rpg_rules" in script and party is None:

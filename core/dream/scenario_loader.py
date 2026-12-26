@@ -245,6 +245,9 @@ def _validate_script(data: dict[str, Any], *, require_progressable: bool = False
         scenario_collection.validate(data)
     from core.dream import scenario_studio
     scenario_studio.validate(data)
+    if "rpg_truth" in data:
+        from core.dream import rpg_mystery
+        rpg_mystery.validate(data)
     if require_progressable:
         blocked = unprogressable_stage_ids(data)
         if blocked:

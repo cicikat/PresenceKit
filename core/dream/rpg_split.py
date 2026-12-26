@@ -165,6 +165,9 @@ async def play(core, script, snapshot, events, lane, message, action, request_id
                 raise RpgKernelError("RPG_INVALID_PROPOSAL")
             try:
                 rpg_views.check(proposal, snapshot, actor, view["together"])
+                if "rpg_truth" in script:
+                    from core.dream.rpg_mystery import guard_outcomes
+                    guard_outcomes(script, proposal, snapshot, actor, view["place"])
             except ValueError:
                 raise RpgKernelError("RPG_KNOWLEDGE_CONFLICT") from None
             if auto:
