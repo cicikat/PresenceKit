@@ -428,12 +428,20 @@ async def dream_turn(
     if scenario_injection_mode not in {"strict_stage", "full_script"}:
         scenario_injection_mode = "strict_stage"
 
+    performance = state.get("cast_performance") or {}
+    if performance:
+        from core.dream.world_cast import materials
+        try:
+            _, _, cast_lore = materials(state["frozen_world"], performance["id"])
+        except (ValueError, KeyError):
+            return {"error": "dream_cast_unavailable", "reply": ""}
+
     # Dream-local lorebook matching — pure function, separate from reality lorebook (C4)
     lore_entries: list[str] = []
     if settings.get("enable_dream_lorebook", True):
         try:
             from core.dream.world_loader import load_dream_lore_entries, match_dream_lore
-            _dream_lore = load_dream_lore_entries(state.get("frozen_world", "reality_derived"))
+            _dream_lore = cast_lore if performance else load_dream_lore_entries(state.get("frozen_world", "reality_derived"))
             if _dream_lore:
                 lore_entries = match_dream_lore(_dream_lore, user_msg, dream_history)
         except Exception as e:
@@ -464,7 +472,7 @@ async def dream_turn(
     current_yexuan_tension = float(local_state.get("emotional_tension") or 0.0)
     boundary_level = settings.get("boundary_level", BoundaryLevel.body_perceptible.value)
 
-    lucid_mode = settings.get("lucid_mode", "lucid_shared")
+    lucid_mode = state.get("lucid_mode") or settings.get("lucid_mode", "lucid_shared")
 
     if boundary_level == BoundaryLevel.threshold_break.value:
         from core.dream.body_state import apply_threshold_break as _apply_tb
@@ -1105,24 +1113,30 @@ async def enter_dream(
         return {"ok": True, "dream_id": dream_id, "dream_mode": "rpg", "script_id": script_id}
 
     dream_id = new_dream_id(uid)
-    from core.character_name_provider import get_char_name
-    char_name = get_char_name(char_id)
-    snapshot = await build_snapshot(uid, entry_reason=entry_reason, char_id=char_id, char_name=char_name)
-
-    if view_guard and not view_guard():
-        return {"ok": False, "error": "dream_session_mismatch"}
-
     # Freeze world_layer and lucid_mode from settings for this dream session
     from core.dream.dream_settings import load as _load_settings_enter
     _settings_enter = _load_settings_enter(uid, char_id=char_id)
     frozen_world = _settings_enter.get("world_layer", "reality_derived")
+    performance = None
     if cast is not None:
         from core.dream.world_cast import select
         try:
-            frozen_world, state["cast_traits"], state["cast_opening_index"] = select(cast, dream_mode)
+            frozen_world, state["cast_traits"], state["cast_opening_index"], performance = select(cast, dream_mode)
         except ValueError:
             return {"ok": False, "error": "invalid_cast"}
     lucid_mode_entry = _settings_enter.get("lucid_mode", "lucid_shared")
+    if performance:
+        state["cast_performance"] = performance
+        lucid_mode_entry = "lucid_shared" if performance["lucid"] else "non_lucid"
+    else:
+        state.pop("cast_performance", None)
+    if performance and not performance["memory"]:
+        snapshot = {}
+    else:
+        from core.character_name_provider import get_char_name
+        snapshot = await build_snapshot(uid, entry_reason=entry_reason, char_id=char_id, char_name=get_char_name(char_id))
+    if view_guard and not view_guard():
+        return {"ok": False, "error": "dream_session_mismatch"}
     scenario_injection_mode = _settings_enter.get("scenario_injection_mode", "strict_stage")
     if scenario_injection_mode not in {"strict_stage", "full_script"}:
         scenario_injection_mode = "strict_stage"
@@ -1368,8 +1382,9 @@ async def _do_close_dream(
     if not state.get("char_id") or not state.get("dream_mode"):
         exit_metadata["recall_isolated"] = True
     branch = state.get("branch_from")
+    archive_only = bool(branch) or _cast_isolated(state)
     recall = None
-    if (dream_id and not branch and state.get("char_id") == char_id
+    if (dream_id and not archive_only and state.get("char_id") == char_id
             and state.get("dream_mode") in {"sandbox", "scenario"} and assistant_turns):
         from core.dream.archive_reader import close_evidence
         recall = close_evidence(char_id, dream_id, world_id, completion, dream_mode == "scenario" or bool(state.get("scenario_core")))
@@ -1403,15 +1418,18 @@ async def _do_close_dream(
                               "metadata": exit_metadata}
     state["forced_impression_rounds_left"] = configured_forced_impression_rounds()
     queued = False
-    if branch:
-        # A fork ends in the archive, not the Reality greeting or hidden-state lanes.
+    state.pop("last_branch_from", None)
+    state.pop("archive_only_dream_id", None)
+    if archive_only:
+        # No closeout receipt or exit timestamp for startup recovery or Reality effects.
         state["status"] = DreamStatus.REALITY_CHAT.value
-        state["last_branch_from"] = branch
+        state["archive_only_dream_id"] = dream_id
+        if branch:
+            state["last_branch_from"] = branch
         state["forced_impression_rounds_left"] = 0
         state.pop("last_exited_at", None)
         state.pop("last_closeout", None)
     elif dream_id:
-        state.pop("last_branch_from", None)
         try:
             from core.dream.closeout import plan
             from core.dream.exit_observability import record as _record_exit_lifecycle
@@ -1461,7 +1479,7 @@ async def _do_close_dream(
         "assistant_turns": assistant_turns,
         "archive_ok": bool(archive_ok),
         "closeout_queued": queued,
-        "archive_only": bool(branch),
+        "archive_only": archive_only,
         "exited_at": state.get("last_exited_at"),
     }
 
@@ -1481,6 +1499,11 @@ async def _generate_summary_bg(
               world_id=world_id, exit_metadata=exit_metadata)
 
 
+def _cast_isolated(state: dict) -> bool:
+    performance = state.get("cast_performance")
+    return isinstance(performance, dict) and performance.get("recall") is not True
+
+
 def _should_retain(state: dict) -> bool:
     """
     Return True iff the dream is immersive enough to warrant a soft retention attempt.
@@ -1492,6 +1515,8 @@ def _should_retain(state: dict) -> bool:
     from core.dream.dream_log import read_current
     from core.dream.dream_state import get_local_state
 
+    if _cast_isolated(state):
+        return False
     local = get_local_state(state)
     uid = str(state.get("user_id") or "")
     char_id = str(state.get("char_id") or DEFAULT_CHAR_ID)

@@ -96,6 +96,8 @@ def enqueue(uid: str, dream_id: str, *, char_id: str) -> bool:
         from core.scheduler.proactive_ledger import continuity_status
 
         current_state = read_state(uid)
+        if current_state.get("archive_only_dream_id") == dream_id:
+            return False
         if current_state.get("last_branch_from") and current_state.get("last_dream_id") == dream_id:
             return False
         close_at = float(current_state.get("last_exited_at") or 0.0)
@@ -203,6 +205,7 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
             DreamStatus.REALITY_CHAT.value,
         }
         or str(state.get("last_dream_id") or "") != dream_id
+        or state.get("archive_only_dream_id") == dream_id
         or str(state.get("char_id") or "") != char_id
     ):
         _lifecycle_record(
@@ -252,6 +255,7 @@ async def _run_once(uid: str, dream_id: str, *, char_id: str) -> None:
                     DreamStatus.REALITY_CHAT.value,
                 }
                 or str(state.get("last_dream_id") or "") != dream_id
+                or state.get("archive_only_dream_id") == dream_id
                 or str(state.get("char_id") or "") != char_id
             ):
                 _lifecycle_record(

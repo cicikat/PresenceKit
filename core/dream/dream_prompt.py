@@ -294,12 +294,23 @@ def build_dream_prompt(
     world = load_world(world_id)
 
     char_name: str = getattr(character, "name", None) or _pt('(角色未加载)')
+    performance = local_state.get("cast_performance") or {}
+    isolated = performance.get("memory") is False
+    if isolated:
+        # Do not pass the resident card, owner name, presets or snapshot into a stranger role.
+        from types import SimpleNamespace
+        if performance["id"] != "immersive":
+            char_name = "本场角色" if performance["id"] == "full" else "临时配角"
+        character = SimpleNamespace(name=char_name)
+        jailbreak_text = ""
+        context_snapshot = {}
+        lucid_mode = "non_lucid"
     _char_gender_raw = getattr(character, "gender", None)
     _char_gender: str = _char_gender_raw if isinstance(_char_gender_raw, str) else "neutral"
     from core.character_name_provider import _PRONOUN_MAP as _PM
     char_pronoun: str = _PM.get(_char_gender, "ta")
     from core.config_loader import get_user_display_name
-    user_name: str = get_user_display_name()
+    user_name: str = "" if isolated else get_user_display_name()
     system_layers: list[str] = []
     _records: list[_LayerRec] = []
 
@@ -334,6 +345,8 @@ def build_dream_prompt(
             if isinstance(value, str) and value.strip():
                 d1_parts.append(f"{label}：\n{value.strip()}")
     _d1_awareness = _D1_NON_LUCID_AWARENESS if lucid_mode == "non_lucid" else _D1_LUCID_AWARENESS
+    if isolated:
+        _d1_awareness = "{name}只知道本场经历，开场与对方是陌生人。沉浸当下，用我自称、你称呼对方，不替对方行动或发言。"
     d1_parts.append(_pt(_d1_awareness).format(
         name=char_name, pronoun=char_pronoun, user_clause=_format_user_clause(user_name),
     ))
@@ -373,7 +386,9 @@ def build_dream_prompt(
         lore_entries = []
         world.ruleset = world.mes_example = ""
     elif cast_world:
-        from core.dream.world_cast import bind, project
+        from core.dream.world_cast import bind, project, materials
+        if performance:
+            world.ruleset, world.mes_example, _ = materials(world_id, performance["id"])
         preface = project(world_id, local_state, char_name, user_name, opening=dream_turn == 0)
         if preface:
             world.ruleset = preface + "\n" + bind(world.ruleset, char_name, user_name)
@@ -394,7 +409,7 @@ def build_dream_prompt(
 
     # ── D3: dream_mes_example (loaded from world package) ────────────────────
     _mes_from_fallback = not bool(world.mes_example)
-    example = world.mes_example or _get_dream_mes_example(char_name)
+    example = world.mes_example or ("" if isolated else _get_dream_mes_example(char_name))
     if example and not _scenario_profile:
         _d3 = (_pt('# D3·梦境示例对话\n') + f'{example}')
         system_layers.append(_d3)
