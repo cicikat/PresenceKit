@@ -26,3 +26,9 @@ GET /dream/world-casts 的每个世界可额外返回 performances 数组。每�
 | npc | 临时原卡角色 | 关闭、陌生人，仅使用审阅过的常驻 npc 片段，缺少片段时不提供 | 否 | 否 |
 
 仅适用于单人沙盒。服务端按世界和选项计算权限，不接收客户端覆盖。未指定 performance 时沿用旧选角。关闭回忆的场次仅保留玩家回放，不生成现实余韵、印象、主动问候或可检索原文。
+
+## 本局变量 v1
+
+世界 plan 可选 variables、actions 数组。变量示例 `{"id":"trust","label":"信任","type":"int","initial":10,"min":0,"max":100,"visibility":"public","writers":["player"],"format":"{value}点"}`。type 支持 int、bool、string。visibility 为 public、player、character、director，后者只供程序使用。writers 可列 player、character、director，客户端无法指定写入主体。format 只替换一次 {value}。
+
+动作示例 `{"id":"take","label":"拿钥匙","changes":[{"id":"trust","op":"add","value":5},{"id":"key","op":"set","value":true}]}`。启用 choices 后按原场景卡 state 动作提交，id 加前缀 var_。服务端仅执行已发布动作，任一改动越界整批拒绝。成功后本轮相同凭据重试不重复执行，换轮或分叉后旧凭据失效。状态响应的 scene_card.status 只含公开和玩家变量，旧客户端继续读取现有字段。

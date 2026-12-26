@@ -4,7 +4,7 @@ import json
 import secrets
 import time
 
-from core.dream import dream_state
+from core.dream import dream_state, scene_variables
 from core.dream.session_control import DreamSessionError
 from core.dream.world_loader import cast_options
 
@@ -17,6 +17,9 @@ def advance(state, turn):
     previous = state.get("scene_ui") or {}
     state["scene_ui"] = {"turn": turn, "marked": previous.get("marked", False),
                          "state_used": False, "sent": False}
+    options = cast_options(state["frozen_world"])
+    if options.get("variables"):
+        state["scene_ui"]["values"] = previous["values"] if "values" in previous else scene_variables.initial(options)
 
 
 def _token(state, expiry):
@@ -41,6 +44,10 @@ def card(state, *, live=True):
     if "status" in allowed:
         panel["status"] = [dict(label="随身物品" if station else "书签",
                                 value=("蓝色车票" if station else "已标记") if marked else "无")]
+    if "values" in local:
+        panel["status"].extend(scene_variables.project(options, local["values"], "player"))
+    if live and local.get("receipt"):
+        panel["receipt"] = {k: local["receipt"][k] for k in ("id", "turn")}
     if live and "choices" in allowed and not local["sent"]:
         panel.update(dream_id=state["dream_id"], token=_token(state, int(time.time()) + 600))
         panel["choices"] = [
@@ -51,6 +58,9 @@ def card(state, *, live=True):
         if not local["state_used"] and "status" in allowed:
             label = ("放下车票" if marked else "收好车票") if station else ("移除书签" if marked else "放入书签")
             panel["choices"].append(dict(id="mark", action="state", label=label, text=""))
+        if not local.get("receipt"):
+            panel["choices"].extend(dict(id="var_" + action["id"], label=action["label"],
+                                         action="state", text="") for action in options.get("actions", []))
     return panel
 
 
@@ -65,15 +75,30 @@ def claim(uid, state, body, active_char):
     if not isinstance(token, str) or not token.isascii() or len(token) > 80:
         raise invalid
     prefix = token.partition(".")[0]
-    if not prefix.isdecimal() or int(prefix) <= time.time() or not secrets.compare_digest(token, _token(state, int(prefix))):
+    if not prefix.isdecimal() or int(prefix) <= time.time():
+        raise invalid
+    local = state.get("scene_ui") or {}
+    receipt = dict(id=choice["id"], turn=choice["turn"], digest=hashlib.sha256(token.encode()).hexdigest())
+    if state.get("status") == "DREAM_ACTIVE" and local.get("receipt") == receipt:
+        return ""
+    if not secrets.compare_digest(token, _token(state, int(prefix))):
         raise invalid
     current = card(state)
     selected = next((c for c in current.get("choices", []) if c["id"] == choice["id"]), None)
     if not selected or current["turn"] != choice["turn"] or selected["action"] == "fill":
         raise invalid
     # Commit the single-use action before any network await. A lost reply cannot replay it.
-    local = state["scene_ui"]
-    if selected["action"] == "state":
+    if selected["id"].startswith("var_"):
+        options = cast_options(state["frozen_world"])
+        action = next((a for a in options.get("actions", []) if "var_" + a["id"] == selected["id"]), None)
+        if not action:
+            raise invalid
+        try:
+            updated = scene_variables.apply(options, local["values"], action["changes"], "player")
+        except ValueError:
+            raise DreamSessionError(409, "dream_change_rejected") from None
+        local.update(values=updated, receipt=receipt)
+    elif selected["action"] == "state":
         local.update(marked=not local["marked"], state_used=True)
     else:
         local["sent"] = True
@@ -90,5 +115,10 @@ def replay(view):
     status = [dict(label=row["label"], value=row["value"]) for row in view["status"][:1]
               if isinstance(row, dict) and row.get("label") in ("随身物品", "书签")
               and row.get("value") in ("蓝色车票", "已标记", "无")]
+    # Additional rows were projected for the player when the turn was archived.
+    for row in view["status"][1:8]:
+        if (isinstance(row, dict) and set(row) == {"label", "value"}
+                and all(isinstance(v, str) and len(v) <= 128 and not set("<>") & set(v) for v in row.values())):
+            status.append(dict(label=row["label"], value=row["value"]))
     return {**{k: view[k] for k in ("turn", "chapter", "location", "time")},
             "version": 1, "status": status, "choices": []}
