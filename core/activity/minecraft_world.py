@@ -65,6 +65,18 @@ def _boxes(save):
     return boxes
 
 
+def protected_sites(uid, char_id, world):
+    """Only pass coordinates needed by the local terrain guard, never chest contents."""
+    save = read(uid, char_id, world)
+    sites = [save.get("home"), *(save.get(k, {}).get("site") for k in ("construction", "project", "pen")),
+             *_boxes(save).values()]
+    unique = list(dict.fromkeys((site["dimension"], site["x"], site["y"], site["z"])
+                                for site in sites if site))
+    if len(unique) > 64:
+        return None  # Fail closed on terrain edits while keeping the bridge packet bounded.
+    return [dict(dimension=d, x=x, y=y, z=z) for d, x, y, z in unique]
+
+
 def _attach_chests(save, game):
     pos = game.get("position")
     near = []

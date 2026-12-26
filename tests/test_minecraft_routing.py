@@ -47,15 +47,18 @@ def test_save_minecraft_switch_budget_and_preset_together(monkeypatch):
     app = FastAPI()
     app.include_router(minecraft.control_router)
     url = "/settings/minecraft"
-    body = {"reaction_enabled": True, "reaction_calls_per_session": 50, "model_cooldown_seconds": 3, "allow_chest": True,
+    body = {"allow_survival": True, "reaction_enabled": True, "reaction_calls_per_session": 50, "model_cooldown_seconds": 3, "allow_chest": True,
             "reaction_route": {"profile": "default", "preset": "small"}}
     with TestClient(app, headers={"Authorization": "Bearer admin"}) as client:
+        # A string value cannot implicitly grant autonomous terrain changes.
+        assert client.put(url, json=dict(body, allow_survival="true")).status_code == 422
         invalid = dict(body, reaction_route={"profile": "default", "preset": "missing"})
         assert client.put(url, json=invalid).status_code == 422
         assert client.put(url, json=dict(body, model_cooldown_seconds=2)).status_code == 422
         assert not config["minecraft"]["reaction_enabled"] and not close.called
         assert client.put(url, json=body).status_code == 200
         saved = client.get(url).json()["configured"]
+        assert saved["allow_survival"] and not saved["allow_defend"]
         assert saved["model_cooldown_seconds"] == 3 and saved["allow_chest"] is True
         assert saved["reaction_enabled"] and saved["reaction_calls_per_session"] == 50
         assert "reaction_route" not in saved

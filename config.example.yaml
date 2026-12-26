@@ -1089,6 +1089,7 @@ minecraft:
   allow_pickup: false
   allow_chest: false            # 明确指令取唯一可见浅水普通箱子的第一组物品
   allow_defend: false
+  allow_survival: false  # 自动同行、有限挖放、装备、进食和紧急掩护，攻击仍需 allow_defend
   allow_mining: false           # 可见铁矿：最多8个/8格/120秒，不跨重启续做
   allow_building: false         # 主模型设计分层图纸，已放方块按原址核验
   allow_placement: false        # 在附近摆放工作台、熔炉或独立普通箱子

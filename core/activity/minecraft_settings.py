@@ -28,6 +28,7 @@ class MinecraftSettings(BaseModel):
     allow_pickup: bool = False
     allow_chest: bool = False
     allow_defend: bool = False
+    allow_survival: bool = False
     allow_mining: bool = False
     allow_building: bool = False
     allow_placement: bool = False

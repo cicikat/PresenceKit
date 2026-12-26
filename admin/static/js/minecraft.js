@@ -1,4 +1,4 @@
-const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_mining', 'allow_building', 'allow_placement', 'allow_storage', 'allow_giving', 'allow_farming', 'allow_cooking', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
+const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_survival', 'allow_mining', 'allow_building', 'allow_placement', 'allow_storage', 'allow_giving', 'allow_farming', 'allow_cooking', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
 const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
 let mcRoutingProfile = '';
@@ -212,6 +212,16 @@ function renderMinecraftReaction(state, cfg) {
   const calls = state.reaction_calls || 0;
   const parts = [cfg.reaction_enabled ? '快速判断已启用' : '快速判断已关闭',
     '本次 ' + calls + '/' + cfg.reaction_calls_per_session + ' 次', '间隔 ' + cfg.reaction_cooldown_seconds + ' 秒'];
+  const modes = {eat:'进食', armor:'穿戴护甲', shield:'举盾', fight:'近战防守', retreat:'撤退',
+    shelter:'搭掩体', light:'插火把', escape:'前往水源', trail:'沿脚印追赶', door:'通过木门',
+    digging:'挖路', pillaring:'垫脚', bridging:'搭桥', replanning:'重新寻路', recover:'恢复生命', sleep:'一起休息', extinguish:'用水灭火', rescue:'掩护玩家'};
+  const needs = {food:'食物', light:'火把', pickaxe:'镐', space:'背包空间', blocks:'垫脚材料', weapon:'武器'};
+  if (state.survival?.enabled) {
+    parts.push('自主生存：' + (state.survival.paused ? '已暂停' : modes[state.survival.mode] || '观察中'));
+    const missing = (state.survival.needs || []).map(key => needs[key]).filter(Boolean);
+    if (missing.length) parts.push('需要' + missing.join('、'));
+    if (state.survival.blocked) parts.push('没有安全路线，正在重试');
+  }
   if (state.water?.in_water) parts.push((state.water.diving ? '任务下潜' : '正在上浮') + '，氧气 ' + (state.water.oxygen ?? '未知') + '/20');
   if (state.chat_error) {
     const reasons = {timeout:'请求超时', chat_invalid_response:'回复格式不符', upstream_auth_failed:'鉴权失败',

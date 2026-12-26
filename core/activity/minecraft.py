@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
-from core.activity import minecraft_household as household
+from core.activity import minecraft_household as household, minecraft_survival
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
@@ -59,6 +59,8 @@ class Binding:
     companion_goal: str | None = None
     objective: str = "stay_together"
     goal_renewed_at: float = 0
+    next_survival_at: float = 0
+    next_supply_at: float = 0
     wardrobe_instance: str = ""
     appearance: str | None = None
     world: str = ""
@@ -71,12 +73,13 @@ class Binding:
 
 
 class MinecraftService:
-    def __init__(self, *, config=get_config, principal=None, bridge_factory=None, planner=None, reactor=None):
+    def __init__(self, *, config=get_config, principal=None, bridge_factory=None, planner=None, reactor=None, survival_preference=None):
         self.config = config
         self.principal = principal or self._principal
         self.bridge_factory = bridge_factory or (lambda cfg: HttpBridge(cfg.bridge_url, bridge_token()))
         self.planner = planner
         self.reactor = reactor
+        self.survival_preference = survival_preference
         self.binding: Binding | None = None
         self.bridge: Bridge | None = None
         self.lock = asyncio.Lock()
@@ -139,6 +142,7 @@ class MinecraftService:
                 "connection_state": self.snapshot.get("status", "unavailable"),
                 "snapshot_age_seconds": max(0, time.time() - self.snapshot.get("observed_at", 0) / 1000) if self.snapshot.get("observed_at") else None,
                 "current": self.snapshot.get("current"),
+                "survival": (self.snapshot.get("game") or {}).get("survival"),
                 "receipts": [public_receipt(r) for r in self.snapshot.get("receipts", [])[-30:]],
                 "error": self.last_error, "model_calls": b.model_calls if b else 0,
                 "dropped_messages": self.dropped_messages,
@@ -177,6 +181,9 @@ class MinecraftService:
                     "session_id": session.session_id, "host": cfg.host, "port": cfg.port,
                     "version": cfg.version, "username": cfg.username, "auth": cfg.auth,
                     "owner_uuid": cfg.owner_uuid, "allow_defend": cfg.allow_defend,
+                    **({"allow_survival": True, "recover_drops": cfg.allow_pickup,
+                        "protected_sites": minecraft_world.protected_sites(
+                            uid, char_id, minecraft_world.key(cfg))} if cfg.allow_survival else {}),
                 })
                 if snapshot.get("protocol_version") != 1 or snapshot.get("session_id") != session.session_id or not isinstance(snapshot.get("connection_epoch"), str):
                     raise BridgeError("invalid_bridge_response")
@@ -239,7 +246,8 @@ class MinecraftService:
 
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
-                      environment: str = "", proactive: bool = False, trail: bool = False) -> dict:
+                      environment: str = "", proactive: bool = False, trail: bool = False,
+                      survival: bool = False) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -252,6 +260,22 @@ class MinecraftService:
                 raise MinecraftError("no_active_session")
             if expected is not None and (b is not expected or b.revision != revision):
                 raise MinecraftError("stale_plan")
+            if survival:
+                if not settings(self.config()).allow_survival:
+                    raise MinecraftError("capability_disabled")
+                live = await self.bridge.request("POST", "/v1/heartbeat", {
+                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                game = live.get("game") or {}
+                if (live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
+                        or live.get("status") != "connected" or not self.valid(b) or b.revision != revision
+                        or live.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0)
+                        or live.get("event_seq", 0) > b.event_seq or live.get("current") != self.snapshot.get("current")
+                        or self.model_busy or b.reaction_paused or game.get("self_preservation")
+                        or not game.get("owner_visible") or (game.get("survival") or {}).get("paused")):
+                    raise MinecraftError("stale_plan")
+                minecraft_world.attach(b, live)
+                if (action, params) not in minecraft_survival.options(settings(self.config()), game):
+                    raise MinecraftError("stale_plan")
             if proactive:
                 live = await self.bridge.request("POST", "/v1/heartbeat", {
                     "session_id": b.session_id, "connection_epoch": b.epoch})
@@ -393,11 +417,11 @@ class MinecraftService:
             b.movement_id = ""
 
     def environment_actions(self, b: Binding) -> tuple[str, ...]:
-        if (self.snapshot.get("game") or {}).get("self_preservation"):
+        game = self.snapshot.get("game") or {}
+        if game.get("self_preservation") or (game.get("survival") or {}).get("paused"):
             return ()  # Local evasion or combat owns movement until clear.
         current = (self.snapshot.get("current") or {}).get("action")
         if not current:
-            game = self.snapshot.get("game") or {}
             if b.objective == "wait_here":
                 return ()
             if b.objective == "meet_up":
@@ -409,6 +433,9 @@ class MinecraftService:
                 return ("none", "approach", *work)
             return ("none", "approach", "follow", "accompany", *work)
         if current == b.companion_goal and current in {"accompany", "protect"}:
+            # A background judgement must not turn an automatic walk into an owner stop.
+            if settings(self.config()).allow_survival:
+                return ()
             return ("none", "stop")
         return ()
 
@@ -575,7 +602,11 @@ class MinecraftService:
             if not self.valid(b) or not session or session.session_id != b.session_id:
                 await self._close("authority_changed")
                 return
-            snapshot = await bridge.request("POST", "/v1/heartbeat", {"session_id": b.session_id, "connection_epoch": b.epoch})
+            cfg = settings(self.config())
+            heartbeat = {"session_id": b.session_id, "connection_epoch": b.epoch}
+            if cfg.allow_survival:
+                heartbeat["protected_sites"] = minecraft_world.protected_sites(b.uid, b.char_id, b.world)
+            snapshot = await bridge.request("POST", "/v1/heartbeat", heartbeat)
             if snapshot.get("connection_epoch") != b.epoch or snapshot.get("session_id") != b.session_id:
                 await self._close("stale_binding")
                 return
@@ -594,7 +625,8 @@ class MinecraftService:
             self.save_progress(b)
             self.sync_appearance()
             current = snapshot.get("current") or {}
-            if b.companion_goal and current.get("action") == b.companion_goal and time.monotonic() - b.goal_renewed_at > 90:
+            if (b.companion_goal and current.get("action") == b.companion_goal
+                    and not current.get("stage") and time.monotonic() - b.goal_renewed_at > 90):
                 await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
                     "command_id": uuid.uuid4().hex, "action": "stop", "params": {}, "expires_at": int(time.time()*1000)+120000})
                 receipt = await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
@@ -651,7 +683,31 @@ class MinecraftService:
                     b.revision += 1
                 self.chat_task = asyncio.create_task(self._game_chat(b, text[:500]))
                 return
-            self.consider_environment(b)
+            game = snapshot.get("game") or {}
+            resting = (current.get("action") == "accompany" and not current.get("stage")
+                       and game.get("owner_moving") is False and (game.get("owner_distance") or 0) <= 4)
+            choice = None
+            if (cfg.allow_survival and (not current or resting) and snapshot.get("status") == "connected"
+                    and not b.reaction_paused and b.objective == "stay_together"
+                    and not (self.model_busy or self.reaction_busy or game.get("self_preservation"))
+                    and not (game.get("survival") or {}).get("paused")
+                    and not (self.chat_task and not self.chat_task.done())
+                    and not (self.reaction_task and not self.reaction_task.done())
+                    and game.get("owner_visible") and time.monotonic() >= b.next_survival_at):
+                choice = minecraft_survival.select(cfg, game, self.survival_preference)
+            if not choice or (choice[0] != "accompany" and time.monotonic() < b.next_supply_at):
+                return self.consider_environment(b)
+            if choice[0] == "accompany":
+                b.next_survival_at = time.monotonic() + 6
+            else:
+                b.next_supply_at = time.monotonic() + 25
+            revision = b.revision
+        # Reuse the command checks after releasing the heartbeat lock.
+        try:
+            await self.command(*choice, expected=b, revision=revision, survival=True)
+        except (MinecraftError, BridgeError) as exc:
+            if b is self.binding and revision == b.revision:
+                self.last_error = str(exc)
 
     async def _game_chat(self, b: Binding, text: str):
         try:
@@ -770,7 +826,7 @@ class MinecraftService:
                 facts["world_save"] = {"status": "unavailable"}
             plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
-                "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_pickup", "allow_mining", *SURVIVAL.values())},
+                "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_survival", "allow_pickup", "allow_mining", *SURVIVAL.values())},
                 "movement_paused": b.reaction_paused,
                 "movement_objective": b.objective if cfg.reaction_enabled and not b.reaction_paused else None,
                 "accepted_fast_action": fast["action"] if fast and fast["receipt"] and fast["receipt"].get("status") in {"succeeded", "running"} else None})
