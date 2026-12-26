@@ -7,8 +7,8 @@ const IMAGE_PURPOSE_LABELS = {
   life_cart: () => t('routing.life_cart', '生活记录 · 购物车'),
   life_bill: () => t('routing.life_ocr', '生活记录 · 账单'),
   phone_automation: () => t('routing.phone_automation', '手机自动化'),
-  video_call: () => '视频电话 · 本机摄像头（周期观察）',
-  video_call_tool: () => '视频电话 · 按需查看摄像头（角色主动拉新帧）',
+  video_call: () => '视频电话 · 周期观察',
+  video_call_tool: () => '视频电话 · 按需查看',
   computer_use: () => t('routing.computer_use', 'Computer Use · Windows 视觉定位'),
   screen: () => t('routing.screen_purpose', '屏幕截图 · 影子观察、按需看屏幕、手机自动化'),
   artifact_vision: () => t('g2.08.inspection', '产物与沙盒截图视觉检查'),
@@ -83,7 +83,7 @@ function renderImageRoutes() {
       const chosen = fallbacks[purpose] || '';
       const fallbackOptions = `<option value="">${t('routing.fallback.none', '无备用连接')}</option>`
         + available.filter(name => name !== selected && (purpose !== 'chat_upload' || (presets[name].kind === 'vision' && presets[name].is_local))).map(name => `<option value="${escapeHtml(name)}" ${name === chosen ? 'selected' : ''} data-i18n-skip>${escapeHtml(name)}</option>`).join('');
-      fallbackCell = `<div><label>${t('routing.fallback.connection', '备用连接（主连接不可达时才启用）')} <select id="image-fallback-${purpose}">${fallbackOptions}</select></label></div>`;
+      fallbackCell = `<div><label>${t('routing.fallback.connection', '备用连接')} <select id="image-fallback-${purpose}">${fallbackOptions}</select></label></div>`;
     }
     if (purpose === 'chat_upload') {
       const native = _imagePresetCatalog.chat_native !== false;
@@ -94,7 +94,7 @@ function renderImageRoutes() {
     const visionState = computerUse ? (_imagePresetCatalog.purposes || []).find(row => row.purpose === purpose) : null;
     const visionSummary = visionState ? [visionState.transport_mode, visionState.blocking_reason]
       .filter(Boolean).map(value => t('computer_use.vision.' + value, value)).join(' · ') : '';
-    return `<tr><td>${escapeHtml(IMAGE_PURPOSE_LABELS[purpose] ? IMAGE_PURPOSE_LABELS[purpose]() : purpose)}</td><td><select id="image-route-${purpose}">${options}</select>${fallbackCell}${computerUse ? ' <small>独立于普通屏幕观察；留空时仅使用 UI Automation。</small>' : ''}${visionSummary ? ` <small>${escapeHtml(visionSummary)}</small>` : ''}</td></tr>`;
+    return `<tr><td>${escapeHtml(IMAGE_PURPOSE_LABELS[purpose] ? IMAGE_PURPOSE_LABELS[purpose]() : purpose)}</td><td><select id="image-route-${purpose}">${options}</select>${fallbackCell}${visionSummary ? ` <small>${escapeHtml(visionSummary)}</small>` : ''}</td></tr>`;
   };
   root.innerHTML = IMAGE_ROUTE_GROUPS.map(group =>
     `<tr class="image-route-group"><th colspan="2" scope="colgroup">${escapeHtml(group.label())}</th></tr>`

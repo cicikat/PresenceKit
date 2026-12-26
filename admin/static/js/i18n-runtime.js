@@ -118,13 +118,37 @@
     );
   }
 
+  // Only registered leaf pages own these labels. Landing cards and navigation
+  // share translations with them, so leave the translation catalogue intact.
+  function detailLabel(el, text) {
+    if (!/[（(。]/.test(text) || typeof ADMIN_IA_DATA === 'undefined') return text;
+    const page = el.closest('.page[data-page-fragment]');
+    if (!page || !Object.hasOwn(ADMIN_IA_DATA.pages, page.dataset.pageFragment)) return text;
+    if (el.closest('[data-i18n-skip], .i18n-raw, [role="status"], [role="alert"], output, code, pre, [contenteditable]')) return text;
+    if (!el.closest('label, legend, .cardhead h2, .cardhead h3, .cardhead h4, summary, th, option[data-i18n], [data-i18n="pk.detail.diag.context_chars"], [data-i18n="sandbox_tasks.summary.avg_duration"]')) return text;
+    if (el.closest('.admin-setting-row, .user-data-asset, .modal-backdrop, [role="dialog"]')) return text;
+    if (el.closest('select') && !el.matches('option[data-i18n][value]')) return text;
+    // Keep unit labels and avoid changing a name that is itself parenthesized.
+    if (el.matches('option[data-i18n^="lore.layer_"]')) {
+      return text.replace(/[（(]([^，,）)]+).*?[）)]/, ' · $1');
+    }
+    const short = text
+      .replace(/[（(][^（）()]*[（(][^（）()]*[）)][^（）()]*[）)]/g, '')
+      .replace(/[ \t]*[（(]([^()（）]*)[）)]/g, (_, detail) => {
+        const unit = detail.split(/[，,]/)[0].trim();
+        return /^(秒|分钟|小时|天|毫秒|次|ms|s|MB|GB|token|tokens|%|seconds?|minutes?|hours?|days?)$/i.test(unit) ? ' · ' + unit : '';
+      })
+      .replace(/。.+$/u, '');
+    return short.trim() ? short : text;
+  }
   function applyLegacyTextNode(node) {
     const parent = node.parentElement;
     if (!parent || legacyExcluded(parent)) return;
     if (!originalText.has(node)) originalText.set(node, canonicalChinese(node.nodeValue));
     const original = originalText.get(node);
     const translated = currentLanguage === DEFAULT_LANGUAGE ? original : translateUiText(original);
-    if (node.nodeValue !== translated) node.nodeValue = translated;
+    const label = detailLabel(parent, translated);
+    if (node.nodeValue !== label) node.nodeValue = label;
   }
 
   function applyLegacyElement(element) {
@@ -160,7 +184,7 @@
     scope.querySelectorAll('[data-i18n]').forEach(element => {
       const key = element.dataset.i18n;
       const fallback = element.dataset.i18nFallback || element.textContent;
-      const value = t(key, fallback);
+      const value = detailLabel(element, t(key, fallback));
       if (element.textContent !== value) element.textContent = value;
     });
     scope.querySelectorAll('[data-i18n-placeholder]').forEach(element => {

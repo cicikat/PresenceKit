@@ -16,7 +16,7 @@
           </label>
           <label class="field">
             <span>api_key <span id="setup-base-key-state" class="pk-muted-xs"></span></span>
-            <input type="password" id="setup-base-api-key" placeholder="留空=不修改已有值" data-i18n-placeholder="setup.secret.keep">
+            <input type="password" id="setup-base-api-key">
           </label>
         </div>
         <div class="modal-footer pk-footer-start-xs">
@@ -24,14 +24,8 @@
           <button class="btn" id="setup-base-test-btn" data-action="testSetupBaseModel" data-i18n="setup.base.test">测试连接</button>
           <span id="setup-base-test-result" class="mono pk-text-xs"></span>
         </div>
-<details class="pk-detail-support"><summary data-i18n="pk.detail.connection_notes">连接说明</summary>
-        <p data-i18n="setup.base.description" class="pk-muted-sm-mb-12">日常对话实际调用的模型连接。已配置 model_presets 时写入当前生效路由的主聊天 preset；未配置时写入旧版 llm: 块——两种情况都会自动识别，不需要你判断。更细粒度的多模型 preset / 路由切换见「模型路由」页。</p>
-</details>
       </div></div>
 <div class="card pk-hidden-accent" id="setup-character-tip">
-        <p data-i18n="setup.character_tip" class="pk-text-copy">
-          💡 当前用的还是内置占位角色卡（"角色名"），去「角色卡」页创建/编辑属于你自己的角色，聊天才会有真实人设。
-        </p>
         <div class="modal-footer pk-footer-start-sm">
           <button class="btn btn-primary btn-sm" data-action="goto" data-action-args='["character"]' data-i18n="setup.character_tip.go">前往角色卡</button>
         </div>
@@ -41,19 +35,18 @@
         <div class="form-row col-1">
           <label class="field">
             <span data-i18n="setup.owner.id_label">用户 QQ 号 / owner_id（填你的 QQ 号，非 Bot QQ 号，仅 A-Za-z0-9_- ）</span>
-            <input type="text" id="setup-owner-id" placeholder="填你自己的用户 QQ 号（非 Bot QQ）" data-i18n-placeholder="setup.owner.id_placeholder">
+            <input type="text" id="setup-owner-id">
           </label>
         </div>
-        <p data-i18n="setup.owner.description" class="pk-err-hint-mb">⚠ 请填写你自己的用户 QQ 号（不是 Bot 机器人的 QQ 号）——若此处留空或填了别的 ID，新用户记忆数据会被阻塞，且之后接 QQ 时记忆不互通、主动触发调度器会静默跳过。</p>
 <details class="pk-detail-support"><summary data-i18n="common.optional">可选</summary>
 <div class="pk-detail-fields">
           <label class="field">
             <span data-i18n="setup.owner.display_name_label">你的名称 / 称呼（可选，用于梦境与日常称呼）</span>
-            <input type="text" id="setup-owner-display-name" maxlength="64" placeholder="例如：小安" data-i18n-placeholder="setup.owner.display_name_placeholder">
+            <input type="text" id="setup-owner-display-name" maxlength="64">
           </label>
           <label class="field">
             <span data-i18n="setup.owner.birthday_label">owner_birthday（可选，MM-DD）</span>
-            <input type="text" id="setup-owner-birthday" placeholder="例如 04-24" data-i18n-placeholder="setup.owner.birthday_placeholder">
+            <input type="text" id="setup-owner-birthday">
           </label>
 </div>
 </details>
@@ -63,7 +56,6 @@
       </div></div>
 <div class="card" data-layout-key="setup-effective"><div class="cardhead"><h3><span data-i18n="setup.optional_models.title">其余模型路由</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
         
-        <p data-i18n="setup.optional_models.description" class="pk-muted-sm-mb-12">以下只读展示当前实际生效的路由，不在本页编辑：</p>
         <div id="setup-optional-body"><div class="loading" data-i18n="common.loading">加载中…</div></div>
       </div></div>
 <section class="card behavior-section" data-layout-key="setup-network">
@@ -71,7 +63,6 @@
   <div class="cardhead"><h2 data-i18n="settings_center.proxy_and_relay">代理与手机连接</h2></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3 data-i18n="status.proxy.title">代理配置</h3><button class="btn btn-ghost btn-sm" data-action="loadProxy" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
   
-  <p class="pk-muted-sm-mb-12" data-i18n="status.proxy.hint">仅后端出站请求使用代理，桌面客户端 HTTP 始终禁用代理。</p>
   <div class="form-row">
     <label class="checkbox-row pk-gap-text-md"><input type="checkbox" id="proxy-enabled" class="pk-chk-md"><span data-i18n="status.proxy.enable">启用代理</span></label>
     <span id="proxy-status-badge" class="badge badge-danger" data-i18n="common.disabled">未启用</span>
@@ -88,11 +79,8 @@
       <option value="proxy" data-i18n="status.proxy.model_proxy">始终使用代理</option>
     </select>
   </label>
-  <div class="config-item-meta"><span data-i18n="runtime_config.source_global">来源：全局配置</span><span data-i18n="runtime_config.apply_reload">保存后热重载</span></div>
   <button class="btn btn-primary btn-sm" data-action="saveProxy" data-i18n="common.save">保存</button>
-<details class="pk-detail-support"><summary data-i18n="pk.detail.routing_notes">路由说明</summary>
-  <p id="proxy-model-hint" class="pk-muted-sm-mb-12" data-i18n="status.proxy.model_hint">自动模式每次请求检查模型域名：Fake-IP 或 DNS 失败时用 HTTP 代理地址，其他地址直连。自动和始终代理都要先填 HTTP 代理地址；若直连仍不可达，请选“始终使用代理”。此设置只影响模型与视觉请求，手机聊天沿用后端模型连接。</p>
-</details>
+<p hidden id="proxy-model-hint"></p>
 </div></div><p><a href="#page-client-settings" data-action="goto" data-action-args='["client-settings"]'>手机后台唤醒已移至消息分发与客户端设置</a></p>
   </div>
 </section>

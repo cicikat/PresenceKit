@@ -4,12 +4,10 @@
       <h1 id="frozen-garden-freeze-title" class="page-title" data-i18n="integrations.title">Garden 论坛唤醒</h1>
     </div></div><div class="cardbody">
 
-  <p data-i18n="integrations.freeze.reason">Garden 论坛唤醒管理面当前已冻结，上游协议正在调整。</p>
   </div></section>
 </div>
 <details class="pk-detail-support"><summary data-i18n="pk.detail.memory_experiments">记忆与状态实验</summary>
 <div class="card"><div class="cardhead"><h3>状态权威与记忆解释开关</h3><button class="btn btn-ghost btn-sm" data-action="loadStateAuthoritySettings">刷新</button></div><div class="cardbody">
-
 
   <div class="config-item-meta"><span id="state-authority-shadow-effective">effective: -</span><span id="state-authority-apply-mode">apply: -</span></div>
   <h4>StatePacket 影子记录（观察用）</h4>
@@ -22,10 +20,9 @@
     <label class="field"><span>角色 ID 灰度名单（每行一个）</span><textarea id="state-authority-shadow-char-ids" rows="3" spellcheck="false"></textarea></label>
   </div>
   <h4>Dossier 记忆档案</h4>
-  <p class="pk-muted-sm-mb-12">注入档案：默认开启；关闭后档案不进提示词，也不再压制旧召回（工具与夜间整理不受影响）。压制范围：默认“全局”（有档案就清掉旧召回文本，现状）；“按证据重叠”只去掉与档案证据重合的条目。</p>
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="state-authority-dossier-injection"><span>向提示词注入 Dossier（默认开）</span></label>
-    <label class="field"><span>旧召回压制范围</span><select id="state-authority-dossier-suppression"><option value="global">global 全局（默认）</option><option value="overlap">overlap 按证据重叠</option></select></label>
+    <label class="field"><span>旧召回压制范围</span><select id="state-authority-dossier-suppression"><option value="global" data-i18n="readiness.global_default">global 全局（默认）</option><option value="overlap">overlap 按证据重叠</option></select></label>
   </div>
   <h4>隐性状态置信度门控</h4>
 
@@ -42,19 +39,17 @@
 </div></div>
 <div class="card"><div class="cardhead"><h3>EventContext observer</h3><button class="btn btn-ghost btn-sm" data-action="loadEventContextObserverSettings" data-i18n="common.refresh">Refresh</button></div><div class="cardbody">
 
-
   <div class="config-item-meta"><span id="event-context-observer-effective">effective: -</span><span id="event-context-observer-state">state: -</span></div>
   <div class="form-row">
     <label class="checkbox-row"><input type="checkbox" id="event-context-observer-enabled"><span>Enable observation</span></label>
   </div>
   <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveEventContextObserverSettings" data-i18n="common.save">Save</button>
 </div></div>
-<div class="card pk-mb-md" id="obs-segment-enforce-card"><div class="cardhead"><h3>生成后段落兜底（实验）</h3><span class="pk-muted-sm">只改发送副本，不写回短期记忆；默认关闭</span></div><div class="cardbody">
+<div class="card pk-mb-md" id="obs-segment-enforce-card"><div class="cardhead"><h3>生成后段落兜底（实验）</h3></div><div class="cardbody">
 
         <div class="admin-card-actions pk-row-center-lg">
           <label class="pk-row-center-grow">
             <input type="checkbox" id="obs-segment-enforce-enabled">
-            <span class="pk-text-xs" data-i18n="client.sentence_segments_hint">普通正文只在句号「。」后分段；合并逗号旁及句中空行，保留列表和代码</span>
           </label>
           <label class="pk-muted-sm">阈值
             <input type="number" id="obs-segment-enforce-min-len" min="1" max="5000" class="pk-w-72-gap">
@@ -98,6 +93,5 @@
   <p id="browser-task-message" class="tools-status-note"></p>
   <div id="browser-task-list"><div class="loading" data-i18n="agent_runtime_browser.empty">暂无任务</div></div>
 </div></div>
-
 
 </details>

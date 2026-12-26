@@ -136,11 +136,14 @@ def main(screenshot_dir: str | None = None) -> None:
                 assert page.locator("#local-runtime-sherpa-group").is_visible()
                 assert page.locator("#local-runtime-sherpa-decoding").input_value() == "modified_beam_search"
                 assert page.locator("#local-runtime-sherpa-repeat").input_value() == "4"
-                assert "不容易出现单字重复" in page.locator("#local-runtime-sherpa-decoding-note").inner_text()
+                assert page.locator("#local-runtime-sherpa-decoding-note").count() == 0
+                assert page.locator("#local-runtime-sherpa-decoding option:checked").inner_text() == "modified_beam_search"
                 assert "还没下载" in page.locator("#local-runtime-sherpa-assets-body").inner_text()
                 shot("2-sherpa-selected")
 
                 # 3. save without the package: loud failure, nothing saved, Whisper still the engine in use
+                # Model the missing package even on developer machines that have it installed.
+                patch.setitem(sys.modules, "sherpa_onnx", None)
                 page.fill("#local-runtime-sherpa-threads", "4")
                 page.click("#local-runtime-save")
                 page.wait_for_function(
@@ -203,7 +206,7 @@ def main(screenshot_dir: str | None = None) -> None:
                 store["cfg"]["stt_presets"] = {"enabled": False}
                 page.click("[data-action='loadLocalModelRuntime']")
                 page.wait_for_function("() => !document.getElementById('local-runtime-remote-note').hidden")
-                assert "暂时不会被用到" in page.locator("#local-runtime-remote-note").inner_text()
+                assert "当前使用远程语音识别" in page.locator("#local-runtime-remote-note").inner_text()
                 shot("7-remote-overrides")
                 assert sim.get("base_seen") == "https://mirror.example"
                 browser.close()

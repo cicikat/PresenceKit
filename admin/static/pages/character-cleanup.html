@@ -1,8 +1,6 @@
-<p class="admin-description" data-i18n="cleanup.intro">删除角色卡，或清理已没有角色卡的专属数据。删除后可从本页恢复；已有同 ID 数据时不会覆盖。</p>
 <section class="card"><div class="cardhead"><h2 data-i18n="cleanup.select">选择角色</h2><button type="button" class="btn btn-ghost" data-action="loadCharacterCleanup" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
   
   <label class="field"><span data-i18n="cleanup.role">角色或遗留数据</span><select id="cleanup-character" aria-label="角色或遗留数据" data-i18n-aria-label="cleanup.role"></select></label>
-  <p class="admin-description" data-i18n="cleanup.boundary">用户全局数据、共享素材、其他角色和群聊历史会保留。当前或默认角色、仍被群聊或任务使用的角色需要先解除占用。</p>
   <button type="button" class="btn btn-primary" data-action="openCharacterCleanup" data-i18n="cleanup.preview">预览删除范围</button>
   <p id="cleanup-status" role="status"></p>
 </div></section>

@@ -31,7 +31,7 @@ async function loadProvenance() {
     const d = await api('GET', `/provenance/${encodeURIComponent(uid)}?${params}`);
     const records = d.records || [];
     if (!records.length) {
-      el.innerHTML = '<div class="empty">该 uid 暂无溯源记录（日志从接入当日起前向积累）</div>';
+      el.innerHTML = '<div class="empty">该 uid 暂无溯源记录</div>';
       return;
     }
     let html = '';

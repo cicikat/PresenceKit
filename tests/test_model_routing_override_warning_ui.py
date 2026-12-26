@@ -134,10 +134,10 @@ def test_model_routing_editor_exposes_rpg_kp_sensor_judge_and_prefixed_monologue
     assert "'sensor_judge'" in categories
     assert "'monologue'" in categories
     assert "前置独白（说话前的内心独白草稿" in source
-    assert 'data-i18n="routing.category.rpg_kp"' in page
-    assert 'data-i18n="routing.category.sensor_judge"' in page
-    assert 'data-i18n="routing.category.monologue"' in page
-    assert "RPG Dream 中立裁决" in page
+    # The editor still supports these routes without the separate category guide.
+    assert 'id="mr-profiles-body"' in page
+    assert 'data-action="openProfileModal"' in page
+    assert "各 category 是干什么的" not in page
 
 
 def test_model_routing_override_copy_is_localized_in_both_languages():

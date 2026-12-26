@@ -15,19 +15,16 @@ async function loadCreationAssets() {
     const jailbreakRows=(data.jailbreaks||[]).map(item=>creationAssetRow(item,'enabled_jailbreaks',data.active.enabled_jailbreaks)).join('')
       || `<p class="admin-description">${escapeHtml(t('settings_center.no_jailbreaks',"暂无现实提示词"))}</p>`;
     root.innerHTML=`<div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong><small>${escapeHtml(t('settings_center.current_character_hint',"决定现实对话使用哪张角色卡。"))}</small></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.current_character',"当前角色"))}</strong></span><select id="creation-character">${data.characters.map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active.active_character?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join('')}</select></label>
     </div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_lorebooks',"启用的现实世界书"))}</h3>
-    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_lorebooks_hint',"显示标题或关键词；保存仍提交 id。"))}</p>
     <div class="admin-settings-list">${loreRows}</div>
     <h3>${escapeHtml(t('settings_center.enabled_reality_prompts',"启用的现实提示词"))}</h3>
-    <p class="admin-description">${escapeHtml(t('settings_center.enabled_reality_prompts_hint',"破限文件优先显示条目标题。"))}</p>
     <div class="admin-settings-list">${jailbreakRows}</div>
     <div class="admin-action-group"><button class="btn btn-primary" data-action="saveCreationAssets">${t('settings_center.save_enabled_assets',"保存启用组合")}</button></div>
     <h3>${escapeHtml(t('settings_center.character_avatar',"角色头像"))}</h3>
-    <p class="admin-description">${escapeHtml(t('settings_center.character_avatar_png_jpeg_webp_up_to_5_mb',"角色头像（PNG / JPEG / WebP，最大 5 MB）"))}</p>
     <div class="admin-settings-list">
-      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong><small>${escapeHtml(t('settings_center.character_avatar_file_hint',"上传覆盖当前所选角色的运行时头像。"))}</small></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
+      <label class="admin-setting-row"><span><strong>${escapeHtml(t('settings_center.character_avatar_file',"头像文件"))}</strong></span><input type="file" id="creation-avatar" accept="image/png,image/jpeg,image/webp"></label>
     </div>
     <div class="admin-action-group"><button class="btn btn-ghost" data-action="uploadCreationAvatar">${t('settings_center.upload_selected_character_avatar',"上传所选角色头像")}</button><button class="btn btn-ghost" data-action="clearCreationAvatar">${t('settings_center.restore_selected_character_default_avatar',"恢复所选角色默认头像")}</button></div>
     <p id="creation-result" role="status"></p>`;
@@ -63,10 +60,10 @@ async function loadFrozenFeatures() {
   const results=await Promise.allSettled([api('GET','/settings/feature-flags'),api('GET','/settings/tools')]);
   let html='';
   if(results[0].status==='fulfilled') {
-    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>frozenSwitch(centerFeatureNames()[name]||t('flag.' + name, item.label),item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':centerFlagNote(item,name))).join('');
+    html+=Object.entries(results[0].value.flags||{}).filter(([,item])=>item.frozen||item.experimental).map(([name,item])=>frozenSwitch(centerFeatureNames()[name]||t('flag.' + name, item.label),item.enabled,'flag',name,item.frozen,item.frozen?'当前冻结':'')).join('');
   } else html+='<p>功能状态读取失败，请刷新重试。</p>';
   if(results[1].status==='fulfilled') {
-    html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>frozenSwitch(t(`tools.description.${tool.name}`,tool.description||tool.name),tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
+    html+=(results[1].value.tools||[]).filter(tool=>tool.frozen).map(tool=>frozenSwitch(tool.label || tool.name,tool.execution_enabled,'tool',tool.name,true,'当前冻结')).join('');
   } else html+='<p>工具状态读取失败，请刷新重试。</p>';
   root.innerHTML=html||'<p>暂无冻结或实验功能。</p>'; bindPageActions(root);
 }
@@ -207,7 +204,6 @@ function centerSwitch(label, checked, source, name, disabled=false, note='', cha
     +centerLink(source==='autonomy'?'observe-autonomy':observe,t('settings_center.view_records','查看记录'));
   const bind=charId?`data-center-char="${escapeHtml(charId)}"`:'';
   const hint=source==='flag'&&charId?note:'';
-  const details=source==='flag'&&charId?centerFlagNote(item,name):note;
   const code=name==='enabled'?source:name;
   return `<div class="center-row" data-feature-row>
     <label class="checkbox-row"><input type="checkbox" role="switch" ${checked?'checked':''} ${disabled?'disabled':''} data-center-source="${source}" data-center-name="${escapeHtml(name)}" ${bind} data-change-action="saveCenterSwitch"><span>${escapeHtml(label)}</span></label>
@@ -216,7 +212,7 @@ function centerSwitch(label, checked, source, name, disabled=false, note='', cha
     <details class="center-more" ${source==='autonomy'?'open':''}><summary aria-label="${escapeHtml(label+' · '+centerText('详细设置','Details'))}"></summary>
       <div class="center-body">${fields}<div class="center-info"><code>${escapeHtml(code)}</code>
       <span data-center-timing>${escapeHtml(centerTiming(item,source))}</span>
-      ${details?`<span>${escapeHtml(details)}</span>`:''}</div><div class="center-actions">${links}</div></div>
+      </div><div class="center-actions">${links}</div></div>
     </details>
   </div>`;
 }
@@ -281,7 +277,7 @@ function centerCharacterNote(item) {
 }
 function centerFlagRow(name, item, char=featureFlagContextChar) {
   const label=centerFeatureNames()[name]||t('flag.' + name, item.label);
-  if(!char||item.scope!=='character') return centerSwitch(label,item.enabled,'flag',name,!!char,centerFlagNote(item,name),'','',item);
+  if(!char||item.scope!=='character') return centerSwitch(label,item.enabled,'flag',name,!!char,'','','',item);
   const overridden=item.override_value!==null&&item.override_value!==undefined;
   const note=centerCharacterNote(item);
   const extra=overridden?`<button class="btn btn-ghost btn-sm" data-action="clearFlagOverride" data-action-args='${escapeHtml(JSON.stringify([name]))}'>${escapeHtml(t('editor.inherit','恢复继承'))}</button>`:'';
@@ -297,12 +293,6 @@ function centerAutonomyControls(config) {
     <button type="button" class="btn btn-primary" data-action="saveCenterAutonomy">${escapeHtml(t('settings_center.save','保存'))}</button>
   </div>`;
   return centerSwitch(t('settings_center.autonomous_activity','自主活动'),config.enabled,'autonomy','enabled',false,'','','',config,fields);
-}
-function centerFlagNote(item, name) {
-  if(item.restart_required) return '';
-  if(name==='self_management') return t('flag.self_management_hint','关闭后恢复全局工具和自主活动设置。').split(/[。.]/)[0];
-  if(name==='unified_owner_auth') return centerText('开启后，手机、桌面与面板的所有者凭证共享管理权限。','Owner credentials for mobile, desktop and the panel share admin access when enabled.');
-  return item.external_prerequisite?centerText('需要 ','Requires ')+item.external_prerequisite:'';
 }
 function centerFlagSwitch(flags, name, fallbackLabel) {
   if (flags.status!=='fulfilled') return t('settings_center.could_not_load',"读取失败");
@@ -399,7 +389,7 @@ async function loadImeObservation(more = false) {
     const summary = data.summary;
     const counts = summary ? `<p>IME 输入草稿 ${escapeHtml(String(summary.draft_count))} 条 · 测试上传 ${escapeHtml(String(summary.test_count))} 条${summary.latest_draft_updated_at ? ' · 最新草稿更新时间：' + escapeHtml(new Date(summary.latest_draft_updated_at).toLocaleString()) : ''}</p>` : '';
     if (append) host.insertAdjacentHTML('beforeend', content);
-    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>三小时内暂无接收记录。请检查输入法草稿记录和自动回传两个开关；保存配置会关闭自动回传，需要重新开启。测试成功不代表自动上传已开启；空列表也可能是草稿已过期。</p>');
+    else host.innerHTML = `<p>${data.effective ? '接收已开启' : '接收已关闭'} · 保留 ${escapeHtml(String(data.retention_hours))} 小时</p>` + awarenessHtml + counts + (content || '<p>三小时内暂无接收记录。</p>');
     imeObservationCursor = data.next_before;
     imeObservationDevice = device;
     document.getElementById('ime-more').hidden = data.next_before == null;

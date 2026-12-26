@@ -39,6 +39,19 @@ def main():
         expect(text.locator('[data-action="jumpToMonologueCategory"]')).to_be_visible()
         for phrase in ("子代理靠原生", "最近一次独白", "路由说明", "一个 preset 就是"):
             expect(text).not_to_contain_text(phrase)
+        # Shared translations must stay intact on the services landing page.
+        landing = page.locator('#page-module-services [data-i18n="routing.image_presets_hint"]')
+        expect(landing).to_contain_text("命名图像连接")
+        open_section(page, "vision", "Routing")
+        vision = page.locator('[data-layout-key="model-vision"]')
+        expect(vision.locator("#chat-native")).to_be_visible()
+        expect(vision.locator("#chat-native").locator("..")).to_have_text("优先让聊天模型直接看图")
+        expect(vision.locator("#chat-index").locator("..")).to_have_text("回复后用独立连接生成检索描述")
+        expect(vision.locator("#image-fallback-chat_upload").locator("..")).not_to_contain_text("主连接不可达")
+        for phrase in ("命名图像连接", "每行自选", "两者均使用 OpenAI Chat Completions"):
+            expect(vision).not_to_contain_text(phrase)
+        expect(vision.locator('#vision-api-protocol option[value="chat_completions"]')).to_have_text("OpenAI Chat Completions")
+        expect(landing).to_contain_text("命名图像连接")
         open_section(page, "stt", "Routing")
         expect(page.locator("#stt-route")).to_be_visible()
         expect(page.locator("#stt-fallback")).to_be_visible()
@@ -77,6 +90,12 @@ def main():
         page.locator('[data-action="saveVoiceBinding"]').click()
         expect(page.locator("#tts-character-binding")).to_contain_text("quiet")
         assert not resolve_tts_config("fixture_a")["enabled"]
+        page.evaluate("goto('character-behavior', {section: 'minecraft'})")
+        game = page.locator('[data-layout-key="minecraft"]')
+        expect(game.locator("#mc-reaction_enabled")).to_be_visible()
+        expect(game.locator("#mc-reaction_enabled").locator("..")).to_have_text("开启模型快速判断")
+        expect(game).not_to_contain_text("快速判断根据游戏聊天")
+        expect(game).not_to_contain_text("共用 minecraft_reaction 路由")
         assert not m.errors, m.errors
 
 

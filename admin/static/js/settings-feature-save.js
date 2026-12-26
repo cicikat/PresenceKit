@@ -352,7 +352,7 @@ function centerToolGroups(tools=[]) {
   }
   return [...groups].map(([category,items])=>{
     const title=t('tools.category.'+category,category);
-    const rows=items.map(tool=>centerSwitch(t('tools.description.'+tool.name,tool.description||tool.name),tool.execution_enabled,'tool',tool.name)).join('');
+    const rows=items.map(tool=>centerSwitch(tool.label || tool.name,tool.execution_enabled,'tool',tool.name)).join('');
     return `<details data-tool-category="${escapeHtml(category)}" ${groups.size===1?'open':''}>
       <summary>${escapeHtml(title)} <span>${items.length}</span></summary>${rows}</details>`;
   }).join('')||t('tools.empty','没有已注册工具');
