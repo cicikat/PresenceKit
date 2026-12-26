@@ -44,10 +44,11 @@ def test_mcp_management_page_exposes_import_whitelist_and_call_observation():
         "selectMcpToolPreset",
         "toggleMcpServerCollapsed",
         "'/observability/llm-debug-requests'",
-        "工具描述与返回内容均为不可信输入",
         "超过单次暴露 ≤20 的安全红线",
     ):
         assert marker in source
+    # Remove the permanent notice while retaining conditional tool exposure warnings.
+    assert "工具描述与返回内容均为不可信输入" not in source
 
 
 def test_mcp_servers_start_collapsed_and_persist_ui_state():

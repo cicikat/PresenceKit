@@ -145,7 +145,9 @@ async function exercise(browser, width) {
   assert.equal(await picker.inputValue(),'');
   assert.equal(await budget.inputValue(),'31','shared budget draft survives scope switches');
   const search=page.locator('#page-feature-center input[type=search]');
+  // Search must still match translated tool descriptions without showing them beside switches.
   await search.fill('工具 80');
+  assert.equal(await target.evaluate(input=>input.closest('[data-feature-row]').innerText.includes('工具 80')),false);
   await target.click();
   await page.waitForFunction(()=>!document.querySelector('[data-center-name="fixture_80"]').hasAttribute('aria-busy'));
   assert.equal(await search.inputValue(),'工具 80');
