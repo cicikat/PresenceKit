@@ -337,11 +337,10 @@ def format_for_prompt(
         candidates.append((event_time(event), line))
         if len(candidates) >= PROMPT_MAX_EVENTS:
             break
-    detailed_text = "\n".join(line for _, line in sorted(candidates, key=lambda item: item[0]))
 
     # 批次 02 §6：12-72h 摘要带——低预算、独立上限，只补详细层之外的
     # 近期摘要；3-7d 索引带不进 prompt（只供 load_layered 按相关性检索）。
-    summary_lines: list[str] = []
+    summary_lines: list[tuple[float, str]] = []
     try:
         layered = load_layered(uid, char_id=char_id)
     except Exception:
@@ -365,10 +364,10 @@ def format_for_prompt(
         evidence_rows[line] = (f"{stamp}｜{summary}" + activity, getattr(refs, "rows", ()))
         if len(line) > SUMMARY_BAND_CHAR_BUDGET or used + len(line) > SUMMARY_BAND_CHAR_BUDGET:
             continue
-        summary_lines.append(line)
+        summary_lines.append((event_time(event), line))
         used += len(line) + 1
         if len(summary_lines) >= SUMMARY_BAND_MAX_EVENTS:
             break
-    summary_text = "\n".join(reversed(summary_lines))
-    text = "\n".join(part for part in (detailed_text, summary_text) if part)
+    ordered = sorted(candidates + summary_lines, key=lambda item: item[0])
+    text = "\n".join(line for _, line in ordered)
     return Projection(text, (evidence_rows[line] for line in text.split("\n") if line in evidence_rows))

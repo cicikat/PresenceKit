@@ -299,7 +299,9 @@ def build_recall_layers(state) -> None:
     if mid_term_context:
         messages.append({
             "role": "system",
-            "content": (_pt('<近12小时摘要>\n【补充对话概要】派生摘要可能有偏差，不是原话；以用户当前说明和对话原文为准。\n') + f'{mid_term_context}' + _pt('\n</近12小时摘要>')),
+            "content": (_pc("<近期摘要>\n【补充对话概要】按发生时间排列，含较早记录。摘要可能有偏差，以当前澄清和原话为准。\n",
+                            "<RecentSummaries>\nChronological, including older records. Prefer current corrections and original messages.\n")
+                        + str(mid_term_context) + _pc("\n</近期摘要>", "\n</RecentSummaries>")),
             "_layer": "mid_term", "_summary_rows": getattr(mid_term_context, "rows", ()),
             "_drop_priority": 40,
         })

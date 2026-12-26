@@ -129,6 +129,9 @@ class ToolTurnRunner:
         if refs:
             from core.owner_chat.prompt_projection import project
             messages, projection = project(messages, refs)
+        elif not (is_group or is_proactive or owner_trigger):
+            from core.prompt_history_projection import recent_message_times
+            messages = recent_message_times(messages)
         messages = await thinking.maybe_apply(
             messages, call_category="chat", char_id=char_id, is_proactive=is_proactive,
         )

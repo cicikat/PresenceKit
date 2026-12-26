@@ -319,6 +319,18 @@ def test_no_extra_llm_call_for_ordinary_continuation():
 
 # ── 多通道召回：独立通道 + RRF 融合 + 权重配置化 ─────────────────────
 
+def test_recent_only_hits_do_not_reopen_an_old_topic():
+    def search(channel, query, *, scope_key, limit):
+        return {"Q4_recent": ["old", "shared"], "Q1_current": ["shared"]}.get(channel, [])
+
+    result = make_memory().recall(
+        owner_id="u1", character_id="c1", session_id="s1",
+        message=rec("m-new", "换个话题，讨论剧本"), recent=[rec("m-old", "晚饭")],
+        searcher=search, transition="SWITCH")
+    assert [item["id"] for item in result["candidates"]] == ["shared"]
+    assert "Q4_recent" in result["candidates"][0]["channels"]
+
+
 def test_channels_are_independent_and_fused_with_rrf():
     mem = seed_architecture_thread(make_memory())
     res = mem.recall(

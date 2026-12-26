@@ -35,6 +35,19 @@ def test_actual_occurrence_order_dedup_and_complete_lines(monkeypatch):
     assert "刚才" not in text
 
 
+def test_supplementary_band_is_ordered_with_recent_rows(monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(mid_term, "load", lambda *a, **kw: [
+        {"ts": now, "summary": "just woke up"}])
+    monkeypatch.setattr(mid_term, "load_layered", lambda *a, **kw: [
+        {"ts": now - 50000, "age_band": mid_term.BAND_SUMMARY, "summary": "earlier plan"},
+        {"ts": now - 60000, "age_band": mid_term.BAND_SUMMARY, "summary": "just woke up"}])
+    text = mid_term.format_for_prompt("fixture-user")
+    assert text.index("earlier plan") < text.index("just woke up")
+    assert text.count("just woke up") == 1
+    assert "earlier plan" in text.rows[0][0]
+
+
 def test_bounded_projection_and_invalidated_summaries(monkeypatch):
     now = time.time()
     events = [{"ts": now - i, "summary": f"entry {i} " + "x" * 160} for i in range(20)]

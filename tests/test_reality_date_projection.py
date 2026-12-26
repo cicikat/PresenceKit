@@ -141,7 +141,7 @@ async def test_prompt_wire_keeps_current_last_and_one_execution(harness, monkeyp
             sent = requests[-3]["messages"]
             for wire in (llm_protocol.chat_completions_input(sent), llm_protocol.responses_input(sent),
                          llm_protocol.anthropic_messages_input(sent)[1]):
-                assert "[2026-12-12] " + TEXT in str(wire)
+                assert "[2026-12-12 20:13] " + TEXT in str(wire)
                 assert wire[-1]["role"] == "user" and NOW in str(wire[-1])
     assert len(requests) == 6 and [c[0] for c in executions] == ["web_search"] * 2
 

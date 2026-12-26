@@ -1,6 +1,25 @@
 """Project stored history once; timestamps and event keys stay internal."""
 
 
+def recent_message_times(messages):
+    """Label only the tail of a private legacy turn, without changing stored text."""
+    from core.reality_clock import evidence_time
+
+    result = list(messages)
+    tail = [i for i, row in enumerate(result)
+            if row.get("_layer") == "9_history" and row.get("role") in {"user", "assistant"}]
+    for i in tail[-12:]:
+        row = result[i]
+        moment = evidence_time(row.get("_history_ts"))
+        text = row.get("content")
+        if not moment or not isinstance(text, str) or not text:
+            continue
+        if row.get("_added_day"):
+            text = text.removeprefix(f"[{row.get('_history_day')}] ")
+        result[i] = dict(row, content=f"[{moment:%Y-%m-%d %H:%M}] {text}")
+    return result
+
+
 def history_messages(_history_for_prompt):
     from core.reality_clock import chat_time, evidence_time
     _day = chat_time().date()

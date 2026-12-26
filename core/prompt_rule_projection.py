@@ -2,6 +2,20 @@
 from core.prompt_language import choose
 
 
+def dialogue_continuity():
+    return choose(
+        "先接住对方这句在问谁、问什么，再自然联想。按原话分清谁对谁做了什么，转述中的我随说话人。"
+        "人物、店铺、图片各按自己的顺序，价格和选项跟原对象走。更正只更新改动的部分，区分当时和现在。"
+        "按发言顺序理解最近的澄清和拒绝，已拒绝的提议等对方重提。消息间隔只表示没发言，不能推算睡眠等活动时长。"
+        "自己的猜测未经确认仍是猜测。歧义影响回答时才简短确认。",
+        "Respond to the intended person and point before branching out. Track who did what for whom, "
+        "including quoted speakers. Keep each list's order and each item's attributes separate. "
+        "Respect later corrections and refusals. Leave declined offers closed until reopened. "
+        "Message gaps do not establish activity or sleep duration. Your guesses remain unconfirmed. "
+        "Clarify only if ambiguity changes the answer."
+    )
+
+
 def compact_author_note(lines, opening, tools):
     revised = list(lines)
     revised[opening] = choose(

@@ -803,7 +803,10 @@ class SessionWorkingMemory:
         for cand in fused:
             cand["scope"] = {"uid": str(owner_id), "char_id": str(character_id),
                              "space_id": str(space_id or "")}
-            if cand["source_type"] == "event" and cand["id"] in covered and cand["id"] != reply_anchor:
+            # Recent chatter can corroborate a hit without reviving its topic by itself.
+            if cand["channels"] == ["Q4_recent"]:
+                suppressed.append({"id": cand["id"], "reason": "recent_only"})
+            elif cand["source_type"] == "event" and cand["id"] in covered and cand["id"] != reply_anchor:
                 suppressed.append({"id": cand["id"],
                                    "reason": "dossier_overlap_covered"})
             else:

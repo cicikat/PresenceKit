@@ -11,6 +11,7 @@ import re
 
 from core.error_handler import log_error
 from core.prompt_sections import character_description
+from core.prompt_rule_projection import compact_author_note, dialogue_continuity
 
 logger = logging.getLogger("core.prompt_builder")
 
@@ -323,7 +324,6 @@ def build_author_note(state) -> None:
     _load_style_hint = state.load_style_hint
     from core.prompt_signal_layers import append_collapse_hints
     # 层 11：Author's Note（固定人设提醒 + 动态纠偏追加）
-    # 放在历史之后、用户消息之前，对模型影响最大
     from core.author_note_rotator import get_current_note as _get_current_note
     _rotated_note = _get_current_note(char_id=char_id)
     author_note_lines = (
@@ -383,15 +383,7 @@ def build_author_note(state) -> None:
     author_note_lines.append(
         _pt('【表达规则】对话示例只供语气参考，其中的事件不代表真实经历。回应眼前的话，熟悉的短语可以自然重复，不必每次换一种说法；避免连续照搬与本轮无关的整段台词。')
     )
-    author_note_lines.append(_pc(
-        "先接住对方这句在问谁、问什么，再自然联想。按原话分清谁对谁做了什么，转述中的我随说话人。"
-        "人物、店铺、图片各按自己的顺序，价格和选项跟原对象走。更正只更新改动的部分，区分当时和现在。"
-        "有歧义先核对上下文，仍影响回答时才简短确认，不必把核对过程说出来。",
-        "Respond to the intended person and point before branching out. Track who did what for whom, "
-        "including quoted speakers. Keep each list's order and each item's attributes separate. "
-        "Apply corrections only to changed details and distinguish then from now. Check silently and "
-        "clarify only if remaining ambiguity changes the answer."
-    ))
+    author_note_lines.append(dialogue_continuity())
     _style_hint = _load_style_hint(char_id=char_id)
     if _style_hint:
         author_note_lines.append(_style_hint)
@@ -435,7 +427,6 @@ def build_author_note(state) -> None:
     author_note_lines.append(
         _pt('【信息与执行】普通对话优先使用当前输入和已有资料；理解不清时可以直接询问。具体事实缺少依据时按需查询，实际操作以成功工具结果为准。转写、图像分析和记忆概要可能有偏差，遇到冲突先接纳对方的澄清，必要时回查原始记录。')
     )
-    from core.prompt_rule_projection import compact_author_note
     messages.append({
         "role": "system",
         "_compact_note": compact_author_note(author_note_lines, opening_index, tools_index),
