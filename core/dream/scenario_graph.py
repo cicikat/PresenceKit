@@ -19,15 +19,15 @@ def validate(script, ids):
         clue = stage.get("clue", "")
         if (not isinstance(edges, list) or len(edges) > 32 or not signs or len(signs) > 99
                 or len({s.strip() for s in signs}) != len(signs)):
-            raise ValueError("invalid edges or completion signals")
+            raise ValueError(f"节点 {stage['id']} invalid edges or completion signals")
         if (not isinstance(clue, str) or len(clue) > 300 or set("<>") & set(clue)
                 or any(t["truth"].strip() in clue for t in script.get("private_truths", []))):
-            raise ValueError("invalid graph clue")
+            raise ValueError(f"节点 {stage['id']} invalid graph clue")
         links[stage["id"]] = set()
         allowed = {f"E{i}" for i in range(1, len(signs) + 1)}
         for edge in edges:
             if not isinstance(edge, dict) or edge.keys() - {"to", "on_hit", "priority", "requires", "until"}:
-                raise ValueError("invalid graph edge")
+                raise ValueError(f"节点 {stage['id']} invalid graph edge")
             needs = edge.get("requires", [])
             if (not isinstance(edge.get("to"), str) or edge["to"] not in ids
                     or not isinstance(edge.get("on_hit"), str) or edge["on_hit"] not in allowed
@@ -35,14 +35,14 @@ def validate(script, ids):
                     or type(edge.get("until", 1)) is not int or not 1 <= edge.get("until", 1) <= 10000
                     or not isinstance(needs, list) or len(needs) > len(ids)
                     or any(not isinstance(key, str) or key not in ids for key in needs)):
-                raise ValueError("invalid graph destination, signal, condition or deadline")
+                raise ValueError(f"节点 {stage['id']} invalid graph destination, signal, condition or deadline")
             links[stage["id"]].add(edge["to"])
     # CycleError is a ValueError, handled by the normal draft and entry validators.
     order = reversed(list(TopologicalSorter(links).static_order()))
     reached = {stages[0]["id"]}
     for key in order:
         if key not in reached:
-            raise ValueError("unreachable graph stage")
+            raise ValueError(f"节点 {key} unreachable graph stage")
         reached.update(links[key])
 
 
