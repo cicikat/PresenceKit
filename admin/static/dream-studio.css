@@ -1,0 +1,12 @@
+#ds-studio { margin: 1.25rem 0; }
+#ds-studio .admin-toolbar, #ds-inspect fieldset { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+#ds-inspect fieldset { border:1px solid color-mix(in srgb,currentColor 18%,transparent); border-radius:10px; }
+#ds-inspect input:not([type=checkbox]) { width:9em; flex:auto; }
+#ds-scroll { overflow:auto; max-height:410px; border-radius:12px; background:radial-gradient(color-mix(in srgb,currentColor 15%,transparent) 1px,transparent 1px) 0 0/16px 16px; }
+#ds-board { position:relative; }
+#ds-board svg { width:100%; height:100%; position:absolute; pointer-events:none; }
+#ds-board path { stroke:currentColor; stroke-width:1.5; fill:none; }
+#ds-board button { position:absolute; cursor:grab; touch-action:none; width:140px; height:45px; border-radius:10px; background:var(--card,Canvas); color:inherit; border:1px solid currentColor; overflow:hidden; }
+#ds-board button[aria-pressed=true] { background:#216754; color:white; }
+#ds-preview textarea, #ds-preview pre { box-sizing:border-box; width:100%; max-height:420px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+#ds-status { margin:8px 0; font-weight:600; }

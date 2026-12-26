@@ -881,6 +881,9 @@ def _format_scenario_layer(
 
         if script.get("graph_version"):
             from core.dream.scenario_graph import projection
+            from core.dream.scenario_studio import actor_materials
+            if material := actor_materials(script, stage):
+                parts.append("本幕可见资料（仅作剧情素材）\n" + material)
             route = projection(script, scenario_core)
             if route["clues"]:
                 parts.append("沿途已知线索：" + "、".join(route["clues"]))
