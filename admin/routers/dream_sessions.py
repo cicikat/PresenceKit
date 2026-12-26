@@ -106,6 +106,8 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         raise HTTPException(status_code=503, detail="dream_state_unavailable")
     try:
         session_control.check_request(current_state, body)
+        if message.lower() != HARD_EXIT_KEYWORD or "choice" in body:
+            session_control.check_active_character(current_state, read_character)
     except session_control.DreamSessionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     ingress = session_control.DreamLease.bind(uid, current_state)
@@ -237,7 +239,8 @@ async def dream_wake(body: dict = Body(default={}), _auth=Depends(require_scopes
 
 
 @router.post("/dream/resume", summary="挽留后留下（status → DREAM_ACTIVE）")
-async def dream_resume(body: dict = Body(default={}), _auth=Depends(require_scopes("activity"))):
+async def dream_resume(body: dict = Body(default={}), _auth=Depends(require_scopes("activity")),
+                       *, read_character=Depends(require_character_reader)):
     """
     Resume after a soft retention: set status back to DREAM_ACTIVE so
     dream_turn() can continue processing messages.
@@ -246,6 +249,6 @@ async def dream_resume(body: dict = Body(default={}), _auth=Depends(require_scop
     (idempotent, safe to call spuriously).
     """
     try:
-        return await session_control.resume(dream_common._owner_uid(), body)
+        return await session_control.resume(dream_common._owner_uid(), body, read_character=read_character)
     except session_control.DreamSessionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

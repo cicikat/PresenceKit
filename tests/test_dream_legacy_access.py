@@ -92,11 +92,19 @@ assert not query(uid, cid, ref=ref)["items"]
         assert not query(UID, CID)["items"]
 
 
-def test_scenario_visible_only(sandbox):
+def test_scenario_visible_only(sandbox, monkeypatch):
     """Scenario metadata and hidden control blocks are never searchable."""
     for mode in ("full_script", "strict_stage"):
         seed(sandbox, mode, char_id=CID, dream_mode="scenario", scenario_injection_mode=mode,
              private_truths=["私密真相"])
+    assert not query(UID, CID, keyword="灯下见")["items"]
+    with client(monkeypatch) as api:
+        for did in ("full_script", "strict_stage"):
+            scope = dict(char_id=CID, dream_id=did)
+            url = "/dream/recall-access"
+            preview = api.get(url, params=scope).json()
+            assert preview["status"] == "pending"
+            assert api.post(url, json=dict(scope, enabled=True, preview=preview["preview"])).is_success
     assert len(query(UID, CID, keyword="灯下见")["items"]) == 2
     for word in ("秘密", "隐秘真相", "私密真相"):
         assert not query(UID, CID, keyword=word)["items"]

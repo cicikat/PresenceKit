@@ -74,7 +74,7 @@ async def dream_state_get(
         from core.dream.scenario_projection import scenario_projection_metadata
 
         _scenario_projection = scenario_projection_metadata(
-            _sc, injection_mode=scenario_injection_mode
+            {**_sc, "_script": state.get("frozen_script")}, injection_mode=scenario_injection_mode
         )
         scenario_info = {
             "script_id": _sc.get("script_id"),

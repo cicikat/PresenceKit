@@ -39,9 +39,9 @@ def _digest(proposal: KpProposal) -> str:
 def _validate_scene(core: RpgCore, scene_id: str | None) -> None:
     if scene_id is None:
         return
-    from core.dream.scenario_loader import load_script
+    from core.dream.scenario_loader import rpg_session_script
     try:
-        script = load_script(core.script_id)
+        script = rpg_session_script(core)
     except (FileNotFoundError, ValueError) as exc:
         raise RpgKernelError("RPG_SCRIPT_UNAVAILABLE") from exc
     allowed = {str(stage.get("id")) for stage in script.get("stages") or [] if isinstance(stage, dict)}

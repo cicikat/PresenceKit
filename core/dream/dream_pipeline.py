@@ -492,6 +492,7 @@ async def dream_turn(
     if state.get("scenario_core"):
         scenario_prompt_core = {
             **state["scenario_core"],
+            "_script": state.get("frozen_script"),
             "_arc_mode": settings.get("scenario_arc_mode", "linear"),
             "_tension_bucket": _bucket_for_scenario(current_yexuan_tension),
         }
@@ -642,7 +643,7 @@ async def dream_turn(
         current_stage = None
         next_stage = None
         try:
-            script = load_script(sc.script_id)
+            script = state.get("frozen_script") or load_script(sc.script_id)
             current_stage = get_stage(script, sc.current_stage_id)
             next_stage = get_next_stage(script, sc.current_stage_id)
             normalized = _normalize_scenario_control(
@@ -981,8 +982,8 @@ async def enter_dream(
     it from the loaded CharacterSession). The default follows the deployment's
     configured primary character for legacy/test callers.
 
-    dream_mode: "sandbox" | "scenario" | "mirror" — frozen for session lifetime.
-    script_id: required when dream_mode == "scenario"; the scenario script to load.
+    dream_mode: "sandbox" | "scenario" | "mirror" | "rpg" — frozen for session lifetime.
+    script_id: required for scenario and rpg; the scenario script to load.
     """
     from core.dream.dream_state import write_state, DreamStatus, VALID_DREAM_MODES
     from core.dream.dream_context import build_snapshot
@@ -1079,7 +1080,7 @@ async def enter_dream(
             from core.dream.scenario_loader import load_script
             from core.dream.rpg_models import RpgCore
             from core.dream.rpg_store import create
-            load_script(script_id)
+            script = load_script(script_id)
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"rpg scenario load failed: {exc}"}
         dream_id = new_dream_id(uid)
@@ -1088,7 +1089,8 @@ async def enter_dream(
         if not create(core):
             return {"ok": False, "error": "rpg_session_create_failed"}
         state.update({"status": DreamStatus.DREAM_ACTIVE.value, "dream_id": dream_id, "dream_started_at": now,
-                      "char_id": char_id, "dream_mode": "rpg", "rpg_session": {"script_id": script_id, "status": "active"}})
+                      "char_id": char_id, "dream_mode": "rpg", "frozen_script": script,
+                      "rpg_session": {"script_id": script_id, "status": "active"}})
         for key in ("context_snapshot", "scenario_core", "mirror_core", "frozen_world", "lucid_mode"):
             state.pop(key, None)
         if not write_state(uid, state):
@@ -1186,8 +1188,10 @@ async def enter_dream(
     scene_cards.advance(state, 0)
     state["lucid_mode"] = lucid_mode_entry
     if scenario_core_dict is not None:
+        state["frozen_script"] = script
         state["scenario_core"] = scenario_core_dict
     else:
+        state.pop("frozen_script", None)
         state.pop("scenario_core", None)
     if mirror_core_dict is not None:
         state["mirror_core"] = mirror_core_dict
@@ -1361,6 +1365,8 @@ async def _do_close_dream(
         "dream_mode": dream_mode,
     }
 
+    if not state.get("char_id") or not state.get("dream_mode"):
+        exit_metadata["recall_isolated"] = True
     branch = state.get("branch_from")
     recall = None
     if (dream_id and not branch and state.get("char_id") == char_id

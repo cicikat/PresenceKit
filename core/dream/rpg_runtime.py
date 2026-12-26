@@ -138,9 +138,9 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
             user_entry = _entry(lane=lane, kind="user_action", content=message, correlation_id=request_id, revision=core.scene_revision, branch_id=branch_id)
             if not rpg_store.append_transcript(uid, dream_id, user_entry, char_id=char_id):
                 raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
-            from core.dream.scenario_loader import load_script
+            from core.dream.scenario_loader import rpg_session_script
             try:
-                script = load_script(core.script_id)
+                script = rpg_session_script(core)
             except Exception as exc:
                 raise RpgKernelError("RPG_SCRIPT_UNAVAILABLE") from exc
             kp_request_id = "kp_" + request_id[:70]
@@ -172,7 +172,7 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
             dice_ids.extend(str(row.get("dice_id")) for row in dice_rows if row.get("request_id") == kp_request_id and row.get("dice_id"))
             character_reply_generated = False
             pending_check: str | None = None
-            if proposal.character_should_respond:
+            if lane == "character" and proposal.character_should_respond:
                 try:
                     from core import character_loader
                     character = character_loader.load(char_id)

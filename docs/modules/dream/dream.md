@@ -101,7 +101,7 @@ owner 同时仍只有一个单人梦境会话，state 保持既有会话指针�
 - 全开档污染矩阵测试
 
 **Mirror 模式（v0.2）**
-- `dream_mode=mirror`：三种模式之一（sandbox / scenario / mirror），入梦时冻结，整场不可切
+- `dream_mode=mirror`：四种单人模式之一，入梦时冻结，整场不可切
 - **Mirror 入梦读只读，出梦写门控（v0.2）**：Mirror Mode 读取 User Hidden State 的粗粒度
   snapshot，转化为隐喻倾向材料注入 DM 层（读侧不变）；出梦写回三条契约已在 v0.2 落地
   （见下方"Mirror v0.2 门控写回"），写回强度低于 sandbox、带独立标记、经 Reality 侧门控。
@@ -157,7 +157,7 @@ owner 同时仍只有一个单人梦境会话，state 保持既有会话指针�
   - `generate_summary()` 三种模式都正常运行（梦境日志保留，scenario 摘要不进入 Reality 流）。
 
 **Scenario 模式（v0–v0.8）**
-- `dream_mode=scenario`：三种模式之一（sandbox / scenario / mirror），入梦时冻结，整场不可切
+- `dream_mode=scenario`：四种单人模式之一，入梦时冻结，整场不可切
 - `ScenarioCore`：隔离内核，存 `script_id / current_stage_id / stage_turns / ending_state`
   以及进度信号观察字段（v0.6），存入 `dream_state["scenario_core"]`，梦关即清。
   **不连接** user_hidden_state / symbolic_anchors / Mirror HUD / impression 写回
@@ -751,6 +751,18 @@ QUIET、DND、gap、budget 或 winner；发送成功后才写 `last_greeted_drea
 `data/runtime/dreams/_stage/{group_id}/`（见 `docs/modules/data/data-taxonomy.md`）。状态机也不复用本文档
 §六的完整状态图——v1 没有 `DREAM_EXIT_REQUESTED` / `DREAM_LOCKED` / `REALITY_AFTERGLOW`，
 硬退直接回 `REALITY_CHAT`。
+
+## 单人梦境权限与退出
+
+入梦固定角色、模式、剧本内容和该模式的回流范围。剧本及跑团在当前会话使用入梦版本，结束时清除。旧会话没有快照时沿用原加载方式。切换角色后旧场次拒绝发言、挽留和恢复，硬退出始终保留。
+| 模式 | 退出后的自动处理 | 角色按需查询 |
+|---|---|---|
+| 沙盒 | 摘要、余韵、印象 | 归属明确的普通梦可查 |
+| 镜像 | 倾向入梦冻结，仅允许梦后余韵和印象回流 | 不可查原文或内部倾向 |
+| 剧本 | 留存摘要，无自动印象 | [逐场授权](../../contracts/three-repo/dream-recall-access.md)后仅查双方可见发言，撤销使旧引用失效 |
+| 跑团 | 玩家回放，无现实回流 | 不可查，包括主持人私聊 |
+
+缺归属的旧档保留用户回放，默认关闭角色召回。主人未知或证据冲突不可授权。梦中内容不能充当现实事实。
 
 ## RPG Dream Backend (Briefs 219-222)
 

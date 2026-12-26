@@ -170,7 +170,7 @@ async def _run(request: dict[str, Any]) -> None:
             )
             return
 
-        script = load_script(str((state.get("scenario_core") or {}).get("script_id") or ""))
+        script = state.get("frozen_script") or load_script(str((state.get("scenario_core") or {}).get("script_id") or ""))
         next_stage = get_next_stage(script, str(request.get("from_stage_id") or ""))
         if not next_stage:
             _record(request, status="completed", decision="uncertain", failure_code="no_next_stage", duration_ms=int((time.perf_counter() - started) * 1000))

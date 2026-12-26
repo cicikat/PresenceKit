@@ -71,6 +71,18 @@ def load_script(script_id: str) -> dict[str, Any]:
     return data
 
 
+def rpg_session_script(core) -> dict[str, Any]:
+    """Use the entered version for both the KP and scene validation."""
+    from core.dream.dream_state import read_state_checked
+
+    state, ok = read_state_checked(core.owner_uid)
+    if (not ok or state.get("dream_id") != core.dream_id or state.get("char_id") != core.char_id
+            or state.get("dream_mode") != "rpg"
+            or (state.get("rpg_session") or {}).get("script_id") != core.script_id):
+        raise ValueError("rpg_session_mismatch")
+    return state.get("frozen_script") or load_script(core.script_id)
+
+
 def get_stage(script: dict[str, Any], stage_id: str) -> dict[str, Any] | None:
     """Return the stage dict matching stage_id, or None if not found."""
     for stage in (script.get("stages") or []):

@@ -358,7 +358,7 @@
       "source": "core/dream/dream_pipeline.py",
       "owner": "_generate_retention_line",
       "operation": "get",
-      "line": 1520,
+      "line": 1526,
       "decision": "retain",
       "classification": "dream retention execution",
       "chain": "Dream wake -> session_control.request_wake -> retention line",

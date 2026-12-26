@@ -87,6 +87,13 @@ def bind_view(read_character):
     return unchanged
 
 
+def check_active_character(state, read_character):
+    current = read_character() if callable(read_character) else None
+    selected = getattr(current, "active_character_id", None)
+    if selected and state.get("char_id") and selected != state["char_id"]:
+        raise DreamSessionError(409, "dream_session_mismatch")
+
+
 def check_request(state, body):
     requested = _requested_dream_id(body)
     if requested and requested != (state.get("dream_id") or state.get("last_dream_id")):
@@ -138,6 +145,8 @@ async def wake(uid: str, body: dict | None = None, *, read_character=None):
     if not state_ok:
         raise DreamSessionError(status_code=503, detail="dream_state_unavailable")
     requested_dream_id = check_request(state, body)
+    if state.get("dream_id"):
+        check_active_character(state, read_character)
     status = state.get("status")
     if state.get("dream_mode") == "rpg":
         close_result = await force_exit_dream(
@@ -271,7 +280,7 @@ async def wake(uid: str, body: dict | None = None, *, read_character=None):
     return {"retained": True, "retention_text": retention_text, "dream_id": dream_id}
 
 
-async def resume(uid: str, body: dict | None = None):
+async def resume(uid: str, body: dict | None = None, *, read_character=None):
     """
     Resume after a soft retention: set status back to DREAM_ACTIVE so
     dream_turn() can continue processing messages.
@@ -286,6 +295,8 @@ async def resume(uid: str, body: dict | None = None):
     if not state_ok:
         raise DreamSessionError(status_code=503, detail="dream_state_unavailable")
     requested_dream_id = check_request(state, body)
+    if state.get("dream_id"):
+        check_active_character(state, read_character)
     current_dream_id = str(state.get("dream_id") or "").strip()
     if requested_dream_id and requested_dream_id != current_dream_id:
         raise DreamSessionError(status_code=409, detail="dream_session_mismatch")

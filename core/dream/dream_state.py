@@ -345,7 +345,7 @@ def clear_local_state(state: dict[str, Any]) -> dict[str, Any]:
         "last_assistant_turn_id",  # reconciler CAS identity, cleared at dream close
         "scenario_core",  # scenario kernel — session-local, cleared at dream close
         "mirror_core",  # mirror kernel — session-local, cleared at dream close
-        "rpg_session",
+        "rpg_session", "frozen_script",
     ):
         out.pop(key, None)
     return out
