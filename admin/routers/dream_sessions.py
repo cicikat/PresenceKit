@@ -80,7 +80,9 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     Does NOT call notify_owner_turn, scheduler, or gating.
     """
     message = (body.get("message") or "").strip()
-    if not message and "choice" not in body:
+    if "pace" in body and set(body) != {"dream_id", "pace"}:
+        raise HTTPException(422, "invalid pace request")
+    if not message and "choice" not in body and "pace" not in body:
         raise HTTPException(status_code=422, detail="message 不能为空")
 
     uid = dream_common._owner_uid()
@@ -121,6 +123,12 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         async with conversation_lock(uid):
             if not ingress.current(view_guard):
                 raise HTTPException(status_code=409, detail="dream_session_mismatch")
+            if "pace" in body:
+                from core.dream.scenario_pace import change
+                try:
+                    return change(uid, current_state, body)
+                except session_control.DreamSessionError as exc:
+                    raise HTTPException(exc.status_code, detail=exc.detail) from None
             if "choice" in body:
                 from core.dream import scene_cards
                 try:
