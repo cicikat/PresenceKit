@@ -107,7 +107,8 @@ export function startJob(body, c) {
     const target = c.action==='bake_bread'?'bread':c.params.item;
     const tool = /^(wooden|stone|iron)_(pickaxe|sword|shovel|axe|hoe)$/.exec(target);
     receipt.requested=target;
-    const nearTable = tool || ['furnace','chest','bread'].includes(target);
+    const fence = /^([a-z_]+)_fence(_gate)?$/.exec(target);
+    const nearTable = fence || tool || ['furnace','chest','bread'].includes(target);
     let table = null;
     if (nearTable) {
       table = find(bot, b => b.name === 'crafting_table', 8, 1)[0];
@@ -119,7 +120,8 @@ export function startJob(body, c) {
     }
     async function make(item, station = null) {
       stage('craft');
-      if (item === 'planks') item = bot.inventory.items().find(i => log.test(i.name))?.name.replace('_log','_planks');
+      if (item === 'planks') item = bot.inventory.items()
+        .find(i => log.test(i.name) && (!fence || i.name===fence[1]+'_log'))?.name.replace('_log','_planks');
       const id = bot.registry.itemsByName[item]?.id;
       requireJob(Number.isInteger(id), 'job_ingredients_missing');
       const recipe = bot.recipesFor(id, null, 1, station)[0];
@@ -132,13 +134,13 @@ export function startJob(body, c) {
       requireJob(produced > 0, 'job_unconfirmed');
       Object.assign(receipt, {item, produced});
     }
-    const sticks = tool ? (tool[2] === 'sword' ? 1 : 2) : Number(target === 'torch');
-    const wood = tool && tool[1] === 'wooden' ? ({pickaxe:3,axe:3,sword:2,shovel:1,hoe:2})[tool[2]] : 0;
+    const sticks = fence ? (fence[2]?4:2) : tool ? (tool[2] === 'sword' ? 1 : 2) : Number(target === 'torch');
+    const wood = fence ? (fence[2]?2:4) : tool && tool[1] === 'wooden' ? ({pickaxe:3,axe:3,sword:2,shovel:1,hoe:2})[tool[2]] : 0;
     const boards = wood + (target === 'crafting_table' ? 4 : target==='chest'?8:0)
       + (target === 'stick' || count(bot, 'stick') < sticks ? 2 : 0);
-    const available = () => bot.inventory.items().reduce((n,i) => n + (i.name.endsWith('_planks') ? i.count : 0), 0);
+    const available = () => bot.inventory.items().reduce((n,i) => n + ((fence ? i.name===fence[1]+'_planks' : i.name.endsWith('_planks')) ? i.count : 0), 0);
     const missing={};
-    const capacity=available()+bot.inventory.items().filter(i=>log.test(i.name)).reduce((n,i)=>n+4*i.count,0);
+    const capacity=available()+bot.inventory.items().filter(i=>log.test(i.name) && (!fence || i.name===fence[1]+'_log')).reduce((n,i)=>n+4*i.count,0);
     if (capacity < boards) missing.planks=boards-capacity;
     if (tool && tool[1]==='iron') {
       const iron=({pickaxe:3,axe:3,sword:2,shovel:1,hoe:2})[tool[2]]-count(bot,'iron_ingot');

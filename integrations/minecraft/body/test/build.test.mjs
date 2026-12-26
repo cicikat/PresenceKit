@@ -198,6 +198,113 @@ test('tree requires foliage and matching logs, confirms inventory gain', async (
   assert.equal(f.body.receipts.get('tree').collected,2);
 });
 
+test('a second independent drawing builds a connected paddock and rejects a broken ring', async()=>{
+  const f=await fixture(), {bot,body}=f;
+  bot.registry={blocksByName:{oak_planks:{},oak_fence:{},oak_fence_gate:{}}};
+  bot.inventory.items=()=>[{name:'oak_fence',count:30},{name:'oak_fence_gate',count:1}];
+  const design={direction:'east',palette:{F:'oak_fence',G:'oak_fence_gate'},
+    layers:[['FFGFFF','F....F','F..FFF','F..F..','FFFF..']]};
+  const bad={...design,layers:[['FFG.FF',...design.layers[0].slice(1)]]};
+  assert.throws(()=>body.submit(f.command('gap','plan_pen',{design:bad})),/invalid_build/);
+  assert.equal(f.blocks.size,0);
+  const read=bot.blockAt;
+  let properties={open:false,facing:'north'};
+  bot.blockAt=p=>({...read(p),getProperties:()=>properties});
+  bot.placeBlock=async(ref,face)=>f.blocks.set(f.key(ref.position.offset(face.x,face.y,face.z)),bot.heldItem.name);
+  const start=body.submit(f.command('pen','plan_pen',{design,site}));
+  assert.equal(start.status,'running');
+  for(let n=0;n<35;n++){body.tick();await settle();}
+  assert.equal(body.receipts.get('pen').status,'succeeded');
+  assert.equal(f.blocks.get('6,64,0'),'oak_fence_gate');
+  assert.equal(f.blocks.size,18);
+  assert.equal(f.blocks.has('6,64,1'),false);
+  for (const [id,state] of [['unknown',{}],['open',{open:true,facing:'north'}],['sideways',{open:false,facing:'east'}]]) {
+    properties=state;
+    body.submit(f.command(id,'plan_pen',{design,site}));
+    body.tick();
+    assert.equal(body.receipts.get(id).error,'build_gate_unverified');
+  }
+});
+
+test('pair feeding requires two matching animals and counts only newly observed young',async()=>{
+  const f=await fixture(), {bot}=f;
+  const cow=(id,baby=false)=>({name:'cow',id,position:new Point(1,64,0),isBaby:baby});
+  bot.entities={1:cow(1),2:cow(2),3:cow(3,true)};
+  const wheat={name:'wheat',count:5};
+  bot.inventory.items=()=>[wheat];
+  bot.activateEntity=async()=>{wheat.count--;if(wheat.count===3) bot.entities[4]=cow(4,true);};
+  const pair={entity_id:1,partner_id:2,item:'wheat'};
+  const bad=await job(f,'breed',{...pair,partner_id:3},'young');
+  assert.equal(bad.status,'failed');assert.equal(wheat.count,5);
+  const r=await job(f,'breed',pair);
+  assert.equal(r.status,'succeeded'); assert.equal(r.offspring_seen,true);
+  assert.deepEqual(r.fed_ids,[1,2]);assert.equal(wheat.count,3);
+});
+
+test('luring verifies the saved fence, animal location and closed gate',async()=>{
+  const f=await fixture(), {bot}=f;
+  bot.registry={blocksByName:{oak_planks:{},oak_fence:{},oak_fence_gate:{}}};
+  const design={direction:'east',palette:{F:'oak_fence',G:'oak_fence_gate'},
+    layers:[['FFGFF','F...F','F...F','FFFFF']]};
+  for (const [z,row] of design.layers[0].entries()) for (const [x,ch] of [...row].entries()) {
+    if (ch!=='.') f.blocks.set([site.x+x,64,z].join(','),design.palette[ch]);
+  }
+  const animal={id:8,name:'cow',position:new Point(5,64,-2)};
+  bot.entities={8:animal};
+  bot.inventory.items=()=>[{name:'wheat',count:1}];
+  bot.unequip=async()=>{bot.heldItem=null;};
+  bot.canSeeBlock=()=>true;
+  const read=bot.blockAt,move=bot.pathfinder.setGoal;
+  let open=false, clicks=0;
+  bot.blockAt=p=>({...read(p),getProperties:()=>({open,facing:'north'})});
+  bot.activateBlock=async b=>{assert.equal(b.name,'oak_fence_gate');open=!open;clicks++;};
+  bot.pathfinder.setGoal=p=>{
+    move(p);
+    if (p && open && bot.heldItem?.name==='wheat') animal.position=p;
+  };
+  const params={pen:{design,site},entity_id:8,item:'wheat'};
+  f.blocks.delete('4,64,1');
+  assert.equal((await job(f,'lure',params,'broken')).status,'failed');
+  assert.equal(clicks,0);
+  f.blocks.set('4,64,1','oak_fence');
+  open=undefined;
+  assert.equal((await job(f,'lure',params,'unreadable')).status,'failed');
+  assert.equal(clicks,0);
+  open=false;
+  const receipt=await job(f,'lure',params);
+  assert.equal(receipt.enclosed,'cow');
+  assert.equal(receipt.gate_open,false);
+  assert.equal(clicks,2);
+  assert.ok(animal.position.z>0 && animal.position.z<3);
+  // A stop before the server acknowledges opening must leave a warning.
+  animal.position=new Point(5,64,-2);
+  let release;
+  bot.activateBlock=async()=>{open=true;clicks++;await new Promise(resolve=>{release=resolve;});};
+  await job(f,'lure',params,'interrupted');
+  f.body.submit(f.command('stop','stop',{}));
+  release(); await settle();
+  const interrupted=f.body.receipts.get('interrupted');
+  assert.equal(interrupted.status,'outcome_unknown');
+  assert.equal(interrupted.gate_open,true);
+  assert.equal(clicks,3);
+});
+
+test('a stop after feeding one animal prevents a second interaction',async()=>{
+  const f=await fixture(), {bot}=f;
+  const sheep=id=>({id,name:'sheep',position:new Point(1,64,0)});
+  bot.entities={7:sheep(7),8:sheep(8)};
+  const food={name:'wheat',count:3};
+  bot.inventory.items=()=>[food];
+  let release;
+  bot.activateEntity=async()=>{food.count--;await new Promise(resolve=>{release=resolve;});};
+  await job(f,'breed',{item:'wheat',entity_id:7,partner_id:8});
+  f.body.submit(f.command('stop','stop',{}));
+  release(); await settle();
+  assert.equal(food.count,2);
+  assert.equal(f.body.receipts.get('breed').status,'outcome_unknown');
+  assert.equal(f.body.receipts.get('breed').offspring_seen,undefined);
+});
+
 test('scene includes equipment, swing, crops and animals without guessing player stats',async()=>{
   const f=await fixture(), player=f.bot.players.owner.entity;
   f.body.now=()=>5000;

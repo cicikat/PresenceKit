@@ -202,6 +202,7 @@ function renderMinecraftReaction(state, cfg) {
   const actions = {ask_main:'交由主模型回答', none:'主动等待', approach:'靠近', follow:'短时跟随', accompany:'持续陪伴', protect:'保护', stop:'停止',
     return:'返回', defend:'防守', pickup:'拾取', collect_iron:'采铁', plan_home:'按图建造', redesign_home:'重新设计', craft:'合成',
     place_station:'摆放设施', inspect_chest:'检查储物箱', deposit:'存入', withdraw:'取出', give:'递送物品',
+    plan_pen:'按图建围栏', redesign_pen:'重新设计围栏', lure:'引动物入栏', breed:'配对喂食', finish_plan:'结束共同计划',
     plant:'播种', till:'耕地', harvest:'采收', feed:'饲喂', cook:'烹饪', bake_bread:'做面包',
     chop_tree:'采木', smelt_iron:'冶炼', explore:'探索', find_tree:'找树', find_village:'寻找村庄'};
   const outcomes = {running:'执行中', succeeded:'成功', failed:'失败', canceled:'已取消', outcome_unknown:'结果未知'};
@@ -238,6 +239,12 @@ function renderMinecraftReaction(state, cfg) {
   if (state.reaction_decision) parts.push('模型选择' + (actions[state.reaction_decision] || state.reaction_decision));
   if (state.reaction_latency_seconds != null) parts.push(state.reaction_latency_seconds + ' 秒');
   if (receipt) parts.push('最近动作回执：' + (actions[receipt.action] || '') + (reasons[receipt.error] || outcomes[receipt.status] || '未知'));
+  if (receipt?.gate_open) parts.push('栅栏门可能仍开着，请检查');
+  if (receipt?.action === 'breed') {
+    if (receipt.fed_ids?.length) parts.push('已确认喂食 ' + receipt.fed_ids.length + ' 只');
+    parts.push(receipt.offspring_seen ? '附近观察到新幼崽' :
+      receipt.offspring_seen === false ? '观察期间未见新幼崽' : '尚未确认幼崽情况');
+  }
   if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '暂停') + '，可说“继续跟我走”恢复');
   mcEl('fast-summary').textContent = parts.join(' · ');
 }

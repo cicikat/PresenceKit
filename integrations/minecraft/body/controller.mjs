@@ -4,9 +4,9 @@ import { CRAFT, JOBS, startJob, visibleTrees } from './survival.mjs';
 import { beginDive, diveActive, oxygen, visibleChests, startChest, stepChest } from './water.mjs';
 import { HOUSEHOLD,validHousehold } from './household.mjs';
 import { observe } from './scene.mjs';
-import { buildPalette, availableMaterials, validBuildParams, startBuild, stepBuild } from './build.mjs';
+import { penPalette, buildPalette, availableMaterials, validBuildParams, startBuild, stepBuild } from './build.mjs';
 
-const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', ...JOBS]);
+const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', 'plan_pen', ...JOBS]);
 const HOSTILES = new Set(['zombie', 'husk', 'drowned', 'skeleton', 'stray', 'spider', 'cave_spider', 'silverfish', 'endermite']);
 const WALK = new Set(['follow', 'approach', 'return', 'accompany']);
 const ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -104,7 +104,7 @@ export class Body {
         if (uuid === bot.player?.uuid?.replaceAll('-', '').toLowerCase()) return;
         if (uuid !== this.binding.owner) return;
         // Emergency stop is local and never waits for the backend or a model.
-        if (['!pk stop', '停下', '停止'].includes(message.trim())) {
+        if (['!pk stop', '停下', '停止', '取消计划', '!pk cancel'].includes(message.trim())) {
           this.events.length = 0; // Do not replay pending requests after an explicit stop.
           this.localStopRevision++; this.localStopReason = "owner_stop"; this.halt('owner_stop');
         }
@@ -148,7 +148,7 @@ export class Body {
       owner_stop_revision: this.localStopRevision, local_stop_reason: this.localStopReason,
       bot_uuid: bot?.player?.uuid || bot?.players?.[bot?.username]?.uuid || bot?.entity?.uuid || null,
       game: bot && this.status === 'connected' ? {
-        ...observe(this), build_palette: buildPalette(bot),
+        ...observe(this), pen_palette:penPalette(bot), build_palette: buildPalette(bot),
         time_of_day: bot.time?.timeOfDay ?? null,
         dimension: bot.game?.dimension || 'unknown', position: position(bot.entity?.position),
         health: bot.health ?? null, food: bot.food ?? null, owner_visible: Boolean(owner),
@@ -198,9 +198,9 @@ export class Body {
     if (HOUSEHOLD.includes(input.action)) {
       strict(p,Object.keys(p));
       if (!validHousehold(input.action,p)) throw new Fault('invalid_household',422);
-    } else strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : ['build_house','plan_home'].includes(input.action) ? ['design','site'] : []);
-    if (input.action === 'craft' && !CRAFT.has(p.item)) throw new Fault('invalid_recipe', 422);
-    if (['build_house','plan_home'].includes(input.action) && (!validBuildParams(p,this.bot) ||
+    } else strict(p, input.action === 'craft' ? ['item'] : input.action === 'say' ? ['text'] : input.action === 'pickup' ? ['entity_id'] : input.action === 'collect_iron' ? ['count', 'radius'] : ['build_house','plan_home','plan_pen'].includes(input.action) ? ['design','site'] : []);
+    if (input.action === 'craft' && !CRAFT.has(p.item) && !penPalette(this.bot).includes(p.item)) throw new Fault('invalid_recipe', 422);
+    if (['build_house','plan_home','plan_pen'].includes(input.action) && (!validBuildParams(p,this.bot,input.action==='plan_pen') ||
         (input.action==='build_house' && !p.site))) throw new Fault('invalid_build', 422);
     if (input.action === 'collect_iron' && (!Number.isInteger(p.count) || p.count < 1 || p.count > 8 || !Number.isInteger(p.radius) || p.radius < 1 || p.radius > 8)) throw new Fault('invalid_collection', 422);
     if (input.action === 'say' && (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 240 || /[\r\n\u0000-\u001f]/.test(p.text) || p.text.trimStart().startsWith('/'))) throw new Fault('invalid_chat', 422);
@@ -210,7 +210,7 @@ export class Body {
     if (old) { if (old.digest !== digest) throw new Fault('command_conflict'); return { ...old, digest: undefined }; }
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
     const changeTask = WALK.has(this.current?.action) && (WALK.has(input.action)
-      || JOBS.includes(input.action) || ['plan_home','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
+      || JOBS.includes(input.action) || ['plan_home','plan_pen','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
     if (!['stop', 'say'].includes(input.action) && this.current && !changeTask) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
@@ -264,7 +264,7 @@ export class Body {
     }
     if (JOBS.includes(command.action)) startJob(this, command);
     if (command.action === 'retrieve_chest' && !startChest(this, command)) throw new Fault('chest_unavailable');
-    if (['plan_home','build_house'].includes(command.action)) startBuild(this, command);
+    if (['plan_home','plan_pen','build_house'].includes(command.action)) startBuild(this, command);
     if (command.action === 'pickup') {
       const entity = bot.entities[command.params.entity_id];
       if (!entity || !['item', 'Item'].includes(entity.name) || entity.position.distanceTo(bot.entity.position) > 8 || bot.inventory.emptySlotCount() <= 0) throw new Fault('pickup_unavailable');

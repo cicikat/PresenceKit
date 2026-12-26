@@ -21,12 +21,71 @@ export function availableMaterials(bot) {
 }
 const keys = (value,allowed) => value && typeof value==='object' && !Array.isArray(value) &&
   Object.keys(value).every(k=>allowed.includes(k));
-export function validBuildParams(p,bot) {
+const pens = new WeakMap();
+export function penPalette(bot) {
+  const blocks=bot.registry?.blocksByName;
+  if (!blocks) return [];
+  if (!pens.has(blocks)) {
+    const fences=Object.keys(blocks).filter(k=>/^[a-z_]{1,32}_fence$/.test(k) &&
+      blocks[k+'_gate'] && blocks[k.slice(0,-6)+'_planks']);
+    pens.set(blocks, fences.flatMap(k=>[k,k+'_gate']));
+  }
+  return pens.get(blocks);
+}
+
+// Flood the outside of a model-drawn loop. The gate must join that outside
+// to an enclosed cell, and the builder must always have an exterior stand.
+function penLayout(rows) {
+  if (!Array.isArray(rows) || rows.length<3 || rows.length>16 || !rows.every(row=>
+      typeof row==='string' && row.length===rows[0].length && /^[FG.]{3,16}$/.test(row))) return null;
+  const ring=new Set(), outside=new Set(), depth=rows.length, width=rows[0].length;
+  let gate;
+  for (const [z,row] of rows.entries()) for (const [x,ch] of [...row].entries()) {
+    if (ch==='G') {
+      if (gate) return null;
+      gate=[x,z];
+    }
+    if (ch!=='.') ring.add([x,z].join(','));
+  }
+  if (!gate || ring.size<8) return null;
+  const adjacent=([x,z])=>[[x-1,z],[x+1,z],[x,z-1],[x,z+1]];
+  const seen=new Set(), stack=[gate];
+  while(stack.length) {
+    const p=stack.pop(), k=p.join(',');
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const neighbors=adjacent(p).filter(n=>ring.has(n.join(',')));
+    if (neighbors.length!==2) return null;
+    stack.push(...neighbors);
+  }
+  if (seen.size!==ring.size) return null;
+  stack.push([-1,-1]);
+  while(stack.length) {
+    const [x,z]=stack.pop(), k=[x,z].join(',');
+    if (x< -1 || z< -1 || x>width || z>depth || ring.has(k) || outside.has(k)) continue;
+    outside.add(k);
+    stack.push(...adjacent([x,z]));
+  }
+  const door=adjacent(gate).filter(p=>!ring.has(p.join(',')));
+  if (door[0][0]+door[1][0]!==2*gate[0] || door[0][1]+door[1][1]!==2*gate[1] ||
+      door.filter(p=>outside.has(p.join(','))).length!==1) return null;
+  const [ix,iz]=door.find(p=>!outside.has(p.join(',')));
+  const next=[2*ix-gate[0],2*iz-gate[1]].join(',');
+  if (ring.has(next) || outside.has(next)) return null;
+  return {outside,gate,axis:door[0][0]===gate[0]?'z':'x'};
+}
+
+export function validBuildParams(p,bot,pen=false) {
   if (!keys(p,['design','site']) || !keys(p.design,['palette','layers','direction'])) return false;
   if (p.site!=null && (!keys(p.site,['x','y','z','dimension']) ||
       !['x','y','z'].every(k=>Number.isInteger(p.site[k]) && Math.abs(p.site[k])<=29999984) ||
       p.site.y < -60 || p.site.y > 312 || typeof p.site.dimension!=='string')) return false;
   const {palette,layers,direction}=p.design;
+  if (pen) {
+    return typeof direction==='string' && Object.hasOwn(directions,direction) && keys(palette,['F','G']) &&
+      penPalette(bot).includes(palette.F) && palette.G===palette.F+'_gate' &&
+      Array.isArray(layers) && layers.length===1 && !!penLayout(layers[0]);
+  }
   if (!Object.hasOwn(directions,direction) || !palette || typeof palette!=='object' || Array.isArray(palette) ||
       Object.keys(palette).length>12 || !Object.entries(palette).every(([ch,k])=>/^[A-Z]$/.test(ch) &&
       buildPalette(bot).includes(k)) || !Array.isArray(layers) || layers.length<4 || layers.length>6) return false;
@@ -41,6 +100,37 @@ export function validBuildParams(p,bot) {
   }
   return false;
 }
+// A missing block state cannot confirm that the gate is closed.
+function gateOpen(block,axis) {
+  const state=block?.getProperties?.();
+  const directions=axis==='z' ? ['north','south'] : ['east','west'];
+  if (!directions.includes(state?.facing)) return null;
+  if (String(state.open)==='true') return true;
+  if (String(state.open)==='false') return false;
+  return null;
+}
+
+export function penEntrance(bot,pen) {
+  if (!pen?.site || !validBuildParams(pen,bot,true) || bot.game.dimension!==pen.site.dimension) return null;
+  const {site,design}=pen, rows=design.layers[0], layout=penLayout(rows);
+  const [gx,gz]=layout.gate, base=bot.entity.position;
+  const origin=base.offset(site.x-base.x,site.y-base.y,site.z-base.z), gate=origin.offset(gx,0,gz);
+  const inside=p=>{
+    const x=Math.floor(p.x)-site.x,z=Math.floor(p.z)-site.z;
+    return rows[z]?.[x]==='.' && !layout.outside.has([x,z].join(',')) && Math.abs(site.y-p.y)<1.25;
+  };
+  const intact=()=>rows.every((row,z)=>[...row].every((ch,x)=>ch==='.' ||
+    bot.blockAt(origin.offset(x,0,z))?.name===design.palette[ch]));
+  const isOpen=()=>gateOpen(bot.blockAt(gate),layout.axis);
+  if (!intact() || isOpen()===null) return null;
+  for (const [x,z] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    if (inside(gate.offset(x,0,z)) && inside(gate.offset(x*2,0,z*2))) {
+      return {inside,intact,gate,isOpen,entry:gate.offset(.5-2*x,0,.5-2*z),destination:gate.offset(.5+2*x,0,.5+2*z)};
+    }
+  }
+  return null;
+}
+
 export function blueprint(design) {
   const {layers,palette}=design, depth=layers[0].length,width=layers[0][0].length;
   const targets=[], built=new Set();
@@ -72,6 +162,8 @@ function occupied(bot,s) {
 function assess(bot,s,design,resume) {
   if (occupied(bot,s)) throw new Error('build_site_occupied');
   for(let x=0;x<s.width;x++) for(let z=0;z<s.depth;z++) {
+    if(s.pen && (!solid(bot.blockAt(s.origin.offset(x,-1,z))) ||
+        !AIR.has(bot.blockAt(s.origin.offset(x,1,z))?.name))) throw new Error('build_pen_obstructed');
     if(design.layers[0][z][x]!=='.' && !solid(bot.blockAt(s.origin.offset(x,-1,z)))) throw new Error('build_foundation_unavailable');
     for(let y=0;y<s.height;y++) {
       const actual=bot.blockAt(s.origin.offset(x,y,z))?.name;
@@ -97,6 +189,7 @@ export function startBuild(body,c) {
   const bot=body.bot, {design,site}=c.params;
   if (body.snapshot().game.threats.length) throw new Error('build_unsafe');
   const shape=blueprint(design);
+  if (c.action==='plan_pen') shape.pen=penLayout(design.layers[0]);
   for(const origin of sites(body,c.params,shape)) {
     const s={...shape,origin,dimension:bot.game.dimension,stage:'approach',pending:false,changed:false,
       deadline:body.now()+15000,goal:null};
@@ -126,7 +219,12 @@ function stand(bot,s,target) {
   // Work on the completed floor as well as from the perimeter for broad rooms.
   for(let dx=-4;dx<=4;dx++) for(let dz=-4;dz<=4;dz++) {
     if(!dx && !dz) continue;
-    for(const dy of [0,1,2]) {
+    if(s.pen) {
+      if (!s.pen.outside.has([target.x+dx,target.z+dz].join(',')) &&
+          target.x+dx>=0 && target.x+dx<s.width && target.z+dz>=0 && target.z+dz<s.depth) continue;
+      if (target.material.endsWith('_gate') && (s.pen.axis==='z'?dx:dz)) continue;
+    }
+    for(const dy of s.pen ? [0] : [0,1,2]) {
       const p=s.origin.offset(target.x+dx,dy,target.z+dz);
       if (target.pos.offset(.5,.5,.5).distanceTo(p.offset(.5,1.62,.5))>4.3 ||
           !solid(bot.blockAt(p.offset(0,-1,0))) || !AIR.has(bot.blockAt(p)?.name) ||
@@ -151,6 +249,11 @@ export function stepBuild(body,c) {
   if(s.pending) return;
   if(!s.targets.length) {
     if(!s.all.every(t=>bot.blockAt(t.pos)?.name===t.material)) return fail('build_verification_failed');
+    if (s.pen) {
+      const [x,z]=s.pen.gate;
+      const gate=bot.blockAt(s.origin.offset(x,0,z));
+      if (gateOpen(gate,s.pen.axis)!==false) return fail('build_gate_unverified');
+    }
     try { assess(bot,s,c.params.design,true); } catch { return fail('build_verification_failed'); }
     body.finish(c.command_id,'succeeded'); bot.pkBuildOrigin=null; bot.pathfinder.setGoal(null); return;
   }

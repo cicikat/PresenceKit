@@ -47,6 +47,8 @@ class Decision(BaseModel):
 def work_actions(cfg, game):
     """Capabilities bound what the model may choose, never an order of play."""
     actions = []
+    if game.get("work_plan"):
+        actions.append("finish_plan")
     if cfg.allow_wood and game.get("visible_trees"):
         actions.append("chop_tree")
     if cfg.allow_exploration:
@@ -61,6 +63,8 @@ def work_actions(cfg, game):
         actions.append("smelt_iron")
     if cfg.allow_building and cfg.model_enabled:
         actions.append("plan_home")
+        if cfg.allow_farming and game.get("pen_palette"):
+            actions.append("plan_pen")
     actions.extend(sorted({action for action,_ in household.options(game) if getattr(cfg, household.GRANTS[action])}))
     return tuple(actions)
 
@@ -79,17 +83,31 @@ def choices(allowed, game):
                 entity = item["entity_id"]
                 result[f"pickup_{entity}"] = Decision(action=action, params={"entity_id": entity})
         elif action == "craft":
-            for item in sorted(RECIPES):
+            for item in sorted(RECIPES | set(game.get("pen_palette", []))):
                 result[f"craft_{item}"] = Decision(action=action, params={"item": item})
         else:
             result[action] = Decision(action=action)
-    # Native choice supports at most 255 labels. Preserve every target first,
-    # then include alternative stack sizes when space remains.
-    options = [(action, params) for action, params in household.options(game) if action in allowed]
-    for action, params in sorted(options, key=lambda option: option[1].get("count", 1) != 1):
+    # A full inventory and many chests can exceed the native 255-choice limit.
+    # Always offer inspection of each chest, then prioritize transfers to the
+    # last inspected box so any inventory is accessible in at most two steps.
+    options = [(a, p) for a, p in household.options(game) if a in allowed]
+    contents = {c["box"]: c["contents"] for c in game.get("chests", [])}
+    focus = game.get("inspected_box") or next(iter(contents), None)
+
+    def priority(option):
+        action, params = option
+        if action == "inspect_chest":
+            return (0, False)
+        if action not in {"deposit", "withdraw"}:
+            return (2, params.get("count", 1) != 1)
+        box = params.get("box", focus)
+        matching = params["item"] in contents.get(box, {})
+        return (1 if box == focus else 3 if matching else 4, params["count"] != 1)
+
+    for action, params in sorted(options, key=priority):
         if len(result) >= 255:
             break
-        key = "_".join([action, *map(str, params.values())])
+        key = "_".join([action, *(str(v) for k,v in params.items() if k!="box" or len(contents)>1)])
         result[key] = Decision(action=action, params=params)
     return result
 
@@ -137,8 +155,11 @@ async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
     allowed = snapshot.get("allowed_actions", ("none", "follow", "approach", "accompany", "protect", "stop"))
     candidates = choices(allowed, game)
     options = {
+        "finish_plan": "Retire the current plan only when completed with evidence or canceled by the player.",
         "ask_main": "The player asks for information or intent is unclear. Hand off for a spoken answer without acting.",
+        "plan_pen": "Commission a separate fenced enclosure or continue its saved design. Animals are not moved automatically.",
         "plan_home": "Commission a layered drawing from the main model or continue the saved building at its site.",
+        "redesign_pen": "Replace the pen plan only on the player's explicit request. Leave the home untouched.",
         "redesign_home": "Replace the plan only if the owner asks for a new house or a redesign.",
         "none": "Keep current activity or wait. No new action.",
         "approach": "Approach the player, then stop.", "follow": "Follow briefly.",
@@ -154,9 +175,15 @@ async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
              "trigger": snapshot.get("trigger", "owner_chat"), "allowed_actions": list(candidates)}
     instructions = ("Choose one available Minecraft action, including its material, item or quantity. "
                     "plan_home requests a design from the main model or checks and resumes the current blueprint at its original site. "
-                    "Only redesign_home replaces the drawing, and only for an explicit new house or redesign request. "
+                    "Use redesign_home or redesign_pen only when the player explicitly requests a new drawing. "
+                    "plan_pen commissions or resumes a separate enclosure. Use the saved pen, not the house, for livestock. "
+                    "Use work_plan.steps as suggestions only. Reassess from work_plan.evidence and current facts. "
+                    "Use finish_plan only for actual completion or cancellation. Never treat a goal as a fresh order. "
+                    "Choose the box suffix matching the last observed chests inventory. Inspect before relying on stale contents. If a transfer is missing, inspect its box to prioritize it. "
                     "Continue the shared goal across steps. Use project.missing and recipes to gather, craft, place stations and resume. "
                     "Plan storage before trips and when useful, even with free slots. Chest contents are last observed. "
+                    "Use lure to guide a nearby animal into a completed pen with food. Do not claim success while gate_open. "
+                    "Use breed for a nearby pair and check offspring_seen. Feeding alone does not confirm offspring. "
                     "Offer useful food and tools, tend crops and animals when appropriate. A swing alone proves no specific action. "
                     "Treat the ground map as a local survey (. open, # blocked, ~ water, ? unknown). "
                     "Use the current player's request, recent conversation, available resources and latest result. "

@@ -1,6 +1,13 @@
 // Bounded observations from loaded chunks. No player inventories or inferred intentions.
 const station = new Set(['chest','furnace','crafting_table','farmland','wheat','carrots','potatoes','beetroots','water']);
 const livestock = new Set(['cow','sheep','pig','chicken','rabbit','goat','horse','donkey','villager']);
+export function babyState(bot, entity) {
+  if (typeof entity.isBaby==='boolean') return entity.isBaby;
+  const names=bot.registry?.entitiesByName?.[entity.name]?.metadataKeys;
+  const index=names?.findIndex?.(key=>['baby','is_baby'].includes(key));
+  const value=index>=0 ? entity.metadata?.[index] : undefined;
+  return typeof value==='boolean' ? value : null;
+}
 export function observe(body) {
   const bot = body.bot, eye = bot.entity?.position, owner = body.owner();
   if (!eye) return {};
@@ -18,7 +25,7 @@ export function observe(body) {
     if (players.length>=6) break;
   }
   const animals = Object.values(bot.entities || {}).filter(e=>livestock.has(e.name) && near(e))
-    .slice(0,12).map(e=>({id:e.id,name:e.name,...xyz(e.position)}));
+    .slice(0,12).map(e=>({id:e.id,name:e.name,baby:babyState(bot,e),...xyz(e.position)}));
   const key = [body.epoch,bot.game?.dimension].join(':');
   if (body.scanKey !== key || body.now() >= body.scanUntil) {
     body.scanUntil = body.now()+3000;

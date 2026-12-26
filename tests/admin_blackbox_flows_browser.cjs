@@ -260,7 +260,8 @@ const base = process.env.ADMIN_TEST_URL;
       if (p === '/observability/resource-completeness') return json({ok: true, missing: [], items: []});
       if (p === '/memory/rumination-cues') return json({items:[{kind:'followup',cue_id:'cue1',run_id:'run1'}]});
       if (p === '/settings/minecraft') return json({
-        runtime:{active:false}, routing:{profile:'default',presets:['fixture_fast']},
+        runtime:{active:false, reaction_receipt:{action:'breed',status:'succeeded',fed_ids:[7,8],offspring_seen:false}},
+        routing:{profile:'default',presets:['fixture_fast']},
         configured:{port:25565, model_cooldown_seconds:3, model_calls_per_session:120,
           reaction_cooldown_seconds:3, reaction_calls_per_session:120, owner_name:'Player', world_id:'fixture'},
       });
@@ -420,6 +421,10 @@ const base = process.env.ADMIN_TEST_URL;
     // Connection remains accessible without bringing the old remote controls back.
     assert.equal(await page.locator('[data-action="minecraftSession"]').count(), 2);
     assert.equal(await page.locator('[data-action="minecraftCommand"], #mc-chat, #mc-guide-query, #mc-build-material').count(), 0);
+    // The grant must describe the scope actually available after the multi-chest upgrade.
+    assert.match(await page.locator('label:has(#mc-allow_storage)').innerText(), /分箱/);
+    assert.match(await page.locator('label:has(#mc-allow_farming)').innerText(), /配对喂食/);
+    assert.match(await page.locator('#mc-fast-summary').innerText(), /已确认喂食 2 只.*观察期间未见新幼崽/);
     // Each separate grant must survive the unified save without silently enabling the others.
     for (const name of ['building','placement','storage','giving','farming','cooking']) {
       const grant=page.locator('#mc-allow_'+name);

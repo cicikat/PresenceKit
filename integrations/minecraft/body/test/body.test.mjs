@@ -174,6 +174,16 @@ test('owner UUID gates incoming messages; local stop precedes model', async () =
   assert.throws(() => f.body.submit({...f.command('late-follow', 'follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
   assert.equal(f.body.snapshot().owner_stop_revision, 1);
 });
+test('canceling a shared plan stops locally and discards older queued requests', async () => {
+  const f = fixture(); await f.connect(); f.body.submit(f.command('follow', 'follow'));
+  f.bot.emit('chat', 'owner', '继续跟我走');
+  f.bot.emit('chat', 'stranger', '取消计划');
+  assert.equal(f.bot.goal, 'follow');
+  f.bot.emit('chat', 'owner', '取消计划');
+  assert.equal(f.bot.goal, null);
+  assert.deepEqual(f.body.events.map(e=>e.text), ['取消计划']);
+  assert.throws(() => f.body.submit({...f.command('late','follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
+});
 test('rejects arbitrary fields and server commands but low health does not freeze movement', async () => {
   const f = fixture(); await f.connect();
   assert.throws(() => f.body.submit({ ...f.command('x', 'stop'), shell: 'bad' }), /invalid_fields/);

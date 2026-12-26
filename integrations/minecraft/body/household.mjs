@@ -1,5 +1,7 @@
 // Explicit, verified household actions. No chat commands, generic block edits or arbitrary containers.
-const fields={place_station:['item'],inspect_chest:['container'],deposit:['item','count','container'],
+import { penEntrance } from './build.mjs';
+import { babyState } from './scene.mjs';
+const fields={lure:['pen','entity_id','item'],breed:['item','entity_id','partner_id'],place_station:['item'],inspect_chest:['container'],deposit:['item','count','container'],
   withdraw:['item','count','container'],give:['item','count'],cook:['item'],bake_bread:[],
   till:[],plant:['item'],harvest:[],feed:['item','entity_id']};
 export const HOUSEHOLD=Object.keys(fields);
@@ -15,6 +17,7 @@ export function validHousehold(action,p) {
   if ('item' in p && (typeof p.item!=='string'|| !/^[a-z0-9_]{1,64}$/.test(p.item))) return false;
   if ('count' in p && (!Number.isInteger(p.count) || p.count<1 || p.count>64)) return false;
   if ('entity_id' in p && !Number.isInteger(p.entity_id)) return false;
+  if (action==='breed' && (!Number.isInteger(p.partner_id) || p.partner_id===p.entity_id)) return false;
   if ('container' in p && (!p.container || typeof p.container.dimension!=='string' ||
       !['x','y','z'].every(k=>Number.isInteger(p.container[k]) && Math.abs(p.container[k])<=30000000))) return false;
   if (action==='place_station') return ['chest','crafting_table','furnace'].includes(p.item);
@@ -56,6 +59,76 @@ export async function household(body,c,ops) {
     await bot.toss(stack.type,stack.metadata,p.count);
     check(); ok(count(inv(),p.item)===before-p.count,'job_unconfirmed');
     Object.assign(r,{item:p.item,dropped:p.count}); return;
+  }
+  if(action==='lure') {
+    const animal=bot.entities[p.entity_id], pen=penEntrance(bot,p.pen);
+    ok(pen && animal && foods[animal.name]?.includes(p.item) && !pen.inside(animal.position),
+      'job_pen_or_animal_unavailable');
+    const live=()=>bot.entities[p.entity_id]===animal && visible(animal);
+    const gate=()=>bot.blockAt(pen.gate);
+    const {isOpen}=pen;
+    const clear=()=>![bot.entity,body.owner(),...Object.values(bot.entities)].some(e=>
+      e?.position && e.position.distanceTo(pen.gate.offset(.5,0,.5))<1);
+    async function toggle(open) {
+      check();
+      ok(pen.intact() && touch(gate()) && clear() && isOpen()===!open,'job_gate_changed');
+      c.job.changed=true;
+      // Opening may reach the server even if the lease ends before its acknowledgement.
+      if (open) r.gate_open=true;
+      await bot.activateBlock(gate());
+      await waitFor(()=>pen.intact() && isOpen()===open,2200);
+      r.gate_open=open;
+    }
+    ok(isOpen()===false && pen.entry.distanceTo(animal.position)<=8,'job_animal_too_far');
+    await approach(animal.position,3);
+    await equip(item());
+    await approach(pen.entry,.95);
+    await waitFor(()=>live() && animal.position.distanceTo(pen.entry)<4,6000);
+    await toggle(true);
+    try {
+      await approach(pen.destination,.95);
+      await waitFor(()=>live() && pen.inside(animal.position) && clear(),8000);
+      check();
+      await bot.unequip('hand');
+      await approach(pen.entry,.95);
+    } finally {
+      // Never continue using the gate after a stop, disconnect or lost lease.
+      check();
+      if (isOpen() && touch(gate()) && clear()) await toggle(false);
+    }
+    ok(live() && pen.inside(animal.position) && pen.intact() && isOpen()===false,'job_pen_unconfirmed');
+    Object.assign(r,{enclosed:animal.name,entity_id:animal.id,gate_open:false});
+    return;
+  }
+  if(action==='breed') {
+    const pair=[bot.entities[p.entity_id],bot.entities[p.partner_id]];
+    const eligible=()=>pair.every(e=>e && bot.entities[e.id]===e && visible(e) &&
+      e.name===pair[0].name && foods[e.name]?.includes(p.item) && babyState(bot,e)!==true) &&
+      pair[0].position.distanceTo(pair[1].position)<=8;
+    ok(eligible() && count(inv(),p.item)>=2,'job_pair_unavailable');
+    const known=new Set(Object.values(bot.entities).map(e=>e.id));
+    r.fed_ids=[];
+    r.item=p.item;
+    for(const animal of pair) {
+      check(); ok(eligible(),'job_pair_changed');
+      await approach(animal.position,2.5);
+      await equip(item());
+      ok(eligible() && animal.position.distanceTo(bot.entity.position)<=3,'job_pair_changed');
+      const before=count(inv(),p.item);
+      c.job.changed=true;
+      await bot.activateEntity(animal);
+      await waitFor(()=>count(inv(),p.item)===before-1,3000);
+      r.fed_ids.push(animal.id);
+    }
+    stage('observe_young');
+    const newborn=()=>Object.values(bot.entities).some(e=>!known.has(e.id) &&
+      e.name===pair[0].name && babyState(bot,e)===true && visible(e) &&
+      pair.every(parent=>parent.position.distanceTo(e.position)<=6));
+    const deadline=body.now()+8000;
+    await waitFor(()=>newborn() || body.now()>=deadline,8500);
+    r.offspring_seen=newborn();
+    r.fed=pair[0].name;
+    return;
   }
   if(action==='feed') {
     const target=bot.entities[p.entity_id];

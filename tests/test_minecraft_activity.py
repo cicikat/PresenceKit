@@ -597,6 +597,275 @@ async def test_game_job_fails_while_model_speaks(runtime):
 
 
 @pytest.mark.asyncio
+async def test_two_drawings_keep_their_sites_and_permissions(runtime, monkeypatch):
+    """A pen may neither bypass grants nor replace the home during design or resume."""
+    import json
+    from types import SimpleNamespace
+    from core.activity.minecraft_reaction import Decision, work_actions
+    from core.activity import minecraft_world
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_building=True)
+    await service.start()
+    palette = {"F":"oak_fence", "G":"oak_fence_gate"}
+    site = {"x":5, "y":65, "z":0, "dimension":"overworld"}
+    pen = {"palette":palette, "direction":"east","layers":[["FFGFF","F...F","F...F","FFFFF"]]}
+    game = service.snapshot["game"]
+    game["pen_palette"] = list(palette.values())
+    assert "plan_pen" not in work_actions(MinecraftSettings(**cfg["minecraft"]), game)
+    with pytest.raises(MinecraftError,match="capability_disabled"):
+        await service.command("plan_pen", {"design":pen})
+    await service.close()
+    cfg["minecraft"].update(allow_farming=True)
+    monkeypatch.setattr("core.character_loader.load", lambda _: SimpleNamespace(personality="平和"))
+    monkeypatch.setattr("core.character_name_provider.get_char_name", lambda _:"同伴")
+    drawings = [DRAWING,pen]
+    async def model(messages, **kw):
+        assert kw["call_category"] == "chat"
+        assert messages[-1]["content"].startswith("【MC游戏内发生的】")
+        return json.dumps(drawings.pop(0))
+    monkeypatch.setattr("core.llm_client.chat", model)
+    async def decide(char, context, text):
+        return Decision(action="plan_home" if text=="房子" else "plan_pen")
+    service.reactor = decide
+    original=bridge.request
+    async def body(method,path,payload=None):
+        result=await original(method,path,payload)
+        if path=="/v1/commands" and payload["action"] in ("plan_pen","plan_home"):
+            return {**result, "action":payload["action"], "site":site if payload["action"]=="plan_pen" else {**site,"x":-8},
+                    "placed":0,"total":14,"status":"failed","missing":{"oak_fence":13}}
+        return result
+    bridge.request=body
+    for request in ("房子","给小羊围个院子","接着建围栏"):
+        await service.start()
+        service.snapshot["game"]["pen_palette"]=list(palette.values())
+        await service.chat(request)
+        if not drawings:
+            saved=minecraft_world.for_game(service.binding)
+            assert saved["design"]==DRAWING and saved["pen_design"]==pen
+        await service.close()
+    builds = [p for path,p in bridge.calls if path=="/v1/commands" and p["action"]=="plan_pen"]
+    assert [p["params"] for p in builds] == [{"design":pen},{"design":pen,"site":site}]
+    assert not drawings
+
+
+@pytest.mark.asyncio
+async def test_pen_progress_survives_main_model_receipt_reply(runtime, monkeypatch):
+    from types import SimpleNamespace
+    import json
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_building=True, allow_farming=True, reaction_enabled=False)
+    pen = {"direction":"north", "palette":{"F":"oak_fence", "G":"oak_fence_gate"},
+           "layers":[["FGFF", "F..F", "F..F", "FFFF"]]}
+    async def draw(*args, **kwargs):
+        return json.dumps(pen)
+    monkeypatch.setattr("core.llm_client.chat", draw)
+    monkeypatch.setattr("core.character_loader.load", lambda _: SimpleNamespace(personality="简洁"))
+    monkeypatch.setattr("core.character_name_provider.get_char_name", lambda _: "同伴")
+    async def planner(*args):
+        if args[-1].get("decision", {}).get("receipt"):
+            return Plan(reply="围栏好了。")
+        return Plan(reply="先搭围栏。", action="plan_pen",
+                    work_plan={"goal":"开牧场", "steps":["搭围栏","带羊进去"]})
+    service.planner = planner
+    await service.start()
+    service.snapshot["game"]["pen_palette"] = list(pen["palette"].values())
+    result = await service.chat("先搭围栏，再带羊进去")
+    assert result["reply"] == "围栏好了。"
+    assert service.snapshot["game"]["work_plan"]["evidence"] == [{"action":"plan_pen", "status":"succeeded"}]
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == ["plan_pen", "say"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_pair_options_and_stop_during_design(runtime,monkeypatch):
+    """Only supported animal pairs and live designs should reach the body."""
+    import json
+    from types import SimpleNamespace
+    from core.activity.minecraft_reaction import Decision, choices, work_actions
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(allow_farming=True,allow_building=True,reaction_enabled=True)
+    await service.start()
+    game=service.snapshot["game"]
+    game.update(animals=[{"id":i,"name":"cow","x":i,"y":64,"z":0,"baby":i==1} for i in [1,2,3]],
+                inventory=[{"name":"wheat","count":2}],pen_palette=["oak_fence","oak_fence_gate"])
+    allowed=work_actions(MinecraftSettings(**cfg["minecraft"]), game)
+    assert [d.params for d in choices(allowed,game).values() if d.action=="breed"] == [
+        {"item":"wheat","entity_id":2,"partner_id":3}]
+    with pytest.raises(MinecraftError,match="invalid_params"):
+        await service.command("breed",{"item":"wheat","entity_id":1,"partner_id":3})
+    monkeypatch.setattr("core.character_loader.load",lambda _:SimpleNamespace(personality="平和"))
+    monkeypatch.setattr("core.character_name_provider.get_char_name",lambda _:"同伴")
+    async def model(*args,**kw):
+        await service.command("stop")
+        return json.dumps({"palette":{"F":"oak_fence","G":"oak_fence_gate"},"direction":"north",
+                           "layers":[["FGFF","F..F","F..F","FFFF"]]})
+    monkeypatch.setattr("core.llm_client.chat",model)
+    async def decide(*args):
+        return Decision(action="plan_pen")
+    service.reactor=decide
+    with pytest.raises(MinecraftError,match="stale_plan"):
+        await service.chat("搭个围栏")
+    assert [p["action"] for path,p in bridge.calls if path=="/v1/commands"]==["stop"]
+    assert "pen" not in game
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_owned_boxes_stay_distinct_and_foreign_targets_are_refused(runtime):
+    """A second chest cannot replace the first, and the model cannot redirect a transfer."""
+    from core.activity.minecraft_reaction import choices
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_storage=True)
+    await service.start()
+    site = {"x": 2, "y": 64, "z": 0, "dimension": "overworld"}
+    game = service.snapshot["game"]
+    game.update(dimension="overworld", free_slots=30)
+    def record(action, x, contents):
+        return {"action": action, "status": "succeeded", "container": {**site, "x": x}, "contents": contents}
+    service.snapshot["receipts"] = [
+        record("place_station", 2, {}), record("deposit", 2, {"stone": 12}),
+        record("place_station", 8, {}), record("deposit", 8, {"bread": 3}),
+        record("inspect_chest", 15, {"diamond": 2}),
+        {**record("place_station", 1, {}), "container": {**site, "dimension": "nether"}},
+    ]
+    service.save_progress(service.binding)
+    assert {box["x"] for box in game.get("chests", [])} == {2, 8}
+    await service.close()
+    await service.start()
+    game = service.snapshot["game"]
+    game.update(dimension="overworld", free_slots=30)
+    service.save_progress(service.binding)
+    options = choices(["inspect_chest", "withdraw"], game)
+    assert len([d for d in options.values() if d.action=="inspect_chest"]) == 2
+    take = next(d for d in options.values() if d.params.get("item")=="stone")
+    with pytest.raises(MinecraftError, match="invalid_params"):
+        await service.command("withdraw", {**take.params, "box":"unknown"})
+    await service.command("withdraw", take.params)
+    assert bridge.calls[-1][1]["params"]["container"] == site
+    assert "box" not in bridge.calls[-1][1]["params"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_old_box_inspection_unlocks_transfer_without_inventory_change(runtime):
+    from core.activity import minecraft_world
+    from core.activity.minecraft_reaction import Decision
+
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_storage=True, reaction_enabled=True)
+    await service.start()
+    b = service.binding
+    site = {"x": 2, "y": 64, "z": 0, "dimension": "overworld"}
+    minecraft_world.set_record(b, "storage", {**site, "contents": {}})
+    original = bridge.request
+    receipts = []
+    async def body(method, path, payload=None):
+        result = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            result["game"].update(dimension="overworld", owner_visible=True, owner_distance=2,
+                                  position={"x": 0, "y": 64, "z": 0})
+            result["receipts"] = list(receipts)
+        if path == "/v1/commands" and payload["action"] == "inspect_chest":
+            receipts.append({**result, "action": "inspect_chest", "container": site,
+                             "contents": {"bread": 3}, "finished_at": 1234})
+            return {**result, "action": "inspect_chest", "status": "running"}
+        return result
+    bridge.request = body
+    async def choose(char, context, text):
+        box, = context["game"]["chests"]
+        return Decision(action="withdraw_bread_1" if box["contents"] else "inspect_chest")
+    service.reactor = choose
+    await service.tick()
+    await service.reaction_task
+    b.last_reaction_at = 0
+    await service.tick()
+    await service.reaction_task
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == ["inspect_chest", "withdraw"]
+    assert service.snapshot["game"]["chests"][0]["checked_at"] == 1234
+    await service.close()
+    cfg["minecraft"]["world_id"] = "another_world"
+    await service.start()
+    await service.tick()
+    assert service.snapshot["game"]["chests"] == []
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_large_storage_can_focus_any_box_below_native_choice_limit(runtime):
+    """A full inventory and eight full boxes must not hide a distant box permanently."""
+    from core.activity.minecraft_reaction import choices, work_actions
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_storage=True,allow_crafting=True,allow_giving=True)
+    await service.start()
+    game = service.snapshot["game"]
+    game.update(dimension="overworld",owner_visible=True,
+                inventory=[{"name":f"item_{i}","count":64} for i in range(36)])
+    placements = [{"action":"place_station","status":"succeeded",
+                   "container":{"x":x,"y":64,"z":0,"dimension":"overworld"},"contents":{}} for x in range(8)]
+    checks = [{**r, "action":"inspect_chest","contents":{f"supply_{i}":64 for i in range(27)}}
+              for r in placements]
+    service.snapshot["receipts"] = placements + checks
+    service.save_progress(service.binding)
+    selected = next(c["box"] for c in game["chests"] if c["x"]==7)
+    allowed = work_actions(MinecraftSettings(**cfg["minecraft"]),game)
+    actions = choices(allowed, game)
+    assert len(actions)<=255
+    assert sum(d.action=="inspect_chest" for d in actions.values())==8
+    for kind, item in (("deposit","item_35"), ("withdraw","supply_26")):
+        target = next(d for d in actions.values() if d.action==kind and
+                      d.params=={"item":item,"count":64,"box":selected})
+        await service.command(kind, target.params)
+        assert bridge.calls[-1][1]["params"]["container"]==placements[7]["container"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_live_work_plan_survives_reconnect_and_can_be_retired(runtime):
+    """Only the game keeps a shared goal. Reconnect restores context, never an old command."""
+    from core.activity.minecraft_reaction import Decision
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(reaction_enabled=True, allow_crafting=True)
+    async def respond(*args):
+        return Plan(reply="带上工具一起去。", work_plan={"goal":"出发前准备工具", "steps":["准备木板","合成木镐"]})
+    async def decide(char, context, text):
+        return Decision(action="craft_planks" if text else "finish_plan")
+    service.reactor, service.planner = decide, respond
+    await service.start()
+    await service.chat("给我们准备一下工具")
+    await service.close()
+    await service.start()
+    assert service.snapshot["game"].get("work_plan", {}).get("goal") == "出发前准备工具"
+    assert service.snapshot["game"]["work_plan"]["evidence"] == [{"action":"craft","status":"succeeded"}]
+    service.snapshot["game"].update(owner_distance=2,owner_visible=True)
+    await service.react(service.binding)
+    assert "work_plan" not in service.snapshot["game"]
+    assert [p["action"] for path,p in bridge.calls if path=="/v1/commands"] == ["craft","say"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_paused_plan_without_model_or_replay(runtime):
+    service, bridge, cfg, _ = runtime
+    async def plan(*args):
+        return Plan(reply="一起准备。", work_plan={"goal": "开牧场", "steps": ["备料", "搭围栏"]})
+    service.planner = plan
+    await service.start()
+    await service.chat("准备材料，搭个牧场")
+    await service.chat("停下")
+    assert service.snapshot["game"]["work_plan"]["goal"] == "开牧场"
+    service.binding.model_calls = cfg["minecraft"]["model_calls_per_session"]
+    bridge.events = [{"seq": 1, "text": "取消计划"}]
+    await service.tick()
+    assert service.binding.reaction_paused
+    assert "work_plan" not in service.snapshot["game"]
+    await service.close()
+    await service.start()
+    assert "work_plan" not in service.snapshot["game"]
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == ["say", "stop"]
+    await service.close()
+
+
+@pytest.mark.asyncio
 async def test_authorized_storage_choices_before_full_inventory(runtime):
     """The model may store early but cannot name an unverified chest or override its site."""
     from core.activity.minecraft_reaction import Decision,choices
@@ -743,23 +1012,23 @@ async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime,
     bot = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     service.snapshot["bot_uuid"] = bot
     service.sync_appearance()
-    assert live.read_text().splitlines()[1:4] == [bot, ids["cap"], ids["coat"]]
+    assert live.read_text("utf-8").splitlines()[1:4] == [bot, ids["cap"], ids["coat"]]
     from integrations.minecraft.client.connect import LEASE
     assert LEASE.fullmatch(live.read_text("utf-8")) and live.read_text("utf-8").endswith("\n同行者")
     await service.chat("换一件吧")
-    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    assert live.read_text("utf-8").splitlines()[2:4] == [ids["cap"], ids["veil"]]
     await service.close()
     assert not live.exists()
     await service.start()
     service.snapshot["bot_uuid"] = bot
     service.sync_appearance()
-    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    assert live.read_text("utf-8").splitlines()[2:4] == [ids["cap"], ids["veil"]]
     async def unauthorized(*args):
         return Plan(reply="换装。", outfit=1)
     service.planner = unauthorized
     with pytest.raises(MinecraftError, match="outfit_not_allowed"):
         await service.chat("随意挑选")
-    assert live.read_text().splitlines()[2:4] == [ids["cap"], ids["veil"]]
+    assert live.read_text("utf-8").splitlines()[2:4] == [ids["cap"], ids["veil"]]
     await service.close()
 
 

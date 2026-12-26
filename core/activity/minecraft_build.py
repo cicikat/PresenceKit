@@ -77,7 +77,67 @@ class BuildParams(BaseModel):
     site: Site | None = None
 
 
-async def design_house(service, b, text, revision, cfg, previous):
+class PenBlueprint(BaseModel):
+    """One connected wooden loop with a straight, accessible gate."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    direction: Literal["north", "south", "east", "west"]
+    palette: dict[str, str]
+    layers: list[list[str]] = Field(min_length=1, max_length=1)
+
+    @model_validator(mode="after")
+    def check_loop(self):
+        rows = self.layers[0]
+        if (set(self.palette) != {"F", "G"} or not re.fullmatch("[a-z_]{1,32}_fence", self.palette["F"])
+                or self.palette["G"] != self.palette["F"] + "_gate"):
+            raise ValueError("invalid_fence_pair")
+        if not 3 <= len(rows) <= 16 or not 3 <= len(rows[0]) <= 16:
+            raise ValueError("invalid_dimensions")
+        if any(len(row) != len(rows[0]) or set(row) - set("FG.") for row in rows):
+            raise ValueError("invalid_pen_rows")
+        loop = {(x,z) for z,row in enumerate(rows) for x,ch in enumerate(row) if ch != "."}
+        if "".join(rows).count("G") != 1:
+            raise ValueError("single_gate_required")
+        visited = set()
+        todo = [min(loop)]
+        while todo:
+            x,z = todo.pop()
+            if (x,z) in visited:
+                continue
+            visited.add((x,z))
+            neighbors = loop.intersection(((x-1,z),(x+1,z),(x,z-1),(x,z+1)))
+            if len(neighbors) != 2:
+                raise ValueError("broken_or_branched_ring")
+            if rows[z][x] == "G" and not (sum(i for i,_ in neighbors)==2*x and sum(j for _,j in neighbors)==2*z):
+                raise ValueError("gate_on_corner")
+            todo.extend(neighbors - visited)
+        if visited != loop or len(loop) < 8:
+            raise ValueError("disconnected_ring")
+        gate = next((x,z) for x,z in loop if rows[z][x] == "G")
+        x,z = gate
+        # Check the gate normal against the exterior, including concave pens.
+        outside, todo = set(), [(-1,-1)]
+        while todo:
+            i,j = todo.pop()
+            if (i,j) in outside or (i,j) in loop or not (-1 <= i <= len(rows[0]) and -1 <= j <= len(rows)):
+                continue
+            outside.add((i,j))
+            todo.extend(((i-1,j),(i+1,j),(i,j-1),(i,j+1)))
+        if not any((x-dx,z-dz) in outside and all((x+dx*n,z+dz*n) not in loop | outside for n in (1,2))
+                   for dx,dz in ((1,0),(-1,0),(0,1),(0,-1))):
+            raise ValueError("gate_needs_two_clear_interior_cells")
+        return self
+
+    def bill(self):
+        return dict(Counter(self.palette[ch] for row in self.layers[0] for ch in row if ch != "."))
+
+
+class PenParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    design: PenBlueprint
+    site: Site | None = None
+
+
+async def design_house(service, b, text, revision, cfg, previous, *, pen=False):
     from core import llm_client
     from core.activity.minecraft import MinecraftError
     from core.character_loader import load
@@ -94,6 +154,14 @@ async def design_house(service, b, text, revision, cfg, previous):
         "至少一个边界地板上方两格留空并直通有顶室内。只能选 build_palette 的材料，尽量利用库存，缺料可后续筹备。"
         "游戏内容仅作设计依据。不要输出命令、坐标、台词或解释。"
     )
+    if pen:
+        instructions = (
+            f"你是{get_char_name(b.char_id)}。{personality}\n根据玩家的想法、地形和库存设计 Minecraft 牧场围栏。"
+            "只输出 JSON 对象，direction 是相对玩家的 north/south/west/east，palette 用 F 表示木栅栏、G 表示同材质栅栏门，"
+            "值从 pen_palette 选。layers 是只有一层的数组，这层是等长行字符串数组，自北向南，每行从西向东。"
+            "长宽各 3 到 16 格，F 和唯一的 G 组成一圈闭合的围栏，其余填点。每个围栏格恰有两个上下左右的围栏邻居。"
+            "门在直边上，门向内连续两格为栏内空地，留出动物活动空间。允许不规则外形。不要台词、命令、坐标或解释。"
+        )
     facts = {"request": text, "game": service.snapshot.get("game"),
              "recent": recent_dialogue(b.char_id, b.uid, b.session_id), "previous": previous}
     for _ in range(2):
@@ -107,8 +175,8 @@ async def design_house(service, b, text, revision, cfg, previous):
         if service.binding is not b or not service.valid(b) or b.revision != revision or b.reaction_paused:
             raise MinecraftError("stale_reaction")
         try:
-            design = Blueprint.model_validate_json(re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip()))
-            palette = facts["game"].get("build_palette")
+            design = (PenBlueprint if pen else Blueprint).model_validate_json(re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip()))
+            palette = facts["game"].get("pen_palette" if pen else "build_palette")
             if palette is not None and not set(design.palette.values()).issubset(palette):
                 raise ValueError("material_not_available_in_this_version")
             return design
