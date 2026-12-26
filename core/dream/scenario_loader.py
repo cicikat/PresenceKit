@@ -210,6 +210,20 @@ def _validate_script(data: dict[str, Any], *, require_progressable: bool = False
                     f"private_truths[{i}].disclosure[{stage_id!r}].allowed_hints "
                     "must be a list of non-empty strings"
                 )
+    if type(data.get("director", False)) is not bool:
+        raise ValueError("director must be boolean")
+    for stage in stages:
+        events = stage.get("director_events", [])
+        if not isinstance(events, list) or len(events) > 16:
+            raise ValueError("invalid director events")
+        for event in events:
+            if (not isinstance(event, dict) or set(event) != {"after_turn", "clue"}
+                    or type(event["after_turn"]) is not int or not 1 <= event["after_turn"] <= 10000
+                    or not isinstance(event["clue"], str) or not event["clue"].strip()
+                    or len(event["clue"]) > 300 or set("<>") & set(event["clue"])):
+                raise ValueError("invalid director event")
+            if any(item["truth"].strip() in event["clue"] for item in private_truths):
+                raise ValueError("director clue contains private truth")
     if require_progressable:
         blocked = unprogressable_stage_ids(data)
         if blocked:

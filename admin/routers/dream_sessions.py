@@ -174,6 +174,8 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         try:
             from core.dream.scenario_reconciler import schedule as _schedule_scenario_reconcile
 
+            if scenario_reconcile_request.get("trigger") == "director":
+                scenario_reconcile_request["view_guard"] = view_guard
             _schedule_scenario_reconcile(scenario_reconcile_request)
         except Exception:
             logger.debug("[dream_chat] scenario reconciler schedule failed", exc_info=True)

@@ -38,11 +38,11 @@ _DETAIL_REASONS = frozenset({
     "stage_lookup_failed",
 })
 _RECONCILER_STATUSES = frozenset({"queued", "running", "completed", "failed", "stale", "cancelled"})
-_RECONCILER_TRIGGERS = frozenset({"control_missing", "control_invalid", "stalled", "full_script_sync"})
+_RECONCILER_TRIGGERS = frozenset({"control_missing", "control_invalid", "stalled", "full_script_sync", "director"})
 _RECONCILER_DECISIONS = frozenset({"stay", "advance_next", "uncertain"})
 _RECONCILER_FAILURES = frozenset({
     "", "timeout", "cancelled", "llm_error", "parse_uncertain", "stale_state",
-    "not_active", "no_next_stage", "cas_conflict", "audit_error",
+    "not_active", "invalid_event", "no_next_stage", "cas_conflict", "audit_error",
 })
 
 
