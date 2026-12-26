@@ -14,6 +14,9 @@ from admin.routers.settings_llm_shared import looks_placeholder, mask_key, resol
 
 from fastapi import APIRouter, Depends, HTTPException
 from admin.auth import require_scopes
+from admin.routers.settings_llm_embedding import (
+    EmbeddingSettingsUpdate, apply_embedding_update, embedding_catalog, embedding_view,
+)
 from admin.routers.settings_llm_shared import (
     config_file, get_config, read_config_file, write_config_file,
 )
@@ -281,106 +284,20 @@ async def update_base_model(body: BaseModelUpdate, auth=Depends(require_scopes("
 # 缺失时召回自动降级为关键词路径，fail-open 不崩，不属于必填项。
 # ---------------------------------------------------------------------------
 
-def _embedding_view(cfg: dict) -> dict:
-    target = cfg.get("embedding", {})
-    base_url = target.get("base_url", "")
-    api_key  = target.get("api_key", "")
-    model    = target.get("model", "")
-    dim      = target.get("dim")
-    from core.memory.embedding import connection_configured
-    configured = target.get("provider_kind") == "openai_compat" and connection_configured(target) and bool(dim)
-    return {
-        "base_url": "" if looks_placeholder(base_url) else base_url,
-        "model": "" if looks_placeholder(model) else model,
-        "dim": dim,
-        "api_key_masked": mask_key(api_key) if api_key and not looks_placeholder(api_key) else "",
-        "api_key_set": bool(api_key) and not looks_placeholder(api_key),
-        "configured": configured,
-    }
-
-
-_EMBED_FIELDS = ("provider_kind", "base_url", "model", "dim", "api_key")
-
-
-def _embedding_catalog(cfg: dict) -> dict:
-    current = cfg.get("embedding", {})
-    presets = current.get("presets") or {}
-    # Compare the live fields so onboarding and legacy writes cannot leave a stale label.
-    active = next((name for name, row in presets.items()
-                   if all(row.get(k) == current.get(k) for k in _EMBED_FIELDS)), None)
-    return {
-        **_embedding_view(cfg),
-        "active_preset": active,
-        "presets": {name: _embedding_view({"embedding": row}) for name, row in presets.items()},
-    }
-
-
 @router.get("/settings/embedding", summary="读取语义 Embedding 配置（配置中心 §1 强烈建议项）")
 async def get_embedding_settings(auth=Depends(require_scopes("admin"))):
-    return _embedding_catalog(get_config())
-
-
-class EmbeddingSettingsUpdate(BaseModel):
-    preset: Optional[str] = None
-    activate: Optional[str] = None
-    base_url: Optional[str] = None
-    api_key:  Optional[str] = None
-    model:    Optional[str] = None
-    dim:      Optional[int] = None
+    return embedding_catalog(get_config())
 
 
 @router.put("/settings/embedding", summary="写入语义 Embedding 配置并热重载（配置中心 §1 强烈建议项）")
 async def update_embedding_settings(body: EmbeddingSettingsUpdate, auth=Depends(require_scopes("admin"))):
-    if body.dim is not None and not (1 <= body.dim <= 8192):
-        raise HTTPException(status_code=422, detail="dim 必须在 1~8192 之间（须与 model 实际输出维度一致）")
-
-    updates: dict = {}
-    for key in ("base_url", "api_key", "model"):
-        v = getattr(body, key)
-        if v is not None and v.strip() != "":
-            updates[key] = v.strip()
-    if body.dim is not None:
-        updates["dim"] = body.dim
     full_cfg = read_config_file(config_file())
-    section = full_cfg.setdefault("embedding", {})
-    if body.activate is not None or body.preset is not None:
-        presets = section.setdefault("presets", {})
-        name = (body.activate if body.activate is not None else body.preset).strip()
-        if not name or len(name) > 64 or name in {"__proto__", "constructor", "prototype"}:
-            raise HTTPException(422, "无效的向量连接名")
-        if body.activate is not None:
-            if updates or body.preset is not None or name not in presets:
-                raise HTTPException(422, "请选择已保存的向量连接")
-            row = presets[name]
-        else:
-            previous = presets.get(name, {})
-            if "api_key" not in updates and updates.get("base_url", previous.get("base_url")) != previous.get("base_url"):
-                raise HTTPException(422, "新建连接或更换地址时请填写 API Key")
-            row = {**previous, **updates, "provider_kind": "openai_compat"}
-        if not _embedding_view({"embedding": row})["configured"]:
-            raise HTTPException(422, "请填写地址、模型、维度和 API Key")
-        if not presets and _embedding_view(full_cfg)["configured"]:
-            # Preserve the existing single connection before the first switch.
-            original = "default" if name != "default" else "original"
-            presets[original] = {k: section[k] for k in _EMBED_FIELDS}
-        if body.activate is not None:
-            section.update({k: row[k] for k in _EMBED_FIELDS})
-        else:
-            presets[name] = row
-    else:
-        if not updates:
-            raise HTTPException(422, "至少提供 base_url / api_key / model / dim 之一")
-        if ("base_url" in updates and updates["base_url"] != section.get("base_url")
-                and "api_key" not in updates and _embedding_view(full_cfg)["api_key_set"]):
-            raise HTTPException(422, "更换地址时请填写 API Key")
-        section.setdefault("provider_kind", "openai_compat")
-        section.update(updates)
-
+    apply_embedding_update(full_cfg, body)
     write_config_file(config_file(), full_cfg)
 
     from core import config_loader
     config_loader.reload_config()
-    return _embedding_catalog(get_config())
+    return embedding_catalog(get_config())
 
 
 # ---------------------------------------------------------------------------
@@ -393,7 +310,7 @@ async def get_setup_status(auth=Depends(require_scopes("admin"))):
 
     cfg = get_config()
     base = _base_model_view(cfg)
-    embedding = _embedding_view(cfg)
+    embedding = embedding_view(cfg)
     owner = owner_status(cfg)
     return {
         "base_chat": base,
