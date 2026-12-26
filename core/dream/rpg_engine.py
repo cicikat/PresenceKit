@@ -235,6 +235,7 @@ def apply_proposal(
     *,
     expected_revision: int,
     char_id: str,
+    perspective: dict | None = None,
 ) -> dict[str, Any]:
     """Validate and apply one proposal. This is deliberately not an HTTP endpoint."""
     try:
@@ -250,6 +251,9 @@ def apply_proposal(
             raise RpgKernelError("RPG_SESSION_UNAVAILABLE")
         proposal = _apply_cards(core, proposal)
         digest = _digest(proposal)
+        if perspective:
+            raw = json.dumps(perspective, sort_keys=True, separators=(",", ":"))
+            digest = hashlib.sha256((digest + raw).encode()).hexdigest()
         receipts, receipts_health = rpg_store.load_receipts_with_health(uid, dream_id, char_id=char_id)
         events, events_health = rpg_store.read_events_with_health(uid, dream_id, char_id=char_id)
         dice, dice_health = rpg_store.read_dice_with_health(uid, dream_id, char_id=char_id)
@@ -333,6 +337,8 @@ def apply_proposal(
                           next_event_seq=core.next_event_seq + 1, scene_revision=core.scene_revision + 1,
                           updated_at=time.time())
         event = _event(core=core, proposal=proposal, outcome=outcome, causation_id="cause_" + uuid.uuid4().hex, proposal_digest=digest, core_after=updated)
+        if perspective:
+            event["perspective"] = perspective
         if effect:
             event["combat"] = effect
         event["revision"] = updated.scene_revision

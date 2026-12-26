@@ -72,3 +72,9 @@ GET /dream/scenarios 每个非图本返回 rpg_points 整数（本内可选同�
 模组可声明 rpg_rules={version:1,id:light|d100|d20|survival|custom}。仅 custom 增加 sides（6–100）、direction（low 或 high）、critical（1–5）、damage（1–5）整数或枚举。未声明时沿用原算法。未知配置或未确认双方人物卡禁止开团。GET /dream/scenarios 在配置时附 rpg_rules={version:1,id}，custom 另公开 direction、damage，桌面建团显示规则名。GET /dream/state 同样附公开规则名，rpg_party 的生命和状态已按当前分支结算。手机未接入建卡。
 
 主持人 roll_spec 仍给 actor、skill 和隐藏 dc，规则包接管骰型、修正与临界。可选 opposed=true 表示与另一方对抗，combat=true 仅用于双方 fight 对抗，按敏捷定先手，平敏玩家先，平局守方胜。胜者使败者损失包内固定伤害。骰面和难度不进入公开响应。
+
+## 分头调查 v1
+
+模组声明 rpg_views={version:1,player:"basement",character:"attic"}，两处起点必须是已有阶段 ID。GET /dream/rpg/state 在 session.views 增加 {version:1,place:string,together:boolean,auto_left:number,places:string[],private_facts:[{id,value}],witnessed:string[]}。仅返回本人地点、可去地点、自己掌握的事实和公开目击回放。未配置的旧团无此字段，旧客户端仍可手动发言。角色视角由程序单独投影，玩家不能请求角色私密记录。
+
+POST /dream/rpg/turn 复用原字段并可附 action=move|share|auto|stop。lane=kp，move 的 message 是目标地点 ID，share 是本人事实 ID，必须同地才可单条分享。auto 的 message 固定为 auto，每次授权同行者自主行动一轮，连续最多两轮，普通手动轮次重置。stop 的 message 固定为 stop，中断在途自主轮次并等待，不消耗场景版本。同行者意图 JSON 为 {kind:act|check|refuse|share|wait,text:string,fact_id?:string}，自主行动或检定经主持人裁决，拒绝或等待不代行动。分享必须同地且有权。仅按需触发，无后台轮询。

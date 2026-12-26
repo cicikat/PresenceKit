@@ -20,7 +20,9 @@ def _branch_limits(events: list[dict[str, Any]], active_branch_id: str) -> dict[
         limits[branch] = limit
         parent, base_seq = metadata.get(branch, (None, None))
         branch = parent or ""
-        limit = base_seq if isinstance(base_seq, int) else None
+        if isinstance(base_seq, int):
+            # A nested fork can rewind further than its parent fork.
+            limit = base_seq if limit is None else min(limit, base_seq)
     return limits
 
 
@@ -40,9 +42,14 @@ def events_for_branch(events: list[dict[str, Any]], active_branch_id: str) -> li
 
 def derive_snapshot(events: list[dict[str, Any]], *, active_branch_id: str | None, revision: int) -> dict[str, Any]:
     branch_id = active_branch_id or "root"
+    return snapshot_for_branch(events_for_branch(events, branch_id), branch_id=branch_id, revision=revision)
+
+
+def snapshot_for_branch(events: list[dict[str, Any]], *, branch_id: str, revision: int) -> dict[str, Any]:
+    """Project a prefiltered history in the same order used for location replay."""
     facts: dict[str, dict[str, dict[str, Any]]] = {scope: {} for scope in ("public", "player", "character", "kp_private")}
     scene: dict[str, str] = {}
-    for event in events_for_branch(events, branch_id):
+    for event in events:
         projections = event.get("projections") or {}
         for scope, target in facts.items():
             for fact in projections.get(scope) or []:

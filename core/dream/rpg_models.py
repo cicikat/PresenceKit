@@ -27,6 +27,7 @@ class RpgTurnRequest(_StrictModel):
     dream_id: str = Field(min_length=1, max_length=160)
     request_id: str = Field(min_length=1, max_length=128)
     lane: Literal["character", "kp"]
+    action: Literal["move", "share", "auto", "stop"] | None = None
     message: str = Field(min_length=1, max_length=12000)
     expected_scene_revision: int = Field(ge=0)
 
