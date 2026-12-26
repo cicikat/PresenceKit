@@ -1002,6 +1002,10 @@ async def _main_with_services():
 
     _init_modules()
 
+    from core.runtime_inspection import record_start
+    if not record_start():
+        logger.warning("无法保存本次后端启动时间")
+
     # Recover durable Agent Runtime tasks before workers or scheduler producers
     # can claim work. A running task from another process is finalized as
     # outcome_unknown; this hook never replays side effects.

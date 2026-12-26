@@ -1089,9 +1089,12 @@ def update_self(
         live_versions = len(_load_revision_state(meta, rel).get("versions") or [])
         if live_versions >= limits["max_revisions"] and limits["max_revisions"] >= HARD_MAX_REVISIONS:
             raise SelfError("quota_exhausted", extra=_quota_view(principal, root))
+        from core.memory.character_edits import finish, note_patch
+        ticket = note_patch(meta, rel, expected_revision, previous, content)
         if not safe_write_bytes(target, data):
             raise SelfError("atomic_write_failed")
         revision = _record_revision(meta, rel, previous=previous, previous_exists=True, writer=principal)
+        finish(ticket)
         _prune_revisions(meta, rel, limits)
         return _envelope(
             principal, operation="update", path=rel, origin=origin, causation=causation,
