@@ -1,3 +1,4 @@
+import { watchWork } from './cooperation.mjs';
 import { createSurvival, observeSurvival, rememberStep, tend, interruptCare, defend, releaseGuard,
   weaponFor, allowedSites, visible, urgent, protectSite } from './autonomy.mjs';
 import { retryFollow, stepFollow, cancelTrail } from './follow.mjs';
@@ -100,7 +101,17 @@ export class Body {
       const bot = await this.factory(input);
       this.bot = bot;
       bot.on('entitySleep', e => {
-        if (this.bot===bot && e===this.owner()) this.survival.sleepingOwner=e;
+        if (this.bot!==bot || !e || e!==this.owner()) return;
+        this.survival.sleepingOwner=e;
+        if (this.survival.enabled && !this.paused && bot.game?.dimension==='overworld' && e.position?.floored) {
+          const p=e.position.floored();
+          const furnished=observe(this).nearby_blocks?.some(b=>
+            ['chest','crafting_table','furnace'].includes(b.name) && Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z)<9);
+          if (furnished) {
+            this.survival.base={dimension:bot.game.dimension,x:p.x,y:p.y,z:p.z};
+            protectSite(this,p);
+          }
+        }
       });
       bot.on('entityWake', e => {
         if (this.bot===bot && e===this.survival.sleepingOwner) this.survival.sleepingOwner=null;
@@ -110,6 +121,7 @@ export class Body {
       });
       const live = () => this.bot === bot && this.binding;
       this.swings = new Map();
+      watchWork(this,bot,live);
       bot.on('entitySwingArm', e => {
         if (!live() || !e || e===bot.entity || e.type!=='player') return;
         if (this.swings.size >= 64) this.swings.clear();
@@ -219,7 +231,12 @@ export class Body {
     strict(input, ['session_id', 'connection_epoch','protected_sites']); this.check(input);
     if (!allowedSites(input.protected_sites)) throw new Fault('invalid_fields',422);
     if (input.protected_sites !== undefined) this.survival.sites = input.protected_sites;
-    this.binding.lease = this.now() + this.leaseMs; return this.snapshot();
+    this.binding.lease = this.now() + this.leaseMs;
+    // A live journey continues through heartbeats without stopping mid-dig.
+    const c=this.current;
+    if (c?.automatic && c.action==='accompany' && c.expires_at>this.now())
+      c.expires_at=Math.max(c.expires_at,this.binding.lease);
+    return this.snapshot();
   }
   owner() {
     return Object.values(this.bot?.players || {}).find(p => (p.uuid || '').replaceAll('-', '').toLowerCase() === this.binding?.owner)?.entity || null;
@@ -257,7 +274,7 @@ export class Body {
         visible_iron: visibleIron(bot).map(b => ({x: b.position.x, y: b.position.y, z: b.position.z})),
         terrain: 'local_loaded_only'
       } : null,
-      current: this.current ? { command_id: this.current.command_id, action: this.current.action,
+      current: this.current ? { automatic:this.current.automatic===true, command_id: this.current.command_id, action: this.current.action,
         stage: this.reflex?.mode || this.survival.care?.mode || this.current.route?.stage || this.current.chest?.stage || this.current.job?.stage || this.current.collect?.stage || this.current.build?.stage, collected: this.current.collect?.collected,
         placed: this.current.build?.index, total: this.current.build?.all.length } : null,
       receipts: [...this.receipts.values()].slice(-30).map(({ digest, ...r }) => r),
@@ -286,7 +303,7 @@ export class Body {
     const bot = this.bot;
     if (bot?.pathfinder?.movements) bot.pathfinder.movements.maxDropDown = 1;
     if (bot) { bot.pkBuildOrigin = null; bot.stopDigging?.(); stopCombat(bot); bot.pathfinder?.setGoal(null); bot.clearControlStates?.(); }
-    if (this.current) this.finish(this.current.command_id, this.current.changedTerrain || this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
+    if (this.current) this.finish(this.current.command_id, this.current.uncertainTerrain || this.current.changedTerrain || this.current.chest?.changed || this.current.job?.changed || this.current.collect?.changed || this.current.build?.changed ? 'outcome_unknown' : 'canceled', reason);
   }
   finish(id, status, error = null) {
     const r = this.receipts.get(id); if (!r || r.status !== 'running') return;
@@ -301,8 +318,10 @@ export class Body {
     this.status = 'disconnected'; bot?.quit?.(); return this.snapshot();
   }
   submit(input) {
-    strict(input, ['session_id', 'connection_epoch', 'command_id', 'action', 'expires_at', 'params', 'owner_stop_revision']);
+    strict(input, ['session_id', 'connection_epoch', 'command_id', 'action', 'expires_at', 'params', 'owner_stop_revision', 'automatic']);
     this.check(input);
+    if (input.automatic!==undefined && (typeof input.automatic!=='boolean' || !this.survival.enabled))
+      throw new Fault('invalid_command',422);
     if (!ID.test(input.command_id || '') || !ACTIONS.has(input.action) || !Number.isFinite(input.expires_at) || input.expires_at <= this.now() || input.expires_at > this.now() + 120000) throw new Fault('invalid_command', 422);
     if (input.action !== 'stop' && input.owner_stop_revision !== undefined && input.owner_stop_revision !== this.localStopRevision) throw new Fault('owner_stopped_since_snapshot');
     const p = input.params || {};
@@ -320,16 +339,21 @@ export class Body {
     if (input.action === 'collect_iron' && (!Number.isInteger(p.count) || p.count < 1 || p.count > 8 || !Number.isInteger(p.radius) || p.radius < 1 || p.radius > 8)) throw new Fault('invalid_collection', 422);
     if (input.action === 'say' && (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 240 || /[\r\n\u0000-\u001f]/.test(p.text) || p.text.trimStart().startsWith('/'))) throw new Fault('invalid_chat', 422);
     if (input.action === 'pickup' && !Number.isInteger(p.entity_id)) throw new Fault('invalid_pickup', 422);
-    const digest = createHash('sha256').update(JSON.stringify({ action: input.action, params: p })).digest('hex');
+    const digest = createHash('sha256').update(JSON.stringify({ action: input.action, params: p, automatic:input.automatic })).digest('hex');
     const old = this.receipts.get(input.command_id);
     if (old) { if (old.digest !== digest) throw new Fault('command_conflict'); return { ...old, digest: undefined }; }
     if (input.action !== 'stop' && this.status !== 'connected') throw new Fault('not_spawned');
-    const changeTask = WALK.has(this.current?.action) && (WALK.has(input.action)
+    const changeTask = (this.current?.automatic && !input.automatic && !['say','stop'].includes(input.action))
+      || WALK.has(this.current?.action) && (WALK.has(input.action)
       || JOBS.includes(input.action) || ['plan_home','plan_pen','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
     if (!['stop', 'say'].includes(input.action) && (this.reflex || this.survival.care || (this.current && !changeTask))) throw new Fault('body_busy');
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
-      throw new Fault('receipt_limit');
+      // Keep idempotency through the entire validity of each accepted command.
+      for (const [id,r] of this.receipts) {
+        if (r.status!=='running' && r.accepted_at+120000<=this.now()) this.receipts.delete(id);
+        if (this.receipts.size<256) break;
+      }
     }
     if (changeTask) this.halt('owner_task');
     const receipt = { command_id: input.command_id, action: input.action, status: 'running', accepted_at: this.now(), error: null, digest };
@@ -494,6 +518,15 @@ export class Body {
     } else if (this.survival.enabled && !c.dive && urgent(bot,nearby(bot))) {
       this.halt('job_unsafe');
       if (!this.respond(null, owner)) tend(this,null,owner);
+      return;
+    }
+    if (c.automatic && !WALK.has(c.action) && this.now()<this.movingUntil &&
+        owner.position.distanceTo(bot.entity.position)>16 && !c.job?.changed && !c.collect?.changed)
+      return this.halt('regroup');
+    if (c.automatic && c.action==='accompany' && !c.route && !c.waypoint && this.now()>=this.movingUntil &&
+        bot.entity.position.floored && bot.pathfinder.goal?.isEnd?.(bot.entity.position.floored())) {
+      this.halt('arrived');
+      Object.assign(this.receipts.get(c.command_id),{status:'succeeded',error:null});
       return;
     }
     if (['follow','accompany','protect'].includes(c.action) && (c.action !== 'protect' || c.followingOwner))

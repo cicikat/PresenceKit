@@ -60,6 +60,42 @@ async function terrain(target, material, trail=true, grants={}) {
   }};
 }
 
+test('long autonomous tunnel keeps advancing past both former edit quotas',async()=>{
+  const f=await terrain(new Vec3(2.5,64,.5),p=>p.z!==0 || p.y<64 || p.y>65 ? 'bedrock' :
+    p.x>0 && p.x<12 && p.x%2===1 ? 'dirt':'air',false,autonomous);
+  for(let x=0;x<6;x++){
+    f.bot.entity.position.x=x*2+.5;
+    f.owner.position.x=x*2+2.5;
+    await f.advance(); await f.advance();
+  }
+  assert.equal(f.changes.size,12);
+});
+
+test('observed owner work changes with successive swings and placements',async()=>{
+  const {body,bot,owner,tick}=await scene();
+  Object.assign(owner,{type:'player',id:6,heldItem:{name:'iron_pickaxe'}});
+  for(let n=0;n<2;n++){bot.emit('entitySwingArm',owner);await tick(500);}
+  assert.equal(body.snapshot().game.survival.activity,'mining');
+  owner.heldItem={name:'oak_planks'};
+  for(let x=3;x<=4;x++){
+    bot.emit('entitySwingArm',owner);
+    bot.emit('blockUpdate',{name:'air'},{name:'oak_planks',position:new Vec3(x,64,1)});
+    await tick(500);
+  }
+  assert.equal(body.snapshot().game.survival.activity,'building');
+  await tick(12000);
+  assert.equal(body.snapshot().game.survival.activity,'idle');
+});
+
+test('the same home that discourages ordinary digging still permits emergency cover',async()=>{
+  const f=await terrain(new Vec3(5,64,.5),p=>p.y<64?'stone':p.z!==0 || p.x<0?'bedrock':'air',
+    false,{...autonomous,protected_sites:[{dimension:'overworld',x:0,y:64,z:0}]});
+  f.bot.health=4;
+  f.bot.entities[1]={name:'zombie',position:new Vec3(3.5,64,.5)};
+  await f.tick();await f.tick(750);
+  assert.equal(f.changes.size,2);
+});
+
 const tunnel = obstacle => p => p.z!==0 || p.y<64 || p.y>65 ? 'bedrock' : p.x===1 ? obstacle : 'air';
 test('wall blocks arrival and only explicit trail may open a dirt passage',async()=>{
   for (const [trail,block] of [[false,'dirt'],[true,'chest'],[true,'dirt']]) {
@@ -350,4 +386,55 @@ test('a retreat goal survives stopping the previous melee pursuit',async()=>{
   assert.equal(body.snapshot().game.survival.mode,'retreat');
   assert.ok(bot.pathfinder.goal.x<0);
   assert.equal(bot.pvp.target,null);
+});
+
+test('automatic company finishes on arrival, leaving the body available for work',async()=>{
+  const {body,bot,tick,owner}=await scene();
+  const key={session_id:'walk',connection_epoch:body.epoch,expires_at:120000,params:{}};
+  body.submit({...key,command_id:'meet',action:'accompany',automatic:true});
+  owner.position=new Vec3(1.5,64,.5);
+  bot.pathfinder.goal.hasChanged();
+  await tick();
+  assert.equal(body.snapshot().current,null);
+  assert.equal(body.snapshot().game.survival.paused,false);
+  assert.equal(body.snapshot().receipts.at(-1).status,'succeeded');
+});
+
+test('without dirt a companion can pillar with spare cobblestone',async()=>{
+  const f=await terrain(new Vec3(1.5,68,.5),p=>p.y<64?'grass_block':
+    p.x===1 && p.y<68?'bedrock':'air',false,autonomous);
+  f.bot.inventory.items=()=>[{name:'cobblestone',type:registry.itemsByName.cobblestone.id,count:5}];
+  await f.advance();
+  assert.equal(f.changes.get(new Vec3(0,64,0).toString()),'cobblestone');
+});
+
+test('sleep near a workstation identifies a likely base while a field camp does not',async()=>{
+  for (const furnished of [true,false]) {
+    const {bot,body,owner,changes}=await scene();
+    const station=new Vec3(4,64,1);
+    if (furnished) changes.set(station.toString(),'crafting_table');
+    bot.findBlocks=({matching})=>furnished && matching(bot.blockAt(station))?[station]:[];
+    bot.emit('entitySleep',owner);
+    assert.equal(body.snapshot().game.survival.base?.x,furnished?3:undefined);
+  }
+});
+
+test('heartbeat maintains a long automatic journey without replacing the command',async()=>{
+  const {body,owner,tick}=await scene();
+  const binding={session_id:'walk',connection_epoch:body.epoch};
+  owner.position.x=15;
+  body.submit({...binding,command_id:'journey',action:'accompany',automatic:true,expires_at:120000,params:{}});
+  for (let i=0;i<14;i++) {
+    await tick(10000);
+    assert.equal(body.heartbeat(binding).current.command_id,'journey');
+  }
+});
+
+test('a placement arriving before the swing is attributed only after owner confirmation',async()=>{
+  const {body,bot,owner}=await scene();
+  Object.assign(owner,{type:'player',id:9,heldItem:{name:'oak_planks'}});
+  bot.emit('blockUpdate',{name:'air'},{name:'oak_planks',position:new Vec3(4,64,1)});
+  assert.equal(body.snapshot().game.survival.activity,'idle');
+  bot.emit('entitySwingArm',owner);
+  assert.equal(body.snapshot().game.survival.material,'oak_planks');
 });

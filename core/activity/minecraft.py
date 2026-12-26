@@ -59,8 +59,7 @@ class Binding:
     companion_goal: str | None = None
     objective: str = "stay_together"
     goal_renewed_at: float = 0
-    next_survival_at: float = 0
-    next_supply_at: float = 0
+    work: minecraft_survival.Work = field(default_factory=minecraft_survival.Work)
     wardrobe_instance: str = ""
     appearance: str | None = None
     world: str = ""
@@ -274,7 +273,8 @@ class MinecraftService:
                         or not game.get("owner_visible") or (game.get("survival") or {}).get("paused")):
                     raise MinecraftError("stale_plan")
                 minecraft_world.attach(b, live)
-                if (action, params) not in minecraft_survival.options(settings(self.config()), game):
+                if (minecraft_survival.episode(game) != b.work.context
+                        or (action, params) not in minecraft_survival.options(settings(self.config()), game)):
                     raise MinecraftError("stale_plan")
             if proactive:
                 live = await self.bridge.request("POST", "/v1/heartbeat", {
@@ -374,6 +374,7 @@ class MinecraftService:
             result = await self.bridge.request("POST", "/v1/commands", {
                 "session_id": b.session_id, "connection_epoch": b.epoch,
                 "command_id": command_id or uuid.uuid4().hex, "action": action,
+                **({"automatic": True} if survival else {}),
                 "params": params, "expires_at": int(time.time() * 1000) + 120000,
                 "owner_stop_revision": self.snapshot.get("owner_stop_revision", 0),
             })
@@ -426,6 +427,8 @@ class MinecraftService:
                 return ()
             if b.objective == "meet_up":
                 return ("none", "approach")
+            if settings(self.config()).allow_survival and (game.get("survival") or {}).get("activity") and not game.get("work_plan"):
+                return ()  # The local planner owns idle movement and division of labor.
             work = work_actions(settings(self.config()), game)
             if game.get("owner_moving") is True:
                 return ("none", "accompany" if (game.get("owner_distance") or 0) > 3 else "follow", *work)
@@ -605,7 +608,8 @@ class MinecraftService:
             cfg = settings(self.config())
             heartbeat = {"session_id": b.session_id, "connection_epoch": b.epoch}
             if cfg.allow_survival:
-                heartbeat["protected_sites"] = minecraft_world.protected_sites(b.uid, b.char_id, b.world)
+                heartbeat["protected_sites"] = minecraft_world.protected_sites(
+                    b.uid, b.char_id, b.world, self.snapshot.get("game"))
             snapshot = await bridge.request("POST", "/v1/heartbeat", heartbeat)
             if snapshot.get("connection_epoch") != b.epoch or snapshot.get("session_id") != b.session_id:
                 await self._close("stale_binding")
@@ -625,7 +629,7 @@ class MinecraftService:
             self.save_progress(b)
             self.sync_appearance()
             current = snapshot.get("current") or {}
-            if (b.companion_goal and current.get("action") == b.companion_goal
+            if (b.companion_goal and not current.get("automatic") and current.get("action") == b.companion_goal
                     and not current.get("stage") and time.monotonic() - b.goal_renewed_at > 90):
                 await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
                     "command_id": uuid.uuid4().hex, "action": "stop", "params": {}, "expires_at": int(time.time()*1000)+120000})
@@ -684,7 +688,8 @@ class MinecraftService:
                 self.chat_task = asyncio.create_task(self._game_chat(b, text[:500]))
                 return
             game = snapshot.get("game") or {}
-            resting = (current.get("action") == "accompany" and not current.get("stage")
+            b.work.refresh(game, snapshot.get("receipts", []))
+            resting = (current.get("automatic") and current.get("action") == "accompany" and not current.get("stage")
                        and game.get("owner_moving") is False and (game.get("owner_distance") or 0) <= 4)
             choice = None
             if (cfg.allow_survival and (not current or resting) and snapshot.get("status") == "connected"
@@ -693,18 +698,15 @@ class MinecraftService:
                     and not (game.get("survival") or {}).get("paused")
                     and not (self.chat_task and not self.chat_task.done())
                     and not (self.reaction_task and not self.reaction_task.done())
-                    and game.get("owner_visible") and time.monotonic() >= b.next_survival_at):
-                choice = minecraft_survival.select(cfg, game, self.survival_preference)
-            if not choice or (choice[0] != "accompany" and time.monotonic() < b.next_supply_at):
+                    and game.get("owner_visible")):
+                choice = minecraft_survival.select(cfg, game, self.survival_preference, b.work)
+            if not choice:
                 return self.consider_environment(b)
-            if choice[0] == "accompany":
-                b.next_survival_at = time.monotonic() + 6
-            else:
-                b.next_supply_at = time.monotonic() + 25
             revision = b.revision
         # Reuse the command checks after releasing the heartbeat lock.
         try:
-            await self.command(*choice, expected=b, revision=revision, survival=True)
+            receipt = await self.command(*choice, expected=b, revision=revision, survival=True)
+            b.work.submitted(game, choice, receipt)
         except (MinecraftError, BridgeError) as exc:
             if b is self.binding and revision == b.revision:
                 self.last_error = str(exc)

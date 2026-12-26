@@ -1,9 +1,12 @@
-import { mayChange } from './autonomy.mjs';
+import { placeValue } from './cooperation.mjs';
+import { mayChange, supports, support } from './autonomy.mjs';
 
 // The live pathfinder never edits terrain. Use a separate planner for an
 // authorized trail and validate each edit again at execution time.
 const soft = new Set(['dirt','grass_block','coarse_dirt','rooted_dirt']);
 const rock = new Set(['stone','deepslate','andesite','diorite','granite']);
+const terrain = b => soft.has(b?.name) || rock.has(b?.name) || supports.includes(b?.name);
+const needsPick = b => rock.has(b.name) || supports.includes(b.name) && b.name!=='dirt';
 const air = b => b && ['air','cave_air'].includes(b.name);
 const directions = [[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
 const pick = bot => bot.inventory.items().find(i => i.name.endsWith('_pickaxe') && i.maxDurability-i.durabilityUsed >= 8);
@@ -32,8 +35,9 @@ export function followGoal(bot, goal) {
   return goal;
 }
 
-function safeDig(bot, block, hasPick) {
-  if (!block || !(soft.has(block.name) || (rock.has(block.name) && hasPick))) return false;
+function safeDig(bot, block, hasPick, auto) {
+  if (!block || !(soft.has(block.name) || (rock.has(block.name) && hasPick)
+      || (auto && (block.name.endsWith('_leaves') || (hasPick && supports.includes(block.name)))))) return false;
   const p = block.position;
   for (const dir of directions) {
     const b = bot.blockAt(p.offset(...dir), false);
@@ -62,20 +66,27 @@ export function trailPlanner(bot, pf) {
   moves.maxDropDown = 4;
   moves.climbables.add(bot.registry.blocksByName.vine.id);
   limitDrops(moves);
-  moves.scafoldingBlocks = [bot.registry.itemsByName.dirt.id];
+
   moves.liquidCost = 6;
-  let hasPick;
-  moves.exclusionAreasBreak.push(b => safeDig(bot,b,hasPick) ? 0 : 100);
+  let hasPick, cost;
+  moves.exclusionAreasBreak.push(b => safeDig(bot,b,hasPick,bridges) ? cost(b.position) : 100);
   let bridges = false;
   const neighbors = moves.getNeighbors.bind(moves);
   moves.getNeighbors = node => neighbors(node).filter(m =>
     m.toPlace.every(p=>p.jump || (bridges && p.dy===0 && !p.useOne && !m.toBreak.length &&
       Math.abs(p.dx)+Math.abs(p.dz)===1 && bridgeSite(bot,p))) && m.toBreak.every(p=>p.x!==node.x || p.z!==node.z));
-  return (goal, allowBridge=false) => {
+  return (goal, allowBridge=false, editCost=()=>0) => {
     bridges = allowBridge;
+    moves.scafoldingBlocks=(bridges?supports:['dirt']).map(name=>bot.registry.itemsByName[name]?.id).filter(Number.isInteger);
+    const cache=new Map();
+    cost=p=>{
+      const key=p.toString();
+      if (!cache.has(key)) cache.set(key,editCost(p));
+      return cache.get(key);
+    };
     hasPick = Boolean(pick(bot));
     return bot.pathfinder.getPathFromTo(moves, bot.entity.position, goal,
-      {optimizePath:false, searchRadius:24, timeout:1800, tickTimeout:12});
+      {optimizePath:false, searchRadius:allowBridge?128:24, timeout:1800, tickTimeout:12});
   };
 }
 
@@ -84,7 +95,7 @@ function bridgeSite(bot,place) {
   const feet=bot.entity.position.floored();
   const base=feet.offset(place.x-feet.x,place.y-feet.y,place.z-feet.z);
   const dest=base.offset(place.dx,0,place.dz);
-  const solid=b=>soft.has(b?.name)||rock.has(b?.name);
+  const solid=terrain;
   if (!solid(bot.blockAt(base)) || ![0,1,2].every(y=>air(bot.blockAt(dest.offset(0,y,0))))) return;
   for (let n=1;n<=3;n++) {
     const b=bot.blockAt(dest.offset(0,-n,0));
@@ -97,12 +108,6 @@ function authorized(body,c,p) {
   return c.autoTrail ? mayChange(body,p) : c.params.trail;
 }
 
-function spend(body,c) {
-  c.edits++;
-  if (c.autoTrail) body.survival.edits.push(body.now());
-  c.changedTerrain = true;
-}
-
 export function cancelTrail(body) {
   const c = body.current;
   if (!c) return;
@@ -113,7 +118,7 @@ export function cancelTrail(body) {
   if (!c.route) return;
   if (c.route.stage === 'pillaring') body.bot.setControlState('jump',false);
   if (c.route.stage === 'digging' && c.changedTerrain) body.bot.stopDigging?.();
-  if (c.changedTerrain) c.edits = 8;
+  if (c.changedTerrain) { c.uncertainTerrain=true; c.changedTerrain=false; }
   c.route = null;
 }
 
@@ -150,19 +155,19 @@ async function edit(body,c,owner,r,move) {
     const p = move.toBreak[0];
     const block = bot.blockAt(p);
     const tool = pick(bot);
-    if (!authorized(body,c,p) || (feet.x===p.x && feet.z===p.z) || !safeDig(bot,block,tool)) return;
+    if (!authorized(body,c,p) || (feet.x===p.x && feet.z===p.z) || !safeDig(bot,block,tool,c.autoTrail)) return;
     r.stage = 'digging';
-    if (rock.has(block.name)) await bot.equip(tool,'hand');
+    if (needsPick(block)) await bot.equip(tool,'hand');
     if (!canEdit(body,c,owner,r) || !bot.entity.position.floored().equals(feet)
-        || !authorized(body,c,p) || !bot.entity.onGround || bot.blockAt(p)?.name!==block.name || !safeDig(bot,block,tool)
+        || !authorized(body,c,p) || !bot.entity.onGround || bot.blockAt(p)?.name!==block.name || !safeDig(bot,block,tool,c.autoTrail)
         || !bot.canDigBlock(block) || !bot.canSeeBlock(block)
-        || (rock.has(block.name) && bot.heldItem?.name!==tool.name)) return;
-    spend(body,c);
+        || (needsPick(block) && bot.heldItem?.name!==tool.name)) return;
+    c.changedTerrain = true;
     await bot.dig(block,true);
     if (!air(bot.blockAt(p))) throw new Error('dig_unconfirmed');
     c.changedTerrain = false;
   } else {
-    const dirt = bot.inventory.items().find(i=>i.name==='dirt' && i.count>0);
+    const dirt = support(bot,c.autoTrail);
     if (!dirt) return;
     const place=move.toPlace[0];
     if (!place.jump) {
@@ -171,12 +176,12 @@ async function edit(body,c,owner,r,move) {
       if (!site || !mayChange(body,site.dest) || !site.base.equals(feet.offset(0,-1,0))) return;
       r.stage='bridging';
       await bot.equip(dirt,'hand');
-      if (!canEdit(body,c,owner,r) || bot.heldItem?.name!=='dirt' || !bot.entity.onGround ||
+      if (!canEdit(body,c,owner,r) || bot.heldItem?.name!==dirt.name || !bot.entity.onGround ||
           !bot.entity.position.floored().equals(feet) || !bridgeSite(bot,place) || !mayChange(body,site.dest)
           || Object.values(bot.entities).some(e=>e.position?.distanceTo(site.dest.offset(.5,.5,.5))<1)) return;
-      spend(body,c);
+      c.changedTerrain = true;
       await bot.placeBlock(bot.blockAt(site.base),site.dest.minus(site.base));
-      if (bot.blockAt(site.dest)?.name!=='dirt') throw new Error('bridge_unconfirmed');
+      if (bot.blockAt(site.dest)?.name!==dirt.name) throw new Error('bridge_unconfirmed');
       c.changedTerrain=false;
       return;
     }
@@ -184,7 +189,7 @@ async function edit(body,c,owner,r,move) {
     const base = feet.offset(0,-1,0);
     const clear = () => {
       const floor = bot.blockAt(base);
-      return (soft.has(floor?.name) || rock.has(floor?.name) || floor?.name.endsWith('_leaves'))
+      return (terrain(floor) || floor?.name.endsWith('_leaves'))
         && [0,1,2].every(y=>air(bot.blockAt(feet.offset(0,y,0))))
         && !Object.values(bot.entities).some(e=>e!==bot.entity && e.position?.distanceTo(feet.offset(.5,.5,.5))<1);
     };
@@ -197,11 +202,11 @@ async function edit(body,c,owner,r,move) {
       await bot.waitForTicks(1);
       if (c.route!==r) return;
     }
-    if (!canEdit(body,c,owner,r) || !authorized(body,c,feet) || !clear() || bot.heldItem?.name!=='dirt'
+    if (!canEdit(body,c,owner,r) || !authorized(body,c,feet) || !clear() || bot.heldItem?.name!==dirt.name
         || !bot.entity.position.floored().equals(feet.offset(0,1,0))) return;
-    spend(body,c);
+    c.changedTerrain = true;
     await bot.placeBlock(bot.blockAt(base),feet.minus(base));
-    if (bot.blockAt(feet)?.name!=='dirt') throw new Error('place_unconfirmed');
+    if (bot.blockAt(feet)?.name!==dirt.name) throw new Error('place_unconfirmed');
     c.changedTerrain = false;
   }
 }
@@ -228,7 +233,7 @@ export function stepFollow(body,c,owner) {
     return;
   }
   if (r.pending || now<r.next) return;
-  c.edits ??= 0;
+
   if (!r.search && c.autoTrail && pos.floored && !c.tracking) {
     const s=body.survival;
     const step=s.owner===owner && s.dimension===c.dimension && s.steps.find(({p,at})=>
@@ -242,13 +247,14 @@ export function stepFollow(body,c,owner) {
       return;
     }
   }
-  if ((!c.params.trail && !c.autoTrail) || c.changedTerrain || !bot.pkTrail || c.edits>=8 || owner.position.distanceTo(pos)>32 || !bot.entity.onGround)
+  if ((!c.params.trail && !c.autoTrail) || c.changedTerrain || !bot.pkTrail || owner.position.distanceTo(pos)>32 || !bot.entity.onGround)
     return resume(body,c,owner);
   if (!r.search) {
     r.dimension = bot.game.dimension;
     r.target = owner.position.clone();
     r.origin = pos.floored();
-    r.search = bot.pkTrail(bot.pkGoals.follow(owner,2),c.autoTrail);
+    r.search = bot.pkTrail(bot.pkGoals.follow(owner,2),c.autoTrail,
+      p=>c.autoTrail?placeValue(body,p):0);
   }
   if (!pos.floored().equals(r.origin)) return resume(body,c,owner);
   const result = r.search.next().value?.result;

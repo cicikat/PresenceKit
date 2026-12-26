@@ -1,3 +1,4 @@
+import { placeValue } from './cooperation.mjs';
 // Finite survival jobs. Only use local blocks, registry recipes and bounded destinations.
 import { HOUSEHOLD, household, cooked } from './household.mjs';
 export const CRAFT = new Set(['chest','planks', 'stick', 'crafting_table', 'furnace', 'torch',
@@ -70,6 +71,13 @@ export function startJob(body, c) {
   async function chop() {
     stage('find_tree');
     const roots = visibleTrees(bot);
+    if (c.automatic) {
+      // Leave the trunk the player is working on and prefer wild trees.
+      const owner=body.owner().position;
+      const cost=b=>placeValue(body,b.position)+8/(1+owner.distanceTo(b.position));
+      roots.sort((a,b)=>cost(a)-cost(b));
+      requireJob(roots.length && cost(roots[0])<7,'job_no_tree');
+    }
     requireJob(roots.length, 'job_no_tree');
     const {position: root, name} = roots[0];
     const before = count(bot, name);

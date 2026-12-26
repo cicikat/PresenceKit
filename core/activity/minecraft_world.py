@@ -65,16 +65,19 @@ def _boxes(save):
     return boxes
 
 
-def protected_sites(uid, char_id, world):
+def protected_sites(uid, char_id, world, game=None):
     """Only pass coordinates needed by the local terrain guard, never chest contents."""
     save = read(uid, char_id, world)
-    sites = [save.get("home"), *(save.get(k, {}).get("site") for k in ("construction", "project", "pen")),
+    sites = [save.get("home"), save.get("likely_base"), *(save.get(k, {}).get("site") for k in ("construction", "project", "pen")),
              *_boxes(save).values()]
     unique = list(dict.fromkeys((site["dimension"], site["x"], site["y"], site["z"])
                                 for site in sites if site))
-    if len(unique) > 64:
-        return None  # Fail closed on terrain edits while keeping the bridge packet bounded.
-    return [dict(dimension=d, x=x, y=y, z=z) for d, x, y, z in unique]
+    # Send nearby memories first within the bridge packet size, even for large worlds.
+    if game and game.get("position"):
+        pos = game["position"]
+        unique.sort(key=lambda q: (q[0] != game.get("dimension"),
+                                   sum((a - pos[k])**2 for a, k in zip(q[1:], "xyz"))))
+    return [dict(dimension=d, x=x, y=y, z=z) for d, x, y, z in unique[:64]]
 
 
 def _attach_chests(save, game):
@@ -121,6 +124,11 @@ def attach(b, snapshot):
 def observe(b, snapshot, chat=""):
     save = read(b.uid, b.char_id, b.world)
     old = dict(save)
+    # Keep a lived-in base separate from an explicitly completed house.
+    base = ((snapshot.get("game") or {}).get("survival") or {}).get("base")
+    if (isinstance(base, dict) and base.get("dimension") == "overworld"
+            and all(type(base.get(k)) is int for k in "xyz")):
+        save["likely_base"] = {k: base[k] for k in ("dimension", "x", "y", "z")}
     boxes = _boxes(save)
     if chat:
         for topic, terms in TOPICS.items():
@@ -208,6 +216,8 @@ def summary(uid, char_id, cfg):
     if save.get("pen") and save["pen"].get("status") != "succeeded":
         pen = save["pen"]
         facts.append(f"围栏已确认 {pen.get('placed', 0)}/{sum(pen['bill'].values())} 块")
+    if save.get("likely_base"):
+        facts.append("记得玩家在设施旁过夜的地点，可能是家")
     if save.get("topics"):
         facts.append("商量过" + "、".join(save["topics"]))
     if save.get("village_clue"):
