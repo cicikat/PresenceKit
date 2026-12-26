@@ -5,15 +5,19 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 import uuid
 from typing import Any
+
+from httpx import TimeoutException
+from openai import APITimeoutError
 
 from core.conversation_gate import conversation_lock
 from core.dream import rpg_store
 from core.dream.rpg_character_marker import parse_character_marker
 from core.dream.rpg_engine import RpgKernelError, apply_proposal
-from core.dream.rpg_models import KpProposal, RpgEntry, RpgTurnResponse
+from core.dream.rpg_models import KpProposal, RpgEntry, RpgTurnResponse, RPG_OUTCOMES
 from core.dream.rpg_projection import derive_snapshot, events_for_branch
 
 _INFLIGHT: set[tuple[str, str]] = set()
@@ -52,17 +56,65 @@ def _extract_json(raw: str) -> dict[str, Any]:
     return value
 
 
+_OUTCOME_TEXT = {
+    "critical_failure": "大失败", "failure": "失败", "success_with_cost": "成功，但要付出代价",
+    "success": "成功", "critical_success": "大成功", "rejected": "本次行动不成立",
+}
+
+
+def _examples() -> list[dict[str, Any]]:
+    consequences = {
+        "critical_failure": "门闩卡死，响声惊动了守卫。", "failure": "门仍然锁着。",
+        "success_with_cost": "门开了，但撬杆折断了。", "success": "门开了。",
+        "critical_success": "门悄然打开，门后露出一条近路。",
+    }
+    examples = []
+    for decision in ("automatic_success", "roll"):
+        keys = sorted(RPG_OUTCOMES) if decision == "roll" else ["success"]
+        proposal = KpProposal(
+            request_id="example", decision=decision, check_type="open_door",
+            reason_code="uncertain" if decision == "roll" else "unlocked",
+            roll_spec=dict(dice_count=1, dice_sides=6, modifier=0, dc=4) if decision == "roll" else None,
+            outcome_branches={key: {"projections": {"public": [
+                {"fact_id": "door", "value": consequences[key]},
+            ]}} for key in keys},
+        )
+        examples.append(proposal.model_dump(mode="json", exclude_defaults=True))
+    return examples
+
+
+def _resolution(proposal: KpProposal, outcome: str) -> str:
+    """Only the adjudicated branch's public facts may cross into shared text."""
+    branch = proposal.outcome_branches.get(outcome)
+    label = _OUTCOME_TEXT.get(outcome, "未能裁决")
+    if proposal.decision == "roll":
+        label = "检定" + label
+    elif proposal.decision.startswith("automatic"):
+        label = "无需掷骰，" + label
+    facts = [fact.value.strip() for fact in branch.projections.public] if branch else []
+    return "\n\n".join([label, *filter(None, facts)])
+
+
 def _kp_prompt(script: dict[str, Any], snapshot: dict[str, Any], *, lane: str, message: str, events: list[dict[str, Any]], request_id: str) -> list[dict[str, str]]:
     safe_script = {key: value for key, value in script.items() if key in {"id", "title", "stages", "private_truths"}}
     body = {
         "contract": "KpProposal JSON only; no prose and no character dialogue",
+        "schema": KpProposal.model_json_schema(),
+        "examples": _examples(),
         "request_id": request_id,
         "lane": lane,
         "player_input": message,
         "script": safe_script,
         "current_snapshot": snapshot,
         "recent_events": events[-_MAX_EVENT_TAIL:],
-        "rules": ["Do not choose or request a seed", "For roll submit all five outcome_branches", "Never write character dialogue"],
+        "rules": [
+            "仅输出一个符合 schema 的 JSON 对象，使用当前 request_id。范例不是场景事实。",
+            "automatic_success 只给 success，automatic_failure 只给 failure，均无 roll_spec。",
+            "不确定时用 roll 并给 roll_spec，程序掷骰，不能指定骰点或种子。必填分支为 " + ", ".join(sorted(RPG_OUTCOMES)),
+            "reject 不含分支和骰子。scene_id 只能引用剧本已有阶段。标识符只用英文字母、数字、下划线或短横线。",
+            "每个分支的 projections.public.value 用玩家的语言简述可见后果，不代写玩家或角色的台词、意愿和动作。",
+            "scene_updates 只改公开场景，私密情报按归属放 player、character 或 kp_private，禁止在公开后果复述。",
+        ],
     }
     return [
         {"role": "system", "content": "You are a neutral RPG adjudicator. Return one strict KpProposal JSON object."},
@@ -136,34 +188,49 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
             branch_id = core.active_branch_id or "root"
             entries: list[dict[str, Any]] = []
             user_entry = _entry(lane=lane, kind="user_action", content=message, correlation_id=request_id, revision=core.scene_revision, branch_id=branch_id)
-            if not rpg_store.append_transcript(uid, dream_id, user_entry, char_id=char_id):
-                raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
             from core.dream.scenario_loader import rpg_session_script
             try:
                 script = rpg_session_script(core)
             except Exception as exc:
                 raise RpgKernelError("RPG_SCRIPT_UNAVAILABLE") from exc
-            kp_request_id = "kp_" + request_id[:70]
+            # Preserve v1 ledger IDs for UUIDs. Never truncate two long IDs to the same prefix.
+            suffix = request_id if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request_id) else hashlib.sha256(request_id.encode()).hexdigest()
+            kp_request_id = "kp_" + suffix
+
+            def record(response: RpgTurnResponse) -> RpgTurnResponse:
+                receipts[request_id] = {"digest": digest, "response": response.model_dump(mode="json")}
+                if not rpg_store.save_turn_receipts(uid, dream_id, receipts, char_id=char_id):
+                    rpg_store.mark_uncertain(uid, dream_id, char_id=char_id, error_code="RPG_RECEIPT_WRITE_FAILED")
+                    raise RpgKernelError("RPG_SESSION_UNCERTAIN")
+                return response
+
+            def failed(code: str) -> RpgTurnResponse:
+                response = RpgTurnResponse(dream_id=dream_id, round_id=round_id, request_id=request_id,
+                                           status="failed", scene_revision=core.scene_revision, error=code)
+                return record(response)
+
+            prompt = _kp_prompt(script, snapshot, lane=lane, message=message, events=events, request_id=kp_request_id)
             try:
-                raw = await _call(_kp_prompt(script, snapshot, lane=lane, message=message, events=events, request_id=kp_request_id), category="rpg_kp", char_id=char_id, timeout=_KP_TIMEOUT)
+                raw = await _call(prompt, category="rpg_kp", char_id=char_id, timeout=_KP_TIMEOUT)
+            except (asyncio.TimeoutError, TimeoutError, TimeoutException, APITimeoutError):
+                return failed("RPG_KP_TIMEOUT")
+            except Exception:
+                return failed("RPG_KP_UNAVAILABLE")
+            try:
                 proposal_data = _extract_json(raw)
                 proposal_data["request_id"] = kp_request_id
                 proposal = KpProposal.model_validate(proposal_data)
-            except Exception as exc:
-                response = RpgTurnResponse(dream_id=dream_id, round_id=round_id, request_id=request_id, status="failed", scene_revision=core.scene_revision, error="RPG_KP_OUTPUT_INVALID")
-                receipts[request_id] = {"digest": digest, "response": response.model_dump(mode="json")}
-                rpg_store.save_turn_receipts(uid, dream_id, receipts, char_id=char_id)
-                return response
+            except (ValueError, TypeError, AttributeError, RecursionError):
+                return failed("RPG_KP_OUTPUT_INVALID")
             try:
                 result = apply_proposal(uid, dream_id, proposal, expected_revision=expected_revision, char_id=char_id)
             except RpgKernelError as exc:
-                response = RpgTurnResponse(dream_id=dream_id, round_id=round_id, request_id=request_id, status="failed", scene_revision=core.scene_revision, error=exc.code)
-                receipts[request_id] = {"digest": digest, "response": response.model_dump(mode="json")}
-                rpg_store.save_turn_receipts(uid, dream_id, receipts, char_id=char_id)
-                return response
+                return failed(exc.code)
+            if not rpg_store.append_transcript(uid, dream_id, user_entry, char_id=char_id):
+                raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
             core, events, snapshot = _load_context(uid, dream_id, char_id)
             outcome = str(result.get("outcome") or "rejected")
-            resolution = _entry(lane="shared", kind="resolution", content=outcome, correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
+            resolution = _entry(lane="shared", kind="resolution", content=_resolution(proposal, outcome), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
             if not rpg_store.append_transcript(uid, dream_id, resolution, char_id=char_id):
                 raise RpgKernelError("RPG_TRANSCRIPT_WRITE_FAILED")
             entries.extend([user_entry, resolution])
@@ -192,11 +259,9 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                 except Exception:
                     status = "partial"
                     response = RpgTurnResponse(dream_id=dream_id, round_id=round_id, request_id=request_id, status=status, scene_revision=core.scene_revision, entries=tuple(RpgEntry.model_validate(item) for item in entries), character_reply_generated=False, dice_roll_ids=tuple(dice_ids), error="RPG_CHARACTER_GENERATION_FAILED")
-                    receipts[request_id] = {"digest": digest, "response": response.model_dump(mode="json")}
-                    rpg_store.save_turn_receipts(uid, dream_id, receipts, char_id=char_id)
-                    return response
+                    return record(response)
             if pending_check:
-                check_request_id = "kp_check_" + request_id[:64]
+                check_request_id = "kp_check_" + suffix
                 try:
                     raw = await _call(_kp_prompt(script, snapshot, lane="character", message=pending_check, events=events, request_id=check_request_id), category="rpg_kp", char_id=char_id, timeout=_KP_TIMEOUT)
                     check_data = _extract_json(raw)
@@ -204,7 +269,7 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                     check_proposal = KpProposal.model_validate(check_data)
                     check_result = apply_proposal(uid, dream_id, check_proposal, expected_revision=core.scene_revision, char_id=char_id)
                     core, events, snapshot = _load_context(uid, dream_id, char_id)
-                    check_entry = _entry(lane="shared", kind="character_check", content=str(check_result.get("outcome") or "rejected"), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
+                    check_entry = _entry(lane="shared", kind="character_check", content=_resolution(check_proposal, str(check_result.get("outcome") or "rejected")), correlation_id=request_id, revision=core.scene_revision, branch_id=core.active_branch_id or "root")
                     if rpg_store.append_transcript(uid, dream_id, check_entry, char_id=char_id):
                         entries.append(check_entry)
                         if check_proposal.character_should_respond:
@@ -219,9 +284,7 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                 except Exception:
                     pass
             response = RpgTurnResponse(dream_id=dream_id, round_id=round_id, request_id=request_id, status="completed", scene_revision=core.scene_revision, entries=tuple(RpgEntry.model_validate(item) for item in entries), character_reply_generated=character_reply_generated, dice_roll_ids=tuple(dice_ids))
-            receipts[request_id] = {"digest": digest, "response": response.model_dump(mode="json")}
-            rpg_store.save_turn_receipts(uid, dream_id, receipts, char_id=char_id)
-            return response
+            return record(response)
         finally:
             _INFLIGHT.discard(key)
 

@@ -61,7 +61,7 @@ async def test_open_turn_exit_replay(rig, tmp_path, monkeypatch, mode, title, ac
         assert turn.status_code == 200, turn.text
         if mode == "rpg":
             assert turn.json()["status"] == "completed", turn.text
-            assert any(e["kind"] == "resolution" and e["content"] == "success"
+            assert any(e["kind"] == "resolution" and e["content"] == "无需掷骰，成功\n\nopen"
                        for e in turn.json()["entries"])
             rig.pl.character_state.active_character_id = "another"
             assert (await client.post(path, json=body)).status_code == 409
