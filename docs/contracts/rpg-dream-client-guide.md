@@ -102,8 +102,9 @@ entries and error visible; do not recursively process markers from a follow-up.
 - `RPG_ROUND_BUSY` is retryable with the original body after a short backoff.
 - On `RPG_REVISION_CONFLICT`, refresh state/transcript and require a new action
   confirmation; do not silently replay with a new ID.
-- `RPG_KP_OUTPUT_INVALID` and `RPG_SESSION_UNCERTAIN` are failure/read-only
-  states, never a guessed resolution.
+- Render shared resolutions as text. Never infer state from localized wording.
+- Keep the draft on a failed turn. Explicit resubmission gets a new ID.
+  A session with uncertain storage remains read-only.
 
 ## Transcript, Corrections, and Archive
 
@@ -152,7 +153,9 @@ Branch on `detail.code`, never on localized `message`:
 | `RPG_IDEMPOTENCY_CONFLICT` | Stop; report local request ID conflict |
 | `RPG_REVISION_CONFLICT` | Refresh and ask the user to confirm again |
 | `RPG_INVALID_LANE` | Client bug; do not retry |
-| `RPG_KP_OUTPUT_INVALID` | Show failure; never invent a result |
+| `RPG_KP_OUTPUT_INVALID` | Invalid proposal, keep draft |
+| `RPG_KP_TIMEOUT` | Timed out, no automatic model retry |
+| `RPG_KP_UNAVAILABLE` | Provider unavailable, keep draft |
 | `RPG_CHARACTER_GENERATION_FAILED` | Keep world result and show partial state |
 | `RPG_SESSION_UNCERTAIN` | Read-only recovery state |
 

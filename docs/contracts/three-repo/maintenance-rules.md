@@ -52,6 +52,12 @@ conflict requires refresh and explicit confirmation. Hide RPG when capability
 discovery is unavailable. Mobile remains **open: no v1
 UI consumer**. There is no RPG WebSocket or relay contract.
 
+A resolution's content is display text, including the selected public
+consequences only. Old clients can render it unchanged. A failed primary
+proposal returns a failed turn receipt (format, timeout, provider failure or
+kernel refusal), without adding the attempted text to the transcript. Use a
+fresh ID only on explicit resubmission after a definitive failure.
+
 # Brief 216 / MER-11 backend-only control and observability closure
 
 No desktop, mobile, WebSocket, relay, or channel contract changed. Admin Runtime
