@@ -200,7 +200,12 @@ async def dream_archive_detail(
             ts = float(ts)
         except (TypeError, ValueError):
             ts = None
-        message = _project_archive_message(role, content, ts)
+        display = item.get("display_content")
+        if role == "assistant" and isinstance(display, str) and display.strip() and len(display) <= 4096:
+            message = _project_archive_message(role, display, ts)
+            message.update(content=content, display_content=display)
+        else:
+            message = _project_archive_message(role, content, ts)
         view = item.get("scene_view")
         if role == "assistant" and isinstance(view, dict) and view.get("version") == 1:
             from core.dream.scene_cards import replay

@@ -493,10 +493,12 @@ async def dream_turn(
         return {"error": "dream_event_rejected", "reply": ""}
 
     is_exit_request = _looks_like_exit_request(user_msg)
-    user_msg_for_llm = user_msg
+    from core.dream.turn_transforms import TurnTransforms
+    transforms = TurnTransforms(next_scene, character)
+    user_msg_for_llm = transforms.project(transforms.project(user_msg, "input"), "context")
     if is_exit_request:
         user_msg_for_llm = (
-            f"{user_msg}\n\n"
+            f"{user_msg_for_llm}\n\n"
             "[系统提示：若接受用户离开，请按 Dream prompt 中的严格 dream_control JSON 协议输出；"
             "若不接受则输出 stay 控制块。不要用自然语言替代控制块。]"
         )
@@ -864,6 +866,9 @@ async def dream_turn(
     }, _dream_turn_index + 1, user_msg, reply)
     visible_scene = scene_cards.card(state, live=False)
     archive_extra = {**(point or {}), "scene_view": visible_scene} if visible_scene else point
+    displayed = transforms.project(reply, "display")
+    if displayed != reply:
+        archive_extra = {**(archive_extra or {}), "display_content": displayed}
     if not (append_turn(uid, dream_id, "user", user_msg, char_id=char_id)
             and append_turn(uid, dream_id, "assistant", reply, extra=archive_extra, char_id=char_id)):
         return {"error": "dream_log_write_failed", "reply": ""}
@@ -891,10 +896,12 @@ async def dream_turn(
         close_result = {"already_closed": False, "closed_now": False}
 
     from core.narrative_parser import parse_narrative_segments as _parse_segs
-    _parsed = _parse_segs(reply)
+    _parsed = _parse_segs(displayed)
 
     return {
-        "reply": reply,
+        "reply": displayed,
+        **({"original_reply": reply} if displayed != reply else {}),
+        **({"transform_warnings": transforms.warnings} if transforms.warnings else {}),
         "exit_accepted": exit_accepted,
         "force_exited": False,
         "dream_id": dream_id,
