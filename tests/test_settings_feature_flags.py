@@ -158,9 +158,11 @@ def test_admin_ui_consumes_feature_flag_restart_contract():
     source = (Path(__file__).parent.parent / "admin" / "static" / "js" / "settings-feature-center.js").read_text(
         encoding="utf-8"
     )
-    assert "item.restart_required" in source
+    assert "centerTiming(item,source)" in source
     js_root = Path(__file__).parent.parent / "admin" / "static" / "js"
     save = (js_root / "settings-feature-save.js").read_text(encoding="utf-8")
+    # The restart state is rendered by the shared timing and save helpers.
+    assert "item.restart_required" in save
     assert "result?.reload_status === 'restart_required'" in save
     assert "centerSaved(result)" in save
     assert "settings-feature-save.js?v=" in (js_root.parent / "index.html").read_text(encoding="utf-8")
