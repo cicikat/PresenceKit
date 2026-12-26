@@ -136,6 +136,15 @@ class _History(_Model):
     latched: bool
 
 
+def validate_history(history, event_ids, now):
+    if not isinstance(history, dict):
+        raise ValueError("missing scene history")
+    records = {key: _History.model_validate(row) for key, row in history.items()}
+    if records.keys() - event_ids or any(r.last > now for r in records.values()):
+        raise ValueError("invalid scene history")
+    return records
+
+
 def step(options: dict, local: dict, *, tick: bool) -> dict:
     """Return a replacement scene only after the entire cascade converges."""
     from core.dream.scene_variables import apply
@@ -151,9 +160,7 @@ def step(options: dict, local: dict, *, tick: bool) -> dict:
     if (type(now) is not int or not 0 <= now <= _MAX_TIME or not isinstance(values, dict)
             or not isinstance(history, dict) or len(events) > 32):
         raise ValueError("invalid scene state")
-    records = {key: _History.model_validate(row) for key, row in history.items()}
-    if records.keys() - {e.id for e in events} or any(r.last > now for r in records.values()):
-        raise ValueError("invalid scene history")
+    records = validate_history(history, {e.id for e in events}, now)
     if clock and tick and values.get("paused") is not True:
         now += clock.step
         if now > _MAX_TIME:

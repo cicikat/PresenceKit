@@ -209,8 +209,9 @@ async def dream_archive_detail(
         messages.append(message)
     from core.dream import branching
     extra = {}
-    if branching.enabled() and not parse_error:
-        extra["branchable_turns"] = branching.available(turns, dream_common._owner_uid(), selected_char, selected_id)
+    if branching.enabled():
+        extra = ({"readonly_reason": "梦档不完整，仅供回放。"} if parse_error else
+                 branching.archive_options(turns, dream_common._owner_uid(), selected_char, selected_id))
     return {
         **extra,
         "dream_id": selected_id,

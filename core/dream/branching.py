@@ -48,6 +48,9 @@ def checkpoint(uid, state, character, settings, preset, local, turn, user_msg, r
                  "world": world, "lucid": state.get("lucid_mode"),
                  "assets": _asset_id(character, world, settings, preset),
                  "local": local}
+        if world.startswith("cast_"):
+            from core.dream.world_loader import cast_options
+            frame.update(v=2, revision=cast_options(world)["revision"], extensions={})
         frame["digest"] = _hash([state.get("branch_chain", ""), state["dream_id"], frame, user_msg, reply])
         return {"branch_point": frame}
     except Exception as exc:
@@ -65,12 +68,14 @@ def _prefix(rows, uid, char_id, did, *, through=None):
                            and isinstance(row.get("content"), str) for row in (user, assistant))):
             break
         saved = assistant.get("branch_point")
-        if (not isinstance(saved, dict) or saved.get("v") != 1 or saved.get("turn") != turn
+        if (not isinstance(saved, dict) or type(saved.get("v")) is not int or saved["v"] not in (1, 2) or saved.get("turn") != turn
                 or saved.get("uid") != uid or saved.get("char_id") != char_id):
             break
         frame = saved.copy()
         digest = frame.pop("digest", None)
         if digest != _hash([chain, did, frame, user["content"], assistant["content"]]):
+            break
+        if not _complete(frame):
             break
         chain = digest
         yield frame
@@ -78,8 +83,131 @@ def _prefix(rows, uid, char_id, did, *, through=None):
             return
 
 
-def available(rows, uid, char_id, did):
-    return [frame["turn"] for frame in _prefix(rows, uid, char_id, did)]
+def _complete(frame):
+    local = frame.get("local")
+    world = frame.get("world")
+    if not isinstance(local, dict) or not isinstance(world, str) or not {"assets", "lucid"} <= frame.keys():
+        return False
+    if not world.startswith("cast_"):
+        return frame["v"] == 1
+    ui = local.get("scene_ui")
+    if (not isinstance(ui, dict) or ui.get("turn") != frame["turn"]
+            or any(type(ui.get(k)) is not bool for k in ("marked", "state_used", "sent"))):
+        return False
+    if frame["v"] == 1:
+        return True
+    return (frame.get("extensions") == {} and isinstance(frame.get("revision"), str)
+            and world == "cast_" + frame["revision"][:24]
+            and {"cast_traits", "cast_performance", "cast_opening_index"} <= local.keys())
+
+
+def _slots(row, frame):
+    saves = row.get("saves", [])
+    if not isinstance(saves, list) or frame["v"] != 2:
+        return
+    for slot, save in enumerate(saves[:8], 1):
+        if not isinstance(save, dict):
+            break
+        ui = save.get("scene_ui")
+        if save.get("digest") != _hash([row["branch_point"]["digest"], slot, ui]):
+            break
+        restored = dict(frame, local=dict(frame["local"], scene_ui=ui))
+        if not _complete(restored):
+            break
+        yield slot, restored
+
+
+def archive_options(rows, uid, char_id, did):
+    turns, saves = [], []
+    worlds = {}
+    incomplete = False
+    for frame in _prefix(rows, uid, char_id, did):
+        turn = frame["turn"]
+        turns.append(turn)
+        row = rows[2 * turn - 1]
+        slots = list(_slots(row, frame))
+        try:
+            _restore(frame, worlds)
+            for _, manual in slots:
+                _restore(manual, worlds)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            incomplete = True
+            break
+        saves.extend(dict(turn=turn, slot=i) for i, _ in slots)
+        raw = row.get("saves", [])
+        if not isinstance(raw, list) or len(raw) != len(slots):
+            incomplete = True
+    result = {"branchable_turns": turns, "saves": saves}
+    if incomplete or not turns or len(turns) * 2 != len(rows):
+        return {"branchable_turns": [], "saves": [], "readonly_reason": "存档不完整或世界版本不兼容，仅供回放。"}
+    return result
+
+
+def save(uid, state):
+    """Bind only the mutable scene to the verified last turn. Replace the file atomically."""
+    did, char = state["dream_id"], state["char_id"]
+    ui = state["scene_ui"]
+    turn = ui["turn"]
+    path = dream_log._tmp_path(uid, char_id=char)
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError
+        lines = path.read_text(encoding="utf8").split("\n")
+        if lines and not lines[-1]:
+            lines.pop()
+        if len(lines) != turn * 2:
+            raise ValueError
+        rows = [json.loads(line) for line in lines]
+        frame = next((f for f in _prefix(rows, uid, char, did) if f["turn"] == turn), None)
+        if not frame or frame["v"] != 2:
+            raise ValueError
+        row = rows[-1]
+        digest = row["branch_point"]["digest"]
+        saves = row.setdefault("saves", [])
+        slots = list(_slots(row, frame))
+        if digest != state["branch_chain"] or not isinstance(saves, list) or len(slots) != len(saves):
+            raise ValueError
+        if any(f["local"]["scene_ui"] == ui for _, f in slots):
+            return
+        if len(saves) >= 8:
+            raise ValueError
+        saves.append(dict(scene_ui=ui, digest=_hash([digest, len(saves) + 1, ui])))
+        lines[-1] = json.dumps(row, ensure_ascii=False)
+        if not safe_write_text(path, "\n".join(lines) + "\n"):
+            raise DreamSessionError(503, "dream_log_write_failed")
+    except DreamSessionError:
+        raise
+    except (OSError, TypeError, ValueError, KeyError) as exc:
+        raise DreamSessionError(409, "dream_save_unavailable") from exc
+
+
+def _restore(frame, worlds):
+    from core.dream import scene_variables, world_loader
+    local = dream_state.get_local_state(frame["local"])
+    if not frame["world"].startswith("cast_"):
+        return local
+    world = frame["world"]
+    if world not in worlds:
+        worlds[world] = world_loader.cast_options(world)
+    options = worlds[world]
+    if not options or (frame["v"] == 2 and options["revision"] != frame["revision"]):
+        raise ValueError("missing world revision")
+    ui = dict(local["scene_ui"])
+    if options.get("variables"):
+        if ui["values"].keys() != scene_variables.initial(options).keys():
+            raise ValueError("incomplete variables")
+        for definition in options["variables"]:
+            variable = scene_variables.Variable.model_validate(definition)
+            variable.display(ui["values"][variable.id])
+    if options.get("clock") and (type(ui.get("time")) is not int or not 0 <= ui["time"] < 2**53):
+        raise ValueError("missing clock")
+    if options.get("events"):
+        from core.dream.scene_events import validate_history
+        validate_history(ui["event_state"], {event["id"] for event in options["events"]}, ui.get("time", 0))
+    # Preserve the used action but never honour a receipt from the parent epoch.
+    if ui.get("receipt"):
+        ui["receipt"] = {k: ui["receipt"][k] for k in ("id", "turn")}
+    return dict(local, scene_ui=ui)
 
 
 def fork(uid, char_id, spec, character):
@@ -91,6 +219,9 @@ def fork(uid, char_id, spec, character):
         raise DreamSessionError(409, "dream_branch_disabled")
     if not isinstance(spec, dict) or type(spec.get("turn")) is not int or spec["turn"] <= 0:
         raise DreamSessionError(422, "dream_branch_turn_invalid")
+    if set(spec) - {"turn", "dream_id", "slot"} or ("slot" in spec and (
+            type(spec["slot"]) is not int or not 1 <= spec["slot"] <= 8)):
+        raise DreamSessionError(422, "dream_branch_slot_invalid")
     turn, source = spec["turn"], validated_dream_id(spec.get("dream_id"))
     state, ok = dream_state.read_state_checked(uid)
     if not ok or state["status"] not in {"REALITY_CHAT", "REALITY_AFTERGLOW", "DREAM_ENTRANCE_AVAILABLE"}:
@@ -109,13 +240,15 @@ def fork(uid, char_id, spec, character):
                     break
         frame = next((f for f in _prefix(rows, uid, char_id, source, through=turn)
                       if f["turn"] == turn), None)
+        if frame and "slot" in spec:
+            frame = next((f for i, f in _slots(rows[-1], frame) if i == spec["slot"]), None)
         if not frame:
             raise DreamSessionError(409, "dream_branch_unavailable")
         settings = load(uid, char_id=char_id)
         presets = settings.get("jailbreak_presets") or [settings.get("jailbreak_preset", "default")]
         if frame["assets"] != _asset_id(character, frame["world"], settings, _load_presets_text(presets)[0]):
             raise DreamSessionError(409, "dream_branch_assets_changed")
-        local = dream_state.get_local_state(frame["local"])
+        local = _restore(frame, {})
     except DreamSessionError:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -128,6 +261,8 @@ def fork(uid, char_id, spec, character):
     if did == source or (archive.parent / f"dream_{did}.jsonl").exists():
         raise DreamSessionError(409, "dream_branch_collision")
     origin = {"dream_id": source, "turn": turn}
+    if "slot" in spec:
+        origin["slot"] = spec["slot"]
     copied = [dream_state.apply_dream_artifact_sentinel({
         "dream_id": did, "role": row["role"], "content": row["content"], "ts": row.get("ts"),
         "branch_from": origin,

@@ -55,6 +55,10 @@ def card(state, *, live=True):
         panel["receipt"] = {k: local["receipt"][k] for k in ("id", "turn")}
     if live and "choices" in allowed and not local["sent"]:
         panel.update(dream_id=state["dream_id"], token=_token(state, int(time.time()) + 600))
+        if turn and state.get("branch_chain") and not state.get("branch_from"):
+            from core.dream import branching
+            if branching.enabled():
+                panel["can_save"] = True
         panel["choices"] = [
             dict(id="ask", action="fill", label="问一问", text="下一班车什么时候到？" if station else "你怎么看？"),
             dict(id="go", action="send", label="走向站台" if station else "继续往前",
@@ -90,6 +94,10 @@ def claim(uid, state, body, active_char):
     if not secrets.compare_digest(token, _token(state, int(prefix))):
         raise invalid
     current = card(state)
+    if current.get("can_save") and choice["id"] == "save" and current["turn"] == choice["turn"]:
+        from core.dream import branching
+        branching.save(uid, state)
+        return ""
     selected = next((c for c in current.get("choices", []) if c["id"] == choice["id"]), None)
     if not selected or current["turn"] != choice["turn"] or selected["action"] == "fill":
         raise invalid
