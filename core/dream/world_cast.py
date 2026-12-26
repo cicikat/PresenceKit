@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core.dream import scene_events, scene_variables, world_authoring, world_loader
 from core.sandbox import get_paths
+from core.dream.world_lore import LorePolicy, ReviewedLore
 
 _UNSAFE = re.compile(r"[<>\x00-\x08\x0b\x0c\x0e-\x1f]|https?://|javascript:|__TAURI__|"
                      r"\b(?:fetch|eval|require)\s*\(|\b(?:window|document)\s*\.|=>", re.I)
@@ -54,6 +55,7 @@ class Cast(BaseModel):
     entries: list[Fragment] = Field(min_length=1, max_length=128)
     capabilities: list[Literal["choices", "status"]] = Field(max_length=2)
 
+    lore: LorePolicy | None = None
     variables: list[scene_variables.Variable] = Field(default_factory=list, max_length=32)
     clock: scene_events.Clock | None = None
     events: list[scene_events.Event] = Field(default_factory=list, max_length=32)
@@ -88,6 +90,7 @@ class Cast(BaseModel):
         labels = {"world": "世界", "job": "本场职业", "outfit": "本场服饰", "history": "本场经历",
                   "voice": "本场表达", "npc": "配角", "goal": "剧情目标"}
         rules, examples, lore = [], [], []
+        residents, texts = [], []
         for row in sorted(self.entries, key=lambda entry: entry.order):
             if performance in {"self", "npc"} and row.kind in {"job", "outfit", "history", "voice", "example"}:
                 continue
@@ -97,8 +100,12 @@ class Cast(BaseModel):
                 line = f"{labels[row.kind]} · {row.text}"
                 if row.constant:
                     rules.append(line)
+                    residents.append(row.text)
                 else:
+                    texts.append(row.text)
                     lore.append(dict(keywords=row.keys, content=line, insertion_order=row.order, regex=False))
+        if self.lore:
+            lore = ReviewedLore(lore, self.lore, residents, texts)
         return "\n".join(rules), "\n".join(examples), lore
 
 
@@ -131,7 +138,7 @@ def publish(plan: Cast, *, confirm: str = "") -> dict:
         raise FileExistsError
     if confirm and not existing:
         rules, examples, lore = plan.render()
-        world_authoring.publish_cast(dest, {**spec, "revision": revision}, rules, examples, lore)
+        world_authoring.publish_cast(dest, {**spec, "revision": revision}, rules, examples, list(lore))
     return dict(world=world, revision=revision, existing=bool(existing), versions=sibling,
                 resident=plan.resident, saved=bool(confirm), label=plan.label)
 

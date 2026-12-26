@@ -186,6 +186,10 @@ def match_dream_lore(
     if not entries:
         return []
 
+    from core.dream.world_lore import ReviewedLore
+    if isinstance(entries, ReviewedLore):
+        return entries.match(user_message, recent_messages)
+
     scan_parts = [user_message]
     if recent_messages:
         for msg in recent_messages[-5:]:
