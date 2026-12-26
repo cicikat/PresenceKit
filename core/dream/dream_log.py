@@ -164,10 +164,14 @@ def prompt_history(uid: str, dream_id: str, state: dict, *, char_id: str):
     return _window(pairs, opening, truncated), count, opening
 
 
-def save_cursor(uid, state, turns, opening, user_msg, reply, *, char_id):
+def save_cursor(uid, state, turns, opening, user_msg, reply, *, char_id, displayed=None):
     path = _tmp_path(uid, char_id=char_id)
     if path.exists():
+        from core.dream.handoff import committed, visible_pairs
+        previous = committed(uid, state)
         state["dream_history_cursor"] = {
+            "visible": visible_pairs(previous + [{"role": "user", "content": user_msg},
+                                                 {"role": "assistant", "content": displayed or reply}]),
             "id": state["dream_id"], "size": path.stat().st_size, "turns": turns,
             "opening": opening or _excerpt([{"role": "user", "content": user_msg},
                                             {"role": "assistant", "content": reply}]),

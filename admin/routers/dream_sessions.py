@@ -122,7 +122,9 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     if not state_ok:
         raise HTTPException(status_code=503, detail="dream_state_unavailable")
     try:
+        from core.dream.handoff import check_revision
         session_control.check_request(current_state, body)
+        check_revision(current_state, body)
         if message.lower() != HARD_EXIT_KEYWORD or "choice" in body:
             session_control.check_active_character(current_state, read_character)
     except session_control.DreamSessionError as exc:
@@ -136,6 +138,7 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
         async with conversation_lock(uid):
             if not ingress.current(view_guard):
                 raise HTTPException(status_code=409, detail="dream_session_mismatch")
+            # ingress.current has re-read the committed version while holding the turn lock.
             if "pace" in body:
                 from core.dream.scenario_pace import change
                 try:

@@ -170,6 +170,8 @@ async def dream_state_get(
     if dream_active:
         save_hud_state(uid, smooth)
 
+    from core.dream.handoff import project
+    base.update(project(uid, state, selected_char, read_character))
     base.update(hud)
     return base
 
