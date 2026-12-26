@@ -877,7 +877,7 @@ async def dream_turn(
         return {"error": "dream_collection_unavailable", "reply": ""}
     if point:
         state["branch_chain"] = point["branch_point"]["digest"]
-    save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id)
+    save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id, displayed=displayed)
     if not write_state(uid, state):
         return {"error": "dream_state_unavailable", "reply": ""}
     if scenario_reconcile_request is not None:

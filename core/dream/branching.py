@@ -323,6 +323,8 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
                      dream_mode=mode, dream_started_at=time.time(), context_snapshot={},
                      frozen_world=frame["world"], lucid_mode=frame["lucid"], branch_from=origin,
                      flow_entries=[])
+        from core.dream.handoff import visible_pairs
+        state["dream_history_cursor"] = dict(id=did, turns=turn, visible=visible_pairs(rows[-12:]))
         if not dream_state.write_state_if_version(uid, state, expected_version=version):
             raise DreamSessionError(409, "dream_session_changed")
     except Exception:
