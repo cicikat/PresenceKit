@@ -366,3 +366,16 @@ test('idle self-defense ignores players and unseen mobs and cancels pending equi
   await new Promise(resolve=>setImmediate(resolve));
   body.tick(); assert.equal(attacks,0); assert.equal(bot.goal,null);
 });
+
+test('an unreachable path retries without abandoning companionship or changing blocks', async () => {
+  const f = fixture(); await f.connect();
+  f.bot.players.owner.entity.position = {distanceTo:()=>8};
+  f.body.submit(f.command('walk','accompany'));
+  f.bot.emit('pk_path_failed');
+  assert.equal(f.body.snapshot().current?.action,'accompany');
+  f.advance(3200); f.body.tick();
+  assert.equal(f.bot.goal,'follow');
+  f.bot.emit('pk_path_failed');
+  f.body.submit(f.command('cancel','stop'));
+  f.advance(3200); f.body.tick(); assert.equal(f.bot.goal,null);
+});

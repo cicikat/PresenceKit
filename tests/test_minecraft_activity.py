@@ -1685,3 +1685,17 @@ async def test_retreat_prevents_new_environment_follow(runtime):
     game["self_preservation"] = None
     assert "accompany" in service.environment_actions(service.binding)
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_only_explicit_trail_request_allows_terrain_changes(runtime):
+    """Ordinary follow and arbitrary action params cannot authorize digging."""
+    service, bridge, _, _ = runtime
+    await service.start()
+    with pytest.raises(MinecraftError, match="invalid_params"):
+        await service.command("follow", {"trail": True})
+    await service.chat("开路跟我走")
+    await service.chat("!pk follow")
+    moves = [d for path, d in bridge.calls if path == "/v1/commands" and d["action"] == "follow"]
+    assert [m["params"] for m in moves] == [{"trail": True}, {}]
+    await service.close()

@@ -1,3 +1,4 @@
+import { followGoal, limitDrops, trailPlanner } from './follow.mjs';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
@@ -45,14 +46,16 @@ async function mineflayerFactory(input) {
   const { default: pvp } = await import('mineflayer-pvp');
   const bot = mineflayer.createBot({ host: input.host, port: input.port, version: input.version, username: input.username, auth: input.auth, profilesFolder: '/auth', hideErrors: true, respawn: false });
   bot.loadPlugin(pf.pathfinder); bot.loadPlugin(pvp.plugin);
-  bot.pkGoals = { follow: (e, r) => new pf.goals.GoalFollow(e, r), near: (p, r) => new pf.goals.GoalNear(p.x, p.y, p.z, r) };
+  bot.pkGoals = { follow: (e, r) => followGoal(bot, new pf.goals.GoalFollow(e, r)), near: (p, r) => new pf.goals.GoalNear(p.x, p.y, p.z, r) };
   bot.on('spawn', () => {
     const moves = new pf.Movements(bot); moves.canDig = false; moves.allow1by1towers = false;
     moves.allowParkour = false; moves.allowFreeMotion = false; moves.maxDropDown = 1;
     // Prefer dry routes and never treat a deep drop into liquid as a safe shortcut.
     moves.infiniteLiquidDropdownDistance = false;
+    limitDrops(moves);
     moves.liquidCost = 6;
     moves.scafoldingBlocks = []; bot.pathfinder.setMovements(moves);
+    bot.pkTrail = trailPlanner(bot, pf);
     bot.pathfinder.searchRadius = 32; bot.pathfinder.thinkTimeout = 1000; bot.pathfinder.tickTimeout = 10;
   });
   bot.on('path_update', result => { if (result.status === 'noPath' || result.status === 'timeout') bot.emit('pk_path_failed'); });
