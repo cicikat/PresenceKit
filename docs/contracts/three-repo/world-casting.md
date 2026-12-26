@@ -78,3 +78,9 @@ GET /dream/scenarios 每个非图本返回 rpg_points 整数（本内可选同�
 模组声明 rpg_views={version:1,player:"basement",character:"attic"}，两处起点必须是已有阶段 ID。GET /dream/rpg/state 在 session.views 增加 {version:1,place:string,together:boolean,auto_left:number,places:string[],private_facts:[{id,value}],witnessed:string[]}。仅返回本人地点、可去地点、自己掌握的事实和公开目击回放。未配置的旧团无此字段，旧客户端仍可手动发言。角色视角由程序单独投影，玩家不能请求角色私密记录。
 
 POST /dream/rpg/turn 复用原字段并可附 action=move|share|auto|stop。lane=kp，move 的 message 是目标地点 ID，share 是本人事实 ID，必须同地才可单条分享。auto 的 message 固定为 auto，每次授权同行者自主行动一轮，连续最多两轮，普通手动轮次重置。stop 的 message 固定为 stop，中断在途自主轮次并等待，不消耗场景版本。同行者意图 JSON 为 {kind:act|check|refuse|share|wait,text:string,fact_id?:string}，自主行动或检定经主持人裁决，拒绝或等待不代行动。分享必须同地且有权。仅按需触发，无后台轮询。
+
+## 地图和物品 v1
+
+可选模组字段 rpg_map 依赖 rpg_views。结构 {version:1,links:[{a,b,key?}],items:[{id,label,kind,owner,tradable?}],quests:[{id,label,steps:[地点 ID]}],supplies:整数}。阶段 ID 作为地点，双向连接，key 指定每次通行要携带的物品。kind 为 key、gear 或 food，owner 为 player、character、drop 或地点 ID，tradable 默认 false。首次战斗胜方获得 drop。移动消耗 1 份个人补给，0 时须先消耗 food 补充 3。任务按 steps 顺序到访推进。
+
+GET /dream/rpg/state 的 session.views 新增可选 map={version:1,visited:string[],routes:[{to,locked:boolean}],inventory:[{id,label,kind,equipped:boolean,tradable:boolean}],ground:[{id,label}],offers:[{id,label}],quests:[{id,label,done:number,total:number}],supplies:number}。places 只列当前地点与相邻地点。仅同地可看对方愿意交换的 offers。沿用 16 的 turn，action 可为 move、pickup、give、take、equip、consume，message 填目标地点或单件物品 ID。give 和 take 要求同地且可交换。装备再次点击卸下。同行者意图可为 {kind:"move",text:目标地点 ID}，受相同通行规则约束。旧端无地图仍可手动发言。
