@@ -42,3 +42,9 @@ events 数组每项含 id、when、changes，可选 once（默认 true）、cool
 ## 存档与分叉 v2
 
 后端与桌面 07 沿用 branching_enabled，默认关闭。可分叉的原创单人世界首轮成功对话后，scene_card 可附 can_save=true。POST /dream/chat 以现有 choice 提交 id=save、turn、token，返回原卡及 saved=true（顶层），不消耗行动。相同状态去重。手动存档随该轮写入当前梦档，正常退出后从 GET /dream/archive/{dream_id} 读取 saves 数组，每项 {turn:正整数,slot:从1开始的整数}。branchable_turns 仍为自动存档。不可恢复的档可返回 readonly_reason 中文短句。POST /dream/enter 的 fork 可加 slot 选择手动存档。恢复开启新线，原档只读。旧桌面和手机忽略可选字段，新桌面对旧后端隐藏手动操作。
+
+## 单人剧本剧情图 v1
+
+09 后端沿用剧本列表、入梦、对话与状态。剧本声明 graph_version: 1，GET /dream/scenarios 的对应行附 graph_version=1。客户端须在 POST /dream/enter 同时传 dream_mode=scenario、script_id 和 scenario_graph_version=1。旧桌面与手机未声明版本时返回 409 和升级提示，旧线性剧本无此要求。图只使用严格阶段。GET /dream/state 的 scenario.graph 返回 version、当前路线获得的公开 clues 和本幕出口不可用时的 hint，不返回候选目的地、未选线索或真相。
+
+首幕为入口，每幕显式 edges 数组，空数组表示终幕。边含 to 和命中编号 on_hit，可选 priority（大者优先，同分按声明顺序）、requires（所需已到访节点列表）、until（本幕第几轮仍可用，含当轮）。节点可有 clue，进入即获得。每轮至多沿一条可用边前进。无可用边时停留并提示；不允许循环。示例见 09 工单。

@@ -35,7 +35,7 @@ _CONTROL_STATUSES = frozenset({"valid", "missing", "invalid"})
 _DETAIL_REASONS = frozenset({
     "arc_target_not_reached",
     "satisfied_without_valid_exit_sign",
-    "stage_lookup_failed",
+    "stage_lookup_failed", "no_graph_exit",
 })
 _RECONCILER_STATUSES = frozenset({"queued", "running", "completed", "failed", "stale", "cancelled"})
 _RECONCILER_TRIGGERS = frozenset({"control_missing", "control_invalid", "stalled", "full_script_sync", "director"})

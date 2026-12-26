@@ -99,6 +99,10 @@ async def dream_state_get(
             "projection": _scenario_projection,
         }
 
+        if (state.get("frozen_script") or {}).get("graph_version"):
+            from core.dream.scenario_graph import projection
+            scenario_info.update(graph=projection(state["frozen_script"], _sc), ending_state=_sc.get("ending_state"))
+
     from core.dream import scene_cards
     base = {
         **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
