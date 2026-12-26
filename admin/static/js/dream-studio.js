@@ -46,18 +46,27 @@ const dreamStudio = (() => {
     const changes = diff(original,doc);
     return !changes.length || confirm('确认覆盖已保存的剧本？\n\n'+changes.join('\n'));
   }
-  const button = (id,title) => '<button type="button" class="btn btn-ghost btn-sm" id="ds-'+id+'">'+title+'</button>';
+  const create = namespace => (tag, attrs={}, ...children) => {
+    const node = namespace ? document.createElementNS(namespace, tag) : document.createElement(tag);
+    for (const [name,value] of Object.entries(attrs)) node.setAttribute(name, value);
+    node.append(...children);
+    return node;
+  };
+  const element = create(null);
+  const svg = create('http://www.w3.org/2000/svg');
+  const button = (id,title) => element('button',{type:'button',class:'btn btn-ghost btn-sm',id:'ds-'+id},title);
   function render() {
     const root = el('studio');
     const token = ++generation;
     const doc = read();
     selected = Math.min(selected,doc.stages.length-1);
     const graph = doc.graph_version === 1;
-    root.innerHTML = '<div class="admin-toolbar"><strong>剧情编排</strong>'+
-      (graph ? '' : button('enable','转为剧情图'))+
-      (_dreamScenarioEditingId ? '' : button('example','载入雨夜庄园'))+
-      button('text','编辑全文 · JSON')+button('check','检查剧本')+'</div>'+
-      '<div id="ds-status" role="status"></div><div id="ds-graph"></div><div id="ds-preview"></div>';
+    const toolbar = element('div', {class:'admin-toolbar'},element('strong', {}, '剧情编排'));
+    if (!graph) toolbar.append(button('enable','转为剧情图'));
+    if (!_dreamScenarioEditingId) toolbar.append(button('example','载入雨夜庄园'));
+    toolbar.append(button('text','编辑全文 · JSON'),button('check','检查剧本'));
+    root.replaceChildren(toolbar,element('div',{id:'ds-status',role:'status'}),
+      element('div',{id:'ds-graph'}),element('div',{id:'ds-preview'}));
     if (el('example')) el('example').onclick = () => {
       if ((read().title || read().id || read().stages.some(s => s.dramatic_task)) && !confirm('用样例替换当前草稿？')) return;
       _applyDreamScenarioDocument(example());
@@ -80,9 +89,9 @@ const dreamStudio = (() => {
     }
     const validate = body => api('POST','/dream/scenarios/validate',body);
     function panel(text, accept, editable=false) {
-      el('preview').innerHTML = (editable ? '<textarea aria-label="剧本 JSON" rows="18"></textarea>' : '<pre></pre>')+
-        (accept ? button('accept','应用到草稿') : '')+button('discard','关闭，不应用');
-      const output = el('preview').firstChild;
+      const output = editable ? element('textarea',{'aria-label':'剧本 JSON',rows:18}) : element('pre');
+      el('preview').replaceChildren(output, ...(accept ? [button('accept','应用到草稿')] : []),
+        button('discard','关闭，不应用'));
       if (editable) output.value = text;
       else output.textContent = text;
       el('discard').onclick = () => el('preview').replaceChildren();
@@ -123,9 +132,14 @@ const dreamStudio = (() => {
     }
     el('check').onclick = () => run();
     if (!graph) return;
-    el('graph').innerHTML = '<p>拖动节点排版，点击编辑出口。空出口表示终幕。完成信号按文本顺序编号 E1、E2…</p>'+
-      '<div id="ds-scroll"><div id="ds-board"><svg aria-hidden="true"></svg></div></div><div id="ds-inspect"></div>';
-    const board = el('board');
+    const links = svg('g');
+    const arrow = svg('marker', {id:'ds-arrow',markerWidth:7,markerHeight:7,refX:6,refY:3,orient:'auto'},
+      svg('polygon', {points:'0 0,6 3,0 6',fill:'currentColor'}));
+    const board = element('div', {id:'ds-board'},
+      svg('svg', {'aria-hidden':'true'},svg('defs', {}, arrow),links));
+    el('graph').replaceChildren(
+      element('p', {}, '拖动节点排版，点击编辑出口。空出口表示终幕。完成信号按文本顺序编号 E1、E2…'),
+      element('div',{id:'ds-scroll'},board),element('div',{id:'ds-inspect'}));
     const points = doc.stages.map((s,i) => {
       const fallback = {x:20+(i%4)*180,y:24+Math.floor(i/4)*100};
       const p = s.layout;
@@ -140,9 +154,10 @@ const dreamStudio = (() => {
         const a = points[i], b = points[nodes.findIndex(s=>s.id===edge.to)];
         if (!b) return;
         const x = a.x+70, y = a.y+45, end = b.x+70;
-        paths.push('<path d="M '+x+' '+y+' C '+x+' '+(y+60)+' '+end+' '+(b.y-60)+' '+end+' '+b.y+'" marker-end="url(#ds-arrow)"/>');
+        paths.push(svg('path', {d:'M '+x+' '+y+' C '+x+' '+(y+60)+' '+end+' '+(b.y-60)+' '+end+' '+b.y,
+          'marker-end':'url(#ds-arrow)'}));
       }));
-      board.firstChild.innerHTML = '<defs><marker id="ds-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><polygon points="0 0,6 3,0 6" fill="currentColor"/></marker></defs>'+paths.join('');
+      links.replaceChildren(...paths);
     }
     const buttons = points.map((p,i) => {
       const node = document.createElement('button');
@@ -184,9 +199,9 @@ const dreamStudio = (() => {
       buttons.forEach((b,k) => b.setAttribute('aria-pressed',String(k===i)));
       el('preview').replaceChildren();
       const form = el('inspect'), current = rows()[i]._stageSource;
-      form.innerHTML = '<div class="admin-toolbar"><strong></strong>'+button('goto','编辑幕文')+
-        button('add-edge','＋ 出口')+button('rehearse','单幕试演')+button('draft','AI 草稿预览')+'</div>';
-      form.firstChild.firstChild.textContent = read().stages[i].id;
+      form.replaceChildren(element('div', {class:'admin-toolbar'},
+        element('strong', {}, read().stages[i].id), button('goto','编辑幕文'),
+        button('add-edge','＋ 出口'),button('rehearse','单幕试演'),button('draft','AI 草稿预览')));
       el('goto').onclick = () => rows()[i].querySelector('[data-stage-name]').focus();
       el('rehearse').onclick = () => run('rehearse');
       el('draft').onclick = () => run('draft');
@@ -222,7 +237,7 @@ const dreamStudio = (() => {
       });
       for (const [key,ref,label] of [['variables','variable_ids','变量'],['npcs','npc_ids','NPC'],['assets','asset_ids','素材']]) {
         const group = document.createElement('fieldset');
-        group.innerHTML = '<legend>'+label+' · 本幕引用</legend>';
+        group.append(element('legend', {}, label+' · 本幕引用'));
         (studio.source[key] || []).forEach(item => {
           const tag = document.createElement('label');
           const check = document.createElement('input');
