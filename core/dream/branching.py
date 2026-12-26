@@ -54,7 +54,7 @@ def checkpoint(uid, state, character, settings, preset, local, turn, user_msg, r
                  "local": local}
         if graph:
             frame.update(v=3, revision=_hash(script), scenario_core=state["scenario_core"],
-                         collection_run=state.get("collection_run", {}))
+                         collection_run=state.get("collection_run", {}), pace=state.get("story_pace"))
         elif world.startswith("cast_"):
             from core.dream.world_loader import cast_options
             frame.update(v=2, revision=cast_options(world)["revision"], extensions={})
@@ -217,6 +217,13 @@ def _restore(frame, worlds):
             raise ValueError("incomplete graph save")
         from core.dream.scenario_collection import validate_run
         validate_run(script, core, frame["collection_run"])
+        pace = frame.get("pace")
+        if pace is not None:
+            from core.dream.scenario_pace import NOTES
+            if (not isinstance(pace, dict) or pace.keys() != {"mode", "paused"}
+                    or pace["mode"] not in NOTES or type(pace["paused"]) is not bool):
+                raise ValueError("invalid story pace")
+            local["story_pace"] = pace
         return dict(local, scenario_core=core, frozen_script=script, scenario_injection_mode="strict_stage",
                     collection_run=frame["collection_run"])
     if not frame["world"].startswith("cast_"):

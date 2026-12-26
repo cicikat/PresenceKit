@@ -514,7 +514,9 @@ def build_dream_prompt(
     # ── D8: dream_director ───────────────────────────────────────────────────
     if _scenario_profile:
         from core.dream.scenario_profile import SCENARIO_DIRECTOR
-        _d8 = _pt('# D8S·剧本导演注记\n') + _pt(SCENARIO_DIRECTOR).format(name=char_name)
+        pacing = (scenario_core or {}).get("_pace")
+        _d8 = (pacing + " 不代替用户选择，不泄露未公开剧情，保留原有表达格式。"
+               if pacing else _pt('# D8S·剧本导演注记\n') + _pt(SCENARIO_DIRECTOR).format(name=char_name))
     else:
         _d8_raw = _D8_DREAM_DIRECTOR_NON_LUCID if lucid_mode == "non_lucid" else _D8_DREAM_DIRECTOR
         _d8 = _pt('# D8·梦境导演注记\n') + _pt(_d8_raw).format(name=char_name)
@@ -861,6 +863,8 @@ def _format_scenario_layer(
         if not stage:
             logger.warning("[dream_prompt] DS stage %r not found in script %r", stage_id, script_id)
             return ""
+        if scenario_core.get("_hold"):
+            return scenario_core["_pace"]
         parts: list[str] = [_pt('【本轮必须遵循】')]
         if scenario_core.get("ending_state") == "completed":
             parts.append(_pt('【剧本状态：所有阶段已完成 — Scenario Completed】'))
@@ -868,11 +872,12 @@ def _format_scenario_layer(
         parts.append((_pt('当前阶段：') + f"{stage.get('name', stage_id)}"))
         if task := stage.get("dramatic_task", "").strip():
             parts.append((_pt('戏剧任务：\n') + f'{task}'))
-        if pressure := stage.get("entry_pressure", "").strip():
-            parts.append((_pt('入场压力：\n') + f'{pressure}'))
-        parts.append(
-            _pt('【本轮行动契约】\n保持当前阶段赋予角色的公开立场。不要把内在关心自动写成退让、放弃目标或解除限制。\n除非这一轮自然处于观察或停顿节点，否则回复必须包含至少一个会改变现场状态、信息、距离、资源或选择空间的具体角色行动；只有口头威胁、重复警告或气氛描写不算行动推进。\n行动不得越过本阶段的禁止事项，也不得替用户决定动作、感受或台词。')
-        )
+        if not scenario_core.get("_free"):
+            if pressure := stage.get("entry_pressure", "").strip():
+                parts.append((_pt('入场压力：\n') + f'{pressure}'))
+            parts.append(
+                _pt('【本轮行动契约】\n保持当前阶段赋予角色的公开立场。不要把内在关心自动写成退让、放弃目标或解除限制。\n除非这一轮自然处于观察或停顿节点，否则回复必须包含至少一个会改变现场状态、信息、距离、资源或选择空间的具体角色行动；只有口头威胁、重复警告或气氛描写不算行动推进。\n行动不得越过本阶段的禁止事项，也不得替用户决定动作、感受或台词。')
+            )
 
         if script.get("graph_version"):
             from core.dream.scenario_graph import projection
@@ -932,7 +937,7 @@ def _format_scenario_layer(
             for item in (scenario_core.get("last_blocked_events") or [])
             if str(item).strip()
         ]
-        if scenario_core.get("recovery_pending") and blocked_events:
+        if not scenario_core.get("_free") and scenario_core.get("recovery_pending") and blocked_events:
             task = str(stage.get("dramatic_task") or "").strip()
             recovery_parts = [
                 _pt('【接住刚才的意图】'),
@@ -950,8 +955,8 @@ def _format_scenario_layer(
 
         # Drift pressure is based on consecutive stalled turns, not total
         # turns.  Only the current stage's pressure can be injected.
-        dp = stage.get("drift_pressure")
-        stall_turns = int(scenario_core.get("stall_turns", 0) or 0)
+        dp = None if scenario_core.get("_free") else stage.get("drift_pressure")
+        stall_turns = 0 if scenario_core.get("_free") else int(scenario_core.get("stall_turns", 0) or 0)
         if dp and isinstance(dp, dict):
             after_turns = dp.get("after_turns")
             instruction = (dp.get("instruction") or "").strip()

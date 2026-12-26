@@ -506,11 +506,14 @@ async def dream_turn(
     scenario_prompt_core: dict[str, Any] | None = None
     scenario_recovery_injected = False
     scenario_reconcile_request: dict[str, Any] | None = None
+    from core.dream.scenario_pace import direction
+    pacing = direction(state, user_msg)
     if state.get("scenario_core"):
         from core.dream.scenario_reconciler import visible_clue
         scenario_prompt_core = {
             "_director_clue": visible_clue(state),
             **state["scenario_core"],
+            **pacing,
             "_script": state.get("frozen_script"),
             "_arc_mode": settings.get("scenario_arc_mode", "linear"),
             "_tension_bucket": _bucket_for_scenario(current_yexuan_tension),
@@ -640,7 +643,7 @@ async def dream_turn(
     from core.dream.dream_flow import generate_flow_entries, apply_flow_entries
     state = apply_flow_entries(state, generate_flow_entries(_prev_flow_state, state))
     # Scenario progression update (stage turns + deterministic Brief 166 decision)
-    if state.get("dream_mode") == "scenario" and state.get("scenario_core"):
+    if state.get("dream_mode") == "scenario" and state.get("scenario_core") and not pacing.get("_hold"):
         from core.dream.scenario_core import ScenarioCore
         from core.dream.scenario_loader import get_next_stage, get_stage, load_script
 
@@ -738,7 +741,7 @@ async def dream_turn(
             next_stall_turns = max(0, sc.stall_turns - 1)
         else:
             next_stall_turns = sc.stall_turns + 1
-        observation["stall_turns"] = next_stall_turns
+        observation["stall_turns"] = 0 if pacing.get("_free") else next_stall_turns
         observation["recovery_pending"] = bool(
             normalized["status"] == "valid" and normalized.get("blocked_events")
         )
@@ -793,7 +796,7 @@ async def dream_turn(
             logger.warning("[dream_pipeline] scenario progress audit failed: %s", _audit_exc)
         directed = (state.get("frozen_script") or {}).get("director") is True and scenario_injection_mode == "strict_stage"
         reconcile = next_stage is not None and not (state.get("frozen_script") or {}).get("graph_version")
-        if not _did_advance and (directed or reconcile) and not exit_accepted:
+        if not _did_advance and (directed or reconcile) and not exit_accepted and not pacing.get("_free"):
             try:
                 from core.dream.scenario_reconciler import stall_threshold
 
@@ -850,7 +853,7 @@ async def dream_turn(
     if state.get("dream_mode") == "scenario":
         state["last_assistant_turn_id"] = assistant_turn_id
     pending_collection = None
-    if state.get("collection_run"):
+    if state.get("collection_run") and not pacing.get("_hold"):
         from core.dream import scenario_collection
         try:
             pending_collection = scenario_collection.prepare(uid, state)

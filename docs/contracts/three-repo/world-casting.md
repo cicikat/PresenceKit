@@ -56,3 +56,7 @@ events 数组每项含 id、when、changes，可选 once（默认 true）、cool
 图可选 collection={carry:["badge"],endings:[{id:"truth",kind:"hidden",title:"钟声",text:"找到了日记。",art:"moon",requires:["diary"],reward:"badge"},{id:"late",kind:"missed",title:"错过",text:"只剩雨声。",art:"rain",requires:["stairs"]},{id:"home",kind:"normal",title:"归途",text:"天亮了。",art:"dawn"}]}。按声明顺序匹配已访问节点，最后必须是无条件普通结局，reward 可省略。art 限 moon、rain、dawn 三幅桌面本地原创插图。仅 carry 中声明的奖励进入新周目。已读和画廊按用户、角色、剧本版本隔离。
 
 GET /dream/state 顶层可选 galleries，按 script_id 索引，每本 {endings:[{id,kind,title,text,art}],read:[节点id],rewards:[奖励id]}，仅返回已解锁内容。进行中 scenario.graph 另有 read 布尔值（入场前已读）、items 字符串数组、可选 ending 同上述单个结局。桌面可在选本处打开结局插图库并回看正文，已读跳过仅快进阅读展示，不提交对话或重新结算。旧线性剧本无变化。
+
+## 剧情图主线节奏 v1
+
+后端与桌面 11。GET /dream/state 在 scenario.graph.pace 返回 {mode:"guided",paused:false,version:当前状态版本}。桌面通过 dream_scene_action 的 fork=false，POST /dream/chat 仅传 {dream_id,pace:{mode,paused,version}}，mode 可为 free、guided、strict。成功返回 {dream_id,pace}，不生成对白。版本、场次或当前角色改变返回 409，应刷新显示。旧客户端未见此字段不显示控制，旧线性剧本不变。设置独立于剧本可见范围，每次新开图默认引导。暂停时仍可交谈和退出，不计入本幕期限、停滞和已读，也不触发导演。恢复后下一轮再判断。
