@@ -101,7 +101,10 @@ async def dream_state_get(
 
         if (state.get("frozen_script") or {}).get("graph_version"):
             from core.dream.scenario_graph import projection
+            from core.dream.scenario_pace import view as pace_view
             scenario_info.update(graph=projection(state["frozen_script"], _sc), ending_state=_sc.get("ending_state"))
+            if pace := pace_view(state):
+                scenario_info["graph"]["pace"] = pace
 
     from core.dream import scene_cards, scenario_collection
     if scenario_info and "graph" in scenario_info and state.get("collection_run"):
