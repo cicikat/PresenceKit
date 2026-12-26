@@ -38,3 +38,7 @@ GET /dream/world-casts 的每个世界可额外返回 performances 数组。每�
 plan 可选 clock，示例 `{"start":1070,"step":10}`，从第 1 天零点计分钟。每次成功对话推进一次。状态操作处理事件但不走时。可选公开布尔变量 paused 为真时暂停推进和事件，恢复后没有补时。回放和查询只读。scene_card.time 显示第几天及 HH:MM，事件观测 scene_card.timeline 仅含每轮末尾最多 16 个已触发事件的序号与分钟，不返回条件和变量。没有 clock 或 events 的旧世界沿用原叙事。
 
 events 数组每项含 id、when、changes，可选 once（默认 true）、cooldown（分钟，默认 0）、daily（默认 false，启用时须 once=false）。条件为 `{"id":"$minute","op":"ge","value":1080}` 或 all、any 数组、not 单条件嵌套。id 为变量或 $minute（当天分钟）、$day（从 1 开始）、$time（总分钟）。比较 eq、ne、lt、le、gt、ge。事件按声明顺序以 director 权限写入，后项读取前项结果，重新扫描至稳定，超过 32 次触发整批回滚。重复事件需条件先失效再满足，daily 每日最多触发一次。动作可附 when，限玩家可见条件，未满足时隐藏。
+
+## 存档与分叉 v2
+
+后端与桌面 07 沿用 branching_enabled，默认关闭。可分叉的原创单人世界首轮成功对话后，scene_card 可附 can_save=true。POST /dream/chat 以现有 choice 提交 id=save、turn、token，返回原卡及 saved=true（顶层），不消耗行动。相同状态去重。手动存档随该轮写入当前梦档，正常退出后从 GET /dream/archive/{dream_id} 读取 saves 数组，每项 {turn:正整数,slot:从1开始的整数}。branchable_turns 仍为自动存档。不可恢复的档可返回 readonly_reason 中文短句。POST /dream/enter 的 fork 可加 slot 选择手动存档。恢复开启新线，原档只读。旧桌面和手机忽略可选字段，新桌面对旧后端隐藏手动操作。

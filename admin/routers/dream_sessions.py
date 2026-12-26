@@ -124,9 +124,10 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
                 try:
                     message = scene_cards.claim(uid, current_state, body, read_character().active_character_id)
                 except session_control.DreamSessionError as exc:
-                    raise HTTPException(409, detail=exc.detail) from None
+                    raise HTTPException(exc.status_code, detail=exc.detail) from None
                 if not message:
-                    return {"dream_id": ingress.dream_id, "reply": "", "scene_card": scene_cards.card(current_state)}
+                    saved = {"saved": True} if body["choice"]["id"] == "save" else {}
+                    return {"dream_id": ingress.dream_id, "reply": "", "scene_card": scene_cards.card(current_state), **saved}
             result = await dream_turn(uid, message, view_guard=view_guard)
 
     scenario_reconcile_request = result.pop("scenario_reconcile_request", None)
