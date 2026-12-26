@@ -61,3 +61,32 @@ def test_rpg_turn_lanes_idempotency_and_archive(sandbox, monkeypatch):
         replay = client.get(f"/dream/archive/{dream_id}")
         assert replay.status_code == 200
         assert replay.json()["metadata"]["dream_mode"] == "rpg"
+
+
+def test_reconnect_after_lost_roll_response(sandbox, monkeypatch):
+    """A reconnect must recover the committed roll even after revision advanced."""
+    from tests.test_dream_rpg_engine import _roll
+    from core.dream.rpg_store import read_dice
+
+    app, did = _app(monkeypatch)
+
+    async def kp(*args, **kwargs):
+        return json.dumps(_roll())
+
+    monkeypatch.setattr("core.llm_client.chat", kp)
+    body = dict(dream_id=did, request_id="snow", lane="kp", message="调查照片",
+                expected_scene_revision=0)
+    with TestClient(app) as client:
+        client.post("/dream/rpg/turn", json=body)  # lose the response
+    with TestClient(app) as client:
+        session = client.get("/dream/rpg/state").json()["session"]
+        assert session["dream_id"] == did and session["scene_revision"] == 1
+        recovered = client.post("/dream/rpg/turn", json=body).json()
+        assert recovered["status"] == "completed"
+        dice = read_dice(UID, did, char_id=DEFAULT_CHAR_ID)
+        assert len(dice) == 1 and recovered["dice_roll_ids"] == [dice[0]["dice_id"]]
+        rows = client.get("/dream/rpg/transcript", params={"dream_id": did}).json()["items"]
+        assert [r["correlation_id"] for r in rows if r["kind"] == "resolution"] == ["snow"]
+        conflict = client.post("/dream/rpg/turn", json=dict(body, request_id="another"))
+        assert conflict.status_code == 409
+        assert conflict.json()["detail"]["code"] == "RPG_REVISION_CONFLICT"

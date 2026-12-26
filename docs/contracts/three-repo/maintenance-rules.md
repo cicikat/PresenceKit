@@ -39,13 +39,17 @@ prompt text, evidence body, or complete receipt/event-ID inventory is exposed.
 # Briefs 219-222 / RPG Dream backend contract
 
 `GET /dream/capabilities`, `GET /dream/rpg/state`, and
-`GET /observability/dream-rpg` are backend contracts only. `POST /dream/enter`
+`GET /observability/dream-rpg` are backend contracts. `POST /dream/enter`
 accepts `dream_mode="rpg"` with a required existing Scenario `script_id`; while
 active, `POST /dream/chat` returns `RPG_ENDPOINT_REQUIRED` (409). The v1
 gameplay, transcript, correction, archive, and capability endpoints are
 backend REST contracts documented in `docs/contracts/rpg-dream-api.md` and
-`docs/contracts/rpg-dream-client-guide.md`. Desktop remains **open: client not
-implemented** and must consume generated OpenAPI; mobile remains **open: no v1
+`docs/contracts/rpg-dream-client-guide.md`. Desktop reads the active dream ID and revision from `session` in state.
+After a lost reply, check transcript by `correlation_id` and obtain the
+stored receipt by replaying the identical turn (same request ID and original
+revision). A user entry alone does not confirm adjudication. A revision
+conflict requires refresh and explicit confirmation. Hide RPG when capability
+discovery is unavailable. Mobile remains **open: no v1
 UI consumer**. There is no RPG WebSocket or relay contract.
 
 # Brief 216 / MER-11 backend-only control and observability closure
