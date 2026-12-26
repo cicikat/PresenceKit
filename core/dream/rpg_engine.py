@@ -16,7 +16,7 @@ from pydantic import ValidationError
 from core.dream.rpg_dice import generate_seed, resolve_roll
 from core.dream.rpg_models import KpProposal, RpgCore
 from core.dream.rpg_projection import derive_snapshot
-from core.dream import rpg_store
+from core.dream import rpg_party, rpg_store
 
 _LOCKS: dict[tuple[str, str, str], threading.RLock] = defaultdict(threading.RLock)
 
@@ -32,8 +32,39 @@ def session_lock(uid: str, dream_id: str, char_id: str) -> threading.RLock:
 
 
 def _digest(proposal: KpProposal) -> str:
-    raw = json.dumps(proposal.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+    data = proposal.model_dump(mode="json")
+    if proposal.roll_spec:
+        # Old receipts predate the optional actor and skill fields.
+        data["roll_spec"] = proposal.roll_spec.model_dump(exclude_none=True)
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def _apply_cards(core: RpgCore, proposal: KpProposal) -> KpProposal:
+    try:
+        party = rpg_party.view(core, "kp")
+    except ValueError:
+        raise RpgKernelError("RPG_SESSION_UNCERTAIN") from None
+    spec = proposal.roll_spec
+    if party is None:
+        if spec and (spec.actor or spec.skill):
+            raise RpgKernelError("RPG_INVALID_PROPOSAL")
+        return proposal
+    if any(rpg_party.echoes_background(party, text) for text in (proposal.check_type, proposal.reason_code)):
+        raise RpgKernelError("RPG_INVALID_PROPOSAL")
+    for branch in proposal.outcome_branches.values():
+        projections = branch.projections
+        for item in (*projections.public, *projections.character, *projections.player,
+                     *projections.kp_private, *branch.scene_updates):
+            key = item.key if hasattr(item, "key") else item.fact_id
+            if rpg_party.echoes_background(party, item.value) or rpg_party.echoes_background(party, key):
+                raise RpgKernelError("RPG_INVALID_PROPOSAL")
+    if spec is None:
+        return proposal
+    if not spec.actor or not spec.skill:
+        raise RpgKernelError("RPG_INVALID_PROPOSAL")
+    modifier = party[spec.actor]["skills"][spec.skill]
+    return proposal.model_copy(update={"roll_spec": spec.model_copy(update={"modifier": modifier})})
 
 
 def _validate_scene(core: RpgCore, scene_id: str | None) -> None:
@@ -208,6 +239,7 @@ def apply_proposal(
         core, health = rpg_store.load(uid, dream_id, char_id=char_id)
         if core is None or health != "ok":
             raise RpgKernelError("RPG_SESSION_UNAVAILABLE")
+        proposal = _apply_cards(core, proposal)
         digest = _digest(proposal)
         receipts, receipts_health = rpg_store.load_receipts_with_health(uid, dream_id, char_id=char_id)
         events, events_health = rpg_store.read_events_with_health(uid, dream_id, char_id=char_id)
@@ -262,7 +294,7 @@ def apply_proposal(
                     "schema_version": 1, "dice_id": "dice_" + uuid.uuid4().hex,
                     "dream_id": dream_id, "round_id": core.active_round_id or f"round_{core.next_round_seq}",
                     "branch_id": core.active_branch_id or "root", "request_id": proposal.request_id,
-                    "proposal_digest": digest, "ts": time.time(), "roll_spec": proposal.roll_spec.model_dump(),
+                    "proposal_digest": digest, "ts": time.time(), "roll_spec": proposal.roll_spec.model_dump(exclude_none=True),
                     **rolled.audit_dict(),
                 }
             receipt = {**receipt, "outcome": outcome}

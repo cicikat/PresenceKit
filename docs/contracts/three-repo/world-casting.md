@@ -60,3 +60,9 @@ GET /dream/state 顶层可选 galleries，按 script_id 索引，每本 {endings
 ## 剧情图主线节奏 v1
 
 后端与桌面 11。GET /dream/state 在 scenario.graph.pace 返回 {mode:"guided",paused:false,version:当前状态版本}。桌面通过 dream_scene_action 的 fork=false，POST /dream/chat 仅传 {dream_id,pace:{mode,paused,version}}，mode 可为 free、guided、strict。成功返回 {dream_id,pace}，不生成对白。版本、场次或当前角色改变返回 409，应刷新显示。旧客户端未见此字段不显示控制，旧线性剧本不变。设置独立于剧本可见范围，每次新开图默认引导。暂停时仍可交谈和退出，不计入本幕期限、停滞和已读，也不触发导演。恢复后下一轮再判断。
+
+## 跑团人物卡 v1
+
+GET /dream/scenarios 每个非图本返回 rpg_points 整数（本内可选同名字段，6–12，默认 9）。桌面见此字段在跑团入梦前展示建团向导。POST /dream/enter 在 dream_mode=rpg 时可附 rpg_party={version:1,player:卡,character:卡}，提交即确认。卡字段为 job、trait（必填各 1–40 字），background（私人背景 0–500 字），attributes={body,mind,agility}，skills={observe,persuade,fight}。六项均为 0–5 整数，每张卡合计等于模组点数。后端新增每卡 hp=10+body、sanity=10+mind、statuses=[]，冻结创建版本。GET /dream/state 仅活动跑团增加 rpg_party，结构同上，移除 character.background。角色请求看不到 player.background，主持人可见双方。未配置不返回该键，旧端和手机不传沿用旧团逻辑，旧团可回放。
+
+有卡时，主持人检定须带 roll_spec.actor（player 或 character）及 roll_spec.skill（observe、persuade、fight），程序取该行动者卡上数值替换 modifier。背景和冻结卡保存在当前角色的跑团目录，不进入公开事件、现实角色卡和日志。
