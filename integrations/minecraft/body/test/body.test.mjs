@@ -8,7 +8,7 @@ function fixture() {
   let clock = 1000; const bot = new EventEmitter(); const pos = { x: 0, y: 64, z: 0, distanceTo: () => 1 };
   Object.assign(bot, { username: 'BodyFixture', players: { owner: { uuid: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', entity: { position: pos } } }, entity: { position: pos }, health: 20, food: 20, entities: {}, inventory: { items: () => [], emptySlotCount: () => 4 }, pkGoals: { follow: () => 'follow', near: () => 'near' }, pathfinder: { setGoal: g => { bot.goal = g; } }, pvp: { stop: () => {}, attack: () => {} }, clearControlStates: () => {}, quit: () => { bot.quitCalled = true; }, chat: t => { bot.sent = t; } });
   const body = new Body(async () => bot, { now: () => clock });
-  return { bot, body, advance: ms => { clock += ms; }, connect: async () => { await body.connect({ session_id: 'fixture_session', host: 'localhost', port: 25565, version: '1.21.1', username: 'BodyFixture', auth: 'offline', owner_uuid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }); bot.emit('spawn'); }, command: (id, action, params = {}) => ({ session_id: 'fixture_session', connection_epoch: body.epoch, command_id: id, action, params, expires_at: clock + 10000 }) };
+  return { bot, body, advance: ms => { clock += ms; }, connect: async (permissions = {}) => { await body.connect({ ...permissions, session_id: 'fixture_session', host: 'localhost', port: 25565, version: '1.21.1', username: 'BodyFixture', auth: 'offline', owner_uuid: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }); bot.emit('spawn'); }, command: (id, action, params = {}) => ({ session_id: 'fixture_session', connection_epoch: body.epoch, command_id: id, action, params, expires_at: clock + 10000 }) };
 }
 test('buoyancy works while idle, after path control resets and owner stop, and releases on land', async () => {
   const f = fixture(); await f.connect();
@@ -185,7 +185,7 @@ test('canceling a shared plan stops locally and discards older queued requests',
   assert.throws(() => f.body.submit({...f.command('late','follow'), owner_stop_revision:0}), /owner_stopped_since_snapshot/);
 });
 test('rejects arbitrary fields and server commands but low health does not freeze movement', async () => {
-  const f = fixture(); await f.connect();
+  const f = fixture(); await f.connect({allow_defend:true});
   assert.throws(() => f.body.submit({ ...f.command('x', 'stop'), shell: 'bad' }), /invalid_fields/);
   assert.throws(() => f.body.submit(f.command('say', 'say', { text: '/op player' })), /invalid_chat/);
   assert.equal(f.body.submit(f.command('defend-empty', 'defend')).error, 'weapon_unavailable');
@@ -238,7 +238,7 @@ test('collection verifies inventory and return; stop invalidates pending digging
 });
 
 test('approach finishes near owner; protection follows and cannot chase past its local radius', async () => {
-  const f = fixture(); await f.connect();
+  const f = fixture(); await f.connect({allow_defend:true});
   f.body.submit(f.command('near', 'approach')); f.body.tick();
   assert.equal(f.body.receipts.get('near').status,'succeeded');
   f.bot.inventory.items = () => [{name:'stone_sword',maxDurability:131,durabilityUsed:0}];
@@ -312,4 +312,57 @@ test('a new connection has no pending owner messages from a previous game', asyn
   f.body.disconnect();
   await f.connect();
   assert.equal(f.body.snapshot().event_seq, 0);
+});
+
+test('companionship fights only with permission, breaks off for danger and resumes after safety', async () => {
+  for (const enabled of [false, true]) {
+    const f = fixture(); await f.connect({allow_defend:enabled});
+    const {bot,body} = f;
+    if (!enabled) assert.throws(() => body.submit(f.command('guard','protect')), /capability_disabled/);
+    const point = (x,y,z) => ({x,y,z, offset:(a,b,c)=>point(x+a,y+b,z+c),
+      floored:()=>point(Math.floor(x),Math.floor(y),Math.floor(z)),distanceTo:p=>Math.hypot(x-p.x,y-p.y,z-p.z)});
+    bot.entity.position = point(0,64,0);
+    bot.players.owner.entity.position = point(9,64,0);
+    bot.blockAt = p => p.x < -3 ? null : p.y < 64 ? {name:'stone',boundingBox:'block'} : {name:'air'};
+    bot.pkGoals.near = p => p;
+    bot.inventory.items = () => [{name:'iron_sword',maxDurability:250,durabilityUsed:0}];
+    bot.equip = async item => {bot.heldItem = item;};
+    bot.pvp.attack = e => {bot.pvp.target=e;};
+    bot.pvp.stop = () => {bot.pvp.target=null;};
+    body.submit(f.command('walk','accompany'));
+    bot.entities[1] = {id:1,name:'zombie',position:point(2,64,0)};
+    body.tick(); await new Promise(r=>setImmediate(r)); body.tick();
+    if (enabled) assert.equal(bot.pvp.target,bot.entities[1]);
+    else { assert.ok(!bot.pvp.target); assert.ok(bot.goal.x < 0 && bot.goal.x >= -3); }
+    bot.entities[3] = {id:3,name:'husk',position:point(3,64,0)};
+    body.tick(); assert.ok(!bot.pvp.target); assert.ok(bot.goal.x < 0);
+    delete bot.entities[3];
+    bot.health = 6; body.tick();
+    assert.ok(!bot.pvp.target); assert.ok(bot.goal.x < 0);
+    bot.health = 20; bot.entities[2] = {id:2,name:'creeper',position:point(3,64,0)};
+    body.tick(); assert.ok(!bot.pvp.target);
+    assert.ok(body.snapshot().game.threats.some(t=>t.name==='creeper'));
+    bot.entities={}; f.advance(2500); body.tick(); assert.equal(bot.goal,'follow');
+    bot.entities[2]={id:2,name:'creeper',position:point(2,64,0)};
+    body.tick(); bot.emit('chat','owner','停下'); body.tick();
+    assert.equal(bot.goal,null); assert.ok(!bot.pvp.target);
+  }
+});
+
+test('idle self-defense ignores players and unseen mobs and cancels pending equipment on stop', async () => {
+  const f = fixture(); await f.connect({allow_defend:true});
+  const {bot,body} = f;
+  bot.entities[1] = {name:'zombie',type:'player',position:bot.entity.position};
+  bot.entities[2] = {name:'zombie',type:'mob',position:bot.entity.position};
+  bot.canSeeEntity = e => e !== bot.entities[2];
+  bot.inventory.items = () => [{name:'iron_sword',maxDurability:250,durabilityUsed:0}];
+  let attacks = 0;
+  bot.pvp.attack = () => { attacks++; };
+  bot.equip = async () => {};
+  body.tick(); assert.equal(body.snapshot().game.self_preservation,null);
+  bot.canSeeEntity = () => true;
+  body.tick(); assert.equal(body.snapshot().game.self_preservation,'fight');
+  body.submit(f.command('stop','stop'));
+  await new Promise(resolve=>setImmediate(resolve));
+  body.tick(); assert.equal(attacks,0); assert.equal(bot.goal,null);
 });

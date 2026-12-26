@@ -1,7 +1,9 @@
 """Use an existing SSH host entry to tunnel the game and sync validated Figura packs."""
 import argparse
 import base64
+import hashlib
 import json
+from zipfile import BadZipFile, ZipFile
 import os
 from pathlib import Path
 import re
@@ -127,10 +129,21 @@ def sync(key, reader, writer, *, tunnel, game=None):
     if receive(reader) != "ready":
         raise ValueError("Wardrobe sync failed")
     print("Ready. Figura wardrobe connected.", flush=True)
+    # The sync script can be newer than the mod actually installed in this instance.
+    try:
+        with ZipFile(w.instances()[key][1] / "mods" / "presence-wardrobe.jar") as jar:
+            names_supported = "presence/mixin/BadgeMixin.class" in jar.namelist()
+    except (KeyError, OSError, BadZipFile):
+        names_supported = False
+    translated = None
     live = w.root() / (key + ".live")
     try:
         while tunnel.poll() is None and (game is None or game.poll() is None):
-            send(writer, {"ack": recent(key, ".seen", ACK)})
+            ack = recent(key, ".seen", ACK)
+            if translated and ack.startswith(translated[0] + "\n"):
+                ack = translated[1] + ack[64:]
+            send(writer, {"ack": ack})
+            translated = None
             lease = receive(reader)
             if lease:
                 if not LEASE.fullmatch(lease):
@@ -140,6 +153,11 @@ def sync(key, reader, writer, *, tunnel, game=None):
                 send(writer, missing)
                 for k in missing:
                     import_pack(k, receive(reader))
+                if not names_supported and len(lease.splitlines()) == 6:
+                    original = lease
+                    lease = lease.rsplit("\n", 1)[0]
+                    translated = (hashlib.sha256(lease.encode()).hexdigest(),
+                                  hashlib.sha256(original.encode()).hexdigest())
                 if not safe_write_text(live, lease):
                     raise OSError("Failed to update client")
             else:
