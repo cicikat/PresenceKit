@@ -30,7 +30,6 @@
         <!-- json 多字段表单 -->
         <div id="char-edit-form" class="is-hidden">
           <h3 data-i18n="character.section.basic">基础</h3>
-          <p class="admin-source-hint" data-i18n="character.section.basic_hint">进入提示词的角色名、人称和当前场景。</p>
           <div class="form-row">
             <label class="field">
               <span data-i18n="character.field.name">角色名</span>
@@ -53,7 +52,6 @@
           </div>
 
           <h3 data-i18n="character.section.persona">人设</h3>
-          <p class="admin-source-hint" data-i18n="character.section.persona_hint">系统提示、外貌背景和性格会分别注入不同提示词层。</p>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.system_prompt">人设核心（系统提示）</span>
@@ -74,7 +72,6 @@
           </div>
 
           <h3 data-i18n="character.section.examples">对话示例</h3>
-          <p class="admin-source-hint" data-i18n="character.section.examples_hint">风格参考，不是真实对话。开场白多数角色卡不用。</p>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.example">对话示例</span>
@@ -96,12 +93,10 @@
           </div>
 
           <h3 data-i18n="character.section.world_book">世界书</h3>
-          <p class="admin-source-hint" data-i18n="character.section.world_book_hint">角色卡内嵌条目，命中关键词时注入。全局现实世界书在创作页单独启用。</p>
           <div id="char-world-book"></div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="addCharacterWorldBook" data-i18n="character.add_world_book">添加世界书条目</button>
 
 <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="character.section.post_history">历史之后</summary><div class="pk-mt-10">
-          <p class="admin-source-hint" data-i18n="character.section.post_history_hint">酒馆卡「历史之后」约束；有内容时注入，且不会被自动裁剪。</p>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.field.post_history">历史之后指令</span>
@@ -128,7 +123,7 @@
             </label>
             <label class="field pk-flex-2">
               <span data-i18n="character.birthday_prompt">生日提示</span>
-              <input type="text" id="char-birthday-prompt" placeholder="留空表示未设置" data-i18n-placeholder="character.birthday_prompt_placeholder">
+              <input type="text" id="char-birthday-prompt">
             </label>
           </div>
           <label class="field">
@@ -138,7 +133,6 @@
           </label>
 
 <details class="pk-box-top"><summary class="pk-clickable-label" data-i18n="character.dream_behavior.title">梦境行为分配</summary><div class="pk-mt-10">
-          <p class="admin-source-hint" data-i18n="character.dream_behavior.hint">统一层只管格式、隔离与退出；这里把人格和模式行为交给每张角色卡。</p>
           <div class="form-row col-1">
             <label class="field">
               <span data-i18n="character.dream_behavior.identity_anchor">梦境人格锚点（所有模式）</span>
@@ -157,7 +151,6 @@
               <textarea id="char-dream-scenario-identity" placeholder="仅用于 Dream Scenario 的外貌、基础性格和说话方式摘要；不影响 Reality chat" data-i18n-placeholder="character.dream_behavior.scenario_identity_placeholder"></textarea>
             </label>
           </div>
-          <p class="admin-source-note" data-i18n="character.dream_behavior.source">保存随角色卡写入 presence_ext.dream_behavior；Scenario 身份投影只影响 Dream Scenario，不影响 Reality chat；留空字段不注入 Prompt。</p>
 
 </div></details>
           <details class="pk-box-top">
@@ -185,7 +178,6 @@
       </div></div>
 <div class="card"><div class="cardhead"><h3 data-i18n="status.pronoun.title">用户称谓</h3></div><div class="cardbody">
   
-  <p class="pk-muted-sm-mb-12" data-i18n="runtime_config.pronoun_hint">未选择时默认“她”。保存后，后续对话的第三人称称谓立即生效；这是称谓偏好，不代表生理性别。</p>
   <div class="form-row">
     <label class="field"><span data-i18n="status.pronoun.user">用户</span><select id="pn-uid-select" onchange="loadUserPronoun()"></select></label>
     <label class="field"><span data-i18n="status.pronoun.value">称谓</span><select id="pn-value"><option value="她" data-i18n="status.pronoun.she">她</option><option value="他" data-i18n="status.pronoun.he">他</option><option value="祂" data-i18n="status.pronoun.deity">祂</option><option value="TA" data-i18n="status.pronoun.they">TA</option><option value="它" data-i18n="status.pronoun.it">它</option></select></label>

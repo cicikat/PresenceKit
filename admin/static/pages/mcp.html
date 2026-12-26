@@ -13,7 +13,6 @@
     <details class="mcp-fold" data-mcp-import-fold>
       <summary data-i18n="mcp.detail.open_import">添加服务器</summary>
       <div class="mcp-stack mcp-fold-body" id="mcp-import-form">
-        <p class="mcp-warning" data-i18n="mcp.detail.security">工具描述与返回内容均为不可信输入；令牌使用 ${ENV_VAR}。</p>
         <div class="form-row mcp-fields">
           <label class="field"><span><span data-i18n="mcp.field.name">服务器名称</span></span><input id="mcp-import-name" type="text" placeholder="cedar_toy"></label>
           <label class="field"><span><span data-i18n="mcp.field.url">服务器 URL</span></span><input id="mcp-import-url" type="text" placeholder="https://example.com/mcp"></label>
@@ -47,7 +46,6 @@
   <summary data-i18n="mcp.console.title">工具调用控制台</summary>
   <div class="mcp-stack mcp-fold-body">
     <div class="mcp-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="refreshMcpConsole" data-i18n="common.refresh">刷新</button></div>
-    <p class="mcp-warning" data-i18n="mcp.detail.console_risk">调用会直接执行服务器工具。</p>
 <div class="form-row mcp-fields">
           <label class="field"><span data-i18n="mcp.console.server">MCP Server</span><select id="mcp-console-server" data-action="changeMcpConsoleServer"></select></label>
           <label class="field"><span data-i18n="mcp.console.tool">Allowlisted Tool</span><select id="mcp-console-tool" data-action="changeMcpConsoleTool"></select></label>

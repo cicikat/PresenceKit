@@ -67,7 +67,7 @@ async function loadModelRouting() {
     const defaultSel = document.getElementById('mr-default-preset-select');
     if (defaultSel) {
       const currentDefault = data.default_preset || '';
-      defaultSel.innerHTML = `<option value="">${t('routing.default_preset_none', '（不设置默认 Preset）')}</option>` +
+      defaultSel.innerHTML = `<option value="">${designText('不设置默认 Preset', 'No default preset')}</option>` +
         Object.keys(data.presets || {}).filter(name => data.presets[name].api_protocol !== 'systemone').map(name =>
           `<option value="${escapeHtml(name)}" ${name === currentDefault ? 'selected' : ''}>${escapeHtml(name)}</option>`
         ).join('');
@@ -102,32 +102,14 @@ function _renderSandboxWorkerCard(data) {
   const fallbackMap = (data.fallback_routes || {})[active] || {};
   const eff = ((data.routing_effective || {})[active] || {}).sandbox_worker || {};
   const presetNames = Object.keys(data.presets || {}).filter(name => data.presets[name].api_protocol !== 'systemone');
-  primarySel.innerHTML = `<option value="">${escapeHtml(t('routing.sandbox.primary_none', '（跟随默认：default_preset → chat）'))}</option>` +
+  primarySel.innerHTML = `<option value="">${escapeHtml(designText('跟随默认', 'Use default'))}</option>` +
     presetNames.map(name => `<option value="${escapeHtml(name)}" ${profile.sandbox_worker === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
   fallbackSel.innerHTML = `<option value="">${escapeHtml(t('routing.fallback.off', '关闭'))}</option>` +
     presetNames.map(name => `<option value="${escapeHtml(name)}" ${fallbackMap.sandbox_worker === name ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('');
 
-  const sourceKeys = {
-    category: 'routing.source.category',
-    default_preset: 'routing.source.default_preset',
-    chat_fallback: 'routing.source.chat_fallback',
-    first_preset: 'routing.source.first_preset',
-  };
-  const sourceFallbacks = {
-    category: '该用途已单独映射',
-    default_preset: '未单独映射，使用 default_preset',
-    chat_fallback: '未单独映射，回退同一 profile 的 chat',
-    first_preset: '未单独映射，使用第一个 preset',
-  };
-  const source = eff.source || '';
-  const mode = source === 'category'
-    ? t('routing.sandbox.mode_dedicated', '单独指定')
-    : t('routing.sandbox.mode_inherited', '回退（未单独指定）');
-  const sourceText = sourceKeys[source] ? t(sourceKeys[source], sourceFallbacks[source]) : '';
   const lines = [
     `${t('routing.sandbox.active_profile', '当前生效方案')}: ${active}`,
     `${t('routing.sandbox.effective_preset', '实际命中 Preset')}: ${eff.effective_preset || '-'} · ${t('routing.sandbox.effective_model', '实际模型')}: ${eff.model || '-'}`,
-    sourceText ? `${mode}（${sourceText}）` : mode,
   ];
   if (eff.fallback_refused_reason) {
     lines.push(t('routing.sandbox.fallback_refused', '兜底未生效：{reason}', { reason: eff.fallback_refused_reason }));
@@ -326,7 +308,6 @@ async function loadLlmFailoverStats() {
       <p>${t('routing.failover.success', '兜底成功率')}：${Number(fallback.success_rate || 0).toFixed(3)} (${fallback.succeeded || 0}/${fallback.issued || 0})</p>
       <p>${t('routing.failover.skips', '跳过原因')}：${escapeHtml(skipTop)}</p>
       <p>${escapeHtml(lastLine)}</p>
-      <p class="pk-muted-sm">${escapeHtml((data.notes && data.notes.attempt_denominator) || '')}</p>
     `;
   } catch (e) {
     root.textContent = t('routing.failover.load_failed', '读取失败：{error}', {error: e.message || e});

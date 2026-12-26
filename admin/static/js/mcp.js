@@ -178,7 +178,7 @@ async function loadMcpPage() {
     _mcpRememberDraft(serversEl);
     serversEl.innerHTML = servers.length
       ? servers.map(_renderMcpServer).join('')
-      : '<div class="empty">' + escapeHtml(t('mcp.empty_servers', '尚未配置 MCP server，请填写 URL 并测试连接。')) + '</div>';
+      : '<div class="empty">' + escapeHtml(designText('未配置 MCP 服务', 'No MCP servers configured')) + '</div>';
     _mcpRestoreDraft(serversEl, new Set(servers.map(server => server.name)));
     for (const detail of serversEl.querySelectorAll('details[id]')) if (openDetails.has(detail.id)) detail.open = true;
     _decorateMcpServerCards(serversEl, servers);

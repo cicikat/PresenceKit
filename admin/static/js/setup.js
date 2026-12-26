@@ -103,8 +103,8 @@ async function loadSetupPage({section = null, expectedValues = _setupInputSnapsh
     setInput('setup-base-model-name', base.model || '');
     setInput('setup-base-api-key', '');
     document.getElementById('setup-base-key-state').textContent = base.api_key_set
-      ? t('setup.secret.configured', '（已配置 {value}）', {value: base.api_key_masked})
-      : `（${t('common.not_configured', '未配置')}）`;
+      ? t('common.configured', '已配置') + ' ' + base.api_key_masked
+      : t('common.not_configured', '未配置');
     document.getElementById('setup-base-status').innerHTML = _setupBadge(base.configured);
 
     await _loadSetupOptional(generation);
@@ -127,8 +127,8 @@ async function _loadSetupMail({inline = false} = {}) {
     document.getElementById('setup-mail-user').value = mail.smtp_user || '';
     document.getElementById('setup-mail-password').value = '';
     document.getElementById('setup-mail-password-state').textContent = mail.smtp_password_set
-      ? t('setup.secret.configured', '（已配置 {value}）', {value: mail.smtp_password_masked})
-      : `（${t('common.not_configured', '未配置')}）`;
+      ? t('common.configured', '已配置') + ' ' + mail.smtp_password_masked
+      : t('common.not_configured', '未配置');
     document.getElementById('setup-mail-from-addr').value = mail.from_addr || '';
     document.getElementById('setup-mail-from-name').value = mail.from_name || '';
     document.getElementById('setup-mail-to-addr').value = mail.to_addr || '';
@@ -262,7 +262,7 @@ async function refreshSetupCoplayStatus() {
     const collection = state.collection;
     if (!collection) { root.textContent = t('setup.coplay.no_collection', '后端尚未提供采集状态'); return; }
     if (collection.source === 'backend_local') {
-      root.textContent = t('setup.coplay.local_collection', '本机部署：使用后端所在电脑采集。');
+      root.textContent = designText('本机采集', 'Local capture');
       return;
     }
     const freshness = collection.fresh ? t('setup.coplay.fresh', '设备报告有效') : t('setup.coplay.stale', '设备离线或报告已过期');
@@ -597,8 +597,8 @@ function selectEmbeddingPreset() {
   document.getElementById('setup-embed-dim').value = embed.dim || '';
   document.getElementById('setup-embed-api-key').value = '';
   document.getElementById('setup-embed-key-state').textContent = embed.api_key_set
-      ? t('setup.secret.configured', '（已配置 {value}）', {value: embed.api_key_masked})
-      : `（${t('common.not_configured', '未配置')}）`;
+      ? t('common.configured', '已配置') + ' ' + embed.api_key_masked
+      : t('common.not_configured', '未配置');
 }
 
 async function activateEmbeddingPreset() {
@@ -630,6 +630,6 @@ async function loadSetupEmbedding(selected = '') {
     selectEmbeddingPreset();
     document.getElementById('setup-embedding-status').innerHTML = embed.configured
       ? _setupBadge(true)
-      : `<span class="badge">○ ${escapeHtml(t('setup.embedding.not_configured', '未配置（召回自动降级为关键词匹配，不影响聊天）'))}</span>`;
+      : `<span class="badge">○ ${escapeHtml(t('common.not_configured', '未配置'))}</span>`;
   } catch(error) { toast("读取失败：" + error.message, "err"); }
 }

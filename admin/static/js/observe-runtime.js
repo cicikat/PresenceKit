@@ -204,7 +204,7 @@ async function loadApiContractCheck() {
     html += '</tbody></table></div>';
 
     if ((d.frontend_only || []).length) {
-      html += `<div style="font-size:12px;color:var(--muted);margin-top:12px">前端认识但本模块未扫到后端产出（不代表有问题，可能走别的推送路径）: ${d.frontend_only.map(escapeHtml).join(', ')}</div>`;
+      html += `<div style="font-size:12px;color:var(--muted);margin-top:12px">未检测到后端产出: ${d.frontend_only.map(escapeHtml).join(', ')}</div>`;
     }
 
     el.innerHTML = html;

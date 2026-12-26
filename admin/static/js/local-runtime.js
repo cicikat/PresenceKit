@@ -1,48 +1,15 @@
 // 本地模型运行页（工单 D2；工单 H 增加 sherpa-onnx 引擎）。只接本地 STT；远程连接在 tts-config 页。
-const LOCAL_RUNTIME_SIZE_COST = Object.freeze({
-  tiny: ['local_runtime.size.tiny', 'tiny — 约 75 MB 内存，最快，准确度最低'],
-  base: ['local_runtime.size.base', 'base — 约 150 MB，较快；在较长语音段上可能明显变慢'],
-  small: ['local_runtime.size.small', 'small（默认）— 约 500 MB，CPU 可用，速度与准确度较均衡'],
-  medium: ['local_runtime.size.medium', 'medium — 约 1.5 GB，更准，CPU 上明显变慢'],
-  'large-v3': ['local_runtime.size.large', 'large-v3 — 约 3 GB，最准，建议有独立显卡时使用'],
-});
-const LOCAL_RUNTIME_DEVICE_COST = Object.freeze({
-  auto: ['local_runtime.device.auto', 'auto（推荐）— 能用显卡就用，跑不通自动回落 CPU，并在「实际生效状态」里写明原因'],
-  cpu: ['local_runtime.device.cpu', 'cpu — 任何机器都能用，较慢'],
-  cuda: ['local_runtime.device.cuda', 'cuda — 只用显卡；跑不通时保存会失败，不会偷偷回落 CPU'],
-});
-const LOCAL_RUNTIME_COMPUTE_COST = Object.freeze({
-  int8: ['local_runtime.compute.int8', 'int8 — CPU 上最快、占内存少，精度略降（推荐）'],
-  int8_float16: ['local_runtime.compute.int8_float16', 'int8_float16 — 仅显卡，省显存'],
-  float16: ['local_runtime.compute.float16', 'float16 — 仅显卡，精度高，占显存多'],
-  float32: ['local_runtime.compute.float32', 'float32 — 最准、最慢、最占内存'],
-});
-const LOCAL_RUNTIME_ENGINE_COST = Object.freeze({
-  faster_whisper: ['local_runtime.engine.faster_whisper', 'faster-whisper（默认）— 通用多语种 Whisper，稳定；CPU 上较慢'],
-  sherpa_onnx: ['local_runtime.engine.sherpa_onnx', 'sherpa-onnx — 中英双语 transducer，更轻更快；需要另装 sherpa-onnx 并下载约 200 MB 模型文件'],
-});
-const LOCAL_RUNTIME_DECODING_COST = Object.freeze({
-  modified_beam_search: ['local_runtime.sherpa.decoding.modified_beam_search', 'modified_beam_search（推荐）— 束搜索：支持专有名词热词，更不容易出现单字重复'],
-  greedy_search: ['local_runtime.sherpa.decoding.greedy_search', 'greedy_search — 更快，但不支持热词，也更容易出现单字重复'],
-});
 let _lrPollTimer = null;
 
-function _lrText(entry) { return t(entry[0], entry[1]); }
-
-function _lrFill(select, values, costs) {
+function _lrFill(select, values, labels = {}) {
   const previous = select.value;
   select.replaceChildren(...values.map(value => {
     const option = document.createElement('option');
     option.value = value;
-    option.textContent = costs[value] ? _lrText(costs[value]) : value;
+    option.textContent = labels[value] || value;
     return option;
   }));
   if (previous && values.includes(previous)) select.value = previous;
-}
-
-function _lrNote(id, costs, value) {
-  const node = document.getElementById(id);
-  if (node) node.textContent = costs[value] ? _lrText(costs[value]) : '';
 }
 
 function _lrParagraphs(body, lines) {
@@ -55,14 +22,6 @@ function _lrParagraphs(body, lines) {
 
 function _lrMb(bytes) { return (Number(bytes || 0) / 1048576).toFixed(1); }
 
-function _lrRefreshNotes() {
-  _lrNote('local-runtime-size-note', LOCAL_RUNTIME_SIZE_COST, document.getElementById('local-runtime-model-size')?.value);
-  _lrNote('local-runtime-device-note', LOCAL_RUNTIME_DEVICE_COST, document.getElementById('local-runtime-device')?.value);
-  _lrNote('local-runtime-compute-note', LOCAL_RUNTIME_COMPUTE_COST, document.getElementById('local-runtime-compute-type')?.value);
-  _lrNote('local-runtime-engine-note', LOCAL_RUNTIME_ENGINE_COST, document.getElementById('local-runtime-engine')?.value);
-  _lrNote('local-runtime-sherpa-decoding-note', LOCAL_RUNTIME_DECODING_COST, document.getElementById('local-runtime-sherpa-decoding')?.value);
-}
-
 // 只显示当前引擎的参数组；另一组的值仍留在输入框里，保存时一并带上，来回切换不会丢。
 function _lrApplyEngine() {
   const engine = document.getElementById('local-runtime-engine')?.value;
@@ -70,7 +29,6 @@ function _lrApplyEngine() {
   const sherpa = document.getElementById('local-runtime-sherpa-group');
   if (whisper) whisper.hidden = engine === 'sherpa_onnx';
   if (sherpa) sherpa.hidden = engine !== 'sherpa_onnx';
-  _lrRefreshNotes();
 }
 
 function _lrRenderEffective(stt) {
@@ -81,7 +39,7 @@ function _lrRenderEffective(stt) {
   const effective = stt.effective;
   let state = 'idle';
   if (!effective) {
-    lines.push(t('local_runtime.effective.not_loaded', '尚未加载：第一次转写时才会加载模型。'));
+    lines.push(designText('尚未加载', 'Not loaded'));
   } else {
     lines.push(t('local_runtime.effective.loaded', '当前加载：{model} · {device} · {compute}', {
       model: effective.model_size, device: effective.device, compute: effective.compute_type}));
@@ -119,7 +77,6 @@ function _lrRenderHardware(hardware) {
     lines.push(t('local_runtime.hardware.devices', '可用设备：{devices}；检测到 {count} 块 CUDA 显卡', {
       devices: hardware.devices.join(' / '), count: hardware.cuda_devices}));
     if (hardware.missing_runtime) lines.push(hardware.missing_runtime);
-    if (hardware.hint) lines.push(hardware.hint);
   }
   const sherpa = hardware.sherpa_onnx;
   if (sherpa) {
@@ -166,7 +123,7 @@ function _lrRenderRemoteNote(view) {
   if (!note) return;
   note.hidden = !view.remote_stt_overrides_local;
   note.textContent = view.remote_stt_overrides_local
-    ? t('local_runtime.remote_overrides', '配置里已有远程语音识别（stt_presets）：语音转写会优先走远程连接，这里选的本地引擎暂时不会被用到。要改用本地引擎，请先在「语音合成与声音」页处理远程语音识别。')
+    ? designText('当前使用远程语音识别', 'Remote transcription active')
     : '';
 }
 
@@ -199,14 +156,12 @@ async function loadLocalModelRuntime() {
     api('GET', '/settings/local-runtime/hardware').catch(error => ({
       faster_whisper: false, devices: ['cpu'], cuda_devices: 0, missing_runtime: String(error), hint: ''})),
   ]);
-  _lrFill(document.getElementById('local-runtime-engine'), view.options.engines, LOCAL_RUNTIME_ENGINE_COST);
-  _lrFill(document.getElementById('local-runtime-model-size'), view.options.model_sizes, LOCAL_RUNTIME_SIZE_COST);
-  _lrFill(document.getElementById('local-runtime-device'), view.options.devices, LOCAL_RUNTIME_DEVICE_COST);
-  _lrFill(document.getElementById('local-runtime-compute-type'), view.options.compute_types, LOCAL_RUNTIME_COMPUTE_COST);
-  const sherpaModelCosts = Object.fromEntries(Object.entries(view.options.sherpa_models)
-    .map(([id, label]) => [id, ['local_runtime.sherpa.model.' + id, label]]));
-  _lrFill(document.getElementById('local-runtime-sherpa-model'), Object.keys(view.options.sherpa_models), sherpaModelCosts);
-  _lrFill(document.getElementById('local-runtime-sherpa-decoding'), view.options.sherpa_decoding_methods, LOCAL_RUNTIME_DECODING_COST);
+  _lrFill(document.getElementById('local-runtime-engine'), view.options.engines, {faster_whisper: 'faster-whisper', sherpa_onnx: 'sherpa-onnx'});
+  _lrFill(document.getElementById('local-runtime-model-size'), view.options.model_sizes);
+  _lrFill(document.getElementById('local-runtime-device'), view.options.devices);
+  _lrFill(document.getElementById('local-runtime-compute-type'), view.options.compute_types);
+  _lrFill(document.getElementById('local-runtime-sherpa-model'), Object.keys(view.options.sherpa_models), view.options.sherpa_models);
+  _lrFill(document.getElementById('local-runtime-sherpa-decoding'), view.options.sherpa_decoding_methods);
   const cfg = view.stt.configured;
   const sherpaCfg = cfg.sherpa_onnx || {};
   document.getElementById('local-runtime-engine').value = cfg.engine;
@@ -223,14 +178,8 @@ async function loadLocalModelRuntime() {
   document.getElementById('local-runtime-sherpa-endpoint').value = sherpaCfg.endpoint_silence_seconds;
   document.getElementById('local-runtime-sherpa-repeat').value = sherpaCfg.repeat_collapse_min_run;
   document.getElementById('local-runtime-sherpa-base').value = sherpaCfg.download_base;
-  for (const id of ['local-runtime-engine', 'local-runtime-model-size', 'local-runtime-device',
-                    'local-runtime-compute-type', 'local-runtime-sherpa-decoding']) {
-    const select = document.getElementById(id);
-    if (select.dataset.noteBound !== 'true') {
-      select.addEventListener('change', id === 'local-runtime-engine' ? _lrApplyEngine : _lrRefreshNotes);
-      select.dataset.noteBound = 'true';
-    }
-  }
+  const engineSelect = document.getElementById('local-runtime-engine');
+  engineSelect.addEventListener('change', _lrApplyEngine);
   const sherpaModel = document.getElementById('local-runtime-sherpa-model');
   if (sherpaModel.dataset.noteBound !== 'true') {
     sherpaModel.addEventListener('change', () => _lrRenderSherpaAssets(window._lrSherpa));

@@ -16,12 +16,6 @@ function _toolCategoryLabel(category) {
   return `${label} \`${category}\``;
 }
 
-function _toolUiDescription(tool) {
-  // This is presentation-only. The canonical description in the registered
-  // schema remains untouched and is still sent to the model/tool loop.
-  return t(`tools.description.${tool.name}`, tool.description || '');
-}
-
 function _renderPathExposure() {
   const root = document.getElementById('tools-path-exposure');
   if (!root || !_toolsControl) return;
@@ -43,7 +37,7 @@ function _renderToolsRegistry() {
   const rows = (_toolsControl.tools || []).filter(tool => !tool.frozen).map(tool => {
     const frozen = tool.frozen === true;
     const execution = `<span class="badge" data-tool-state="${escapeHtml(tool.name)}" data-enabled="${tool.execution_enabled}">${escapeHtml(tool.execution_enabled ? t("common.enabled", "已开启") : t("common.disabled", "已关闭"))}</span>`;
-    return `<tr><td><strong><code>${escapeHtml(tool.name)}</code></strong><div style="color:var(--muted)">${escapeHtml(_toolUiDescription(tool))}</div></td><td>${escapeHtml(_toolCategoryLabel(tool.category))}</td><td>${execution}</td></tr>`;
+    return `<tr><td><strong><code>${escapeHtml(tool.name)}</code></strong></td><td>${escapeHtml(_toolCategoryLabel(tool.category))}</td><td>${execution}</td></tr>`;
   }).join('');
   root.innerHTML = rows ? `<div class="tbl-wrap"><table><thead><tr><th>${escapeHtml(t('tools.name', '工具'))}</th><th>${escapeHtml(t('tools.category', '分类'))}</th><th>${escapeHtml(t('tools.execution', '执行'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="empty">${escapeHtml(t('tools.empty', '没有已注册工具'))}</div>`;
   const count = document.getElementById('tools-exposure-count');

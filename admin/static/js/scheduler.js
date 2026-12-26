@@ -75,20 +75,6 @@ async function loadProactiveLedger() {
   }
 }
 
-const SC_FIELD_HINTS = {
-  enabled: '调度主循环总闸：同时控制例行候选、记忆维护、花园、日记与信号扫描；关闭会停止这些后台任务。',
-  morning_greeting: '早间生成问候候选，由自主活动决定是否开口。',
-  night_reminder: '晚间生成休息提醒候选，由自主活动决定是否开口。',
-  random_message: '白天按节律生成联系候选，不直接发送随机消息。',
-  daily_journal: '生成每日回顾候选；不等于静默内心日记写入。',
-  period_reminder: '按已有生理期记录生成关心候选。',
-  presence_nag: '用户长时间未互动时生成存在感候选，使用下方分钟阈值。',
-};
-const SC_NUMBERS = {
-  presence_nag_minutes: 'sc-presence-minutes',
-  global_proactive_min_gap_hours: 'sc-gap-hours',
-  max_daily_proactive: 'sc-daily-proactive',
-};
 let _scConfig = null;
 let _scRequest = 0;
 let _scSaving = false;
@@ -132,7 +118,6 @@ async function loadSchedulerConfig() {
     const fields=SC_BOOL_FIELDS.filter(k=>typeof cfg[k]==='boolean');
     if(!editor.tag) throw new Error(t('editor.refresh','请刷新后重新选择编辑角色'));
     const pending=autonomyReadDraft(editor,'scheduler');
-    const hint=k=>k==='sensor_aware'?autonomyText('sensor_hint'):SC_FIELD_HINTS[k];
     const sources = document.getElementById('sc-config-switches');
     sources.replaceChildren();
     for (const k of fields) {
@@ -142,11 +127,6 @@ async function loadSchedulerConfig() {
       const title = document.createElement('strong');
       title.textContent = _scText(SC_FIELD_LABELS[k], k);
       name.append(title);
-      if (hint(k)) {
-        const detail = document.createElement('small');
-        detail.textContent = hint(k);
-        name.append(detail);
-      }
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.checked = pending[k] ?? cfg[k];

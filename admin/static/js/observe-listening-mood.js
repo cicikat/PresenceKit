@@ -22,7 +22,6 @@ async function loadObserveListening() {
       `${t('observe.listening.revision', '队列 revision')}：${escapeHtml(String(session.revision ?? '—'))}`,
       `${t('observe.listening.generation', 'generation')}：${escapeHtml(String(session.generation ?? '—'))}`,
       `${t('observe.listening.state', '播放状态')}：${escapeHtml(String(session.state || '—'))}`,
-      `${t('observe.listening.threshold', '计数口径')}：${escapeHtml(String(data.listen_threshold_rule || ''))}`,
       `${t('observe.listening.adapter', 'adapter')}：${escapeHtml(String(caps.adapter || '—'))} · ${escapeHtml(String(caps.disconnect_policy || ''))}`,
       `${t('observe.listening.not_netease', '网易云/媒体键不是这个宿主')}：${caps.netease_or_media_key === false ? 'ok' : '—'}`,
       `${t('observe.listening.notes_omitted', '注释与历史正文已省略')}：${data.notes_omitted && data.history_bodies_omitted ? 'yes' : 'no'}`,

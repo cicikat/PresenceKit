@@ -61,7 +61,7 @@ async function loadClientSettings() {
     document.getElementById('client-qq-outbound').value = clients.clients.qq.outbound_mode || 'reply_only';
     document.getElementById('client-state').textContent =
       `电脑：${clients.clients.desktop.effective_state} · 手机：${clients.clients.mobile.effective_state} · 微信：${_clientFlags.wechat?.effective_state} · QQ：${clients.clients.qq?.effective_state || _clientFlags.qq?.effective_state || '状态未知'}（开关及连接保存后热生效）`;
-    document.getElementById('client-address').textContent = `当前管理面地址：${location.origin}（客户端使用可达地址；服务监听端口 ${clients.admin_port}，修改 config.yaml 的 admin.port 后重启）`;
+    document.getElementById('client-address').textContent = `当前管理面地址：${location.origin} · 端口 ${clients.admin_port}`;
     await Promise.all([loadClientWechatSettings(), relay, loadQzoneSettings()]);
   } catch (error) {
     document.getElementById('client-state').textContent = error.message;
