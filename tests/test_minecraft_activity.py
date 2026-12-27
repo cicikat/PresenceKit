@@ -2282,3 +2282,108 @@ async def test_same_trip_learns_from_low_food_and_reverts_after_correction(runti
     save = minecraft_world.read(b.uid,b.char_id,b.world)
     assert save["lessons"]["items"] == [] and "木屋" in save["trails"]["marks"]
     await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("branch", ["finish","cancel","unknown","reserved","budget"])
+async def test_personal_torch_project_uses_verified_steps_across_sessions(runtime,branch):
+    from core.activity import minecraft_wishes as wishes, minecraft_world
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True,allow_crafting=True)
+    settings = MinecraftSettings(**cfg["minecraft"])
+    original = bridge.request
+    scene = dict(health=20,food=20,owner_visible=True,owner_distance=2,daylight="day",
+                 dimension="overworld",survival={"activity":"idle","needs":["light","blocks"]})
+    stock = dict(oak_log=1, coal=1)
+    actions = []
+
+    async def request(method,path,payload=None):
+        result = await original(method,path,payload)
+        if "game" in result:
+            result["game"].update(scene,inventory=[dict(name=k,count=v) for k,v in stock.items() if v])
+        if path == "/v1/commands" and payload["action"]=="craft":
+            item=payload["params"]["item"]
+            actions.append(item)
+            if branch=="unknown":
+                return dict(result,status="outcome_unknown")
+            if item=="planks":
+                stock.update(oak_log=0,oak_planks=4)
+            elif item=="stick":
+                stock.update(oak_planks=2,stick=4)
+            elif item=="torch":
+                stock.update(stick=3,coal=0,torch=4)
+            result.update(item="oak_planks" if item=="planks" else item,produced=4,requested=item)
+        return result
+
+    bridge.request=request
+    await service.start()
+    b=service.binding
+    wishes.adopt(b,settings,service.snapshot["game"],"lighting","new_day")
+    assert b.wish["status"]=="pending"
+    if branch=="reserved":
+        minecraft_world.set_record(b,"project",dict(remaining={"oak_log":1},design=DRAWING))
+    if branch=="budget":
+        b.model_calls=settings.model_calls_per_session
+    await service.tick()
+    if branch in ("reserved","budget"):
+        assert actions==[]
+    else:
+        assert actions==["planks"]
+        if branch=="cancel":
+            await service.chat("!pk wish cancel")
+        await service.close()
+        await service.start()
+        await service.tick()
+        assert actions==["planks"]
+        if branch=="finish":
+            await service.chat("!pk wish join")
+            scene["survival"]={"activity":"combat"}
+            await service.tick()
+            assert actions==["planks"]
+            scene["survival"]={"activity":"idle"}
+            await service.tick()
+            await service.tick()
+            assert actions==["planks","stick","torch"]
+            assert service.observation()["wish"]["status"]=="completed"
+            assert stock["torch"]==4
+        else:
+            assert service.observation()["wish"]["status"]==("unknown" if branch=="unknown" else "canceled")
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_garden_rechecks_vacancy_and_seed_across_dawn(runtime):
+    from core.activity import minecraft_wishes as wishes
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(allow_survival=True,allow_farming=True)
+    original=bridge.request
+    seeds=[dict(name="wheat_seeds",count=2)]
+    fields=[dict(name="farmland",vacant=True,x=x) for x in (0,1)]
+    scene=dict(health=20,food=20,owner_visible=True,owner_distance=2,daylight="day",
+               survival={"activity":"idle"},inventory=seeds,nearby_blocks=fields)
+    async def request(method,path,payload=None):
+        result=await original(method,path,payload)
+        if "game" in result:
+            from copy import deepcopy
+            result["game"].update(deepcopy(scene))
+        if path=="/v1/commands" and payload["action"]=="plant":
+            assert payload["params"]=={"item":"wheat_seeds"}
+            fields.pop()
+            seeds[0]["count"]-=1
+            result["planted"]="wheat"
+        return result
+    bridge.request=request
+    await service.start()
+    wishes.adopt(service.binding,MinecraftSettings(**cfg["minecraft"]),scene,"garden","new_day")
+    await service.tick()
+    assert seeds[0]["count"]==1
+    scene["daylight"]="night"
+    await service.tick()
+    scene["daylight"]="day"
+    fields[0]["vacant"]=False
+    await service.tick()
+    assert seeds[0]["count"]==1
+    fields[0]["vacant"]=True
+    await service.tick()
+    assert seeds[0]["count"]==0 and service.observation()["wish"]["done"]==2
+    await service.close()
