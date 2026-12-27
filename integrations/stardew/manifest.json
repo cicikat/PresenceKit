@@ -1,8 +1,8 @@
 {
   "Name": "Emerald Companion",
   "Author": "Emerald Presence",
-  "Version": "0.1.0",
-  "Description": "Share farm events and private messages with your active companion.",
+  "Version": "0.2.0",
+  "Description": "Meet Ye Xuan in town and at the island resort. F8 opens the companion phone.",
   "UniqueID": "EmeraldPresence.Companion",
   "EntryDll": "EmeraldCompanion.dll",
   "MinimumApiVersion": "4.0.0"

@@ -11,12 +11,14 @@ public sealed class ModEntry : Mod
 {
     Companion client;
     Task<string> pending;
+    readonly System.Collections.Generic.List<string> messages = new();
     bool probe;
     long? secondFarmer;
     int probeTicks;
 
     public override void Entry(IModHelper helper)
     {
+        helper.Events.Content.AssetRequested += (_, e) => YeXuan.Load(helper, e);
         helper.Events.GameLoop.SaveLoaded += (_, _) => {
             if (!Context.IsMainPlayer) return;
             Reset();
@@ -50,14 +52,19 @@ public sealed class ModEntry : Mod
                 probeTicks = 0;
                 return;
             }
-            if (e.Button != SButton.F8 || !Context.IsMainPlayer || !Context.IsPlayerFree || client == null) return;
+
+            if (e.Button != SButton.F8 || !Context.IsMainPlayer || !Context.IsPlayerFree) return;
             helper.Input.Suppress(e.Button);
-            if (pending != null) { Game1.showGlobalMessage("正在等待角色回复。"); return; }
-            Game1.activeClickableMenu = new NamingMenu(text => {
-                Game1.exitActiveMenu();
-                if (!string.IsNullOrWhiteSpace(text) && client != null && pending == null)
-                    pending = client.Send(text.Trim(), true);
-            }, "给角色发消息", "");
+            Game1.activeClickableMenu = new Phone(messages, text => {
+                if (client == null || pending != null)
+                {
+                    AddMessage(client == null ? "尚未配对，请在模组目录放入 pairing.json 后重载存档。" : "正在等待回复，请稍候。");
+                    return false;
+                }
+                AddMessage("我　" + text);
+                pending = client.Send(text, true);
+                return true;
+            });
         };
         helper.Events.GameLoop.UpdateTicked += (_, _) => {
             if (probe && Context.IsWorldReady && Context.IsSplitScreen)
@@ -78,17 +85,29 @@ public sealed class ModEntry : Mod
             try
             {
                 var text = result.GetAwaiter().GetResult();
-                if (!string.IsNullOrEmpty(text)) Game1.showGlobalMessage(text);
+                if (!string.IsNullOrEmpty(text))
+                {
+                    AddMessage("叶瑄　" + text);
+                    if (Game1.activeClickableMenu is not Phone) Game1.showGlobalMessage("叶瑄发来了消息，按 F8 查看。");
+                }
             }
             catch (Exception)
             {
-                Game1.showGlobalMessage("陪伴连接失败，请检查后端和配对文件。");
+                AddMessage("陪伴连接失败，请检查后端和配对文件。");
+                if (Game1.activeClickableMenu is not Phone) Game1.showGlobalMessage("陪伴连接失败。");
             }
         };
     }
 
+    void AddMessage(string text)
+    {
+        messages.Add(text);
+        if (messages.Count > 60) messages.RemoveAt(0);
+    }
+
     void Reset()
     {
+        messages.Clear();
         probe = false;
         secondFarmer = null;
         client?.Dispose();
