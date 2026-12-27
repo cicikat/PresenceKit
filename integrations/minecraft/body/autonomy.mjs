@@ -140,7 +140,7 @@ function planCare(body,owner) {
   const equipment=ready('armor') && fit(bot);
   if (equipment) return equipment;
   if (bot.health<=10 && bot.food>=18 && ready('recover')) return {mode:'recover'};
-  if (!pos.floored || !bot.blockAt) return;
+  if (!owner || body.current?.params?.trip || !pos.floored || !bot.blockAt) return;
   const feet=pos.floored(), floor=feet.offset(0,-1,0);
   if (s.sleepingOwner===owner && bot.game.dimension==='overworld' && bot.time?.isDay===false && ready('sleep')) {
     s.cooldown.sleep=now+5000;

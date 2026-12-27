@@ -56,7 +56,7 @@ def live_facts(snapshot, fast):
         history.append(entry)
         if len(history) == 3:
             break
-    return {"game": snapshot.get("game"), "current": current, "recent_results": history[::-1],
+    return {"game": {k:v for k,v in (snapshot.get("game") or {}).items() if k != "expedition"}, "current": current, "recent_results": history[::-1],
             "decision": {k: v for k, v in (fast or {}).items() if k != "revision"}}
 
 

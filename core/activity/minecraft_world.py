@@ -194,7 +194,7 @@ def for_game(b):
         if len(history) >= 8:
             break
     # The live game already carries the latest inventory, shortages and chest.
-    for key in ("storage","chests","inspected_box","work_plan","craft_goal"):
+    for key in ("storage","chests","inspected_box","work_plan","craft_goal","trails"):
         save.pop(key, None)
     if "pen" in save:
         save["pen_design"] = save.pop("pen")["design"]

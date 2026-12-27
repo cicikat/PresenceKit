@@ -2011,3 +2011,67 @@ async def test_stop_timeout_is_visible_until_same_connection_confirms(runtime):
     assert not service.observation()["stop_unconfirmed"]
     assert service.observation()["reaction_paused"]
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_trip_requires_negotiation_and_never_accepts_coordinates(runtime):
+    service, bridge, cfg, _ = runtime
+    await service.start()
+    result = await service.chat("!pk trip 湖 400 360")
+    assert "桥" in result["reply"]
+    assert not any(p.get("action") == "return" for path, p in bridge.calls if path == "/v1/commands")
+    with pytest.raises(MinecraftError):
+        await service.command("return", {"path": [[0, 0, 0]]})
+    await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["return", "stop", "offline", "false_success"])
+async def test_known_trip_checks_position_presence_and_revocation(runtime, outcome):
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_exploration=True, allow_survival=True)
+    original = bridge.request
+    probe = {"v": 1, "presence": "visible", "grounded": True, "steps": []}
+    receipts, legs = [], []
+
+    def move(x):
+        probe["steps"].append({"n": len(probe["steps"])+1, "cell": [x, 64, 0], "linked": True, "dim": "overworld"})
+
+    async def request(method, path, payload=None):
+        result = await original(method, path, payload)
+        if "game" in result:
+            result["game"].update(expedition=probe, dimension="overworld", owner_distance=2,
+                                  position=dict(zip("xyz", probe["steps"][-1]["cell"])),
+                                  food=20, time_of_day=1000, inventory=[{"name": "bread", "count": 5}])
+            result["receipts"] = list(receipts)
+        if path == "/v1/commands" and payload["action"] == "return":
+            legs.append(payload["params"]["path"])
+            receipts.append({**result, "action": "return"})
+            if outcome != "false_success":
+                move(legs[-1][-1][0])
+        return result
+
+    move(24)
+    bridge.request = request
+    await service.start()
+    await service.chat("!pk mark 湖")
+    for x in reversed(range(24)):
+        move(x)
+    await service.chat("!pk trip 湖 40 120")
+    probe["presence"] = "online"
+    await service.tick()
+    assert legs[0][0] == [0, 64, 0]
+    if outcome == "stop":
+        await service.chat("!pk revoke")
+    if outcome == "offline":
+        probe["presence"] = "offline"
+    for _ in range(5):
+        await service.tick()
+    travel = service.observation()["travel"]
+    assert travel["phase"] == "off"
+    if outcome == "return":
+        assert legs[1][-1] == [24, 64, 0] and legs[-1][-1] == [0, 64, 0]
+        assert travel["reason"] == "returned"
+    else:
+        assert len(legs) == 1 and travel["reason"] != "returned"
+    await service.close()

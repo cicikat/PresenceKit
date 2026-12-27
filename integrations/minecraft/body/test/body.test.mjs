@@ -40,8 +40,8 @@ test('buoyancy works while idle, after path control resets and owner stop, and r
   assert.equal(controls.jump, false);
 });
 
-async function pool() {
-  const f = fixture(); await f.connect();
+async function pool(permissions) {
+  const f = fixture(); await f.connect(permissions);
   const point = (x, y, z) => ({x, y, z,
     floored() { return point(Math.floor(x), Math.floor(y), Math.floor(z)); },
     offset(a,b,c) { return point(x+a,y+b,z+c); },
@@ -394,4 +394,26 @@ test('long sessions accept new tasks past 256 receipts and still deduplicate rec
   assert.equal(receipt.status,'running');
   assert.equal(f.bot.goal,'follow');
   assert.deepEqual(f.body.submit(command),receipt);
+});
+
+test('only leased route segments may leave sight, owner logout cancels movement', async () => {
+  const f = await pool({allow_survival:true});
+  const {bot,body} = f;
+  bot.entity.isInWater = false;
+  bot.entity.onGround = true;
+  bot.time = {timeOfDay:1000};
+  bot.blockAt = p => ({name:p.y < 63 ? 'stone':'air', boundingBox:p.y < 63?'block':'empty',position:p});
+  bot.players.owner.entity = null;
+  bot.emit('physicsTick');
+  assert.equal(body.snapshot().game.expedition?.presence, 'online');
+  assert.equal(body.submit(f.command('ordinary','return')).status,'failed');
+  const leg = {...f.command('leg1','return',{trip:'test_trip',dimension:'overworld',path:[[0,63,0],[1,63,0]]}),owner_stop_revision:0};
+  assert.equal(body.submit(leg).status,'running');
+  assert.equal(bot.goal,'near');
+  delete bot.players.owner;
+  body.tick();
+  assert.equal(body.current,null);
+  assert.equal(bot.goal,null);
+  assert.equal(body.receipts.get('leg1').status,'canceled');
+  assert.throws(() => body.submit(leg), /owner_stopped_since_snapshot/);
 });
