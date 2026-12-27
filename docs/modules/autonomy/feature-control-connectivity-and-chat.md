@@ -357,3 +357,5 @@ high-risk markers.
 voice_judge 控制 chat_voice.judge（日常对话判断（需配置 voice_judge）），默认关，总开关关闭时暂停，热更新不删除历史。
 
 voice_character 控制 chat_voice.character（角色留下心情），默认关，总开关关闭时暂停，热更新不删除历史。
+
+voice_stance 控制 chat_voice.stance（短期立场与表达选择），默认关，总开关关闭时暂停，热更新不删除历史。

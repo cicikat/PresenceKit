@@ -474,12 +474,17 @@ def build_history_layers(state) -> None:
         from core.chat_image_history import annotate
         _history_for_prompt = annotate(_history_for_prompt, ctx.user_id, ctx.char_id)
     from core.chat_moods import annotate as annotate_moods
-    messages.extend(history_messages(annotate_moods(ctx, _history_for_prompt)))
+    from core.voice_stance import annotate as annotate_stance
+    projected, cues = annotate_stance(ctx, annotate_moods(ctx, _history_for_prompt))
+    messages.extend(history_messages(projected))
     messages.append({
         "role": "system",
         "content": _pt('</对话记录>'),
         "_layer": "9_history",
     })
+
+    if cues:
+        messages.append({"role": "system", "_layer": "9_anti_repeat", "content": "".join(cues)})
 
     # 层 9_anti_repeat：跨轮开头去同质（fail-open，只读软约束，drop_priority=15 低优先可裁）
     # 取最近 2–3 条 assistant 回复的起手，告知模型避免复读相同开头，对症「连着好几句『现在，』」

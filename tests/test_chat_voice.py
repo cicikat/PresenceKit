@@ -116,3 +116,23 @@ async def test_character_selects_middle_without_scoring(monkeypatch, sandbox):
     assert rows[-1]["text"] == "t2"
     with pytest.raises(f.moods.control.ControlError):
         f.moods.write(scope, dict(turn="t1", anchor=rows[2]["anchor"], version=1, op="fake", emoji="😂"))
+
+
+def test_stance_revision_and_withdrawal(sandbox, monkeypatch):
+    """Never convert a price estimate into a fact, and drop a missing source."""
+    from core import voice_stance as s
+    scope = s.moods.MemoryScope.reality_scope("owner_fixture","character_fixture")
+    monkeypatch.setattr(s.voice, "enabled", lambda *a: True)
+    rows = [dict(turn=str(i//2), index=0, anchor=str(i), side=side) for i,side in
+            enumerate(["user","assistant","user","assistant"])]
+    history = [dict(_turn_id=r["turn"], role=r["side"], content="fixture") for r in rows]
+    ctx = SimpleNamespace(voice_private=True, user_id=scope.uid, char_id=scope.character_id)
+    monkeypatch.setattr(s.moods,"targets",lambda scope, turns: rows)
+    ans = dict(object="m0",stance="m1",kind="guess",interest="open",update="add")
+    s.save(scope,rows,ans,dict.fromkeys(ans,"valid"))
+    assert "暂时推测" in str(s.annotate(ctx, history)[0])
+    ans.update(object="m2",stance="m3",previous="m1",update="revise")
+    s.save(scope,rows,ans,dict.fromkeys(ans,"valid"))
+    assert "修正" in str(s.annotate(ctx, history)[0])
+    rows.clear()
+    assert s.annotate(ctx, history) == (history, [])

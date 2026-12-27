@@ -54,6 +54,7 @@ FLAGS = {
     "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
     "voice_judge": ("chat_voice", "judge", "日常对话判断（需配置 voice_judge）"),
     "voice_character": ("chat_voice", "character", "角色留下心情"),
+    "voice_stance": ("chat_voice", "stance", "短期立场与表达选择"),
     "voice_master": ("chat_voice", "enabled", "日常对话与留下心情（总开关）"),
     "voice_history": ("chat_voice", "history", "日常对话 · 隔离语气资料"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),

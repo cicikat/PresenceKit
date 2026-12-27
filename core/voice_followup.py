@@ -46,6 +46,9 @@ def packet(rows, turn):
             "face": voice.choice("哪个表情符合此刻语境和角色？",
                                  {f"e{i}": f for i, f in enumerate(moods.PALETTE[:18])}),
         }
+    if voice.enabled("stance"):
+        from core.voice_stance import questions as stance_questions
+        questions.update(stance_questions(context))
     return context, candidates, questions
 
 
@@ -72,8 +75,11 @@ async def run(scope, turn, guard, stamp):
             if not current() or rows != await asyncio.to_thread(recent, scope, turn) or not current():
                 status.update(dict.fromkeys(questions, "expired"))
                 return
+            if "stance" in questions:
+                from core.voice_stance import save
+                await asyncio.to_thread(save, scope, rows, answers, status)
             selected = candidates.get(answers.get("target"))
-            if (not selected or answers.get("want") != "yes" or not voice.enabled("character")
+            if (not current() or not selected or answers.get("want") != "yes" or not voice.enabled("character")
                     or any(status.get(k) != "valid" for k in ("want", "target", "face"))):
                 return
             if time.monotonic() - _last_sent.get(scope, -100) < 20:
