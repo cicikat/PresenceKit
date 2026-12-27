@@ -234,6 +234,10 @@ class MinecraftService:
                 if binding.wish.get("status") in ("pending","running"):
                     minecraft_wishes.save(binding,status="unknown" if binding.wish["status"] == "running" else "paused")
                 goal = saved.get("home_goal") or {}
+                project = saved.get("project") or {}
+                if (project.get("design") and project.get("site") and project.get("status") != "succeeded"
+                        and goal.get("status") not in ("completed","canceled")):
+                    binding.objective = "wait_here"
                 if goal and goal.get("status") not in ("completed","canceled"):
                     binding.home.pause(binding, "reconnect")
                 elif goal:
@@ -901,7 +905,10 @@ class MinecraftService:
                 if not choice:
                     return
             elif (cfg.allow_survival and (not current or resting) and snapshot.get("status") == "connected"
-                    and not b.reaction_paused and b.objective == "stay_together"
+                    and not b.reaction_paused and (b.objective == "stay_together"
+                        or (b.objective == "wait_here" and b.work.agreement == "mining"
+                            and (game.get("survival") or {}).get("intent") == "mining"
+                            and (game.get("owner_distance") or 0) <= 8))
                     and not (self.model_busy or self.reaction_busy or game.get("self_preservation"))
                     and not (game.get("survival") or {}).get("paused")
                     and not (self.chat_task and not self.chat_task.done())
@@ -926,6 +933,8 @@ class MinecraftService:
                     if (choice[0] in b.wish.get("veto",[]) or
                             choice[0] == b.wish.get("action") and b.wish.get("status") != "completed"):
                         return
+            if not planned and b.objective == "wait_here" and choice and choice[0] not in ("give","craft"):
+                return
             if not choice:
                 return self.consider_environment(b)
             revision = b.revision
@@ -1027,7 +1036,11 @@ class MinecraftService:
                     raise MinecraftError("stale_plan")
                 if text.strip() == "!pk plan":
                     state = b.home.state
-                    reply = "建家进度 " + str(state.get("phase","未启动")) + " " + state.get("reason","") + " 缺料 " + str(state.get("missing",{}))[:120]
+                    minecraft_world.attach(b, self.snapshot)
+                    project = (self.snapshot.get("game") or {}).get("project") or {}
+                    phase = state.get("phase") or ("待复核" if project else "未启动")
+                    missing = project.get("missing", "待核实")
+                    reply = f"建家进度 {phase} {state.get('reason','')} 按上次工地和当前背包估算缺料 {str(missing)[:120]}"
                 elif b.trip or self.snapshot.get("current"):
                     reply = "请先结束当前动作。"
                 elif not minecraft_world.read(b.uid,b.char_id,b.world).get("project"):

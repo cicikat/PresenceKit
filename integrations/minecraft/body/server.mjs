@@ -61,7 +61,7 @@ async function mineflayerFactory(input) {
     bot.canSeeEntity ??= entity => {
       const eye = bot.entity.position.offset(0,bot.entity.eyeHeight || 1.62,0);
       const delta = entity.position.offset(0,(entity.height || 1.8)*.7,0).minus(eye);
-      return delta.norm()<.2 || !bot.world.raycast(eye,delta.normalize(),delta.norm());
+      return delta.norm()<.2 || !bot.world.raycast(eye,delta.unit(),delta.norm());
     };
     bot.pkTrail = trailPlanner(bot, pf);
     bot.pathfinder.searchRadius = 32; bot.pathfinder.thinkTimeout = 1000; bot.pathfinder.tickTimeout = 10;
@@ -72,6 +72,9 @@ async function mineflayerFactory(input) {
 
 if (process.argv[1]?.endsWith('server.mjs')) {
   const token = readFileSync(process.env.BRIDGE_TOKEN_FILE || '/run/secrets/bridge_token', 'utf8').trim();
+  // Do not advertise readiness before the first connect can meet the HTTP timeout.
+  await Promise.all([import('mineflayer'), import('minecraft-protocol'),
+                     import('mineflayer-pathfinder'), import('mineflayer-pvp')]);
   const body = new Body(mineflayerFactory);
   const server = createServer(body, token);
   const tick = setInterval(() => body.tick(), 100);

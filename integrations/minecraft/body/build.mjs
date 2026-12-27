@@ -232,7 +232,10 @@ function stand(bot,s,target) {
       options.push(p.offset(.5,0,.5));
     }
   }
-  options.sort((a,b)=>a.distanceTo(bot.entity.position)-b.distanceTo(bot.entity.position));
+  // Leave room for the difference between the goal center and actual feet.
+  const rank=p=>p.distanceTo(bot.entity.position)+
+    (target.pos.offset(.5,.5,.5).distanceTo(p.offset(0,1.62,0))>3.6 ? 10 : 0);
+  options.sort((a,b)=>rank(a)-rank(b));
   return options[0];
 }
 export function stepBuild(body,c) {
@@ -264,12 +267,15 @@ export function stepBuild(body,c) {
     if (!s.goal) return fail('build_stand_unavailable');
     bot.pathfinder.setGoal(bot.pkGoals.near(s.goal,0.4));
   }
-  if(bot.entity.position.distanceTo(s.goal)>.85) return;
+  const feet=bot.entity.position;
+  // Being close to the stand point can still leave the player in the target.
+  if(feet.distanceTo(s.goal)>.85 || pos.offset(.5,.5,.5).distanceTo(feet.offset(0,1.62,0))>4.5 || (feet.y<pos.y+1 && feet.y+1.8>pos.y &&
+      Math.abs(feet.x-pos.x-.5)<.8 && Math.abs(feet.z-pos.z-.5)<.8)) return;
   bot.pathfinder.setGoal(null);
   const item=bot.inventory.items().find(i=>i.name===target.material && i.count>0);
   if (!item) return fail('build_materials_insufficient');
   const ref=faces.map(([x,y,z])=>bot.blockAt(pos.offset(x,y,z))).find(solid);
-  if (!ref || pos.offset(.5,.5,.5).distanceTo(bot.entity.position.offset(0,1.62,0))>4.5) return fail('build_reference_unavailable');
+  if (!ref) return fail('build_reference_unavailable');
   const face=pos.offset(-ref.position.x,-ref.position.y,-ref.position.z);
   s.pending=true;
   Promise.resolve().then(async()=>{

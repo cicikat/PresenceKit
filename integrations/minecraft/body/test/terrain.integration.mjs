@@ -5,6 +5,8 @@ import { EventEmitter } from 'node:events';
 import registryFor from 'prismarine-registry';
 import blockFor from 'prismarine-block';
 import { Vec3 } from 'vec3';
+import WorldSync from 'prismarine-world/src/worldsync.js';
+import { frontiers } from '../expedition.mjs';
 import pf from 'mineflayer-pathfinder';
 import { Body } from '../controller.mjs';
 import { followGoal, limitDrops, trailPlanner } from '../follow.mjs';
@@ -467,4 +469,15 @@ test('a placement arriving before the swing is attributed only after owner confi
   assert.equal(body.snapshot().game.survival.activity,'idle');
   bot.emit('entitySwingArm',owner);
   assert.equal(body.snapshot().game.survival.material,'oak_planks');
+});
+
+test('surface survey sees the exposed top of distant ground but stops at walls',async()=>{
+  const {bot,changes}=await terrain(new Vec3(2,64,0),p=>p.y<64?'stone':'air',false);
+  bot.world={getBlock:p=>bot.blockAt(p),raycast:WorldSync.prototype.raycast};
+  const eye=bot.entity.position.offset(0,1.62,0);
+  bot.canSeeBlock=b=>bot.world.raycast(eye,b.position.offset(.5,.5,.5).minus(eye).normalize(),16)?.position.equals(b.position);
+  const east=()=>frontiers(bot).find(([x,z])=>x===1 && z===0)?.[2];
+  assert.equal(east(),10);
+  changes.set(new Vec3(6,64,0).toString(),'stone');
+  assert.equal(east(),5);
 });

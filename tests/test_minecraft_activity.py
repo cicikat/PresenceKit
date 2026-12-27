@@ -2106,8 +2106,10 @@ async def test_home_rechecks_blocks_and_inventory_before_finishing(runtime):
     bridge.request = request
     await service.start()
     b = service.binding
-    minecraft_world.set_record(b, "project", {"site":site, "design":DRAWING, "placed":30})
+    minecraft_world.set_record(b, "project", {"site":site, "design":DRAWING, "placed":30, "remaining":{"cherry_planks":6}})
     minecraft_world.set_record(b, "work_plan", {"goal":"建家", "steps":["已经完成"]})
+    report = await service.chat("!pk plan")
+    assert "cherry_planks" in report["reply"] and "4" in report["reply"]
     await service.chat("!pk resume")
     await service.tick()
     await service.tick()
@@ -2115,6 +2117,7 @@ async def test_home_rechecks_blocks_and_inventory_before_finishing(runtime):
     await service.close()
     await service.start()
     await service.tick()
+    assert service.binding.objective == "wait_here"
     assert actions == ["plan_home","craft"]
     await service.chat("继续建家")
     await service.tick()
@@ -2506,3 +2509,64 @@ async def test_learned_light_handoff_checks_every_receipt_and_obeys_correction(r
             assert actions==["craft","give"]
             assert service.observation()["cooperation"]["handoff"]=="dropped_unconfirmed"
         await service.close()
+
+
+@pytest.mark.asyncio
+async def test_returned_scout_can_prepare_torches_without_spending_house_supplies(runtime):
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_crafting=True, allow_giving=True)
+    original = bridge.request
+    stock = [{"name":"coal","count":1}, {"name":"stick","count":1}]
+    actions = []
+
+    async def request(method, path, payload=None):
+        result = await original(method, path, payload)
+        if "game" in result:
+            result["game"].update(owner_visible=True, owner_distance=2, dimension="overworld",
+                                  inventory=stock, survival={"activity":"idle"},
+                                  project={"remaining":{"cherry_planks":30,"stone":12}})
+        if path == "/v1/commands" and payload["action"] != "say":
+            actions.append((payload["action"],payload["params"]))
+        return result
+
+    bridge.request = request
+    await service.start()
+    service.binding.objective = "wait_here"
+    await service.tick()
+    assert actions == []
+    await service.chat("!pk mine")
+    await service.tick()
+    assert actions == [("craft",{"item":"torch"})]
+    await service.chat("!pk stop")
+    await service.tick()
+    assert actions[-1][0] == "stop"
+    await service.close()
+
+
+def test_shared_wood_does_not_prevent_using_unreserved_sticks():
+    from core.activity.minecraft_survival import select
+    cfg = MinecraftSettings(allow_crafting=True, allow_giving=True)
+    game = dict(survival={"activity":"mining","intent":"mining"},
+                inventory=[{"name":"stick","count":1},{"name":"coal","count":1}],
+                project={"remaining":{"cherry_planks":30}})
+    assert select(cfg,game) == ("craft",{"item":"torch"})
+    game["project"]["remaining"]["stick"] = 1
+    assert select(cfg,game) is None
+    game["inventory"] = [{"name":"torch","count":4}]
+    game["project"]["remaining"]["torch"] = 2
+    assert select(cfg,game) is None
+
+
+def test_mining_handoff_does_not_spend_spare_fuel_on_repeat_supply():
+    from core.activity.minecraft_survival import Work, select
+    cfg = MinecraftSettings(allow_crafting=True, allow_giving=True)
+    game = dict(dimension="overworld",owner_visible=True,survival={"activity":"idle"},
+                inventory=[{"name":"torch","count":4},{"name":"stick","count":1},{"name":"coal","count":1}])
+    work = Work()
+    work.agree(game,"mining")
+    work.refresh(game,[])
+    choice = select(cfg,game,work=work)
+    assert choice == ("give",{"item":"torch","count":4})
+    work.submitted(game,choice,{"command_id":"drop","status":"succeeded"})
+    game["inventory"].pop(0)
+    assert select(cfg,game,work=work) is None

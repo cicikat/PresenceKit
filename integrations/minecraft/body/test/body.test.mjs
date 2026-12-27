@@ -490,3 +490,17 @@ test('bounded detours walk around walls and over a reversible ledge, without dig
     }
   }
 });
+test('late factory result cannot replace a newer session after lease expiry', async () => {
+  const f=fixture(), old=fixture().bot;
+  let release;
+  f.body.factory=()=>new Promise(resolve=>{release=resolve;});
+  const first=f.connect();
+  f.advance(16000); f.body.tick();
+  f.body.factory=async()=>f.bot;
+  await f.connect();
+  release(old);
+  await assert.rejects(first,/stale_binding/);
+  assert.equal(old.quitCalled,true);
+  assert.equal(f.body.bot,f.bot);
+  assert.equal(f.body.snapshot().status,'connected');
+});

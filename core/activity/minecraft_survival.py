@@ -91,6 +91,10 @@ class Work:
         action, params = choice
         if action == "accompany":
             return True
+        if (action == "craft" and "torch" in self.uncertain
+                and (game.get("survival") or {}).get("activity") == "mining"
+                and params.get("item") in ("torch","stick","planks")):
+            return False
         if action == "give" and params["item"] in self.delivered | self.uncertain:
             return False
         return self.key(game, choice) not in self.attempted
@@ -202,15 +206,16 @@ def cooperation(cfg, game, state, stacks):
         elif cfg.allow_crafting and logs and logs[0].removesuffix("_log") + "_planks" == material:
             yield "craft", {"item": "planks"}
     if activity == "mining" and state.get("intent") != "enough":
-        if any(any(n and (k.endswith(("_log","_planks")) or k in ("stick","coal","charcoal","torch"))
-                   for k,n in (game.get(project) or {}).get("remaining",{}).items()) for project in ("project","pen")):
-            return
-        if cfg.allow_giving and stacks.get("torch", 0) >= 4:
+        # Reserve only ingredients this step might actually consume.
+        held = {k for project in ("project","pen")
+                for k,n in (game.get(project) or {}).get("remaining",{}).items() if n}
+        if cfg.allow_giving and stacks.get("torch", 0) >= 4 and "torch" not in held:
             yield "give", {"item": "torch", "count": min(64, stacks["torch"])}
-        elif cfg.allow_crafting and fuel and stacks.get("torch", 0) < 4:
+        elif (cfg.allow_crafting and fuel and stacks.get("torch", 0) < 4
+              and not held.intersection({"coal","charcoal","stick","torch"})):
             if stacks.get("stick"):
                 yield "craft", {"item": "torch"}
-            elif boards >= 2 or logs:
+            elif (boards >= 2 or logs) and not any(k.endswith(("_log","_planks")) for k in held):
                 yield "craft", {"item": "stick"}
         if state.get("intent") == "mining":
             return

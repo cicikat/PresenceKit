@@ -403,6 +403,7 @@ test('farm verifies soil, seed, maturity, feeding and drop without claiming pick
   bot.entities={4:{id:4,name:'cow',position:new Point(1,64,0)}};
   bot.activateEntity=async e=>{assert.equal(e.id,4);items[2].count--;};
   bot.lookAt=async()=>{};
+  bot.waitForTicks=async()=>{};
   bot.toss=async(t,m,n)=>{assert.equal(t,4);items[3].count-=n;};
   assert.equal((await job(f,'till')).status,'succeeded');
   assert.equal((await job(f,'plant',{item:'wheat_seeds'})).planted,'wheat');
@@ -456,4 +457,29 @@ test('making a wooden pickaxe handles intermediate planks and sticks beside a ta
   f.body.submit(f.command('tool','craft',{item:'wooden_pickaxe'}));await settle();
   assert.equal(f.body.receipts.get('tool').status,'succeeded');
   assert.equal(inventory.wooden_pickaxe,1);
+});
+
+test('handoff cancels if player leaves while facing update reaches server',async()=>{
+  const f=await fixture(), {bot}=f;
+  bot.inventory.items=()=>[{name:'torch',count:4,type:4}];
+  bot.lookAt=async()=>{};
+  bot.waitForTicks=async()=>{bot.players.owner.entity.position=new Point(7,64,0);};
+  let drops=0;
+  bot.toss=async()=>{drops++;};
+  const receipt=await job(f,'give',{item:'torch',count:4});
+  assert.equal(drops,0);
+  assert.equal(receipt.error,'job_owner_moved');
+});
+
+test('builder clears the target with its whole hitbox before placing',async()=>{
+  const f=await fixture();
+  f.bot.entity.position=new Point(4.2,64,.5);
+  let goal;
+  f.bot.pathfinder.setGoal=p=>{if(p)goal=p;};
+  f.body.submit(f.command('clearance'));
+  f.body.tick();await settle();
+  assert.equal(f.placements(),0);
+  f.bot.entity.position=goal;
+  f.body.tick();await settle();
+  assert.equal(f.placements(),1);
 });

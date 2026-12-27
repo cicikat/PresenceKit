@@ -135,6 +135,17 @@ export function walkLeg(body,c) {
     bot.pathfinder.setGoal(bot.pkGoals.near(next,0));
   }
 }
+// A ray to the block center hits nearer ground even on a perfectly flat field.
+// Aim just inside the top face and require that exact block as the first hit.
+function visibleFloor(bot, q) {
+  const floor = bot.blockAt(q.offset(0,-1,0));
+  if (!bot.world?.raycast) return bot.canSeeBlock(floor);
+  const eye = bot.entity.position.offset(0,bot.entity.eyeHeight || 1.62,0);
+  const delta = q.offset(.5,-.01,.5).minus(eye);
+  const hit = bot.world.raycast(eye,delta.unit(),delta.norm()+.01);
+  return !!hit?.position.equals(floor.position);
+}
+
 // Local rays end at the first unobserved or unsafe cell. Never infer what is behind it.
 export function frontiers(bot) {
   const p = bot.entity?.position?.floored?.();
@@ -144,7 +155,7 @@ export function frontiers(bot) {
     let length = 0;
     for (let n=1; n<=10; n++) {
       const q = p.offset(dx*n,0,dz*n);
-      if (!safe(bot,q) || !bot.canSeeBlock(bot.blockAt(q.offset(0,-1,0)))) break;
+      if (!safe(bot,q) || !visibleFloor(bot,q)) break;
       if (dx && dz && (!safe(bot,q.offset(-dx,0,0)) || !safe(bot,q.offset(0,0,-dz)))) break;
       length = n;
     }

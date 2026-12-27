@@ -51,7 +51,11 @@ export async function household(body,c,ops) {
     await approach(player.position,2.5);
     const close=()=>body.owner()===player && visible(player) && bot.entity.position.distanceTo(player.position)<=3;
     check(); ok(close() && item() && item().count>=p.count,'job_target_unavailable');
-    await bot.lookAt(player.position.offset(0,1,0),true); check();
+    // Forced rotation only updates the local yaw until physics sends it.
+    const target=player.position.offset(0,0,0);
+    await bot.lookAt(target,true); check();
+    await bot.waitForTicks(2); check();
+    ok(player.position.distanceTo(target)<.6,'job_owner_moved');
     ok(close(),'job_owner_moved');
     const before=count(inv(),p.item), stack=item();
     ok(stack && stack.count>=p.count,'job_ingredients_missing');

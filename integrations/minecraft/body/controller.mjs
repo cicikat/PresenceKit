@@ -101,8 +101,14 @@ export class Body {
     this.paused = false;
     this.binding = { steps:[], seq:0, allowDefend: input.allow_defend === true, session: input.session_id, owner: input.owner_uuid.replaceAll('-', '').toLowerCase(), lease: this.now() + this.leaseMs };
     this.status = 'connecting'; this.error = null;
+    const binding = this.binding;
     try {
       const bot = await this.factory(input);
+      if (this.binding !== binding || this.now() > binding.lease) {
+        bot.on('error', () => {});
+        bot.quit?.();
+        throw new Fault('stale_binding');
+      }
       this.bot = bot;
       bot.on('playerLeft', player => {
         if (this.bot !== bot || !this.binding || player.uuid?.replaceAll('-', '').toLowerCase() !== this.binding.owner) return;
@@ -253,7 +259,10 @@ export class Body {
         });
       }
       return this.snapshot();
-    } catch (e) { this.binding = null; this.bot = null; this.status = 'disconnected'; throw e instanceof Fault ? e : new Fault('connection_failed', 503); }
+    } catch (e) {
+      if (this.binding === binding) this.disconnect('connection_failed');
+      throw e instanceof Fault ? e : new Fault('connection_failed', 503);
+    }
   }
   check(input) {
     if (!this.binding || input.session_id !== this.binding.session || input.connection_epoch !== this.epoch) throw new Fault('stale_binding');
