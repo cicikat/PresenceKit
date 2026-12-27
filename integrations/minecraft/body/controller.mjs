@@ -194,6 +194,9 @@ export class Body {
           this.reflex.blocked = this.reflex.destination;
           this.reflex.destination = null;
           bot.pathfinder.setGoal(null);
+        } else if (this.current?.params.trip) {
+          this.current.retry=true;
+          bot.pathfinder.setGoal(null);
         } else if (!retryFollow(this)) this.halt('path_unavailable');
       });
       bot.on('itemDrop', entity => {
@@ -390,7 +393,7 @@ export class Body {
     if (input.action !== 'stop' && input.owner_stop_revision !== undefined && input.owner_stop_revision !== this.localStopRevision) throw new Fault('owner_stopped_since_snapshot');
     const p = input.params || {};
     if (input.action === 'return' && p.trip !== undefined) {
-      strict(p,['trip','dimension','path']);
+      strict(p,['trip','dimension','path','extra']);
       if (this.binding.trip !== p.trip) throw new Fault('trip_not_authorized');
       if (!this.survival.enabled || !validLeg(p) || input.owner_stop_revision !== this.localStopRevision) throw new Fault('invalid_trip',422);
     } else if (HOUSEHOLD.includes(input.action)) {
@@ -453,9 +456,10 @@ export class Body {
       if (command.leg) {
         // A care interruption can finish mid-segment. Revalidate from that cell.
         const p = bot.entity.position.floored();
-        const index = command.params.path.findIndex(([x,y,z]) => x===p.x && y===p.y && z===p.z);
+        const index = command.lane.findIndex(q => q.distanceTo(p)===0);
         if (index < 0) return this.halt('route_deviation');
-        command.params = {...command.params, path:command.params.path.slice(index)};
+        command.waypointKey=null;
+        return walkLeg(this,command);
       }
       command.leg = false;
       return walkLeg(this,command);

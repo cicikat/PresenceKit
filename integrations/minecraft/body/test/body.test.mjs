@@ -449,3 +449,44 @@ test('a leased trip cannot outlive revocation, world change, blocked ground, own
     if (reason === 'stop') assert.throws(()=>body.submit({...leg,command_id:'late'}),/owner_stopped/);
   }
 });
+
+test('bounded detours walk around walls and over a reversible ledge, without digging', async () => {
+  for (const mode of ['wall','ledge','sealed','no_budget','changed']) {
+    const f = await pool({allow_survival:true});
+    const {bot,body,point} = f;
+    bot.entity.isInWater=false;
+    bot.entity.onGround=true;
+    bot.time={timeOfDay:1000};
+    bot.pkGoals.near=p=>p;
+    let changed=false;
+    bot.blockAt=p=>{
+      if (Math.abs(p.z)>2 || p.x<0 || p.x>4) return null;
+      const wall = p.x===2 && (mode==='sealed'||mode==='ledge'||(p.z===0 && (mode!=='changed'||changed)));
+      const solid = p.y<63 || (wall && p.y<(mode==='ledge'?64:67));
+      return {position:p,name:solid?'stone':'air',boundingBox:solid?'block':'empty'};
+    };
+    const path = [0,1,2,3,4].map(x=>[x,63,0]);
+    const cmd={...f.command('around','return',{trip:'trip',dimension:'overworld',path,extra:mode==='no_budget'?0:6}),owner_stop_revision:0};
+    body.heartbeat({session_id:cmd.session_id,connection_epoch:cmd.connection_epoch,trip:'trip',stop_revision:0});
+    body.submit(cmd);
+    if(mode==='changed'){changed=true;body.tick();}
+    const visited=[];
+    for(let i=0;body.current && i<12;i++){
+      assert.ok(bot.goal);
+      visited.push(bot.goal);
+      bot.entity.position=bot.goal.offset(.5,0,.5);
+      bot.emit('physicsTick');
+      body.tick();
+    }
+    const receipt=body.receipts.get(cmd.command_id);
+    if (['sealed','no_budget'].includes(mode)) {
+      assert.equal(receipt.status,'canceled',mode);
+      assert.equal(visited.length,0);
+    } else {
+      assert.equal(receipt.status,'succeeded',mode);
+      assert.ok(visited.some(p=>mode==='ledge'?p.y===64:p.z!==0),mode);
+      assert.equal(bot.entity.position.x,4.5);
+      assert.ok(receipt.detour_cost>0 && receipt.detour_cost<=6);
+    }
+  }
+});

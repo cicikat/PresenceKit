@@ -94,6 +94,8 @@ class Trip:
     pending: str = ""
     limit: int = 0
     used: float = 0
+    allowance: float = 0
+    deviation: int = 0
     farthest: int = 0
     lowest_food: int = 20
     meetup: list | None = None
@@ -173,6 +175,7 @@ def request(b, cfg, snapshot, text):
             or meals < math.ceil(len(path) / 192) or game.get("threats")):
         return "日照、归期、补给或安全余量不足，暂不出发。"
     b.trip = Trip(path, time.monotonic() + budget, snapshot.get("owner_stop_revision", 0))
+    b.trip.allowance = int(scout[1] if scout else match[2])
     b.discovery = ""
     if scout:
         b.trip.limit = min(int(scout[1]), 192*meals)
@@ -226,6 +229,7 @@ def advance(b, snapshot):
             if receipt.get("error") in ("route_blocked", "path_unavailable"):
                 blocked(b, t)
             return finish(b, "blocked_or_unverified")
+        t.deviation += receipt.get("detour_cost", 0)
         t.index, t.pending = t.target, ""
         t.farthest = max(t.index, t.farthest)
         if type(game.get("food")) in (int,float):
@@ -241,6 +245,8 @@ def advance(b, snapshot):
     if (t.recall or t.index == len(t.path)-1 or (game.get("food") or 0) < 14
             or (game.get("health") or 0) < 16
             or min(t.deadline-time.monotonic(), daylight(game)) < estimate(t.path[:t.index+17]) + 10):
+        if t.phase != "returning":
+            t.deviation = 0
         t.phase = b.objective = "returning"
     if t.meetup and here == t.meetup:
         return finish(b, "met" if (game.get("owner_visible") and (game.get("owner_distance") or 0) <= 3) else "waiting")
@@ -249,4 +255,10 @@ def advance(b, snapshot):
     t.target = min(len(t.path)-1, t.index+16) if t.phase == "outbound" else max(t.path.index(t.meetup) if t.meetup else 0, t.index-16)
     segment = t.path[min(t.index,t.target):max(t.index,t.target)+1]
     t.pending = uuid.uuid4().hex
-    return {"trip": t.token, "dimension": "overworld", "path": segment if t.target > t.index else segment[::-1]}
+    params = {"trip": t.token, "dimension": "overworld", "path": segment if t.target > t.index else segment[::-1]}
+    if game["expedition"].get("detours") == 1:
+        full = t.path if t.phase == "outbound" else t.path[:t.farthest+1]
+        distance = sum(math.dist(a,z) for a,z in zip(full,full[1:]))
+        slack = min(daylight(game), t.deadline-time.monotonic()) - estimate(t.path[:max(t.index,t.target)+1])
+        params["extra"] = max(0, min(8, int(t.allowance-distance-t.deviation), int(slack)))
+    return params

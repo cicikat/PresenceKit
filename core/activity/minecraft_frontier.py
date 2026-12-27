@@ -25,7 +25,7 @@ def extend(b, game, here):
         clues.append(dict(at=now, point=origin, source="visible", evidence=b.discovery))
         trip.recall = True
     choices, delta = [], {}
-    remaining = trip.limit - trip.used
+    remaining = trip.limit - trip.used - trip.deviation
     for dx,dz,n in game["expedition"].get("rays", [])[:8]:
         if not (max(abs(dx),abs(dz)) == 1 and 1 <= n <= 10):
             continue
