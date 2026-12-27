@@ -63,6 +63,8 @@ def write(scope, body, *, character=False):
     with lock(scope), control.connection(scope) as db:
         _schema(db)
         db.execute("BEGIN IMMEDIATE")
+        if character and (not enabled("judge") or body["version"] != 0 or not emoji):
+            raise control.ControlError("character_mood_disabled", 409)
         side = "user" if character else "assistant"
         if not enabled("character" if character else "enabled") or not any(
                 r["side"] == side and r["anchor"] == anchor for r in targets(scope, [turn])):

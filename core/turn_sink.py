@@ -497,6 +497,9 @@ async def record_assistant_turn(
     if (source == TurnSource.USER_CHAT and not is_group and _persisted_turn_id and char_id
             and (post_info or {}).get("critical_written") and ledger_channel in {"desktop", "mobile", "qq"}
             and not provenance_source and not web_echo and not coplay_echo):
+        if ledger_channel in {"desktop", "mobile"} and schedule_slow:
+            from core.voice_followup import after_reply
+            after_reply(uid, char_id, _persisted_turn_id, delivery_guard)
         from core.agent_runtime import commitments
         if commitments.eligible(uid, char_id):
             await commitments.observe(commitments.on_turn, uid, char_id, _persisted_turn_id,

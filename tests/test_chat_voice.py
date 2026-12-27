@@ -85,3 +85,34 @@ def test_real_ledger_projection(sandbox, monkeypatch):
     history = [dict(role="assistant", content=text, _turn_id="fixture")]
     assert "用户在第2段留下 😢" in m.annotate(ctx, history)[0]["content"]
     assert history[0]["content"] == text
+
+
+@pytest.mark.asyncio
+async def test_character_selects_middle_without_scoring(monkeypatch, sandbox):
+    """A single closed packet can address the joke without swallowing the last answer."""
+    import time
+    from core import voice_followup as f, character_loader
+    from core.memory import event_store
+    scope = f.MemoryScope.reality_scope("owner_fixture", "character_fixture")
+    for n in range(3):
+        for side in ("user", "assistant"):
+            tid = f"t{n}"
+            assert event_store.append_event(scope, event_store.EventRecord(
+                event_id=tid+":"+side, turn_id=tid, occurred_at=time.time(), actor=side,
+                channel="mobile", kind=side+"_message", raw_text=tid, visible_text=tid, memory_text=tid)).ok
+    monkeypatch.setattr(f.voice, "enabled", lambda *a: True)
+    monkeypatch.setattr(f.moods, "enabled", lambda *a: True)
+    monkeypatch.setattr(character_loader, "_active_character_id", lambda: scope.character_id)
+    monkeypatch.setattr(character_loader, "load", lambda cid: SimpleNamespace(personality=""))
+    async def evaluate(cid, state, questions, consume):
+        assert questions["target"].criteria["m2"] == "m2"
+        await consume(dict(want="yes", target="m2", face="e2"), dict.fromkeys(questions,"valid"))
+    monkeypatch.setattr(f.voice, "evaluate", evaluate)
+    stamp = time.monotonic()
+    f._latest[scope] = stamp
+    await f.run(scope, "t2", None, stamp)
+    rows = f.recent(scope, "t2")
+    assert [(r["turn"], r["side"], r["bonus"]) for r in rows if r["emoji"]] == [("t1","user",0)]
+    assert rows[-1]["text"] == "t2"
+    with pytest.raises(f.moods.control.ControlError):
+        f.moods.write(scope, dict(turn="t1", anchor=rows[2]["anchor"], version=1, op="fake", emoji="😂"))

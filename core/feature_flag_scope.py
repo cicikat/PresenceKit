@@ -96,6 +96,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "fs_backend_read": {"scope": "global", "external_prerequisite": None, "note": "后端只读（部署安全策略）"},
     "fs_external_read": {"scope": "global", "external_prerequisite": None, "note": "本机外部文件只读（部署安全策略，remote 禁用）"},
     "workspace_access": {"scope": "global", "external_prerequisite": None, "note": "Workspace 文件能力"},
+    "voice_character": {"scope": "global", "note": "角色留下心情"},
     "voice_master": {"scope": "global", "note": "日常对话总开关"},
     "voice_history": {"scope": "global", "note": "隔离角色示例"},
     "voice_judge": {"scope": "global", "note": "判断模型"},

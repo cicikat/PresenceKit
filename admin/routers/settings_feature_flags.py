@@ -53,6 +53,7 @@ FLAGS = {
     "task_routing_async_hint": ("task_routing", "async_transition_hint", "话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复）"),
     "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
     "voice_judge": ("chat_voice", "judge", "日常对话判断（需配置 voice_judge）"),
+    "voice_character": ("chat_voice", "character", "角色留下心情"),
     "voice_master": ("chat_voice", "enabled", "日常对话与留下心情（总开关）"),
     "voice_history": ("chat_voice", "history", "日常对话 · 隔离语气资料"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),

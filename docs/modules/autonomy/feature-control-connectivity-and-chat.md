@@ -355,3 +355,5 @@ high-risk markers.
 高级功能中 voice_master 控制 chat_voice.enabled，voice_history 控制 history，默认均关。两项打开后桌面与手机私聊把角色卡示例作为独立资料，旧历史保留原文投影。关闭恢复原布局。
 
 voice_judge 控制 chat_voice.judge（日常对话判断（需配置 voice_judge）），默认关，总开关关闭时暂停，热更新不删除历史。
+
+voice_character 控制 chat_voice.character（角色留下心情），默认关，总开关关闭时暂停，热更新不删除历史。

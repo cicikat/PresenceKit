@@ -131,6 +131,7 @@ function centerFeatureNames() { return {
   event_edge_proposer:t('settings_center.memory_event_relations',"记忆事件关联"),
   screen_observation:t('settings_center.on_demand_screenshot',"按需截图"), ime_ingest:t('settings_center.ime_ingest',"IME 草稿接收"), ime_awareness:t('settings_center.ime_awareness',"IME 活动理解"),
   voice_judge:t('flag.voice_judge',"日常对话判断（需配置 voice_judge）"),
+  voice_character:t('flag.voice_character',"角色留下心情"),
   voice_master:t('flag.voice_master',"日常对话与留下心情"), voice_history:t('flag.voice_history',"隔离语气资料"),
   speech_analysis:t('flag.speech_analysis',"语音声学分析"), music_analysis:t('flag.music_analysis',"音乐声音分析"),
   music_control:t('flag.music_control',"共同听歌控制"), music_autonomy:t('flag.music_autonomy',"听歌主动性"),
