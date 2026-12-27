@@ -284,3 +284,41 @@ def test_unified_derived_selection_equals_existing_ranker_on_admitted_evidence(e
     expected=episodic_memory.select_mixed(memories,{},user_id=evidence.uid,topic='coffee evidence',char_id=TEST_CHAR_ID,char_name='Public character')
     result=build_candidate_context(evidence,'coffee evidence',settings={'char_name':'Public character'})
     assert result['episode_ids']==[memory['id'] for memory in expected]==['derived-coffee']
+
+
+async def test_stalled_embedding_keeps_session_queue_and_keyword_recall_alive(evidence, monkeypatch):
+    import openai
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from core import message_queue
+    from core.memory import embedding, event_recall
+
+    cfg = dict(provider_kind="openai_compat", base_url="https://stall.invalid",
+               model="fixture", api_key="fixture-key")
+    monkeypatch.setattr(embedding, "_load_config", lambda: cfg)
+    monkeypatch.setattr(embedding, "_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(embedding, "_cooldowns", {})
+    monkeypatch.setattr(message_queue, "_queues", {})
+    monkeypatch.setattr(message_queue, "_tasks", {})
+    calls = []
+
+    async def stalled(**kwargs):
+        calls.append(kwargs["input"])
+        await asyncio.Event().wait()
+
+    client = SimpleNamespace(embeddings=SimpleNamespace(create=stalled), close=AsyncMock())
+    monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: client)
+    results = []
+
+    async def handle(message):
+        result = await event_recall.fetch(evidence, message["content"], char_name="Fixture")
+        results.append((message["id"], result["semantic_status"], result["event_ids"]))
+
+    monkeypatch.setattr(message_queue, "_handler", handle)
+    for index in range(2):
+        message = dict(user_id=evidence.uid, content="coffee evidence", id=index)
+        await message_queue.enqueue(message)
+    await asyncio.wait_for(message_queue._tasks[message_queue.get_session_key(message)], 3)
+    assert [(i, status) for i, status, _ in results] == [(0, "embedding_unavailable"), (1, "embedding_unavailable")]
+    assert all("latest:user" in ids for _, _, ids in results)
+    assert calls == [["coffee evidence"]]

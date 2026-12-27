@@ -36,3 +36,43 @@ def test_embedding_client_closes_on_success_failure_and_cancellation(monkeypatch
         assert asyncio.run(embedding._embed_openai_compat(["a", "b"], cfg)) == [[1.0, 2.0], [1.0, 2.0]]
         assert create.await_count == 2
     client.close.assert_awaited_once()
+
+
+async def test_provider_recovers_and_other_models_remain_available(monkeypatch):
+    import openai
+
+    cfg = dict(provider_kind="openai_compat", base_url="https://example.invalid",
+               model="first", api_key="fixture-key")
+    monkeypatch.setattr(embedding, "_load_config", lambda: cfg)
+    monkeypatch.setattr(embedding, "_cooldowns", {})
+    now = 100.0
+    monkeypatch.setattr(embedding, "time", SimpleNamespace(monotonic=lambda: now, perf_counter=lambda: now))
+    response = SimpleNamespace(data=[SimpleNamespace(embedding=[1.0])])
+    create = AsyncMock(side_effect=[ConnectionError(), response, response])
+    client = SimpleNamespace(embeddings=SimpleNamespace(create=create), close=AsyncMock())
+    monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: client)
+    with pytest.raises(embedding.EmbeddingUnavailable):
+        await embedding.embed(["hello"])
+    cfg["model"] = "second"
+    assert await embedding.embed(["hello"]) == [[1.0]]
+    cfg["model"] = "first"
+    with pytest.raises(embedding.EmbeddingUnavailable):
+        await embedding.embed(["hello"])
+    now += embedding._COOLDOWN_S
+    assert await embedding.embed(["hello"]) == [[1.0]]
+
+
+async def test_incomplete_batch_and_stuck_close_do_not_poison_next_call(monkeypatch):
+    import openai
+
+    cfg = dict(provider_kind="openai_compat", base_url="https://example.invalid",
+               model="fixture", api_key="fixture-key")
+    monkeypatch.setattr(embedding, "_load_config", lambda: cfg)
+    monkeypatch.setattr(embedding, "_CLOSE_TIMEOUT_S", 0.02)
+    response = SimpleNamespace(data=[SimpleNamespace(embedding=[1.0])])
+    create = AsyncMock(return_value=response)
+    client = SimpleNamespace(embeddings=SimpleNamespace(create=create), close=asyncio.Event().wait)
+    monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kwargs: client)
+    with pytest.raises(embedding.EmbeddingUnavailable):
+        await asyncio.wait_for(embedding.embed(["a", "b"]), 1)
+    assert await asyncio.wait_for(embedding.embed(["a"]), 1) == [[1.0]]

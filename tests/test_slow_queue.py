@@ -46,3 +46,27 @@ async def test_dlq_written_and_handler_retried_3_times(sandbox):
 
     # ── 重试次数验证（3 次调用 = 首次 + 重试 2 次）────────────────────────────
     assert len(call_log) == 3, f"handler 调用次数应为 3，实际: {len(call_log)}"
+
+
+async def test_dead_letter_storage_failure_does_not_stop_next_job(sandbox, monkeypatch, caplog):
+    import asyncio
+    from core.post_process import slow_queue as sq
+
+    directory = sandbox.dead_letter_queue()
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    directory.touch()  # An unusable DLQ path must not kill the only worker.
+    monkeypatch.setattr(sq, "_MAX_RETRIES", 0)
+    completed = []
+
+    async def handle(payload):
+        if payload["id"] == 1:
+            raise RuntimeError("failed job")
+        completed.append(payload["id"])
+
+    sq.register_handler("storage_test", handle)
+    sq.start_worker()
+    sq.enqueue("storage_test", {"id": 1})
+    sq.enqueue("storage_test", {"id": 2})
+    await asyncio.wait_for(sq.drain(), 2)
+    assert completed == [2] and sq.worker_alive()
+    assert any(record.levelname == "ERROR" and "DLQ" in record.message for record in caplog.records)

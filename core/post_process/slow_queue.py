@@ -168,6 +168,11 @@ async def _process_item(item: dict) -> None:
         memory_outbox.finish(item["outbox_id"], succeeded=succeeded)
         _queue.put_nowait({"outbox_wakeup": True})
     if not succeeded:
-        await _write_dlq(item, last_error)
         from core import silent_failure
+        try:
+            await _write_dlq(item, last_error)
+        except Exception as exc:
+            # The failure report must not take down the sole consumer.
+            logger.error("[slow_queue] DLQ write failed task=%s error_type=%s", task_type, type(exc).__name__)
+            silent_failure.note("slow_queue.dlq", type(exc).__name__)
         silent_failure.note(f"slow_queue.{task_type}", last_error.splitlines()[-1] if last_error else "unknown")
