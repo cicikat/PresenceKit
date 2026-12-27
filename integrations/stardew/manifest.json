@@ -1,0 +1,9 @@
+{
+  "Name": "Emerald Companion",
+  "Author": "Emerald Presence",
+  "Version": "0.1.0",
+  "Description": "Share farm events and private messages with your active companion.",
+  "UniqueID": "EmeraldPresence.Companion",
+  "EntryDll": "EmeraldCompanion.dll",
+  "MinimumApiVersion": "4.0.0"
+}

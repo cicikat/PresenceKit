@@ -263,6 +263,43 @@ function renderMinecraftReaction(state, cfg) {
     parts.push(receipt.offspring_seen ? '附近观察到新幼崽' :
       receipt.offspring_seen === false ? '观察期间未见新幼崽' : '尚未确认幼崽情况');
   }
+  if (state.stop_unconfirmed) parts.push('叫停尚未确认');
   if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '暂停') + '，可说“继续跟我走”恢复');
   mcEl('fast-summary').textContent = parts.join(' · ');
+}
+
+async function downloadStardewPairing() {
+  const input = document.getElementById('sv-url');
+  const status = document.getElementById('sv-status');
+  try {
+    const url = new URL(input.value.trim() || location.origin);
+    if (url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
+        !(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
+      status.textContent = '请填写本机 HTTP 或远程 HTTPS 后端地址。';
+      return;
+    }
+    if (!confirm('将创建专用密钥，模组会连接到 ' + url.origin + '。确认这是你的后端？')) return;
+    const key = await api('POST', '/auth/tokens', {label: 'stardew-' + Date.now(), profile: 'companion'});
+    if (!key.token) throw new Error();
+    const blob = new Blob([JSON.stringify({Endpoint: url.origin, Token: key.token})], {type: 'application/json'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'pairing.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    status.textContent = '已创建 ' + key.label + '，请将 pairing.json 放进模组目录。';
+  } catch (error) {
+    status.textContent = '配对失败，请检查地址和管理权限。';
+  }
+}
+
+async function checkStardewEvents() {
+  const status = document.getElementById('sv-status');
+  try {
+    const result = await api('GET', '/observability/companion-events');
+    const last = result.receipts.latest_created_at;
+    status.textContent = last ? '仅陪伴 · 最近事件 ' + new Date(last * 1000).toLocaleString() : '尚未收到星露谷事件';
+  } catch (error) {
+    status.textContent = '无法获取通信记录，请检查读取权限。';
+  }
 }

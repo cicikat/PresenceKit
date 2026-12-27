@@ -43,3 +43,40 @@ class HttpBridge:
             raise
         except (httpx.HTTPError, ValueError):
             raise BridgeError("bridge_unavailable") from None
+
+
+class MinecraftBody:
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    async def connect(self, session, options):
+        snapshot = await self.bridge.request("POST", "/v1/connect", {**options, "session_id": session})
+        epoch = snapshot.get("connection_epoch")
+        if (snapshot.get("protocol_version") != 1 or snapshot.get("session_id") != session
+                or not isinstance(epoch, str) or not epoch):
+            raise BridgeError("invalid_bridge_response")
+        return epoch, snapshot
+
+    async def poll(self, scope, options):
+        snapshot = await self.bridge.request("POST", "/v1/heartbeat", {
+            **options, "session_id": scope.session, "connection_epoch": scope.epoch,
+        })
+        if snapshot.get("connection_epoch") != scope.epoch or snapshot.get("session_id") != scope.session:
+            raise BridgeError("stale_binding")
+        return snapshot
+
+    async def execute(self, command):
+        view = command.observation
+        scope = view.scope
+        return await self.bridge.request("POST", "/v1/commands", {
+            "session_id": scope.session, "connection_epoch": scope.epoch,
+            "command_id": command.id, "action": command.action, "params": command.params,
+            "expires_at": command.expires_at,
+            "owner_stop_revision": view.facts["owner_stop_revision"],
+            **({"automatic": True} if view.facts.get("automatic") else {}),
+        })
+
+    async def disconnect(self, scope):
+        return await self.bridge.request("POST", "/v1/disconnect", {
+            "session_id": scope.session, "connection_epoch": scope.epoch,
+        })
