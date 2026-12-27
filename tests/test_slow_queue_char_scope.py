@@ -590,7 +590,7 @@ def test_t01_regression_fetch_context_char_id(chars_tree, monkeypatch, sandbox, 
 
     captured: list[str] = []
 
-    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         captured.append(char_id)
         return []
 

@@ -394,7 +394,7 @@ def test_fetch_context_t01_regression_char_id_still_passes(
 
     captured: list[str] = []
 
-    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         captured.append(char_id)
         return []
 

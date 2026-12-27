@@ -197,7 +197,7 @@ def test_fetch_context_stores_receive_scope_char_id(chars_tree, monkeypatch, san
 
     received_char_ids: list[str] = []
 
-    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         received_char_ids.append(char_id)
         return []
 
@@ -225,7 +225,7 @@ def test_fetch_context_scope_uid_forwarded_to_stores(chars_tree, monkeypatch, sa
 
     received_uids: list[str] = []
 
-    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         received_uids.append(user_id)
         return []
 
@@ -256,7 +256,7 @@ def test_fetch_context_scope_char_id_follows_char_switch(
 
     received: list[str] = []
 
-    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         received.append(char_id)
         return []
 

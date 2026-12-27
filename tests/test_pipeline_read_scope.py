@@ -347,13 +347,14 @@ def test_fetch_context_passes_char_id_to_short_term_load_for_prompt(
 
     captured: list[str] = []
 
-    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
+        assert query == "潮汐厨房周一开吗？"
         captured.append(char_id)
         return []
 
     monkeypatch.setattr(_st, "load_for_prompt", _spy_load)
 
-    _run_fetch(pipeline)
+    _run_fetch(pipeline, content="潮汐厨房周一开吗？")
 
     assert len(captured) >= 1, "short_term.load_for_prompt should be called"
     assert captured[0] == "character_b", (
@@ -471,7 +472,7 @@ def test_fetch_context_uses_new_char_id_after_switch(
 
     captured: list[str] = []
 
-    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID):
+    def _spy_load(user_id, *, budget_rounds=None, near_k=5, char_id=TEST_CHAR_ID, query=""):
         captured.append(char_id)
         return []
 
