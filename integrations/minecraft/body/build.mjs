@@ -229,11 +229,12 @@ function stand(bot,s,target) {
       if (target.pos.offset(.5,.5,.5).distanceTo(p.offset(.5,1.62,.5))>4.3 ||
           !solid(bot.blockAt(p.offset(0,-1,0))) || !AIR.has(bot.blockAt(p)?.name) ||
           !AIR.has(bot.blockAt(p.offset(0,1,0))?.name)) continue;
-      options.push(p.offset(.5,0,.5));
+      const center=p.offset(.5,0,.5);
+      if (!target.tried?.some(q=>q.distanceTo(center)===0)) options.push(center);
     }
   }
   // Leave room for the difference between the goal center and actual feet.
-  const rank=p=>p.distanceTo(bot.entity.position)+
+  const rank=p=>p.distanceTo(bot.entity.position)+Math.abs(p.y-bot.entity.position.y)*1.5+
     (target.pos.offset(.5,.5,.5).distanceTo(p.offset(0,1.62,0))>3.6 ? 10 : 0);
   options.sort((a,b)=>rank(a)-rank(b));
   return options[0];
@@ -262,14 +263,27 @@ export function stepBuild(body,c) {
   }
   const target=s.targets[0], pos=target.pos;
   if (!AIR.has(bot.blockAt(pos)?.name)) return fail('build_target_changed');
+  // A reachable cell can still leave us wedged against a newly placed block.
+  // Retry another stand for this block only, within the original stage deadline.
+  if(s.goal && body.now()-s.progressAt>=3000) {
+    (target.tried??=[]).push(s.goal);
+    s.goal=null;
+  }
   if(!s.goal) {
     s.goal=stand(bot,s,target);
     if (!s.goal) return fail('build_stand_unavailable');
+    s.progressAt=body.now();
+    s.bestDistance=Infinity;
     bot.pathfinder.setGoal(bot.pkGoals.near(s.goal,0.4));
   }
   const feet=bot.entity.position;
+  const distance=feet.distanceTo(s.goal);
+  if(distance<s.bestDistance-.25) {
+    s.bestDistance=distance;
+    s.progressAt=body.now();
+  }
   // Being close to the stand point can still leave the player in the target.
-  if(feet.distanceTo(s.goal)>.85 || pos.offset(.5,.5,.5).distanceTo(feet.offset(0,1.62,0))>4.5 || (feet.y<pos.y+1 && feet.y+1.8>pos.y &&
+  if(distance>.85 || pos.offset(.5,.5,.5).distanceTo(feet.offset(0,1.62,0))>4.5 || (feet.y<pos.y+1 && feet.y+1.8>pos.y &&
       Math.abs(feet.x-pos.x-.5)<.8 && Math.abs(feet.z-pos.z-.5)<.8)) return;
   bot.pathfinder.setGoal(null);
   const item=bot.inventory.items().find(i=>i.name===target.material && i.count>0);

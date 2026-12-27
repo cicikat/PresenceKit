@@ -483,3 +483,24 @@ test('builder clears the target with its whole hitbox before placing',async()=>{
   f.body.tick();await settle();
   assert.equal(f.placements(),1);
 });
+
+test('a stalled stand is replaced without placing from out of reach or extending the deadline',async()=>{
+  const f=await fixture();
+  let now=1000;
+  f.body.now=()=>now;
+  const goals=[];
+  f.bot.pathfinder.setGoal=p=>{if(p) goals.push(p);};
+  f.body.submit(f.command('stuck'));
+  f.body.tick();
+  for(let i=0;i<4;i++){now+=1000; f.body.tick();await settle();}
+  assert.ok(goals.length>=2);
+  assert.ok(goals[0].distanceTo(goals[1])>0);
+  assert.equal(f.placements(),0);
+  for(now=6000;now<=16000;now+=1000){
+    f.body.heartbeat({session_id:'build_fixture',connection_epoch:f.body.epoch});
+    f.body.tick();await settle();
+  }
+  now=16001;f.body.tick();
+  assert.equal(f.body.receipts.get('stuck').error,'build_stage_timeout');
+  assert.equal(f.placements(),0);
+});
