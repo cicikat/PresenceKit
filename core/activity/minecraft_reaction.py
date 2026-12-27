@@ -136,13 +136,14 @@ def surroundings(snapshot: dict) -> str:
                        round(health), len(game.get("threats") or []), game.get("owner_moving"),
                        bool(game.get("in_water")), bool(game.get("visible_trees")),
                        len(game.get("visible_iron") or []), sorted((i["name"], i["count"]) for i in game.get("inventory", [])),
-                       activity, held, sorted({a["name"] for a in game.get("animals", [])})])
+                       activity, held, sorted({a["name"] for a in game.get("animals", [])}), game.get("daylight"),
+                       sorted(d["entity_id"] for d in game.get("dropped_items", []) if d.get("offered"))])
 
 
 def trigger_reason(previous: str, scene: str) -> str:
     if not previous:
         return "owner_in_sight"
-    for key, before, after in zip(("dimension", "distance", "health", "threat", "motion", "water", "tree", "iron", "inventory", "worksite", "held", "animals"),
+    for key, before, after in zip(("dimension", "distance", "health", "threat", "motion", "water", "tree", "iron", "inventory", "worksite", "held", "animals", "daylight", "drops"),
                                   json.loads(previous), json.loads(scene)):
         if before != after:
             return key + "_changed"

@@ -74,7 +74,7 @@ if (process.argv[1]?.endsWith('server.mjs')) {
   const token = readFileSync(process.env.BRIDGE_TOKEN_FILE || '/run/secrets/bridge_token', 'utf8').trim();
   const body = new Body(mineflayerFactory);
   const server = createServer(body, token);
-  const tick = setInterval(() => body.tick(), 250);
+  const tick = setInterval(() => body.tick(), 100);
   server.requestTimeout = 5000; server.headersTimeout = 5000;
   server.listen(3210, '0.0.0.0');
   const close = () => { clearInterval(tick); body.disconnect('shutdown'); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };

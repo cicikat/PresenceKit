@@ -35,6 +35,14 @@ def live_facts(snapshot, fast):
     current = snapshot.get("current")
     result = fast and fast.get("receipt")
     if result:
+        # Prefer a newer heartbeat for this action over the acceptance snapshot.
+        latest = next((r for r in reversed(snapshot.get("receipts", []))
+                       if result.get("command_id") and r.get("command_id") == result["command_id"]), None)
+        if latest and result.get("status") == "running":
+            result = latest
+            fast = {**fast, "receipt": result}
+    if result and not (current and result.get("status") == "running"
+                       and current.get("command_id") == result.get("command_id")):
         current = ({"action": fast["action"], "command_id": result.get("command_id")}
                    if result.get("status") == "running" else None)
     seen, history = set(), []

@@ -31,15 +31,27 @@ function village(bot) {
 // timber block by itself as evidence of a tree.
 export function visibleTrees(bot) {
   if (!bot.findBlocks || !bot.canSeeBlock) return [];
-  const trunks = find(bot, b => log.test(b.name), 8).filter(b => {
+  const trees = [];
+  // Check each trunk's own crown so nearby foliage cannot crowd out distant trees.
+  for (const b of find(bot, b => log.test(b.name), 24, 128)) {
     const p = b.position;
-    return log.test(b.name) && /^(grass_block|dirt|podzol|coarse_dirt|rooted_dirt|mud)$/.test(bot.blockAt(p.offset(0,-1,0))?.name)
-      && bot.canSeeBlock(b) && bot.blockAt(p.offset(0,1,0))?.name === b.name;
-  });
-  if (!trunks.length) return [];
-  const leaves = find(bot, b => b.name.endsWith('_leaves'), 12, 128);
-  return trunks.filter(b => leaves.some(a => a.name === b.name.replace('_log','_leaves')
-    && a.position.distanceTo(b.position) < 7 && a.position.y >= b.position.y + 2));
+    if (!log.test(b.name) || !/^(grass_block|dirt|podzol|coarse_dirt|rooted_dirt|mud|mycelium)$/.test(
+      bot.blockAt(p.offset(0,-1,0))?.name)) continue;
+    let height = 1, seen = bot.canSeeBlock(b);
+    while (height < 16) {
+      const next = bot.blockAt(p.offset(0,height,0));
+      if (next?.name !== b.name) break;
+      seen ||= bot.canSeeBlock(next);
+      height++;
+    }
+    if (!seen || height < 2) continue;
+    const leaves = b.name.replace('_log','_leaves');
+    const crown = p.offset(0,height,0);
+    if ([[0,0],[1,0],[-1,0],[0,1],[0,-1]].some(([x,z]) =>
+      [0,1,-1].some(y => height+y >= 2 && bot.blockAt(crown.offset(x,y,z))?.name === leaves))) trees.push(b);
+    if (trees.length >= 8) break;
+  }
+  return trees;
 }
 
 export function startJob(body, c) {
@@ -49,7 +61,7 @@ export function startJob(body, c) {
   function check() {
     requireJob(current() && body.binding && body.binding.lease > body.now() && body.now() < c.expires_at &&
       bot.game.dimension === s.dimension && bot.health > 0 && body.owner() &&
-      body.owner().position.distanceTo(bot.entity.position) <= 32 && !body.snapshot().game.threats.length, 'job_unsafe');
+      body.owner().position.distanceTo(bot.entity.position) <= 32 && !body.danger().length, 'job_unsafe');
   }
   function stage(name) { check(); s.stage = receipt.stage = name; }
   async function waitFor(test, ms) {
@@ -81,15 +93,31 @@ export function startJob(body, c) {
     requireJob(roots.length, 'job_no_tree');
     const {position: root, name} = roots[0];
     const before = count(bot, name);
-    await approach(root, 3);
+    const center = root.offset(.5,0,.5);
+    await approach(center, 3);
     const axe = bot.inventory.items().find(i => i.name.endsWith('_axe') && i.maxDurability - i.durabilityUsed > 6);
     check();
     if (axe) { stage('equip'); await bot.equip(axe, 'hand'); }
     else if (bot.heldItem) { stage('equip'); await bot.unequip('hand'); }
-    for (let i = 0; i < 5; i++) {
+    receipt.item = name;
+    let remaining = false;
+    for (let i = 0; i < 16; i++) {
       stage('chop');
-      const p = root.offset(0,i,0), b = bot.blockAt(p);
-      if (b?.name !== name || !bot.canSeeBlock(b) || !bot.canDigBlock(b)) break;
+      const p = root.offset(0,i,0);
+      let b = bot.blockAt(p);
+      requireJob(b, 'job_tree_unloaded');
+      if (b.name !== name) break;
+      if (!bot.canSeeBlock(b) || !bot.canDigBlock(b)) {
+        // Once two logs are clear we can stand under the trunk.
+        await approach(center, i >= 2 ? 0.9 : 1.6);
+        stage('chop');
+        b = bot.blockAt(p);
+        requireJob(b?.name === name, 'job_tree_changed');
+        if (!bot.canSeeBlock(b) || !bot.canDigBlock(b)) {
+          remaining = true;
+          break;
+        }
+      }
       requireJob(bot.inventory.emptySlotCount() > 0 && p.y >= Math.floor(bot.entity.position.y) &&
         [[0,1,0],[1,0,0],[-1,0,0],[0,0,-1],[0,0,1]].every(d => {
           const n = bot.blockAt(p.offset(...d));
@@ -100,13 +128,17 @@ export function startJob(body, c) {
       check();
       requireJob(air(bot.blockAt(p)), 'job_tree_changed');
       receipt.cut = i + 1;
+      receipt.collected = Math.max(0, count(bot, name) - before);
+      body.treeRefresh = 0;
     }
     requireJob(receipt.cut, 'job_tree_unreachable');
+    await approach(center, 1.4);
     stage('pickup');
-    await approach(root, 1.4);
-    await waitFor(() => count(bot, name) > before, 3500);
-    receipt.collected = count(bot, name) - before;
-    receipt.item = name;
+    await waitFor(() => {
+      receipt.collected = Math.max(0, count(bot, name) - before);
+      return receipt.collected >= receipt.cut;
+    }, 4500);
+    requireJob(!remaining && bot.blockAt(root.offset(0,receipt.cut,0))?.name !== name, 'job_tree_unreachable');
   }
   async function craft() {
     // Resolve lower-level recipes against the inventory, never a model-supplied

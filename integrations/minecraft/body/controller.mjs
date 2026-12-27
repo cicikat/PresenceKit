@@ -7,7 +7,7 @@ import { visibleIron, startCollect, stepCollect } from './collect.mjs';
 import { CRAFT, JOBS, startJob, visibleTrees } from './survival.mjs';
 import { beginDive, diveActive, oxygen, visibleChests, startChest, stepChest } from './water.mjs';
 import { HOUSEHOLD,validHousehold } from './household.mjs';
-import { observe } from './scene.mjs';
+import { observe, daylight } from './scene.mjs';
 import { penPalette, buildPalette, availableMaterials, validBuildParams, startBuild, stepBuild } from './build.mjs';
 
 const ACTIONS = new Set(['stop', 'follow', 'return', 'pickup', 'defend', 'say', 'collect_iron', 'retrieve_chest', 'approach', 'accompany', 'protect', 'build_house', 'plan_home', 'plan_pen', ...JOBS]);
@@ -95,6 +95,8 @@ export class Body {
     this.localStopRevision = 0;
     this.localStopReason = null;
     this.survival = createSurvival(input);
+    this.offers = new WeakMap();
+    this.pickups = [];
     this.paused = false;
     this.binding = { allowDefend: input.allow_defend === true, session: input.session_id, owner: input.owner_uuid.replaceAll('-', '').toLowerCase(), lease: this.now() + this.leaseMs };
     this.status = 'connecting'; this.error = null;
@@ -118,6 +120,7 @@ export class Body {
         if (this.bot===bot && e===this.survival.sleepingOwner) this.survival.sleepingOwner=null;
       });
       bot.on('entityHurt', entity => {
+        if (this.bot === bot && entity === bot.entity && !this.paused && this.status === 'connected') this.tick();
         if (this.bot === bot && entity === this.owner()) this.survival.hurtUntil = this.now()+4000;
       });
       const live = () => this.bot === bot && this.binding;
@@ -187,6 +190,13 @@ export class Body {
       });
       bot.on('itemDrop', entity => {
         const loss = this.survival.loss;
+        const owner = this.owner();
+        if (live() && this.survival.recover && !this.paused && owner && entity.name === 'item'
+            && this.current?.action !== 'give' && !this.offers.has(entity)
+            && entity.position.distanceTo(owner.position) <= 2.5
+            && entity.position.distanceTo(bot.entity.position) > 1.2) {
+          this.offers.set(entity, this.now());
+        }
         if (live() && loss && this.now()-loss.at<2500 && loss.ids.size<40
             && bot.game.dimension===loss.dimension && entity.position.distanceTo(loss.pos)<3
             && loss.items.has(entity.getDroppedItem?.()?.name)) loss.ids.add(entity.id);
@@ -195,6 +205,16 @@ export class Body {
         if (entity.getDroppedItem?.()?.name === 'raw_iron' && entity.position.distanceTo(s.targets[s.index]) <= 2) s.eligibleItems.add(entity.id);
       });
       bot.on('playerCollect', (collector, collected) => {
+        if (live() && collector === bot.entity) {
+          const care = this.survival.care;
+          if (care?.mode === 'pickup' && care.target === collected) care.finish(true);
+          const item = collected.getDroppedItem?.();
+          if (item?.name) {
+            this.pickups.push({name:item.name, entity_id:collected.id, at:this.now(), dimension:bot.game?.dimension,
+              near_owner_drop:this.offers.has(collected)});
+            this.pickups = this.pickups.slice(-6);
+          }
+        }
         if (live() && collector === bot.entity && this.current?.collect?.eligibleItems.has(collected.id)) this.current.collect.pickupSeen = true;
         if (!live() || collector !== bot.entity || this.current?.action !== 'pickup' || this.current.params.entity_id !== collected.id) return;
         const id = this.current.command_id; this.halt('collected');
@@ -242,10 +262,30 @@ export class Body {
   owner() {
     return Object.values(this.bot?.players || {}).find(p => (p.uuid || '').replaceAll('-', '').toLowerCase() === this.binding?.owner)?.entity || null;
   }
+  drops(owner) {
+    const bot = this.bot;
+    return Object.values(bot.entities || {}).filter(e => ['item','Item'].includes(e.name) && e.isValid !== false &&
+      bot.entity?.position && e.position.distanceTo(bot.entity.position) <= 8).map(e => {
+      const item = e.getDroppedItem?.(), p = e.position.floored?.();
+      const age = this.now() - this.offers.get(e);
+      const offered = Boolean(owner && item && age >= 500 && age < 15000 && p && visible(bot,e)
+        && e.position.distanceTo(owner.position) <= 5 && bot.blockAt(p)?.name === 'air'
+        && bot.blockAt(p.offset(0,1,0))?.name === 'air'
+        && bot.blockAt(p.offset(0,-1,0))?.boundingBox === 'block'
+        && !/magma|cactus|campfire|powder_snow/.test(bot.blockAt(p.offset(0,-1,0)).name));
+      return {entity_id:e.id, name:item?.name, count:item?.count, offered};
+    }).sort((a,b) => Number(b.offered)-Number(a.offered)).slice(0,8);
+  }
+  danger() {
+    return nearby(this.bot).filter(({entity,distance}) =>
+      distance <= (RANGED.has(entity.name) ? 11 : 6) && visible(this.bot,entity));
+  }
   snapshot() {
     const bot = this.bot; const owner = this.owner();
     // Internal physics checks also call snapshot. Do not scan chunks each frame.
-    if (bot && this.status === 'connected' && (this.treeEpoch !== this.epoch || this.now() >= this.treeRefresh)) {
+    if (bot && this.status === 'connected' && (this.treeEpoch !== this.epoch ||
+        this.treeDimension !== bot.game?.dimension || this.now() >= this.treeRefresh)) {
+      this.treeDimension = bot.game?.dimension;
       this.trees = visibleTrees(bot).slice(0, 4).map(b => ({name: b.name, position: b.position}));
       this.treeEpoch = this.epoch;
       this.treeRefresh = this.now() + 1500;
@@ -268,8 +308,11 @@ export class Body {
         inventory: (bot.inventory?.items() || []).slice(0, 36).map(i => ({ name: i.name, count: i.count })),
         self_preservation: this.reflex?.mode || this.survival.care?.mode || null,
         survival: observeSurvival(this),
-        threats: nearby(bot).slice(0, 8).map(({entity, distance}) => ({ id: entity.id, name: entity.name, distance: Math.round(distance * 10) / 10 })),
-        dropped_items: Object.values(bot.entities || {}).filter(e => ['item', 'Item'].includes(e.name) && bot.entity?.position && e.position.distanceTo(bot.entity.position) <= 8).slice(0, 8).map(e => ({ entity_id: e.id, name:e.getDroppedItem?.()?.name, count:e.getDroppedItem?.()?.count })),
+        recent_pickups: this.pickups.filter(p => this.now()-p.at < 45000 && p.dimension === bot.game?.dimension),
+        nearby_hostiles: nearby(bot).filter(t => visible(bot,t.entity)).slice(0,8)
+          .map(({entity,distance}) => ({name:entity.name,distance:Math.round(distance)})),
+        threats: this.danger().slice(0, 8).map(({entity, distance}) => ({ id: entity.id, name: entity.name, distance: Math.round(distance * 10) / 10 })),
+        dropped_items: this.drops(owner),
         build_materials: availableMaterials(bot),
         visible_trees: (this.trees || []).map(t => ({name: t.name, ...position(t.position)})),
         visible_iron: visibleIron(bot).map(b => ({x: b.position.x, y: b.position.y, z: b.position.z})),
@@ -416,6 +459,8 @@ export class Body {
     if (command.action === 'pickup') {
       const entity = bot.entities[command.params.entity_id];
       if (!entity || !['item', 'Item'].includes(entity.name) || entity.position.distanceTo(bot.entity.position) > 8 || bot.inventory.emptySlotCount() <= 0) throw new Fault('pickup_unavailable');
+      if (command.automatic && !this.snapshot().game.survival.recoverable?.includes(entity.id)
+          && !this.drops(this.owner()).some(d => d.entity_id === entity.id && d.offered)) throw new Fault('pickup_unavailable');
       // Explicit entity selection is required; ownership cannot be inferred from a dropped item.
       if (bot.entity.isInWater && entity.position.y < bot.entity.position.y - 0.8) {
         if (!beginDive(this, command, entity.position)) throw new Fault('unsafe_dive');
@@ -516,11 +561,13 @@ export class Body {
     if (WALK.has(c.action) || ['protect', 'defend'].includes(c.action)) {
       if (this.respond(c, owner)) return;
       if (c.action !== 'defend' && (c.action !== 'protect' || c.defendReady) && tend(this,c,owner)) return;
-    } else if (this.survival.enabled && !c.dive && urgent(bot,nearby(bot))) {
+    } else if (!c.dive && (this.danger().length || (this.survival.enabled && urgent(bot)))) {
       this.halt('job_unsafe');
       if (!this.respond(null, owner)) tend(this,null,owner);
       return;
     }
+    if (c.automatic && ['explore','find_tree'].includes(c.action) && ['dusk','night'].includes(daylight(bot)))
+      return this.halt('sunset');
     if (c.automatic && !WALK.has(c.action) && this.now()<this.movingUntil &&
         owner.position.distanceTo(bot.entity.position)>16 && !c.job?.changed && !c.collect?.changed)
       return this.halt('regroup');
@@ -537,7 +584,7 @@ export class Body {
     if (c.action === 'pickup' && !bot.entities[c.params.entity_id]) { this.halt('item_disappeared'); const r = this.receipts.get(c.command_id); r.status = 'outcome_unknown'; }
     if (c.action === 'collect_iron') stepCollect(this, c);
     if (c.chest) void stepChest(this, c).catch(() => { if (this.current === c) this.halt('chest_unavailable'); });
-    if (c.job && (c.job.dimension !== bot.game.dimension || this.snapshot().game.threats.length)) return this.halt('job_unsafe');
+    if (c.job && c.job.dimension !== bot.game.dimension) return this.halt('job_unsafe');
     if (c.build) stepBuild(this, c);
     if (this.current !== c) return;
     if (c.action === 'protect' && c.defendReady && !c.followingOwner) {

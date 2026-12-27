@@ -22,6 +22,10 @@ class Moments:
         if old and game:
             if old.get("dimension") != game.get("dimension"):
                 add("dimension_changed", 1.0)
+            if old.get("daylight") == "day" and game.get("daylight") in ("dusk", "night"):
+                add("sunset", 1.6)
+            if game.get("visible_trees") and not old.get("visible_trees"):
+                add("trees_discovered", .5)
             if game.get("threats") and not old.get("threats"):
                 add("threat_appeared", .8)
             if (game.get("health") or 0) < (old.get("health") or 0):

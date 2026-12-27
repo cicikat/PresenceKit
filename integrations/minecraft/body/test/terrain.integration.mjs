@@ -60,6 +60,36 @@ async function terrain(target, material, trail=true, grants={}) {
   }};
 }
 
+test('hurt during a job triggers immediate retreat from a distant shooter without combat grants',async()=>{
+  const f=await terrain(new Vec3(4.5,64,.5),p=>p.y<64?'stone':'air',false);
+  f.body.submit({session_id:'walk',connection_epoch:f.body.epoch,command_id:'work',
+    action:'explore',params:{},expires_at:120000});
+  f.bot.entities[9]={id:9,name:'skeleton',position:new Vec3(9.5,64,.5)};
+  f.bot.emit('entityHurt',f.bot.entity);
+  assert.equal(f.body.receipts.get('work').error,'job_unsafe');
+  assert.equal(f.body.snapshot().game.self_preservation,'retreat');
+  assert.ok(f.bot.pathfinder.goal.x<0);
+});
+
+test('nearby new item interrupts follow, confirms actual collection and resumes', async()=>{
+  const f=await terrain(new Vec3(4.5,64,.5), p=>p.y<64?'stone':'air',false,
+    {allow_survival:true,recover_drops:true});
+  f.bot.inventory.emptySlotCount=()=>5;
+  const item={id:11,name:'item',position:new Vec3(3.5,64,.5),getDroppedItem:()=>({name:'bread',count:2})};
+  f.bot.entities[11]=item;
+  await f.tick(600);
+  assert.equal(f.body.snapshot().game.dropped_items[0].offered,false);
+  f.bot.emit('itemDrop',item);
+  await f.tick(600);
+  assert.equal(f.body.snapshot().game.self_preservation,'pickup');
+  f.bot.emit('playerCollect',f.bot.entity,item);
+  delete f.bot.entities[11];
+  assert.equal(f.body.snapshot().game.recent_pickups[0].name,'bread');
+  assert.equal(f.body.snapshot().game.self_preservation,null);
+  assert.equal(f.body.current.action,'follow');
+  assert.ok(f.bot.pathfinder.goal);
+});
+
 test('long autonomous tunnel keeps advancing past both former edit quotas',async()=>{
   const f=await terrain(new Vec3(2.5,64,.5),p=>p.z!==0 || p.y<64 || p.y>65 ? 'bedrock' :
     p.x>0 && p.x<12 && p.x%2===1 ? 'dirt':'air',false,autonomous);

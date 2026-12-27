@@ -8,6 +8,11 @@ export function babyState(bot, entity) {
   const value=index>=0 ? entity.metadata?.[index] : undefined;
   return typeof value==='boolean' ? value : null;
 }
+export function daylight(bot) {
+  const t = bot.time?.timeOfDay;
+  if (bot.game?.dimension !== 'overworld' || !Number.isFinite(t)) return null;
+  return t < 11000 ? 'day' : t < 13000 ? 'dusk' : t < 23000 ? 'night' : 'dawn';
+}
 export function observe(body) {
   const bot = body.bot, eye = bot.entity?.position, owner = body.owner();
   if (!eye) return {};
@@ -51,6 +56,6 @@ export function observe(body) {
     } else body.terrain = null;
     body.blocks = blocks;
   }
-  return {players,animals,nearby_blocks:body.blocks,ground_map:body.terrain,
+  return {daylight:daylight(bot),players,animals,nearby_blocks:body.blocks,ground_map:body.terrain,
     free_slots:bot.inventory?.emptySlotCount?.() ?? null};
 }

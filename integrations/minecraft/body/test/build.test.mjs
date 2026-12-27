@@ -198,6 +198,28 @@ test('tree requires foliage and matching logs, confirms inventory gain', async (
   assert.equal(f.body.receipts.get('tree').collected,2);
 });
 
+for (const reachable of [true,false]) test('distant tree with hidden base, upper trunk reachable: '+reachable,async()=>{
+  const f=await fixture(), root=new Point(17,64,0);
+  f.blocks.set('17,63,0','dirt');
+  const points=Array.from({length:6},(_,i)=>root.offset(0,i,0));
+  for(const p of points) f.blocks.set(f.key(p),'oak_log');
+  f.blocks.set('17,70,0','oak_leaves');
+  f.bot.findBlocks=({matching,maxDistance})=>points.filter(p=>p.distanceTo(f.bot.entity.position)<=maxDistance && matching(f.bot.blockAt(p)));
+  f.bot.canSeeBlock=b=>b.position.y>64 || f.bot.entity.position.x>10;
+  f.bot.canDigBlock=b=>b.position.y<67 || (reachable && f.bot.entity.position.x===17.5);
+  f.bot.pathfinder.setGoal=p=>{if(p) f.bot.entity.position=f.bot.entity.position.x===0?p.offset(-2,0,0):p;};
+  const inventory=[];
+  f.bot.inventory.emptySlotCount=()=>5;
+  f.bot.inventory.items=()=>inventory;
+  f.bot.dig=async b=>{f.blocks.delete(f.key(b.position));inventory.push({name:b.name,count:1});};
+  f.body.submit(f.command('tall','chop_tree',{})); await settle();
+  const receipt=f.body.receipts.get('tall');
+  assert.equal(receipt.collected,reachable?6:3);
+  assert.equal(receipt.cut,receipt.collected);
+  assert.equal(receipt.status,reachable?'succeeded':'outcome_unknown');
+  assert.equal(receipt.error,reachable?null:'job_tree_unreachable');
+});
+
 test('a second independent drawing builds a connected paddock and rejects a broken ring', async()=>{
   const f=await fixture(), {bot,body}=f;
   bot.registry={blocksByName:{oak_planks:{},oak_fence:{},oak_fence_gate:{}}};

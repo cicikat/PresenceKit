@@ -23,8 +23,7 @@ const natural = b => ground.has(b?.name);
 const near = (p,q,r) => p.distanceTo(q)<=r;
 const burning = bot => Boolean(bot.entity.isInLava || (bot.entity.metadata?.[0] & 1));
 export const visible = (bot,e) => !bot.canSeeEntity || bot.canSeeEntity(e);
-export const urgent = (bot,threats) => burning(bot) || (bot.food<=4 && !!meal(bot)) ||
-  threats.some(t=>t.distance<=6 && visible(bot,t.entity));
+export const urgent = bot => burning(bot) || (bot.food<=4 && !!meal(bot));
 export const weaponFor = bot => bot.inventory.items().filter(i=>durable(i) && /_(sword|axe)$/.test(i.name))
   .sort((a,b)=>grade(b)-grade(a) || Number(b.name.endsWith('_sword'))-Number(a.name.endsWith('_sword')))[0];
 
@@ -153,6 +152,12 @@ function planCare(body,owner) {
     if (item && natural(bot.blockAt(floor)) && air(bot.blockAt(feet)) && mayChange(body,feet))
       return {mode:'light',item,feet};
   }
+  if (s.recover && ready('pickup') && ['follow','accompany'].includes(body.current?.action)
+      && !body.current.route && bot.health > 10 && near(pos,owner.position,8)
+      && bot.inventory.emptySlotCount?.() > 0 && !(now < body.movingUntil)) {
+    const drop = body.drops(owner).find(d => d.offered);
+    if (drop) return {mode:'pickup', target:bot.entities[drop.entity_id]};
+  }
   if (s.door && ready('door')) {
     const door=bot.blockAt(s.door);
     if (!door?.getProperties?.().open || !near(pos,s.door,4) || !door.name.endsWith('_door')) s.door=null;
@@ -176,7 +181,7 @@ export function interruptCare(body) {
   if (!care) return;
   s.care=null;
   if (care.mode==='eat' && care.using) body.bot.deactivateItem?.();
-  if (care.mode==='escape') body.bot.pathfinder.setGoal(null);
+  if (['escape','pickup'].includes(care.mode)) body.bot.pathfinder.setGoal(null);
   if (care.mode==='sleep' && body.bot.isSleeping) void body.bot.wake().catch(()=>{});
   s.cooldown[care.mode]=body.now()+1500;
 }
@@ -187,6 +192,8 @@ export function tend(body,c,owner) {
   if (s.care) {
     const care=s.care;
     if (burning(bot) && !['escape','extinguish'].includes(care.mode)) care.finish(false);
+    else if (care.mode==='pickup' && (bot.entities[care.target.id] !== care.target ||
+        !near(owner.position,bot.entity.position,8) || now<body.movingUntil)) care.finish(false);
     else if ((care.mode==='recover' && bot.health>10) || (care.mode==='escape' && !burning(bot))
         || (care.mode==='sleep' && care.asleep && !bot.isSleeping)) care.finish(true);
     else if (now>=care.until || bot.entity.isInWater || (care.mode==='sleep' && s.sleepingOwner!==owner)) care.finish(false);
@@ -217,6 +224,10 @@ export function tend(body,c,owner) {
     }
   };
   if (mode==='escape') bot.pathfinder.setGoal(bot.pkGoals.near(action.target,0));
+  else if (mode==='pickup') {
+    care.target=action.target;
+    bot.pathfinder.setGoal(bot.pkGoals.near(action.target.position,0));
+  }
   else if (mode==='sleep') {
     care.until=now+15000;
     void bot.sleep(action.block).then(()=>{

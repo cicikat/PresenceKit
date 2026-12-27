@@ -48,8 +48,8 @@ class Work:
         stock = tuple(sorted((i["name"], i["count"]) for i in game.get("inventory", [])))
         targets = {"chop_tree": "visible_trees", "collect_iron": "visible_iron",
                    "plant": "nearby_blocks", "harvest": "nearby_blocks"}
-        if action == "explore":
-            return (action,)
+        if action in ("explore", "find_tree"):
+            return ("survey", game.get("daylight"))
         target = game.get(targets.get(action, "nearby_blocks"), [])
         return action, tuple(sorted(params.items())), stock, tuple(
             tuple(block.get(k) for k in ("name", "x", "y", "z", "age", "vacant")) for block in target
@@ -115,7 +115,8 @@ def options(cfg, game):
     if cfg.allow_pickup:
         recovery = (game.get("survival") or {}).get("recoverable", [])
         for item in game.get("dropped_items", []):
-            if item.get("entity_id") in recovery:
+            if type(item.get("entity_id")) is int and (item["entity_id"] in recovery or
+                    (item.get("offered") and (game.get("health") or 0) > 10 and distance <= 8)):
                 yield "pickup", {"entity_id": item["entity_id"]}
     if "food" in needs and cfg.allow_storage:
         for chest in game.get("chests", []):
@@ -137,6 +138,10 @@ def options(cfg, game):
         if table and "weapon" in needs and cfg.allow_defend and stacks.get("cobblestone", 0) >= 2:
             yield "craft", {"item": "stone_sword"}
 
+    if game.get("daylight") in ("dusk", "night") or state.get("hazards", {}).get("night"):
+        if distance > 4:
+            yield "accompany", {}
+        return
     if not activity or activity == "travel":
         return
     yield from cooperation(cfg, game, state, stacks)
@@ -181,4 +186,7 @@ def cooperation(cfg, game, state, stacks):
     if activity == "idle" and state.get("lost_sight") and (game.get("owner_distance") or 0) > 6:
         yield "accompany", {}
     if cfg.allow_exploration and activity == "idle" and not state.get("hazards", {}).get("night"):
-        yield "explore", {}
+        if cfg.allow_wood and not logs and boards < 4 and not game.get("visible_trees"):
+            yield "find_tree", {}
+        else:
+            yield "explore", {}

@@ -12,6 +12,38 @@ from core.activity.minecraft_companion import Plan
 from core.activity.minecraft_settings import MinecraftSettings
 
 
+def test_daylight_changes_supply_trip_and_pickup_priority():
+    from core.activity.minecraft_survival import select
+    from core.activity.minecraft_proactive import Moments
+
+    cfg = MinecraftSettings(allow_wood=True, allow_exploration=True, allow_survival=True)
+    game = dict(daylight="day", health=20, owner_distance=6, survival={"activity": "idle"})
+    assert select(cfg, game) == ("find_tree", {})
+    dusk = {**game, "daylight": "dusk"}
+    moments = Moments()
+    moments.observe({"game": game}, {"game": dusk})
+    assert "sunset" in moments.events
+    assert select(cfg, dusk) == ("accompany", {})
+    game.update(dropped_items=[{"entity_id": 4, "offered": True}])
+    assert select(cfg, game) == ("find_tree", {})
+    cfg.allow_pickup = True
+    assert select(cfg, game) == ("pickup", {"entity_id": 4})
+    game.update(threats=[{"name": "creeper"}])
+    assert select(cfg, game) is None
+
+
+def test_chat_sees_latest_physical_outcome_after_fast_acceptance():
+    from core.activity.minecraft_context import live_facts
+
+    fast = {"action": "pickup", "receipt": {"command_id": "a", "status": "running"}}
+    snapshot = {"game": {"recent_pickups": [{"name": "bread"}]},
+                "receipts": [{"command_id": "a", "status": "succeeded"}]}
+    facts = live_facts(snapshot, fast)
+    assert facts["current"] is None
+    assert facts["decision"]["receipt"]["status"] == "succeeded"
+    assert facts["game"]["recent_pickups"] == [{"name": "bread"}]
+
+
 class FakeBridge:
     def __init__(self):
         self.calls = []
@@ -44,6 +76,24 @@ def runtime(sandbox, monkeypatch):
                                bridge_factory=lambda _: bridge, planner=planner)
     service.worker_alive = True
     return service, bridge, cfg, principal
+
+
+@pytest.mark.asyncio
+async def test_pickup_while_speaking_updates_reply_before_sending(runtime):
+    service, bridge, _, _ = runtime
+
+    async def speak(uid, char, session, text, facts):
+        if not facts["game"].get("recent_pickups"):
+            service.snapshot = {**service.snapshot, "game": {"health": 20, "recent_pickups": [{"name": "bread"}]}}
+            return Plan(reply="我已经有了。")
+        return Plan(reply="面包收到了。")
+
+    service.planner = speak
+    await service.start()
+    result = await service.chat("刚扔给你的面包收到了吗？")
+    assert result["reply"] == "面包收到了。"
+    assert [d["action"] for p, d in bridge.calls if p == "/v1/commands"] == ["say"]
+    await service.close()
 
 
 @pytest.mark.asyncio

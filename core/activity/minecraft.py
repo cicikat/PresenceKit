@@ -28,6 +28,15 @@ CONTROLS = {"!pk follow": "follow", "!pk return": "return", "!pk chest": "retrie
             "取水下宝箱": "retrieve_chest", "跟我走": "accompany", "继续跟我走": "accompany"}
 
 
+def chat_actions(cfg, game):
+    allowed = ("none", "approach", "follow", "accompany", "stop", *work_actions(cfg, game))
+    if cfg.allow_defend:
+        allowed += ("protect",)
+    if game.get("self_preservation"):
+        allowed = ("none", "stop")
+    return [d.model_dump() for d in choices(allowed, game).values() if d.action != "finish_plan"]
+
+
 def public_receipt(receipt):
     return {k: v for k, v in receipt.items() if k not in ("site", "clue", "container", "contents")}
 
@@ -846,13 +855,7 @@ class MinecraftService:
             facts = live_facts(self.snapshot, fast)
             facts["judgement_enabled"] = cfg.reaction_enabled
             if not cfg.reaction_enabled:
-                allowed = ("none", "approach", "follow", "accompany", "stop", *work_actions(cfg, facts["game"]))
-                if cfg.allow_defend:
-                    allowed += ("protect",)
-                if facts["game"].get("self_preservation"):
-                    allowed = ("none", "stop")
-                facts["available_actions"] = [d.model_dump() for d in choices(allowed, facts["game"]).values()
-                                              if d.action != "finish_plan"]
+                facts["available_actions"] = chat_actions(cfg, facts["game"])
             elif not fast:
                 facts["decision"] = {"status": "not_started", "handoff": "judgement_unavailable",
                                      "reason": self.reaction_error or "unavailable"}
@@ -860,14 +863,16 @@ class MinecraftService:
                 facts["world_save"] = minecraft_world.for_game(b)
             except (LookupError, OSError, ValueError):
                 facts["world_save"] = {"status": "unavailable"}
-            plan = await planner(b.uid, b.char_id, b.session_id, text, {**facts,
+            facts.update({
                 "wardrobe": {"wearing": outfits["wearing"], "options": list(outfits["options"].values())} if outfits else {},
                 "capabilities": {k: getattr(cfg, k) for k in ("allow_building", "allow_defend", "allow_survival", "allow_pickup", "allow_mining", *SURVIVAL.values())},
                 "movement_paused": b.reaction_paused,
                 "movement_objective": b.objective if cfg.reaction_enabled and not b.reaction_paused else None,
                 "accepted_fast_action": fast["action"] if fast and fast["receipt"] and fast["receipt"].get("status") in {"succeeded", "running"} else None})
-            # A physical failure during speech generation invalidates the draft.
-            # Only the exact action's terminal receipt can request a corrected line.
+            prior_pickups = (facts.get("game") or {}).get("recent_pickups", [])
+            plan = await planner(b.uid, b.char_id, b.session_id, text, facts)
+            # A collection can arrive during speech generation even without a pickup command.
+            pickups = (self.snapshot.get("game") or {}).get("recent_pickups", [])
             initial = (fast or {}).get("receipt") or {}
             latest = b.reaction_receipt or {}
             if (b is self.binding and self.valid(b) and not b.reaction_paused
@@ -879,8 +884,17 @@ class MinecraftService:
                 rev = b.revision
                 b.model_calls += 1
                 fast = {**fast, "receipt":latest, "revision":rev}
-                facts.update(live_facts(self.snapshot, fast), world_save=minecraft_world.for_game(b))
+                facts.update(live_facts(self.snapshot, fast), world_save=minecraft_world.for_game(b),
+                             accepted_fast_action=None)
                 plan = await planner(b.uid,b.char_id,b.session_id,text,facts)
+            elif (b is self.binding and self.valid(b) and b.revision == rev and not b.reaction_paused
+                  and b.model_calls < cfg.model_calls_per_session and pickups and pickups[-1] not in prior_pickups
+                  and (not fast or fast["action"] in ("none", "pickup"))):
+                b.model_calls += 1
+                facts = {**facts, **live_facts(self.snapshot, fast)}
+                if not cfg.reaction_enabled:
+                    facts["available_actions"] = chat_actions(cfg, facts["game"])
+                plan = await planner(b.uid, b.char_id, b.session_id, text, facts)
             self.last_model_latency_seconds = round(time.monotonic() - model_started, 3)
             if b is not self.binding or not self.valid(b) or rev != b.revision:
                 raise MinecraftError("stale_plan")
