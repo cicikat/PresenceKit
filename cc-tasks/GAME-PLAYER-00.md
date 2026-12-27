@@ -1,6 +1,6 @@
 # GAME-PLAYER-00 让角色成为能独立行动的游戏伙伴
 
-**六张施工单均待开发、待验收。** 首个游戏为 Minecraft Java 版。目标是在一次次共同游戏中，让同一角色能记住打算、独自出发、临时改主意，也能和玩家重新会合。
+**六单已分别提交至 main，部分功能和实服验收仍待完成。** 首个游戏为 Minecraft Java 版。目标是在一次次共同游戏中，让同一角色能记住打算、独自出发、临时改主意，也能和玩家重新会合。
 
 ## 开发顺序
 
@@ -30,6 +30,14 @@
 2. 管理面有变化时按仓库要求更新静态资源版本，浏览器实测保存、回显、关闭与权限拒绝。同步实际受影响的说明和协议。每张施工单分别提交并按仓库规则交付。
 3. 在各单底部记录提交、环境、用例结果、游戏版本、实服表现、未验项和关闭后行为。模拟桥通过、容器健康和真实进服分别记录。没有实服证据的项目保留待验。
 4. 全链路在隔离世界复验。第一天商量搬家，角色独自探路并按时会合。第二天临时改去下矿，角色补给并协作。第三天重进存档，核实准备情况后接续搬家。换角色或换世界不得继承这次安排。验收看实际位置、库存、建筑和回执，台词不作为完成证据。
+
+### 验证范围
+
+功能提交 94e1ace 已在远端 main 核对。Windows 隔离副本执行 `python -m pytest -q tests/test_game_runtime.py tests/test_minecraft_activity.py tests/test_minecraft_routing.py tests/test_minecraft_offline.py`，123 项通过。桥目录执行 `node --test test/*.test.mjs test/terrain.integration.mjs`，82 项通过。额外的跨进程 HTTP 联测使用合成凭据、模拟物理和隔离存档。未修改管理面、正式世界或服务器配置。
+
+[远端测试](https://github.com/cicikat/PresenceKit/actions/runs/52063942044)的架构与浏览器检查通过，[离线评测](https://github.com/cicikat/PresenceKit/actions/runs/52063942070)通过。Python 3.10 和 3.12 全仓各 11240 通过、72 跳过、15 失败，逐项对照[施工前 595a14e](https://github.com/cicikat/PresenceKit/actions/runs/52059790964)，两组失败用例名称均与各自基线一致。未将全仓标为通过。
+
+本机 Docker Linux 引擎不可用。没有真实游戏日、实服距离、耗时、玩家干预、模型消耗或零违规的验收结论。以下开发清单未逐条勾选，按各单已验证的范围使用。
 
 ## 后续清理候选
 
