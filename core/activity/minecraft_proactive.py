@@ -116,7 +116,7 @@ async def deliver(job, run, state):
 
     def allowed(current):
         return (not policy.admission(b.uid, b.char_id, current, allow_observed_activity=True,
-                                     minecraft_session=b.session_id)
+                                     game_session=("minecraft", b.session_id))
                 and talk_gate.check(b.uid, allow_soft=False)[0] == "allow")
 
     if not allowed(state):

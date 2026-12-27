@@ -3,11 +3,11 @@ from pathlib import Path
 from typing import Literal
 
 from admin.activity_dialogue import reality_dialogue
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from admin.auth import require_scopes
-from admin.routers.game_art import router as art_router
+from admin.routers import game_art
 from admin.config_control import read_config_file, write_config_file
 from core.activity import minecraft_wardrobe as wardrobe
 from core.activity.minecraft import MinecraftError, get_service, public_receipt
@@ -17,7 +17,7 @@ from core.config_loader import get_config, get_config_path
 
 router = APIRouter()
 control_router = APIRouter()
-control_router.include_router(art_router)
+control_router.include_router(game_art.router)
 CONFIG_FILE = get_config_path()
 
 
@@ -257,7 +257,21 @@ class Chat(BaseModel):
     text: str = Field(min_length=1, max_length=500)
 
 
+def _session_id(uid, char_id):
+    binding = get_service().binding
+    if binding is None or binding.uid != uid or binding.char_id != char_id:
+        raise HTTPException(409, "Minecraft session scope unavailable")
+    return binding.session_id
+
+
+@control_router.post("/settings/minecraft/wardrobe/upload", dependencies=[Depends(require_scopes("admin", strict=True))])
+async def import_outfit(request: Request, response: Response):
+    from core.activity.minecraft_art import import_outfit as parse
+    response.headers.update(game_art.PRIVATE)
+    return await game_art._parse(parse, await game_art._files(request))
+
+
 @router.post("/minecraft/chat")
-@reality_dialogue("minecraft")
+@reality_dialogue("minecraft", local_session=_session_id)
 async def chat(body: Chat, auth=Depends(require_scopes("activity"))):
     return await execute(service().chat(body.text))

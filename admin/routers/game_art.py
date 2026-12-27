@@ -67,9 +67,3 @@ async def upload(request: Request, response: Response, save: bool = False, slot:
 async def download():
     return Response(await _parse(game_art.export), media_type="application/zip",
                     headers={**PRIVATE, "Content-Disposition": "attachment; filename=EmeraldCompanion-art.zip"})
-
-
-@router.post("/settings/minecraft/wardrobe/upload")
-async def import_outfit(request: Request, response: Response):
-    response.headers.update(PRIVATE)
-    return await _parse(game_art.minecraft, await _files(request))

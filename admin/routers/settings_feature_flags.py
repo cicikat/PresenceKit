@@ -9,6 +9,7 @@ from admin import editor_binding as editor
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 from pydantic import BaseModel, StrictBool, conint
 
+from core.gaming.catalog import ACTIVITIES
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file, reload_after_write, applying_saved_config
 from core.config_loader import get_config
@@ -70,7 +71,7 @@ FLAGS = {
     "character_doc_retain_raw": ("character_document_library", "retain_raw_uploads", "角色文档库保留原始上传文件"),
     "dream_impression_recall": ("dream.impression", "recall_enabled", "出梦后印象话题召回"),
     "qzone": ("qzone", "enabled", "QQ 空间说说与互动"),
-    "minecraft": ("minecraft", "enabled", "Minecraft 共玩"),
+    **{key: (key, "enabled", game.label) for key, game in ACTIVITIES.items()},
     "hds_local": ("hds_local", "enabled", "HDS 本地实时心率接收"),
     "life_records": ("life_records", "enabled", "生活记录同步"),
     "image_gen": ("image_gen", "enabled", "角色生图（generate_image）"),
@@ -356,9 +357,9 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
         elif name == "qzone":
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认关闭；控制 QQ 空间桥读取、发布与事件扫描。关闭即停止空间调用。"
-        elif name == "minecraft":
+        elif name in ACTIVITIES:
             item["effective_state"] = "enabled" if enabled else "disabled"
-            item["description"] = "默认关闭；控制 Minecraft 共玩会话。关闭即停止会话，普通聊天不受影响。"
+            item["description"] = f"默认关闭；控制 {ACTIVITIES[name].label}会话。关闭即停止会话，普通聊天不受影响。"
         elif name == "hds_local":
             item["effective_state"] = "enabled" if enabled else "disabled"
             item["description"] = "默认关闭；接收本地 HDS 心率数据。关闭即停止接收。"

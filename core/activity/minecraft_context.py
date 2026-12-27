@@ -1,17 +1,17 @@
 """Bounded, read-only inputs shared by the two Minecraft model routes."""
-import json
 import logging
 
+from core.gaming.catalog import ACTIVITIES
+from core.gaming.recall import frame as frame_game
 from core.activity import transcript
 
 logger = logging.getLogger(__name__)
-START = "【MC游戏内发生的】"
-END = "【MC游戏内结束】"
+_GAME = ACTIVITIES["minecraft"]
+START, END = _GAME.start, _GAME.end
 
 
 def frame(value):
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return START + "\n" + text.replace(START, "〔游戏记录〕").replace(END, "〔记录结束〕") + "\n" + END
+    return frame_game(_GAME, value)
 
 
 def recent_dialogue(char_id, uid, sid, older=(), *, rounds=6):

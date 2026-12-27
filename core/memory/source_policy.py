@@ -9,7 +9,12 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-ISOLATED_SOURCES = frozenset({"web", "dream_echo", "minecraft_echo", "coplay", "legacy_unknown", "tool_pin"})
+from core.gaming.catalog import GAME_ECHOES
+
+ECHO_SOURCES = GAME_ECHOES | {"dream_echo"}
+HISTORY_EXCLUSIONS = ECHO_SOURCES | {"trigger_stub"}
+MIGRATION_SOURCES = ECHO_SOURCES | {"web", "coplay"}
+ISOLATED_SOURCES = MIGRATION_SOURCES | {"legacy_unknown", "tool_pin"}
 
 _LOCK = threading.Lock()
 _OBSERVABILITY: dict[str, int] = {

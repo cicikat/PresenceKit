@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.gaming.catalog import ACTIVITIES
+
 OVERRIDES_KEY = "feature_flag_overrides"
 OVERRIDES_VERSION_KEY = "feature_flag_overrides_version"
 OVERRIDES_VERSION = 1
@@ -67,7 +69,8 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "character_doc_retain_raw": {"scope": "character", "external_prerequisite": None, "note": "角色文档库保留原始上传"},
     "pseudo_stream": {"scope": "character", "external_prerequisite": None, "note": "伪流式回放"},
     "qzone": {"scope": "character", "external_prerequisite": "QQ 通道与凭据", "note": "QQ 空间互动"},
-    "minecraft": {"scope": "character", "external_prerequisite": "Minecraft 共玩部署", "note": "Minecraft 共玩"},
+    **{key: {"scope": "character", "external_prerequisite": game.label + "部署", "note": game.label}
+       for key, game in ACTIVITIES.items()},
     "music_autonomy": {"scope": "character", "external_prerequisite": "听歌账本/播放器", "note": "听歌主动性"},
     "event_edge_proposer": {"scope": "character", "external_prerequisite": None, "note": "Memory Event 候选边（实验）"},
     "task_routing_async_hint": {"scope": "character", "external_prerequisite": "intent 类别小模型路由", "note": "话题判断异步提示（枚举型行为，默认关有意为之）"},

@@ -245,7 +245,7 @@ def test_a3b_create_task_calls_are_startup_only():
     _ALLOWED_TARGETS = {
         "start_admin_server",
         "_qq_service.run",
-        "_minecraft_service.run",
+        "game_worker.run",
         "_life_records_worker",
             "_stt_local.warmup_async",
             "start_hds_local",

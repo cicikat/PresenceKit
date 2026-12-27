@@ -5,10 +5,9 @@ import hashlib
 import json
 import time
 
+from core.activity.types import RECORD_TYPES as REALITY_TYPES
 from core.sandbox import get_paths
 from core.activity import activity_store, store, transcript
-
-REALITY_TYPES = ("reading", "gomoku", "chess", "minecraft")
 
 
 def _visible_dialogue(uid, char_id, kind, sid, entries):

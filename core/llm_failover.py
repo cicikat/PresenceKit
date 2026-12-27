@@ -21,6 +21,7 @@ from typing import Any
 import httpx
 from openai import APIStatusError
 
+from core.gaming.catalog import REACTION_TIMEOUTS
 from core.llm_protocol import UpstreamResponseFormatError, error_category_for_exception
 from core.model_registry import ModelClient, get_model_client
 from core.llm_turn_route import current_route
@@ -47,13 +48,13 @@ CATEGORY_TIMEOUTS: dict[str, float] = {
     "rpg_kp": 30.0,
     "sensor_judge": 10.0,
     "ime_judge": 10.0,
-    "minecraft_reaction": 3.0,
+    **REACTION_TIMEOUTS,
 }
 DEFAULT_CALL_TIMEOUT = 90.0
 
 # Total wall includes primary HTTP + SDK waits + one fallback. Not infinite.
 TOTAL_WALL: dict[str, float] = {
-    "minecraft_reaction": 3.0,
+    **REACTION_TIMEOUTS,
     "sensor_judge": 20.0,
     "ime_judge": 20.0,
     "monologue": 20.0,

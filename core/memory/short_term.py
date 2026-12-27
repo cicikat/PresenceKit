@@ -11,6 +11,7 @@ import re
 import time
 from pathlib import Path
 
+from core.memory.source_policy import HISTORY_EXCLUSIONS
 from core.config_loader import get_config
 from core.error_handler import log_error
 from core.memory.path_resolver import resolve_path
@@ -483,7 +484,7 @@ def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str 
     # 此前仅靠 _score_turn_group 评 0 分淘汰，但近场 NEAR_K 与 ≤budget 全量两条路径
     # 都绕过评分，导致 [触发: xxx] 被当成用户消息喂给 LLM。这里在入口统一剔除，
     # 覆盖所有下游路径；磁盘上的 stub 仍保留供记忆血缘使用（get_history 不受影响）。
-    raw = [m for m in raw if m.get("_source") not in {"trigger_stub", "dream_echo", "minecraft_echo"}]
+    raw = [m for m in raw if m.get("_source") not in HISTORY_EXCLUSIONS]
     _include_unanswered(raw, user_id, char_id)
     groups = _group_turns(raw)
     if budget_rounds is None:
@@ -602,7 +603,7 @@ def append(
         # 引用回复的结构化 sidecar：与 content（纯净正文）分开保存，
         # prompt_builder 渲染 9_history 时才按需拼接，绝不拼回 content。
         entry["reply_to"] = reply_to
-    if role == "user" and source not in {"trigger_stub", "dream_echo", "minecraft_echo"} and len(content) > LONG_USER_LIMIT:
+    if role == "user" and source not in HISTORY_EXCLUSIONS and len(content) > LONG_USER_LIMIT:
         archive = _load_long_messages(user_id, char_id=char_id)
         messages = archive.setdefault("messages", {})
         sequence = max([int(archive.get("last_sequence", 0))]

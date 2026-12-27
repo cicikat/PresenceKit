@@ -13,9 +13,9 @@ from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
 from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes, minecraft_lessons, minecraft_practice
 from core.activity.minecraft_context import live_facts, recent_dialogue
-from core.activity.minecraft_proactive import Moments
+from core.activity.minecraft_proactive import Moments, propose
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
-from core.gaming.registry import games
+from core.gaming.registry import attach_proposal, detach_proposal, games
 from core.gaming.runtime import Command, Rejected, Runtime, Scope
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
@@ -263,6 +263,7 @@ class MinecraftService:
             self.chat_error = self.last_model_latency_seconds = None
             self.reaction_error = self.reaction_latency_seconds = None
             self.sync_appearance()
+            attach_proposal("minecraft", binding.session_id, propose)
             return {"session_id": session.session_id, "state": snapshot}
 
     async def _close(self, reason: str):
@@ -274,6 +275,7 @@ class MinecraftService:
         if self.reaction_task:
             self.reaction_task.cancel()
         if b:
+            detach_proposal("minecraft", b.session_id)
             self.last_error = reason
             try:
                 wardrobe.clear(b)

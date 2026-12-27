@@ -11,6 +11,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
+from core.gaming.catalog import REACTION_TIMEOUTS
 from admin.routers.settings_llm_shared import (
     _mask_presets, _persist_model_presets, _require_model_presets_block,
     _validate_decision_routes, facade_override,
@@ -99,7 +100,7 @@ async def get_model_presets(auth=Depends(require_scopes("admin"))):
                 "event_edge_proposer", profile_name=profile_name
             ),
             "rpg_kp": resolve_category_info("rpg_kp", profile_name=profile_name),
-            "minecraft_reaction": resolve_category_info("minecraft_reaction", profile_name=profile_name),
+            **{key: resolve_category_info(key, profile_name=profile_name) for key in REACTION_TIMEOUTS},
             "sensor_judge": resolve_category_info(
                 "sensor_judge", profile_name=profile_name
             ),
@@ -210,7 +211,7 @@ async def list_routing_profiles(auth=Depends(require_scopes("persona"))):
                     "scenario_reconcile": resolve_category_info("scenario_reconcile", profile_name=name),
                     "event_edge_proposer": resolve_category_info("event_edge_proposer", profile_name=name),
                     "rpg_kp": resolve_category_info("rpg_kp", profile_name=name),
-                    "minecraft_reaction": resolve_category_info("minecraft_reaction", profile_name=name),
+                    **{key: resolve_category_info(key, profile_name=name) for key in REACTION_TIMEOUTS},
                     "sensor_judge": resolve_category_info("sensor_judge", profile_name=name),
                     "monologue": resolve_category_info("monologue", profile_name=name),
                     "role_helper": resolve_category_info("role_helper", profile_name=name),

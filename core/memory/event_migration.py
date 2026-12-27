@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from core.memory.source_policy import MIGRATION_SOURCES
 from core.memory import event_store
 from core.memory.path_resolver import resolve_path
 from core.memory.scope import MemoryScope
@@ -213,7 +214,7 @@ def _block_entries(path: Path, text: str) -> tuple[list[MigrationEntry], int, in
             next_index = message_indices[position + 1] if position + 1 < len(message_indices) else len(block)
             speaker, turn_id, source, trigger = _message_metadata(block, index, next_index)
             source_unknown = source not in _ALLOWED_SOURCES
-            preserved_source = source if source in {"web", "dream_echo", "minecraft_echo", "coplay"} else "legacy_migration"
+            preserved_source = source if source in MIGRATION_SOURCES else "legacy_migration"
             if label.strip() == "用户":
                 actor = "user" if speaker in {"", "user"} else ""
             else:
@@ -298,7 +299,7 @@ def compare_existing_entry(entry: MigrationEntry, existing: dict[str, Any]) -> t
         if entry.kind!='legacy_message' or entry.actor not in {'user','assistant'} or not selected:
             return 'conflict','canonical_text_differs'
         label='用户' if entry.actor=='user' else 'Assistant'
-        source_meta=' source:'+entry.source if entry.source in {'web','dream_echo','minecraft_echo','coplay'} else ''
+        source_meta=' source:'+entry.source if entry.source in MIGRATION_SOURCES else ''
         # Use the real turn ID in the declared legacy representation. This
         # parses text in memory; no event/ID is created or evidence rewritten.
         rendered=f'## 12:00\n**{label}**：{selected}\n> speaker:{entry.actor} turn_id:{entry.turn_id}{source_meta}\n---\n'
@@ -451,7 +452,7 @@ def scan_legacy(scope: MemoryScope, *, source_dir: Path | None = None) -> dict[s
         "indeterminate_statuses": sorted(indeterminate_statuses),
         "conflicted_event_ids": sorted(conflicted_event_ids),
         "ledger_classifications": ledger_classifications,
-        "source_isolated": sum(entry.source in {"web", "dream_echo", "minecraft_echo", "coplay"} for entry in entries),
+        "source_isolated": sum(entry.source in MIGRATION_SOURCES for entry in entries),
         "unknown_source": sum(entry.unknown_source for entry in entries),
         "assistant_trigger_unknown_time": sum(bool(entry.actor == "legacy_unknown" and entry.trigger and entry.unknown_time) for entry in entries),
         "source_digest": _sha("\n".join(source_digests)),

@@ -1,5 +1,7 @@
 """Project stored history once; timestamps and event keys stay internal."""
 
+from core.memory.source_policy import HISTORY_EXCLUSIONS
+
 
 def recent_message_times(messages):
     """Label only the tail of a private legacy turn, without changing stored text."""
@@ -33,7 +35,7 @@ def history_messages(_history_for_prompt):
     for _hm in _history_for_prompt:
         # 防御性：trigger_stub（系统触发锚点，含内部 trigger_name 明文）绝不投影进 prompt。
         # 主过滤在 short_term.load_for_prompt，此处为第二道闸，挡住其他历史来源。
-        if _hm.get("_source") in {"trigger_stub", "dream_echo", "minecraft_echo"}:
+        if _hm.get("_source") in HISTORY_EXCLUSIONS:
             continue
         # short_term 持久化 speaker_id/timestamp/turn_id；当前单聊 prompt 只投影
         # OpenAI 标准字段。Stage 会在 P2 用独立 transcript renderer 展示发言人。

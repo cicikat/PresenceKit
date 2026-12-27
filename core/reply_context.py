@@ -34,6 +34,8 @@ import re
 import time
 from datetime import datetime
 
+from core.memory.source_policy import ECHO_SOURCES
+
 _MAX_TEXT_LEN = 200
 # 允许的未来时间容差：抵消客户端/服务端小幅时钟偏差，不代表真的接受"未来消息"。
 _FUTURE_TOLERANCE_SEC = 5.0
@@ -155,7 +157,7 @@ def resolve_reply_context(
             raw = event_query.get_event(scope, message_id, include_isolated=True)
         except Exception:
             raw = None
-        if raw is not None and (raw.get("tombstoned") or raw.get("source") in {"dream_echo", "minecraft_echo"}):
+        if raw is not None and (raw.get("tombstoned") or raw.get("source") in ECHO_SOURCES):
             return {
                 "text": "",
                 "ts": None,

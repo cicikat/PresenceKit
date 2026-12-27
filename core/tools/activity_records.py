@@ -1,6 +1,6 @@
 """Reality records are scoped by dispatcher identity, never by model arguments."""
 import json
-from core.activity.minecraft_recall import render_records
+from core.gaming.recall import render_records
 from core.activity import records
 
 

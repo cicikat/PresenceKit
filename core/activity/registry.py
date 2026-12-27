@@ -20,6 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
+from core.gaming.catalog import ACTIVITIES
+
 
 @dataclass(frozen=True)
 class MemoryPolicy:
@@ -64,13 +66,14 @@ class ActivityMeta:
 
 
 ACTIVITY_REGISTRY: tuple[ActivityMeta, ...] = (
-    ActivityMeta(
-        id="minecraft", label="Minecraft 共玩", enabled=False,
-        route_prefix="/activity/minecraft", session_store="activity_store",
-        session_dir_layout="{char_id}/{uid}/minecraft/{session_id}",
-        memory_policy=MemoryPolicy(writes_short_term=True, writes_event_log=True, main_memory="episodic"), has_companion_chat=True,
-        docs_path="docs/modules/activities/minecraft-activity.md", idle_ttl_seconds=60, max_age_seconds=4 * 3600,
-    ),
+    *(ActivityMeta(
+        id=key, label=game.label, enabled=False,
+        route_prefix=f"/activity/{key}", session_store="activity_store",
+        session_dir_layout="{char_id}/{uid}/" + key + "/{session_id}",
+        memory_policy=MemoryPolicy(writes_short_term=True, writes_event_log=True, main_memory="episodic"),
+        has_companion_chat=True, docs_path=game.docs, idle_ttl_seconds=game.idle,
+        max_age_seconds=game.lifetime,
+    ) for key, game in ACTIVITIES.items()),
     ActivityMeta(
         id="reading",
         label="一起看书",

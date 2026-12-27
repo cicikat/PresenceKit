@@ -5,6 +5,8 @@ import logging
 import re
 import time
 from datetime import datetime
+
+from core.memory.source_policy import HISTORY_EXCLUSIONS
 from core.prompt_language import text as _pt, choose as _pc
 from core.tool_activity import display_chain
 from core.autonomy.models import Job, Run
@@ -184,7 +186,7 @@ def _context_messages(
         history_chars = 0
         for item in short_term.get_history(uid, max_turns=5, char_id=char_id):
             role, content = str(item.get("role") or ""), str(item.get("content") or "").strip()
-            if item.get("_source") in {"trigger_stub", "dream_echo", "minecraft_echo"} or role not in {"user", "assistant"} or not content:
+            if item.get("_source") in HISTORY_EXCLUSIONS or role not in {"user", "assistant"} or not content:
                 continue
             remaining = _CONTEXT_BUDGETS["history_chars"] - history_chars
             if remaining <= 0:

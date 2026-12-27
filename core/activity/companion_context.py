@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import logging
 
+from core.memory.source_policy import HISTORY_EXCLUSIONS
+
 logger = logging.getLogger(__name__)
 
 PERSONA_BRIEF_MAX_CHARS = 300
@@ -65,7 +67,7 @@ def load_main_chat_recall(uid: str, char_id: str, rounds: int = MAIN_CHAT_RECALL
         char_name = get_char_name(char_id)
         lines: list[str] = []
         for msg in history:
-            if msg.get("_source") in {"dream_echo", "minecraft_echo", "trigger_stub"}:
+            if msg.get("_source") in HISTORY_EXCLUSIONS:
                 continue
             content = str(msg.get("content") or "").strip()
             if not content:

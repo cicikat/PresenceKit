@@ -29,7 +29,7 @@ def require_turn_effects() -> TurnEffects:
     raise RuntimeError("Activity turn effects are not bound by application startup")
 
 
-def reality_dialogue(kind, *, assistant_only=False):
+def reality_dialogue(kind, *, assistant_only=False, local_session=None):
     def decorate(function):
         @functools.wraps(function)
         async def wrapped(body, auth=None, background_tasks=None, turn_effects=Depends(require_turn_effects)):
@@ -42,14 +42,7 @@ def reality_dialogue(kind, *, assistant_only=False):
                 raise HTTPException(403, "activity owner mismatch")
             if hasattr(body, "uid"):
                 body = body.model_copy(update={"uid": uid})
-            if kind == "minecraft":
-                from core.activity.minecraft import get_service
-                binding = get_service().binding
-                if binding is None or binding.uid != uid or binding.char_id != char_id:
-                    raise HTTPException(409, "Minecraft session scope unavailable")
-                sid = binding.session_id
-            else:
-                sid = body.session_id
+            sid = local_session(uid, char_id) if local_session else body.session_id
             try:
                 value = records.session(uid, char_id, kind, sid)
                 from core.activity.store import is_session_stale
@@ -91,7 +84,7 @@ def reality_dialogue(kind, *, assistant_only=False):
                                "turn_id": uuid.uuid4().hex}
                     if not safe_write_json(receipt_path, receipt):
                         raise HTTPException(503, "activity receipt persistence failed")
-                if kind == "minecraft":
+                if local_session:
                     # Full turns already live in the scoped game transcript. Only the
                     # receipt-derived world summary enters ordinary chat context.
                     response = receipt["response"] | {"turn_id": receipt["turn_id"], "msg_id": None,

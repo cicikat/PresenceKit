@@ -141,12 +141,13 @@ def build_persona_head(state) -> None:
         from core.config_loader import get_config as _continuity_config
         _owner = str(_continuity_config().get("scheduler", {}).get("owner_id") or "")
         if _owner and _owner == str(user_id):
-            from core.activity.minecraft_recall import prompt_reference
-            if _recent_mc := prompt_reference(_owner, char_id):
-                messages.append({"role": "system", "_layer": "minecraft_recall", "_drop_priority": 10,
-                                 "content": _recent_mc})
+            from core.gaming.catalog import ACTIVITIES
+            from core.gaming.recall import prompt_references
+            for kind, reference in prompt_references(_owner, char_id):
+                messages.append({"role": "system", "_layer": f"{kind}_recall", "_drop_priority": 10,
+                                 "content": reference})
             _sessions = [item for item in list_sessions(_owner, char_id, limit=3, active_only=True)["items"]
-                         if item.get("activity_id") != "minecraft"]
+                         if item.get("activity_id") not in ACTIVITIES]
             if _sessions:
                 messages.append({"role": "system", "_layer": "activity_continuity",
                     "_drop_priority": 10, "content": _pt('真实活动状态引用（状态以记录为准，可用query_activity_records回读）：') + str(_sessions)})

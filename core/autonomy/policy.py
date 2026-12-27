@@ -5,6 +5,7 @@ from datetime import datetime
 import time
 from typing import Any
 
+from core.gaming.catalog import ACTIVITIES
 from core.autonomy.models import Disposition
 from core.proactive.state import TriggerState, get_state, snapshot
 
@@ -89,7 +90,7 @@ class AutonomyToolDecision:
 
 def admission(uid: str, char_id: str, state: dict, *, allow_observed_activity: bool = False,
               allow_camera_silence: bool = False, allow_post_call: bool = False,
-              call_scoped: bool = False, minecraft_session: str = "") -> str | None:
+              call_scoped: bool = False, game_session: tuple[str, str] | None = None) -> str | None:
     """``call_scoped`` (camera job during a live call, feature on) swaps three global
     rules for call-scoped ones; see core/video_call_presence.py.  The per-source
     ``latest`` below applies to every camera job, scoped or not."""
@@ -144,10 +145,15 @@ def admission(uid: str, char_id: str, state: dict, *, allow_observed_activity: b
     try:
         from core.activity.store import find_active_session
         from core.activity.types import ALLOWED_ACTIVITY_TYPES
+        allowed_kind, allowed_sid = game_session if game_session is not None else (None, None)
+        if game_session is not None and (
+            allowed_kind not in ACTIVITIES or allowed_kind not in ALLOWED_ACTIVITY_TYPES or not allowed_sid
+        ):
+            return Disposition.BLOCKED_USER_ACTIVE.value
         for kind in ALLOWED_ACTIVITY_TYPES:
             active = find_active_session(char_id, str(uid), kind)
-            if kind == "minecraft" and minecraft_session:
-                if not active or active.session_id != minecraft_session:
+            if kind == allowed_kind:
+                if not active or active.session_id != allowed_sid:
                     return Disposition.BLOCKED_USER_ACTIVE.value
             elif active:
                 return Disposition.BLOCKED_USER_ACTIVE.value

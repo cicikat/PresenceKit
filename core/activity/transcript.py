@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.activity.types import RECORD_TYPES
 from core.sandbox import get_paths
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ def load_recent(
     p = path_for_session(char_id, uid, activity_type, session_id)
     if not p.exists():
         return []
-    if activity_type in ("reading", "gomoku", "chess", "minecraft") and (p.parent / "dialogue_receipts").exists():
+    if activity_type in RECORD_TYPES and (p.parent / "dialogue_receipts").exists():
         from core.activity import records
         first = records.read(uid, char_id, f"activity:{activity_type}:{session_id}:dialogue", limit=1)
         total = first["total"]

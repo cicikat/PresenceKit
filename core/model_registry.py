@@ -15,6 +15,7 @@ from typing import Any
 import httpx
 from openai import AsyncOpenAI
 
+from core.gaming.catalog import REACTION_TIMEOUTS
 from core.config_loader import get_config
 from core.llm_protocol import VALID_ANTHROPIC_AUTH_MODES, VALID_API_PROTOCOLS
 
@@ -208,7 +209,7 @@ def _category_choice(mp: dict, active: str, category: str) -> tuple[str, str]:
         choices = ((profile.get("summary"), "summary_fallback"), default, chat)
     elif category in {"scenario_reconcile", "sensor_judge"}:
         choices = (intent, chat, default)
-    elif category in {"ime_judge", "minecraft_reaction"}:
+    elif category == "ime_judge" or category in REACTION_TIMEOUTS:
         choices = ((profile.get("sensor_judge"), "sensor_fallback"), intent, chat, default)
     else:
         choices = (default, chat)
@@ -597,9 +598,9 @@ def get_model_client(
     elif call_category == "role_helper":
         policy_name = "role_helper"
         policy = {"timeout_s": 20, "max_retries": 0}
-    elif call_category == "minecraft_reaction":
-        policy_name = "minecraft_reaction"
-        policy = {"timeout_s": 3, "max_retries": 0}
+    elif call_category in REACTION_TIMEOUTS:
+        policy_name = call_category
+        policy = {"timeout_s": REACTION_TIMEOUTS[call_category], "max_retries": 0}
     elif call_category in {"sensor_judge", "ime_judge"} or preset.get("api_protocol") == "systemone":
         policy_name = "sensor_judge"
         policy = _SENSOR_JUDGE_POLICY

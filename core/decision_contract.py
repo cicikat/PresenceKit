@@ -8,10 +8,11 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from core.gaming.catalog import REACTION_TIMEOUTS
 from core.llm_protocol import NormalizedResponse, UpstreamResponseFormatError
 
 # Only consumers that explicitly compile a DecisionRequest may use System One.
-SYSTEMONE_CATEGORIES = frozenset({'sensor_judge', 'detect_emotion', 'minecraft_reaction', 'ime_judge', 'probe',
+SYSTEMONE_CATEGORIES = frozenset({'sensor_judge', 'detect_emotion', *REACTION_TIMEOUTS, 'ime_judge', 'probe',
     'scenario_reconcile', 'letter_eval', 'invariants_relation'})
 _LAST: dict[str, dict] = {}
 

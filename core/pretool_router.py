@@ -10,6 +10,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
+from core.memory.source_policy import HISTORY_EXCLUSIONS
 from core import llm_client, tool_dispatcher
 
 logger = logging.getLogger(__name__)
@@ -172,7 +173,7 @@ def _probe_reference_block(uid: str, char_id: str) -> str:
         char_name = "助手"
     lines: list[str] = []
     for message in short_term.load(uid, char_id=char_id)[-4:]:
-        if message.get("_source") in {"trigger_stub", "dream_echo", "minecraft_echo"}:
+        if message.get("_source") in HISTORY_EXCLUSIONS:
             continue
         text = str(message.get("content") or "").strip()
         if message.get("role") == "assistant":

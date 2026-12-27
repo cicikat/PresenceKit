@@ -1117,10 +1117,10 @@ async def _main_with_services():
     tasks = []
     _qq_task = asyncio.create_task(_run_long_lived_service("qq", _qq_service.run()))
     tasks.append(_qq_task)
-    from core.activity.minecraft import install_service as _install_minecraft
-    _minecraft_service = _install_minecraft()
-    _minecraft_task = asyncio.create_task(_run_long_lived_service("minecraft", _minecraft_service.run()))
-    tasks.append(_minecraft_task)
+    from core.gaming.registry import install_workers
+    game_tasks = [asyncio.create_task(_run_long_lived_service(key, game_worker.run()))
+                  for key, game_worker in install_workers()]
+    tasks.extend(game_tasks)
     _wechat_task = asyncio.create_task(_run_long_lived_service("wechat", _wechat_service.run()))
     tasks.append(_wechat_task)
     if cfg.get("hds_local", {}).get("enabled") is True:
@@ -1154,8 +1154,9 @@ async def _main_with_services():
         await asyncio.gather(_qq_task, return_exceptions=True)
         _wechat_task.cancel()
         await asyncio.gather(_wechat_task, return_exceptions=True)
-        _minecraft_task.cancel()
-        await asyncio.gather(_minecraft_task, return_exceptions=True)
+        for task in game_tasks:
+            task.cancel()
+        await asyncio.gather(*game_tasks, return_exceptions=True)
         life_records_task.cancel()
         await asyncio.gather(life_records_task, return_exceptions=True)
         from core.dream.scenario_reconciler import shutdown as _shutdown_scenario_reconciler

@@ -7,6 +7,7 @@ import json
 import re
 from collections import OrderedDict
 
+from core.gaming.catalog import ACTIVITIES
 from core.owner_chat.result_clock import label, project_dates, fresh, local, HEALTH
 from core.owner_chat.result_refs import issue, project_identifiers, KINDS
 from core.reality_clock import chat_time
@@ -164,7 +165,7 @@ async def for_model(name, result, status):
     if name in NAMES:
         present(name, result, status == "tool_executed")
         return result
-    if name == "query_activity_records" and isinstance(result, str) and "【MC游戏内发生的】" in result:
+    if name == "query_activity_records" and isinstance(result, str) and any(game.start in result for game in ACTIVITIES.values()):
         # The activity reader already budgets these pages, including the closing marker.
         return result
     refs = presentation()
