@@ -2075,3 +2075,51 @@ async def test_known_trip_checks_position_presence_and_revocation(runtime, outco
     else:
         assert len(legs) == 1 and travel["reason"] != "returned"
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_home_rechecks_blocks_and_inventory_before_finishing(runtime):
+    from core.activity import minecraft_world
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_building=True, allow_crafting=True)
+    original = bridge.request
+    site = dict(x=4, y=64, z=0, dimension="overworld")
+    actions = []
+    stock = [{"name": "cherry_log", "count": 1}, {"name": "cherry_planks", "count": 2}]
+
+    async def request(method, path, payload=None):
+        result = await original(method, path, payload)
+        if "game" in result:
+            result["game"].update(owner_visible=True, inventory=stock, dimension="overworld")
+        if path == "/v1/commands" and payload["action"] in ("plan_home", "craft"):
+            actions.append(payload["action"])
+            if payload["action"] == "craft":
+                stock[:] = [{"name":"cherry_planks", "count":6}]
+            else:
+                assert payload["params"] == {"site":site,"design":DRAWING}
+                result.update(site=site, total=42, placed=42, remaining={})
+                if len(actions) == 1:
+                    result.update(status="failed", error="build_materials_insufficient",
+                                  remaining={"cherry_planks":6}, placed=36)
+        return result
+
+    bridge.request = request
+    await service.start()
+    b = service.binding
+    minecraft_world.set_record(b, "project", {"site":site, "design":DRAWING, "placed":30})
+    minecraft_world.set_record(b, "work_plan", {"goal":"建家", "steps":["已经完成"]})
+    await service.chat("!pk resume")
+    await service.tick()
+    await service.tick()
+    assert service.binding.home.state["missing"] == {"cherry_planks":4}
+    await service.close()
+    await service.start()
+    await service.tick()
+    assert actions == ["plan_home","craft"]
+    await service.chat("继续建家")
+    await service.tick()
+    assert service.observation()["home_goal"]["status"] == "completed"
+    assert actions == ["plan_home","craft","plan_home"]
+    await service.chat("!pk cancel")
+    assert minecraft_world.read(b.uid,b.char_id,b.world)["project"]["placed"] == 42
+    await service.close()

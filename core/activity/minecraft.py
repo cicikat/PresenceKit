@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
-from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes
+from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
@@ -75,6 +75,7 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+    home: minecraft_goals.Home = field(default_factory=minecraft_goals.Home)
     trip: minecraft_routes.Trip | None = None
     route_reason: str = ""
     recording: bool = False
@@ -174,6 +175,7 @@ class MinecraftService:
                 "reaction_trigger": b.reaction_trigger if b else "",
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
+                "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
                 "travel": {"phase": b.trip.phase if b and b.trip else "off",
                            "reason": b.route_reason if b else "",
                            "evidence": "ground_contact" if b and b.recording else "",
@@ -212,6 +214,12 @@ class MinecraftService:
                     body=MinecraftBody(bridge), skills=games()["minecraft"].skills, options=options)
                 binding = Binding(uid, char_id, session.session_id, runtime.scope.epoch, self.digest(cfg))
                 binding.world = world
+                saved = minecraft_world.read(uid, char_id, world)
+                goal = saved.get("home_goal") or {}
+                if goal and goal.get("status") not in ("completed","canceled"):
+                    binding.home.pause(binding, "reconnect")
+                elif goal:
+                    binding.home.state = goal
                 binding.route_digest = self.route_digest()
                 minecraft_world.attach(binding, snapshot)
                 if not self.valid(binding):
@@ -305,7 +313,7 @@ class MinecraftService:
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
                       environment: str = "", proactive: bool = False, trail: bool = False,
-                      survival: bool = False) -> dict:
+                      survival: bool = False, planned: bool = False) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -318,6 +326,16 @@ class MinecraftService:
                 raise MinecraftError("no_active_session")
             if expected is not None and (b is not expected or b.revision != revision):
                 raise MinecraftError("stale_plan")
+            if planned:
+                live = await self.runtime.poll()
+                minecraft_world.attach(b, live)
+                if (not b.home.active or b.trip or b.revision != revision or b.reaction_paused
+                        or live.get("current") or live.get("status") != "connected"
+                        or live.get("event_seq", 0) > b.event_seq or live["game"].get("self_preservation")
+                        or live.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0)
+                        or b.home.decide(b, settings(self.config()), live["game"])[1] != (action, params)):
+                    raise MinecraftError("stale_plan")
+                self.snapshot = live
             if survival:
                 if not settings(self.config()).allow_survival:
                     raise MinecraftError("capability_disabled")
@@ -434,12 +452,14 @@ class MinecraftService:
                 project = {**params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
                 minecraft_world.set_record(b, "pen" if action == "plan_pen" else "project", project)
             result = await self._dispatch(b, action, params, command_id=command_id,
-                                          automatic=survival, manual=expected is None or trail)
+                                          automatic=survival, manual=expected is None or trail or planned)
             if action in {*SURVIVAL, "build_house", "collect_iron", "pickup"}:
                 minecraft_world.track_work(b, action, result)
             if action in ("plan_home","build_house","plan_pen"):
                 minecraft_world.observe(b, {"receipts":[{**result, "action":action}]})
                 minecraft_world.attach(b, self.snapshot)
+            if b.home.active and not planned and action != "say":
+                b.home.pause(b, "interrupted")
             if action == "stop" and expected is None:
                 # Do not let an unread !pk follow undo a newer manual stop.
                 b.event_seq = max(b.event_seq, result.get("event_seq", self.snapshot.get("event_seq", 0)))
@@ -475,7 +495,7 @@ class MinecraftService:
             b.movement_id = ""
 
     def environment_actions(self, b: Binding) -> tuple[str, ...]:
-        if b.trip:
+        if b.trip or b.home.active or b.home.state.get("status") == "paused":
             return ()
         game = self.snapshot.get("game") or {}
         if game.get("self_preservation") or (game.get("survival") or {}).get("paused"):
@@ -592,6 +612,8 @@ class MinecraftService:
             b.reaction_decision = action
             if action not in context["allowed_actions"]:
                 raise MinecraftError("reaction_not_permitted")
+            if action == "finish_plan" and b.home.active:
+                return None
             if action == "finish_plan":
                 if (self.snapshot.get("current") or b.reaction_paused or
                         (not text and (scene != surroundings(self.snapshot) or self.model_busy
@@ -650,6 +672,8 @@ class MinecraftService:
             self.reaction_busy = False
 
     def _cancel_plan(self, b):
+        if b.home.state:
+            b.home.pause(b, "cancel")
         minecraft_world.set_record(b, "work_plan", None)
         minecraft_world.attach(b, self.snapshot)
         b.reaction_signature = ""
@@ -694,6 +718,12 @@ class MinecraftService:
             self.snapshot = snapshot
             self.save_progress(b)
             self.sync_appearance()
+            if b.home.active:
+                if b.reaction_paused or b.progress_error:
+                    b.home.pause(b, "interrupted")
+                else:
+                    for result in snapshot.get("receipts", []):
+                        b.home.observe(b, result)
             current = snapshot.get("current") or {}
             if (b.companion_goal and not current.get("automatic") and current.get("action") == b.companion_goal
                     and not current.get("stage") and time.monotonic() - b.goal_renewed_at > 90):
@@ -782,7 +812,16 @@ class MinecraftService:
             resting = (current.get("automatic") and current.get("action") == "accompany" and not current.get("stage")
                        and game.get("owner_moving") is False and (game.get("owner_distance") or 0) <= 4)
             choice = None
-            if (cfg.allow_survival and (not current or resting) and snapshot.get("status") == "connected"
+            planned = b.home.active
+            if planned:
+                if (current or self.model_busy or self.reaction_busy or b.home.pending or b.reaction_paused
+                        or snapshot.get("status") != "connected" or game.get("self_preservation")
+                        or b.revision != heartbeat_revision):
+                    return
+                choice = b.home.next(b, cfg, game)
+                if not choice:
+                    return
+            elif (cfg.allow_survival and (not current or resting) and snapshot.get("status") == "connected"
                     and not b.reaction_paused and b.objective == "stay_together"
                     and not (self.model_busy or self.reaction_busy or game.get("self_preservation"))
                     and not (game.get("survival") or {}).get("paused")
@@ -795,8 +834,12 @@ class MinecraftService:
             revision = b.revision
         # Reuse the command checks after releasing the heartbeat lock.
         try:
-            receipt = await self.command(*choice, expected=b, revision=revision, survival=True)
-            b.work.submitted(game, choice, receipt)
+            receipt = await self.command(*choice, expected=b, revision=revision, survival=not planned, planned=planned)
+            if planned and b.home.active:
+                b.home.pending, b.home.action = receipt["command_id"], choice[0]
+                b.home.observe(b, receipt)
+            elif not planned:
+                b.work.submitted(game, choice, receipt)
         except (MinecraftError, BridgeError) as exc:
             if b is self.binding and revision == b.revision:
                 self.last_error = str(exc)
@@ -849,6 +892,24 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         cfg = settings(self.config())
+        if text.strip() in ("!pk resume", "继续建家", "!pk plan"):
+            async with self.lock:
+                if not self._bound(b) or not self.valid(b):
+                    raise MinecraftError("stale_plan")
+                if text.strip() == "!pk plan":
+                    state = b.home.state
+                    reply = "建家进度 " + str(state.get("phase","未启动")) + " " + state.get("reason","") + " 缺料 " + str(state.get("missing",{}))[:120]
+                elif b.trip or self.snapshot.get("current"):
+                    reply = "请先结束当前动作。"
+                elif not minecraft_world.read(b.uid,b.char_id,b.world).get("project"):
+                    reply = "请先约定图纸并选址。"
+                else:
+                    b.home = minecraft_goals.Home(active=True)
+                    b.home.save(b, "pending", "survey")
+                    b.revision += 1
+                    b.pause_reason = ""
+                    reply = "会重新核对原图、工地和背包。"
+                return {"reply":reply, "receipt":await self._dispatch(b,"say",{"text":"[MC] "+reply})}
         if text.strip().startswith(("!pk mark", "!pk trip", "!pk home")):
             revision = b.revision
             async with self.lock:
@@ -863,6 +924,8 @@ class MinecraftService:
                 self.save_progress(b)
                 reply = ("路线存档写入失败，远行暂停。" if b.progress_error else
                          minecraft_routes.request(b, cfg, live, text.strip()))
+                if b.trip and b.home.active:
+                    b.home.pause(b, "travel")
                 receipt = await self._dispatch(b, "say", {"text": "[MC] " + reply})
                 return {"reply": reply, "receipt": receipt}
         if text.strip() in TRAIL_REQUESTS:
