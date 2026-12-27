@@ -413,6 +413,12 @@ async def dream_turn(
 
     from core.dream.dream_state import get_local_state
     local_state = get_local_state(state)
+    if state.get("long_home_id") and not state.get("branch_from"):
+        from core.dream.long_home import describe
+        try:
+            local_state["home_snapshot"] = describe(uid, char_id, state["long_home_id"])
+        except (ValueError, OSError):
+            return {"error": "dream_cast_unavailable", "reply": ""}
     context_snapshot = state.get("context_snapshot", {})
 
     from core.dream.dream_log import append_turn, prompt_history, save_cursor
@@ -1181,11 +1187,17 @@ async def enter_dream(
     _settings_enter = _load_settings_enter(uid, char_id=char_id)
     frozen_world = _settings_enter.get("world_layer", "reality_derived")
     performance = None
+    state.pop("long_home_id", None)
+    state.pop("home_opening", None)
+    state.pop("home_snapshot", None)
     if cast is not None:
         from core.dream.world_cast import select
         try:
+            if isinstance(cast, dict) and "home" in cast:
+                from core.dream.long_home import enter as enter_home
+                cast, state["long_home_id"], state["home_opening"] = enter_home(uid, char_id, cast)
             frozen_world, state["cast_traits"], state["cast_opening_index"], performance = select(cast, dream_mode)
-        except ValueError:
+        except (ValueError, OSError):
             return {"ok": False, "error": "invalid_cast"}
     lucid_mode_entry = _settings_enter.get("lucid_mode", "lucid_shared")
     if performance:

@@ -53,3 +53,7 @@ scene_card v1 可选 presentation: "station-v1" | "journal-v1"，仅实时且有
 | 跑团 | 单独回合接口 | 按场景版本与请求 ID 提交 | 本次远端基线仅只读，未发布的本地 316387c 另有独立跑团控制器 |
 
 未给每条历史消息分配持久 ID。桌面通过角色和正文重叠合并，若跨端推进超过窗口且连续重复完全相同的六轮，可见历史可能合并。低带宽只返回末尾最多六对，不承诺全档同步。
+
+## 27 · 海边的家 v1
+
+GET /dream/world-casts 追加 homes_version:1 与 homes 数组，当前角色和用户隔离。实例字段 {id,version:1,revision,world,idea,identity,day,weather,house,furniture,plant,neighbor,schedule,paused,offline,openings}，furniture 和 openings 为字符串数组，neighbor 为整数，offline 为 pause 或 daily，默认 pause。POST 同路径 {home:{action:"create",idea,request_id}} 或 {home:{action,id,revision}}，动作 plant、move、furnish、visit、advance、pause、resume、daily、freeze。成功返回 {home:实例}，旧版本 409，不自动重试。创建使用 1–120 字纯文本和独立请求 ID，固定模板、随机身份、两个开场。daily 在下次入梦时每满 24 小时结算一天，单次上限 7 天，暂停期间不补算。开场通过 /dream/enter 的 cast:{world,opening:"",traits:[],home:{id,revision,opening:0或1}}，冻结会话与实例绑定，场景按当前实例投影。普通沙盒和回放分支不写实例。桌面通过已有 dream_cast_world 命令在首页或局内管理，旧端无版本声明隐藏。
