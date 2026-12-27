@@ -66,7 +66,9 @@ def project(uid, state, selected, read_character):
     messages = committed(uid, state)
     if not lease.current(session_control.bind_view(read_character)) or read_character().active_character_id != selected:
         return {}
-    return {"handoff": {"version": 1, "revision": lease.version, "messages": messages}}
+    home = state.get("long_home_id")
+    return {**({"long_home_id": home} if home and not state.get("branch_from") else {}),
+            "handoff": {"version": 1, "revision": lease.version, "messages": messages}}
 
 
 def check_revision(state, body):

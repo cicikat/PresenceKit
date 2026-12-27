@@ -323,13 +323,29 @@ async def put_dream_preset(world: str, body: dict, _auth=Depends(require_scopes(
     return {"ok": True, "world": world, "bytes": len(content.encode("utf-8"))}
 
 @router.get("/dream/world-casts")
-def list_world_casts(_auth=Depends(require_scopes("activity"))):
+def list_world_casts(_auth=Depends(require_scopes("activity")), *, read_character=Depends(require_character_reader)):
+    from core.dream import long_home
+    try:
+        homes = long_home.catalogue(dream_common._owner_uid(), dream_common._active_dream_char_id(read_character=read_character))
+    except (ValueError, OSError):
+        # Keep ordinary casts readable without confusing a corrupt store with an empty one.
+        homes = None
     from core.dream.world_cast import catalogue
-    return {"worlds": catalogue()}
+    return {"worlds": catalogue(), **({"homes_version": 1, "homes": homes} if homes is not None else {})}
 
 
 @router.post("/dream/world-casts")
-def publish_world_cast(body: dict, _auth=Depends(require_scopes("activity"))):
+def publish_world_cast(body: dict, _auth=Depends(require_scopes("activity")),
+                       *, read_character=Depends(require_character_reader)):
+    if set(body) == {"home"}:
+        from core.dream import long_home
+        char_id = dream_common._active_dream_char_id(read_character=read_character)
+        try:
+            return {"home": long_home.act(dream_common._owner_uid(), char_id, body["home"])}
+        except (long_home.Conflict, OSError):
+            raise HTTPException(409, "请刷新长期世界后再操作") from None
+        except ValueError:
+            raise HTTPException(422, "请核对长期世界指令") from None
     from core.dream.world_cast import Cast, publish
     try:
         if set(body) - {"plan", "confirm"} or not isinstance(body.get("confirm", ""), str):
