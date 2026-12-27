@@ -878,3 +878,23 @@ async def desktop_wake(
         "char_id": char_id,
         "domain": "reality",
     }
+
+
+@router.post("/v1/chat/moods")
+async def bubble_moods(body: dict, response: Response,
+                       x_presence_session: str | None = Header(None, alias="X-Presence-Session"),
+                       auth=Depends(require_scopes("chat"))):
+    from core import chat_moods, conversation_control
+    grant = session_requests.session_grant(x_presence_session, auth.label)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        if set(body) == {"turns"}:
+            turns = body["turns"]
+            if not isinstance(turns, list) or len(turns) > 64 or not all(
+                    isinstance(t, str) and 0 < len(t) <= 160 for t in turns):
+                raise HTTPException(422, "invalid_turns")
+            rows = await asyncio.to_thread(chat_moods.snapshot, grant.memory_scope, turns)
+            return {"rows": rows, "palette": chat_moods.PALETTE}
+        return await chat_moods.commit(grant.memory_scope, body)
+    except conversation_control.ControlError as exc:
+        raise HTTPException(exc.status, exc.code) from exc

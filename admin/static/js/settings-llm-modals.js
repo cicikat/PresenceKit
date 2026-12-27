@@ -285,7 +285,11 @@ function openProfileModal(name) {
         return;
       }
       const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
-      const inherited = ['voice_judge', 'ime_judge', 'minecraft_reaction'].includes(cat)
+      if (cat === 'voice_judge' && !primary.value) {
+        hint.textContent = t('routing.helper.off', '关闭，不回退主模型');
+        return;
+      }
+      const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
         ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
         : cat === 'sensor_judge' || cat === 'scenario_reconcile'
           ? selected('intent') || selected('chat') || _mrData.default_preset

@@ -473,7 +473,8 @@ def build_history_layers(state) -> None:
     if not stage_transcript and _history_for_prompt:
         from core.chat_image_history import annotate
         _history_for_prompt = annotate(_history_for_prompt, ctx.user_id, ctx.char_id)
-    messages.extend(history_messages(_history_for_prompt))
+    from core.chat_moods import annotate as annotate_moods
+    messages.extend(history_messages(annotate_moods(ctx, _history_for_prompt)))
     messages.append({
         "role": "system",
         "content": _pt('</对话记录>'),

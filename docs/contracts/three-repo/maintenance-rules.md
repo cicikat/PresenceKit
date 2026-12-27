@@ -70,3 +70,9 @@ Both features remain off by default; shadow never enters the production prompt,
 and proposer rows remain unreviewed candidates rather than deterministic edges.
 | `/settings/event-context-observer`, `/observability/event-context` | Brief 217 identity soak control and durable aggregation | Admin Runtime Config exposes `disabled`/`observe`; no desktop/mobile protocol. `admin` writes and `state.read` reads redacted readiness, linkage, and latency only |
 
+
+## 气泡心情
+
+POST /v1/chat/moods 使用 chat 与 X-Presence-Session。读取传 turns（最多 64 个稳定轮 ID），返回 rows 和 palette。写入传 turn、服务端 anchor、version、op、emoji（空串撤销）。409 刷新，conversation_changed 的 mood 只刷新当前态，断线重读。无锚点不操作。
+
+rows 按 turn、side、index 分段，anchor 绑定原始内容版本，text 仅校验投影。用户只能写 assistant 侧，角色只能写 user 侧。version 为会话修订号，emoji 为空是撤销，bonus 为当前贡献。旧端无须处理。observe：跨端设备回放待验。

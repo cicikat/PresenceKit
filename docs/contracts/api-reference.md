@@ -49,3 +49,7 @@ query token。
    指针仍然成立，消费方以 `/openapi.json` 对账。
 2. 客户端仓不得再维护独立的后端端点清单；应链接到本页，并以 OpenAPI schema 生成或校验调用。
 3. 改鉴权时同时更新 [security.md](../modules/security/security.md) 与本页的“鉴权与连接”。
+
+## 气泡心情
+
+POST /v1/chat/moods 使用 chat 与 X-Presence-Session。读取传 turns（最多 64 个稳定轮 ID），返回 rows 和 palette。写入传 turn、服务端 anchor、version、op、emoji（空串撤销）。409 刷新，conversation_changed 的 mood 只刷新当前态，断线重读。无锚点不操作。
