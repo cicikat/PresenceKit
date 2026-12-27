@@ -136,3 +136,90 @@ def test_stance_revision_and_withdrawal(sandbox, monkeypatch):
     assert "修正" in str(s.annotate(ctx, history)[0])
     rows.clear()
     assert s.annotate(ctx, history) == (history, [])
+
+
+def test_feedback_needs_independent_turns_and_live_versions(monkeypatch, sandbox):
+    """Same-topic duplicates never amplify one turn. Clearing removes the ranking immediately."""
+    from core import voice_preference as p
+    monkeypatch.setattr(p, "counts", p.counts.copy())
+    from contextlib import nullcontext
+    scope = p.moods.MemoryScope.reality_scope("owner_fixture", "character_fixture")
+    ctx = SimpleNamespace(user_id=scope.uid, char_id=scope.character_id, character=SimpleNamespace(name="Test"))
+    monkeypatch.setattr(p.voice, "enabled", lambda *a: True)
+    monkeypatch.setattr(p.moods, "enabled", lambda *a: True)
+    monkeypatch.setattr(p.moods.event_query, "read_session", lambda s: nullcontext())
+    monkeypatch.setattr(p.moods.event_query, "recall_turn_events", lambda s,t: [
+        dict(actor="assistant",channel="mobile",kind="assistant_message",tombstoned=False,
+             visible_text="synthetic",event_id=t+":assistant",truncated_fields=[])])
+    raw = "{{char}}: A<START>{{char}}: B"
+    key = list(p.groups(raw, "Test"))[1]
+    for tid in ("a","b"):
+        row = p.moods.snapshot(scope,[tid])[0]
+        body = dict(turn=tid,anchor=row["anchor"],emoji="😢",version=0,op=tid)
+        v,_ = p.moods.write(scope,body)
+        assert p.record(scope,p.moods.snapshot(scope,[tid])[0],key)
+        assert p.ranked(ctx,raw,set())[0][1] == ("A" if tid=="a" else "B")
+    other = SimpleNamespace(user_id="another_fixture", char_id=scope.character_id, character=ctx.character)
+    assert p.ranked(other,raw,set())[0][1] == "A"
+    assert p.ranked(ctx,raw,{"B"}) == [["assistant", "A"]]
+    stale = p.moods.snapshot(scope, ["b"])[0]
+    p.moods.write(scope,dict(body,version=v,emoji="",op="clear"))
+    assert not p.record(scope,stale,key)
+    assert p.ranked(ctx,raw,set())[0][1] == "A"
+    p.moods.write(scope,dict(body,version=p.moods.snapshot(scope,["b"])[0]["version"],emoji="😂",op="new"))
+    fresh = p.moods.snapshot(scope, ["b"])[0]
+    assert p.record(scope,fresh,key)
+    assert p.ranked(ctx,raw,set())[0][1] == "B"
+    original = p.moods.event_query.recall_turn_events
+    monkeypatch.setattr(p.moods.event_query, "recall_turn_events", lambda s,t: original(s,t) if t!="c"
+                        else [dict(original(s,t)[0], actor="user",kind="user_message",event_id="c:user")])
+    assert p.correct(scope,p.moods.snapshot(scope,["c"])[0])
+    assert not p.record(scope,fresh,key)
+    assert p.moods.snapshot(scope,["b"])[0]["bonus"] == 1
+    assert p.ranked(ctx,raw,set())[0][1] == "A"
+
+
+@pytest.mark.asyncio
+async def test_async_feedback_classification(sandbox, monkeypatch):
+    """Only strong style evidence reorders the prompt. Topic and weak answers retain the bonus."""
+    from core import character_loader, voice_preference as p, llm_failover, model_registry
+    from core.memory import event_store
+    from core.prompt_persona import build_mes_example_layer
+    import json
+    import time
+
+    card = SimpleNamespace(name="Eval", mes_example="{{char}}: first<START>{{char}}: second")
+    scope = p.moods.MemoryScope.reality_scope("owner_fixture", "character_fixture")
+    ctx = SimpleNamespace(character=card, user_id=scope.uid, char_id=scope.character_id,
+                          history=[], voice_private=True)
+    client = SimpleNamespace(api_protocol="chat_completions", model="offline")
+    monkeypatch.setattr(character_loader, "load", lambda cid: card)
+    monkeypatch.setattr(model_registry, "get_model_client", lambda *a, **kw: client)
+    monkeypatch.setattr(p.moods, "enabled", lambda *a: True)
+    monkeypatch.setattr(p.voice, "enabled", lambda *a: True)
+    monkeypatch.setattr(p.voice, "_recent", p.voice._recent.copy())
+    monkeypatch.setattr(p, "counts", p.counts.copy())
+
+    async def answer(**kwargs):
+        text = json.dumps(dict(why=why, style="s1"))
+        return SimpleNamespace(ok=True, value=SimpleNamespace(raw_response=native, assistant_text=text))
+    monkeypatch.setattr(llm_failover, "execute_create", answer)
+    for i, why in enumerate(["style", "topic", "style", "style"]):
+        native = None
+        if i == 2:
+            native = p.voice.DecisionResult(model="offline", confidences={}, values={"why":"style", "style":"s1"},
+                probabilities={"why":{"style":.8,"topic":.1,"event":.1,"skip":0},
+                               "style":{"s1":.49,"s0":.48,"skip":.03}}, usage={})
+        tid = str(i)
+        assert event_store.append_event(scope, event_store.EventRecord(
+            event_id=tid+":assistant", turn_id=tid, occurred_at=time.time(), actor="assistant",
+            channel="desktop", kind="assistant_message", raw_text="same", visible_text="same", memory_text="same")).ok
+        row = p.moods.snapshot(scope, [tid])[0]
+        body = dict(turn=tid, anchor=row["anchor"], emoji="😢", version=0, op="op"+tid)
+        rev, _ = p.moods.write(scope, body)
+        await p.learn(scope, body, rev)
+        assert p.moods.snapshot(scope, [tid])[0]["bonus"] == 1
+        state = SimpleNamespace(ctx=ctx, messages=[])
+        build_mes_example_layer(state)
+        prompt = state.messages[0]["content"]
+        assert (prompt.index("second") < prompt.index("first")) == (i == 3)

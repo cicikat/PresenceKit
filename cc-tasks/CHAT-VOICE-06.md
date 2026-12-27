@@ -1,6 +1,6 @@
 # CHAT-VOICE-06 从用户表情中学习表达偏好，做多轮盲测
 
-**待施工 · 后端与管理面 · [总单](CHAT-VOICE-00.md)**
+**本地施工，真实盲测待验 · 后端与管理面 · [总单](CHAT-VOICE-00.md)**
 
 ## 反馈如何使用
 
@@ -31,3 +31,14 @@
 2. 用户给中间气泡留 😢、替换、撤回，角色给用户留 😂。交叉验证历史作者、气泡目标、分值、索引和候选顺序。对未点、误触撤回、相同正文、换号、删轮、恢复与重连测试零串分。主动点过的样本和盲测保留集分开。
 3. 人工盲选记录自然度、角色辨识度、潜台词、立场连续性与偏好，允许平局。统计无必要追问、反复解释、事实矛盾、示例照搬、角色误发、主动不选、用户反馈覆盖、首字延迟和额外请求成本，报告分母和失败样例。分别报告详细任务完成率与闲聊表现。
 4. 错绑、跨角色泄漏、重复加分、撤回仍生效、漏答明确任务或重复执行真实动作均须修复。若 F 相对 E 无稳定收益，保留双向心情，继续关闭自动迁移。未完成真实盲测不得宣称自然度已提升。
+
+## 本地施工记录 · 2026-12-27
+
+Emerald-presence，基于 789aca9。双向心情不变。新开关只调整角色卡示例顺序。相同轮次对同组最多贡献一次，两个不同轮次才提权。明确更正使该会话此前推断失效，保留分值。管理面展示进程累计量与分题观测。没有修改线上配置、卡片或训练数据。
+
+Windows / Python 3.12.13 本地验证：
+
+- `python -m pytest tests/test_chat_voice.py tests/identity_eval/test_voice_replay.py tests/test_settings_feature_flags.py tests/test_feature_flag_character_scope.py tests/test_admin_static_split.py tests/test_no_hardcoded_character.py tests/test_systemone_decisions.py tests/test_systemone_secondary.py -q`，70 通过。修复更正题缺答导致角色漏发表情，回放按真实发言方核对上一轮，避免把系统提示当成回复。
+- `node tests/settings_center_ui.cjs` 通过。Edge 在沙盒启动退出，使用 ADMIN_BROWSER_EXECUTABLE 指定 Playwright Chromium headless shell 1254，`python -m pytest tests/admin_p0_04_browser.py -k voice -q`，360 和 1440 像素两项通过。覆盖开关状态、真实请求与配置写回。
+- 合成卡和独立反馈样本，B～F 五种提示分支，固定与滚动历史各两次，种子 41、73，每次 20 轮，共 400 次输入检查。工具回执固定，续写使用测试替身。验证来源、立场、表情作者、排序与历史分支。未使用线上旧卡，缺 A 基线。未采集真实模型回答、真人盲选、Jev 对照、首字延迟或费用，不据此判断自然度。后续对同一主模型、路由、采样和预算分别保存匿名候选和独立映射，按上方验收表评分。学习默认关闭。
+- GitHub 代理连接失败，直连 DNS 不可用，远端同步待核对。未进行生产部署。

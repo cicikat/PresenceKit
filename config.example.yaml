@@ -1119,3 +1119,4 @@ chat_voice:
   judge: false
   character: false
   stance: false
+  preference: false

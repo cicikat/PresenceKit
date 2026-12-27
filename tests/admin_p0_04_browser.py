@@ -1,4 +1,5 @@
 """Run explicitly with pytest. Browser navigates /; no outside servers or real accounts."""
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -7,7 +8,7 @@ import pytest
 from tests.test_admin_p0_04_editor import A, B, DREAM, FLAG, FLAGS, OWNER, _dreams, _flags, editor
 
 pw = pytest.importorskip("playwright.sync_api")
-EDGE = Path("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe")
+EDGE = Path(os.getenv("ADMIN_BROWSER_EXECUTABLE", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"))
 ROOT = "http://127.0.0.1:8790"
 
 
@@ -27,7 +28,7 @@ def panel(editor, request):
                 return route.abort()
             path = urlsplit(req.url).path
             if path not in {
-                "/", "/auth/whoami", FLAGS, DREAM, "/dream/state", "/sticker-config",
+                "/", "/auth/whoami", "/observability/decisions", FLAGS, DREAM, "/dream/state", "/sticker-config",
                 "/characters", "/characters/active-info", "/admin/control-center/effective-state",
             } and not path.startswith("/static/"):
                 # Keep overview, unrelated subsystems and background operations inert.
@@ -183,3 +184,18 @@ def test_late_projection_does_not_replace_more_recent_role(panel):
     panel.wait_for_load_state("networkidle")
     pw.expect(table).to_have_attribute("data-rendered-role", B)
     pw.expect(picker).to_have_value(B)
+
+
+@pytest.mark.parametrize("panel", [360, 1440], indirect=True)
+def test_voice_preference_switch(panel, editor):
+    _search(panel, "feature-center")
+    root = panel.locator("#feature-center-list")
+    switch = root.locator('[data-center-name="voice_preference"]')
+    pw.expect(switch).not_to_be_checked()
+    for value in (True, False):
+        with panel.expect_response(lambda r: r.url.endswith(FLAGS) and r.request.method == "PUT") as saved:
+            switch.click()
+        assert saved.value.status == 200
+        assert saved.value.request.post_data_json["flags"] == {"voice_preference": value}
+        assert editor.read()["chat_voice"]["preference"] is value
+        pw.expect(switch).to_be_checked(checked=value)

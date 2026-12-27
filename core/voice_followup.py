@@ -49,6 +49,12 @@ def packet(rows, turn):
     if voice.enabled("stance"):
         from core.voice_stance import questions as stance_questions
         questions.update(stance_questions(context))
+    if voice.enabled("preference") and voice.enabled("history"):
+        current = {f"m{i}": f"m{i}" for i, r in enumerate(rows[-16:])
+                   if r["turn"] == turn and r["side"] == "user"}
+        if current:
+            questions["correction"] = voice.choice(
+                "用户本人哪句话明确否定了此前推断的交谈方式偏好？引用、事实更正、临时任务要求均不选。", current)
     return context, candidates, questions
 
 
@@ -75,6 +81,11 @@ async def run(scope, turn, guard, stamp):
             if not current() or rows != await asyncio.to_thread(recent, scope, turn) or not current():
                 status.update(dict.fromkeys(questions, "expired"))
                 return
+            if status.get("correction") == "valid" and answers.get("correction"):
+                from core.voice_preference import correct
+                source = rows[-16:][int(answers["correction"][1:])]
+                reset = await asyncio.to_thread(correct, scope, source)
+                status["correction"] = "applied" if reset else "expired"
             if "stance" in questions:
                 from core.voice_stance import save
                 await asyncio.to_thread(save, scope, rows, answers, status)

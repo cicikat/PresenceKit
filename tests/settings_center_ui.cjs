@@ -18,6 +18,7 @@ const context = vm.createContext({
 });
 for (const file of [
   'admin/static/js/shared/form-editors.js',
+  'admin/static/js/settings-voice-observation.js',
   'admin/static/js/settings-feature-center.js',
   'admin/static/js/settings-feature-save.js',
   'admin/static/js/settings-role-bindings.js',
@@ -99,7 +100,9 @@ const plain = value => JSON.parse(JSON.stringify(value));
   assert.equal(writes.at(-1).path,'/scheduler/config');
   const featureRoot = nodes['feature-center-list'] = {textContent:'', innerHTML:''};
   const payloads = {
+    '/observability/decisions': {feedback:{set:13,cleared:4},voice:[]},
     '/settings/feature-flags': {flags:{
+      voice_preference:{enabled:true,effective_state:'disabled'},
       visual_perception:{enabled:true,label:'视觉感知'},
       screen_observation:{enabled:true,label:'按需截图'},
       coplay:{enabled:false,label:'陪玩'},
@@ -118,6 +121,9 @@ const plain = value => JSON.parse(JSON.stringify(value));
   };
   respond = async (_method, path) => payloads[path] || {};
   await context.loadFeatureCenter();
+  assert.ok(featureRoot.innerHTML.includes('设置或替换 13'));
+  assert.ok(featureRoot.innerHTML.includes('撤回 4'));
+  assert.ok(featureRoot.innerHTML.includes('data-center-name="voice_preference"'));
   assert.ok(featureRoot.innerHTML.includes('感知与电脑操作'));
   assert.ok(featureRoot.innerHTML.includes('输出与互动'));
   assert.ok(featureRoot.innerHTML.includes('外部能力'));
@@ -126,7 +132,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
   assert.ok(featureRoot.innerHTML.includes('data-center-source="sticker"'));
   assert.ok(!featureRoot.innerHTML.includes('data-center-source="browser"'));
   assert.ok(!featureRoot.innerHTML.includes('危险模式'));
-  assert.equal((featureRoot.innerHTML.match(/data-center-source="flag"/g) || []).length, 5);
+  assert.equal((featureRoot.innerHTML.match(/data-center-source="flag"/g) || []).length, 6);
   const thinkingHtml = context.thinkingFieldMarkup({
     enabled:true, character_voice:false, mode:'auto', apply_to_proactive:true,
     display_prefer_monologue:true, monologue_max_tokens:256,

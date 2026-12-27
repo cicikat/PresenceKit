@@ -133,6 +133,7 @@ function centerFeatureNames() { return {
   voice_judge:t('flag.voice_judge',"日常对话判断（需配置 voice_judge）"),
   voice_character:t('flag.voice_character',"角色留下心情"),
   voice_stance:t('flag.voice_stance',"短期立场与表达选择"),
+  voice_preference:t('flag.voice_preference',"按用户心情调整语气示例排序"),
   voice_master:t('flag.voice_master',"日常对话与留下心情"), voice_history:t('flag.voice_history',"隔离语气资料"),
   speech_analysis:t('flag.speech_analysis',"语音声学分析"), music_analysis:t('flag.music_analysis',"音乐声音分析"),
   music_control:t('flag.music_control',"共同听歌控制"), music_autonomy:t('flag.music_autonomy',"听歌主动性"),
@@ -317,7 +318,7 @@ async function loadFeatureCenter() {
   const results=await Promise.allSettled([
     api('GET',flagsPath,undefined,{editor}),api('GET','/settings/tools'),api('GET','/settings/tool-loop'),
     api('GET','/scheduler/config'),api('GET','/admin/autonomy/config',undefined,{editor:autonomyEditor}),
-    api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),
+    api('GET','/tts-config'),api('GET','/settings/screen-peek'),api('GET','/sticker-config'),api('GET','/observability/decisions'),
   ]);
   if(request!==featureFlagContextRequest) return;
   const section=(title,body)=>`<section class="card center-group"><h3>${title}</h3>${body}</section>`;
@@ -325,7 +326,8 @@ async function loadFeatureCenter() {
   if(tools.status==='fulfilled') refreshToolExecutionStates(tools.value.tools);
   const grouped=new Set(Object.values(CENTER_GROUPED_FLAGS).flat());
   const entries=Object.entries(flags.value?.flags||{}).filter(([name,item])=>!grouped.has(name)&&!item.frozen&&!item.experimental);
-  const byScope=personal=>entries.filter(([,item])=>!!item.consumer_wired===personal).map(([name,item])=>centerFlagRow(name,item)).join('');
+  const voiceRows=entries.filter(([name])=>name.startsWith('voice_'));
+  const byScope=personal=>entries.filter(([name])=>!name.startsWith('voice_')).filter(([,item])=>!!item.consumer_wired===personal).map(([name,item])=>centerFlagRow(name,item)).join('');
   const characters=flags.value?.characters||[];
   let html=`<div class="admin-toolbar center-context">
     <label><span>${centerText('编辑对象','Editing')}</span><select id="feature-flag-context" data-change-action="setFeatureFlagContext">
@@ -355,6 +357,7 @@ async function loadFeatureCenter() {
     centerFlagSwitch(flags,'mcp_servers',t('settings_center.external_tool_services',"外部工具服务")),
     centerFlagSwitch(flags,'fs_external_read',t('flag.fs_external_read',"本机外部普通文件只读")),
   ].join(''));
+  html+=voiceObservationSection(voiceRows,results[8]?.value,section);
   const remainingFlags=flags.status==='fulfilled'?byScope(false):t('settings_center.could_not_load_refresh_to_retry','读取失败，请刷新重试');
   html+=section(t('settings_center.feature_switches','功能总开关'),remainingFlags+'<div data-legacy-flags>'+centerLegacyExperiments(flags.value?.flags||{},ctxChar)+'</div>');
   html+=section(t('settings_center.built_in_tool_permissions','内置工具执行开关'),tools.status==='fulfilled'?centerToolGroups(tools.value.tools):t('settings_center.could_not_load','读取失败'));

@@ -55,6 +55,7 @@ FLAGS = {
     "voice_judge": ("chat_voice", "judge", "日常对话判断（需配置 voice_judge）"),
     "voice_character": ("chat_voice", "character", "角色留下心情"),
     "voice_stance": ("chat_voice", "stance", "短期立场与表达选择"),
+    "voice_preference": ("chat_voice", "preference", "按用户心情调整语气示例排序"),
     "voice_master": ("chat_voice", "enabled", "日常对话与留下心情（总开关）"),
     "voice_history": ("chat_voice", "history", "日常对话 · 隔离语气资料"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),
@@ -247,6 +248,13 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
         elif name.startswith("voice_"):
             effective = enabled and (cfg.get("chat_voice") or {}).get("enabled") is True
             item["effective_state"] = "enabled" if effective else "disabled"
+            if effective and name not in ("voice_master", "voice_history"):
+                from core.model_registry import resolve_category_info
+                route = resolve_category_info("voice_judge", char_id=context_char)
+                item["route"] = route.get("effective_preset")
+                if (section_cfg.get("judge") is not True or not item["route"]
+                        or (name == "voice_preference" and section_cfg.get("history") is not True)):
+                    item["effective_state"] = "disabled"
             item["description"] = "默认关闭。依赖日常对话总开关，判断另需配置 voice_judge，关闭保留已有反馈。"
         elif name == "event_edge_proposer":
             from core.scheduler.triggers.event_edge_proposer import discovery_observability_snapshot

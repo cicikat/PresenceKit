@@ -204,4 +204,5 @@ def validate_routes(mp: dict) -> list[str]:
 
 def snapshot() -> dict:
     from core.chat_voice import metrics
-    return {'voice': metrics(), 'scope': 'process', 'recent': list(_LAST.values()), 'persistent_attempts': '/observability/api-calls'}
+    from core.voice_preference import counts
+    return {'feedback': dict(counts), 'voice': metrics(), 'scope': 'process', 'recent': list(_LAST.values()), 'persistent_attempts': '/observability/api-calls'}

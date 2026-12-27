@@ -98,6 +98,7 @@ FLAG_SCOPE: dict[str, dict[str, Any]] = {
     "workspace_access": {"scope": "global", "external_prerequisite": None, "note": "Workspace 文件能力"},
     "voice_character": {"scope": "global", "note": "角色留下心情"},
     "voice_stance": {"scope": "global", "note": "短期立场与表达选择"},
+    "voice_preference": {"scope": "global", "note": "按用户心情调整语气示例排序"},
     "voice_master": {"scope": "global", "note": "日常对话总开关"},
     "voice_history": {"scope": "global", "note": "隔离角色示例"},
     "voice_judge": {"scope": "global", "note": "判断模型"},

@@ -83,6 +83,11 @@ def write(scope, body, *, character=False):
 async def commit(scope, body, *, character=False):
     version, changed = await asyncio.to_thread(write, scope, body, character=character)
     if changed:
+        if not character:
+            from core import voice_preference, chat_voice
+            voice_preference.counts["set" if body["emoji"] else "cleared"] += 1
+            if body["emoji"] and voice_preference.active():
+                chat_voice.schedule(lambda: voice_preference.learn(scope, body, version))
         await control._notify(scope, version, kind="mood")
     return {"version": version}
 
