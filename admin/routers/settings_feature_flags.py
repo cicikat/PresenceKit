@@ -52,6 +52,8 @@ FLAGS = {
     "goal_loop": ("goal_loop", "enabled", "目标闭环（Goal 生命周期与 Pin 关联纪律）"),
     "task_routing_async_hint": ("task_routing", "async_transition_hint", "话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复）"),
     "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
+    "voice_master": ("chat_voice", "enabled", "日常对话与留下心情（总开关）"),
+    "voice_history": ("chat_voice", "history", "日常对话 · 隔离语气资料"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),
     "music_analysis": ("audio_music", "music_analysis", "音乐声音分析"),
     "music_control": ("audio_music", "music_control", "共同听歌控制"),

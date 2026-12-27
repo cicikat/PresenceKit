@@ -37,6 +37,10 @@ def _history(rows, cap):
         scores = turn_scores(turns, current_question(rows))
         if scores:
             order[1:] = sorted(order[1:], key=lambda i: scores.get(i, 0), reverse=True)
+    cited = {r.get("_quoted_event") for r in rows if r.get("_quoted_event")}
+    if cited and order:
+        order[1:] = sorted(order[1:], key=lambda i: not any(
+            r.get("_event_key") in cited for r in turns[i]))
     selected, used = set(), 0
     for index in order:
         if selected and used + costs[index] > cap:

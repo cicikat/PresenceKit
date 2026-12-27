@@ -1112,3 +1112,7 @@ minecraft:
   reaction_cooldown_seconds: 5
 
 # 财务候选同步及角色读取，管理面服务配置可热更新。关闭保留已存数据。
+
+chat_voice:
+  enabled: false
+  history: false

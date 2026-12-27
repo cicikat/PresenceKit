@@ -67,6 +67,8 @@ def history_messages(_history_for_prompt):
             "_history_day": str(moment.date()) if moment else None, "_history_ts": _hm.get("timestamp"), "_added_day": added_day,
             "_event_key": _hm.get("event_id") or _hm.get("message_id"),
         }
+        if isinstance(_hm.get("reply_to"), dict) and _hm_out["role"] == "user":
+            _hm_out["_quoted_event"] = _hm["reply_to"].get("message_id")
         if "_raw_content" in _hm:
             _hm_out["_raw_content"] = _hm["_raw_content"]
         if _hm.get('_turn_id'):

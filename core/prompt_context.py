@@ -150,6 +150,7 @@ class PromptContext:
     reading_continuation: str = ""
     tags: set[str] | None = None
     dream_impression_text: str = ""
+    voice_private: bool = False
     char_id: str = DEFAULT_CHAR_ID
     user_facts_text: str = ""
     fact_text: str = ""

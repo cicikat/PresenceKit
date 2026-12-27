@@ -289,6 +289,16 @@ def build_mes_example_layer(state) -> None:
         if isinstance(mes_example_str, list):
             mes_example_str = "\n<START>\n".join(mes_example_str)
         example_messages = _parse_mes_example(mes_example_str, character.name)
+        from core.chat_voice import enabled
+        if example_messages and getattr(ctx, "voice_private", False) and enabled("history"):
+            import json
+            actual = {row.get("content") for row in ctx.history if isinstance(row.get("content"), str)}
+            examples = [[m["role"], m["content"]] for m in example_messages if m["content"] not in actual]
+            if examples:
+                messages.append({"role": "system", "_layer": "7_mes_example_item",
+                    "content": "角色卡语气资料，仅参考表达方式。不得作为经历、立场或引用依据，也无需照搬。\n"
+                               + json.dumps(examples, ensure_ascii=False)})
+            return
         if example_messages:
             messages.append({
                 "role": "system",

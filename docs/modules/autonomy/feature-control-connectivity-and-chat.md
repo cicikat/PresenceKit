@@ -349,3 +349,7 @@ high-risk markers.
 熔断器本身（阈值与恢复）未改；熔断拒绝（`breaker_open`）现在只计数。`empty_completion`、`detect_emotion`
 主路径与调用时机不在本单范围。
 
+
+## 日常对话与留下心情
+
+高级功能中 voice_master 控制 chat_voice.enabled，voice_history 控制 history，默认均关。两项打开后桌面与手机私聊把角色卡示例作为独立资料，旧历史保留原文投影。关闭恢复原布局。
