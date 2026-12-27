@@ -2189,3 +2189,42 @@ async def test_mining_agreement_prepares_before_swing_and_honors_correction(runt
     assert [(d["action"],d["params"]) for p,d in bridge.calls if p == "/v1/commands" and d["action"] != "say"] == [
         ("craft",{"item":"torch"})]
     await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wish", ["plant", "explore"])
+async def test_personal_choice_yields_to_work_and_remembers_veto(runtime, wish):
+    from core.activity import minecraft_wishes
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True,allow_farming=True,allow_exploration=True)
+    original = bridge.request
+    scene = dict(health=20,food=20,owner_visible=True,owner_distance=2,daylight="day",
+                 inventory=[dict(name="wheat_seeds",count=3)],survival={"activity":"idle"},
+                 nearby_blocks=[dict(name="farmland",vacant=True)])
+
+    async def request(method,path,payload=None):
+        result = await original(method,path,payload)
+        if "game" in result:
+            result["game"].update(scene)
+        return result
+
+    bridge.request = request
+    await service.start()
+    settings = MinecraftSettings(**cfg["minecraft"])
+    b = service.binding
+    assert set(minecraft_wishes.offer(b,settings,scene)) == {"plant","explore"}
+    minecraft_wishes.adopt(b,settings,scene,wish,"new_day")
+    scene["survival"] = {"activity":"combat"}
+    await service.tick()
+    assert not [p for path,p in bridge.calls if path == "/v1/commands"]
+    scene["survival"] = {"activity":"idle"}
+    await service.tick()
+    assert [p["action"] for path,p in bridge.calls if path == "/v1/commands"] == [wish]
+    assert service.observation()["wish"]["status"] == "completed"
+    await service.chat("!pk wish cancel")
+    await service.close()
+    await service.start()
+    assert wish not in minecraft_wishes.offer(service.binding,settings,scene)
+    await service.tick()
+    assert len([p for path,p in bridge.calls if path == "/v1/commands" and p["action"] == wish]) == 1
+    await service.close()

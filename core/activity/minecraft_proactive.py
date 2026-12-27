@@ -22,6 +22,8 @@ class Moments:
         if old and game:
             if old.get("dimension") != game.get("dimension"):
                 add("dimension_changed", 1.0)
+            if old.get("daylight") == "night" and game.get("daylight") in ("day","dawn"):
+                add("new_day", 1.6)
             if old.get("daylight") == "day" and game.get("daylight") in ("dusk", "night"):
                 add("sunset", 1.6)
             if game.get("visible_trees") and not old.get("visible_trees"):
@@ -126,6 +128,9 @@ async def deliver(job, run, state):
         from core.activity.minecraft_context import live_facts
         from core.activity.minecraft_world import for_game
         facts = live_facts(service.snapshot, None)
+        from core.activity import minecraft_wishes
+        from core.activity.minecraft_settings import settings
+        facts["wish_options"] = minecraft_wishes.offer(b, settings(service.config()), facts["game"])
         facts.update(proactive_events=list(b.moments.events), world_save=for_game(b))
         b.model_calls += 1
         plan = await (service.planner or plan_reply)(b.uid, b.char_id, b.session_id, "", facts)
@@ -136,6 +141,9 @@ async def deliver(job, run, state):
         sent = await service.command("say", {"text": plan.reply}, expected=b, revision=rev, proactive=True)
         if sent.get("status") != "succeeded":
             return Disposition.TOOL_FAILED.value
+        if plan.wish and plan.wish in facts["wish_options"] and b.revision == rev and service.valid(b):
+            minecraft_wishes.adopt(b, settings(service.config()), service.snapshot.get("game") or {},
+                                   plan.wish, next(iter(b.moments.events), "idle"))
         run.talk_sent = True
         b.moments.consume()
         b.moments.last_spoke = time.time()

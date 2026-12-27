@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
-from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals
+from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
@@ -75,6 +75,8 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+    wish: dict = field(default_factory=dict)
+    wish_command: str = ""
     home: minecraft_goals.Home = field(default_factory=minecraft_goals.Home)
     trip: minecraft_routes.Trip | None = None
     discovery: str = ""
@@ -177,6 +179,7 @@ class MinecraftService:
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "cooperation": {"agreement": b.work.agreement, "handoff": b.work.handoff} if b else {},
+                "wish": {k:v for k,v in b.wish.items() if k in ("action","status","evidence")} if b else {},
                 "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
                 "travel": {"discovery": b.discovery if b else "", "phase": b.trip.phase if b and b.trip else "off",
                            "reason": b.route_reason if b else "",
@@ -217,6 +220,9 @@ class MinecraftService:
                 binding = Binding(uid, char_id, session.session_id, runtime.scope.epoch, self.digest(cfg))
                 binding.world = world
                 saved = minecraft_world.read(uid, char_id, world)
+                binding.wish = saved.get("wish", {})
+                if binding.wish.get("status") in ("pending","running"):
+                    minecraft_wishes.save(binding,status="unknown" if binding.wish["status"] == "running" else "paused")
                 goal = saved.get("home_goal") or {}
                 if goal and goal.get("status") not in ("completed","canceled"):
                     binding.home.pause(binding, "reconnect")
@@ -315,7 +321,7 @@ class MinecraftService:
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
                       environment: str = "", proactive: bool = False, trail: bool = False,
-                      survival: bool = False, planned: bool = False) -> dict:
+                      survival: bool = False, planned: bool = False, personal: bool = False) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -352,6 +358,8 @@ class MinecraftService:
                     raise MinecraftError("stale_plan")
                 minecraft_world.attach(b, live)
                 b.work.apply(game)
+                if personal and minecraft_wishes.choose(b,settings(self.config()),game) != (action,params):
+                    raise MinecraftError("stale_plan")
                 if (minecraft_survival.episode(game) != b.work.context
                         or (action, params) not in minecraft_survival.options(settings(self.config()), game)):
                     raise MinecraftError("stale_plan")
@@ -459,6 +467,8 @@ class MinecraftService:
                 design = (PenBlueprint if action == "plan_pen" else Blueprint).model_validate(params["design"])
                 project = {**params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
                 minecraft_world.set_record(b, "pen" if action == "plan_pen" else "project", project)
+            if personal:
+                minecraft_wishes.save(b,status="running",evidence="submitted")
             result = await self._dispatch(b, action, params, command_id=command_id,
                                           automatic=survival, manual=expected is None or trail or planned)
             if action in {*SURVIVAL, "build_house", "collect_iron", "pickup"}:
@@ -728,6 +738,9 @@ class MinecraftService:
             self.snapshot = snapshot
             self.save_progress(b)
             self.sync_appearance()
+            if b.wish_command:
+                for result in snapshot.get("receipts", []):
+                    minecraft_wishes.observe(b, result)
             if b.home.active:
                 if b.reaction_paused or b.progress_error:
                     b.home.pause(b, "interrupted")
@@ -827,6 +840,7 @@ class MinecraftService:
             resting = (current.get("automatic") and current.get("action") == "accompany" and not current.get("stage")
                        and game.get("owner_moving") is False and (game.get("owner_distance") or 0) <= 4)
             choice = None
+            personal = None
             planned = b.home.active
             if planned:
                 if (current or self.model_busy or self.reaction_busy or b.home.pending or b.reaction_paused
@@ -843,17 +857,26 @@ class MinecraftService:
                     and not (self.chat_task and not self.chat_task.done())
                     and not (self.reaction_task and not self.reaction_task.done())
                     and game.get("owner_visible")):
-                choice = minecraft_survival.select(cfg, game, self.survival_preference, b.work)
+                personal = minecraft_wishes.choose(b, cfg, game)
+                choice = personal or minecraft_survival.select(cfg, game, self.survival_preference, b.work)
+                if choice and choice[0] in minecraft_wishes.LABEL and not personal:
+                    if (choice[0] in b.wish.get("veto",[]) or
+                            choice[0] == b.wish.get("action") and b.wish.get("status") != "completed"):
+                        return
             if not choice:
                 return self.consider_environment(b)
             revision = b.revision
         # Reuse the command checks after releasing the heartbeat lock.
         try:
-            receipt = await self.command(*choice, expected=b, revision=revision, survival=not planned, planned=planned)
+            receipt = await self.command(*choice, expected=b, revision=revision, survival=not planned,
+                                         planned=planned, personal=bool(personal))
             if planned and b.home.active:
                 b.home.pending, b.home.action = receipt["command_id"], choice[0]
                 b.home.observe(b, receipt)
             elif not planned:
+                if personal:
+                    b.wish_command = receipt["command_id"]
+                    minecraft_wishes.observe(b,receipt)
                 b.work.submitted(game, choice, receipt)
         except (MinecraftError, BridgeError) as exc:
             if b is self.binding and revision == b.revision:
@@ -907,6 +930,13 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         cfg = settings(self.config())
+        if text.strip() in ("!pk wish","!pk wish cancel","!pk wish pause","!pk wish join"):
+            b.revision += 1
+            if text.strip() in ("!pk wish pause","!pk wish cancel") and b.wish.get("status") == "running":
+                await self.command("stop")
+                b.wish_command = ""
+            reply = minecraft_wishes.control(b,text.strip())
+            return {"reply":reply,"receipt":await self.command("say",{"text":"[MC] "+reply}, expected=b,revision=b.revision)}
         if text.strip() in ("!pk mine", "准备下矿", "火把够了", "!pk enough"):
             intent = "enough" if text.strip() in ("火把够了", "!pk enough") else "mining"
             b.revision += 1

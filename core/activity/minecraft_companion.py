@@ -51,6 +51,7 @@ class WorkPlan(BaseModel):
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     reply: str = Field(min_length=1, max_length=240)
+    wish: Literal["explore", "find_tree", "plant"] | None = None
     work_plan: WorkPlan | None = None
     objective: Literal["stay_together", "meet_up", "wait_here"] | None = None
     action: Literal["none", "follow", "stop", "return", "pickup", "defend", "collect_iron", "approach", "accompany", "protect", "build_house", "chop_tree", "craft", "smelt_iron", "explore", "find_tree", "find_village", "plan_home", "place_station", "inspect_chest", "deposit", "withdraw", "give", "cook", "bake_bread", "till", "plant", "harvest", "feed", "breed", "lure", "plan_pen"] = "none"
@@ -106,7 +107,7 @@ async def plan_reply(uid: str, char_id: str, session_id: str, text: str, snapsho
     save = dict(snapshot.get("world_save", {}))
     recent = recent_dialogue(char_id, uid, session_id, save.pop("previous_chat", []))
     proactive = bool(snapshot.get("proactive_events"))
-    instruction = ("后端已决定主动开口。玩家没有发新消息，根据事件和当前现场自然说一句话，禁止代替玩家发言或下达动作。"
+    instruction = ("后端已决定主动开口。可根据性格和本次发现选择一项个人愿望，填wish，仅从wish_options中选，也可以不选。玩家没有发新消息，根据事件和当前现场自然说一句话，禁止代替玩家发言或下达动作。"
                    if proactive else "回应本轮玩家消息，揣摩对方是在提议、提问还是闲聊。")
     if snapshot.get("judgement_enabled") or proactive:
         instruction += ("行动由判断模型负责。根据decision及回执表达自己的想法，省略action和params。"
