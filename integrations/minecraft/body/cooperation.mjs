@@ -45,6 +45,11 @@ export function watchWork(body,bot,live) {
       if (placed) ctx.pending={p,name:held,at:body.now()};
       return;
     }
+    if (Object.values(bot.players || {}).some(player => {
+      const e = player.entity;
+      return e && e !== owner && e !== bot.entity && e.position.distanceTo(p) <= 6 &&
+        body.now()-(body.swings.get(e.id)??-Infinity) < 1500;
+    })) return;
     if (/^(wheat|carrots|potatoes|beetroots|farmland)$/.test(after.name) ||
         /^(wheat|carrots|potatoes|beetroots)$/.test(before.name)) note(body,'farming',3);
     else if (placed) placement(ctx,p,held);
@@ -70,7 +75,7 @@ export function activity(body) {
   if (ctx.kind!==kind || ctx.material!==material) {
     ctx.episode++;ctx.kind=kind;ctx.material=material;
   }
-  return {activity:kind,material,episode:ctx.episode};
+  return {activity:kind,material,episode:ctx.episode,evidence:ctx.owner ? "inferred" : "unknown"};
 }
 
 // Proximity to remembered places fades continuously. Furnishings, recent

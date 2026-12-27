@@ -2162,3 +2162,30 @@ async def test_scout_revisits_other_frontier_without_inventing_a_village(runtime
         assert travel["reason"] == "returned" and not travel["discovery"]
         await service.close()
     assert ends == [4,0,-4,0]
+
+
+@pytest.mark.asyncio
+async def test_mining_agreement_prepares_before_swing_and_honors_correction(runtime):
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_giving=True, allow_crafting=True, model_enabled=False)
+    original = bridge.request
+    scene = dict(dimension="overworld", owner_visible=True, owner_distance=3,
+                 inventory=[dict(name="stick",count=1),dict(name="coal",count=1)],
+                 survival=dict(activity="idle",episode=1))
+
+    async def request(method,path,payload=None):
+        result = await original(method,path,payload)
+        if "game" in result:
+            result["game"].update(scene)
+        return result
+
+    bridge.request = request
+    await service.start()
+    await service.chat("准备下矿")
+    await service.tick()
+    scene.update(inventory=[dict(name="torch",count=4)],survival=dict(activity="mining",episode=2))
+    await service.chat("火把够了")
+    await service.tick()
+    assert [(d["action"],d["params"]) for p,d in bridge.calls if p == "/v1/commands" and d["action"] != "say"] == [
+        ("craft",{"item":"torch"})]
+    await service.close()

@@ -12,7 +12,8 @@ export function ironCount(bot) {
 }
 export function startCollect(body, c) {
   const bot = body.bot;
-  const ores = visibleIron(bot, c.params.radius);
+  const ores = visibleIron(bot, c.params.radius).filter(block =>
+    !c.automatic || block.position.distanceTo(body.owner().position) > 5);
   if (!ores.length) throw new Error('no_visible_iron');
   const pick = bot.inventory.items().find(i => PICKS.has(i.name) && Number.isFinite(i.maxDurability)
     && Number.isFinite(i.durabilityUsed) && i.maxDurability - i.durabilityUsed >= c.params.count + 8);

@@ -1,4 +1,5 @@
 """Autonomous supply and movement choices within the current character's grants."""
+import time
 from dataclasses import dataclass, field
 
 from core.activity import minecraft_household as household
@@ -31,7 +32,32 @@ class Work:
     command: str = ""
     pending: tuple = ()
 
+    agreement: str = ""
+    expires: float = 0
+    dimension: str = ""
+    handoff: str = ""
+    torch_command: str = ""
+    uncertain: set = field(default_factory=set)
+
+    def agree(self, game, intent):
+        self.agreement = intent
+        self.dimension = game.get("dimension")
+        self.expires = time.monotonic() + 300
+        if intent == "mining":
+            self.delivered.discard("torch")
+
+    def apply(self, game):
+        if self.dimension != game.get("dimension") or time.monotonic() >= self.expires:
+            self.agreement = ""
+        state = game.get("survival") or {}
+        if self.agreement and game.get("owner_visible") and state.get("activity") != "combat":
+            game["survival"] = dict(state, intent=self.agreement, evidence="owner",
+                                    activity="mining" if self.agreement == "mining" else state.get("activity"))
+        if self.handoff:
+            game["handoff"] = self.handoff
+
     def refresh(self, game, receipts):
+        self.apply(game)
         if self.context != episode(game):
             self.context = episode(game)
             self.attempted.clear()
@@ -40,6 +66,9 @@ class Work:
             if self.command and r.get("command_id") == self.command and r.get("status") != "running":
                 if self.pending and self.pending[0] == self.context and r.get("status") in ("succeeded", "outcome_unknown"):
                     self.delivered.add(self.pending[1])
+                if self.pending and r.get("status") in ("succeeded", "outcome_unknown"):
+                    self.handoff = "dropped_unconfirmed" if r["status"] == "succeeded" else "unknown"
+                    self.uncertain.add(self.pending[1])
                 self.command = ""
                 self.pending = ()
 
@@ -59,7 +88,7 @@ class Work:
         action, params = choice
         if action == "accompany":
             return True
-        if action == "give" and params["item"] in self.delivered:
+        if action == "give" and params["item"] in self.delivered | self.uncertain:
             return False
         return self.key(game, choice) not in self.attempted
 
@@ -69,7 +98,12 @@ class Work:
             return
         self.attempted.add(self.key(game, choice))
         self.pending = (self.context, params["item"]) if action == "give" else ()
+        if self.pending:
+            self.uncertain.add(params["item"])
+            self.handoff = "pending"
         self.command = receipt.get("command_id", "")
+        if params.get("item") == "torch":
+            self.torch_command = self.command
         self.refresh(game, [receipt])
 
 
@@ -111,6 +145,9 @@ def options(cfg, game):
             if stacks.get(name, 0) >= (80 if name == "dirt" else 64):
                 yield "deposit", {"box": game["chests"][0]["box"], "item": name, "count": 64}
     if "space" in needs:
+        return
+    if state.get("intent") == "mining":
+        yield from cooperation(cfg, game, state, stacks)
         return
     if cfg.allow_pickup:
         recovery = (game.get("survival") or {}).get("recoverable", [])
@@ -154,12 +191,14 @@ def cooperation(cfg, game, state, stacks):
     logs = [k for k in stacks if k.endswith("_log")]
     boards = sum(n for k, n in stacks.items() if k.endswith("_planks"))
     material = state.get("material")
-    if activity == "building" and material:
+    if activity == "building" and material in (game.get("project") or {}).get("remaining", {}):
+        return
+    if activity == "building" and material and (material.endswith("_planks") or material in {"dirt","stone","cobblestone"}):
         if cfg.allow_giving and stacks.get(material):
             yield "give", {"item": material, "count": min(64, stacks[material])}
         elif cfg.allow_crafting and logs and logs[0].removesuffix("_log") + "_planks" == material:
             yield "craft", {"item": "planks"}
-    if activity == "mining":
+    if activity == "mining" and state.get("intent") != "enough":
         if cfg.allow_giving and stacks.get("torch", 0) >= 4:
             yield "give", {"item": "torch", "count": min(64, stacks["torch"])}
         elif cfg.allow_crafting and fuel and stacks.get("torch", 0) < 4:
@@ -167,7 +206,9 @@ def cooperation(cfg, game, state, stacks):
                 yield "craft", {"item": "torch"}
             elif boards >= 2 or logs:
                 yield "craft", {"item": "stick"}
-        if cfg.allow_mining and game.get("visible_iron") and any(
+        if state.get("intent") == "mining":
+            return
+        if cfg.allow_mining and not game.get("owner_moving") and game.get("visible_iron") and any(
                 stacks.get(t + "_pickaxe") for t in ("stone", "iron", "diamond", "netherite")):
             yield "collect_iron", {"count": 1, "radius": 8}
     if cfg.allow_farming and activity in ("farming", "idle"):
@@ -179,7 +220,7 @@ def cooperation(cfg, game, state, stacks):
     if cfg.allow_smelting and fuel and stacks.get("raw_iron") and any(
             b["name"] == "furnace" for b in game.get("nearby_blocks", [])):
         yield "smelt_iron", {}
-    if cfg.allow_wood and game.get("visible_trees") and not logs and boards < 4:
+    if activity != "logging" and cfg.allow_wood and game.get("visible_trees") and not logs and boards < 4:
         yield "chop_tree", {}
     if cfg.allow_crafting and logs and boards < 4 and activity in ("idle", "logging"):
         yield "craft", {"item": "planks"}

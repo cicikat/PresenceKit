@@ -170,7 +170,7 @@ async def judge(char_id: str, snapshot: dict, owner_text: str = "") -> Decision:
         "find_village": "Search for village clues.", "explore": "Survey nearby terrain.",
         "smelt_iron": "Smelt iron using the available furnace and fuel.",
     }
-    facts = {"game": {k:v for k,v in game.items() if k != "build_palette"}, "current": snapshot.get("current"), "objective": snapshot.get("objective"),
+    facts = {"game": {k:v for k,v in game.items() if k not in ("build_palette","expedition")}, "current": snapshot.get("current"), "objective": snapshot.get("objective"),
              "recent_dialogue": snapshot.get("recent_dialogue", []),
              "last_result": snapshot.get("last_result"), "owner_request": owner_text[:500],
              "trigger": snapshot.get("trigger", "owner_chat"), "allowed_actions": list(candidates)}

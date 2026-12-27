@@ -176,6 +176,7 @@ class MinecraftService:
                 "reaction_trigger": b.reaction_trigger if b else "",
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
+                "cooperation": {"agreement": b.work.agreement, "handoff": b.work.handoff} if b else {},
                 "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
                 "travel": {"discovery": b.discovery if b else "", "phase": b.trip.phase if b and b.trip else "off",
                            "reason": b.route_reason if b else "",
@@ -350,6 +351,7 @@ class MinecraftService:
                         or not game.get("owner_visible") or (game.get("survival") or {}).get("paused")):
                     raise MinecraftError("stale_plan")
                 minecraft_world.attach(b, live)
+                b.work.apply(game)
                 if (minecraft_survival.episode(game) != b.work.context
                         or (action, params) not in minecraft_survival.options(settings(self.config()), game)):
                     raise MinecraftError("stale_plan")
@@ -377,12 +379,17 @@ class MinecraftService:
                 raise MinecraftError("authority_changed")
             cfg = settings(self.config())
             params = params or {}
+            if expected and action == "give" and params.get("item") in b.work.uncertain:
+                raise MinecraftError("handoff_unconfirmed")
+            if action in ("give","craft") and b.work.agreement == "enough" and params.get("item") == "torch" and expected:
+                raise MinecraftError("capability_disabled")
             if b.trip and action not in ("say", "stop"):
                 raise MinecraftError("body_busy")
             if action == "stop":
                 if b.trip:
                     minecraft_routes.finish(b, "stopped")
                 b.recording = False
+                b.work.agreement = ""
             if action not in games()["minecraft"].skills:
                 raise MinecraftError("invalid_action")
             if action == "retrieve_chest" and (not cfg.allow_chest or expected is not None):
@@ -459,6 +466,8 @@ class MinecraftService:
             if action in ("plan_home","build_house","plan_pen"):
                 minecraft_world.observe(b, {"receipts":[{**result, "action":action}]})
                 minecraft_world.attach(b, self.snapshot)
+            if action == "give" and result.get("status") in ("succeeded","outcome_unknown","running"):
+                b.work.uncertain.add(params["item"])
             if b.home.active and not planned and action != "say":
                 b.home.pause(b, "interrupted")
             if action == "stop" and expected is None:
@@ -769,6 +778,7 @@ class MinecraftService:
                     if b.trip:
                         minecraft_routes.finish(b, "stopped")
                     b.recording = False
+                    b.work.agreement = ""
                     if text.strip() in CANCEL_PLAN:
                         self._cancel_plan(b)
                     b.event_seq = event["seq"]
@@ -778,7 +788,7 @@ class MinecraftService:
                     cfg = settings(self.config())
                     if busy or self.model_busy or snapshot.get("status") != "connected":
                         return
-                    if (not text.strip().startswith("!pk ") and text.strip() not in TRAIL_REQUESTS and text.strip() != "取水下宝箱" and b.last_model_at
+                    if (not text.strip().startswith("!pk ") and text.strip() not in TRAIL_REQUESTS and text.strip() not in ("取水下宝箱","火把够了","准备下矿","来帮我") and b.last_model_at
                             and time.monotonic() - b.last_model_at < cfg.model_cooldown_seconds):
                         return
                 self.dropped_messages += max(0, event["seq"] - b.event_seq - 1)
@@ -806,7 +816,8 @@ class MinecraftService:
                     if current and current.get("command_id") == trip.pending:
                         await self._dispatch(b, "stop", {}, manual=True)
                     if b.route_reason != "stopped":
-                        notice = "已核实回到出发点。" if b.route_reason == "returned" else "路线或安全条件无法核实，远行已中断。"
+                        notice = {"returned":"已核实回到出发点。", "met":"已在约定点会合。",
+                                  "waiting":"已到约定点，还没见到你。"}.get(b.route_reason,"路线或安全条件无法核实，远行已中断。")
                         if trip.limit:
                             notice += {"visible_clue":"看到村庄线索，尚未确认。",
                                        "bell_and_resident_nearby":"近处同时看到了钟和村民。"}.get(b.discovery,"这次没有确认村庄线索。")
@@ -896,6 +907,16 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         cfg = settings(self.config())
+        if text.strip() in ("!pk mine", "准备下矿", "火把够了", "!pk enough"):
+            intent = "enough" if text.strip() in ("火把够了", "!pk enough") else "mining"
+            b.revision += 1
+            b.work.agree(self.snapshot.get("game") or {}, intent)
+            current = self.snapshot.get("current") or {}
+            if (intent == "enough" and current.get("automatic") and current.get("command_id") == b.work.torch_command):
+                await self.command("stop", expected=b, revision=b.revision)
+                b.work.agree(self.snapshot.get("game") or {}, intent)
+            reply = "不再追加火把。" if intent == "enough" else "下矿前会按现有授权检查火把。"
+            return {"reply":reply,"receipt":await self.command("say", {"text":"[MC] "+reply},expected=b,revision=b.revision)}
         if text.strip() in ("!pk resume", "继续建家", "!pk plan"):
             async with self.lock:
                 if not self._bound(b) or not self.valid(b):
@@ -914,7 +935,7 @@ class MinecraftService:
                     b.pause_reason = ""
                     reply = "会重新核对原图、工地和背包。"
                 return {"reply":reply, "receipt":await self._dispatch(b,"say",{"text":"[MC] "+reply})}
-        if text.strip().startswith(("!pk mark", "!pk trip", "!pk home", "!pk scout")):
+        if text.strip().startswith(("!pk mark", "!pk trip", "!pk home", "!pk scout", "!pk help", "来帮我")):
             revision = b.revision
             async with self.lock:
                 live = await self.runtime.poll()

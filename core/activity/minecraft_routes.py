@@ -94,6 +94,7 @@ class Trip:
     pending: str = ""
     limit: int = 0
     used: float = 0
+    meetup: list | None = None
     recall: bool = False
     phase: str = "outbound"
 
@@ -103,9 +104,22 @@ def request(b, cfg, snapshot, text):
     probe = game.get("expedition") or {}
     if probe.get("v") != 1:
         return "桥接程序不支持远行，仍按原方式同行。"
+    if text.startswith("!pk help") or text == "来帮我":
+        if not b.trip:
+            return "请确认集合点。当前没有授权中的返程路线。"
+        name = text.removeprefix("!pk help").strip() if text != "来帮我" else ""
+        target = b.trip.path[0]
+        if name:
+            mark = atlas(b)["marks"].get(name)
+            if not mark or mark[0] != game.get("dimension") or mark[1] not in b.trip.path[:b.trip.index+1]:
+                return "地标不在已核实的返程路上，请另选集合点。"
+            target = mark[1]
+        b.trip.meetup, b.trip.recall = target, True
+        return "当前短段结束后沿原路去约定点会合。"
     if text == "!pk home":
         if not b.trip:
             return "当前没有远行任务。"
+        b.trip.meetup = None
         b.trip.recall = True
         return "走完当前短段后提前返回出发点。"
     if b.trip:
@@ -207,9 +221,11 @@ def advance(b, snapshot):
             or (game.get("health") or 0) < 16
             or min(t.deadline-time.monotonic(), daylight(game)) < estimate(t.path[:t.index+17]) + 10):
         t.phase = b.objective = "returning"
+    if t.meetup and here == t.meetup:
+        return finish(b, "met" if (game.get("owner_visible") and (game.get("owner_distance") or 0) <= 3) else "waiting")
     if t.phase == "returning" and not t.index:
         return finish(b, "returned")
-    t.target = min(len(t.path)-1, t.index+16) if t.phase == "outbound" else max(0, t.index-16)
+    t.target = min(len(t.path)-1, t.index+16) if t.phase == "outbound" else max(t.path.index(t.meetup) if t.meetup else 0, t.index-16)
     segment = t.path[min(t.index,t.target):max(t.index,t.target)+1]
     t.pending = uuid.uuid4().hex
     return {"trip": t.token, "dimension": "overworld", "path": segment if t.target > t.index else segment[::-1]}
