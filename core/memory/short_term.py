@@ -465,7 +465,7 @@ def _prompt_order(messages):
     return messages
 
 
-def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str = DEFAULT_CHAR_ID) -> list[dict]:
+def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str = DEFAULT_CHAR_ID, query: str = "") -> list[dict]:
     """读取已 sanitize 的 short_term，并按 turn-group 加权选择 prompt 子集。"""
     raw = load(user_id, char_id=char_id)
     archive = _load_long_messages(user_id, char_id=char_id)
@@ -517,7 +517,16 @@ def load_for_prompt(user_id, *, budget_rounds=None, near_k=NEAR_K, char_id: str 
         scored,
         key=lambda item: (-(item[0] * 0.6 + (item[1] / _denom) * 1.6), item[1]),
     )
-    for _, idx, _ in scored_by_recency[:remaining_budget]:
+    if query and remaining_budget:
+        from core.memory.dialogue_focus import turn_scores
+        scores = turn_scores(groups[:near_start], query)
+        if scores:
+            # Reserve up to two non-near slots without displacing the recent dialogue.
+            preferred = sorted(scored_by_recency, key=lambda item: scores.get(item[1], 0), reverse=True)
+            selected_indexes.update(i for _, i, _ in preferred[:min(remaining_budget, 2)] if i in scores)
+    for _, idx, _ in scored_by_recency:
+        if len(selected_indexes) >= budget:
+            break
         selected_indexes.add(idx)
 
     scored_parts = {idx: (total, parts) for total, idx, parts in scored}

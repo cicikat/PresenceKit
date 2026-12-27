@@ -243,7 +243,9 @@ class RealityContextReader:
                 logger.warning("primary recall failed boundary=embedding_or_vector error_type=%s", type(_ee).__name__)
 
         # 同步读取（内存/小文件，不值得并发），history 同时供 mid_term 与 event_recall 使用
-        history = short_term.load_for_prompt(uid, char_id=char_id)
+        history = short_term.load_for_prompt(
+            uid, char_id=char_id, query=content if not group_id and not _skip_recall else "",
+        )
         # 需要 IO 的任务并发进行
         loop = asyncio.get_event_loop()
         event_recall_task = asyncio.create_task(
