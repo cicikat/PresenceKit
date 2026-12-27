@@ -392,6 +392,10 @@ def build_dream_prompt(
         preface = project(world_id, local_state, char_name, user_name, opening=dream_turn == 0)
         if preface:
             world.ruleset = preface + "\n" + bind(world.ruleset, char_name, user_name)
+            if local_state.get("home_snapshot"):
+                world.ruleset += "\n" + local_state["home_snapshot"]
+                if dream_turn == 0 and local_state.get("home_opening"):
+                    world.ruleset += "\n本次开场：" + local_state["home_opening"]
             world.mes_example = bind(world.mes_example, char_name, user_name)
             lore_entries = [bind(text, char_name, user_name) for text in (lore_entries or [])]
         else:
