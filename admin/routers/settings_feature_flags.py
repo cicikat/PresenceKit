@@ -52,6 +52,7 @@ FLAGS = {
     "goal_loop": ("goal_loop", "enabled", "目标闭环（Goal 生命周期与 Pin 关联纪律）"),
     "task_routing_async_hint": ("task_routing", "async_transition_hint", "话题判断异步小模型提示（默认关；开=模糊轮次后台请 intent 类别判断，不阻塞回复）"),
     "prompt_speaker_boundary": ("prompt_assembly", "speaker_boundary_layer", "说话人边界提示层（本轮含引用/转述时注入）"),
+    "voice_judge": ("chat_voice", "judge", "日常对话判断（需配置 voice_judge）"),
     "voice_master": ("chat_voice", "enabled", "日常对话与留下心情（总开关）"),
     "voice_history": ("chat_voice", "history", "日常对话 · 隔离语气资料"),
     "speech_analysis": ("audio_music", "speech_analysis", "语音声学分析"),
@@ -241,6 +242,10 @@ async def get_feature_flags(char_id: str | None = None, auth=Depends(require_sco
             awareness = effective_state()
             item['effective_state'] = 'enabled' if awareness['effective'] else awareness['blocking_reason']
             item['description'] = '独立 ime_judge 路由；观测 → 记录与状态总览 · IME 查看判断和阻塞原因'
+        elif name.startswith("voice_"):
+            effective = enabled and (cfg.get("chat_voice") or {}).get("enabled") is True
+            item["effective_state"] = "enabled" if effective else "disabled"
+            item["description"] = "默认关闭。依赖日常对话总开关，判断另需配置 voice_judge，关闭保留已有反馈。"
         elif name == "event_edge_proposer":
             from core.scheduler.triggers.event_edge_proposer import discovery_observability_snapshot
             discovery = discovery_observability_snapshot()

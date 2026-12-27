@@ -13,7 +13,7 @@ from core.llm_protocol import NormalizedResponse, UpstreamResponseFormatError
 
 # Only consumers that explicitly compile a DecisionRequest may use System One.
 SYSTEMONE_CATEGORIES = frozenset({'sensor_judge', 'detect_emotion', *REACTION_TIMEOUTS, 'ime_judge', 'probe',
-    'scenario_reconcile', 'letter_eval', 'invariants_relation'})
+    'scenario_reconcile', 'letter_eval', 'invariants_relation', 'voice_judge'})
 _LAST: dict[str, dict] = {}
 
 
@@ -203,4 +203,5 @@ def validate_routes(mp: dict) -> list[str]:
 
 
 def snapshot() -> dict:
-    return {'scope': 'process', 'recent': list(_LAST.values()), 'persistent_attempts': '/observability/api-calls'}
+    from core.chat_voice import metrics
+    return {'voice': metrics(), 'scope': 'process', 'recent': list(_LAST.values()), 'persistent_attempts': '/observability/api-calls'}

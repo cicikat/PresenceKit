@@ -244,8 +244,8 @@ function openProfileModal(name) {
       <label class="field">
         <span>${escapeHtml(cat)} <span class="pk-muted-sm">${escapeHtml(['tool_executor', 'role_helper'].includes(cat) ? t('routing.category.' + cat, MR_CATEGORY_DESC[cat]) : MR_CATEGORY_DESC[cat] || '')}</span></span>
         <select id="mr-profile-cat-select-${cat}">
-          <option value="">${cat === 'role_helper' ? t('routing.helper.off', '关闭，不回退主模型') : cat === 'tool_executor' ? t('routing.executor.off', '不派单') : cat === 'minecraft_reaction' ? '（清除映射：走 sensor_judge → intent → chat）' : t('routing.clear_mapping', '（清除映射：走 default_preset → chat → 第一个 preset）')}</option>
-          ${presetNames.filter(p => (cat !== 'tool_executor' || (_mrData.presets[p].tool_call_mode || 'function_calling') === 'function_calling') && _mrData.presets[p].api_protocol !== 'systemone' || ['sensor_judge', 'detect_emotion', 'minecraft_reaction', 'ime_judge', 'probe', 'scenario_reconcile', 'letter_eval', 'invariants_relation'].includes(cat)).map(p => `<option value="${escapeHtml(p)}" ${existing[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+          <option value="">${['voice_judge', 'role_helper'].includes(cat) ? t('routing.helper.off', '关闭，不回退主模型') : cat === 'tool_executor' ? t('routing.executor.off', '不派单') : cat === 'minecraft_reaction' ? '（清除映射：走 sensor_judge → intent → chat）' : t('routing.clear_mapping', '（清除映射：走 default_preset → chat → 第一个 preset）')}</option>
+          ${presetNames.filter(p => (cat !== 'tool_executor' || (_mrData.presets[p].tool_call_mode || 'function_calling') === 'function_calling') && _mrData.presets[p].api_protocol !== 'systemone' || ['sensor_judge', 'detect_emotion', 'minecraft_reaction', 'voice_judge', 'ime_judge', 'probe', 'scenario_reconcile', 'letter_eval', 'invariants_relation'].includes(cat)).map(p => `<option value="${escapeHtml(p)}" ${existing[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
         </select>
       </label>
       <label class="field">
@@ -285,7 +285,7 @@ function openProfileModal(name) {
         return;
       }
       const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
-      const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
+      const inherited = ['voice_judge', 'ime_judge', 'minecraft_reaction'].includes(cat)
         ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
         : cat === 'sensor_judge' || cat === 'scenario_reconcile'
           ? selected('intent') || selected('chat') || _mrData.default_preset

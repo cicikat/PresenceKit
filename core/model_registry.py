@@ -193,7 +193,7 @@ def _category_choice(mp: dict, active: str, category: str) -> tuple[str, str]:
     """Resolve one configured category; the source is part of the admin projection."""
     profiles = mp.get("routing_profiles", {})
     presets = mp.get("presets", {})
-    if category in {"tool_executor", "role_helper"}:
+    if category in {"tool_executor", "role_helper", "voice_judge"}:
         name = (profiles.get(active) or {}).get(category)
         return (name, "category") if name and name in presets else ("", "off")
 
@@ -600,7 +600,7 @@ def get_model_client(
     elif call_category in REACTION_TIMEOUTS:
         policy_name = call_category
         policy = {"timeout_s": REACTION_TIMEOUTS[call_category], "max_retries": 0}
-    elif call_category in {"sensor_judge", "ime_judge"} or preset.get("api_protocol") == "systemone":
+    elif call_category in {"sensor_judge", "ime_judge", "voice_judge"} or preset.get("api_protocol") == "systemone":
         policy_name = "sensor_judge"
         policy = _SENSOR_JUDGE_POLICY
     else:

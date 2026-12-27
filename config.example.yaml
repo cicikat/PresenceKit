@@ -1116,3 +1116,4 @@ minecraft:
 chat_voice:
   enabled: false
   history: false
+  judge: false
