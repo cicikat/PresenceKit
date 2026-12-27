@@ -36,12 +36,20 @@ const plain = value => JSON.parse(JSON.stringify(value));
   assert.deepEqual(plain(run("centerDestination('sticker','enabled')")), ['character-behavior','observe-prompt']);
   assert.deepEqual(plain(run("centerDestination('browser','enabled')")), ['frozen-features','observe-vector']);
   assert.deepEqual(plain(run("centerDestination('flag','visual_perception')")), ['character-behavior','observe-vector']);
-  assert.deepEqual(plain(run("centerDestination('flag','coplay')")), ['character-behavior','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('flag','coplay')")), ['coplay-config','observe-vector']);
+  assert.deepEqual(plain(run("centerDestination('flag','minecraft')")), ['minecraft','observe-runtime']);
+  const aliases = vm.runInNewContext(fs.readFileSync('admin/static/js/core.js', 'utf8') + '\nADMIN_PAGE_ALIASES',
+    {window: {location: {origin: 'http://localhost'}, addEventListener() {}}});
+  const games = fs.readFileSync('admin/static/pages/game-hub.html', 'utf8');
+  for (const key of ['coplay-config', 'minecraft', 'stardew']) {
+    assert.equal(aliases[key], 'game-hub');
+    assert.ok(games.includes(`data-layout-key="${key}"`));
+  }
   assert.deepEqual(plain(run("centerDestination('flag','mcp_servers')")), ['mcp','observe-vector']);
   const pages = fs.readFileSync('admin/static/index.html','utf8');
   for (const mapping of [run('CENTER_DESTINATIONS'),run('CENTER_FLAG_DESTINATIONS')]) {
     for (const destinations of Object.values(mapping)) for (const page of destinations) {
-      assert.ok(pages.includes(`data-page-fragment="${page}"`), `missing destination ${page}`);
+      assert.ok(pages.includes(`data-page-fragment="${aliases[page] || page}"`), `missing destination ${page}`);
     }
   }
   for(const [value,expected] of [[true,true],[false,false],[[],false],[['qq'],true],[undefined,false]]) {

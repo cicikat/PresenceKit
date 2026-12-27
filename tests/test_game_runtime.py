@@ -101,7 +101,7 @@ def test_private_world_settings_have_panel_inputs_and_round_trip_fields():
     from core.activity.minecraft_settings import MinecraftSettings
 
     root = Path(__file__).resolve().parents[1] / "admin" / "static"
-    page = (root / "pages" / "character-behavior.html").read_text(encoding="utf-8")
+    page = (root / "pages" / "game-hub.html").read_text(encoding="utf-8")
     script = (root / "js" / "minecraft.js").read_text(encoding="utf-8")
     groups = re.findall(r"const MC_\w+_FIELDS = \[(.*?)\]", script)
     names = {key for group in groups for key in re.findall(r"'(\w+)'", group)}
