@@ -1875,3 +1875,31 @@ async def test_lived_in_base_survives_reconnect(runtime):
     await service.start()
     assert base in [d for p, d in bridge.calls if p == "/v1/connect"][-1]["protected_sites"]
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_stop_timeout_is_visible_until_same_connection_confirms(runtime):
+    from core.activity.minecraft_bridge import BridgeError
+
+    service, bridge, _, _ = runtime
+    await service.start()
+    original = bridge.request
+    stop = {}
+
+    async def delayed(method, path, payload=None):
+        if path == "/v1/commands":
+            stop.update(payload)
+            raise BridgeError("bridge_unavailable")
+        data = await original(method, path, payload)
+        if path == "/v1/heartbeat":
+            data["receipts"] = [{"command_id": stop["command_id"], "status": "succeeded"}]
+        return data
+
+    bridge.request = delayed
+    with pytest.raises(BridgeError):
+        await service.command("stop")
+    assert service.observation()["stop_unconfirmed"]
+    await service.tick()
+    assert not service.observation()["stop_unconfirmed"]
+    assert service.observation()["reaction_paused"]
+    await service.close()

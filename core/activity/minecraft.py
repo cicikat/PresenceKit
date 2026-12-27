@@ -14,7 +14,9 @@ from core.activity.minecraft_reaction import choices, failure_code, resolve, sur
 from core.activity import minecraft_household as household, minecraft_survival
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
-from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge
+from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
+from core.gaming.registry import games
+from core.gaming.runtime import Command, Rejected, Runtime, Scope
 from core.activity.minecraft_settings import bridge_token, readiness, settings
 from core.config_loader import get_config
 from core.dream.dream_state import DreamGuardStatus, get_reality_guard_status
@@ -81,6 +83,7 @@ class MinecraftService:
         self.survival_preference = survival_preference
         self.binding: Binding | None = None
         self.bridge: Bridge | None = None
+        self.runtime: Runtime | None = None
         self.lock = asyncio.Lock()
         self.snapshot: dict = {}
         self.last_error: str | None = None
@@ -137,6 +140,7 @@ class MinecraftService:
     def observation(self) -> dict:
         b = self.binding
         return {"worker_alive": self.worker_alive, "active": b is not None,
+                "stop_unconfirmed": bool(self.runtime and self.runtime.pending_stop),
                 "appearance": b.appearance if b else None, "progress_error": bool(b and b.progress_error),
                 "connection_state": self.snapshot.get("status", "unavailable"),
                 "snapshot_age_seconds": max(0, time.time() - self.snapshot.get("observed_at", 0) / 1000) if self.snapshot.get("observed_at") else None,
@@ -175,30 +179,37 @@ class MinecraftService:
                 raise MinecraftError("session_already_active")
             bridge = self.bridge_factory(cfg)
             session = store.create_session(uid, char_id, "minecraft", {"connection": "connecting", "model_calls": 0})
+            runtime = None
             try:
-                snapshot = await bridge.request("POST", "/v1/connect", {
-                    "session_id": session.session_id, "host": cfg.host, "port": cfg.port,
-                    "version": cfg.version, "username": cfg.username, "auth": cfg.auth,
-                    "owner_uuid": cfg.owner_uuid, "allow_defend": cfg.allow_defend,
-                    **({"allow_survival": True, "recover_drops": cfg.allow_pickup,
-                        "protected_sites": minecraft_world.protected_sites(
-                            uid, char_id, minecraft_world.key(cfg))} if cfg.allow_survival else {}),
-                })
-                if snapshot.get("protocol_version") != 1 or snapshot.get("session_id") != session.session_id or not isinstance(snapshot.get("connection_epoch"), str):
-                    raise BridgeError("invalid_bridge_response")
-                binding = Binding(uid, char_id, session.session_id, snapshot["connection_epoch"], self.digest(cfg))
-                binding.world = minecraft_world.key(cfg)
+                world = minecraft_world.key(cfg)
+                options = {
+                    "host": cfg.host, "port": cfg.port, "version": cfg.version, "username": cfg.username,
+                    "auth": cfg.auth, "owner_uuid": cfg.owner_uuid, "allow_defend": cfg.allow_defend,
+                }
+                if cfg.allow_survival:
+                    options.update(allow_survival=True, recover_drops=cfg.allow_pickup,
+                                   protected_sites=minecraft_world.protected_sites(uid, char_id, world))
+                runtime, snapshot = await Runtime.connect(
+                    uid=uid, character=char_id, game="minecraft", world=world, session=session.session_id,
+                    body=MinecraftBody(bridge), skills=games()["minecraft"].skills, options=options)
+                binding = Binding(uid, char_id, session.session_id, runtime.scope.epoch, self.digest(cfg))
+                binding.world = world
                 binding.route_digest = self.route_digest()
                 minecraft_world.attach(binding, snapshot)
                 if not self.valid(binding):
-                    await bridge.request("POST", "/v1/disconnect", {"session_id": session.session_id, "connection_epoch": binding.epoch})
                     raise MinecraftError("authority_changed")
                 session.state = {"connection": snapshot["status"], "connection_epoch": binding.epoch, "model_calls": 0}
                 store.save_session(session)
             except Exception:
+                if runtime:
+                    try:
+                        await runtime.disconnect()
+                    except BridgeError:
+                        pass
                 store.close_session(char_id, uid, "minecraft", session.session_id)
                 raise
             self.binding, self.bridge, self.snapshot = binding, bridge, snapshot
+            self.runtime = runtime
             self.dropped_messages = 0
             self.last_error = None
             self.chat_error = self.last_model_latency_seconds = None
@@ -207,7 +218,8 @@ class MinecraftService:
             return {"session_id": session.session_id, "state": snapshot}
 
     async def _close(self, reason: str):
-        b, bridge = self.binding, self.bridge
+        b = self.binding
+        runtime, self.runtime = self.runtime, None
         self.binding = None; self.bridge = None
         if self.chat_task:
             self.chat_task.cancel()
@@ -220,8 +232,8 @@ class MinecraftService:
             except OSError:
                 pass  # Client also expires a lease after 12 seconds.
             try:
-                if bridge:
-                    final = await bridge.request("POST", "/v1/disconnect", {"session_id": b.session_id, "connection_epoch": b.epoch})
+                if runtime:
+                    final = await runtime.disconnect()
                     if final.get("connection_epoch") == b.epoch:
                         self.snapshot = final
             except BridgeError:
@@ -243,6 +255,30 @@ class MinecraftService:
         async with self.lock:
             await self._close(reason)
 
+    def _bound(self, b):
+        return (self.runtime is not None and self.binding is b and
+                self.runtime.scope == Scope(b.uid, b.char_id, "minecraft", b.world, b.session_id, b.epoch))
+
+    async def _dispatch(self, b, action, params, *, command_id=None, automatic=False, manual=False):
+        runtime = self.runtime
+        if not self._bound(b):
+            raise MinecraftError("stale_plan")
+        facts = {"owner_stop_revision": self.snapshot.get("owner_stop_revision", 0)}
+        if automatic:
+            facts["automatic"] = True
+        try:
+            grants = {**SURVIVAL, "pickup": "allow_pickup", "retrieve_chest": "allow_chest",
+                      "protect": "allow_defend", "defend": "allow_defend",
+                      "collect_iron": "allow_mining", "build_house": "allow_building"}
+            cfg = settings(self.config())
+            permitted = runtime.skills.difference(k for k, flag in grants.items() if not getattr(cfg, flag))
+            view = runtime.observe(b.revision, {action}, permitted, facts)
+            cmd = Command(view, action, params, command_id or uuid.uuid4().hex)
+            return await runtime.submit(cmd, pause=manual and action == "stop",
+                                        resume=manual and action not in {"stop", "say"})
+        except Rejected as exc:
+            raise MinecraftError("action_failed" if str(exc) == "invalid_receipt" else str(exc)) from exc
+
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
                       environment: str = "", proactive: bool = False, trail: bool = False,
@@ -262,8 +298,7 @@ class MinecraftService:
             if survival:
                 if not settings(self.config()).allow_survival:
                     raise MinecraftError("capability_disabled")
-                live = await self.bridge.request("POST", "/v1/heartbeat", {
-                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                live = await self.runtime.poll()
                 game = live.get("game") or {}
                 if (live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
                         or live.get("status") != "connected" or not self.valid(b) or b.revision != revision
@@ -277,8 +312,7 @@ class MinecraftService:
                         or (action, params) not in minecraft_survival.options(settings(self.config()), game)):
                     raise MinecraftError("stale_plan")
             if proactive:
-                live = await self.bridge.request("POST", "/v1/heartbeat", {
-                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                live = await self.runtime.poll()
                 if (action != "say" or b.revision != revision or b.reaction_paused
                         or live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
                         or live.get("event_seq", 0) > b.event_seq or live.get("status") != "connected"
@@ -286,8 +320,7 @@ class MinecraftService:
                         or live.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0)):
                     raise MinecraftError("stale_plan")
             if environment:
-                live = await self.bridge.request("POST", "/v1/heartbeat", {
-                    "session_id": b.session_id, "connection_epoch": b.epoch})
+                live = await self.runtime.poll()
                 session = store.find_active_session(b.char_id, b.uid, "minecraft")
                 if (not session or session.session_id != b.session_id or not self.valid(b)
                         or live.get("session_id") != b.session_id or live.get("connection_epoch") != b.epoch
@@ -302,7 +335,7 @@ class MinecraftService:
                 raise MinecraftError("authority_changed")
             cfg = settings(self.config())
             params = params or {}
-            if action not in {"follow", "stop", "return", "pickup", "retrieve_chest", "defend", "say", "collect_iron", "approach", "accompany", "protect", "build_house", *SURVIVAL}:
+            if action not in games()["minecraft"].skills:
                 raise MinecraftError("invalid_action")
             if action == "retrieve_chest" and (not cfg.allow_chest or expected is not None):
                 raise MinecraftError("capability_disabled")
@@ -371,13 +404,8 @@ class MinecraftService:
                 design = (PenBlueprint if action == "plan_pen" else Blueprint).model_validate(params["design"])
                 project = {**params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
                 minecraft_world.set_record(b, "pen" if action == "plan_pen" else "project", project)
-            result = await self.bridge.request("POST", "/v1/commands", {
-                "session_id": b.session_id, "connection_epoch": b.epoch,
-                "command_id": command_id or uuid.uuid4().hex, "action": action,
-                **({"automatic": True} if survival else {}),
-                "params": params, "expires_at": int(time.time() * 1000) + 120000,
-                "owner_stop_revision": self.snapshot.get("owner_stop_revision", 0),
-            })
+            result = await self._dispatch(b, action, params, command_id=command_id,
+                                          automatic=survival, manual=expected is None or trail)
             if action in {*SURVIVAL, "build_house", "collect_iron", "pickup"}:
                 minecraft_world.track_work(b, action, result)
             if action in ("plan_home","build_house","plan_pen"):
@@ -601,17 +629,23 @@ class MinecraftService:
             b, bridge = self.binding, self.bridge
             if not b or not bridge:
                 return
+            if not self._bound(b):
+                await self._close("stale_binding")
+                return
             session = store.find_active_session(b.char_id, b.uid, "minecraft")
             if not self.valid(b) or not session or session.session_id != b.session_id:
                 await self._close("authority_changed")
                 return
             cfg = settings(self.config())
-            heartbeat = {"session_id": b.session_id, "connection_epoch": b.epoch}
+            heartbeat = {}
             if cfg.allow_survival:
                 heartbeat["protected_sites"] = minecraft_world.protected_sites(
                     b.uid, b.char_id, b.world, self.snapshot.get("game"))
-            snapshot = await bridge.request("POST", "/v1/heartbeat", heartbeat)
-            if snapshot.get("connection_epoch") != b.epoch or snapshot.get("session_id") != b.session_id:
+            try:
+                snapshot = await self.runtime.poll(**heartbeat)
+            except BridgeError as exc:
+                if exc.code != "stale_binding":
+                    raise
                 await self._close("stale_binding")
                 return
             if snapshot.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0):
@@ -631,11 +665,11 @@ class MinecraftService:
             current = snapshot.get("current") or {}
             if (b.companion_goal and not current.get("automatic") and current.get("action") == b.companion_goal
                     and not current.get("stage") and time.monotonic() - b.goal_renewed_at > 90):
-                await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
-                    "command_id": uuid.uuid4().hex, "action": "stop", "params": {}, "expires_at": int(time.time()*1000)+120000})
-                receipt = await bridge.request("POST", "/v1/commands", {"session_id": b.session_id, "connection_epoch": b.epoch,
-                    "command_id": uuid.uuid4().hex, "action": b.companion_goal, "params": {}, "expires_at": int(time.time()*1000)+120000,
-                    "owner_stop_revision": snapshot.get("owner_stop_revision", 0)})
+                revision = b.revision
+                await self._dispatch(b, "stop", {})
+                if revision != b.revision or not self.valid(b):
+                    return
+                receipt = await self._dispatch(b, b.companion_goal, {})
                 b.movement_id = receipt.get("command_id", "")
                 self.check_motion(b, receipt)
                 b.goal_renewed_at = time.monotonic(); b.revision += 1

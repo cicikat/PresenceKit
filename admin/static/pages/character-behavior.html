@@ -68,6 +68,15 @@
 <section class="card behavior-section" data-layout-key="coplay-config">
   
   <div class="cardhead"><h2 data-i18n="nav.page.coplay-config">陪玩游戏识别</h2></div><div class="behavior-section-body cardbody">
+  <div class="card"><div class="cardhead"><h3>星露谷物语 · 仅陪伴</h3></div><div class="cardbody">
+    <p>安装 Emerald Companion 模组后，下载配对文件并放入 Mods/EmeraldCompanion 文件夹，再用 SMAPI 启动游戏。每次下载会创建独立的陪伴密钥，可在密钥管理中撤销。</p>
+    <label class="field"><span>游戏电脑访问后端的地址</span><input id="sv-url" type="url" placeholder="http://127.0.0.1:8000"></label>
+    <div class="form-row">
+      <button type="button" class="btn btn-primary" data-action="downloadStardewPairing">下载星露谷配对文件</button>
+      <button type="button" class="btn btn-ghost" data-action="checkStardewEvents">查看最近通信</button>
+    </div>
+    <p id="sv-status" role="status"></p>
+  </div></div>
 <div class="card"><div class="cardhead"><h3><span data-i18n="setup.coplay.title">Coplay 后台游戏检测白名单</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
         
         <p id="setup-coplay-collection-status" role="status"></p>
@@ -85,6 +94,16 @@
   <div class="cardhead"><h2 data-i18n="nav.page.minecraft">Minecraft 共玩</h2></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3>状态与连接</h3><button class="btn btn-ghost btn-sm" data-action="loadMinecraftPage">刷新</button></div><div class="cardbody">
   
+  <details open>
+    <summary>Windows 本机双人开局 · Java 1.21.1</summary>
+    <ol>
+      <li>启动 Docker Desktop（Linux 容器），选好陪玩的角色。点下方「填入双人私服设置」。</li>
+      <li>填写你的 Java 玩家名，确认 Bot 账号名与玩家名不同，勾选启用并保存。UUID 和桥接密钥会自动生成。</li>
+      <li>双击项目里的 integrations/minecraft/local.cmd，阅读并确认 EULA。首次启动需要下载。换名字或存档后再运行一次。</li>
+      <li>游戏里点「多人游戏 → 直接连接」，输入 127.0.0.1:25565。点「检查桥接连接」，成功后点「开始共玩并连接」。</li>
+    </ol>
+    <p>这是独立的本机离线世界。远程私服用户继续使用 client/connect.cmd 建立隧道。</p>
+  </details>
   <p id="minecraft-status" role="status">加载中…</p>
   <p id="mc-fast-summary" role="status"></p>
   <div class="form-row">
