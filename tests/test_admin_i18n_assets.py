@@ -253,7 +253,7 @@ def test_group_arbiter_private_exchange_and_prompt_inspector_are_localized():
 def test_setup_page_and_common_empty_state_are_localized():
     index = read_admin_client_source()
     runtime = I18N.read_text(encoding="utf-8")
-    page = "".join(read_admin_page(name) for name in ("setup", "model-routing", "character-behavior"))
+    page = "".join(read_admin_page(name) for name in ("setup", "model-routing", "character-behavior", "game-hub"))
 
     # V3.5 IA: page titles are rendered by the subview header from the IA
     # data table, so setup.title is asserted against admin-ia-data.js

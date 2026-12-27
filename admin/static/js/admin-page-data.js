@@ -63,12 +63,17 @@ const AdminPageData = (() => {
     }
   }
 
+  async function loadGames() {
+    await loadSources('game-hub', {
+      'coplay-config': () => _loadSetupCoplayGames({inline: true}),
+      minecraft: () => loadMinecraftPage(),
+    }, {protectInputs: true});
+  }
+
   async function loadBehavior(sources = null) {
     const loaders = {
       'device-policy': () => loadScreenPeekSettings(),
       'output-settings': () => loadStickerConfig(),
-      'coplay-config': () => _loadSetupCoplayGames({inline: true}),
-      minecraft: () => loadMinecraftPage(),
       'listening-player': () => refreshListeningPlayer(),
       'mail-config': () => _loadSetupMail({inline: true}),
       'diary-config': () => _loadSetupDiary({inline: true}),
@@ -171,5 +176,5 @@ const AdminPageData = (() => {
     if (subLoaders[page]) await loadSources(page, subLoaders[page]);
   }
 
-  return Object.freeze({loadBehavior, loadModels, loadData, loadNetwork, loadObservations, resetPageSections});
+  return Object.freeze({loadGames, loadBehavior, loadModels, loadData, loadNetwork, loadObservations, resetPageSections});
 })();

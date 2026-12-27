@@ -90,12 +90,23 @@ def main():
         page.locator('[data-action="saveVoiceBinding"]').click()
         expect(page.locator("#tts-character-binding")).to_contain_text("quiet")
         assert not resolve_tts_config("fixture_a")["enabled"]
-        page.evaluate("goto('character-behavior', {section: 'minecraft'})")
+        for label, target in [("星露谷物语", "#sv-art-files"), ("陪玩游戏识别", "#setup-coplay-games-list"),
+                              ("Minecraft 共玩", "#mc-reaction_enabled")]:
+            page.evaluate("goto('module-workbench')")
+            page.locator('#page-module-workbench [data-action-args*=game-hub]').click()
+            rows = page.locator('.ia-drawer-row:visible')
+            expect(rows).to_have_text(["Minecraft 共玩", "星露谷物语", "陪玩游戏识别"])
+            rows.filter(has_text=label).click()
+            expect(page.locator(target)).to_be_visible()
         game = page.locator('[data-layout-key="minecraft"]')
         expect(game.locator("#mc-reaction_enabled")).to_be_visible()
         expect(game.locator("#mc-reaction_enabled").locator("..")).to_have_text("开启模型快速判断")
         expect(game).not_to_contain_text("快速判断根据游戏聊天")
         expect(game).not_to_contain_text("共用 minecraft_reaction 路由")
+        page.route("**/activity/minecraft/start",
+                   lambda route: route.fulfill(status=409, json={"detail": "invalid_fields"}))
+        game.locator('[data-action="minecraftSession"][data-action-args*=start]').click()
+        expect(game.locator("#minecraft-status")).to_contain_text("重建 Minecraft 桥接容器")
         assert not m.errors, m.errors
 
 

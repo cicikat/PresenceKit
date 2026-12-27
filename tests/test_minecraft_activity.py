@@ -1062,6 +1062,34 @@ def test_private_world_profiles_persist_through_admin_switch(runtime, tmp_path, 
         assert data["world_profiles"]["flat2"]["level_type"] == "flat"
 
 
+def test_bridge_check_requires_active_connection_fields(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin import auth
+    from admin.routers import minecraft
+    from core.activity.minecraft_bridge import HttpBridge
+
+    state = {"protocol_version": 1}
+
+    async def request(self, method, path, payload=None):
+        assert (method, path) == ("GET", "/v1/state")
+        return state
+
+    monkeypatch.setattr(HttpBridge, "request", request)
+    monkeypatch.setattr(minecraft, "bridge_token", lambda: "fixture")
+    monkeypatch.setattr(minecraft, "get_config", lambda: {"minecraft": {"allow_survival": True}})
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    with TestClient(app, headers={"Authorization": "Bearer admin"}) as client:
+        url = "/settings/minecraft/check"
+        assert client.get(url).json()["status"] == "unconfirmed_fields"
+        state["connect_fields"] = ["allow_defend"]
+        assert client.get(url).json()["status"] == "incompatible_bridge"
+        state["connect_fields"].extend(["allow_survival", "recover_drops", "protected_sites"])
+        assert client.get(url).json()["status"] == "verified"
+
+
 def test_private_world_names_and_bridge_key_are_not_interchangeable(runtime, tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

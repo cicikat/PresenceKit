@@ -1,0 +1,164 @@
+<section class="card behavior-section" data-layout-key="minecraft">
+
+  <div class="cardhead"><h2 data-i18n="nav.page.minecraft">Minecraft 共玩</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3>状态与连接</h3><button class="btn btn-ghost btn-sm" data-action="loadMinecraftPage">刷新</button></div><div class="cardbody">
+
+  <details open>
+    <summary>Windows 本机双人开局 · Java 1.21.1</summary>
+    <ol>
+      <li>启动 Docker Desktop（Linux 容器），选好陪玩的角色。点下方「填入双人私服设置」。</li>
+      <li>填写你的 Java 玩家名，确认 Bot 账号名与玩家名不同，勾选启用并保存。UUID 和桥接密钥会自动生成。</li>
+      <li>双击项目里的 integrations/minecraft/local.cmd，阅读并确认 EULA。首次启动需要下载。换名字或存档后再运行一次。</li>
+      <li>游戏里点「多人游戏 → 直接连接」，输入 127.0.0.1:25565。点「检查桥接连接」，成功后点「开始共玩并连接」。</li>
+    </ol>
+    <p>这是独立的本机离线世界。远程私服用户继续使用 client/connect.cmd 建立隧道。</p>
+  </details>
+  <p id="minecraft-status" role="status">加载中…</p>
+  <p id="mc-fast-summary" role="status"></p>
+  <div class="form-row">
+    <button class="btn btn-primary" data-action="minecraftSession" data-action-args='["start"]'>开始共玩并连接</button>
+    <button class="btn btn-ghost" data-action="minecraftSession" data-action-args='["close"]'>关闭共玩并断开</button>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="mc-enabled">启用 Minecraft</label>
+  <label class="field"><span>Docker 桥地址（本机 HTTP）</span><input type="text" id="mc-bridge_url" placeholder="http://127.0.0.1:3210"></label>
+  <label class="field"><span>Java 服务器地址（从容器连接）</span><input type="text" id="mc-host" placeholder="host.docker.internal"></label>
+  <div class="form-row">
+    <label class="field"><span>端口</span><input id="mc-port" type="number" min="1" max="65535"></label>
+    <label class="field"><span>精确 Java 版本</span><input type="text" id="mc-version"></label>
+  </div>
+  <label class="field"><span>Bot 账号标识（登录信息仅由账号本人操作）</span><input type="text" id="mc-username" autocomplete="off"></label>
+  <label class="field"><span>认证方式</span><select id="mc-auth"><option value="microsoft">Microsoft 正版账号</option><option value="offline">离线测试服</option></select></label>
+  <label class="field"><span>你的玩家 UUID（用于绑定游戏聊天授权）</span><input type="text" id="mc-owner_uuid" placeholder="玩家 UUID，不是显示名称"></label>
+</div></div>
+<div class="card"><div class="cardhead"><h3>私人世界与桥接</h3></div><div class="cardbody">
+  <button type="button" class="btn btn-ghost" data-action="minecraftPrivatePreset">填入双人私服设置</button>
+  <div class="form-row">
+    <label class="field"><span>我的 Java 玩家名（离线服自动计算 UUID）</span><input id="mc-owner_name" type="text" maxlength="16" autocomplete="off"></label>
+    <label class="field"><span>世界配置</span><select id="mc-world-list"></select></label>
+  </div>
+  <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" type="text" required pattern="[A-Za-z0-9_\-]{1,48}" maxlength="48"></label>
+  <div class="form-row">
+    <label class="field"><span>游戏模式</span><select id="mc-game_mode"><option value="survival">生存</option><option value="creative">创造</option><option value="adventure">冒险</option><option value="spectator">旁观</option></select></label>
+    <label class="field"><span>难度</span><select id="mc-difficulty"><option value="peaceful">和平</option><option value="easy">简单</option><option value="normal">普通</option><option value="hard">困难</option></select></label>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="mc-force_gamemode">两人登录时统一使用所选模式（切换老玩家模式时勾选）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-pvp">允许玩家互相攻击（PVP）</label>
+  <h4>新世界生成</h4>
+  <div class="form-row">
+    <label class="field"><span>地形</span><select id="mc-level_type"><option value="normal">默认</option><option value="flat">超平坦</option><option value="large_biomes">巨型生物群系</option><option value="amplified">放大化</option></select></label>
+    <label class="field"><span>世界种子</span><input type="text" id="mc-seed" maxlength="128" placeholder="留空随机，支持数字或文字"></label>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="mc-generate_structures">生成村庄等建筑</label>
+  <p>新建请用未用过的代号。同名会加载旧档，生成选项不会重做已有地图。列表只记录面板保存的配置。</p>
+  <p id="mc-world-status" role="status"></p>
+  <div class="form-row">
+    <button type="button" class="btn btn-ghost" data-action="initializeMinecraftBridge">生成桥接密钥</button>
+    <button type="button" class="btn btn-ghost" data-action="checkMinecraftBridge">检查桥接连接</button>
+  </div>
+  <p id="mc-bridge-result" role="status"></p>
+  <p id="mc-progress" role="status"></p>
+</div></div>
+<div class="card"><div class="cardhead"><h3>双人衣柜 · Figura</h3>
+  <button type="button" class="btn btn-ghost btn-sm" data-action="scanMinecraftWardrobe">扫描并导入本机衣柜</button>
+</div><div class="cardbody">
+  <div class="form-row">
+    <label class="field"><span data-i18n="games.art.figura">导入单套 Figura ZIP 或内嵌贴图的 .bbmodel</span><input type="file" id="mc-art-file" accept=".zip,.bbmodel" data-change-action="uploadMinecraftOutfit"></label>
+    <label class="field"><span data-i18n="games.art.folder">导入单套 Figura 文件夹</span><input type="file" id="mc-art-folder" webkitdirectory multiple data-change-action="uploadMinecraftOutfit"></label>
+  </div>
+  <p id="mc-art-note" role="status"></p>
+  <p id="mc-wardrobe-status" role="status">正在读取本机实例…</p>
+  <label class="field"><span>游戏实例</span><select id="mc-instance" data-change-action="showMinecraftOutfits"></select></label>
+  <div class="form-row">
+    <label class="field"><span>我的形象</span><select id="mc-owner-outfit" data-change-action="reserveMinecraftOutfit"></select></label>
+    <label class="field"><span>角色的形象</span><select id="mc-agent-outfit" data-change-action="reserveMinecraftOutfit"></select></label>
+  </div>
+  <div class="mc-previews">
+    <div id="mc-owner-preview"></div>
+    <div id="mc-agent-preview"></div>
+  </div>
+  <details><summary id="mc-grant-count">允许角色自行换装</summary>
+    <div id="mc-grants"></div>
+  </details>
+  <button type="button" class="btn btn-primary" data-action="saveMinecraftWardrobe" id="mc-save-wardrobe" data-i18n="mc.wardrobe.save">保存并应用外观</button>
+  <span role="status" id="mc-wardrobe-result"></span>
+</div></div>
+<div class="card"><div class="cardhead"><h3>游戏能力与模型预算</h3></div><div class="cardbody">
+
+  <label class="checkbox-row"><input type="checkbox" id="mc-model_enabled">主模型参与游戏聊天（默认开启）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_wood">允许采木</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_crafting">允许用自己的材料合成工具和用品</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_smelting">允许使用附近空熔炉烧铁</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_exploration">允许附近探索和寻找村庄线索</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_pickup">允许指定物品拾取（默认关闭）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_chest">允许浅水取物（默认关闭）。仅在你发送“取水下宝箱”时，从唯一可见的普通水下箱子取第一组物品。请确认箱子归属。</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_survival">自主生存与分工，默认关闭，自主挖放不限次数，可能误改家和工地。按已开放能力备料、递物、照料农田或自行探索。关闭后恢复普通跟随。</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_defend">允许近距离敌对生物防守（默认关闭）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_mining">允许采集可见铁矿</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_building">允许主模型设计房屋、选址并按图施工</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_placement">允许摆放工作台、熔炉和独立储物箱</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_storage">允许分箱存取本存档中角色自己放置的独立储物箱</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_giving">允许在你身旁丢出背包物品</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_farming">允许耕作、引动物入栏和配对喂食。建围栏还需开启建造</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-allow_cooking">允许制作面包、使用附近空熔炉烹饪</label>
+  <div class="form-row">
+    <label class="field"><span>每会话模型调用上限（默认 120）</span><input id="mc-model_calls_per_session" type="number" min="1" max="500"></label>
+    <label class="field"><span>聊天间隔（3–120 秒，默认 10）</span><input id="mc-model_cooldown_seconds" type="number" min="3" max="120" required></label>
+  </div>
+</div></div>
+<div class="card"><div class="cardhead"><h3>快速判断模型</h3></div><div class="cardbody">
+
+  <p id="mc-reaction-route"></p>
+  <label class="field"><span>快速判断预设</span><select id="mc-reaction-preset"></select></label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-reaction_enabled">开启模型快速判断（默认关闭）</label>
+  <label class="field"><span>快层每会话调用上限（默认120）</span><input type="number" id="mc-reaction_calls_per_session" min="1" max="500"></label>
+  <label class="field"><span>快层最短间隔（秒，默认5）</span><input type="number" id="mc-reaction_cooldown_seconds" min="3" max="60"></label>
+  <button class="btn btn-primary" data-action="saveMinecraftSettings" data-i18n="readiness.save_fast_route">保存共玩配置与快速判断</button>
+</div></div>
+  </div>
+</section>
+<section class="card behavior-section" data-layout-key="stardew">
+
+  <div class="cardhead"><h2 data-i18n="nav.page.stardew">星露谷物语</h2></div><div class="behavior-section-body cardbody">
+  <div class="card"><div class="cardhead"><h3 data-i18n="games.art.sv">星露谷物语 · 村民与手机</h3></div><div class="cardbody">
+    <p>安装 Emerald Companion 模组后，下载配对文件并放入 Mods/EmeraldCompanion 文件夹，再用 SMAPI 启动游戏。每次下载会创建独立的陪伴密钥，可在密钥管理中撤销。</p>
+    <label class="field"><span>游戏电脑访问后端的地址</span><input id="sv-url" type="url" placeholder="http://127.0.0.1:8000"></label>
+    <div class="form-row">
+      <button type="button" class="btn btn-primary" data-action="downloadStardewPairing">下载星露谷配对文件</button>
+      <button type="button" class="btn btn-ghost" data-action="checkStardewEvents">查看最近通信</button>
+    </div>
+    <p id="sv-status" role="status"></p>
+    <h4 data-i18n="games.art.private">私人立绘</h4>
+    <p data-i18n="games.art.hint">多选 PNG 或上传贴图 ZIP。行走图按尺寸识别，姜岛头像文件名请带 _Beach，也可以手动指定用途。</p>
+    <div class="form-row">
+      <label class="field"><span data-i18n="games.art.slot">贴图用途</span><select id="sv-art-slot" data-change-action="inspectStardewArt">
+        <option value="auto" data-i18n="games.art.auto">自动识别</option><option value="Characters" data-i18n="games.art.sprite">日常行走</option>
+        <option value="Characters_Beach" data-i18n="games.art.islandSprite">姜岛行走</option><option value="Portraits" data-i18n="games.art.portrait">日常头像</option>
+        <option value="Portraits_Beach" data-i18n="games.art.islandPortrait">姜岛头像</option>
+      </select></label>
+      <label class="field"><span data-i18n="games.art.files">选择贴图</span><input type="file" multiple accept=".png,.zip" id="sv-art-files" data-change-action="inspectStardewArt"></label>
+    </div>
+    <div id="sv-art-preview" class="form-row"></div>
+    <div class="form-row">
+      <button type="button" class="btn btn-ghost" data-action="readStardewArt" data-i18n="games.art.read">查看已保存</button>
+      <button type="button" class="btn btn-primary" id="sv-art-save" disabled data-action="saveStardewArt" data-i18n="games.art.save">保存立绘</button>
+      <button type="button" class="btn btn-ghost" id="sv-art-download" data-action="exportStardewArt" data-i18n="games.art.pack">下载外观包</button>
+    </div>
+    <p id="sv-art-note" role="status" data-i18n="games.art.install">外观包解压到游戏 Mods 目录后重启游戏。</p>
+  </div></div>
+  </div>
+</section>
+<section class="card behavior-section" data-layout-key="coplay-config">
+
+  <div class="cardhead"><h2 data-i18n="nav.page.coplay-config">陪玩游戏识别</h2></div><div class="behavior-section-body cardbody">
+<div class="card"><div class="cardhead"><h3><span data-i18n="setup.coplay.title">Coplay 后台游戏检测白名单</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
+
+        <p id="setup-coplay-collection-status" role="status"></p>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="refreshSetupCoplayStatus" data-i18n="common.refresh">刷新采集状态</button>
+        <div id="setup-coplay-games-list"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="addSetupCoplayGame">Add game</button>
+        <div class="modal-footer pk-footer-start-xs">
+          <button class="btn btn-primary" data-action="saveSetupCoplayGames" data-i18n="common.save">保存</button>
+        </div>
+      </div></div>
+  </div>
+</section>

@@ -112,7 +112,15 @@ async def check_bridge(auth=Depends(require_scopes("admin"))):
         result = await HttpBridge(cfg.bridge_url, bridge_token()).request("GET", "/v1/state")
     except BridgeError as exc:
         return {"status": "bridge_unavailable" if exc.code == "bridge_unavailable" else "bridge_rejected"}
-    return {"status": "verified" if result.get("protocol_version") == 1 else "incompatible_bridge"}
+    if result.get("protocol_version") != 1:
+        return {"status": "incompatible_bridge"}
+    fields = result.get("connect_fields")
+    if not isinstance(fields, list):
+        return {"status": "unconfirmed_fields"}
+    required = {"allow_defend"}
+    if cfg.allow_survival:
+        required.update(("allow_survival", "recover_drops", "protected_sites"))
+    return {"status": "verified" if all(k in fields for k in required) else "incompatible_bridge"}
 
 
 @control_router.get("/settings/minecraft/wardrobe")

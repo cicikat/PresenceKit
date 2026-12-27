@@ -199,6 +199,12 @@ test('HTTP rejects unauthenticated mutation and caps request size', async () => 
     assert.equal((await fetch(url + '/v1/connect', { method: 'POST', body: '{}' })).status, 401);
     assert.equal((await fetch(url + '/v1/connect', { method: 'POST', headers: { authorization: 'Bearer ' + 'x'.repeat(32) }, body: JSON.stringify({ x: 'x'.repeat(9000) }) })).status, 413);
     assert.equal((await fetch(url + '/health')).status, 200);
+    const headers = { authorization: 'Bearer ' + 'x'.repeat(32) };
+    const state = await (await fetch(url + '/v1/state', {headers})).json();
+    const permissions = {allow_defend:true, allow_survival:true, protected_sites:[], recover_drops:true};
+    for (const key of Object.keys(permissions)) assert.ok(state.connect_fields.includes(key));
+    await f.connect(permissions);
+    assert.equal(f.body.snapshot().status, 'connected');
   } finally { server.closeAllConnections(); await new Promise(r => server.close(r)); }
 });
 

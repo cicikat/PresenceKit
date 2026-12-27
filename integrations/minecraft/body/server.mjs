@@ -2,7 +2,7 @@ import { followGoal, limitDrops, trailPlanner } from './follow.mjs';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
-import { Body, Fault, strict } from './controller.mjs';
+import { Body, CONNECT_FIELDS, Fault, strict } from './controller.mjs';
 
 export function createServer(body, token) {
   if (typeof token !== 'string' || token.length < 32) throw new Error('bridge_token_required');
@@ -12,7 +12,7 @@ export function createServer(body, token) {
     const auth = Buffer.from(req.headers.authorization || ''); const expected = Buffer.from(`Bearer ${token}`);
     if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) return send(401, { error: 'unauthorized' });
     try {
-      if (req.method === 'GET' && req.url === '/v1/state') return send(200, body.snapshot());
+      if (req.method === 'GET' && req.url === '/v1/state') return send(200, { ...body.snapshot(), connect_fields: CONNECT_FIELDS });
       if (req.method === 'GET' && /^\/v1\/events\?after=\d{1,12}$/.test(req.url)) {
         const after = Number(req.url.split('=')[1]);
         return send(200, { connection_epoch: body.epoch, events: body.events.filter(e => e.seq > after).slice(0, 20) });

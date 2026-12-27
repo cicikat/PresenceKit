@@ -72,6 +72,7 @@ export class Fault extends Error {
 export function strict(value, allowed) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(k => !allowed.includes(k))) throw new Fault('invalid_fields', 422);
 }
+export const CONNECT_FIELDS = Object.freeze(['session_id', 'host', 'port', 'version', 'username', 'auth', 'owner_uuid', 'allow_defend', 'allow_survival', 'protected_sites', 'recover_drops']);
 export class Body {
   constructor(factory, { now = () => Date.now(), leaseMs = 15000 } = {}) {
     this.factory = factory; this.now = now; this.leaseMs = leaseMs;
@@ -82,7 +83,7 @@ export class Body {
     this.localStopReason = null;
   }
   async connect(input) {
-    strict(input, ['session_id', 'host', 'port', 'version', 'username', 'auth', 'owner_uuid', 'allow_defend', 'allow_survival', 'protected_sites', 'recover_drops']);
+    strict(input, CONNECT_FIELDS);
     if ((input.allow_survival !== undefined && typeof input.allow_survival !== 'boolean')
         || (input.recover_drops !== undefined && typeof input.recover_drops !== 'boolean')
         || !allowedSites(input.protected_sites)) throw new Fault('invalid_connection', 422);

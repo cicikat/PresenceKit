@@ -1,5 +1,5 @@
 /* Registered L2 pages only; no sidebar, module landing page or overview selectors. */
-:where(#page-character, #page-lorebook, #page-dream-settings, #page-data-management, #page-observe-vector, #page-observe-prompt, #page-observe-dream, #page-sandbox-tasks, #page-autonomy-settings, #page-character-behavior, #page-mcp, #page-feature-center, #page-model-routing, #page-client-settings, #page-owner-turn-api, #page-vault, #page-auth-tokens, #page-status, #page-observe-runtime, #page-logs, #page-setup, #page-other, #page-frozen-features, #page-character-cleanup) {
+:where(#page-character, #page-lorebook, #page-dream-settings, #page-data-management, #page-observe-vector, #page-observe-prompt, #page-observe-dream, #page-sandbox-tasks, #page-autonomy-settings, #page-character-behavior, #page-game-hub, #page-mcp, #page-feature-center, #page-model-routing, #page-client-settings, #page-owner-turn-api, #page-vault, #page-auth-tokens, #page-status, #page-observe-runtime, #page-logs, #page-setup, #page-other, #page-frozen-features, #page-character-cleanup) {
   --pk-detail-gap:clamp(14px,2vw,24px);
   & .behavior-section { min-width:0; }
   & .behavior-section > .behavior-section-body { min-width:0; }

@@ -90,7 +90,15 @@ async function minecraftSession(operation) {
   const paths = {start: '/activity/minecraft/start', close: '/activity/minecraft/close'};
   if (!paths[operation]) return;
   try { await api('POST', paths[operation]); await loadMinecraftPage(); }
-  catch (error) { toast(`会话操作失败：${error.message || error}`, 'err'); }
+  catch (error) {
+    if (operation === 'start' && /^HTTP 409:.*"detail"\s*:\s*"invalid_fields"/.test(error.message)) {
+      const message = '桥接拒绝了共玩参数。请用当前后台版本重建 Minecraft 桥接容器（body），再开始共玩。';
+      document.getElementById('minecraft-status').textContent = message;
+      toast(message, 'err');
+      return;
+    }
+    toast(`会话操作失败：${error.message || error}`, 'err');
+  }
 }
 
 let mcWardrobe;
@@ -208,7 +216,8 @@ async function checkMinecraftBridge() {
     const result = await api('GET', '/settings/minecraft/check');
     mcEl('bridge-result').textContent = ({verified:'桥接鉴权成功，尚需单独确认进服状态', missing_bridge_token:'请先生成密钥',
       bridge_rejected:'桥接拒绝请求，请检查密钥',bridge_unavailable:'桥接未连接，请检查容器和地址',
-      incompatible_bridge:'桥接版本不兼容'})[result.status] || '未确认';
+      unconfirmed_fields:'鉴权成功，桥接未报告支持的参数。可以尝试连接，若提示参数不兼容请更新桥接。',
+      incompatible_bridge:'桥接版本不兼容，请用当前后台版本重建 Minecraft 桥接容器（body）。'})[result.status] || '未确认';
   } catch (error) { mcEl('bridge-result').textContent = '无法检查连接'; }
 }
 
@@ -299,40 +308,4 @@ function renderMinecraftReaction(state, cfg) {
   if (state.stop_unconfirmed) parts.push('叫停尚未确认');
   if (state.reaction_paused) parts.push('暂停原因：' + (reasons[state.reaction_pause_reason] || '暂停') + '，可说“继续跟我走”恢复');
   mcEl('fast-summary').textContent = parts.join(' · ');
-}
-
-async function downloadStardewPairing() {
-  const input = document.getElementById('sv-url');
-  const status = document.getElementById('sv-status');
-  try {
-    const url = new URL(input.value.trim() || location.origin);
-    if (url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
-        !(url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
-      status.textContent = '请填写本机 HTTP 或远程 HTTPS 后端地址。';
-      return;
-    }
-    if (!confirm('将创建专用密钥，模组会连接到 ' + url.origin + '。确认这是你的后端？')) return;
-    const key = await api('POST', '/auth/tokens', {label: 'stardew-' + Date.now(), profile: 'companion'});
-    if (!key.token) throw new Error();
-    const blob = new Blob([JSON.stringify({Endpoint: url.origin, Token: key.token})], {type: 'application/json'});
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'pairing.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    status.textContent = '已创建 ' + key.label + '，请将 pairing.json 放进模组目录。';
-  } catch (error) {
-    status.textContent = '配对失败，请检查地址和管理权限。';
-  }
-}
-
-async function checkStardewEvents() {
-  const status = document.getElementById('sv-status');
-  try {
-    const result = await api('GET', '/observability/companion-events');
-    const last = result.receipts.latest_created_at;
-    status.textContent = last ? '仅陪伴 · 最近事件 ' + new Date(last * 1000).toLocaleString() : '尚未收到星露谷事件';
-  } catch (error) {
-    status.textContent = '无法获取通信记录，请检查读取权限。';
-  }
 }

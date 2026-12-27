@@ -13,6 +13,7 @@ const AdminPageRegistry = (() => {
     'module-other': () => {},
     setup: async () => { await loadSetupPage(); await AdminPageData.loadNetwork(); },
     'feature-center': () => AdminPageData.loadObservations('feature-center'),
+    'game-hub': () => AdminPageData.loadGames(),
     'character-behavior': () => AdminPageData.loadBehavior(),
     'autonomy-settings': async () => {
       await Promise.all([loadSchedulerConfig(), loadAutonomySettings(), loadAutonomyTools(), loadSelfWakeupSettings(), initObserveCharacters('db-review-role', loadCharacterDbReview)]);
@@ -51,7 +52,8 @@ const AdminPageRegistry = (() => {
     'module-other': {fragment: 'pages/module-other.html', owners: [], retention: 'keep-draft'},
     setup: {fragment: 'pages/setup.html', owners: ['js/setup.js', 'js/settings-auth-network.js'], retention: 'keep-draft'},
     'feature-center': {fragment: 'pages/feature-center.html', owners: ['js/settings-feature-center.js','js/settings-feature-save.js', 'js/tools.js'], retention: 'keep-draft'},
-    'character-behavior': {fragment: 'pages/character-behavior.html', owners: ['js/admin-page-data.js', 'js/settings-conversation-thinking.js', 'js/settings-feature-center.js', 'js/settings-auth-network.js', 'js/character.js', 'js/listening-player.js', 'js/lorebook.js', 'js/minecraft.js', 'js/relationship.js', 'js/scheduler.js', 'js/setup.js', 'js/settings-gmail.js', 'js/tools.js', 'js/video-call-presence.js'], retention: 'keep-draft'},
+    'game-hub': {fragment: 'pages/game-hub.html', owners: ['js/admin-page-data.js', 'js/minecraft.js', 'js/game-art.js', 'js/game-hub.js'], retention: 'keep-draft'},
+    'character-behavior': {fragment: 'pages/character-behavior.html', owners: ['js/admin-page-data.js', 'js/settings-conversation-thinking.js', 'js/settings-feature-center.js', 'js/settings-auth-network.js', 'js/character.js', 'js/listening-player.js', 'js/lorebook.js', 'js/relationship.js', 'js/scheduler.js', 'js/setup.js', 'js/settings-gmail.js', 'js/tools.js', 'js/video-call-presence.js'], retention: 'keep-draft'},
     'autonomy-settings': {fragment: 'pages/autonomy-settings.html', owners: ['js/observe-autonomy.js', 'js/autonomy-cards.js', 'js/scheduler.js'], retention: 'keep-draft'},
     mcp: {fragment: 'pages/mcp.html', owners: ['js/mcp.js', 'js/mcp-detail.js'], retention: 'keep-draft'},
     'model-routing': {fragment: 'pages/model-routing.html', owners: ['js/settings-llm-routing.js', 'js/settings-llm-modals.js', 'js/settings-vision-image.js', 'js/settings-vision-ocr.js', 'js/settings-role-bindings.js', 'js/settings-conversation-thinking.js', 'js/memory-event-control.js', 'js/character.js', 'js/local-runtime.js', 'js/setup.js'], retention: 'keep-draft'},

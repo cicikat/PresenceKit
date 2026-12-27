@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'game-art-01';
+const ADMIN_UI_FRAGMENT_VERSION = 'game-hub-1227';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',
@@ -108,8 +108,9 @@ const ADMIN_PAGE_ALIASES = Object.freeze({
   'generation-debug': 'observe-prompt',
   'device-policy': 'character-behavior',
   'output-settings': 'character-behavior',
-  'coplay-config': 'character-behavior',
-  minecraft: 'character-behavior',
+  'coplay-config': 'game-hub',
+  minecraft: 'game-hub',
+  stardew: 'game-hub',
   'listening-player': 'character-behavior',
   'mail-config': 'character-behavior',
   'diary-config': 'character-behavior',

@@ -417,7 +417,7 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(xhsPut.body.enabled, true);
 
     // The unified save must persist the reaction route without a second route-only write.
-    await page.evaluate(() => gotoSection('character-behavior', 'minecraft'));
+    await page.evaluate(() => gotoSection('game-hub', 'minecraft'));
     await revealControl(page.locator('#mc-reaction-preset'));
     // Connection remains accessible without bringing the old remote controls back.
     assert.equal(await page.locator('[data-action="minecraftSession"]').count(), 2);

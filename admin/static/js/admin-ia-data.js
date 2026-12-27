@@ -56,6 +56,7 @@ const ADMIN_IA_DATA = {
     "sandbox-tasks": ["workbench", "nav.page.sandbox-tasks"],
     "autonomy-settings": ["workbench", "nav.page.autonomy-settings"],
     "character-behavior": ["workbench", "nav.page.character-behavior"],
+    "game-hub": ["workbench", "nav.page.game-hub"],
     "mcp": ["workbench", "nav.page.mcp"],
     "feature-center": ["workbench", "nav.page.feature-center"],
     "model-routing": ["services", "nav.page.model-routing"],
@@ -122,12 +123,15 @@ const ADMIN_IA_DATA = {
       ["user-data", "nav.page.user-data", "素材与数据管理"],
       ["memory-consolidation", "nav.page.memory-consolidation", "角色记忆档案"]
     ],
+    "game-hub": [
+      ["minecraft", "nav.page.minecraft", "Minecraft 共玩"],
+      ["stardew", "nav.page.stardew", "星露谷物语"],
+      ["coplay-config", "nav.page.coplay-config", "陪玩游戏识别"]
+    ],
     "character-behavior": [
       ["behavior-index", "mod.cb.directory_title", "行为设置分类"],
       ["device-policy", "nav.page.device-policy", "看屏幕与操作电脑"],
       ["output-settings", "nav.page.output-settings", "表情包与回复表现"],
-      ["coplay-config", "nav.page.coplay-config", "陪玩游戏识别"],
-      ["minecraft", "nav.page.minecraft", "Minecraft 共玩"],
       ["listening-player", "nav.page.listening-player", "共同听歌播放器"],
       ["mail-config", "nav.page.mail-config", "邮件连接"],
       ["diary-config", "nav.page.diary-config", "日记数据来源"],
@@ -207,8 +211,6 @@ const ADMIN_IA_DATA = {
     "workbench-behavior": ["workbench", "nav.page.character-behavior", [
       ["nav.page.device-policy", "看屏幕与操作电脑", "character-behavior", "device-policy", ""],
       ["nav.page.output-settings", "表情包与回复表现", "character-behavior", "output-settings", ""],
-      ["nav.page.coplay-config", "陪玩游戏识别", "character-behavior", "coplay-config", ""],
-      ["nav.page.minecraft", "Minecraft 共玩", "character-behavior", "minecraft", ""],
       ["nav.page.listening-player", "共同听歌播放器", "character-behavior", "listening-player", ""],
       ["nav.page.mail-config", "邮件连接", "character-behavior", "mail-config", ""],
       ["nav.page.diary-config", "日记数据来源", "character-behavior", "diary-config", ""],
