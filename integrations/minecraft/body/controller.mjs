@@ -257,9 +257,17 @@ export class Body {
     if (this.now() > this.binding.lease) { this.disconnect('lease_expired'); throw new Fault('lease_expired'); }
   }
   heartbeat(input) {
-    strict(input, ['session_id', 'connection_epoch','protected_sites']); this.check(input);
+    strict(input, ['session_id', 'connection_epoch','protected_sites','trip','stop_revision']); this.check(input);
     if (!allowedSites(input.protected_sites)) throw new Fault('invalid_fields',422);
     if (input.protected_sites !== undefined) this.survival.sites = input.protected_sites;
+    if (input.trip === null) {
+      this.binding.trip = null;
+      if (this.current?.params.trip) this.halt('unsafe_or_owner_lost');
+    } else if (input.trip !== undefined) {
+      if (!this.survival.enabled || typeof input.trip !== 'string' || !ID.test(input.trip)) throw new Fault('invalid_trip',422);
+      if (input.stop_revision === this.localStopRevision && ['online','visible'].includes(presence(this)))
+        this.binding.trip = input.trip;
+    }
     this.binding.lease = this.now() + this.leaseMs;
     // A live journey continues through heartbeats without stopping mid-dig.
     const c=this.current;
@@ -336,6 +344,8 @@ export class Body {
     };
   }
   halt(reason = 'canceled') {
+    if (this.binding && ['owner_stop','bot_died','unsafe_or_owner_lost','command_expired'].includes(reason))
+      this.binding.trip = null;
     cancelTrail(this);
     interruptCare(this);
     releaseGuard(this);
@@ -381,6 +391,7 @@ export class Body {
     const p = input.params || {};
     if (input.action === 'return' && p.trip !== undefined) {
       strict(p,['trip','dimension','path']);
+      if (this.binding.trip !== p.trip) throw new Fault('trip_not_authorized');
       if (!this.survival.enabled || !validLeg(p) || input.owner_stop_revision !== this.localStopRevision) throw new Fault('invalid_trip',422);
     } else if (HOUSEHOLD.includes(input.action)) {
       strict(p,Object.keys(p));
@@ -404,6 +415,10 @@ export class Body {
       || WALK.has(this.current?.action) && (WALK.has(input.action)
       || JOBS.includes(input.action) || ['plan_home','plan_pen','build_house','collect_iron','retrieve_chest','pickup'].includes(input.action));
     if (!['stop', 'say'].includes(input.action) && (this.reflex || this.survival.care || (this.current && !changeTask))) throw new Fault('body_busy');
+    if (input.action === 'stop' && this.binding.trip) {
+      this.localStopRevision++;
+      this.localStopReason = 'owner_stop';
+    }
     if (this.receipts.size >= 256) {
       if (input.action === 'stop') { this.halt('owner_stop'); return { command_id: input.command_id, action: 'stop', status: 'succeeded', accepted_at: this.now(), error: null, event_seq: this.sequence }; }
       // Keep idempotency through the entire validity of each accepted command.
@@ -435,6 +450,13 @@ export class Body {
   begin(command) {
     const bot = this.bot; const owner = this.owner();
     if (command.params.trip) {
+      if (command.leg) {
+        // A care interruption can finish mid-segment. Revalidate from that cell.
+        const p = bot.entity.position.floored();
+        const index = command.params.path.findIndex(([x,y,z]) => x===p.x && y===p.y && z===p.z);
+        if (index < 0) return this.halt('route_deviation');
+        command.params = {...command.params, path:command.params.path.slice(index)};
+      }
       command.leg = false;
       return walkLeg(this,command);
     }
@@ -572,7 +594,7 @@ export class Body {
     if (!(bot.health > 0)) return this.halt('bot_died');
     if (this.now() >= c.expires_at) return this.halt('command_expired');
     if (c.params.trip) {
-      if (!bot.entity || !['online','visible'].includes(presence(this)) || bot.game.dimension !== c.params.dimension)
+      if (this.binding.trip !== c.params.trip || !bot.entity || !['online','visible'].includes(presence(this)) || bot.game.dimension !== c.params.dimension)
         return this.halt('unsafe_or_owner_lost');
       if (this.respond(c,owner) || this.current !== c || tend(this,c,owner) || this.current !== c) return;
       return walkLeg(this,c);

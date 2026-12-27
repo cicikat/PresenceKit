@@ -209,7 +209,7 @@ export function tend(body,c,owner) {
   bot.pathfinder.setGoal(null);
   const {mode,item,feet}=action, dimension=bot.game.dimension;
   const care=s.care={mode,until:now+(mode==='recover'?6000:4500)};
-  const live=()=>s.care===care && body.bot===bot && body.current===c && body.owner()===owner
+  const live=()=>s.care===care && body.bot===bot && body.current===c && (c?.params?.trip ? body.binding.trip===c.params.trip : body.owner()===owner)
     && body.status==='connected' && !body.paused && !body.reflex && bot.health>0
     && body.now()<=body.binding.lease && (!c || body.now()<c.expires_at) && bot.game.dimension===dimension;
   care.finish=ok=>{

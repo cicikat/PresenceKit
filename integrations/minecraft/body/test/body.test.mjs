@@ -408,6 +408,9 @@ test('only leased route segments may leave sight, owner logout cancels movement'
   assert.equal(body.snapshot().game.expedition?.presence, 'online');
   assert.equal(body.submit(f.command('ordinary','return')).status,'failed');
   const leg = {...f.command('leg1','return',{trip:'test_trip',dimension:'overworld',path:[[0,63,0],[1,63,0]]}),owner_stop_revision:0};
+  assert.throws(() => body.submit(leg), /trip_not_authorized/);
+  body.heartbeat({session_id:leg.session_id,connection_epoch:leg.connection_epoch,trip:'test_trip',stop_revision:0});
+  assert.throws(() => body.submit({...leg,params:{...leg.params,trip:'other'}}), /trip_not_authorized/);
   assert.equal(body.submit(leg).status,'running');
   assert.equal(bot.goal,'near');
   delete bot.players.owner;
@@ -416,4 +419,33 @@ test('only leased route segments may leave sight, owner logout cancels movement'
   assert.equal(bot.goal,null);
   assert.equal(body.receipts.get('leg1').status,'canceled');
   assert.throws(() => body.submit(leg), /owner_stopped_since_snapshot/);
+});
+
+test('a leased trip cannot outlive revocation, world change, blocked ground, owner stop or heartbeat loss', async () => {
+  for (const reason of ['revoke','dimension','blocked','stop','timeout','death']) {
+    const f = await pool({allow_survival:true});
+    const {bot,body} = f;
+    bot.entity.isInWater = false;
+    bot.entity.onGround = true;
+    bot.time = {timeOfDay:1000};
+    bot.respawn = () => {};
+    bot.blockAt = p => ({name:p.y < 63 ? 'stone':'air', boundingBox:p.y < 63?'block':'empty',position:p});
+    const leg = {...f.command('test1','return',{trip:'test_trip',dimension:'overworld',path:[[0,63,0],[1,63,0]]}),owner_stop_revision:0};
+    const binding = {session_id:leg.session_id,connection_epoch:leg.connection_epoch};
+    body.heartbeat({...binding,trip:'test_trip',stop_revision:0});
+    bot.players.owner.entity = null;
+    assert.equal(body.submit(leg).status,'running');
+    if (reason === 'revoke') body.heartbeat({...binding,trip:null});
+    if (reason === 'dimension') bot.game.dimension = 'the_nether';
+    if (reason === 'blocked') bot.blockAt = () => null;
+    if (reason === 'stop') bot.emit('chat','owner','!pk revoke');
+    if (reason === 'timeout') f.advance(16000);
+    if (reason === 'death') bot.emit('death');
+    body.tick();
+    assert.equal(bot.goal,null,reason);
+    assert.equal(body.current,null,reason);
+    assert.equal(body.receipts.get('test1').status,'canceled',reason);
+    if (reason === 'timeout') assert.equal(body.binding,null);
+    if (reason === 'stop') assert.throws(()=>body.submit({...leg,command_id:'late'}),/owner_stopped/);
+  }
 });

@@ -2228,3 +2228,57 @@ async def test_personal_choice_yields_to_work_and_remembers_veto(runtime, wish):
     await service.tick()
     assert len([p for path,p in bridge.calls if path == "/v1/commands" and p["action"] == wish]) == 1
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_same_trip_learns_from_low_food_and_reverts_after_correction(runtime):
+    from core.activity import minecraft_world
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True,allow_exploration=True)
+    original = bridge.request
+    receipts, steps = [], []
+    food = 20
+
+    def step(x):
+        steps.append(dict(n=len(steps)+1, cell=[x,64,0], dim="overworld", linked=True))
+
+    async def request(method,path,payload=None):
+        result = await original(method,path,payload)
+        if "game" in result:
+            result["game"].update(dimension="overworld",position=dict(zip("xyz",steps[-1]["cell"])),
+                                  food=food,inventory=[dict(name="bread",count=1)],time_of_day=2000,
+                                  expedition=dict(v=1,presence="visible",grounded=True,steps=steps))
+            result["receipts"] = list(receipts)
+        if path == "/v1/commands" and payload["action"] == "return":
+            for x,y,z in payload["params"]["path"][1:]:
+                step(x)
+            receipts.extend([result,result])
+        return result
+
+    bridge.request = request
+    step(8)
+    await service.start()
+    await service.chat("!pk mark 木屋")
+    for i in reversed(range(8)):
+        step(i)
+    command = "!pk trip 木屋 20 100"
+    await service.chat(command)
+    await service.tick()
+    food = 12
+    await service.tick()
+    food = 20
+    await service.tick()
+    assert service.observation()["travel"]["reason"] == "returned"
+    await service.close()
+    await service.start()
+    assert "额外准备 1 份" in (await service.chat(command))["reply"]
+    assert service.binding.trip is None
+    await service.chat("!pk lessons correct food")
+    await service.chat(command)
+    assert service.binding.trip is not None
+    await service.chat("!pk revoke")
+    await service.chat("!pk lessons clear")
+    b = service.binding
+    save = minecraft_world.read(b.uid,b.char_id,b.world)
+    assert save["lessons"]["items"] == [] and "木屋" in save["trails"]["marks"]
+    await service.close()

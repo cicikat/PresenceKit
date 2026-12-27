@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
-from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes
+from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes, minecraft_lessons
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
@@ -75,6 +75,8 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+    learning: bool = True
+    advice: str = ""
     wish: dict = field(default_factory=dict)
     wish_command: str = ""
     home: minecraft_goals.Home = field(default_factory=minecraft_goals.Home)
@@ -179,6 +181,7 @@ class MinecraftService:
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "cooperation": {"agreement": b.work.agreement, "handoff": b.work.handoff} if b else {},
+                "learning": {"enabled": bool(b and b.learning), "applied": b.advice if b else ""},
                 "wish": {k:v for k,v in b.wish.items() if k in ("action","status","evidence")} if b else {},
                 "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
                 "travel": {"discovery": b.discovery if b else "", "phase": b.trip.phase if b and b.trip else "off",
@@ -220,6 +223,7 @@ class MinecraftService:
                 binding = Binding(uid, char_id, session.session_id, runtime.scope.epoch, self.digest(cfg))
                 binding.world = world
                 saved = minecraft_world.read(uid, char_id, world)
+                minecraft_lessons.refresh(binding)
                 binding.wish = saved.get("wish", {})
                 if binding.wish.get("status") in ("pending","running"):
                     minecraft_wishes.save(binding,status="unknown" if binding.wish["status"] == "running" else "paused")
@@ -336,6 +340,10 @@ class MinecraftService:
                 raise MinecraftError("stale_plan")
             if planned:
                 live = await self.runtime.poll()
+                session = store.find_active_session(b.char_id,b.uid,"minecraft")
+                if (not session or session.session_id != b.session_id or not self.valid(b)
+                        or not live.get("game") or abs(time.time()*1000-live.get("observed_at",0)) > 6000):
+                    raise MinecraftError("stale_plan")
                 minecraft_world.attach(b, live)
                 if (not b.home.active or b.trip or b.revision != revision or b.reaction_paused
                         or live.get("current") or live.get("status") != "connected"
@@ -465,7 +473,9 @@ class MinecraftService:
                 from core.activity.minecraft_build import Blueprint, PenBlueprint
                 command_id = command_id or uuid.uuid4().hex
                 design = (PenBlueprint if action == "plan_pen" else Blueprint).model_validate(params["design"])
-                project = {**params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
+                previous = minecraft_world.read(b.uid,b.char_id,b.world).get("pen" if action == "plan_pen" else "project", {})
+                keep = previous if previous.get("design") == params["design"] and previous.get("site") == params.get("site") else {}
+                project = {**keep, **params, "command_id":command_id, "bill":design.bill(), "status":"planned"}
                 minecraft_world.set_record(b, "pen" if action == "plan_pen" else "project", project)
             if personal:
                 minecraft_wishes.save(b,status="running",evidence="submitted")
@@ -714,6 +724,10 @@ class MinecraftService:
             cfg = settings(self.config())
             heartbeat_revision = b.revision
             heartbeat = {}
+            if b.trip and cfg.allow_survival and cfg.allow_exploration and not b.reaction_paused:
+                heartbeat.update(trip=b.trip.token, stop_revision=b.trip.stop_version)
+            elif ((self.snapshot.get("game") or {}).get("expedition") or {}).get("v") == 1:
+                heartbeat["trip"] = None
             if cfg.allow_survival:
                 heartbeat["protected_sites"] = minecraft_world.protected_sites(
                     b.uid, b.char_id, b.world, self.snapshot.get("game"))
@@ -821,8 +835,13 @@ class MinecraftService:
                     b.progress_error = True
                     minecraft_routes.finish(b, "storage_failed")
                     leg = None
-                if leg and self.valid(b):
+                session = store.find_active_session(b.char_id,b.uid,"minecraft")
+                if not session or session.session_id != b.session_id or not self.valid(b):
+                    return await self._close("authority_changed")
+                if leg:
                     result = await self._dispatch(b, "return", leg, command_id=trip.pending, manual=True)
+                    if result.get("error") == "route_blocked":
+                        minecraft_routes.blocked(b, trip)
                     if result["status"] not in ("running", "succeeded"):
                         minecraft_routes.finish(b, "segment_rejected")
                 if not b.trip:
@@ -878,6 +897,8 @@ class MinecraftService:
                     b.wish_command = receipt["command_id"]
                     minecraft_wishes.observe(b,receipt)
                 b.work.submitted(game, choice, receipt)
+                if choice[0] == "give" and receipt.get("status") == "outcome_unknown":
+                    minecraft_lessons.remember(b,receipt["command_id"],"handoff_unknown")
         except (MinecraftError, BridgeError) as exc:
             if b is self.binding and revision == b.revision:
                 self.last_error = str(exc)
@@ -930,6 +951,14 @@ class MinecraftService:
         if not b or b is not self.binding or not self.valid(b):
             raise MinecraftError("no_active_session")
         cfg = settings(self.config())
+        if text.strip() in minecraft_lessons.CONTROLS:
+            async with self.lock:
+                if not self._bound(b) or not self.valid(b):
+                    raise MinecraftError("stale_plan")
+                b.revision += 1
+                reply = minecraft_lessons.control(b, text.strip())
+                minecraft_lessons.refresh(b)
+                return {"reply":reply,"receipt":await self._dispatch(b,"say",{"text":"[MC] "+reply})}
         if text.strip() in ("!pk wish","!pk wish cancel","!pk wish pause","!pk wish join"):
             b.revision += 1
             if text.strip() in ("!pk wish pause","!pk wish cancel") and b.wish.get("status") == "running":
@@ -941,6 +970,9 @@ class MinecraftService:
             intent = "enough" if text.strip() in ("火把够了", "!pk enough") else "mining"
             b.revision += 1
             b.work.agree(self.snapshot.get("game") or {}, intent)
+            if intent == "enough":
+                minecraft_lessons.remember(b, "torch-" + str(b.revision), "torch_declined")
+                minecraft_lessons.refresh(b)
             current = self.snapshot.get("current") or {}
             if (intent == "enough" and current.get("automatic") and current.get("command_id") == b.work.torch_command):
                 await self.command("stop", expected=b, revision=b.revision)

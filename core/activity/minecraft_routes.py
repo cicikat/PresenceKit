@@ -6,7 +6,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 
-from core.activity import minecraft_frontier, minecraft_world as world
+from core.activity import minecraft_frontier, minecraft_lessons, minecraft_world as world
 
 
 def atlas(b):
@@ -94,6 +94,8 @@ class Trip:
     pending: str = ""
     limit: int = 0
     used: float = 0
+    farthest: int = 0
+    lowest_food: int = 20
     meetup: list | None = None
     recall: bool = False
     phase: str = "outbound"
@@ -114,6 +116,8 @@ def request(b, cfg, snapshot, text):
             if not mark or mark[0] != game.get("dimension") or mark[1] not in b.trip.path[:b.trip.index+1]:
                 return "地标不在已核实的返程路上，请另选集合点。"
             target = mark[1]
+        if b.trip.phase == "returning" and b.trip.pending and b.trip.path.index(target) > b.trip.target:
+            return "正在返航，所选地标已在身后，请选更靠近出发点的位置。"
         b.trip.meetup, b.trip.recall = target, True
         return "当前短段结束后沿原路去约定点会合。"
     if text == "!pk home":
@@ -160,6 +164,10 @@ def request(b, cfg, snapshot, text):
     budget = min(int(scout[2] if scout else match[3]), daylight(game))
     meals = sum(i["count"] for i in game.get("inventory", []) if i["name"] in
                 {"bread", "cooked_beef", "cooked_porkchop", "baked_potato", "golden_carrot"})
+    extra = minecraft_lessons.extra_meals(b, int(scout[1]) if scout else len(path)-1)
+    meals -= extra
+    if meals < 1 and extra:
+        return f"上次途中饥饿，建议额外准备 {extra} 份食物再出发。"
     reserve = 0 if probe.get("equipment") else 10
     if (budget < 2 * estimate(path) + reserve or (game.get("health") or 0) < 16 or (game.get("food") or 0) < 16
             or meals < math.ceil(len(path) / 192) or game.get("threats")):
@@ -178,10 +186,25 @@ def request(b, cfg, snapshot, text):
 
 
 def finish(b, reason):
+    trip = b.trip
+    if trip and trip.farthest and reason == "returned":
+        if trip.lowest_food < 14:
+            minecraft_lessons.remember(b, trip.token, "low_food", distance=trip.farthest, food=trip.lowest_food)
+        minecraft_lessons.remember(b, trip.token+"-return", "returned", distance=trip.farthest, food=trip.lowest_food)
     b.trip = None
     b.route_reason = reason
     b.objective = "wait_here"
     b.revision += 1
+
+
+def blocked(b, t):
+    minecraft_lessons.remember(b, t.pending, "blocked", distance=t.index)
+    data = atlas(b)
+    lo, hi = sorted([t.index, t.target])
+    for i in range(lo, hi):
+        data["blocked"].append(["overworld", *sorted(t.path[i:i+2]), int(time.time())])
+    data["blocked"] = data["blocked"][-512:]
+    world.set_record(b, "trails", data)
 
 
 def advance(b, snapshot):
@@ -201,14 +224,12 @@ def advance(b, snapshot):
         receipt = next((r for r in snapshot.get("receipts", []) if r.get("command_id") == t.pending), {})
         if receipt.get("status") != "succeeded" or here != t.path[t.target]:
             if receipt.get("error") in ("route_blocked", "path_unavailable"):
-                data = atlas(b)
-                lo, hi = sorted([t.index, t.target])
-                for i in range(lo, hi):
-                    data["blocked"].append(["overworld", *sorted(t.path[i:i+2]), int(time.time())])
-                data["blocked"] = data["blocked"][-512:]
-                world.set_record(b, "trails", data)
+                blocked(b, t)
             return finish(b, "blocked_or_unverified")
         t.index, t.pending = t.target, ""
+        t.farthest = max(t.index, t.farthest)
+        if type(game.get("food")) in (int,float):
+            t.lowest_food = min(t.lowest_food, game["food"])
     if here != t.path[t.index] or game.get("self_preservation") or game.get("threats"):
         return finish(b, "unsafe_position")
     if t.limit and not t.recall and t.phase == "outbound" and t.index == len(t.path)-1:

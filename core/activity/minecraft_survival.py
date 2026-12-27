@@ -32,6 +32,7 @@ class Work:
     command: str = ""
     pending: tuple = ()
 
+    confirm_torch: bool = False
     agreement: str = ""
     expires: float = 0
     dimension: str = ""
@@ -53,6 +54,8 @@ class Work:
         if self.agreement and game.get("owner_visible") and state.get("activity") != "combat":
             game["survival"] = dict(state, intent=self.agreement, evidence="owner",
                                     activity="mining" if self.agreement == "mining" else state.get("activity"))
+        if self.confirm_torch and not self.agreement and state.get("activity") == "mining":
+            game["survival"] = dict(state, intent="enough", evidence="previous_declines")
         if self.handoff:
             game["handoff"] = self.handoff
 
@@ -168,7 +171,7 @@ def options(cfg, game):
     if "food" in needs and cfg.allow_cooking and table and stacks.get("wheat", 0) >= 3:
         yield "bake_bread", {}
     if cfg.allow_crafting and stacks.get("stick", 0):
-        if "light" in needs and (stacks.get("coal") or stacks.get("charcoal")):
+        if state.get("intent") != "enough" and "light" in needs and (stacks.get("coal") or stacks.get("charcoal")):
             yield "craft", {"item": "torch"}
         if table and "pickaxe" in needs and stacks.get("cobblestone", 0) >= 3 and stacks["stick"] >= 2:
             yield "craft", {"item": "stone_pickaxe"}
