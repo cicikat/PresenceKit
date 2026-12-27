@@ -202,6 +202,9 @@ def cooperation(cfg, game, state, stacks):
         elif cfg.allow_crafting and logs and logs[0].removesuffix("_log") + "_planks" == material:
             yield "craft", {"item": "planks"}
     if activity == "mining" and state.get("intent") != "enough":
+        if any(any(n and (k.endswith(("_log","_planks")) or k in ("stick","coal","charcoal","torch"))
+                   for k,n in (game.get(project) or {}).get("remaining",{}).items()) for project in ("project","pen")):
+            return
         if cfg.allow_giving and stacks.get("torch", 0) >= 4:
             yield "give", {"item": "torch", "count": min(64, stacks["torch"])}
         elif cfg.allow_crafting and fuel and stacks.get("torch", 0) < 4:

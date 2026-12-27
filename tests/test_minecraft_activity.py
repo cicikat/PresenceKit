@@ -2387,3 +2387,122 @@ async def test_garden_rechecks_vacancy_and_seed_across_dawn(runtime):
     await service.tick()
     assert seeds[0]["count"]==0 and service.observation()["wish"]["done"]==2
     await service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupt",["finish","stop","revoke","off","failed","world"])
+async def test_learned_recipe_requires_distinct_successes_and_live_grants(runtime,interrupt):
+    from core.activity import minecraft_wishes as wishes
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(allow_survival=True,allow_crafting=True)
+    settings=MinecraftSettings(**cfg["minecraft"])
+    stock,actions,receipts={},[],[]
+    original=bridge.request
+    async def request(method,path,payload=None):
+        result=await original(method,path,payload)
+        if "game" in result:
+            result.update(receipts=receipts[:])
+            result["game"].update(owner_visible=True,owner_distance=2,dimension="overworld",
+                health=20,food=20,daylight="day",survival=dict(activity="idle"),
+                inventory=[dict(name=k,count=v) for k,v in stock.items() if v])
+        if path=="/v1/commands" and payload["action"]=="craft":
+            item=payload["params"]["item"]
+            actions.append(item)
+            if len(actions)>6 and interrupt=="failed":
+                return dict(result,status="outcome_unknown")
+            if item=="planks":
+                stock.update(oak_log=0,oak_planks=4)
+            elif item=="stick":
+                stock.update(oak_planks=2,stick=4)
+            else:
+                stock.update(stick=3,coal=0,torch=4)
+            result.update(action="craft",item="oak_planks" if item=="planks" else item,produced=4)
+            receipts.extend([result,result])
+        return result
+
+    bridge.request=request
+    for n in (1,2):
+        stock.clear()
+        stock.update(oak_log=1,coal=1)
+        receipts.clear()
+        await service.start()
+        wishes.adopt(service.binding,settings,service.snapshot["game"],"lighting","new_day")
+        for _ in range(3):
+            await service.tick()
+        assert actions[-3:]==["planks","stick","torch"]
+        assert service.observation()["learning"]["combinations"]==n//2
+        await service.close()
+
+    stock.clear()
+    stock.update(oak_log=1,coal=1)
+    if interrupt=="world":
+        cfg["minecraft"]["world_id"]="other"
+    await service.start()
+    if interrupt=="off":
+        await service.chat("!pk lessons off")
+    await service.chat("准备下矿")
+    await service.tick()
+    if interrupt in ("world","off"):
+        assert actions[-1]=="stick"
+    else:
+        assert actions[-1]=="planks"
+        if interrupt=="stop":
+            await service.chat("!pk stop")
+        if interrupt=="revoke":
+            cfg["minecraft"]["allow_crafting"]=False
+        await service.tick()
+        await service.tick()
+        if interrupt=="finish":
+            assert actions[6:]==["planks","stick","torch"]
+            await service.chat("!pk lessons clear")
+            assert service.observation()["learning"]["combinations"]==0
+        else:
+            assert actions[6:]==["planks"]
+    await service.close()
+
+
+@pytest.mark.asyncio
+async def test_learned_light_handoff_checks_every_receipt_and_obeys_correction(runtime):
+    service,bridge,cfg,_=runtime
+    cfg["minecraft"].update(allow_survival=True,allow_crafting=True,allow_giving=True)
+    original=bridge.request
+    actions,receipts,items=[],[],[]
+    async def request(method,path,payload=None):
+        result=await original(method,path,payload)
+        if "game" in result:
+            result.update(receipts=list(receipts))
+            result["game"].update(health=20,food=20,owner_visible=True,owner_distance=2,dimension="overworld",
+                                   survival=dict(activity="idle"),inventory=list(items))
+        if path=="/v1/commands" and payload["action"] in ("craft","give"):
+            action=payload["action"]
+            actions.append(action)
+            if action=="craft":
+                assert payload["params"]=={"item":"torch"}
+                items[:]=[dict(name="torch",count=4)]
+                receipts.append(dict(result,action=action,item="torch",produced=4))
+                return dict(result,status="running")
+            assert payload["params"]=={"item":"torch","count":4}
+            items.clear()
+            result.update(action="give",item="torch",dropped=4)
+        return result
+    bridge.request=request
+    for n in range(4):
+        actions.clear()
+        receipts.clear()
+        items[:]=[dict(name="stick",count=1),dict(name="coal",count=1)]
+        await service.start()
+        await service.chat("!pk mine")
+        await service.tick()
+        assert actions==["craft"]
+        if n>=2:
+            assert service.observation()["learning"]["steps_left"]==2
+        if n==3:
+            await service.chat("火把够了")
+        await service.tick()
+        await service.tick()
+        if n==3:
+            assert actions==["craft"]
+        else:
+            assert actions==["craft","give"]
+            assert service.observation()["cooperation"]["handoff"]=="dropped_unconfirmed"
+        await service.close()

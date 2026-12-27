@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from core.activity import minecraft_wardrobe as wardrobe, minecraft_world, store, transcript
 from core.activity.minecraft_companion import SURVIVAL, validate_survival
 from core.activity.minecraft_reaction import choices, failure_code, resolve, surroundings, trigger_reason, work_actions
-from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes, minecraft_lessons
+from core.activity import minecraft_household as household, minecraft_survival, minecraft_routes, minecraft_goals, minecraft_wishes, minecraft_lessons, minecraft_practice
 from core.activity.minecraft_context import live_facts, recent_dialogue
 from core.activity.minecraft_proactive import Moments
 from core.activity.minecraft_bridge import Bridge, BridgeError, HttpBridge, MinecraftBody
@@ -75,6 +75,7 @@ class Binding:
     appearance: str | None = None
     world: str = ""
     progress_error: bool = False
+    practice: minecraft_practice.Practice = field(default_factory=minecraft_practice.Practice)
     learning: bool = True
     advice: str = ""
     wish: dict = field(default_factory=dict)
@@ -182,7 +183,10 @@ class MinecraftService:
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "cooperation": {"agreement": b.work.agreement, "handoff": b.work.handoff} if b else {},
-                "learning": {"enabled": bool(b and b.learning), "applied": b.advice if b else ""},
+                "learning": {"enabled": bool(b and b.learning), "applied": b.advice if b else "",
+                             "combinations": len(b.practice.learned) if b else 0,
+                             "steps_left": len(b.practice.remaining) if b else 0,
+                             "check_required": bool(b and b.practice.blocked)},
                 "wish": {k:v for k,v in b.wish.items() if k in ("action","status","evidence","limit","done")} if b else {},
                 "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
                 "travel": {"discovery": b.discovery if b else "", "phase": b.trip.phase if b and b.trip else "off",
@@ -225,6 +229,7 @@ class MinecraftService:
                 binding.world = world
                 saved = minecraft_world.read(uid, char_id, world)
                 minecraft_lessons.refresh(binding)
+                binding.practice.load(binding)
                 binding.wish = saved.get("wish", {})
                 if binding.wish.get("status") in ("pending","running"):
                     minecraft_wishes.save(binding,status="unknown" if binding.wish["status"] == "running" else "paused")
@@ -326,7 +331,7 @@ class MinecraftService:
     async def command(self, action: str, params: dict | None = None, *, command_id: str | None = None,
                       expected: Binding | None = None, revision: int | None = None,
                       environment: str = "", proactive: bool = False, trail: bool = False,
-                      survival: bool = False, planned: bool = False, personal: bool = False) -> dict:
+                      survival: bool = False, planned: bool = False, personal: bool = False, chain: tuple = ()) -> dict:
         requested = self.binding
         if requested and expected is None:
             # Revoke an in-flight decision even while its final heartbeat holds the lock.
@@ -367,14 +372,15 @@ class MinecraftService:
                     raise MinecraftError("stale_plan")
                 minecraft_world.attach(b, live)
                 b.work.apply(game)
-                if personal:
+                if personal or chain:
                     session = store.find_active_session(b.char_id,b.uid,"minecraft")
                     if (not session or session.session_id != b.session_id
                             or abs(time.time()*1000-live.get("observed_at",0)) > 6000
-                            or minecraft_wishes.choose(b,settings(self.config()),game) != (action,params)):
+                            or (personal and minecraft_wishes.choose(b,settings(self.config()),game) != (action,params))
+                            or (chain and b.practice.next(b,settings(self.config()),game) != ((action,params),chain))):
                         raise MinecraftError("stale_plan")
                 if (minecraft_survival.episode(game) != b.work.context
-                        or (not personal and (action, params) not in minecraft_survival.options(settings(self.config()), game))):
+                        or (not personal and not chain and (action, params) not in minecraft_survival.options(settings(self.config()), game))):
                     raise MinecraftError("stale_plan")
             if proactive:
                 live = await self.runtime.poll()
@@ -410,6 +416,7 @@ class MinecraftService:
                 if b.trip:
                     minecraft_routes.finish(b, "stopped")
                 b.recording = False
+                b.practice.reset()
                 b.work.agreement = ""
             if action not in games()["minecraft"].skills:
                 raise MinecraftError("invalid_action")
@@ -486,8 +493,14 @@ class MinecraftService:
                 command_id = command_id or uuid.uuid4().hex
                 minecraft_wishes.begin(b, (action,params))
                 b.wish_command = command_id
+            if survival and (personal or b.work.agreement=="mining"):
+                command_id = command_id or uuid.uuid4().hex
+                b.practice.begin(b,(action,params),command_id,live["game"],personal,chain)
+            elif action != "say":
+                b.practice.reset()
             result = await self._dispatch(b, action, params, command_id=command_id,
                                           automatic=survival, manual=expected is None or trail or planned)
+            b.practice.observe(b,result)
             if personal:
                 minecraft_wishes.observe(b,result)
             if action in {*SURVIVAL, "build_house", "collect_iron", "pickup"}:
@@ -749,6 +762,7 @@ class MinecraftService:
                 return
             if snapshot.get("owner_stop_revision", 0) != self.snapshot.get("owner_stop_revision", 0):
                 b.revision += 1
+                b.practice.reset()
                 b.companion_goal = None
                 b.reaction_signature = ""
                 if snapshot.get("local_stop_reason") in (None, "owner_stop"):
@@ -761,6 +775,11 @@ class MinecraftService:
             self.snapshot = snapshot
             self.save_progress(b)
             self.sync_appearance()
+            if b.practice.pending:
+                for result in snapshot.get("receipts", []):
+                    b.practice.observe(b,result)
+                if b.practice.pending and time.monotonic()>b.practice.deadline:
+                    b.practice.observe(b,{"command_id":b.practice.pending,"status":"outcome_unknown"})
             if b.wish_command:
                 for result in snapshot.get("receipts", []):
                     minecraft_wishes.observe(b, result)
@@ -871,6 +890,7 @@ class MinecraftService:
                        and game.get("owner_moving") is False and (game.get("owner_distance") or 0) <= 4)
             choice = None
             personal = None
+            chain = ()
             planned = b.home.active
             if planned:
                 if (current or self.model_busy or self.reaction_busy or b.home.pending or b.reaction_paused
@@ -893,7 +913,15 @@ class MinecraftService:
                         and not {"food","space"}.intersection((game.get("survival") or {}).get("needs",[]))
                         and not b.work.agreement):
                     return
-                choice = personal or minecraft_survival.select(cfg, game, self.survival_preference, b.work)
+                if b.practice.pending or (b.practice.blocked and b.work.agreement=="mining"):
+                    return
+                learned = b.practice.next(b,cfg,game)
+                if learned:
+                    choice, chain = learned
+                else:
+                    if b.practice.remaining:
+                        b.practice.reset()
+                    choice = personal or minecraft_survival.select(cfg, game, self.survival_preference, b.work)
                 if choice and choice[0] in minecraft_wishes.LABEL and not personal:
                     if (choice[0] in b.wish.get("veto",[]) or
                             choice[0] == b.wish.get("action") and b.wish.get("status") != "completed"):
@@ -904,7 +932,7 @@ class MinecraftService:
         # Reuse the command checks after releasing the heartbeat lock.
         try:
             receipt = await self.command(*choice, expected=b, revision=revision, survival=not planned,
-                                         planned=planned, personal=bool(personal))
+                                         planned=planned, personal=bool(personal), chain=chain)
             if planned and b.home.active:
                 b.home.pending, b.home.action = receipt["command_id"], choice[0]
                 b.home.observe(b, receipt)
@@ -982,6 +1010,7 @@ class MinecraftService:
         if text.strip() in ("!pk mine", "准备下矿", "火把够了", "!pk enough"):
             intent = "enough" if text.strip() in ("火把够了", "!pk enough") else "mining"
             b.revision += 1
+            b.practice.reset()
             b.work.agree(self.snapshot.get("game") or {}, intent)
             if intent == "enough":
                 minecraft_lessons.remember(b, "torch-" + str(b.revision), "torch_declined")
@@ -1024,6 +1053,8 @@ class MinecraftService:
                 self.save_progress(b)
                 reply = ("路线存档写入失败，远行暂停。" if b.progress_error else
                          minecraft_routes.request(b, cfg, live, text.strip()))
+                if b.trip:
+                    b.practice.reset()
                 if b.trip and b.home.active:
                     b.home.pause(b, "travel")
                 receipt = await self._dispatch(b, "say", {"text": "[MC] " + reply})

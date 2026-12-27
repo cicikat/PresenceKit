@@ -69,12 +69,17 @@ def extra_meals(b, distance):
 
 
 def control(b, text):
+    if text != "!pk lessons":
+        b.practice.reset()
     if text.endswith((" on"," off")):
         b.learning = text.endswith(" on")
+        b.practice.load(b)
         b.advice = ""
         return "本次共玩已恢复经验参考。" if b.learning else "本次共玩不再记录或采用经验。"
     rows = records(b)
     if text.endswith(" clear"):
+        world.set_record(b,"skill_examples",None)
+        b.practice.load(b)
         write(b, [])
         b.advice = ""
         return "已清除本存档的经验，保留路线、工程和箱子。"
@@ -85,4 +90,4 @@ def control(b, text):
         return "已撤销这类判断，下一次按现场复核。"
     counts = {k:sum(r["kind"] == k for r in rows) for k in KINDS}
     return (f"近三十天有 {counts['low_food']} 次途中饥饿、{counts['returned']} 次核实返航、"
-            f"{counts['blocked']} 次道路受阻、{counts['torch_declined']} 次明确不需要火把。")
+            f"{counts['blocked']} 次道路受阻、{counts['torch_declined']} 次明确不需要火把。已学会 {len(b.practice.learned)} 个技能组合。")
