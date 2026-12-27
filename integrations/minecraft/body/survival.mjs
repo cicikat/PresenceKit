@@ -18,9 +18,9 @@ function find(bot, predicate, radius, limit = 16) {
 }
 
 function village(bot) {
-  const resident = Object.values(bot.entities).find(e => e.name === 'villager' &&
+  const resident = Object.values(bot.entities).find(e => e.name === 'villager' && bot.canSeeEntity?.(e) &&
     e.position.distanceTo(bot.entity.position) <= 32);
-  const bell = find(bot, b => b.name === 'bell', 32, 1)[0];
+  const bell = find(bot, b => b.name === 'bell', 16, 4).find(b => bot.canSeeBlock?.(b));
   if (!resident && !bell) return null;
   const p = (bell || resident).position;
   return {evidence: resident && bell ? 'bell_and_villager' : bell ? 'bell' : 'villager',

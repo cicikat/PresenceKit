@@ -6,7 +6,7 @@ import uuid
 from collections import deque
 from dataclasses import dataclass, field
 
-from core.activity import minecraft_world as world
+from core.activity import minecraft_frontier, minecraft_world as world
 
 
 def atlas(b):
@@ -92,6 +92,8 @@ class Trip:
     index: int = 0
     target: int = 0
     pending: str = ""
+    limit: int = 0
+    used: float = 0
     recall: bool = False
     phase: str = "outbound"
 
@@ -127,15 +129,21 @@ def request(b, cfg, snapshot, text):
         b.recorded = probe["steps"][-1]["n"]
         return "已记录地标并开始记录同行路线。"
     match = re.fullmatch(r"!pk trip (\w{1,16}) ([1-9]\d{0,3}) ([1-9]\d{0,3})", text)
-    if not match or match[1] not in data["marks"]:
+    scout = re.fullmatch(r"!pk scout ([1-9]\d{0,3}) ([1-9]\d{0,3})", text)
+    if scout and not probe.get("rays"):
+        return "没有核实到可见的安全边缘。"
+    if not scout and (not match or match[1] not in data["marks"]):
         return "用 !pk trip 地标 单程格数上限 往返秒数。已知地标：" + "、".join(list(data["marks"])[-8:])
     if snapshot.get("current") or game.get("self_preservation"):
         return "请先停下当前动作。"
-    dim, end, _ = data["marks"][match[1]]
-    path = route(data, dim, p, end)
-    if len(path) < 2 or sum(math.dist(a, z) for a, z in zip(path, path[1:])) > int(match[2]):
+    if scout:
+        path = [p]
+    else:
+        dim, end, _ = data["marks"][match[1]]
+        path = route(data, dim, p, end)
+    if not scout and (len(path) < 2 or sum(math.dist(a, z) for a, z in zip(path, path[1:])) > int(match[2])):
         return "没有范围内可核实的往返路线。"
-    budget = min(int(match[3]), daylight(game))
+    budget = min(int(scout[2] if scout else match[3]), daylight(game))
     meals = sum(i["count"] for i in game.get("inventory", []) if i["name"] in
                 {"bread", "cooked_beef", "cooked_porkchop", "baked_potato", "golden_carrot"})
     reserve = 0 if probe.get("equipment") else 10
@@ -143,9 +151,15 @@ def request(b, cfg, snapshot, text):
             or meals < math.ceil(len(path) / 192) or game.get("threats")):
         return "日照、归期、补给或安全余量不足，暂不出发。"
     b.trip = Trip(path, time.monotonic() + budget, snapshot.get("owner_stop_revision", 0))
+    b.discovery = ""
+    if scout:
+        b.trip.limit = min(int(scout[1]), 192*meals)
+        b.recording, b.recorded = True, probe["steps"][-1]["n"]
     b.objective, b.pause_reason, b.route_reason = "outbound", "", ""
     b.companion_goal = None
     b.revision += 1
+    if scout:
+        return "会沿可见安全地面找村庄线索，保留返程余量。"
     return "按已走路线出发，到达或余量不足就返回这里。"
 
 
@@ -183,6 +197,12 @@ def advance(b, snapshot):
         t.index, t.pending = t.target, ""
     if here != t.path[t.index] or game.get("self_preservation") or game.get("threats"):
         return finish(b, "unsafe_position")
+    if t.limit and not t.recall and t.phase == "outbound" and t.index == len(t.path)-1:
+        if t.index:
+            # An endpoint alone does not establish a safe reverse trail.
+            if not route(atlas(b), game["dimension"], here, t.path[0]):
+                return finish(b, "unverified_return")
+        minecraft_frontier.extend(b, game, here)
     if (t.recall or t.index == len(t.path)-1 or (game.get("food") or 0) < 14
             or (game.get("health") or 0) < 16
             or min(t.deadline-time.monotonic(), daylight(game)) < estimate(t.path[:t.index+17]) + 10):

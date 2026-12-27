@@ -1,5 +1,5 @@
 // Bounded observations from loaded chunks. No player inventories or inferred intentions.
-const station = new Set(['chest','furnace','crafting_table','farmland','wheat','carrots','potatoes','beetroots','water']);
+const station = new Set(['bell','chest','furnace','crafting_table','farmland','wheat','carrots','potatoes','beetroots','water']);
 const livestock = new Set(['cow','sheep','pig','chicken','rabbit','goat','horse','donkey','villager']);
 export function babyState(bot, entity) {
   if (typeof entity.isBaby==='boolean') return entity.isBaby;

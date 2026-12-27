@@ -64,3 +64,20 @@ export function walkLeg(body,c) {
     bot.pathfinder.setGoal(bot.pkGoals.near(goal,0));
   }
 }
+// Local rays end at the first unobserved or unsafe cell. Never infer what is behind it.
+export function frontiers(bot) {
+  const p = bot.entity?.position?.floored?.();
+  if (!p || !bot.canSeeBlock || !bot.entity.onGround || !bot.blockAt) return [];
+  const rays = [];
+  for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]) {
+    let length = 0;
+    for (let n=1; n<=10; n++) {
+      const q = p.offset(dx*n,0,dz*n);
+      if (!safe(bot,q) || !bot.canSeeBlock(bot.blockAt(q.offset(0,-1,0)))) break;
+      if (dx && dz && (!safe(bot,q.offset(-dx,0,0)) || !safe(bot,q.offset(0,0,-dz)))) break;
+      length = n;
+    }
+    if (length) rays.push([dx,dz,length]);
+  }
+  return rays;
+}

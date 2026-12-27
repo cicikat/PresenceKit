@@ -102,6 +102,10 @@ test('surveys loaded safe ground, only reports village evidence, never claims a 
   f.body.submit(f.command('survey','explore',{}));await settle();
   assert.equal(f.body.receipts.get('survey').visited,4);
   f.bot.entities={1:{name:'villager',position:new Point(4,64,3)}};
+  f.bot.canSeeEntity=()=>false;
+  f.body.submit(f.command('hidden','find_village',{}));await settle();
+  assert.equal(f.body.receipts.get('hidden').clue,null);
+  f.bot.canSeeEntity=()=>true;
   f.body.submit(f.command('search','find_village',{}));await settle();
   assert.equal(f.body.receipts.get('search').clue.evidence,'villager');
 });

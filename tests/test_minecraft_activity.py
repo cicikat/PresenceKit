@@ -2123,3 +2123,42 @@ async def test_home_rechecks_blocks_and_inventory_before_finishing(runtime):
     await service.chat("!pk cancel")
     assert minecraft_world.read(b.uid,b.char_id,b.world)["project"]["placed"] == 42
     await service.close()
+
+
+@pytest.mark.asyncio
+async def test_scout_revisits_other_frontier_without_inventing_a_village(runtime):
+    service, bridge, cfg, _ = runtime
+    cfg["minecraft"].update(allow_survival=True, allow_exploration=True)
+    original = bridge.request
+    steps, receipts, ends = [], [], []
+
+    def move(x):
+        steps.append(dict(cell=[x,64,0], n=len(steps)+1, dim="overworld", linked=True))
+
+    async def request(method, path, payload=None):
+        result = await original(method, path, payload)
+        if "game" in result:
+            x = steps[-1]["cell"][0]
+            result.update(receipts=receipts)
+            result["game"].update(position=dict(x=x,y=64,z=0), dimension="overworld", food=20,
+                inventory=[dict(name="bread",count=4)], time_of_day=1000, owner_distance=2,
+                expedition=dict(v=1, presence="visible",grounded=True,steps=steps,
+                                rays=[[1,0,4],[-1,0,4]] if x==0 else []))
+        if path == "/v1/commands" and payload["action"] == "return":
+            for p in payload["params"]["path"][1:]:
+                move(p[0])
+            ends.append(steps[-1]["cell"][0])
+            receipts.append(result)
+        return result
+
+    bridge.request = request
+    move(0)
+    for _ in range(2):
+        await service.start()
+        await service.chat("!pk scout 30 100")
+        for _ in range(3):
+            await service.tick()
+        travel = service.observation()["travel"]
+        assert travel["reason"] == "returned" and not travel["discovery"]
+        await service.close()
+    assert ends == [4,0,-4,0]

@@ -77,6 +77,7 @@ class Binding:
     progress_error: bool = False
     home: minecraft_goals.Home = field(default_factory=minecraft_goals.Home)
     trip: minecraft_routes.Trip | None = None
+    discovery: str = ""
     route_reason: str = ""
     recording: bool = False
     recorded: int = 0
@@ -176,7 +177,7 @@ class MinecraftService:
                 "reaction_decision": b.reaction_decision if b else "",
                 "companion_goal": b.companion_goal if b else None,
                 "home_goal": {k:v for k,v in b.home.state.items() if k in ("phase","status","reason","evidence")} if b else {},
-                "travel": {"phase": b.trip.phase if b and b.trip else "off",
+                "travel": {"discovery": b.discovery if b else "", "phase": b.trip.phase if b and b.trip else "off",
                            "reason": b.route_reason if b else "",
                            "evidence": "ground_contact" if b and b.recording else "",
                            "remaining_seconds": max(0, int(b.trip.deadline-time.monotonic())) if b and b.trip else 0},
@@ -806,6 +807,9 @@ class MinecraftService:
                         await self._dispatch(b, "stop", {}, manual=True)
                     if b.route_reason != "stopped":
                         notice = "已核实回到出发点。" if b.route_reason == "returned" else "路线或安全条件无法核实，远行已中断。"
+                        if trip.limit:
+                            notice += {"visible_clue":"看到村庄线索，尚未确认。",
+                                       "bell_and_resident_nearby":"近处同时看到了钟和村民。"}.get(b.discovery,"这次没有确认村庄线索。")
                         await self._dispatch(b, "say", {"text": "[MC] " + notice})
                 return
             b.work.refresh(game, snapshot.get("receipts", []))
@@ -910,7 +914,7 @@ class MinecraftService:
                     b.pause_reason = ""
                     reply = "会重新核对原图、工地和背包。"
                 return {"reply":reply, "receipt":await self._dispatch(b,"say",{"text":"[MC] "+reply})}
-        if text.strip().startswith(("!pk mark", "!pk trip", "!pk home")):
+        if text.strip().startswith(("!pk mark", "!pk trip", "!pk home", "!pk scout")):
             revision = b.revision
             async with self.lock:
                 live = await self.runtime.poll()

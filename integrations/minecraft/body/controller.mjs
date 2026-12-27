@@ -1,4 +1,4 @@
-import { presence, sampleGround, expedition, validLeg, walkLeg } from './expedition.mjs';
+import { frontiers, presence, sampleGround, expedition, validLeg, walkLeg } from './expedition.mjs';
 import { watchWork } from './cooperation.mjs';
 import { createSurvival, observeSurvival, rememberStep, tend, interruptCare, defend, releaseGuard,
   weaponFor, allowedSites, visible, urgent, protectSite } from './autonomy.mjs';
@@ -265,7 +265,9 @@ export class Body {
     const c=this.current;
     if (c?.automatic && c.action==='accompany' && c.expires_at>this.now())
       c.expires_at=Math.max(c.expires_at,this.binding.lease);
-    return this.snapshot();
+    const view = this.snapshot();
+    if (view.game && !c && this.survival.enabled) view.game.expedition.rays = frontiers(this.bot);
+    return view;
   }
   owner() {
     return Object.values(this.bot?.players || {}).find(p => (p.uuid || '').replaceAll('-', '').toLowerCase() === this.binding?.owner)?.entity || null;
