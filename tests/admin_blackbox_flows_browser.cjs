@@ -262,6 +262,7 @@ const base = process.env.ADMIN_TEST_URL;
       if (p === '/settings/minecraft') return json({
         runtime:{active:false, current:{action:'craft',automatic:true}, survival:{enabled:true,mode:'eat',needs:['light'],activity:'mining',place:'home'}, reaction_receipt:{action:'breed',status:'succeeded',fed_ids:[7,8],offspring_seen:false}},
         routing:{profile:'default',presets:['fixture_fast']},
+        world_profiles:{woods:{game_mode:'adventure',seed:'forest',level_type:'large_biomes'}},
         configured:{port:25565, model_cooldown_seconds:3, model_calls_per_session:120,
           reaction_cooldown_seconds:3, reaction_calls_per_session:120, owner_name:'Player', world_id:'fixture'},
       });
@@ -437,6 +438,17 @@ const base = process.env.ADMIN_TEST_URL;
     }
     await page.locator('#mc-reaction-preset').selectOption('fixture_fast');
     await page.locator('#mc-owner_name').fill('TestPlayer');
+    await page.locator('#mc-world-list').selectOption('woods');
+    assert.equal(await page.locator('#mc-world_id').inputValue(), 'woods');
+    assert.equal(await page.locator('#mc-seed').inputValue(), 'forest');
+    assert.equal(await page.locator('#mc-game_mode').inputValue(), 'adventure');
+    await page.locator('#mc-world-list').selectOption('');
+    assert.equal(await page.locator('#mc-seed').inputValue(), '');
+    assert.equal(await page.locator('#mc-game_mode').inputValue(), 'survival');
+    await page.locator('#mc-game_mode').selectOption('creative');
+    await page.locator('#mc-level_type').selectOption('flat');
+    await page.locator('#mc-seed').fill('-9223372036854775808');
+    await page.locator('#mc-force_gamemode').check();
     await page.locator('#mc-world_id').fill('test_world');
     await page.locator('[data-action="saveMinecraftSettings"]').click();
     const mcWrites = writes.filter(w => w.path.startsWith('/settings/minecraft'));
@@ -444,6 +456,10 @@ const base = process.env.ADMIN_TEST_URL;
     assert.equal(mcWrites[0].method, 'PUT');
     assert.equal(mcWrites[0].path, '/settings/minecraft');
     assert.equal(mcWrites[0].body.owner_name, 'TestPlayer');
+    assert.equal(mcWrites[0].body.game_mode, 'creative');
+    assert.equal(mcWrites[0].body.level_type, 'flat');
+    assert.equal(mcWrites[0].body.seed, '-9223372036854775808');
+    assert.equal(mcWrites[0].body.force_gamemode, true);
     assert.equal(mcWrites[0].body.world_id, 'test_world');
     for (const name of ['building','placement','storage','giving','farming','cooking','survival']) {
       assert.equal(mcWrites[0].body['allow_'+name],name!=='giving');

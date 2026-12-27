@@ -1032,6 +1032,36 @@ async def test_outfit_choice_bound_to_players_and_restored_on_reconnect(runtime,
     await service.close()
 
 
+def test_private_world_profiles_persist_through_admin_switch(runtime, tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from admin import auth
+    from admin.routers import minecraft
+
+    path = tmp_path / "config.yaml"
+    path.write_text("minecraft: {world_id: world}\n", encoding="utf8")
+    monkeypatch.setattr("core.activity.minecraft_routing.route_view", lambda: {})
+    monkeypatch.setattr(minecraft, "CONFIG_FILE", path)
+    monkeypatch.setattr(minecraft, "get_config", lambda: minecraft.read_config_file(path))
+    monkeypatch.setattr(minecraft, "get_service", lambda: runtime[0])
+    monkeypatch.setattr("core.config_loader.reload_config", lambda: None)
+    monkeypatch.setattr(auth, "resolve_token", lambda raw: auth.TokenInfo("fixture", frozenset({raw}), None))
+    app = FastAPI()
+    app.include_router(minecraft.control_router)
+    url = "/settings/minecraft"
+    with TestClient(app, headers={"Authorization": "Bearer admin"}) as client:
+        new = dict(world_id="flat2", game_mode="creative", level_type="flat", seed="-9223372036854775808")
+        assert client.put(url, json=new).status_code == 200
+        assert client.put(url, json={"world_id": "world"}).status_code == 200
+        for bad in [{"world_id": "../world"}, {"seed": "a\nb"}, {"game_mode": "invalid"}]:
+            assert client.put(url, json=bad).status_code == 422
+        data = client.get(url).json()
+        assert data["configured"]["game_mode"] == "survival"
+        assert data["world_profiles"]["world"]["seed"] == ""
+        assert data["world_profiles"]["flat2"]["seed"] == new["seed"]
+        assert data["world_profiles"]["flat2"]["level_type"] == "flat"
+
+
 def test_private_world_names_and_bridge_key_are_not_interchangeable(runtime, tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

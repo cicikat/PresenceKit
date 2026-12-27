@@ -9,7 +9,21 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
-class MinecraftSettings(BaseModel):
+class WorldOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    game_mode: Literal["survival", "creative", "adventure", "spectator"] = "survival"
+    difficulty: Literal["peaceful", "easy", "normal", "hard"] = "easy"
+    level_type: Literal["normal", "flat", "large_biomes", "amplified"] = "normal"
+    seed: str = Field(default="", max_length=128, pattern=r"^[^\p{Cc}]*$")
+    pvp: bool = False
+    generate_structures: bool = True
+    force_gamemode: bool = False
+
+    def world_options(self):
+        return self.model_dump(include=set(WorldOptions.model_fields))
+
+
+class MinecraftSettings(WorldOptions):
     model_config = ConfigDict(extra="forbid", strict=True)
     enabled: bool = False
     bridge_url: str = "http://127.0.0.1:3210"

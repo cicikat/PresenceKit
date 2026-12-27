@@ -1,14 +1,46 @@
-const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_survival', 'allow_mining', 'allow_building', 'allow_placement', 'allow_storage', 'allow_giving', 'allow_farming', 'allow_cooking', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled'];
+const MC_BOOLEAN_FIELDS = ['enabled', 'allow_pickup', 'allow_chest', 'allow_defend', 'allow_survival', 'allow_mining', 'allow_building', 'allow_placement', 'allow_storage', 'allow_giving', 'allow_farming', 'allow_cooking', 'allow_wood', 'allow_crafting', 'allow_smelting', 'allow_exploration', 'model_enabled', 'reaction_enabled', 'force_gamemode', 'generate_structures', 'pvp'];
 const MC_NUMBER_FIELDS = ['port', 'model_calls_per_session', 'model_cooldown_seconds', 'reaction_calls_per_session', 'reaction_cooldown_seconds'];
-const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id'];
+const MC_TEXT_FIELDS = ['bridge_url', 'host', 'version', 'username', 'auth', 'owner_uuid', 'owner_name', 'world_id', 'game_mode', 'difficulty', 'level_type', 'seed'];
 let mcRoutingProfile = '';
 let mcSavedPreset = '';
+
+function setupMinecraftWorlds(data) {
+  const list = mcEl('world-list');
+  const id = mcEl('world_id');
+  const current = data.configured.world_id || 'world';
+  const defaults = {game_mode:'survival', difficulty:'easy', level_type:'normal', seed:'',
+    pvp:false, generate_structures:true, force_gamemode:false};
+  const worlds = new Map(Object.entries(data.world_profiles || {}));
+  worlds.set(current, data.configured);
+  list.replaceChildren(...Array.from(worlds.keys(), name => new Option(name, name)), new Option(t('mc.world.new', '＋ 新建世界'), ''));
+  function choose(name) {
+    list.value = name;
+    const values = worlds.get(name) || defaults;
+    for (const [key, fallback] of Object.entries(defaults)) {
+      mcEl(key)[typeof fallback === 'boolean' ? 'checked' : 'value'] = values[key] ?? fallback;
+    }
+  }
+  list.onchange = () => {
+    id.value = list.value;
+    choose(id.value);
+    if (!id.value) id.focus();
+  };
+  id.onchange = () => {
+    const name = id.value.trim();
+    if (worlds.has(name)) choose(name);
+    else list.value = '';
+  };
+  id.value = current;
+  choose(current);
+  mcEl('world-status').textContent = t('mc.world.status', '已保存的代号为 {id}。', {id: current});
+}
 
 async function loadMinecraftPage() {
   try {
     const data = await api('GET', '/settings/minecraft');
     for (const key of MC_BOOLEAN_FIELDS) document.getElementById('mc-' + key).checked = Boolean(data.configured[key]);
     for (const key of [...MC_NUMBER_FIELDS, ...MC_TEXT_FIELDS]) document.getElementById('mc-' + key).value = data.configured[key];
+    setupMinecraftWorlds(data);
     document.getElementById('minecraft-status').textContent = `配置状态：${data.effective_state}；身体：${data.runtime.connection_state}；共玩：${data.runtime.active ? '进行中' : '未开始'}`;
     watchMinecraftReaction(data.runtime, data.configured);
     void loadMinecraftWardrobe(data.runtime.appearance);
@@ -30,6 +62,7 @@ async function loadMinecraftPage() {
 }
 
 async function saveMinecraftSettings() {
+  if (!mcEl('world_id').reportValidity()) return;
   const body = {};
   for (const key of MC_BOOLEAN_FIELDS) body[key] = document.getElementById('mc-' + key).checked;
   for (const key of MC_NUMBER_FIELDS) {

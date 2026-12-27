@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import secrets
 import subprocess
 from urllib.parse import urlsplit
 import sys
@@ -27,6 +28,12 @@ def launch(cfg, *, uid, gid):
     if not safe_write_json(player_file, players, keep_bak=False):
         raise OSError("Cannot prepare allowlist")
     env = dict(os.environ, MC_EULA="TRUE", MC_SERVICE_UID=str(uid), MC_SERVICE_GID=str(gid),
+               MC_MODE=cfg.game_mode, MC_DIFFICULTY=cfg.difficulty,
+               MC_PVP=str(cfg.pvp).lower(), MC_FORCE_GAMEMODE=str(cfg.force_gamemode).lower(),
+               MC_GENERATE_STRUCTURES=str(cfg.generate_structures).lower(),
+               MC_LEVEL_TYPE="minecraft:" + cfg.level_type,
+               # The shared server.properties may still contain the previous world's seed.
+               MC_SEED=cfg.seed.strip() or str(secrets.randbits(63)),
                MC_LEVEL=cfg.world_id, MC_PLAYERS_FILE=str(player_file),
                MINECRAFT_BRIDGE_PORT=str(urlsplit(cfg.bridge_url).port),
                MINECRAFT_BRIDGE_TOKEN_FILE=str(token_file().resolve()))
@@ -50,6 +57,7 @@ def local():
         if result.returncode or (cmd[1] == "info" and result.stdout.strip() != "linux"):
             raise ValueError("请启动 Docker Desktop，切换到 Linux 容器并等待引擎就绪。")
     print(f"本机双人私服 · Java {cfg.version} · 存档 {cfg.world_id}")
+    print(f"{cfg.game_mode} · {cfg.difficulty} · PVP {'开' if cfg.pvp else '关'} · 新档地形 {cfg.level_type}")
     print(f"玩家 {cfg.owner_name}  /  角色 {cfg.username}")
     print("将启动或重建本机私服与桥，已有连接会断开。离线私服仅供本人在可信电脑使用。")
     print("请阅读 https://www.minecraft.net/eula")

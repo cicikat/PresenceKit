@@ -125,8 +125,23 @@
   <button type="button" class="btn btn-ghost" data-action="minecraftPrivatePreset">填入双人私服设置</button>
   <div class="form-row">
     <label class="field"><span>我的 Java 玩家名（离线服自动计算 UUID）</span><input id="mc-owner_name" type="text" maxlength="16" autocomplete="off"></label>
-    <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" type="text" maxlength="48"></label>
+    <label class="field"><span>世界配置</span><select id="mc-world-list"></select></label>
   </div>
+  <label class="field"><span>存档代号（字母、数字、下划线或短横线）</span><input id="mc-world_id" type="text" required pattern="[A-Za-z0-9_\-]{1,48}" maxlength="48"></label>
+  <div class="form-row">
+    <label class="field"><span>游戏模式</span><select id="mc-game_mode"><option value="survival">生存</option><option value="creative">创造</option><option value="adventure">冒险</option><option value="spectator">旁观</option></select></label>
+    <label class="field"><span>难度</span><select id="mc-difficulty"><option value="peaceful">和平</option><option value="easy">简单</option><option value="normal">普通</option><option value="hard">困难</option></select></label>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="mc-force_gamemode">两人登录时统一使用所选模式（切换老玩家模式时勾选）</label>
+  <label class="checkbox-row"><input type="checkbox" id="mc-pvp">允许玩家互相攻击（PVP）</label>
+  <h4>新世界生成</h4>
+  <div class="form-row">
+    <label class="field"><span>地形</span><select id="mc-level_type"><option value="normal">默认</option><option value="flat">超平坦</option><option value="large_biomes">巨型生物群系</option><option value="amplified">放大化</option></select></label>
+    <label class="field"><span>世界种子</span><input type="text" id="mc-seed" maxlength="128" placeholder="留空随机，支持数字或文字"></label>
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="mc-generate_structures">生成村庄等建筑</label>
+  <p>新建请用未用过的代号。同名会加载旧档，生成选项不会重做已有地图。列表只记录面板保存的配置。</p>
+  <p id="mc-world-status" role="status"></p>
   <div class="form-row">
     <button type="button" class="btn btn-ghost" data-action="initializeMinecraftBridge">生成桥接密钥</button>
     <button type="button" class="btn btn-ghost" data-action="checkMinecraftBridge">检查桥接连接</button>

@@ -39,7 +39,10 @@ def view():
         world = minecraft_world.summary(uid, char_id, cfg)
     except (MinecraftError, OSError, ValueError, KeyError):
         world = {}
-    return {"progress": world, "configured": cfg.model_dump(), "effective_state": readiness(cfg) if observed["worker_alive"] else "worker_offline",
+    profiles = dict(get_config().get("minecraft_world_profiles", {}))
+    profiles[cfg.world_id] = cfg.world_options()
+    return {"world_profiles": profiles, "world_apply_mode": "private_launcher",
+            "progress": world, "configured": cfg.model_dump(), "effective_state": readiness(cfg) if observed["worker_alive"] else "worker_offline",
             "apply_mode": "hot_reload", "runtime": observed, "bridge_key_ready": bool(bridge_token()),
             "defaults": MinecraftSettings().model_dump(), "routing": route_view()}
 
@@ -165,6 +168,9 @@ async def put_settings(body: MinecraftSettingsUpdate, auth=Depends(require_scope
             await get_service().close("settings_changed")
         except MinecraftError:
             pass
+    profiles = full.setdefault("minecraft_world_profiles", {})
+    profiles[old.world_id] = old.world_options()
+    profiles[body.world_id] = body.world_options()
     full["minecraft"] = updated
     write_config_file(CONFIG_FILE, full)
     from core.config_loader import reload_config

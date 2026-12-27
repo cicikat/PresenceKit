@@ -80,6 +80,17 @@ def test_private_launcher_uses_saved_names_port_and_explicit_consent(monkeypatch
     private.local()
     assert calls[0]["MINECRAFT_BRIDGE_PORT"] == "3310"
     assert calls[0]["MC_LEVEL"] == "other"
+    assert calls[0]["MC_MODE"] == "survival"
+    assert calls[0]["MC_SEED"].isdigit()
+    cfg.update(world_id="flat2", game_mode="creative", difficulty="peaceful", pvp=True,
+               seed="-9223372036854775808", level_type="flat", generate_structures=False, force_gamemode=True)
+    private.local()
+    assert {k: v for k, v in calls[1].items() if k in {
+        "MC_LEVEL", "MC_MODE", "MC_LEVEL_TYPE", "MC_SEED", "MC_PVP", "MC_DIFFICULTY",
+        "MC_GENERATE_STRUCTURES", "MC_FORCE_GAMEMODE"}} == {
+        "MC_LEVEL": "flat2", "MC_MODE": "creative", "MC_LEVEL_TYPE": "minecraft:flat",
+        "MC_SEED": cfg["seed"], "MC_PVP": "true", "MC_DIFFICULTY": "peaceful",
+        "MC_GENERATE_STRUCTURES": "false", "MC_FORCE_GAMEMODE": "true"}
     assert [p["name"] for p in json.loads((tmp_path / ".env.minecraft.players.json").read_text())] == [
         "FixtureOwner", "FixtureBody"]
 
