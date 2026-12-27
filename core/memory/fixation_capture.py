@@ -3,7 +3,6 @@ core/memory/fixation_capture.py — fixation 阶段 1：实时捕获与重试（
 """
 
 import time
-
 from core.memory.source_policy import ECHO_SOURCES
 from core.error_handler import log_error
 from core.memory.scope import MemoryScope

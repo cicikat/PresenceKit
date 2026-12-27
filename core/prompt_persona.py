@@ -142,10 +142,8 @@ def build_persona_head(state) -> None:
         _owner = str(_continuity_config().get("scheduler", {}).get("owner_id") or "")
         if _owner and _owner == str(user_id):
             from core.gaming.catalog import ACTIVITIES
-            from core.gaming.recall import prompt_references
-            for kind, reference in prompt_references(_owner, char_id):
-                messages.append({"role": "system", "_layer": f"{kind}_recall", "_drop_priority": 10,
-                                 "content": reference})
+            from core.gaming.recall import prompt_layers
+            messages.extend(prompt_layers(_owner, char_id))
             _sessions = [item for item in list_sessions(_owner, char_id, limit=3, active_only=True)["items"]
                          if item.get("activity_id") not in ACTIVITIES]
             if _sessions:

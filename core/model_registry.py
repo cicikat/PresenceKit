@@ -3,8 +3,7 @@
 Owns ModelClient construction, param merging, provider whitelist filtering,
 and routing from a required `model_presets` block.
 
-Phase 1: core logic (registry, param merge, routing).
-Phase 2: prompt_style wiring is done in llm_client.
+Prompt style wiring lives in llm_client.
 """
 from __future__ import annotations
 

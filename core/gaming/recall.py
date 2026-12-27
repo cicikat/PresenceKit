@@ -77,3 +77,9 @@ def prompt_references(uid, char_id):
                   for item in rows if item.get("_source") == game.echo]
         if recent:
             yield kind, frame(game, {"游戏回忆·不作为现实事实": recent})
+
+
+def prompt_layers(uid, char_id):
+    for kind, reference in prompt_references(uid, char_id):
+        yield {"role": "system", "_layer": f"{kind}_recall", "_drop_priority": 10,
+               "content": reference}
