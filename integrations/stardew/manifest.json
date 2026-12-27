@@ -1,7 +1,7 @@
 {
   "Name": "Emerald Companion",
   "Author": "Emerald Presence",
-  "Version": "0.2.0",
+  "Version": "0.2.1",
   "Description": "Meet Ye Xuan in town and at the island resort. F8 opens the companion phone.",
   "UniqueID": "EmeraldPresence.Companion",
   "EntryDll": "EmeraldCompanion.dll",

@@ -2,11 +2,12 @@
 
 适用于星露谷 1.6 和 SMAPI 4。当前为主玩家提供陪伴，不接管农夫。复用[既有事件协议](../../docs/contracts/external-companion-contract.md)，切换存档时建立新会话。
 
-1. 将包含 EmeraldCompanion.dll、manifest.json 和 assets 文件夹 的 EmeraldCompanion 文件夹放到游戏的 Mods 目录。源码构建需要 .NET SDK 和本机安装的游戏与 SMAPI，在本目录运行以下命令。
+1. 将 EmeraldCompanion.dll 和 manifest.json 放到游戏的 Mods/EmeraldCompanion 目录。源码构建需要 .NET SDK 和本机安装的游戏与 SMAPI，在本目录运行以下命令。
    ```powershell
    dotnet build -c Release "-p:GamePath=<游戏安装目录>"
    ```
-   从 bin/Release/net6.0 取上述文件和 assets 目录。
+   从 bin/Release/net6.0 取上述两个文件。私人贴图不随源码或构建分发。
+   在管理面板「行为设置 → 陪玩游戏识别 → 星露谷物语 → 私人立绘」上传透明 PNG 或贴图 ZIP。日常与姜岛行走图分别为 64×128 和 64×160，两套头像均为 128×256，姜岛头像请在文件名加 _Beach 或指定用途。检查预览，保存后下载外观包，解压到 Mods 合并同名文件夹，再重启游戏。面板保存到后端 userdata/stardew/art.json，远程面板不会直接改写游戏电脑。没有完整贴图时仅启用手机和通信。
 2. 在后端管理面板打开「行为设置 → 陪玩游戏识别 → 星露谷物语」。填写游戏电脑可达的后端根地址。本机打开面板时可留空沿用当前地址，远程使用 HTTPS。点击下载，将 pairing.json 放在 DLL 旁边。密钥仅用于陪伴，勿分享此文件。设备更换后在密钥管理撤销旧密钥。
 3. 通过 SMAPI 载入农场。新的一天会上报一次事件，是否主动回复由角色决定。按 F8 打开小手机，回车或点击发送，滚轮查看最近 60 条记录，回到标题时清空。面板「查看最近通信」显示事件时间，不代表在线。
 4. 本地分屏加入第二个农夫后，主玩家按 F9 检查两个屏幕是否对应不同农夫。该检查只读取身份。未验证独立输入前不启用自动跟随或浇水。

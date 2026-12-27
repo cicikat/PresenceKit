@@ -18,7 +18,10 @@ public sealed class ModEntry : Mod
 
     public override void Entry(IModHelper helper)
     {
-        helper.Events.Content.AssetRequested += (_, e) => YeXuan.Load(helper, e);
+        if (YeXuan.HasArt(helper))
+            helper.Events.Content.AssetRequested += (_, e) => YeXuan.Load(helper, e);
+        else
+            Monitor.Log("未安装角色贴图。请在管理面板导出外观包，解压到 Mods 后重启。F8 手机仍可用。", LogLevel.Warn);
         helper.Events.GameLoop.SaveLoaded += (_, _) => {
             if (!Context.IsMainPlayer) return;
             Reset();

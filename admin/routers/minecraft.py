@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from admin.auth import require_scopes
+from admin.routers.game_art import router as art_router
 from admin.config_control import read_config_file, write_config_file
 from core.activity import minecraft_wardrobe as wardrobe
 from core.activity.minecraft import MinecraftError, get_service, public_receipt
@@ -16,6 +17,7 @@ from core.config_loader import get_config, get_config_path
 
 router = APIRouter()
 control_router = APIRouter()
+control_router.include_router(art_router)
 CONFIG_FILE = get_config_path()
 
 

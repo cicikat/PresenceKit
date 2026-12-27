@@ -80,3 +80,9 @@ dist/
 /presencekit-data-*.zip.partial
 # 含个人机器路径与用户名的本地权限列表，非团队共享配置
 .claude/settings.json
+
+# Private game art is installed separately from source and release builds.
+/integrations/stardew/assets/
+/integrations/stardew/**/*.aseprite
+/integrations/minecraft/**/*.bbmodel
+/integrations/minecraft/**/avatars/

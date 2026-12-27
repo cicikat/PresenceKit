@@ -11,6 +11,15 @@ namespace EmeraldPresence;
 internal static class YeXuan
 {
     internal const string Id = "EmeraldPresence_YeXuan";
+    internal static bool HasArt(IModHelper helper)
+    {
+        foreach (var folder in new[] { "Characters", "Portraits" })
+        foreach (var suffix in new[] { "", "_Beach" })
+            if (!System.IO.File.Exists(System.IO.Path.Combine(helper.DirectoryPath, "assets", folder, $"YeXuan{suffix}.png")))
+                return false;
+        return true;
+    }
+
     static CharacterData Resident() => new()
     {
         DisplayName = "叶瑄", Gender = Gender.Male, Manner = NpcManner.Polite,

@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'mc-worlds-1227-v2';
+const ADMIN_UI_FRAGMENT_VERSION = 'game-art-01';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

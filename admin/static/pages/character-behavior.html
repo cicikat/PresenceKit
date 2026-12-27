@@ -68,7 +68,7 @@
 <section class="card behavior-section" data-layout-key="coplay-config">
   
   <div class="cardhead"><h2 data-i18n="nav.page.coplay-config">陪玩游戏识别</h2></div><div class="behavior-section-body cardbody">
-  <div class="card"><div class="cardhead"><h3>星露谷物语 · 仅陪伴</h3></div><div class="cardbody">
+  <div class="card"><div class="cardhead"><h3>星露谷物语 · 村民与手机</h3></div><div class="cardbody">
     <p>安装 Emerald Companion 模组后，下载配对文件并放入 Mods/EmeraldCompanion 文件夹，再用 SMAPI 启动游戏。每次下载会创建独立的陪伴密钥，可在密钥管理中撤销。</p>
     <label class="field"><span>游戏电脑访问后端的地址</span><input id="sv-url" type="url" placeholder="http://127.0.0.1:8000"></label>
     <div class="form-row">
@@ -76,6 +76,23 @@
       <button type="button" class="btn btn-ghost" data-action="checkStardewEvents">查看最近通信</button>
     </div>
     <p id="sv-status" role="status"></p>
+    <h4>私人立绘</h4>
+    <p>多选 PNG 或上传贴图 ZIP。行走图按尺寸识别，姜岛头像文件名请带 _Beach，也可以手动指定用途。</p>
+    <div class="form-row">
+      <label class="field"><span>贴图用途</span><select id="sv-art-slot" data-change-action="inspectStardewArt">
+        <option value="auto">自动识别</option><option value="Characters">日常行走</option>
+        <option value="Characters_Beach">姜岛行走</option><option value="Portraits">日常头像</option>
+        <option value="Portraits_Beach">姜岛头像</option>
+      </select></label>
+      <label class="field"><span>选择贴图</span><input type="file" multiple accept=".png,.zip" id="sv-art-files" data-change-action="inspectStardewArt"></label>
+    </div>
+    <div id="sv-art-preview" class="form-row"></div>
+    <div class="form-row">
+      <button type="button" class="btn btn-ghost" data-action="readStardewArt">查看已保存</button>
+      <button type="button" class="btn btn-primary" id="sv-art-save" disabled data-action="saveStardewArt">保存立绘</button>
+      <button type="button" class="btn btn-ghost" id="sv-art-download" data-action="exportStardewArt">下载外观包</button>
+    </div>
+    <p id="sv-art-note" role="status">外观包解压到游戏 Mods 目录后重启游戏。</p>
   </div></div>
 <div class="card"><div class="cardhead"><h3><span data-i18n="setup.coplay.title">Coplay 后台游戏检测白名单</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
         
@@ -152,6 +169,11 @@
 <div class="card"><div class="cardhead"><h3>双人衣柜 · Figura</h3>
   <button type="button" class="btn btn-ghost btn-sm" data-action="scanMinecraftWardrobe">扫描并导入本机衣柜</button>
 </div><div class="cardbody">
+  <div class="form-row">
+    <label class="field"><span>导入单套 Figura ZIP 或内嵌贴图的 .bbmodel</span><input type="file" id="mc-art-file" accept=".zip,.bbmodel" data-change-action="uploadMinecraftOutfit"></label>
+    <label class="field"><span>导入单套 Figura 文件夹</span><input type="file" id="mc-art-folder" webkitdirectory multiple data-change-action="uploadMinecraftOutfit"></label>
+  </div>
+  <p id="mc-art-note" role="status"></p>
   <p id="mc-wardrobe-status" role="status">正在读取本机实例…</p>
   <label class="field"><span>游戏实例</span><select id="mc-instance" data-change-action="showMinecraftOutfits"></select></label>
   <div class="form-row">
@@ -512,4 +534,3 @@
   </div></div>
   </div>
 </section>
-
