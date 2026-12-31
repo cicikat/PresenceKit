@@ -118,6 +118,7 @@ class QQService:
     def __init__(self, handler, *, connector=None):
         from core import qq_adapter
         self.handler = handler
+        self.social_inbox = None  # Registered only by an explicitly authorized adapter.
         self.connector = connector or qq_adapter.connect_and_listen
         self.running = False
         self.task = None

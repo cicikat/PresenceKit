@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'game-hub-1227';
+const ADMIN_UI_FRAGMENT_VERSION = 'social-1231';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

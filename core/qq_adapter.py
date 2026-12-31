@@ -579,7 +579,7 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
         _pending_responses.pop(echo, None)
 
 
-async def _handle_raw_message(raw_str: str):
+async def _handle_raw_message(raw_str: str, *, social=None, connection=None):
     """解析原始 WebSocket 消息，优先匹配 pending 请求，再分发为事件"""
     try:
         raw = json.loads(raw_str)
@@ -594,6 +594,12 @@ async def _handle_raw_message(raw_str: str):
             fut.set_result(raw)
         return  # 不再作为消息事件分发
 
+    # A selected external session owns group frames, even when admission fails.
+    # Never fall through to a second generation pipeline.
+    if social is not None and (raw.get("message_type") == "group"
+                               or raw.get("notice_type") == "group_recall"):
+        social.enqueue(connection, raw)
+        return
     message = _parse_event(raw)
     if message and _message_callback:
         await _message_callback(message)
