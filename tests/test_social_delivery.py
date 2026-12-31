@@ -14,7 +14,7 @@ def prepare(fixture, mode="mentions", mention=True):
     outbound = ["reply_only"]
     delivery = SilentDelivery(role, lambda: outbound[0])
     private = SimpleNamespace(name="speaker", personality="private-marker", system_prompt="private-card")
-    delivery.configure(ROOM, PublicView.conservative(private), mode)
+    delivery.configure(ROOM, PublicView.for_character(private, ROOM.character), mode)
     key = role.choose(ROOM, seq, Situation("art", "friend", "quiet", "normal"), lambda _: "reply")
     return delivery, key, seq, outbound
 
@@ -40,7 +40,7 @@ def test_public_reply_and_name(conversation, approved):
 
 
 @pytest.mark.parametrize("response", [None, {}, {"text": ""}, {"text": "[CQ:at,qq=all]"},
-                                      {"text": "<tool_call>"}, {"text": "hi", "address": "private"},
+                                      {"text": "<tool_call>"}, {"text": "hi", "address": {"type": "at"}},
                                       {"text": "hi", "target": "other"}])
 def test_silence_or_unsafe_output(conversation, response):
     delivery, key, _, _ = prepare(conversation)
@@ -55,7 +55,7 @@ def test_stale_drafts_never_send(conversation, change):
     draft = delivery.generate(key, lambda _: {"text": "ok"})
     assert draft
     if change == "timeout":
-        now[0] += 121
+        now[0] = 1800
     elif change == "revoke":
         add("msg", "owner", "", withdrawn=True)
     elif change == "role":
@@ -95,11 +95,15 @@ def test_alias_revoked_elsewhere(conversation):
     assert not delivery.frames
 
 
-def test_old_message_cannot_restart_reply_window(conversation):
+def test_authorized_reply_survives_thinking_time(conversation):
     delivery, key, seq, _ = prepare(conversation)
     conversation[2][0] += 130
     again = delivery.role.choose(ROOM, seq, Situation("art", "", "", ""), lambda _: "reply")
-    assert not delivery.generate(again, lambda _: {"text": "old"})
+    text = "甲" * 501 + "\n👩‍🎨 @朋友 ＠all a@example.com"
+    draft = delivery.generate(again, lambda _: {"text": text, "address": "两位"})
+    assert delivery.simulate(draft) == "confirmed"
+    assert delivery.frames == [(ROOM, "msg", "art", "两位，" + text)]
+    assert not delivery.generate(key, lambda _: {"text": "old"})
 
 
 def test_profile_changed_during_generation(conversation):
@@ -112,7 +116,7 @@ def test_profile_changed_during_generation(conversation):
     assert delivery.generate(key, model) is None
 
 
-@pytest.mark.parametrize("bad", ["＠all", "［ＣＱ：at,qq=all］", " \t ", "a\x7fb"])
+@pytest.mark.parametrize("bad", ["\ud800", "［ＣＱ：at,qq=all］", " \t ", "a\x7fb"])
 def test_unsafe_unicode_and_empty_body(conversation, bad):
     delivery, key, seq, _ = prepare(conversation)
     delivery.api.remember(ROOM, seq, "name", "friend")

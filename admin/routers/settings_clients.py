@@ -1,6 +1,6 @@
 """Connection settings without local installation paths or credential exposure."""
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from typing import Literal
 from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
@@ -12,7 +12,24 @@ router = APIRouter()
 router.include_router(social_review.router)
 
 
+class QQLimits(BaseModel, extra="forbid"):
+    owner: StrictInt | None = Field(None, gt=0)
+    group: StrictInt | None = Field(None, gt=0)
+    groups: StrictInt | None = Field(None, gt=0)
+    guest: StrictInt | None = Field(None, gt=0)
+
+
+class PublicProfile(BaseModel, extra="forbid"):
+    character: str
+    traits: str = ""
+    style: str = ""
+    interests: str = ""
+    stance: str = ""
+
+
 class ClientSettings(BaseModel):
+    qq_limits: QQLimits | None = None
+    qq_profile: PublicProfile | None = None
     desktop: bool | None = None
     mobile: bool | None = None
     mobile_realtime: bool | None = None
@@ -37,7 +54,12 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
     from core.mobile_realtime import enabled as realtime_enabled
     from core import qq_adapter, qq_guard
     guard = qq_guard.snapshot(qq_adapter._self_id) if qq_adapter._self_id else None
-    return {"qq_guard": guard, "qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
+    from core.character_context import configured_character_id
+    character = configured_character_id()
+    qq = cfg.get("qq") or {}
+    profile = (qq.get("public_profiles") or {}).get(character) or {}
+    return {"qq_limits": qq.get("limits") or {}, "qq_profile": {**profile, "character": character},
+            "qq_guard": guard, "qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
             "effective": realtime_enabled(), "mode": "final_only", "default": True},
             "qq_host": cfg.get("qq", {}).get("host", "127.0.0.1"),
             "qq_port": cfg.get("qq", {}).get("port", 3001),
@@ -49,6 +71,19 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
 @router.put("/settings/clients")
 async def put_settings(body: ClientSettings, auth=Depends(require_scopes("admin"))):
     cfg = read_config_file(get_config_path())
+    if body.qq_profile is not None:
+        from core.character_context import configured_character_id
+        char_id = body.qq_profile.character
+        if not char_id or char_id != configured_character_id():
+            raise HTTPException(409, "当前角色已变化，请刷新后再保存")
+        fields = body.qq_profile.model_dump(exclude={"character"})
+        profiles = cfg.setdefault("qq", {}).setdefault("public_profiles", {})
+        if any(fields.values()):
+            profiles[char_id] = fields
+        else:
+            profiles.pop(char_id, None)
+    if body.qq_limits is not None:
+        cfg.setdefault("qq", {})["limits"] = body.qq_limits.model_dump(exclude_none=True)
     if body.mobile_realtime is not None:
         cfg.setdefault("mobile_realtime", {})["enabled"] = body.mobile_realtime
     for name in ("desktop", "mobile"):

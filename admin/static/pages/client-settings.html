@@ -14,6 +14,24 @@
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only" data-i18n="readiness.only_reply_to_the_current_qq_conversation_default">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all" data-i18n="readiness.receive_broadcasts_from_all_channels_legacy_behavior">接收所有通道广播（旧行为）</option></select></label>
   <button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_delivery_mode">保存 QQ 发送模式</button>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_group" data-action="toggleClientChannel" data-action-args='["qq_group"]'><span>开启群聊回复</span> <small id="client-qq_group-state"></small></label>
+  <h4 data-i18n="social.qq.limits">防刷屏额度（每分钟发送次数）</h4>
+  <p data-i18n="social.qq.nolimit" class="muted">留空不额外限次。单群和全部群聊的额度同时生效。</p>
+  <div class="pk-detail-fields">
+    <label class="field"><span data-i18n="social.qq.limit.owner">主用户私聊</span><input type="number" min="1" step="1" id="qq-limit-owner"></label>
+    <label class="field"><span data-i18n="social.qq.limit.guest">每位外部联系人私聊</span><input type="number" min="1" step="1" id="qq-limit-guest"></label>
+    <label class="field"><span data-i18n="social.qq.limit.group">每个群</span><input type="number" min="1" step="1" id="qq-limit-group"></label>
+    <label class="field"><span data-i18n="social.qq.limit.groups">全部群聊</span><input type="number" min="1" step="1" id="qq-limit-groups"></label>
+  </div>
+  <p id="qq-limit-state" class="muted"></p>
+  <h4><span data-i18n="social.qq.public">公开角色资料</span> · <span id="qq-profile-role"></span></h4>
+  <p data-i18n="social.qq.publicNote" class="muted">用于 QQ 群和外部联系人私聊。留空时只带入角色名。</p>
+  <div class="pk-detail-fields">
+    <label class="field"><span data-i18n="social.qq.traits">性格</span><textarea rows="2" id="qq-profile-traits"></textarea></label>
+    <label class="field"><span data-i18n="social.qq.style">表达习惯</span><textarea rows="2" id="qq-profile-style"></textarea></label>
+    <label class="field"><span data-i18n="social.qq.interests">兴趣</span><textarea rows="2" id="qq-profile-interests"></textarea></label>
+    <label class="field"><span data-i18n="social.qq.stance">立场</span><textarea rows="2" id="qq-profile-stance"></textarea></label>
+  </div>
+  <button data-i18n="social.qq.save" type="button" class="btn btn-primary" data-action="saveQQPolicy">保存额度与公开资料</button>
   <h4 data-i18n="social.qq.title">QQ 群收件范围</h4>
   <p class="muted" data-i18n="social.qq.note">OneBot 是第三方桥。只收不发需要单独授权。完全停止 QQ 时连接也会关闭。</p>
   <p class="muted" data-i18n="social.qq.risk">优先使用已授权的官方机器人。第三方桥即使限流也可能受限。</p>

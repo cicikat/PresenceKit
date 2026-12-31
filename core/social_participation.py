@@ -27,13 +27,11 @@ class Proposal:
     revision: tuple
     epoch: int
     action: str
-    deadline: float
-    remaining: int
     control: int
 
 
 class Participation:
-    def __init__(self, topics: Topics, *, cooldown=60, relations=None):
+    def __init__(self, topics: Topics, *, relations=None):
         self.topics = topics
         self.policy = topics.policy
         self.api = topics.api
@@ -41,7 +39,6 @@ class Participation:
         if relations is not None and relations.policy is not self.policy:
             raise ValueError("foreign social context")
         self.relations = relations
-        self.cooldown = cooldown
         self.pending = {}
         self.memory = {}
         with self.box.transaction() as db:
@@ -64,14 +61,12 @@ class Participation:
             last = db.execute("SELECT at FROM social_last WHERE room=?", (room.key,)).fetchone()
             return turn, thread, ref, revision, self.policy._epoch(db), last[0] if last else None
 
-    def choose(self, room, seq, situation, decide, *, remember=False, _previous=None):
+    def choose(self, room, seq, situation, decide, *, remember=False):
         context = self._context(room, seq)
         if not context:
             return None
         turn, thread, source, revision, epoch, last = context
         now = self.box.clock()
-        deadline = _previous.deadline if _previous else now+120
-        remaining = _previous.remaining-1 if _previous else 2
         axes = self.relations.rebuild(room, turn.speaker)[1] if self.relations and turn.speaker else {}
         control = self.api.controls[room].revision
         material = self.policy._material(room, thread.ids, "read")
@@ -92,14 +87,10 @@ class Participation:
             with self.box.transaction() as db:
                 if self.policy._source(db, room, seq, "retain") == source:
                     self.memory[(room, seq)] = (source, epoch, control)
-        if decision in QUIET or self.box.clock() >= deadline:
-            return None
-        if decision == "wait" and remaining <= 0:
-            return None
-        if decision in SPEECH and last is not None and now-last < self.cooldown:
+        if decision in QUIET:
             return None
         key = secrets.token_urlsafe()
-        self.pending[key] = Proposal(room, seq, source, revision, epoch, decision, deadline, remaining, control)
+        self.pending[key] = Proposal(room, seq, source, revision, epoch, decision, control)
         return key
 
     async def remember_impression(self, room, seq, model, **selectors):
@@ -120,8 +111,7 @@ class Participation:
 
     def state(self, handle):
         proposal = self.pending.get(handle)
-        if (not proposal or self.box.clock() >= proposal.deadline
-                or self.api.controls[proposal.room].revision != proposal.control):
+        if not proposal or self.api.controls[proposal.room].revision != proposal.control:
             self.cancel(handle)
             return "cancelled"
         room, seq = proposal.room, proposal.seq
@@ -140,9 +130,7 @@ class Participation:
         if self.state(handle) not in ("updated", "waiting"):
             return None
         previous = self.pending.pop(handle)
-        if previous.remaining <= 0:
-            return None
-        return self.choose(previous.room, previous.seq, situation, decide, _previous=previous)
+        return self.choose(previous.room, previous.seq, situation, decide)
 
     def take(self, handle):
         """Single use, immediately before simulated delivery. Updates invalidate the old draft."""
@@ -155,8 +143,5 @@ class Participation:
             room = proposal.room
             if self.policy._source(db, room, proposal.seq, "repeat") != proposal.source:
                 return None
-            if not db.execute("""INSERT INTO social_last VALUES(?,?) ON CONFLICT(room)
-                    DO UPDATE SET at=excluded.at WHERE at<=?""",
-                    (room.key, now, now-self.cooldown)).rowcount:
-                return None
+            db.execute("INSERT OR REPLACE INTO social_last VALUES(?,?)", (room.key, now))
         return proposal

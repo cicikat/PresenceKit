@@ -48,7 +48,7 @@ def accept(tg, attention, update):
 def prepare(tg, attention, n=1):
     seq = accept(tg, attention, message(n))
     assert tg.channels.contact(ROOM, seq)
-    role = Participation(Topics(attention.policy), cooldown=0)
+    role = Participation(Topics(attention.policy))
     delivery = SilentDelivery(role, lambda: "reply_only", telegram=tg)
     delivery.configure(ROOM, PublicView("speaker"), "mentions")
     handle = role.choose(ROOM, seq, Situation("books", "peer", "quiet", "awake"), lambda _: "reply")

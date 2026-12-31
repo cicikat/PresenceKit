@@ -86,7 +86,7 @@ class Guests:
             if raw.get("post_type") == "notice" and raw.get("notice_type") == "friend_recall":
                 self.api.box.receive(TextEvent(room, mid, uid, "", withdrawn=True))
                 continue
-            if raw.get("post_type") != "message" or not self._eligible(sender):
+            if raw.get("post_type") != "message" or qq_adapter.automatic_event(raw) or not self._eligible(sender):
                 continue
             subtype = raw.get("sub_type")
             if sender.kind == "temporary":
@@ -165,10 +165,6 @@ class Guests:
         if not key or self._context(room, seq) != context:
             self.delivery.cancel(key)
             return None
-        if len(self.handles) >= 256:
-            oldest = next(iter(self.handles))
-            self.handles.pop(oldest)
-            self.delivery.cancel(oldest)
         self.handles[key] = (room, seq, context)
         return key
 

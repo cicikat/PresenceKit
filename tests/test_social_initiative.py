@@ -75,7 +75,7 @@ def test_group_inflight_recheck(letters, change, monkeypatch):
         env.api.restrict(GROUP, Controls(1, simulation=False))
         env.api.restrict(GROUP, Controls(2))
     elif change == "expired":
-        env.now[0] += 121
+        env.now[0] = 20001
     elif change == "stop":
         env.api.stop_contact(actor_key(GROUP, "22"))
     elif change == "pause":
@@ -97,8 +97,7 @@ def test_group_inflight_recheck(letters, change, monkeypatch):
     assert not env.owner
 
 
-def test_role_choice_cooldown_and_unknown(letters, monkeypatch):
-    real_time = qq_guard.time.time()
+def test_role_choice_after_unknown_does_not_replay_previous_draft(letters):
     env = letters
     service = setup(env)
     seq = agreement(env)
@@ -116,10 +115,11 @@ def test_role_choice_cooldown_and_unknown(letters, monkeypatch):
     assert not service.simulate(key)
     service = restart(env)
     agreement(env, 2)
-    assert not cycle(service, pytest.fail)
-    env.now[0] += service.role.cooldown
-    monkeypatch.setattr(qq_guard.time, "time", lambda: real_time+service.role.cooldown+1)
-    assert service.simulate(cycle(service), outcome="confirmed") == "confirmed"
+    assert not service.simulate(key)
+    next_key = cycle(service)
+    env.now[0] += 121
+    assert service.simulate(next_key, outcome="confirmed") == "confirmed"
+    assert service.frames == [(GROUP, "group", "想聊聊最近看的书吗？")]
     assert not env.owner and not env.guests.delivery.frames
 
 

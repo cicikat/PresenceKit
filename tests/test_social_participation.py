@@ -45,20 +45,21 @@ def test_generation_interrupted_only_by_relevant_update(conversation, answer):
         assert not updated
     else:
         assert role.take(updated).action == "join"
-        assert not role.choose(room, later, STATE, lambda _: "join")
+        followup = role.choose(room, later, STATE, lambda _: "join")
+        assert role.take(followup).seq == later
 
 
-def test_deadline_wait_budget_and_recall(conversation):
+def test_wait_reassessment_and_recall(conversation):
     topics, add, now = conversation
     room = next(iter(topics.api.grants))
     seq = add("1", "owner", "test")
     role = Participation(topics)
     key = role.choose(room, seq, STATE, lambda _: "wait")
     key = role.reconsider(key, STATE, lambda _: "wait")
-    assert role.reconsider(key, STATE, lambda _: "wait") is None
-    key = role.choose(room, seq, STATE, lambda _: "reply")
+    key = role.reconsider(key, STATE, lambda _: "wait")
     now[0] += 121
-    assert not role.take(key)
+    assert role.state(key) == "waiting"
+    assert role.take(role.reconsider(key, STATE, lambda _: "reply")).seq == seq
     key = role.choose(room, seq, STATE, lambda _: "decline")
     add("1", "owner", "", withdrawn=True)
     assert not role.take(key)

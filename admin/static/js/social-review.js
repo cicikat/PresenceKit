@@ -1,7 +1,6 @@
 // Operator-only metadata. No body preview or role actions.
 let socialRequest = 0;
-async function loadSocialReview(selected = '', notice = '') {
-  const root = document.getElementById('social-review');
+async function loadSocialReview(root, selected = '', notice = '') {
   if (!root) return;
   const request = ++socialRequest;
   const english = document.documentElement.lang.startsWith('en');
@@ -27,7 +26,7 @@ async function loadSocialReview(selected = '', notice = '') {
     b.addEventListener('click', action);
   }
   root.replaceChildren();
-  button(root, tr('刷新回放','Refresh activity'), () => loadSocialReview(selected));
+  button(root, tr('刷新回放','Refresh activity'), () => loadSocialReview(root, selected));
   const status = add(root, 'p', tr('读取中…','Loading…'), 'muted');
   let data;
   try { data = await api('GET','/settings/social'); }
@@ -74,9 +73,9 @@ async function loadSocialReview(selected = '', notice = '') {
       panel.inert = true;
       try {
         const result = await api('POST','/settings/social',{room:room.id,action,...args});
-        await loadSocialReview(room.label, tr('已更新，影响数量 ','Updated, affected ')+result.affected);
+        await loadSocialReview(root, room.label, tr('已更新，影响数量 ','Updated, affected ')+result.affected);
       } catch {
-        await loadSocialReview(room.label, tr('操作未确认，请核对最新状态。','Change unconfirmed. Check current state.'));
+        await loadSocialReview(root, room.label, tr('操作未确认，请核对最新状态。','Change unconfirmed. Check current state.'));
       }
     }
     button(row,tr('保存限制','Save limits'),() => {

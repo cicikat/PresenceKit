@@ -14,6 +14,7 @@ const base = process.env.ADMIN_TEST_URL;
     const writes = [];
     let sticker = {enabled: true, trigger_prob: 0.06};
     const profile = {chat: 'main'};
+    let policy = {qq_limits:{}, qq_profile:{character:'fixture_character'}};
     let needsSetup = false;
     let oauth = {configured:false, source:'none', client_secret_set:false};
     let language = 'zh';
@@ -29,7 +30,9 @@ const base = process.env.ADMIN_TEST_URL;
       const body = request.postDataJSON();
       if (method !== 'GET') writes.push({path:url.pathname, method, body});
       if (url.pathname === '/settings/clients') {
-        data = {clients:{qq:{}, desktop:{}, mobile:{}}, qq_guard:{account:'11', denied:7, stops:[]}};
+        if (method === 'PUT') policy = {...policy, ...body};
+        data = {...policy, clients:{qq:{effective_state:'connected'}, desktop:{}, mobile:{}},
+          qq_guard:{account:'11', denied:7, stops:[], outcomes:[{target:'g:33', reason:'format', at:100}]}};
       } else if (url.pathname === '/settings/feature-flags') {
         data = {flags:{}};
       } else if (url.pathname === '/settings/clients/qq-guard') {
@@ -86,6 +89,23 @@ const base = process.env.ADMIN_TEST_URL;
     await active('overview');
     await page.evaluate(() => gotoSection('client-settings', 'client-qq-scope'));
     const guard = page.locator('#qq-guard');
+    await guard.getByText(/g:33.*格式拒绝/).waitFor();
+    await page.locator('#qq-limit-state').filter({hasText:'未设额外额度'}).waitFor();
+    await page.locator('#qq-limit-group').fill('9');
+    await page.locator('#qq-profile-interests').fill('装帧');
+    await page.locator('[data-action="saveQQPolicy"]').click();
+    await page.locator('#qq-limit-state').filter({hasText:'每个群 9'}).waitFor();
+    assert.deepEqual(writes.find(w => w.path === '/settings/clients' && w.method === 'PUT').body, {
+      qq_limits:{group:9}, qq_profile:{character:'fixture_character', traits:'', style:'', interests:'装帧', stance:''},
+    });
+    await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => gotoSection('client-settings', 'client-qq-scope'));
+    await page.locator('#qq-limit-state').filter({hasText:'每个群 9'}).waitFor();
+    assert.equal(await page.locator('#qq-profile-interests').inputValue(), '装帧');
+    await page.locator('#qq-limit-group').fill('');
+    await page.locator('[data-action="saveQQPolicy"]').click();
+    await page.locator('#qq-limit-state').filter({hasText:'未设额外额度'}).waitFor();
+    await page.locator('[data-layout-key="client-qq-scope"]').screenshot({path:'.tmp/admin-navigation/qq-scope.png'});
     await guard.getByRole('button', {name:'立即停发'}).click();
     await guard.getByText('手动停发', {exact:false}).waitFor();
     page.once('dialog', dialog => dialog.accept());

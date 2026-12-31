@@ -37,10 +37,8 @@ async def send(
         return
 
     from core.config_loader import get_config
-    from core.qq_service import reply_origin
-    if is_group and reply_origin()[0]:
-        segments = ["\n".join(seg.strip() for seg in segments if seg.strip())]
-    elif get_config().get("chat", {}).get("multi_message", False):
+    from core.qq_service import reply_part
+    if get_config().get("chat", {}).get("multi_message", False):
         segments = _split_by_newline(segments)
 
     if not segments:
@@ -61,8 +59,9 @@ async def send(
             continue
         try:
             logger.debug("[text_output] 发送第 %d/%d 段（%d 字）", i + 1, len(segments), len(segment))
-            if not await qq_adapter.send_message(target_id, segment, is_group):
-                return False
+            with reply_part(i):
+                if not await qq_adapter.send_message(target_id, segment, is_group):
+                    return False
             sent = True
             logger.debug("[text_output] 第 %d/%d 段发送调用返回 -> %s", i + 1, len(segments), target_id)
         except Exception as e:

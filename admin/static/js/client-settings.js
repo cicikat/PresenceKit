@@ -38,7 +38,7 @@ async function saveClientWechatSettings() {
 
 async function loadClientSettings() {
   const relay = loadMobileRelaySettings();
-  void loadSocialReview();
+  void loadSocialReview(document.getElementById('social-review'));
   try {
     const [clients, features] = await Promise.all([
       api('GET', '/settings/clients'), api('GET', '/settings/feature-flags'),
@@ -46,6 +46,7 @@ async function loadClientSettings() {
     _clientFlags = features.flags;
     renderQQSocialRooms(clients.qq_social);
     renderQQGuard(clients.qq_guard);
+    showQQPolicy(clients);
     const realtime = clients.mobile_realtime;
     document.getElementById('client-mobile_realtime').checked = Boolean(realtime?.enabled);
     document.getElementById('client-mobile-realtime-state').textContent =
@@ -311,6 +312,52 @@ function renderQQSocialRooms(rows) {
 }
 
 
+const qqLimitFields = ['owner', 'guest', 'group', 'groups'];
+const qqProfileFields = ['traits', 'style', 'interests', 'stance'];
+
+function showQQPolicy(clients) {
+  const profile = clients.qq_profile || {};
+  const role = document.getElementById('qq-profile-role');
+  role.dataset.character = profile.character || '';
+  role.textContent = profile.character || t('social.qq.noRole', '未选择角色');
+  for (const field of qqProfileFields) {
+    const input = document.getElementById('qq-profile-' + field);
+    input.value = profile[field] || '';
+    input.disabled = !profile.character;
+  }
+  const limits = [];
+  for (const field of qqLimitFields) {
+    const value = clients.qq_limits?.[field];
+    document.getElementById('qq-limit-' + field).value = value ?? '';
+    if (value) limits.push(t('social.qq.limit.' + field, field) + ' ' + value);
+  }
+  document.getElementById('qq-limit-state').textContent =
+    [t('social.qq.current', '已保存额度'), limits.join(' / ') || t('social.qq.unset', '未设额外额度'),
+      clients.clients.qq.effective_state].filter(Boolean).join(' · ');
+}
+
+async function saveQQPolicy() {
+  const body = {qq_limits: {}};
+  for (const field of qqLimitFields) {
+    const input = document.getElementById('qq-limit-' + field);
+    if (!input.reportValidity()) return;
+    if (input.value) body.qq_limits[field] = input.valueAsNumber;
+  }
+  const character = document.getElementById('qq-profile-role').dataset.character;
+  if (character) {
+    body.qq_profile = {character};
+    for (const field of qqProfileFields) {
+      body.qq_profile[field] = document.getElementById('qq-profile-' + field).value;
+    }
+  }
+  try {
+    const clients = await api('PUT', '/settings/clients', body);
+    showQQPolicy(clients);
+    renderQQGuard(clients.qq_guard);
+    toast(t('social.qq.saved', '已保存，后续发送使用新设置'), 'ok');
+  } catch (error) { toast(error.message, 'err'); }
+}
+
 function renderQQGuard(guard) {
   const root = document.getElementById('qq-guard');
   if (!root) return;
@@ -327,6 +374,16 @@ function renderQQGuard(guard) {
     rate: t('social.qq.rate', '平台限流'),
     unclassified: t('social.qq.unclassified', '未识别的平台拒绝'),
   };
+  reasons.format = t('social.qq.format', '格式拒绝，仅本次失败');
+  reasons.rate_pending = t('social.qq.rate_pending', '平台限流，未提供恢复时间，待核实');
+  reasons.duplicate = t('social.qq.duplicate', '同一事件已处理');
+  reasons.paused = t('social.qq.paused', '停发或旧请求已撤销');
+  reasons.unknown = t('social.qq.deliveryUnknown', '结果未知，不自动重发');
+  reasons.cancelled = t('social.qq.cancelled', '已撤销');
+  reasons.failed = t('social.qq.failed', '投递失败');
+  for (const field of qqLimitFields) {
+    reasons['quota_' + field] = t('social.qq.quota', '已达自设分钟额度') + ' · ' + t('social.qq.limit.' + field, field);
+  }
   function button(label, action, target = '') {
     const el = document.createElement('button');
     el.type = 'button';
@@ -348,8 +405,14 @@ function renderQQGuard(guard) {
   for (const stop of guard.stops) {
     const line = document.createElement('div');
     line.textContent = [stop.target || guard.account, reasons[stop.reason] || stop.reason,
-      stop.until ? new Date(stop.until * 1000).toLocaleString() : ''].join(' · ');
+      stop.until ? new Date(stop.until * 1000).toLocaleString() : t('social.qq.verifyWait', '核实解除后恢复')].join(' · ');
     root.append(line);
     if (!stop.until) button(t('social.qq.resume', '核实后恢复'), 'resume', stop.target);
+  }
+  for (const event of guard.outcomes || []) {
+    const line = document.createElement('div');
+    line.textContent = [t('social.qq.lastIssue', '最近未送达记录'), event.target, reasons[event.reason] || event.reason,
+      new Date(event.at * 1000).toLocaleString()].join(' · ');
+    root.append(line);
   }
 }

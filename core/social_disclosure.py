@@ -122,10 +122,6 @@ class Disclosure:
                             json.dumps(data, ensure_ascii=False), self.api.controls[room].revision)
 
     def _store(self, item):
-        if len(self._cache) >= 256:
-            oldest = next(iter(self._cache))
-            self._cache.pop(oldest)
-            self.api.targets.pop(self._pending.pop(oldest, None), None)
         key = secrets.token_urlsafe()
         self._cache[key] = item
         return key

@@ -153,3 +153,7 @@ Windows，Python 3.12.13，基线 e011a4d。用 `.venv/Scripts/python -X utf8 -m
 - 回退本次复查可撤销 14 提交，QQ 空间单独回退 e011a4d。所有新增回放均未启用真实外发，未改正式未读或长期记忆。
 
 最终复测（Windows Python 3.12.13，e011a4d 加本单改动）共 336 通过，0 失败，0 跳过，229.04 秒。命令为 `.venv/Scripts/python.exe -X utf8 -m pytest -q --disable-warnings --tb=short $(Get-ChildItem tests/test_social*.py,tests/test_qzone*.py,tests/test_qq_guard.py,tests/test_fix09_group_at_detection_and_isolation.py,tests/test_character_group_context.py,tests/test_mcp_client.py | ForEach-Object FullName)`。浏览器未重跑，平台、真实模型、部署未验。
+
+### FIX-01 连续回复与回执
+
+通过真实 QQ 消息处理入口注入同群同一人的三个独立事件，间隔 65 秒，检查相同回答、长文本和沉默的实际输出。另比较不同私信及跨群同文、同源多段和重投，模拟限流、格式错误、局部拒绝、风险、断线及迟到回执。管理面按范围保存并清空额度，核对公开资料与模型实收材料。验收结果见 [FIX-01](SOCIAL-FIX-01.md)。

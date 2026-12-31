@@ -18,6 +18,9 @@ def wire(sandbox, monkeypatch):
 
     async def write(payload):
         frames.append(json.loads(payload))
+        if frames[-1]["action"].startswith("send_"):
+            await bridge._handle_raw_message(json.dumps(dict(echo=frames[-1]["echo"], status="ok",
+                                                             retcode=0, data={"message_id": len(frames)})))
 
     monkeypatch.setattr(bridge, "_ws", SimpleNamespace(closed=False, send_str=write))
     return frames
@@ -37,6 +40,7 @@ async def test_same_millisecond_out_of_order(wire, monkeypatch):
 
 
 async def test_burst_keeps_private_capacity(wire):
+    service.get_config()["qq"]["limits"] = {"group": 1}
     await asyncio.gather(*(bridge.send_message(str(20 + n % 2), f"group-{n}", True) for n in range(100)))
     await bridge.send_message("77", "private")
     assert [f["params"].get("group_id") for f in wire].count(20) == 1
@@ -72,18 +76,20 @@ async def test_disconnect_unknown_late_ack_and_replay(wire):
 
     old = bridge._ws
     old.send_str = drop
-    assert not await bridge.send_message("33", "only", True)
+    with service.reply_scope("33", True, source="inbound-1"):
+        assert not await bridge.send_message("33", "only", True)
     await bridge._handle_raw_message(json.dumps(dict(echo=wire[0]["echo"], status="ok",
                                                      retcode=0, data={"message_id": 123})), socket=old)
     assert qq_guard.snapshot("11")["states"] == {"unknown": 1}
     bridge._ws = old
     bridge._self_id = "11"
     old.closed = False
-    assert not await bridge.send_message("33", "only", True)
+    with service.reply_scope("33", True, source="inbound-1"):
+        assert not await bridge.send_message("33", "only", True)
     assert len(wire) == 1
 
 
-async def test_replies_merged_group_only_stop_and_confirmation(wire):
+async def test_reply_parts_group_only_stop_and_confirmation(wire):
     from core import qq_guard
     from core.output import text_output
 
@@ -94,15 +100,18 @@ async def test_replies_merged_group_only_stop_and_confirmation(wire):
     bridge._ws.send_str = ack
     with service.reply_scope("33", True, source="msg", peer="42"):
         assert await text_output.send("33", ["a", "b"], True)
-    assert wire[0]["params"]["message"] == "a\nb" and len(wire) == 1
+    assert [frame["params"]["message"] for frame in wire] == [[{"type": "text", "data": {"text": t}}] for t in ("a", "b")]
     await bridge._handle_raw_message(json.dumps(dict(post_type="notice", notice_type="group_ban",
                                                      self_id=11, user_id=11, group_id=44)))
     assert not await bridge.send_message("44", "blocked", True)
     assert await bridge.send_message("55", "other", True)
-    assert qq_guard.snapshot("11")["states"] == {"confirmed": 2}
+    await bridge._handle_raw_message(json.dumps(dict(post_type="notice", notice_type="group_ban",
+                                                     sub_type="lift_ban", self_id=11, user_id=11, group_id=44)))
+    assert await bridge.send_message("44", "fresh", True)
+    assert qq_guard.snapshot("11")["states"] == {"confirmed": 4}
 
 
-async def test_rate_deadline_and_two_bot_loop(wire, monkeypatch):
+async def test_rate_deadline_and_repeated_human_followups(wire, monkeypatch):
     from core import qq_guard
     now = [100.]
     monkeypatch.setattr(qq_guard, "time", SimpleNamespace(time=lambda: now[0]))
@@ -122,7 +131,7 @@ async def test_rate_deadline_and_two_bot_loop(wire, monkeypatch):
         with service.reply_scope("33", True, source=f"m{i}", peer="22"):
             await bridge.send_message("33", f"changing{i}", True)
         now[0] += 12
-    assert len(wire) == 3
+    assert len(wire) == 6
 
 
 async def test_admin_pause_recovery_invalidates_old_turn(wire):
@@ -201,3 +210,147 @@ async def test_official_reply_rechecked_at_send(sandbox, change):
                                  "message": dict(message_id="y"), "group": dict(room=replace(room, place="99"))}[change])
     assert delivery.simulate(draft) == ("confirmed" if change == "ok" else None)
     assert len(delivery.frames) == int(change == "ok")
+
+
+async def test_source_and_part_identity_across_targets(wire, monkeypatch):
+    from core.output import text_output
+    from core import qq_guard
+    monkeypatch.setattr(text_output, "_SEGMENT_DELAY", 0)
+    for target, group in (("33", True), ("44", True), ("55", False)):
+        for mid in ("first", "second"):
+            with service.reply_scope(target, group, source=mid, created=service.time.time()-900):
+                assert await text_output.send(target, ["好", "好"], group)
+            with service.reply_scope(target, group, source=mid):
+                assert not await text_output.send(target, ["重投"], group)
+    assert len(wire) == 12
+    assert all(f["params"]["message"] == [{"type": "text", "data": {"text": "好"}}] for f in wire)
+    assert qq_guard.snapshot("11")["denied"] == 6
+
+
+async def test_partial_timeout_late_ack_never_replays(wire, monkeypatch):
+    from core import qq_guard
+    from core.output import text_output
+    send = bridge._ws.send_str
+    async def emit(payload):
+        if not wire:
+            await send(payload)
+        else:
+            wire.append(json.loads(payload))
+            raise asyncio.TimeoutError
+    bridge._ws.send_str = emit
+    monkeypatch.setattr(text_output, "_SEGMENT_DELAY", 0)
+    with service.reply_scope("22", True, source="one"):
+        assert not await text_output.send("22", ["好", "好", "尾段"], True)
+    await bridge._handle_raw_message(json.dumps(dict(echo=wire[-1]["echo"], status="ok",
+                                                     retcode=0, data={"message_id": 12})))
+    with service.reply_scope("22", True, source="one"):
+        assert not await text_output.send("22", ["再投"], True)
+    assert len(wire) == 2
+    assert qq_guard.snapshot("11")["states"] == {"confirmed": 1, "unknown": 1}
+
+
+@pytest.mark.parametrize("reply,reason,scope", [
+    (dict(retcode=400, wording="账号参数格式错误"), "format", None),
+    (dict(retcode=999, wording="未知错误"), "unclassified", None),
+    (dict(retcode=999, wording="已被禁言"), "group", "g:33"),
+    (dict(retcode=999, wording="对方拒收"), "refused", "p:33"),
+    (dict(retcode=429), "rate_pending", ""),
+    (dict(retcode=429, scope="group"), "rate_pending", "g:33"),
+    (dict(retcode=999, wording="账号验证"), "risk", ""),
+])
+async def test_refusal_scope_and_recovery(wire, reply, reason, scope):
+    from core import qq_guard
+    send = bridge._ws.send_str
+    async def reject(payload):
+        wire.append(json.loads(payload))
+        await bridge._handle_raw_message(json.dumps(dict(echo=wire[-1]["echo"], status="failed", **reply)))
+    bridge._ws.send_str = reject
+    group = scope != "p:33"
+    with service.reply_scope("33", group, source="first"):
+        assert not await bridge.send_message("33", "original", group)
+    snap = qq_guard.snapshot("11")
+    assert snap["outcomes"][0]["reason"] == reason
+    assert snap["stops"] == ([] if scope is None else [dict(target=scope, reason=reason, until=0)])
+    bridge._ws.send_str = send
+    assert bool(await bridge.send_message("33", "next", group)) == (scope is None)
+    assert bool(await bridge.send_message("77", "private")) == (scope != "")
+    if scope is not None:
+        qq_guard.control("11", scope, resume=True)
+    with service.reply_scope("33", group, source="first"):
+        assert not await bridge.send_message("33", "retry", group)
+    assert await bridge.send_message("33", "fresh", group)
+
+
+async def test_exact_platform_delay_survives_manual_pause(wire, monkeypatch):
+    from core import qq_guard
+    now = [10.]
+    monkeypatch.setattr(qq_guard, "time", SimpleNamespace(time=lambda: now[0]))
+    assert qq_guard.reserve("one", "g", "11", "g:33", "first")
+    qq_guard.control("11")
+    qq_guard.finish("one", "rejected", {"retcode": 429, "retry_after": 2})
+    qq_guard.control("11", resume=True)
+    assert qq_guard.snapshot("11")["stops"] == [dict(target="", reason="rate", until=12)]
+    assert not await bridge.send_message("33", "early", True)
+    now[0] = 12
+    assert await bridge.send_message("33", "next", True)
+
+
+async def test_panel_updates_all_scopes_and_public_profile(wire, monkeypatch):
+    from admin.routers import settings_clients as settings
+    from core import character_context, config_loader, qq_guard
+    from core.social_delivery import PublicView
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    cfg = service.get_config()
+    cfg["scheduler"] = {"owner_id": "77"}
+    monkeypatch.setattr(settings, "get_config", lambda: cfg)
+    monkeypatch.setattr(config_loader, "get_config", lambda: cfg)
+    monkeypatch.setattr(character_context, "configured_character_id", lambda: "alpha")
+    monkeypatch.setattr(settings, "read_config_file", lambda _: cfg)
+    monkeypatch.setattr(settings, "write_config_file", lambda *_: None)
+    monkeypatch.setattr(settings, "reload_config", lambda: None)
+    app = FastAPI()
+    app.include_router(settings.router)
+    path = "/settings/clients"
+    for route in app.routes:
+        if getattr(route, "path", "") == path:
+            app.dependency_overrides[route.dependant.dependencies[0].call] = lambda: None
+    with TestClient(app) as client:
+        limits = dict(owner=2, guest=1, group=1, groups=2)
+        profile = dict(character="alpha", traits="calm", interests="art", style="direct", stance="independent")
+        assert client.put(path, json={"qq_limits": {"group": 0}}).status_code == 422
+        assert client.put(path, json={"qq_profile": {"character": "beta"}}).status_code == 409
+        assert client.put(path, json={"qq_limits": limits, "qq_profile": profile}).status_code == 200
+        data = client.get(path).json()
+        assert data["qq_limits"] == limits and data["qq_profile"] == profile
+        card = SimpleNamespace(name="role", personality="private")
+        assert PublicView.for_character(card, "alpha").stance == "independent"
+        assert PublicView.for_character(card, "beta") == PublicView("role")
+        for target, group, expected in [("33", True, True), ("33", True, False), ("34", True, True),
+                                       ("35", True, False), ("55", False, True), ("55", False, False),
+                                       ("77", False, True), ("77", False, True), ("77", False, False)]:
+            assert bool(await bridge.send_message(target, "好", group)) == expected
+        assert {o["reason"] for o in client.get(path).json()["qq_guard"]["outcomes"]} == {
+            "quota_group", "quota_groups", "quota_owner", "quota_guest"}
+        assert client.put(path, json={"qq_limits": {}}).json()["qq_limits"] == {}
+        assert await bridge.send_message("33", "好", True)
+        assert qq_guard.snapshot("11")["states"] == {"confirmed": 6}
+
+def test_existing_ledger_preserves_stops_and_replay_protection(sandbox):
+    import sqlite3
+    from core import qq_guard
+    path = sandbox.qq_outbound_store()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    with db:
+        db.execute("""CREATE TABLE attempts(request TEXT PRIMARY KEY, generation TEXT, account TEXT,
+            target TEXT, source TEXT, payload TEXT, peer TEXT, at REAL, state TEXT, cost INTEGER)""")
+        db.execute("INSERT INTO attempts VALUES('r','g','11','g:33','event','hash','22',?,'unknown',1)",
+                   (qq_guard.time.time(),))
+        db.execute("CREATE TABLE stops(account TEXT,target TEXT,reason TEXT,until REAL,PRIMARY KEY(account,target))")
+        db.execute("INSERT INTO stops VALUES('11','','risk',0)")
+    db.close()
+    assert qq_guard.snapshot("11")["stops"] == [dict(target="", reason="risk", until=0)]
+    qq_guard.control("11", resume=True)
+    assert not qq_guard.reserve("a", "g", "11", "g:33", "new", source="event", part="text:0")
+    assert qq_guard.reserve("b", "g", "11", "g:33", "new", source="fresh", part="text:0")

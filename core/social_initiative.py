@@ -32,7 +32,6 @@ class Draft:
     version: tuple
     sources: tuple[Occasion, ...]
     issued: float
-    deadline: float
     text: str = field(repr=False)
 
 
@@ -87,9 +86,6 @@ class Initiative:
     def _version(self, db, room):
         grant = self.api.live(room)
         if not grant or not self.api.current(db, room):
-            return None
-        last = db.execute("SELECT at FROM social_last WHERE room=?", (room.key,)).fetchone()
-        if last and self.box.clock()-last[0] < self.role.cooldown:
             return None
         return (grant.version, self.api.controls[room].revision, self.policy._epoch(db),
                 self.policy._public.get(room))
@@ -167,8 +163,7 @@ class Initiative:
 
     def _current(self, draft):
         route = self._route(draft.room, draft.issued)
-        if (not route or route[2] is not draft.connection or route[0] != draft.scope
-                or self.box.clock() >= draft.deadline):
+        if not route or route[2] is not draft.connection or route[0] != draft.scope:
             return None
         version, sources = self._context(draft.room, draft.scope)
         return route if version == draft.version and sources == draft.sources else None
@@ -217,7 +212,7 @@ class Initiative:
                 self.busy = False
             text = answer.get("text") if isinstance(answer, dict) and set(answer) == {"text"} else None
             valid = isinstance(text, str) and text.strip() and safe_text(text)
-            draft = Draft(room, scope, conn, version, sources, issued, start+120, text.strip() if valid else "")
+            draft = Draft(room, scope, conn, version, sources, issued, text.strip() if valid else "")
             current = self._current(draft)
             with self.box.transaction() as db:
                 self.api.trace(db, sources[0].ref[0], "cancel" if not current else
@@ -238,7 +233,7 @@ class Initiative:
         room = draft.room
         seq = draft.sources[0].ref[0]
         with self.box.transaction() as db:
-            if (not route or self._version(db, room) != draft.version or self.box.clock() >= draft.deadline
+            if (not route or self._version(db, room) != draft.version
                     or self._collect(db, room, draft.scope, draft.version)[1] != draft.sources):
                 self.api.trace(db, seq, "cancel")
                 return None

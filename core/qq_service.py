@@ -9,6 +9,7 @@ from functools import wraps
 from core.config_loader import get_config
 
 _service = None
+_reply_index = ContextVar('qq_reply_index', default=0)
 _turn_generation = ContextVar('qq_turn_generation', default=None)
 _reply_scope = ContextVar('qq_reply_scope', default=None)
 
@@ -26,7 +27,7 @@ def reply_scope(target_id, is_group=False, *, recheck=None, source="", peer="", 
     scope = {'created': parent.get('created', created if created is not None else time.time()),
              'generation': parent.get('generation', generation or qq_adapter._generation),
              'source': source or parent.get('source', ''), 'peer': peer or parent.get('peer', ''),
-             'expires': parent.get('expires', time.monotonic()+300), 'recheck': recheck,
+             'recheck': recheck,
              'target': str(target_id), 'group': bool(is_group),
              'task': asyncio.current_task(), 'active': True}
     token = _reply_scope.set(scope)
@@ -35,6 +36,22 @@ def reply_scope(target_id, is_group=False, *, recheck=None, source="", peer="", 
     finally:
         scope['active'] = False
         _reply_scope.reset(token)
+
+
+@contextmanager
+def reply_part(index):
+    token = _reply_index.set(index)
+    try:
+        yield
+    finally:
+        _reply_index.reset(token)
+
+
+def part_key(body, action):
+    kind = "forward" if "forward" in action else "text"
+    if isinstance(body, list) and body and isinstance(body[0], dict):
+        kind = body[0].get("type", kind)
+    return f"{kind}:{_reply_index.get()}"
 
 
 def reply_origin():
@@ -49,7 +66,7 @@ def message_delivery_allowed(target_id, is_group=False):
     scope = _reply_scope.get()
     if scope:
         from core import qq_adapter
-        if scope["generation"] != qq_adapter._generation or time.time() >= scope["created"]+300:
+        if scope["generation"] != qq_adapter._generation:
             return False
     # External turns remain target-bound even in broadcast mode. Revalidate
     # each segment after typing delays, including account and permission changes.
@@ -59,7 +76,6 @@ def message_delivery_allowed(target_id, is_group=False):
     elif mode == 'all' and not scope:
         return True
     return bool(mode in ('reply_only', 'all') and scope and scope['active']
-                and time.monotonic() < scope['expires']
                 and scope['task'] is asyncio.current_task()
                 and scope['target'] == str(target_id) and scope['group'] == bool(is_group))
 

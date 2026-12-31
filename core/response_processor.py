@@ -85,6 +85,12 @@ def process(reply: str, character_name: str) -> list[str]:
     return _process_reply(reply, character_name, enforce_segments=True)
 
 
+def process_public(reply: str, character_name: str) -> list[str]:
+    from core.control_markers import strip_control_markers
+    text = _remove_character_prefix(_remove_tool_call_tags(strip_control_markers(reply)), character_name)
+    return [text.strip()] if text.strip() else []
+
+
 def process_memory_copy(reply: str, character_name: str) -> list[str]:
     """Run the legacy cleanup/split path without Brief 72's visible-only enforcer."""
     return _process_reply(reply, character_name, enforce_segments=False)

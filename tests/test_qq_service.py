@@ -108,7 +108,7 @@ async def test_old_queued_and_running_turn_cannot_send_after_reenable(config, mo
     assert completed == ['old']
     assert not sent
     await qq_adapter.send_message('123456', 'current reply')
-    assert json.loads(sent[0])['params']['message'] == 'current reply'
+    assert json.loads(sent[0])['params']['message'] == [{'type': 'text', 'data': {'text': 'current reply'}}]
     await service._stop()
 
 

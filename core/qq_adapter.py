@@ -205,6 +205,12 @@ async def send_image(target_id: str, file_path: str, is_group: bool = False):
     return await _confirmed_send(action, params)
 
 
+def automatic_event(raw):
+    sender = raw.get("sender")
+    return (raw.get("automatic") is True or raw.get("is_bot") is True
+            or isinstance(sender, dict) and sender.get("is_bot") is True)
+
+
 def _parse_event(raw: dict) -> dict | None:
     """
     解析 OneBot 11 事件，统一格式化为内部消息结构
@@ -214,7 +220,7 @@ def _parse_event(raw: dict) -> dict | None:
     黑名单用户：静默丢弃（返回 None）
     """
     # 只处理消息事件
-    if raw.get("post_type") != "message":
+    if raw.get("post_type") != "message" or automatic_event(raw):
         return None
 
     message_type = raw.get("message_type", "")
@@ -261,19 +267,14 @@ def _parse_event(raw: dict) -> dict | None:
         if not _self_id:
             logger.error("[qq_adapter] _self_id 未初始化，无法判断 @ 对象，丢弃群消息")
             return None
-        # 双轨检测：消息段数组优先，CQ 串兜底（兼容 NapCat 两种下发格式）
-        at_in_array = any(
-            isinstance(seg, dict)
-            and seg.get("type") == "at"
-            and str(seg.get("data", {}).get("qq", "")) == str(_self_id)
-            for seg in message_array
-        )
-        at_in_cq = f"[CQ:at,qq={_self_id}]" in raw_message
-        if not (at_in_array or at_in_cq):
+        pattern = rf"\[CQ:at,qq={re.escape(_self_id)}(?:,[^\]]*)?\]"
+        text = _extract_text_content("", message_array)
+        direct = any(isinstance(seg, dict) and seg.get("type") == "at"
+                     and isinstance(seg.get("data"), dict)
+                     and str(seg["data"].get("qq")) == _self_id for seg in message_array)
+        if not direct and (not re.search(pattern, raw_message) or re.search(pattern, text)):
             return None
-        # 去掉 at 标记（两种格式都清理）
-        content = re.sub(r"\[CQ:at,[^\]]*\]", "", content).strip()
-        content = content.replace(f"@{_self_id}", "").strip()
+        content = (text if message_array else re.sub(pattern, "", raw_message)).strip()
 
     if not content and not image_urls and not file_info and not audio_url:
         return None
@@ -315,7 +316,7 @@ def receive_group_text(raw, *, character, account, ingress):
     if raw.get("post_type") == "notice" and raw.get("notice_type") == "group_recall":
         return ingress.accept(TextEvent(room, mid, None, "", withdrawn=True))
     sender = str(raw.get("user_id") or "")
-    if (raw.get("post_type") != "message" or raw.get("message_type") != "group"
+    if (raw.get("post_type") != "message" or automatic_event(raw) or raw.get("message_type") != "group"
             or not sender.isascii() or not sender.isdecimal() or sender.startswith("0")
             or sender == account or is_blacklisted(sender)):
         return None
@@ -528,7 +529,7 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
         return None
     if sending:
         from core.no_outbound import assert_outbound_allowed
-        from core.qq_service import message_delivery_allowed, reply_origin
+        from core.qq_service import message_delivery_allowed, reply_origin, part_key
         from core import qq_guard
         assert_outbound_allowed("qq_send")
         group = action.startswith("send_group_") or (not action.startswith("send_private_") and
@@ -540,13 +541,13 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
                 or not message_delivery_allowed(target, group)):
             return None
         body = values.get("messages" if "forward" in action else "message")
-        if not isinstance(body, (list, str)) or not body or (group and isinstance(body, str) and len(body) > 500):
+        if not isinstance(body, (list, str)) or not body:
             return None
-        if isinstance(body, str) and group:
-            values["auto_escape"] = True
+        if isinstance(body, str) and "forward" not in action:
+            values["message"] = [{"type": "text", "data": {"text": body}}]
         source, peer, created = reply_origin()
         if not qq_guard.reserve(echo, _generation, _self_id, ("g:" if group else "p:")+target,
-                                body, source, peer, len(body) if isinstance(body, list) else 1, created):
+                                body, source, peer, created=created, part=part_key(body, action)):
             return None
 
     future = asyncio.get_running_loop().create_future()
@@ -603,9 +604,9 @@ async def _handle_raw_message(raw_str: str, *, social=None, connection=None, soc
         return
     if (raw.get("post_type") == "notice" and raw.get("notice_type") in ("group_ban", "group_decrease")
             and _self_id and str(raw.get("self_id")) == _self_id and str(raw.get("user_id")) == _self_id
-            and raw.get("sub_type") != "lift_ban" and str(raw.get("group_id", "")).isdecimal()):
+            and str(raw.get("group_id", "")).isdecimal()):
         from core import qq_guard
-        qq_guard.control(_self_id, "g:"+str(raw["group_id"]), reason="group")
+        qq_guard.group_notice(_self_id, "g:"+str(raw["group_id"]), raw)
         return
     guests = getattr(social, "guests", None)
     if guests is not None and guests.handle(connection, raw):
