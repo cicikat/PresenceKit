@@ -127,7 +127,13 @@ class Disclosure:
         return key
 
     def invoke(self, room, sources, model, *, summary=False, reply_to=None):
-        """Synchronous replay boundary. Recheck after computation as well as before."""
+        request = self.prepare(room, sources, summary=summary, reply_to=reply_to)
+        if request:
+            messages, finish = request
+            return finish(model(messages))
+        return None
+
+    def prepare(self, room, sources, *, summary=False, reply_to=None):
         sources = tuple(sources)
         purpose = "summary" if summary else "read"
         material = self._material(room, sources, purpose)
@@ -154,7 +160,14 @@ class Disclosure:
                 else:
                     for seq, _, _ in self._cache[source].sources:
                         self.api.contact(room, seq, "summary")
-        output = model([{"role": "system", "content": system}, {"role": "user", "content": material.text}])
+        def finish(output):
+            return self._finish(material, purpose, reply_to, output)
+
+        return [{"role": "system", "content": system}, {"role": "user", "content": material.text}], finish
+
+    def _finish(self, material, purpose, reply_to, output):
+        room = material.room
+        summary = purpose == "summary"
         if not isinstance(output, str) or not output.strip():
             return None
         with self.api.box.transaction() as db:
@@ -192,13 +205,20 @@ class Disclosure:
             self._cache.pop(key)
             self.api.targets.pop(self._pending.pop(key, None), None)
 
-    def send(self, room, key, adapter):
+    def consume(self, room, key):
         handle = self._pending.pop(key, None)
         item = self._cache.get(key)
         with self.api.box.transaction() as db:
             if not handle or not item or item.room != room or not self._valid(db, item, "repeat"):
                 return None
-        return self.api.deliver(room, handle, lambda *target: adapter(*target, item.text))
+        return handle, item.text
+
+    def send(self, room, key, adapter):
+        pair = self.consume(room, key)
+        if pair:
+            handle, text = pair
+            return self.api.deliver(room, handle, lambda *target: adapter(*target, text))
+        return None
 
     def debug(self):
         return {"cached": len(self._cache), "pending": len(self._pending)}

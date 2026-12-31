@@ -30,6 +30,7 @@ class Grant:
     receipt: bool = False
     reply_kinds: frozenset[str] = frozenset()
     initiate: bool = False
+    live_send: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,7 @@ class Channels:
             return None
         if not control.simulation or not control.summaries:
             return replace(grant, summarize=grant.summarize and control.summaries,
-                           reply_kinds=grant.reply_kinds if control.simulation else frozenset())
+                           reply_kinds=grant.reply_kinds if control.simulation or grant.live_send else frozenset())
         return grant
 
     def current(self, db, room):
@@ -148,6 +149,10 @@ class Channels:
             LEFT JOIN social_controls USING(room) WHERE room=?""", (room.key,)).fetchone()
         return bool(row and room in self.grants and row[0] == self.grants[room].version
                     and row[1] == self.controls[room].revision)
+
+    def current_for_send(self, room):
+        with self.box.transaction() as db:
+            return self.current(db, room)
 
     def restrict(self, room, settings):
         old = self.controls[room]
@@ -344,7 +349,7 @@ class Channels:
     def summary_input(self, room, sequences, *, manual_retry=False):
         """Reject mixed audiences atomically before spending a model budget."""
         ids = tuple(dict.fromkeys(sequences))
-        if not ids or len(ids) > 100:
+        if not ids:
             return []
         with self.box.transaction() as db:
             grant = self.live(room)
@@ -352,10 +357,6 @@ class Channels:
                 return []
             rows = [self._get(db, room, seq) for seq in ids]
             if any(not r or r["echo"] or r["automatic"] or r["first_seq"] != r["seq"] for r in rows):
-                return []
-            cap = 2 if manual_retry else 1
-            if any(db.execute("SELECT models FROM roots WHERE root=?", (r["root"],)).fetchone()[0] >= cap
-                   for r in rows):
                 return []
             db.executemany("UPDATE roots SET models=models+1 WHERE root=?", ((r["root"],) for r in rows))
             return [db.execute("SELECT body FROM receipts WHERE seq=?", (seq,)).fetchone()[0] for seq in ids]
@@ -399,9 +400,20 @@ class Channels:
             self.targets[handle] = (room, seq, r["generation"], json.loads(r["meta"])["topic"])
             return handle
 
-    def deliver(self, room, handle, adapter):
+    def claim(self, room, handle):
         target = self.targets.pop(handle, None)
         if not target or target[0] != room or not self.reserve(room, target[1], "sent"):
+            return None
+        return target
+
+    def finish(self, seq, outcome):
+        with self.box.transaction() as db:
+            self.trace(db, seq, "result_" + outcome)
+            db.execute("UPDATE encounters SET outcome=? WHERE seq=?", (outcome, seq))
+
+    def deliver(self, room, handle, adapter):
+        target = self.claim(room, handle)
+        if not target:
             return None
         seq = target[1]
         outcome = "unknown"
@@ -410,7 +422,5 @@ class Channels:
             if result == "failed" or (result == "confirmed" and self.live(room) and self.live(room).receipt):
                 outcome = result
         finally:
-            with self.box.transaction() as db:
-                self.trace(db, seq, "result_" + outcome)
-                db.execute("UPDATE encounters SET outcome=? WHERE seq=?", (outcome, seq))
+            self.finish(seq, outcome)
         return outcome

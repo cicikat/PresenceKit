@@ -7,7 +7,6 @@ import secrets
 import time
 
 from core import qq_adapter, qq_admission, qq_guard
-from core.sandbox import get_paths
 from core.social_channels import actor_key
 from core.social_delivery import safe_text
 from core.social_participation import Participation
@@ -43,7 +42,7 @@ class Initiative:
         self.policy = history.policy
         self.api = history.api
         self.box = history.box
-        if qq.channels is not self.api or get_paths().mode != "test":
+        if qq.channels is not self.api:
             raise ValueError("isolated account required")
         self.qq = qq
         self.role = participation or Participation(history.topics)
@@ -61,7 +60,7 @@ class Initiative:
     def _route(self, room, issued):
         grant = self.api.live(room)
         conn = self.qq.current_connection()
-        if (not grant or not grant.initiate or not self.api.controls[room].simulation
+        if (not grant or not grant.initiate or not (grant.live_send or self.api.controls[room].simulation)
                 or room.character != self.qq.active_character() or room.platform != "onebot"
                 or not conn or conn.account != room.account or self.outbound() != "all"
                 or not self.available() or self.quiet(room)):
@@ -175,6 +174,17 @@ class Initiative:
                 self.api.trace(db, draft.sources[0].ref[0], "cancel")
 
     def cycle(self, model):
+        request = self.prepare()
+        if request:
+            room, messages, finish = request
+            self.busy = True
+            try:
+                return finish(model(messages))
+            finally:
+                self.busy = False
+        return None
+
+    def prepare(self, selected=None):
         if self.busy or not self.available():
             return None
         for key, draft in list(self.pending.items()):
@@ -183,6 +193,8 @@ class Initiative:
         rooms = [room for room, grant in self.api.grants.items() if grant.initiate]
         rooms.sort(key=lambda r: self.last_considered.get(r, -1))
         for room in rooms:
+            if selected is not None and room != selected:
+                continue
             if any(d.room == room for d in self.pending.values()):
                 continue
             issued = time.time()
@@ -204,26 +216,26 @@ class Initiative:
             if self.life:
                 data["mood"], data["interest"] = self.life.personal_state(room)
             start = self.box.clock()
-            self.busy = True
-            try:
-                answer = model([{"role": "system", "content": prompt},
-                                {"role": "user", "content": json.dumps(data, ensure_ascii=False)}])
-            finally:
-                self.busy = False
-            text = answer.get("text") if isinstance(answer, dict) and set(answer) == {"text"} else None
-            valid = isinstance(text, str) and text.strip() and safe_text(text)
-            draft = Draft(room, scope, conn, version, sources, issued, text.strip() if valid else "")
-            current = self._current(draft)
-            with self.box.transaction() as db:
-                self.api.trace(db, sources[0].ref[0], "cancel" if not current else
-                               "start_candidate" if valid else "start_silent",
-                               elapsed=self.box.clock()-start, calls=1)
-            if not current or not valid:
-                return None
-            key = secrets.token_urlsafe()
-            self.pending[key] = draft
-            return key
+            def finish(answer):
+                return self._finish(room, scope, conn, version, sources, issued, start, answer)
+            return room, [{"role": "system", "content": prompt},
+                          {"role": "user", "content": json.dumps(data, ensure_ascii=False)}], finish
         return None
+
+    def _finish(self, room, scope, conn, version, sources, issued, start, answer):
+        text = answer.get("text") if isinstance(answer, dict) and set(answer) == {"text"} else None
+        valid = isinstance(text, str) and text.strip() and safe_text(text)
+        draft = Draft(room, scope, conn, version, sources, issued, text.strip() if valid else "")
+        current = self._current(draft)
+        with self.box.transaction() as db:
+            self.api.trace(db, sources[0].ref[0], "cancel" if not current else
+                           "start_candidate" if valid else "start_silent",
+                           elapsed=self.box.clock()-start, calls=1)
+        if not current or not valid:
+            return None
+        key = secrets.token_urlsafe()
+        self.pending[key] = draft
+        return key
 
     def simulate(self, key, *, outcome="unknown"):
         draft = self.pending.pop(key, None)

@@ -39,6 +39,7 @@ async function saveClientWechatSettings() {
 async function loadClientSettings() {
   const relay = loadMobileRelaySettings();
   void loadSocialReview(document.getElementById('social-review'));
+  void loadQQSubscriptions(document.getElementById('qq-subscriptions'), document.getElementById('social-review'));
   try {
     const [clients, features] = await Promise.all([
       api('GET', '/settings/clients'), api('GET', '/settings/feature-flags'),
@@ -292,14 +293,15 @@ function renderQQSocialRooms(rows) {
   const root = document.getElementById('qq-social-rooms');
   if (!root) return;
   root.replaceChildren();
-  if (!Array.isArray(rows) || !rows.length) {
+  if (!Array.isArray(rows) || !rows.some(row => row.configured !== 'private')) {
     root.textContent = t('social.qq.empty', '未接入 · 没有已授权的社交收件群');
     return;
   }
-  const states = {receive_only:t('social.qq.receive', '只收不发'), disabled:t('social.qq.off', '已关闭'), unbound:t('social.qq.unbound', '未绑定'), unauthorized:t('social.qq.denied', '未授权'),
+  const states = {simulation:'模拟', live:'正式发送', receive_only:t('social.qq.receive', '只收不发'), disabled:t('social.qq.off', '已关闭'), unbound:t('social.qq.unbound', '未绑定'), unauthorized:t('social.qq.denied', '未授权'),
     muted:t('social.qq.muted', '已停连'), disconnected:t('social.qq.lost', '连接不可用'), unsubscribed:t('social.qq.missing', '缺少事件订阅'), invalid:t('social.qq.invalid', '配置无效')};
   const modes = {mentions:t('social.qq.at', '仅点名'), text:t('social.qq.text', '普通文本'), off:t('social.qq.closed', '关闭')};
   for (const row of rows) {
+    if (row.configured === "private") continue;
     const line = document.createElement('p');
     const source = row.platform === 'qq_official' ? t('social.qq.official', 'QQ 官方') : t('social.qq.bridge', 'OneBot 第三方桥');
     const visibility = row.visibility === 'mentions' ? t('social.qq.partial', '仅能看到送达的点名，普通消息不可见')

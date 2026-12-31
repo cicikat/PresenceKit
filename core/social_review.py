@@ -58,6 +58,7 @@ class Review:
                 result.append(dict(id=key, label=token(room.key)[:6], platform=room.platform,
                     settings=asdict(settings), state=view["state"] if live else "disabled",
                     visibility=view["visibility"] if live else "none", configured=view["configured"],
+                    live_send=bool(live and live.live_send and view["state"] == "live"),
                     stops=view.get("stops", []), route=self.api.summary_available, summary=bool(live and live.summarize), simulation=bool(live and live.reply_kinds and view["state"] == "simulation"),
                     counts=counts, unread=sum(not r["cleared"] for r in rows),
                     timeline=timeline, people=people))

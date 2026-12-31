@@ -28,6 +28,7 @@ class Attention:
         self.policy = policy
         self.box = self.api.box
         self.handles = {}
+        self.watch = {}
         with self.box.transaction() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS attention(
                 seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE,
@@ -58,16 +59,19 @@ class Attention:
             pending = (not row["cleared"] and (not row["state"]
                        or (row["state"] == "later" and row["due"] <= self.box.clock())
                        or (row["state"] == "shown" and special != row["special"])))
-            result.append((row["seq"], special, direct, reply, pending, row["arrived"], row["shown"]))
+            result.append((row["seq"], special, direct, reply, pending, row["arrived"], row["shown"],
+                           row["actor"] in self.watch.get(room, ())))
         return result
 
-    def menu(self, *, limit=5, browse=False, history=False):
+    def menu(self, *, limit=None, browse=False, history=False, include_letters=False):
         """Preparing a menu is not evidence of presentation. Commit only surviving handles."""
-        if limit <= 0 or self.policy.active_character() != self.box.character:
+        if (limit is not None and limit <= 0) or self.policy.active_character() != self.box.character:
             return []
         now = self.box.clock()
         self.handles = {k: b for k, b in self.handles.items() if b.expires > now}
-        rooms = [r for r, grant in self.api.grants.items() if "letter" not in grant.events]
+        rooms = [r for r, grant in self.api.grants.items() if include_letters or "letter" not in grant.events]
+        if limit is None:
+            limit = len(rooms)
         interests = {}
         if self.life:
             for room in rooms:
@@ -80,7 +84,7 @@ class Attention:
                 available = [r for r in rows if browse or r[4]]
                 if not available:
                     continue
-                priority = 0 if any(r[1] for r in available) else 1 if any(r[2] or r[3] for r in available) else 2
+                priority = 0 if any(r[1] or r[7] for r in available) else 1 if any(r[2] or r[3] for r in available) else 2
                 groups.append((priority, min(r[0] for r in available), room, available))
             groups.sort(key=lambda g: (g[0], interests.get(g[2], 0), g[1]))
             turns = db.execute("SELECT turns FROM rotation").fetchone()[0]
@@ -89,7 +93,7 @@ class Attention:
                 if ordinary and ordinary not in groups[:limit]:
                     groups.insert(limit-1, groups.pop(groups.index(ordinary)))
             choices = []
-            for _, _, room, rows in groups[:min(limit, 32)]:
+            for _, _, room, rows in groups[:limit]:
                 generation = self.api.live(room).version
                 binding = self.ids._binding(room)
                 revision = self.api.controls[room].revision
@@ -103,8 +107,8 @@ class Attention:
                     self.handles[key] = Batch(room, generation, binding, refs, now+300, revision)
                 choices.append(dict(handle=key, group=room.place, platform=room.platform,
                                     latest=rows[-1][5], count=len(rows), owner=sum(r[1] for r in rows),
-                                    mentions=sum(r[2] for r in rows), replies=sum(r[3] for r in rows),
-                                    ordinary=sum(not any(r[1:4]) for r in rows),
+                                    watched=sum(r[7] for r in rows), mentions=sum(r[2] for r in rows), replies=sum(r[3] for r in rows),
+                                    ordinary=sum(not (any(r[1:4]) or r[7]) for r in rows),
                                     actions=["later", "skip", "clear", "clear_ordinary", "recent",
                                              "owner", "mentions", "replies"]))
                 if getattr(self, "summaries", None) and self.api.live(room).summarize:
@@ -112,7 +116,7 @@ class Attention:
             return choices
 
     def _valid(self, db, batch):
-        if not batch or self.box.clock() >= batch.expires:
+        if not batch:
             return False
         room = batch.room
         grant = self.api.live(room)
@@ -121,7 +125,7 @@ class Attention:
                 and db.execute("SELECT version FROM channel_versions WHERE room=?", (room.key,)).fetchone()[0]
                 == batch.generation)
 
-    def decide(self, handle, action, *, delay=3600, limit=10, chars=4096, display=None):
+    def decide(self, handle, action, *, delay=3600, limit=None, chars=None, display=None):
         batch = self.handles.get(handle)
         now = self.box.clock()
         with self.box.transaction() as db:
@@ -131,7 +135,7 @@ class Attention:
             refs = batch.refs
             if action in ("shown", "later", "skip", "clear", "clear_ordinary"):
                 for ref in refs:
-                    if action != "clear_ordinary" or not any(ref[1:4]):
+                    if action != "clear_ordinary" or not (any(ref[1:4]) or ref[7]):
                         self.api.trace(db, ref[0], action)
             if action in ("shown", "later", "skip"):
                 if action == "shown":
@@ -144,13 +148,13 @@ class Attention:
                 return True
             if action in ("clear", "clear_ordinary"):
                 db.executemany("UPDATE receipts SET cleared=1 WHERE seq=?",
-                               ((r[0],) for r in refs if action == "clear" or not any(r[1:4])))
+                               ((r[0],) for r in refs if action == "clear" or not (any(r[1:4]) or r[7])))
                 self.handles.pop(handle)
                 return True
-            if action not in ("recent", "owner", "mentions", "replies") or not display or limit <= 0:
+            if action not in ("recent", "owner", "mentions", "replies") or not display or (limit is not None and limit <= 0):
                 return False
             index = {"recent": None, "owner": 1, "mentions": 2, "replies": 3}[action]
-            selected = [r[0] for r in refs if index is None or r[index]][-min(limit, 50):]
+            selected = [r[0] for r in refs if index is None or r[index]][-(limit or len(refs)):]
             page = []
             for seq in reversed(selected):
                 ref = self.policy._source(db, batch.room, seq, "read")
@@ -158,9 +162,10 @@ class Attention:
                     continue
                 row = db.execute("SELECT meta,body FROM receipts WHERE seq=?", (seq,)).fetchone()
                 name = json.loads(row["meta"])["name"]
-                chars -= len(row["body"]) + len(name or "")
-                if chars < 0:
-                    break
+                if chars is not None:
+                    chars -= len(row["body"]) + len(name or "")
+                    if chars < 0:
+                        break
                 page.append((ref, {"name": name, "text": row["body"]}))
         if not page:
             return False
