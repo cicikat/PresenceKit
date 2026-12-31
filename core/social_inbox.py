@@ -77,6 +77,7 @@ class Inbox:
     def transaction(self):
         with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA secure_delete=ON")
             db.execute("PRAGMA max_page_count=65536")
             db.execute("BEGIN IMMEDIATE")
@@ -115,39 +116,41 @@ class Inbox:
             size -= cost
 
     def receive(self, event: TextEvent):
+        with self.transaction() as db:
+            return self._receive(db, event)
+
+    def _receive(self, db, event: TextEvent):
         key, mid = self._scope(event.room), event.native_id
         if not isinstance(mid, str) or not mid.strip() or len(mid) > 256 or event.revision < 1:
             raise ValueError("invalid message key")
-        with self.transaction() as db:
-            self._trim(db, key)
-            if event.withdrawn:
-                self._retire(db, key, mid)
-                return None
-            if db.execute("SELECT 1 FROM retired WHERE room=? AND mid=?", (key, mid)).fetchone():
-                return None
-            old = db.execute("SELECT max(rev) FROM receipts WHERE room=? AND mid=?", (key, mid)).fetchone()[0]
-            if old and old >= event.revision:
-                return None
-            if event.timestamp is not None and event.timestamp <= self.clock()-self.ttl:
-                self._retire(db, key, mid)
-                return None
-            data = asdict(event)
-            del data["text"], data["room"]
-            meta = json.dumps(data, ensure_ascii=False)
-            cost = len(meta.encode()) + len(event.text.encode())
-            if cost > min(self.capacity, 65536):
-                self._retire(db, key, mid)
-                return None
-            if old:
-                # Preserve revision and contact evidence, never expose stale text.
-                db.execute("UPDATE receipts SET body=NULL,meta=NULL,size=0,cleared=1 WHERE room=? AND mid=?",
-                           (key, mid))
-            seq = db.execute("""INSERT INTO receipts(room,mid,rev,arrived,meta,body,size)
-                                VALUES(?,?,?,?,?,?,?)""",
-                             (key, mid, event.revision, self.clock(), meta, event.text, cost)).lastrowid
-            self._trim(db, key)
-            return seq if db.execute("SELECT 1 FROM receipts WHERE seq=?", (seq,)).fetchone() else None
-
+        self._trim(db, key)
+        if event.withdrawn:
+            self._retire(db, key, mid)
+            return None
+        if db.execute("SELECT 1 FROM retired WHERE room=? AND mid=?", (key, mid)).fetchone():
+            return None
+        old = db.execute("SELECT max(rev) FROM receipts WHERE room=? AND mid=?", (key, mid)).fetchone()[0]
+        if old and old >= event.revision:
+            return None
+        if event.timestamp is not None and event.timestamp <= self.clock()-self.ttl:
+            self._retire(db, key, mid)
+            return None
+        data = asdict(event)
+        del data["text"], data["room"]
+        meta = json.dumps(data, ensure_ascii=False)
+        cost = len(meta.encode()) + len(event.text.encode())
+        if cost > min(self.capacity, 65536):
+            self._retire(db, key, mid)
+            return None
+        if old:
+            # Preserve revision and contact evidence, never expose stale text.
+            db.execute("UPDATE receipts SET body=NULL,meta=NULL,size=0,cleared=1 WHERE room=? AND mid=?",
+                       (key, mid))
+        seq = db.execute("""INSERT INTO receipts(room,mid,rev,arrived,meta,body,size)
+                            VALUES(?,?,?,?,?,?,?)""",
+                         (key, mid, event.revision, self.clock(), meta, event.text, cost)).lastrowid
+        self._trim(db, key)
+        return seq if db.execute("SELECT 1 FROM receipts WHERE seq=?", (seq,)).fetchone() else None
     def snapshot(self, room):
         key = self._scope(room)
         with self.transaction() as db:
