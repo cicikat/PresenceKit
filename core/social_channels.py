@@ -268,7 +268,7 @@ class Channels:
                 FROM encounters JOIN receipts USING(seq) WHERE root=? AND arrived>?
                 GROUP BY room,echo,automatic""", (r["root"], self.box.clock()-self.box.ttl))]
 
-    def summary_input(self, room, sequences):
+    def summary_input(self, room, sequences, *, manual_retry=False):
         """Reject mixed audiences atomically before spending a model budget."""
         ids = tuple(dict.fromkeys(sequences))
         if not ids or len(ids) > 100:
@@ -280,10 +280,11 @@ class Channels:
             rows = [self._get(db, room, seq) for seq in ids]
             if any(not r or r["echo"] or r["automatic"] or r["first_seq"] != r["seq"] for r in rows):
                 return []
-            if any(db.execute("SELECT models FROM roots WHERE root=?", (r["root"],)).fetchone()[0]
+            cap = 2 if manual_retry else 1
+            if any(db.execute("SELECT models FROM roots WHERE root=?", (r["root"],)).fetchone()[0] >= cap
                    for r in rows):
                 return []
-            db.executemany("UPDATE roots SET models=1 WHERE root=?", ((r["root"],) for r in rows))
+            db.executemany("UPDATE roots SET models=models+1 WHERE root=?", ((r["root"],) for r in rows))
             return [db.execute("SELECT body FROM receipts WHERE seq=?", (seq,)).fetchone()[0] for seq in ids]
 
     def reserve(self, room, seq, action):
