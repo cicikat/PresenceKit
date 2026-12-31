@@ -145,6 +145,8 @@ class Relations:
         with self.box.transaction() as db:
             if not self.api._get(db, room, seq):
                 return False
+            db.execute("""DELETE FROM social_scenes WHERE seq IN
+                       (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
             db.execute("INSERT OR IGNORE INTO social_forgotten VALUES(?)", (seq,))
             db.execute("DELETE FROM social_observations WHERE seq=? OR subject=? OR other=?", (seq, seq, seq))
             return True

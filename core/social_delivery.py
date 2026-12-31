@@ -40,13 +40,16 @@ class Reply:
 
 
 class SilentDelivery:
-    def __init__(self, participation: Participation, outbound_mode, *, official_reply=None):
+    def __init__(self, participation: Participation, outbound_mode, *, official_reply=None, history=None):
         self.role = participation
         self.policy = participation.policy
         self.api = participation.api
         self.box = participation.box
         self.outbound_mode = outbound_mode
         self.official_reply = official_reply
+        if history and history.policy is not self.policy:
+            raise ValueError("foreign audience")
+        self.history_source = history
         self.guest_check = None
         self.profiles = {}
         self.drafts = {}
@@ -71,6 +74,12 @@ class SilentDelivery:
     def _names(self, room, actor):
         if room.platform == "onebot" and room.place.startswith("private:") and actor and json.loads(actor)[3]:
             return ()
+        if self.history_source:
+            if not self.history_source.allows(room, actor, "name"):
+                return ()
+            for scene in self.history_source.review(room, public=True):
+                if scene.kind == "name" and scene.participants == (actor,):
+                    return ((scene.seq, scene.gist),) if safe_text(scene.gist) else ()
         return tuple((seq, value) for seq, kind, value in self.api.visible_sources(room, actor)
                      if kind == "name" and value and safe_text(value))
 

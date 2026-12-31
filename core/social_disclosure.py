@@ -50,6 +50,8 @@ class Disclosure:
             row = self.api._get(db, room, seq)
             if not row or row["echo"] or row["automatic"]:
                 return False
+            db.execute("""DELETE FROM social_scenes WHERE seq IN
+                       (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
             db.execute("DELETE FROM impressions WHERE seq=?", (seq,))
             db.execute("INSERT OR REPLACE INTO disclosure VALUES(?,?,?,?,?,?)",
                        (seq, secrets.token_hex(16), json.dumps(sorted(rule.uses)),
