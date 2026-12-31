@@ -756,3 +756,11 @@ CSV保留空格、空单元格、引号与换行；XLSX提取工作表和单元�
 `GET /conversation/state` 是独立于 mobile ACK/seq/history_index 的无正文控制快照；WS `conversation_changed` 只提示重读，不作为 assistant final。前台轮询、focus/reconnect 校准以及精确 turn/request 栅栏共同避免迟到消息、旧页或 outbox 复活。手机仍 final-only，并非 token streaming。
 
 双端可停止一个 scoped execution，未准入用本 credential request 保存意图；实际 executor/provider stream 取消不依赖 HTTP waiter。committing/completed 不改终态，工具既成副作用不回滚。双端精确整轮删除并确认，只有桌面提供归档查看/恢复/repair；恢复不重发通知或改变 ACK 游标。协议、权限及验收边界见 [三仓总账](three-repo-interface-catalog.md) 与 [实施记录](conversation-control-delivery.md)。
+
+### 外部文本收件箱（隔离回放）
+
+`core.social_inbox.GroupIngress` 接受服务端逐场所给出的 off / mentions / text 授权，缺省拒绝。OneBot 样本走 `core.qq_adapter.receive_group_text`，不连接生产回调、不调用生成、不下载附件，不更改原私聊 IM 契约。正式授权、账号代次、管理面与接入由 QQ-01 负责。
+
+每个角色的 `DataPaths.social_store` 位于运行目录下的 `social/inbox.sqlite3`，按平台、接入账号、场所隔离。通知不取正文。快照上界只覆盖本地既有序号，整段清除记录水位，零散清除标记单行。只有显式 read 留下对应版本接触证据。编辑替换旧正文，撤回和淘汰删除正文与阅读证据，引用只存目标 ID。purge 按场所删除内容，保留防重放键。
+
+隔离默认每场所 7 天、2000 条版本、4 MiB 有效负载，单条至多 64 KiB，访问时清理。每角色数据库限制 65536 页，防重放键计入文件上限，满时写入失败，不丢弃防重放键重收。离线备份覆盖 data 运行目录，恢复时走 SQLite 完整性检查。备份中的历史副本随备份保留策略处理。
