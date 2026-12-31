@@ -99,6 +99,8 @@ class Channels:
         self.box = inbox
         self.grants = {}
         self.summary_available = False
+        self.telegram_session = None
+        self.telegram_rooms = set()
         self.controls = {}
         self.targets = {}
         with inbox.transaction() as db:
@@ -138,6 +140,10 @@ class Channels:
         return grant
 
     def current(self, db, room):
+        if room.platform == "telegram" and self.telegram_session is not None:
+            if room not in self.telegram_rooms or not db.execute("SELECT 1 FROM tg_sessions WHERE bot=? AND session=?",
+                              (room.account, self.telegram_session)).fetchone():
+                return False
         row = db.execute("""SELECT version,coalesce(revision,0) FROM channel_versions
             LEFT JOIN social_controls USING(room) WHERE room=?""", (room.key,)).fetchone()
         return bool(row and room in self.grants and row[0] == self.grants[room].version
@@ -172,6 +178,11 @@ class Channels:
                    (SELECT rowid FROM social_trace WHERE seq=? ORDER BY rowid DESC LIMIT 64)""", (seq, seq))
 
     def receive(self, item: Interaction):
+        with self.box.transaction() as db:
+            return self.receive_in(db, item)
+
+    def receive_in(self, db, item: Interaction):
+        # Adapters may commit an update receipt in the same transaction.
         event = item.event
         room = event.room
         grant = self.live(room)
@@ -184,21 +195,20 @@ class Channels:
                           ["native", room.key, event.native_id])
         automatic = item.automatic or item.subject in (Subject.SERVICE, Subject.AUTOMATIC)
         refs = json.dumps([item.replied_actor, item.copied, item.quotes])
-        with self.box.transaction() as db:
-            if not self.current(db, room):
-                return None
-            previous = db.execute("SELECT seq FROM receipts WHERE room=? AND mid=? ORDER BY rev DESC LIMIT 1",
-                                  (room.key, event.native_id)).fetchone()
-            seq = self.box._receive(db, event)
-            if seq is None:
-                return None
-            db.execute("INSERT OR IGNORE INTO roots(root,first_seq) VALUES(?,?)", (root, seq))
-            if previous:
-                db.execute("UPDATE roots SET first_seq=? WHERE root=? AND first_seq=?", (seq, root, previous[0]))
-            db.execute("""INSERT INTO encounters(seq,actor,audience,generation,kind,subject,directed,
-                          refs,root,echo,automatic) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                       (seq, actor, grant.audience, grant.version, item.kind, item.subject.value,
-                        item.addressed, refs, root, item.echo, automatic))
+        if not self.current(db, room):
+            return None
+        previous = db.execute("SELECT seq FROM receipts WHERE room=? AND mid=? ORDER BY rev DESC LIMIT 1",
+                              (room.key, event.native_id)).fetchone()
+        seq = self.box._receive(db, event)
+        if seq is None:
+            return None
+        db.execute("INSERT OR IGNORE INTO roots(root,first_seq) VALUES(?,?)", (root, seq))
+        if previous:
+            db.execute("UPDATE roots SET first_seq=? WHERE root=? AND first_seq=?", (seq, root, previous[0]))
+        db.execute("""INSERT INTO encounters(seq,actor,audience,generation,kind,subject,directed,
+                      refs,root,echo,automatic) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                   (seq, actor, grant.audience, grant.version, item.kind, item.subject.value,
+                    item.addressed, refs, root, item.echo, automatic))
         return seq
 
     def _get(self, db, room, seq):

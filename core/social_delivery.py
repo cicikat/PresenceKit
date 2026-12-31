@@ -40,13 +40,14 @@ class Reply:
 
 
 class SilentDelivery:
-    def __init__(self, participation: Participation, outbound_mode, *, official_reply=None, history=None):
+    def __init__(self, participation: Participation, outbound_mode, *, official_reply=None, history=None, telegram=None):
         self.role = participation
         self.policy = participation.policy
         self.api = participation.api
         self.box = participation.box
         self.outbound_mode = outbound_mode
         self.official_reply = official_reply
+        self.telegram = telegram
         if history and history.policy is not self.policy:
             raise ValueError("foreign audience")
         self.history_source = history
@@ -129,6 +130,12 @@ class SilentDelivery:
             generation = self.guest_check(room, seq)
             if generation is None:
                 return None
+        if room.platform == "telegram":
+            if not self.telegram or self.telegram.channels is not self.api:
+                return None
+            generation = self.telegram.target(room, meta)
+            if generation is None:
+                return None
         if room.platform == "qq_official":
             from core.social_qq import OfficialReply
             current = self.official_reply(room, seq) if self.official_reply else None
@@ -209,7 +216,7 @@ class SilentDelivery:
             self.policy.discard_draft(draft.artifact)
 
     def _simulate(self, key, draft, outcomes, segment_size):
-        if draft.room.platform == "qq_official" and segment_size != 500:
+        if draft.room.platform in ("qq_official", "telegram") and segment_size != 500:
             return None
         if type(segment_size) is not int or not 1 <= segment_size <= 500:
             return None
@@ -237,6 +244,8 @@ class SilentDelivery:
                 self.frames.append((room, draft.destination[1], topic, text[start:start+segment_size]))
                 self._record(seq, key, part, "sent")
                 result = outcomes[part-1] if part <= len(outcomes) else "unknown"
+                if room.platform == "telegram":
+                    result = self.telegram.simulate(draft.destination[4], text, result)
                 if result not in ("confirmed", "failed") or not self.api.live(room) or not self.api.live(room).receipt:
                     result = "unknown"
                 self._record(seq, key, part, result)

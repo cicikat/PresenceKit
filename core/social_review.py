@@ -25,8 +25,9 @@ class Review:
         if self.adapter.active_character() != self.box.character:
             return []
         result = []
+        views = list(self.adapter.review_rooms())
         with self.box.transaction() as db:
-            for room, view in self.adapter.review_rooms():
+            for room, view in views:
                 if room.character != self.box.character or not self.api.current(db, room):
                     continue
                 self.box._trim(db, room.key)
@@ -57,7 +58,7 @@ class Review:
                 result.append(dict(id=key, label=token(room.key)[:6], platform=room.platform,
                     settings=asdict(settings), state=view["state"] if live else "disabled",
                     visibility=view["visibility"] if live else "none", configured=view["configured"],
-                    route=self.api.summary_available, summary=bool(live and live.summarize), simulation=bool(live and live.reply_kinds),
+                    stops=view.get("stops", []), route=self.api.summary_available, summary=bool(live and live.summarize), simulation=bool(live and live.reply_kinds and view["state"] == "simulation"),
                     counts=counts, unread=sum(not r["cleared"] for r in rows),
                     timeline=timeline[:100], people=people))
         return result
@@ -101,7 +102,7 @@ class Review:
                         uncertain=row["direction"] != "outward" or row["form"] in ("report","joke","inference")))
         return list(people.values())
 
-    def change(self, request):
+    def change(self, request, *, peers=()):
         data = self.overview()
         room = self.rooms.get(request.room)
         if not room or room.character != self.adapter.active_character():
@@ -118,7 +119,16 @@ class Review:
         if scope != room:
             raise ValueError
         if request.action == "link":
-            self.api.link([actor, self.actors[request.peer][1]], "manual")
+            other = self.actors.get(request.peer)
+            for adapter in peers:
+                if other or adapter.channels.box.path != self.box.path:
+                    continue
+                review = Review(adapter)
+                review.overview()
+                other = review.actors.get(request.peer)
+            if not other or other[0].character != room.character:
+                raise ValueError
+            self.api.link([actor, other[1]], "manual")
         elif request.action == "split":
             self.api.split(actor)
         elif request.action == "alias" and request.alias and request.alias.strip():

@@ -62,7 +62,7 @@ async def update(body: Change):
         try:
             review.overview()
             if body.room in review.rooms:
-                return {"affected": review.change(body)}
+                return {"affected": review.change(body, peers=adapters())}
         except (ValueError, KeyError, sqlite3.IntegrityError):
             break
     raise HTTPException(409, "social scope or evidence changed")

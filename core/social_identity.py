@@ -23,12 +23,15 @@ class NamePeriod:
 
 
 class Identities:
-    def __init__(self, channels: Channels, *, onebot_account=None):
+    def __init__(self, channels: Channels, *, onebot_account=None, telegram=None):
         self.api = channels
         # Supplied only by the verified connection, never by a sender.
         self.onebot_account = onebot_account
+        self.telegram = telegram
 
     def _binding(self, room):
+        if room.platform == "telegram" and self.telegram and self.telegram.channels is self.api:
+            return self.telegram.owner(room)
         if room.platform != "onebot" or room.account != self.onebot_account:
             return None
         from core.config_loader import get_config

@@ -118,7 +118,7 @@ class History:
 
     def _get(self, db, room, seq, *, public=False):
         grant = self.api.live(room)
-        if not grant or self.policy.active_character() != room.character:
+        if not grant or not self.api.current(db, room) or self.policy.active_character() != room.character:
             return None
         r = db.execute("""SELECT s.* FROM social_scenes s JOIN channel_versions v ON v.room=s.room
             WHERE s.room=? AND s.seq=? AND s.removed=0 AND s.version=v.version AND s.version=?

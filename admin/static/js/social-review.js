@@ -11,7 +11,7 @@ async function loadSocialReview(selected = '', notice = '') {
     cancel:'取消', candidate:'候选', confirmed:'分段确认', failed:'分段失败', unknown:'结果未知',
     result_confirmed:'投递确认', result_failed:'投递失败', result_unknown:'投递未确认', skip:'略过',
     listen:'旁听', wait:'等待', reply:'回复意向', join:'接话意向', sent:'模拟发出', remember:'记住',
-    leave:'离开', text:'普通文本', mentions:'仅点名', none:'不可见', disabled:'已关闭', receive_only:'只收不发',
+    leave:'离开', text:'普通文本', mentions:'仅点名', none:'不可见', disabled:'已关闭', simulation:'仅模拟', receive_only:'只收不发',
     disconnected:'未连接', unauthorized:'未授权', muted:'已暂停', unsubscribed:'缺少订阅', unbound:'未绑定'};
   const name = code => english ? code.replaceAll('_', ' ') : labels[code] || code;
   function add(parent, tag, text = '', cls = '') {
