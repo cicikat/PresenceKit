@@ -31,6 +31,7 @@ class Subscription:
     version: int
     audience: str
     bound: bool = False
+    summarize: bool = False
 
 
 def status(connection, sub, last=None):
@@ -74,7 +75,7 @@ class QQInbox:
         self.channels.configure(sub.room, Grant(
             sub.version, sub.audience, float("inf"),
             frozenset({"group_text"}) if sub.bound and sub.mode in ("text", "mentions") else frozenset(),
-            "partial"))
+            "partial", summarize=sub.summarize))
         self.subs[sub.room] = sub
 
     def rows(self):

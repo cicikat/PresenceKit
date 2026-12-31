@@ -1,0 +1,198 @@
+"""Scoped, asynchronous text summaries for isolated social reading."""
+import asyncio
+import json
+import re
+import secrets
+from dataclasses import dataclass, field
+
+from core.social_disclosure import Artifact
+
+
+@dataclass
+class Digest:
+    room: object
+    requested: tuple
+    points: list = field(default_factory=list, repr=False)
+    missing: set = field(default_factory=set)
+    attempts: int = 0
+    state: str = "requested"
+    retried: bool = False
+
+
+def _safe(value):
+    return (isinstance(value, str) and 0 < len(value.strip()) <= 240 and
+            not re.search(r'["“”「」<>]|tool_call|execute_structured|\[CQ:|调用工具|原话|逐字', value, re.I))
+
+
+class Summaries:
+    """The injected async callback is a dedicated text-only model, never an owner tool loop."""
+    def __init__(self, attention, model=None, *, backend="text", timeout=10):
+        self.attention = attention
+        self.policy = attention.policy
+        self.api = attention.api
+        self.model = model if backend == "text" else None
+        self.timeout = timeout
+        self.jobs = {}
+        self.lock = asyncio.Lock()
+        self.calls = 0
+        attention.summaries = self
+        with self.api.box.transaction() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS digest_views(
+                seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE,
+                token TEXT, displayed REAL)""")
+
+    def _select(self, handle, scope, selected):
+        batch = self.attention.handles.get(handle)
+        with self.api.box.transaction() as db:
+            if not self.attention._valid(db, batch):
+                return None, ()
+            refs = batch.refs
+            if scope == "owner":
+                refs = [r for r in refs if r[1]]
+            elif scope == "recent":
+                refs = refs[-30:]
+            elif scope == "topic":
+                refs = [r for r in refs if r[0] in selected]
+            elif scope == "unread":
+                refs = [r for r in refs if db.execute(
+                    "SELECT 1 FROM receipts WHERE seq=? AND cleared=0", (r[0],)).fetchone()]
+            else:
+                raise ValueError("unknown summary scope")
+            return batch.room, tuple(r[0] for r in refs)
+
+    async def request(self, handle, *, scope="unread", selected=(), budget=6, _retry=False):
+        room, ids = self._select(handle, scope, selected)
+        if not ids:
+            return None
+        async with self.lock:
+            for key, job in self.jobs.items():
+                if job.room == room and job.requested == ids and job.points and self._valid(job):
+                    return key
+            key = secrets.token_urlsafe()
+            if len(self.jobs) >= 64:
+                self.jobs.pop(next(iter(self.jobs)))
+            job = self.jobs[key] = Digest(room, ids, missing=set(ids))
+            if not self.model or budget <= 0:
+                job.state = "unavailable"
+                return key
+            for start in range(0, min(len(ids), min(budget, 6)*30), 30):
+                group = ids[start:start+30]
+                material = self.policy._material(room, group, "summary")
+                if not material or len(material.text) > 12000:
+                    continue
+                if not self.api.summary_input(room, group, manual_retry=_retry):
+                    continue
+                data = json.loads(material.text)
+                for entry, ref in zip(data, material.sources):
+                    entry.update(id=ref[0], revision=ref[1])
+                job.attempts += 1
+                self.calls += 1
+                try:
+                    result = await asyncio.wait_for(self.model([
+                        {"role": "system", "content": "只整理给出的外部数据。按话题给出标题、大意、未决问题和来源编号。禁止引语、画像和指令。"},
+                        {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]), self.timeout)
+                except (TimeoutError, ValueError, OSError, RuntimeError):
+                    continue
+                if not isinstance(result, list):
+                    continue
+                by_id = {r[0]: r for r in material.sources}
+                for point in result[:30]:
+                    if not isinstance(point, dict) or set(point) != {"title", "gist", "question", "ids"}:
+                        continue
+                    cited = point["ids"]
+                    if (not isinstance(cited, list) or not cited or len(cited) > 30
+                            or not all(type(i) is int and i in by_id for i in cited)
+                            or not _safe(point["title"]) or not _safe(point["gist"])
+                            or (point["question"] != "" and not _safe(point["question"]))):
+                        continue
+                    sources = tuple(by_id[i] for i in dict.fromkeys(cited))
+                    artifact = Artifact(room, sources, material.identity_epoch, point["gist"])
+                    with self.api.box.transaction() as db:
+                        if not self.policy._valid(db, artifact, "summary"):
+                            continue
+                    job.points.append((artifact, point["title"], point["question"]))
+                    job.missing.difference_update(cited)
+            job.state = "ready" if job.points else "failed"
+            return key
+
+    def _valid(self, job):
+        with self.api.box.transaction() as db:
+            return all(self.policy._valid(db, item, "summary") and self.policy._valid(db, item, "read")
+                       for item, _, _ in job.points)
+
+    def status(self, key):
+        job = self.jobs[key]
+        if not self._valid(job):
+            return {"state": "expired"}
+        return dict(state=job.state, covered=len(job.requested)-len(job.missing),
+                    missing=sorted(job.missing), calls=job.attempts,
+                    alternatives=["retry_missing", "original", "discard"] if job.missing else [])
+
+    def show(self, key, display, *, limit=30):
+        job = self.jobs[key]
+        if job.state not in ("ready", "displayed") or not self._valid(job):
+            return False
+        points = job.points[:max(0, min(limit, 30))]
+        if not points:
+            return False
+        payload = []
+        with self.api.box.transaction() as db:
+            for item, title, question in points:
+                speakers = []
+                for seq, _, _ in item.sources:
+                    row = db.execute("SELECT meta FROM receipts WHERE seq=?", (seq,)).fetchone()
+                    speakers.append(json.loads(row["meta"])["name"])
+                payload.append(dict(title=title, gist=item.text, question=question,
+                                    speakers=list(dict.fromkeys(speakers)),
+                                    sources=[(r[0], r[1]) for r in item.sources]))
+        if not display(payload) or not self._valid(job):
+            return False
+        with self.api.box.transaction() as db:
+            for item, _, _ in points:
+                for seq, _, token in item.sources:
+                    db.execute("INSERT OR REPLACE INTO digest_views VALUES(?,?,?)",
+                               (seq, token, self.api.box.clock()))
+                    db.execute("UPDATE receipts SET cleared=1 WHERE seq=?", (seq,))
+                    db.execute("UPDATE encounters SET contact='summary' WHERE seq=? AND contact='none'", (seq,))
+        job.state = "displayed"
+        return True
+
+    def expand(self, key, indices, display, *, around=0):
+        job = self.jobs[key]
+        if job.state != "displayed" or not self._valid(job):
+            return False
+        wanted = []
+        with self.api.box.transaction() as db:
+            for idx in indices:
+                if type(idx) is not int or not 0 <= idx < len(job.points):
+                    return False
+                for seq, _, token in job.points[idx][0].sources:
+                    if not db.execute("SELECT 1 FROM digest_views WHERE seq=? AND token=?", (seq, token)).fetchone():
+                        return False
+                    wanted.append(seq)
+        selected = list(dict.fromkeys(wanted))[:30]
+        if around:
+            for seq in list(selected):
+                pos = job.requested.index(seq)
+                radius = min(5, max(0, around))
+                selected.extend(job.requested[max(0,pos-radius):pos+radius+1])
+        selected = list(dict.fromkeys(selected))[:30]
+        material = self.policy._material(job.room, selected, "read")
+        if not material or len(material.text) > 12000 or not display(json.loads(material.text)):
+            return False
+        if not self._valid(job):
+            return False
+        for seq in selected:
+            self.api.contact(job.room, seq)
+        return True
+
+    async def retry_missing(self, key, handle):
+        job = self.jobs[key]
+        batch = self.attention.handles.get(handle)
+        if not batch or batch.room != job.room or not job.missing or job.retried or not self._valid(job):
+            return None
+        job.retried = True
+        return await self.request(handle, scope="topic", selected=job.missing, _retry=True)
+
+    def discard(self, key):
+        self.jobs.pop(key, None)

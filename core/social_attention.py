@@ -91,6 +91,8 @@ class Attention:
                                     ordinary=sum(not any(r[1:4]) for r in rows),
                                     actions=["later", "skip", "clear", "clear_ordinary", "recent",
                                              "owner", "mentions", "replies"]))
+                if getattr(self, "summaries", None) and self.api.live(room).summarize:
+                    choices[-1]["actions"].append("summary")
             return choices
 
     def _valid(self, db, batch):
