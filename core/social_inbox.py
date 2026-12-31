@@ -58,6 +58,14 @@ CREATE TABLE IF NOT EXISTS receipts(
  UNIQUE(room,mid,rev));
 CREATE INDEX IF NOT EXISTS room_seq ON receipts(room,seq);
 CREATE TABLE IF NOT EXISTS retired(room TEXT, mid TEXT, PRIMARY KEY(room,mid));
+CREATE TABLE IF NOT EXISTS social_scenes(
+ room TEXT, seq INTEGER PRIMARY KEY, version INTEGER, audience TEXT, kind TEXT, gist TEXT,
+ thread TEXT, actors TEXT, refs TEXT, participated INTEGER, explicit INTEGER,
+ expires REAL, previous INTEGER, archived INTEGER, removed INTEGER);
+CREATE TABLE IF NOT EXISTS social_scene_sources(
+ scene INTEGER REFERENCES social_scenes(seq) ON DELETE CASCADE, room TEXT, mid TEXT,
+ source INTEGER, PRIMARY KEY(scene,source));
+CREATE INDEX IF NOT EXISTS scene_source ON social_scene_sources(room,mid);
 CREATE TABLE IF NOT EXISTS watermark(room TEXT PRIMARY KEY, upper INTEGER NOT NULL);
 """
 
@@ -89,7 +97,14 @@ class Inbox:
         return room.key
 
     @staticmethod
-    def _retire(db, key, mid):
+    def _invalidate_scenes(db, key, mid, *, expired=False):
+        db.execute("""DELETE FROM social_scenes WHERE (archived=0 OR ?=0)
+            AND seq IN (SELECT scene FROM social_scene_sources WHERE room=? AND mid=?)""",
+            (int(expired), key, mid))
+
+    @staticmethod
+    def _retire(db, key, mid, *, expired=False):
+        Inbox._invalidate_scenes(db, key, mid, expired=expired)
         db.execute("INSERT OR IGNORE INTO retired VALUES(?,?)", (key, mid))
         db.execute("DELETE FROM receipts WHERE room=? AND mid=?", (key, mid))
 
@@ -98,7 +113,7 @@ class Inbox:
                    (key, self.clock()-self.ttl))
         for row in db.execute("SELECT DISTINCT mid FROM receipts WHERE room=? AND arrived<=?",
                               (key, self.clock()-self.ttl)).fetchall():
-            self._retire(db, key, row[0])
+            self._retire(db, key, row[0], expired=True)
         count, size = db.execute("SELECT count(*),coalesce(sum(size),0) FROM receipts WHERE room=?",
                                  (key,)).fetchone()
         while count > self.limit or size > self.capacity:
@@ -143,6 +158,7 @@ class Inbox:
             self._retire(db, key, mid)
             return None
         if old:
+            self._invalidate_scenes(db, key, mid)
             # Preserve revision and contact evidence, never expose stale text.
             db.execute("UPDATE receipts SET body=NULL,meta=NULL,size=0,cleared=1 WHERE room=? AND mid=?",
                        (key, mid))
@@ -208,6 +224,7 @@ class Inbox:
         with self.transaction() as db:
             db.execute("INSERT OR IGNORE INTO retired SELECT room,mid FROM receipts WHERE room=?", (key,))
             db.execute("DELETE FROM receipts WHERE room=?", (key,))
+            db.execute("DELETE FROM social_scenes WHERE room=?", (key,))
             db.execute("DELETE FROM watermark WHERE room=?", (key,))
 
 
