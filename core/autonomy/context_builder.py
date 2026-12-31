@@ -478,3 +478,9 @@ def _append_gmail_pending_context(messages: list[dict], uid: str, char_id: str) 
         "content": f"[mailbox_pending_summary]\nstatus: {state['pending_sync_state']}\n"
                    f"pending_count: {state['pending_count']}\n{hint}",
     })
+
+def social_choice_context(choices):
+    allowed = ("handle", "group", "platform", "latest", "count", "owner", "mentions",
+               "replies", "ordinary", "actions")
+    return {"role": "user", "content": json.dumps(
+        [{k: row[k] for k in allowed} for row in choices], ensure_ascii=False)}

@@ -602,3 +602,7 @@ def enqueue_ambient_light_signal(uid: str, char_id: str, fact: dict) -> bool:
     )
     queued, _ = store.enqueue_signal(uid, char_id, signal)
     return queued
+
+def social_choices(attention, *, limit, browse=False, history=False):
+    """Metadata only. No owner signal or proactive message is enqueued."""
+    return attention.menu(limit=limit, browse=browse, history=history)
