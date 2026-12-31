@@ -182,3 +182,21 @@ async def test_summary_budget_and_offline_recovery(sandbox, budget):
     assert api.box.snapshot(ROOM).unread == 3 and not api.box.evidence(ROOM)
     assert attention.decide(handle, "recent", limit=1, display=bool)
     assert api.box.evidence(ROOM) == [("3", 1)]
+
+
+async def test_all_chunks_including_tail_and_requested_refresh(sandbox):
+    api, attention = setup(187)
+    batches = []
+
+    async def model(messages):
+        ids = [v["id"] for v in json.loads(messages[1]["content"])]
+        batches.append(ids)
+        return [point(ids)]
+
+    summaries = Summaries(attention, model)
+    handle = attention.menu()[0]["handle"]
+    first = await summaries.request(handle)
+    second = await summaries.request(handle, refresh=True)
+    assert first != second and batches[6] == batches[-1] == list(range(181, 188))
+    assert summaries.status(second)["covered"] == 187
+    assert summaries.show(second, bool) and not api.box.snapshot(ROOM).unread

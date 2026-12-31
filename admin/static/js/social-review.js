@@ -10,7 +10,7 @@ async function loadSocialReview(root, selected = '', notice = '') {
     cancel:'取消', candidate:'候选', confirmed:'分段确认', failed:'分段失败', unknown:'结果未知',
     result_confirmed:'投递确认', result_failed:'投递失败', result_unknown:'投递未确认', skip:'略过',
     listen:'旁听', wait:'等待', reply:'回复意向', join:'接话意向', sent:'模拟发出', remember:'记住',
-    leave:'离开', text:'普通文本', mentions:'仅点名', none:'不可见', disabled:'已关闭', simulation:'仅模拟', receive_only:'只收不发',
+    leave:'离开', text:'普通文本', mentions:'仅点名', none:'不可见', disabled:'已关闭', simulation:'仅模拟', live:'正式发送', simulated:'模拟完成', result_simulated:'模拟完成', activity_failed:'活动执行失败', summary_failed:'摘要失败', draft_failed:'生成未完成', reply_unavailable:'当前无回复资格', decision_failed:'决策结果无效', context_changed:'上下文已更新', receive_only:'只收不发',
     disconnected:'未连接', unauthorized:'未授权', muted:'已暂停', unsubscribed:'缺少订阅', unbound:'未绑定'};
   const name = code => english ? code.replaceAll('_', ' ') : labels[code] || code;
   function add(parent, tag, text = '', cls = '') {
@@ -52,9 +52,9 @@ async function loadSocialReview(root, selected = '', notice = '') {
     const counts = room.counts;
     add(panel,'summary',[room.platform, '#'+room.label, name(room.state), name(room.visibility),
       tr('收件 ','Received ')+counts.received, tr('本地未读 ','Unread ')+room.unread].join(' · '));
-    add(panel,'p',tr('授权 ','Authorized ')+name(room.configured)+tr(' · 本群可见 · 真实发送上限 0 · ',' · Room only · Live send limit 0 · ')+
+    add(panel,'p',tr('授权 ','Authorized ')+name(room.configured)+tr(' · 当前会话 · ',' · Current conversation · ')+
       (room.summary ? tr('允许专用文本摘要','Text summaries permitted') : tr('摘要停用或未授权','Summaries disabled or unavailable'))+
-      (room.simulation ? tr(' · 允许模拟回复',' · Simulated replies permitted') : tr(' · 无回复权限',' · No reply grant')), 'muted');
+      (room.live_send ? tr(' · 正式发送已接入',' · Live delivery connected') : room.simulation ? tr(' · 允许模拟回复',' · Simulated replies permitted') : tr(' · 无回复权限',' · No reply grant')), 'muted');
     if (room.stops?.length) add(panel,'p',tr('暂停原因 ','Paused ')+room.stops.join(' · '));
     if (room.visibility !== 'none') add(panel,'p',tr('可选择延后、略过、清未读、按来源读原文','Defer, skip, clear or open originals')+
       (room.summary && room.route ? tr('、委托文本摘要',' or request a text summary') : tr(' · 摘要不可用',' · Summaries unavailable')));

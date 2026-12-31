@@ -161,7 +161,7 @@ class Inbox:
         del data["text"], data["room"]
         meta = json.dumps(data, ensure_ascii=False)
         cost = len(meta.encode()) + len(event.text.encode())
-        if cost > min(self.capacity, 65536):
+        if cost > self.capacity:
             self._retire(db, key, mid)
             return None
         if old:

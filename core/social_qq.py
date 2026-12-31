@@ -1,4 +1,4 @@
-"""QQ isolated text channel. Only authenticated transport callbacks may enqueue."""
+"""QQ text subscriptions bound to a verified connection."""
 from __future__ import annotations
 
 import asyncio
@@ -50,6 +50,7 @@ class Subscription:
     bound: bool = False
     summarize: bool = False
     initiate: bool = False
+    delivery: str = "receive_only"
 
 
 def status(connection, sub, last=None):
@@ -88,13 +89,19 @@ class QQInbox:
         self.guests = None  # Optional isolated private replay, never enabled by group configuration.
         self.subs = {}
         self.last = {}
-        self.queue = asyncio.Queue(maxsize=256)
+        self.queue = asyncio.Queue()
+        self.policy = None
+        self.reply_lookup = None
+        self.private_views = {}
 
     def configure(self, sub):
+        reply = sub.bound and sub.mode != "off" and sub.delivery in ("simulation", "live")
         self.channels.configure(sub.room, Grant(
             sub.version, sub.audience, float("inf"),
             frozenset({"group_text"}) if sub.bound and sub.mode in ("text", "mentions") else frozenset(),
-            "partial", summarize=sub.summarize, initiate=sub.initiate is True and sub.room.platform == "onebot"))
+            "partial", summarize=sub.summarize, initiate=sub.initiate is True and sub.room.platform == "onebot",
+            receipt=reply, reply_kinds=frozenset({"group_text"}) if reply else frozenset(),
+            live_send=reply and sub.delivery == "live"))
         self.subs[sub.room] = sub
 
     def review_rooms(self):
@@ -102,9 +109,19 @@ class QQInbox:
             if room.character != self.active_character():
                 continue
             view = status(self.current_connection(), sub, self.last.get(room))
-            if not self.channels.live(room):
+            grant = self.channels.live(room)
+            if grant and grant.reply_kinds and view["state"] == "receive_only":
+                view["state"] = sub.delivery
+            if not grant:
                 view.update(state="disabled", visibility="none", gap=True)
             yield room, view
+
+        for room, config in self.private_views.items():
+            if room.character == self.active_character():
+                grant = self.channels.live(room)
+                yield room, dict(platform=room.platform, account=room.account, group=config["target"],
+                                 bound=True, configured="private", visibility="private", last=None, gap=False,
+                                 state=config["delivery"] if grant and grant.reply_kinds else "receive_only")
 
     def rows(self):
         return [view for _, view in self.review_rooms()]
@@ -169,6 +186,16 @@ class QQInbox:
         direct = room.account in event.mentions
         if view == "none" or (view == "mentions" and not direct and not event.withdrawn):
             return None
-        return self.channels.receive(Interaction(
-            event, "group_text", sub.audience, addressed=direct,
+        replied = self.reply_lookup(room, event.reply_to) if event.reply_to and self.reply_lookup else None
+        seq = self.channels.receive(Interaction(
+            event, "group_text", sub.audience, addressed=direct or replied == room.account, replied_actor=replied,
             identity_scope=room.place if room.platform == "qq_official" else ""))
+        if seq and self.policy:
+            from core.social_disclosure import Rule
+            uses = {"read"}
+            if sub.summarize:
+                uses.add("summary")
+            if sub.delivery != "receive_only":
+                uses.add("repeat")
+            self.policy.authorize(room, seq, Rule(frozenset(uses), (event.sender,), float("inf")))
+        return seq

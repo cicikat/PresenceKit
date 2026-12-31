@@ -48,6 +48,10 @@ def _interval_due(uid: str, char_id: str, state: dict, now: float) -> int | None
 
 async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_signal_reader=None) -> None:
     """Collect all due signals, merge one opportunity, then consume at most one job."""
+    from core.qq_service import get_service
+    social = getattr(get_service(), "social", None)
+    if social and social.character == char_id:
+        social.schedule(uid)
     state = store.load(uid, char_id)
     cfg = state["config"]
     from core.autonomy.effective_state import autonomy_enabled, autonomy_min_interval
@@ -265,8 +269,7 @@ def social_idle_cycle(uid, char_id, attention, present, *, available, limit=5):
     """One isolated idle opportunity. The presenter returns actually displayed handles."""
     from core.autonomy.signal_adapters import social_choices
     from core.autonomy.context_builder import social_choice_context
-    from core.proactive.dnd import is_dnd
-    if not available or is_dnd(uid) or attention.box.character != char_id:
+    if not available or attention.box.character != char_id:
         return []
     choices = social_choices(attention, limit=limit)
     if not choices:

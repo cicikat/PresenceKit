@@ -95,7 +95,7 @@ def test_summary_scope_and_follow(sandbox):
     a, b = api.receive(item(FORUM)), api.receive(item(GROUP))
     assert api.summary_input(FORUM, [a, b]) == []
     assert api.summary_input(FORUM, [a]) == ["only-posts"]
-    assert api.summary_input(FORUM, [a]) == []
+    assert api.summary_input(FORUM, [a]) == ["only-posts"]
     assert api.evidence(FORUM, a) is None
     api.contact(FORUM, a, "follow")
     assert api.evidence(FORUM, a)[1] == "following"

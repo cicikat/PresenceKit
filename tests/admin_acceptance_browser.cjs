@@ -15,6 +15,8 @@ const base = process.env.ADMIN_TEST_URL;
     let sticker = {enabled: true, trigger_prob: 0.06};
     const profile = {chat: 'main'};
     let policy = {qq_limits:{}, qq_profile:{character:'fixture_character'}};
+    let subs = {character:'fixture_character', account:'11', profiles:['base'], routes:{},
+      effective:{decision:{effective_profile:'base',effective_preset:'mini'}}, entries:[], states:[], revision:0};
     let needsSetup = false;
     let oauth = {configured:false, source:'none', client_secret_set:false};
     let language = 'zh';
@@ -29,7 +31,13 @@ const base = process.env.ADMIN_TEST_URL;
       const method = request.method();
       const body = request.postDataJSON();
       if (method !== 'GET') writes.push({path:url.pathname, method, body});
-      if (url.pathname === '/settings/clients') {
+      if (url.pathname === '/settings/social/qq') {
+        if (method === 'PUT') subs = {...subs,...body,revision:body.revision+1,
+          states:body.entries.map(e=>({state:e.delivery,summary:e.summary,initiate:false}))};
+        data = subs;
+      } else if (url.pathname === '/settings/social') {
+        data = {rooms:[]};
+      } else if (url.pathname === '/settings/clients') {
         if (method === 'PUT') policy = {...policy, ...body};
         data = {...policy, clients:{qq:{effective_state:'connected'}, desktop:{}, mobile:{}},
           qq_guard:{account:'11', denied:7, stops:[], outcomes:[{target:'g:33', reason:'format', at:100}]}};
@@ -106,6 +114,34 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('[data-action="saveQQPolicy"]').click();
     await page.locator('#qq-limit-state').filter({hasText:'未设额外额度'}).waitFor();
     await page.locator('[data-layout-key="client-qq-scope"]').screenshot({path:'.tmp/admin-navigation/qq-scope.png'});
+    const subscriptions = page.locator('#qq-subscriptions');
+    const saveSubs = subscriptions.getByRole('button', {name:'保存会话与路由'});
+    await subscriptions.getByRole('button', {name:'添加群'}).click();
+    await subscriptions.locator('input[name=target]').fill('33');
+    await subscriptions.locator('input[name=label]').fill('装帧社');
+    await subscriptions.locator('select[name=delivery]').selectOption('live');
+    await subscriptions.locator('select[name=participation]').selectOption('continue');
+    await subscriptions.locator('input[name=watch]').fill('22，44');
+    await subscriptions.locator('input[name=summary]').check();
+    await subscriptions.locator('select[name=decision]').selectOption('base');
+    await saveSubs.click();
+    await subscriptions.locator('summary').filter({hasText:'正式发送'}).waitFor();
+    assert.deepEqual(subs.entries[0].watch,['22','44']);
+    assert.equal(subs.entries[0].account,'11');
+    assert.equal(subs.entries[0].initiate,false);
+    await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => gotoSection('client-settings', 'client-qq-scope'));
+    await subscriptions.locator('summary').filter({hasText:'装帧社'}).click();
+    assert.equal(await subscriptions.locator('select[name=participation]').inputValue(),'continue');
+    assert.equal(await subscriptions.locator('select[name=decision]').inputValue(),'base');
+    await subscriptions.screenshot({path:'.tmp/admin-navigation/qq-subscriptions.png'});
+    await subscriptions.locator('select[name=delivery]').selectOption('simulation');
+    await saveSubs.click();
+    await subscriptions.locator('summary').filter({hasText:'模拟发送'}).click();
+    await subscriptions.getByRole('button', {name:'移除'}).click();
+    await Promise.all([page.waitForResponse(r => r.url().endsWith('/settings/social/qq') &&
+      r.request().method() === 'PUT'), saveSubs.click()]);
+    assert.equal(subs.entries.length,0);
     await guard.getByRole('button', {name:'立即停发'}).click();
     await guard.getByText('手动停发', {exact:false}).waitFor();
     page.once('dialog', dialog => dialog.accept());

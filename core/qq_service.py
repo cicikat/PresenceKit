@@ -148,10 +148,13 @@ def delivery_allowed():
 
 
 class QQService:
-    def __init__(self, handler, *, connector=None):
+    def __init__(self, handler, *, connector=None, character_state=None):
         from core import qq_adapter
         self.handler = handler
-        self.social_inbox = None  # Registered only by an explicitly authorized adapter.
+        self.character_state = character_state
+        self.social_inbox = self.social = None
+        self.retired = set()
+        self.social_error = ""
         self.connector = connector or qq_adapter.connect_and_listen
         self.running = False
         self.task = None
@@ -187,8 +190,54 @@ class QQService:
         finally:
             _turn_generation.reset(token)
 
+    def active_character(self):
+        if self.character_state:
+            return self.character_state.current_character_id()
+        from core.character_context import configured_character_id
+        return configured_character_id()
+
+    def refresh_social(self, *, force=False):
+        from core import qq_adapter
+        qq = get_config().get("qq") or {}
+        if not qq.get("social") and not self.social:
+            return
+        from core.qq_social_runtime import Runtime, binding
+        signature = binding(self) if self.accepts() and qq_adapter.is_connected() else None
+        if not force and self.social and self.social.signature == signature:
+            return
+        if self.social:
+            self.retired.update(self.social.stop())
+            self.social = self.social_inbox = None
+        self.retired = {task for task in self.retired if not task.done()}
+        self.social_error = ""
+        if signature:
+            try:
+                self.social = Runtime(self, signature)
+                self.social_inbox = self.social.inbox
+            except Exception as exc:
+                self.social_error = type(exc).__name__
+                logging.getLogger(__name__).warning("QQ social setup failed: %s", self.social_error)
+
+    def route_social(self, raw):
+        if not (get_config().get("qq") or {}).get("social") and not self.social:
+            return False
+        from core.qq_social_runtime import selected
+        self.refresh_social()
+        if self.social:
+            return self.social.receive(raw)
+        return selected(self, raw)
+
+    async def close_social(self):
+        if self.social:
+            self.retired.update(self.social.stop())
+            self.social = self.social_inbox = None
+        if self.retired:
+            await asyncio.gather(*self.retired, return_exceptions=True)
+            self.retired.clear()
+
     async def _stop(self):
         self.generation += 1
+        await self.close_social()
         if self.task is not None:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
@@ -201,6 +250,7 @@ class QQService:
             reason, signature = connection_settings()
             desired = None if reason or not self.running else signature
             if desired == self.signature and (desired is None or self.task and not self.task.done()):
+                self.refresh_social()
                 return
             if self.task and self.task.done() and not self.task.cancelled():
                 error = self.task.exception()
@@ -235,7 +285,7 @@ class QQService:
                 self.signature = None
 
 
-def install_service(handler):
+def install_service(handler, *, character_state=None):
     global _service
-    _service = QQService(handler)
+    _service = QQService(handler, character_state=character_state)
     return _service

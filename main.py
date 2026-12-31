@@ -1099,7 +1099,7 @@ async def _main_with_services():
 
     from core.qq_service import install_service as _install_qq_service
     from channels.qq import QQChannel
-    _qq_service = _install_qq_service(handle_message)
+    _qq_service = _install_qq_service(handle_message, character_state=_pipeline.character_state)
     _reg_channel(QQChannel(str(cfg.get("scheduler", {}).get("owner_id", ""))))
     if standalone_mode:
         _desktop_channel.set_active(True)

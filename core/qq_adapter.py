@@ -49,6 +49,10 @@ def is_connected() -> bool:
 async def disconnect():
     """Revoke a connection and release its waiting requests."""
     global _ws, _self_id, _generation
+    from core.qq_service import get_service
+    service = get_service()
+    if service and getattr(service, "social", None):
+        await service.close_social()
     _generation = secrets.token_hex(12)
     ws, _ws = _ws, None
     _self_id = ''
@@ -431,6 +435,10 @@ async def connect_and_listen():
                     # 获取机器人自身 QQ 号
                     _self_id = ''
                     await _fetch_self_id(ws)
+                    from core.qq_service import get_service
+                    service = get_service()
+                    if service and _self_id:
+                        service.refresh_social()
 
                     # 发送启动通知（仅首次连接，重连时不重复发）
                     global _startup_notify_sent
@@ -507,7 +515,7 @@ async def _fetch_self_id(ws: aiohttp.ClientWebSocketResponse):
     logger.warning("[qq_adapter] 未能获取机器人自身 QQ 号，群聊 at 过滤可能失效")
 
 
-async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0) -> dict | None:
+async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0, *, report_blocked=False) -> dict | None:
     """
     向 NapCat 发送 WebSocket API 请求并等待响应。
 
@@ -518,15 +526,16 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
     返回：
         响应 dict（含 status / data），超时或未连接返回 None
     """
+    blocked = {"status": "blocked"} if report_blocked else None
     if not _delivery_allowed() or not is_connected():
-        return None
+        return blocked
     ws = _ws
     echo = _generation + ":" + secrets.token_hex(16)
     values = dict(params or {})
     sending = action in {"send_msg", "send_private_msg", "send_group_msg", "send_forward_msg",
                          "send_private_forward_msg", "send_group_forward_msg"}
     if not sending and not action.startswith(("get_", "can_")):
-        return None
+        return blocked
     if sending:
         from core.no_outbound import assert_outbound_allowed
         from core.qq_service import message_delivery_allowed, reply_origin, part_key
@@ -539,16 +548,16 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
                 or ("user_id" if group else "group_id") in values
                 or values.get("message_type", "group" if group else "private") != ("group" if group else "private")
                 or not message_delivery_allowed(target, group)):
-            return None
+            return blocked
         body = values.get("messages" if "forward" in action else "message")
         if not isinstance(body, (list, str)) or not body:
-            return None
+            return blocked
         if isinstance(body, str) and "forward" not in action:
             values["message"] = [{"type": "text", "data": {"text": body}}]
         source, peer, created = reply_origin()
         if not qq_guard.reserve(echo, _generation, _self_id, ("g:" if group else "p:")+target,
                                 body, source, peer, created=created, part=part_key(body, action)):
-            return None
+            return blocked
 
     future = asyncio.get_running_loop().create_future()
     _pending_responses[echo] = future
@@ -556,7 +565,7 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
     try:
         if sending and (ws is not _ws or not message_delivery_allowed(target, group)):
             state = "cancelled"
-            return None
+            return blocked
         payload = {"action": action, "params": values, "echo": echo}
         async with aiohttp.helpers.ceil_timeout(timeout):
             await ws.send_str(json.dumps(payload, ensure_ascii=False))
@@ -608,6 +617,11 @@ async def _handle_raw_message(raw_str: str, *, social=None, connection=None, soc
         from core import qq_guard
         qq_guard.group_notice(_self_id, "g:"+str(raw["group_id"]), raw)
         return
+    if social is None and socket is not None:
+        from core.qq_service import get_service
+        service = get_service()
+        if service and service.route_social(raw):
+            return
     guests = getattr(social, "guests", None)
     if guests is not None and guests.handle(connection, raw):
         return

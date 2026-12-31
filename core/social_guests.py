@@ -38,7 +38,7 @@ class Guests:
             db.execute("""CREATE TABLE IF NOT EXISTS social_letters(
                 seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE, state TEXT)""")
 
-    def allow(self, uid, kind, version, expires, profile, *, reply=False, group=None, initiate=False):
+    def allow(self, uid, kind, version, expires, profile, *, reply=False, group=None, initiate=False, live_send=False):
         conn = self.connection()
         if (not numeric(uid) or not numeric(conn.account) or conn.platform != "onebot"
                 or kind not in {"confirmed", "temporary", "stranger"}
@@ -49,10 +49,11 @@ class Guests:
         room = Room(self.api.box.character, conn.platform, conn.account, f"private:{uid}:{scope}")
         kinds = frozenset({"letter"})
         self.api.configure(room, Grant(version, room.place, expires, kinds, "partial",
-                                       receipt=True, initiate=initiate is True and kind == "confirmed",
+                                       receipt=True, live_send=live_send, initiate=initiate is True and kind == "confirmed",
                                        reply_kinds=kinds if reply else frozenset()))
         self.senders[room] = Sender(room, uid, kind, conn, scope)
-        self.delivery.configure(room, profile, "join" if reply else "observe")
+        if self.api.live(room):
+            self.delivery.configure(room, profile, "join" if reply else "observe")
         return room
 
     def _eligible(self, sender):
@@ -120,7 +121,7 @@ class Guests:
             return []
         with self.api.box.transaction() as db:
             rows = db.execute("""SELECT seq,state FROM social_letters JOIN receipts USING(seq)
-                WHERE room=? AND state!='declined' ORDER BY seq DESC LIMIT 50""", (room.key,))
+                WHERE room=? AND state!='declined' ORDER BY seq DESC""", (room.key,))
             return [(seq, state, sender.kind) for seq, state in rows
                     if self.policy._source(db, room, seq, "read")]
 
