@@ -439,7 +439,7 @@ async def complete(state: str, browser: str, code: str, uid: str, char_id: str, 
             record.pop("authorization_error", None)
             save({**record, "uid": uid, "char_id": char_id, "email": flow.email,
                   "scopes": sorted(scopes & {READ, SEND}), "refresh": result["refresh_token"],
-                  "verified_revision": cfg.revision})
+                  "verified_revision": cfg.revision, "binding_revision": secrets.token_hex(12)})
             cache_access(load(), result)
             _last_error = ""
             if old_refresh and old_refresh != result["refresh_token"]:
