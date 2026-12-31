@@ -61,8 +61,10 @@ class Disclosure:
         if not grant:
             raise ValueError("no audience")
         self._public[room] = (grant.version, public_text)
-        self._cache.clear()
-        self._pending.clear()
+        for key, item in list(self._cache.items()):
+            if item.room == room:
+                self.discard_draft(key)
+                self._cache.pop(key, None)
 
     @staticmethod
     def _epoch(db):
@@ -177,6 +179,12 @@ class Disclosure:
                 return False
         sink(key)
         return True
+
+    def discard_draft(self, key):
+        item = self._cache.get(key)
+        if item and item.kind == "draft":
+            self._cache.pop(key)
+            self.api.targets.pop(self._pending.pop(key, None), None)
 
     def send(self, room, key, adapter):
         handle = self._pending.pop(key, None)
