@@ -64,10 +64,11 @@ class Summaries:
             return batch.room, tuple(r[0] for r in refs)
 
     async def request(self, handle, *, scope="unread", selected=(), budget=6, _retry=False):
-        room, ids = self._select(handle, scope, selected)
-        if not ids:
-            return None
+        await asyncio.sleep(0)
         async with self.lock:
+            room, ids = self._select(handle, scope, selected)
+            if not ids:
+                return None
             for key, job in self.jobs.items():
                 if job.room == room and job.requested == ids and job.points and self._valid(job):
                     return key
@@ -79,6 +80,8 @@ class Summaries:
                 job.state = "unavailable"
                 return key
             for start in range(0, min(len(ids), min(budget, 6)*30), 30):
+                if start:
+                    await asyncio.sleep(0)
                 if job.revision != self.api.controls[room].revision:
                     break
                 group = ids[start:start+30]

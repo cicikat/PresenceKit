@@ -90,11 +90,17 @@ class Attention:
                     groups.insert(limit-1, groups.pop(groups.index(ordinary)))
             choices = []
             for _, _, room, rows in groups[:min(limit, 32)]:
-                key = secrets.token_urlsafe()
-                if len(self.handles) >= 128:
-                    self.handles.pop(next(iter(self.handles)))
-                self.handles[key] = Batch(room, self.api.live(room).version, self.ids._binding(room),
-                                          tuple(rows), now+300, self.api.controls[room].revision)
+                generation = self.api.live(room).version
+                binding = self.ids._binding(room)
+                revision = self.api.controls[room].revision
+                refs = tuple(rows)
+                key = next((k for k, batch in reversed(self.handles.items())
+                            if batch.room == room and batch.generation == generation
+                            and batch.binding == binding and batch.revision == revision
+                            and batch.refs == refs), None)
+                if key is None:
+                    key = secrets.token_urlsafe()
+                    self.handles[key] = Batch(room, generation, binding, refs, now+300, revision)
                 choices.append(dict(handle=key, group=room.place, platform=room.platform,
                                     latest=rows[-1][5], count=len(rows), owner=sum(r[1] for r in rows),
                                     mentions=sum(r[2] for r in rows), replies=sum(r[3] for r in rows),

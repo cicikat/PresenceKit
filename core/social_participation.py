@@ -1,6 +1,7 @@
 """Voluntary involvement after reading. No private tools, generation or network."""
 from dataclasses import dataclass
 import secrets
+import json
 
 from core.social_inbox import Room
 from core.social_topics import Topics
@@ -73,7 +74,11 @@ class Participation:
         remaining = _previous.remaining-1 if _previous else 2
         axes = self.relations.rebuild(room, turn.speaker)[1] if self.relations and turn.speaker else {}
         control = self.api.controls[room].revision
+        material = self.policy._material(room, thread.ids, "read")
+        if not material:
+            return None
         decision = decide(dict(situation=situation, targets=turn.targets, question=turn.question,
+                               messages=json.loads(material.text), reply_index=thread.ids.index(seq),
                                relationship_axes=axes,
                                unanswered=tuple(thread.unanswered), recent=last,
                                participated=thread.participated, missing_parent=turn.missing_parent))
