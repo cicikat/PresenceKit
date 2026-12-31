@@ -47,6 +47,8 @@ class Interaction:
     echo: bool = False
     automatic: bool = False
     identity_scope: str = ""
+    anonymous: bool = False
+    delegated: bool = False
 
 
 def actor_key(room, sender, scope=""):
@@ -66,6 +68,8 @@ _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS roots(
        root TEXT PRIMARY KEY, first_seq INTEGER, models INTEGER DEFAULT 0,
        tools INTEGER DEFAULT 0, claimed INTEGER DEFAULT 0, sent INTEGER DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS identity_changes(
+       id INTEGER PRIMARY KEY, actor TEXT, person TEXT, operation TEXT, basis TEXT, changed REAL)""",
     """CREATE TABLE IF NOT EXISTS links(
        actor TEXT PRIMARY KEY, person TEXT, basis TEXT)""",
     """CREATE TABLE IF NOT EXISTS impressions(
@@ -112,7 +116,9 @@ class Channels:
         grant = self.live(room)
         if not grant or item.audience != grant.audience or item.kind not in grant.events:
             return None
-        actor = actor_key(room, event.sender, item.identity_scope)
+        actor = None if item.anonymous else actor_key(room, event.sender, item.identity_scope)
+        if item.delegated and actor:
+            actor = actor_key(room, event.sender, "delegated:" + room.place)
         root = json.dumps(["shared", item.verified_root] if item.verified_root else
                           ["native", room.key, event.native_id])
         automatic = item.automatic or item.subject in (Subject.SERVICE, Subject.AUTOMATIC)
@@ -192,14 +198,26 @@ class Channels:
         person = secrets.token_hex(16)
         with self.box.transaction() as db:
             for actor in actors:
-                if json.loads(actor)[0] != self.box.character:
+                fields = json.loads(actor)
+                if (len(fields) != 5 or fields[0] != self.box.character or not fields[-1]
+                        or fields[3].startswith("delegated:")):
                     raise ValueError("foreign identity")
                 db.execute("INSERT INTO links VALUES(?,?,?)", (actor, person, basis))
+                db.execute("INSERT INTO identity_changes VALUES(NULL,?,?,?,?,?)",
+                           (actor, person, "link", basis, self.box.clock()))
         return person
 
     def split(self, actor):
         with self.box.transaction() as db:
-            db.execute("DELETE FROM links WHERE actor=?", (actor,))
+            row = db.execute("SELECT person FROM links WHERE actor=?", (actor,)).fetchone()
+            if not row:
+                return
+            peers = db.execute("SELECT actor FROM links WHERE person=?", (row[0],)).fetchall()
+            for peer, in peers:
+                if peer == actor or len(peers) == 2:
+                    db.execute("DELETE FROM links WHERE actor=?", (peer,))
+                    db.execute("INSERT INTO identity_changes VALUES(NULL,?,?,?,?,?)",
+                               (peer, row[0], "split", "manual", self.box.clock()))
 
     def remember(self, room, seq, category, value, *, allow_in=None):
         dest = allow_in or room

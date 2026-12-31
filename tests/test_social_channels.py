@@ -44,7 +44,6 @@ def test_link_projection_revocation_and_restart(sandbox):
     api.split(author)
     api = replay()
     assert api.visible(GROUP, guest) == []
-    api.split(guest)
     api.link([author, guest], "verified")
     api.receive(replace(msg, event=replace(msg.event, withdrawn=True)))
     assert api.visible(GROUP, guest) == [] and api.visible(MAIL, author) == []
