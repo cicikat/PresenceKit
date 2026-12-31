@@ -149,7 +149,7 @@ class Channels:
         grant = self.live(room)
         if not grant:
             return None
-        row = db.execute("""SELECT e.*,r.room,r.meta,b.first_seq FROM encounters e
+        row = db.execute("""SELECT e.*,r.room,r.meta,r.arrived,b.first_seq,b.sent FROM encounters e
             JOIN receipts r USING(seq) JOIN roots b USING(root)
             WHERE seq=? AND room=? AND audience=? AND generation=? AND arrived>?
             AND generation=(SELECT version FROM channel_versions WHERE room=r.room)""",
@@ -244,6 +244,10 @@ class Channels:
             return True
 
     def visible(self, room, actor):
+        return [(kind, value) for _, kind, value in self.visible_sources(room, actor)]
+
+    def visible_sources(self, room, actor):
+        """Keep source IDs for revalidation of derived public replies."""
         grant = self.live(room)
         if not grant or not actor or json.loads(actor)[:3] != [room.character, room.platform, room.account]:
             return []
@@ -254,7 +258,7 @@ class Channels:
                 (actor=? OR actor IN (SELECT actor FROM links WHERE person=(
                     SELECT person FROM links WHERE actor=?)))""",
                 (room.key, grant.audience, grant.version, actor, actor)).fetchall()
-            return [(r["category"], r["value"]) for r in rows
+            return [(r["seq"], r["category"], r["value"]) for r in rows
                     if self._get(db, Room(*json.loads(r["room"])), r["seq"])
                     and self._permits(db, r["seq"], "repeat") and self._permits(db, r["seq"], "read")]
 
