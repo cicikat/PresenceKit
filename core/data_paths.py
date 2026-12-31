@@ -694,6 +694,9 @@ class DataPaths:
         char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "event_log")
 
+    def social_store(self, *, char_id: str) -> Path:
+        return self.runtime_character_dir(char_id=char_id) / "social" / "inbox.sqlite3"
+
     def group_context(self, *, char_id: str | None = None) -> Path:
         if char_id is not None:
             char_id = safe_character_id(char_id)

@@ -330,6 +330,45 @@ def _parse_event(raw: dict) -> dict | None:
     }
 
 
+def receive_group_text(raw, *, character, account, ingress):
+    """Explicit isolated OneBot text ingress. Never enqueue a legacy reply."""
+    from core.social_inbox import Room, TextEvent
+    if not account or str(raw.get("self_id", "")) != account:
+        return None
+    group = str(raw.get("group_id") or "")
+    mid = str(raw.get("message_id") or "")
+    if not group.isascii() or not group.isdecimal() or group.startswith("0") or not mid:
+        return None
+    room = Room(character, "onebot", account, group)
+    if raw.get("post_type") == "notice" and raw.get("notice_type") == "group_recall":
+        return ingress.accept(TextEvent(room, mid, None, "", withdrawn=True))
+    sender = str(raw.get("user_id") or "")
+    if (raw.get("post_type") != "message" or raw.get("message_type") != "group"
+            or not sender.isascii() or not sender.isdecimal() or sender.startswith("0")
+            or sender == account or is_blacklisted(sender)):
+        return None
+    segments = raw.get("message") or raw.get("raw_message") or ""
+    if isinstance(segments, str):
+        mentions = tuple(re.findall(r"\[CQ:at,qq=(\d+|all)(?:,[^\]]*)?\]", segments))
+        reply = re.search(r"\[CQ:reply,id=(-?\d+)", segments)
+        reply_to = reply[1] if reply else None
+        body = re.sub(r"\[CQ:[^\]]*\]", "", segments)
+    elif isinstance(segments, list):
+        parts = [(seg.get("type"), seg["data"]) for seg in segments
+                 if isinstance(seg, dict) and isinstance(seg.get("data"), dict)]
+        mentions = tuple(str(d["qq"]) for kind, d in parts if kind == "at" and d.get("qq"))
+        reply_to = next((str(d["id"]) for kind, d in parts if kind == "reply" and d.get("id")), None)
+        body = "".join(str(d.get("text", "")) for kind, d in parts if kind == "text")
+    else:
+        return None
+    if not body.strip() and not mentions:
+        return None
+    profile = raw.get("sender") or {}
+    return ingress.accept(TextEvent(room, mid, sender, body,
+        name=profile.get("card") or profile.get("nickname"), mentions=mentions,
+        reply_to=reply_to, timestamp=raw.get("time")))
+
+
 def _extract_text_content(raw_message: str, message_array: list) -> str:
     """
     从 OneBot 消息中提取纯文本内容
