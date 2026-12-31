@@ -49,6 +49,7 @@ class Subscription:
     audience: str
     bound: bool = False
     summarize: bool = False
+    initiate: bool = False
 
 
 def status(connection, sub, last=None):
@@ -93,7 +94,7 @@ class QQInbox:
         self.channels.configure(sub.room, Grant(
             sub.version, sub.audience, float("inf"),
             frozenset({"group_text"}) if sub.bound and sub.mode in ("text", "mentions") else frozenset(),
-            "partial", summarize=sub.summarize))
+            "partial", summarize=sub.summarize, initiate=sub.initiate is True and sub.room.platform == "onebot"))
         self.subs[sub.room] = sub
 
     def review_rooms(self):

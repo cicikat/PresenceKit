@@ -274,3 +274,10 @@ def social_idle_cycle(uid, char_id, attention, present, *, available, limit=5):
     shown = set(present(social_choice_context(choices)) or ())
     return [row["handle"] for row in choices if row["handle"] in shown
             and attention.decide(row["handle"], "shown")]
+
+
+def social_initiative_cycle(char_id, initiative, decide, *, available):
+    """Isolated simulation. At most one decision, no send and no owner talk budget."""
+    if not available or initiative.box.character != char_id:
+        return None
+    return initiative.cycle(decide)

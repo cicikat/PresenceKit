@@ -38,7 +38,7 @@ class Guests:
             db.execute("""CREATE TABLE IF NOT EXISTS social_letters(
                 seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE, state TEXT)""")
 
-    def allow(self, uid, kind, version, expires, profile, *, reply=False, group=None):
+    def allow(self, uid, kind, version, expires, profile, *, reply=False, group=None, initiate=False):
         conn = self.connection()
         if (not numeric(uid) or not numeric(conn.account) or conn.platform != "onebot"
                 or kind not in {"confirmed", "temporary", "stranger"}
@@ -49,7 +49,8 @@ class Guests:
         room = Room(self.api.box.character, conn.platform, conn.account, f"private:{uid}:{scope}")
         kinds = frozenset({"letter"})
         self.api.configure(room, Grant(version, room.place, expires, kinds, "partial",
-                                       receipt=True, reply_kinds=kinds if reply else frozenset()))
+                                       receipt=True, initiate=initiate is True and kind == "confirmed",
+                                       reply_kinds=kinds if reply else frozenset()))
         self.senders[room] = Sender(room, uid, kind, conn, scope)
         self.delivery.configure(room, profile, "join" if reply else "observe")
         return room

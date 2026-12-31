@@ -18,6 +18,7 @@ class Digest:
     state: str = "requested"
     retried: bool = False
     revision: int = 0
+    displayed: int = 0
 
 
 def _safe(value):
@@ -165,6 +166,7 @@ class Summaries:
                                (seq, token, self.api.box.clock()))
                     db.execute("UPDATE receipts SET cleared=1 WHERE seq=?", (seq,))
                     db.execute("UPDATE encounters SET contact='summary' WHERE seq=? AND contact='none'", (seq,))
+        job.displayed = max(job.displayed, len(points))
         job.state = "displayed"
         return True
 
