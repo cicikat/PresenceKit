@@ -84,6 +84,7 @@ class QQInbox:
         self.channels = channels
         self.active_character = active_character
         self.current_connection = current_connection
+        self.guests = None  # Optional isolated private replay, never enabled by group configuration.
         self.subs = {}
         self.last = {}
         self.queue = asyncio.Queue(maxsize=256)

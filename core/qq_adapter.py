@@ -241,6 +241,11 @@ def _parse_event(raw: dict) -> dict | None:
     # 提取消息内容
     raw_message = raw.get("raw_message", "") or ""
     message_array = raw.get("message", [])
+    if isinstance(message_array, str):
+        raw_message = raw_message or message_array
+        message_array = []
+    if not isinstance(message_array, list) or not isinstance(raw_message, str):
+        return None
 
     # 处理消息数组格式（CQ码/消息段）
     content = _extract_text_content(raw_message, message_array)
@@ -601,6 +606,9 @@ async def _handle_raw_message(raw_str: str, *, social=None, connection=None, soc
             and raw.get("sub_type") != "lift_ban" and str(raw.get("group_id", "")).isdecimal()):
         from core import qq_guard
         qq_guard.control(_self_id, "g:"+str(raw["group_id"]), reason="group")
+        return
+    guests = getattr(social, "guests", None)
+    if guests is not None and guests.handle(connection, raw):
         return
     # A selected external session owns group frames, even when admission fails.
     # Never fall through to a second generation pipeline.

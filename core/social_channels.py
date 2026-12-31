@@ -58,6 +58,7 @@ def actor_key(room, sender, scope=""):
 
 
 _SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS social_refusals(actor TEXT PRIMARY KEY)",
     """CREATE TABLE IF NOT EXISTS disclosure(
        seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE,
        token TEXT, uses TEXT, people TEXT, expires REAL, confidential INTEGER)""",
@@ -291,6 +292,22 @@ class Channels:
             db.executemany("UPDATE roots SET models=models+1 WHERE root=?", ((r["root"],) for r in rows))
             return [db.execute("SELECT body FROM receipts WHERE seq=?", (seq,)).fetchone()[0] for seq in ids]
 
+    def stop_contact(self, actor):
+        if not actor or json.loads(actor)[0] != self.box.character:
+            raise ValueError("invalid actor")
+        with self.box.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO social_refusals VALUES(?)", (actor,))
+
+    @staticmethod
+    def _allowed(db, actor):
+        return not db.execute("""SELECT 1 FROM social_refusals WHERE actor=? OR actor IN
+            (SELECT actor FROM links WHERE person=(SELECT person FROM links WHERE actor=?))""",
+            (actor, actor)).fetchone()
+
+    def contact_allowed(self, actor):
+        with self.box.transaction() as db:
+            return bool(actor and self._allowed(db, actor))
+
     def reserve(self, room, seq, action):
         """Single original route per verified root, including after failure or timeout."""
         if action not in {"models", "tools", "claimed", "sent"}:
@@ -299,7 +316,7 @@ class Channels:
             r = self._get(db, room, seq)
             if not r or r["first_seq"] != seq or r["echo"] or r["automatic"]:
                 return False
-            if action == "sent" and (not self._permits(db, seq, "repeat") or r["kind"] not in self.live(room).reply_kinds or r["contact"] == "none"):
+            if action == "sent" and (not self._allowed(db, r["actor"]) or not self._permits(db, seq, "repeat") or r["kind"] not in self.live(room).reply_kinds or r["contact"] == "none"):
                 return False
             return bool(db.execute(f"UPDATE roots SET {action}=1 WHERE root=? AND {action}=0",
                                    (r["root"],)).rowcount)
