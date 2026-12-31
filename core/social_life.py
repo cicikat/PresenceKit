@@ -70,7 +70,7 @@ class Life:
         grant = self.clearance(room, seq)
         if not isinstance(grant, Clearance) or not grant.owner or grant.owner != self.owner():
             return None
-        if not isinstance(grant.text, str) or not 0 < len(grant.text.strip()) <= 100:
+        if not isinstance(grant.text, str) or not grant.text.strip():
             return None
         if not self.policy._source(db, room, seq, "repeat"):
             return None
@@ -83,7 +83,7 @@ class Life:
         return hashlib.sha256(approved.encode()).hexdigest() if approved else None
 
     async def reflect(self, room, seq, decide, *, expires):
-        if self._busy or not self.box.clock() < expires <= self.box.clock()+7*86400:
+        if self._busy or expires <= self.box.clock():
             return False
         with self.box.transaction() as db:
             evidence = self._evidence(db, room, seq)
@@ -115,7 +115,7 @@ class Life:
 
     def _rows(self, db, room):
         rows = db.execute("""SELECT * FROM social_experiences WHERE room=? AND epoch=?
-            AND expires>? ORDER BY at DESC, seq DESC LIMIT 100""",
+            AND expires>? ORDER BY at DESC, seq DESC""",
             (self.box._scope(room), self.policy._epoch(db), self.box.clock())).fetchall()
         for row in rows:
             evidence = self._evidence(db, room, row["seq"])

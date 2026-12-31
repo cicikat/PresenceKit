@@ -64,7 +64,10 @@ class Controls:
     receiving: bool = True
     simulation: bool = True
     summaries: bool = True
-    hours: int = 168
+    hours: int | None = None
+    memory: str = "cache"
+    diary: bool = False
+    share: bool = False
 
 
 _SCHEMA = (
@@ -125,8 +128,10 @@ class Channels:
             db.execute("INSERT OR REPLACE INTO channel_versions VALUES(?,?,?)",
                        (room.key, grant.version, signature))
             settings = db.execute("SELECT * FROM social_controls WHERE room=?", (room.key,)).fetchone()
+            retention = db.execute("SELECT mode,diary,share FROM social_retention WHERE room=?", (room.key,)).fetchone()
+        extra = (retention[0], bool(retention[1]), bool(retention[2])) if retention else ()
         self.controls[room] = (Controls(settings[1], bool(settings[2]), bool(settings[3]),
-                                        bool(settings[4]), settings[5]) if settings else Controls())
+                                        bool(settings[4]), settings[5], *extra) if settings else Controls())
         self.grants[room] = grant
         self.targets = {k: v for k, v in self.targets.items() if v[0] != room}
 
@@ -158,21 +163,37 @@ class Channels:
         old = self.controls[room]
         if (not isinstance(settings, Controls) or settings.revision != old.revision + 1
                 or any(type(x) is not bool for x in (settings.receiving, settings.simulation, settings.summaries))
-                or type(settings.hours) is not int or not 1 <= settings.hours <= 168):
+                or settings.memory not in ("off", "cache", "durable")
+                or type(settings.diary) is not bool or type(settings.share) is not bool
+                or (settings.hours is not None and (type(settings.hours) is not int or settings.hours <= 0))):
             raise ValueError("stale or invalid controls")
         with self.box.transaction() as db:
             if not self.current(db, room):
                 raise ValueError("changed elsewhere")
             db.execute("INSERT OR REPLACE INTO social_controls VALUES(?,?,?,?,?,?)",
                 (room.key, settings.revision, settings.receiving, settings.simulation, settings.summaries, settings.hours))
+            db.execute("INSERT OR REPLACE INTO social_retention VALUES(?,?,?,?)",
+                       (room.key, settings.memory, settings.diary, settings.share))
             if settings.hours != old.hours:
-                # Never revive receipts that expired before a retention increase.
-                cutoff = self.box.clock()-min(settings.hours, old.hours)*3600
+                cutoff = self.box.clock()-min(settings.hours or float("inf"), old.hours or float("inf"))*3600
                 for mid, in db.execute("SELECT mid FROM receipts WHERE room=? AND arrived<=?",
                                        (room.key, cutoff)).fetchall():
-                    self.box._retire(db, room.key, mid)
-                db.execute("UPDATE social_scenes SET expires=min(expires,?) WHERE room=?",
-                           (self.box.clock()+settings.hours*3600, room.key))
+                    self.box._retire(db, room.key, mid, expired=True)
+            if settings.memory == "off":
+                db.execute("DELETE FROM social_moments WHERE room=?", (room.key,))
+                db.execute("DELETE FROM social_scenes WHERE room=?", (room.key,))
+                for table in ("social_observations", "social_experiences"):
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                        db.execute(f"DELETE FROM {table} WHERE seq IN (SELECT seq FROM receipts WHERE room=?)",
+                                   (room.key,))
+            elif settings.memory == "cache":
+                db.execute("UPDATE social_moments SET permanent=0 WHERE room=?", (room.key,))
+                db.execute("""DELETE FROM social_moments WHERE room=? AND seq IN (SELECT moment
+                    FROM moment_sources WHERE source NOT IN (SELECT seq FROM receipts))""", (room.key,))
+            if not settings.diary:
+                db.execute("UPDATE social_moments SET diary=0 WHERE room=?", (room.key,))
+            if not settings.share:
+                db.execute("UPDATE social_moments SET shared=0 WHERE room=?", (room.key,))
         self.controls[room] = settings
         self.targets = {k: v for k, v in self.targets.items() if v[0] != room}
 
@@ -223,7 +244,7 @@ class Channels:
             JOIN receipts r USING(seq) JOIN roots b USING(root)
             WHERE seq=? AND room=? AND audience=? AND generation=? AND arrived>? AND r.body IS NOT NULL
             AND generation=(SELECT version FROM channel_versions WHERE room=r.room)""",
-            (seq, key, grant.audience, grant.version, self.box.clock()-min(self.box.ttl, self.controls[room].hours*3600))).fetchone()
+            (seq, key, grant.audience, grant.version, self.box.clock()-self.box.retention(db, key))).fetchone()
         return row if row and row["kind"] in grant.events else None
 
     def _permits(self, db, seq, purpose):
@@ -307,8 +328,9 @@ class Channels:
         grant = self.live(dest)
         with self.box.transaction() as db:
             r = self._get(db, room, seq)
-            if (not r or not r["actor"] or r["contact"] == "none" or not grant
-                    or not self._permits(db, seq, "retain") or not self._permits(db, seq, "repeat")):
+            if (not r or (r["kind"] == "letter" and room != dest)
+                    or not r["actor"] or r["contact"] == "none" or not grant
+                    or not self._permits(db, seq, "retain") or ((category != "name" or room != dest) and not self._permits(db, seq, "repeat"))):
                 return False
             if category == "name":
                 db.execute("""DELETE FROM impressions WHERE destination=? AND category='name'
@@ -326,15 +348,16 @@ class Channels:
         if not grant or not actor or json.loads(actor)[:3] != [room.character, room.platform, room.account]:
             return []
         with self.box.transaction() as db:
-            rows = db.execute("""SELECT i.seq,category,value,r.room FROM impressions i
+            rows = db.execute("""SELECT i.seq,category,value,r.room,e.kind FROM impressions i
                 JOIN encounters e USING(seq) JOIN receipts r USING(seq)
                 WHERE destination=? AND i.audience=? AND version=? AND
                 (actor=? OR actor IN (SELECT actor FROM links WHERE person=(
                     SELECT person FROM links WHERE actor=?)))""",
                 (room.key, grant.audience, grant.version, actor, actor)).fetchall()
             return [(r["seq"], r["category"], r["value"]) for r in rows
-                    if self._get(db, Room(*json.loads(r["room"])), r["seq"])
-                    and self._permits(db, r["seq"], "repeat") and self._permits(db, r["seq"], "read")]
+                    if (r["kind"] != "letter" or r["room"] == room.key)
+                    and self._get(db, Room(*json.loads(r["room"])), r["seq"])
+                    and ((r["category"] == "name" and r["room"] == room.key) or self._permits(db, r["seq"], "repeat")) and self._permits(db, r["seq"], "read")]
 
     def propagation(self, room, seq):
         """Operator audit only. Never include origins in a character notification."""
@@ -347,7 +370,7 @@ class Channels:
                 GROUP BY room,echo,automatic""", (r["root"], self.box.clock()-self.box.ttl))]
 
     def summary_input(self, room, sequences, *, manual_retry=False):
-        """Reject mixed audiences atomically before spending a model budget."""
+        """Reject mixed audiences atomically before preparing the input."""
         ids = tuple(dict.fromkeys(sequences))
         if not ids:
             return []

@@ -86,7 +86,7 @@ class QQInbox:
         self.channels = channels
         self.active_character = active_character
         self.current_connection = current_connection
-        self.guests = None  # Optional isolated private replay, never enabled by group configuration.
+        self.guests = None
         self.subs = {}
         self.last = {}
         self.queue = asyncio.Queue()
@@ -192,7 +192,7 @@ class QQInbox:
             identity_scope=room.place if room.platform == "qq_official" else ""))
         if seq and self.policy:
             from core.social_disclosure import Rule
-            uses = {"read"}
+            uses = {"read", "retain"}
             if sub.summarize:
                 uses.add("summary")
             if sub.delivery != "receive_only":

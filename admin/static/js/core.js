@@ -78,7 +78,7 @@ window.addEventListener('admin-language-changed', () => {
 
 
 const _pageFragmentLoads = new Map();
-const ADMIN_UI_FRAGMENT_VERSION = 'social-fix02-0101';
+const ADMIN_UI_FRAGMENT_VERSION = 'social-fix03-0101';
 
 const ADMIN_PAGE_ALIASES = Object.freeze({
   'network-config': 'setup',

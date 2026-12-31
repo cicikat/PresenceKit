@@ -17,6 +17,12 @@ const base = process.env.ADMIN_TEST_URL;
     let policy = {qq_limits:{}, qq_profile:{character:'fixture_character'}};
     let subs = {character:'fixture_character', account:'11', profiles:['base'], routes:{},
       effective:{decision:{effective_profile:'base',effective_preset:'mini'}}, entries:[], states:[], revision:0};
+    const socialRoom = {id:'a'.repeat(24),label:'abc123',title:'装帧社',platform:'onebot',managed:true,
+      settings:{receiving:true,simulation:true,summaries:true,hours:null,memory:'cache',diary:false,share:false},
+      state:'live',visibility:'text',configured:'text',live_send:true,summary:true,route:true,
+      counts:{received:3,silent:1,reply_unavailable:1},unread:1,watched_unread:1,
+      timeline:[],moments:[{source:4,mode:'summary',diary:true}],
+      people:[{id:'b'.repeat(24),person:'person-a',names:['绿','蓝'],seen:1,exchange:0,following:0,observations:[]}]};
     let needsSetup = false;
     let oauth = {configured:false, source:'none', client_secret_set:false};
     let language = 'zh';
@@ -36,7 +42,10 @@ const base = process.env.ADMIN_TEST_URL;
           states:body.entries.map(e=>({state:e.delivery,summary:e.summary,initiate:false}))};
         data = subs;
       } else if (url.pathname === '/settings/social') {
-        data = {rooms:[]};
+        if (method === 'POST') {
+          if (body.action === 'settings') socialRoom.settings = body.settings;
+          data = {affected:1};
+        } else data = {rooms:[socialRoom]};
       } else if (url.pathname === '/settings/clients') {
         if (method === 'PUT') policy = {...policy, ...body};
         data = {...policy, clients:{qq:{effective_state:'connected'}, desktop:{}, mobile:{}},
@@ -151,6 +160,29 @@ const base = process.env.ADMIN_TEST_URL;
       {account:'11', target:'', action:'pause', verified:false},
       {account:'11', target:'', action:'resume', verified:true},
     ]);
+    await page.evaluate(() => gotoSection('client-settings','client-social'));
+    const activity = page.locator('#social-review');
+    await activity.locator('summary').filter({hasText:'装帧社'}).click();
+    await activity.getByText('主动沉默 1',{exact:false}).waitFor();
+    await activity.getByText('当前无回复资格 1',{exact:false}).waitFor();
+    await activity.getByText('日记候选',{exact:false}).last().waitFor();
+    await activity.locator('select').first().selectOption('durable');
+    await activity.locator('input[type=number]').fill('720');
+    await activity.getByLabel('允许角色选为本地日记候选').check();
+    await activity.getByLabel('允许与已确认的发言人在私聊延续其公开话题').check();
+    page.once('dialog', dialog => dialog.accept());
+    await activity.getByRole('button',{name:'保存会话设置'}).click();
+    await activity.getByText('已更新，影响数量',{exact:false}).waitFor();
+    assert.equal(socialRoom.settings.share,true);
+    assert.equal(socialRoom.settings.diary,true);
+    await page.reload({waitUntil:'networkidle'});
+    await page.evaluate(() => gotoSection('client-settings','client-social'));
+    await activity.locator('summary').filter({hasText:'装帧社'}).click();
+    assert.equal(await activity.locator('select').first().inputValue(),'durable');
+    assert.equal(await activity.locator('input[type=number]').inputValue(),'720');
+    await activity.locator('summary').filter({hasText:'person-a'}).click();
+    await activity.getByRole('button',{name:'拒绝联系'}).waitFor();
+    await activity.screenshot({path:'.tmp/admin-navigation/qq-memory.png'});
     await page.evaluate(() => goto('guide'));
     await active('guide');
     await page.reload({waitUntil:'networkidle'});

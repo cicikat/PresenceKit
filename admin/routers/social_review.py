@@ -19,17 +19,20 @@ class Settings(BaseModel):
     receiving: bool
     simulation: bool
     summaries: bool
-    hours: int = Field(ge=1, le=168)
+    hours: int | None = Field(ge=1)
+    memory: Literal["off", "cache", "durable"] = "cache"
+    diary: bool = False
+    share: bool = False
 
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     room: str = Field(pattern="^[0-9a-f]{24}$")
-    action: Literal["settings", "alias", "link", "split", "forget", "correct", "purge"]
+    action: Literal["settings", "alias", "link", "split", "forget", "correct", "purge", "refuse", "resume", "retract"]
     settings: Settings | None = None
     actor: str = Field(default="", max_length=24)
     peer: str = Field(default="", max_length=24)
-    alias: str = Field(default="", max_length=32, pattern=r"^[^<>\x00-\x1f]*$")
+    alias: str = Field(default="", pattern=r"^[^<>\x00-\x1f]*$")
     source: int | None = None
 
 
@@ -68,7 +71,7 @@ async def update(body: Change):
             if body.room in review.rooms:
                 affected = review.change(body, peers=adapters())
                 service = qq_service.get_service()
-                if body.action == "settings" and getattr(service, "social", None):
+                if getattr(service, "social", None) and adapter is service.social_inbox:
                     service.refresh_social(force=True)
                 return {"affected": affected}
         except (ValueError, KeyError, sqlite3.IntegrityError):

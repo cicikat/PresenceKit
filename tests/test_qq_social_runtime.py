@@ -101,9 +101,14 @@ async def bridge(sandbox, monkeypatch, tmp_path):
                 await b.resume.wait()
             result = dict(text="hand sewn")
         elif data["step"] == "menu":
-            result = dict(choices=[dict(slot=0, action=b.action)] if b.action else [])
+            slot = next((s["slot"] for s in data["sessions"] if s["unread"]), 0)
+            result = dict(choices=[dict(slot=slot, action=b.action)] if b.action else [])
+        elif data["step"] == "reflect":
+            result = dict(gist="private-plan" if data["content"] == "private source" else "bookbinding",
+                          form="statement", changes={"respect": 1}, mood="curious", interest="more",
+                          diary=True, shared=True)
         elif data["step"] == "summary":
-            result = dict(expand=[0])
+            result = dict(expand=[], remember=[0]) if b.intent == "remember" else dict(expand=[0])
         else:
             result = dict(actions=[dict(id=data["messages"][-1]["id"], action=b.intent)])
         return json.dumps(result)
@@ -136,9 +141,9 @@ async def bridge(sandbox, monkeypatch, tmp_path):
         assert response.status_code == 200, response.text
         return response.json()
 
-    async def send(mid, text="thread", uid=22, group=33, age=0):
+    async def send(mid, text="thread", uid=22, group=33, age=0, nickname="visitor"):
         frame = dict(post_type="message", self_id=11, message_id=mid, message=text,
-                     user_id=uid, sender=dict(user_id=uid, nickname="visitor"), time=int(time.time())-age)
+                     user_id=uid, sender=dict(user_id=uid, nickname=nickname), time=int(time.time())-age)
         if group:
             frame.update(message_type="group", group_id=group, sub_type="normal")
         else:
@@ -285,3 +290,138 @@ async def test_independent_initiative(bridge, private):
     assert b.frames[0]["params"]["user_id" if private else "group_id"] == (22 if private else 33)
     assert (await b.http.put(PATH, json=dict(character="alpha", revision=view["revision"], routes={},
                                             entries=[entry(kind="private", target="99")]))).status_code == 422
+
+async def review(b, label="atelier"):
+    data = (await b.http.get("/settings/social")).raise_for_status().json()
+    return next(r for r in data["rooms"] if r["title"] == label)
+
+
+async def update(b, action, *, label="atelier", **fields):
+    view = await review(b, label)
+    if action == "settings":
+        fields = dict(settings={**view["settings"], **fields})
+        fields["settings"].pop("revision")
+    response = await b.http.post("/settings/social", json=dict(room=view["id"], action=action, **fields))
+    assert response.status_code == 200, response.text
+    return await review(b, label)
+
+
+async def receive_turn(b, mid, intent="silent", *, action="recent", **params):
+    await b.send(mid, **params)
+    await until(b.service.social.api.choices)
+    return await b.tick(action, intent)
+
+
+async def test_identity_memory_and_private_context(bridge):
+    b = bridge
+    await b.save(entry(), entry(kind="private", target="22", label="friend"))
+    await update(b, "settings", memory="durable", share=True, diary=True, hours=720)
+    await b.send(1, "public source", nickname="blue")
+    await until(b.service.social.api.choices)
+    pending = await review(b)
+    assert pending["unread"] == pending["watched_unread"] == 1 and not pending["people"]
+    assert (await review(b))["unread"] == 1
+    rt = await b.tick("recent", "remember")
+    group = next(iter(rt.inbox.subs))
+    assert rt.memory.personal_state(group) == ("curious", "more")
+    assert rt.memory.diary_candidates(group)[0]["mode"] == "original"
+    assert rt.history.review(group)[0].gist == "bookbinding"
+    view = await review(b)
+    assert view["moments"][0]["permanent"] and view["moments"][0]["shared"]
+    assert "public source" not in str(view) and "bookbinding" not in str(view)
+    await receive_turn(b, 2, nickname="green")
+    view = await review(b)
+    person, = view["people"]
+    assert person["names"] == ["green", "blue"]
+    await update(b, "alias", actor=person["id"], alias="editor")
+    await receive_turn(b, 3, "reply", group=None)
+    assert b.calls[-1][2]["context"]["shared_topics"] == ["bookbinding"]
+    assert b.frames[-1]["params"]["user_id"] == 22
+    await receive_turn(b, 4, "remember", group=None, text="private source")
+    await b.stop()
+    await b.start()
+    await receive_turn(b, 5, "reply", group=None)
+    private = b.calls[-1][2]["context"]
+    assert private["history"][0]["reply"] == "hand sewn"
+    assert private["history"][-1]["text"] == "private source"
+    assert private["experiences"][0]["gist"] == "private-plan"
+    await receive_turn(b, 6, "reply", nickname="green")
+    group_data = b.calls[-1][2]["context"]
+    assert group_data["aliases"] == ["editor"] and group_data["names"] == ["blue", "green"]
+    assert group_data["experiences"][0]["changes"] == {"respect": 1}
+    assert "private" not in str(group_data) and "history" not in group_data
+    await receive_turn(b, 7, "reply", uid=23, nickname="green")
+    other = b.calls[-1][2]["context"]
+    assert not other["aliases"] and not other["experiences"]
+    view = await review(b)
+    person = next(p for p in view["people"] if p["alias"])
+    source = person["observations"][0]["seq"]
+    corrected = await update(b, "correct", actor=person["id"], source=source)
+    assert not corrected["moments"]
+    assert not b.service.social.memory.diary_candidates(group)
+    await receive_turn(b, 8, "reply", group=None)
+    assert not b.calls[-1][2]["context"]["shared_topics"]
+    view = await update(b, "refuse", actor=person["id"])
+    assert any(p["refused"] for p in view["people"])
+    assert (await b.http.get(PATH)).json()["states"][1]["state"] == "contact_unavailable"
+    await update(b, "resume", actor=person["id"])
+    assert (await b.http.get(PATH)).json()["states"][1]["state"] == "live"
+    await update(b, "forget", actor=person["id"])
+    await b.stop()
+    await b.start()
+    assert len((await review(b))["people"]) == 1
+    assert (await review(b))["settings"]["hours"] == 720
+    await receive_turn(b, 9, "reply")
+    assert not b.calls[-1][2]["context"]["aliases"]
+
+
+@pytest.mark.parametrize("mode", ["cache", "durable", "off"])
+async def test_summary_memory_expiry_recall_and_retraction(bridge, mode):
+    b = bridge
+    await b.save(entry())
+    await update(b, "settings", memory=mode, diary=True, hours=1)
+    await receive_turn(b, 1, action="clear")
+    assert not (await review(b))["moments"]
+    rt = await receive_turn(b, 2, "remember", action="summary", text="original-not-opened")
+    group, = rt.entries
+    assert not rt.box.evidence(group)
+    candidates = rt.memory.diary_candidates(group)
+    if mode == "off":
+        assert not candidates
+        return
+    assert candidates[0]["mode"] == "summary"
+    assert b.calls[-1][2]["content"] == "binding"
+    rt.box.clock = lambda: time.time() + 3700
+    assert not rt.box.snapshot(group).unread
+    await b.stop()
+    await b.start()
+    view = await review(b)
+    assert not view["counts"]["received"]
+    assert len(view["moments"]) == int(mode == "durable")
+    if mode == "durable":
+        await b.sessions[-1].send_json(dict(post_type="notice", notice_type="group_recall",
+                                           self_id=11, group_id=33, message_id=2, user_id=22))
+        await until(lambda: not b.service.social.memory.diary_candidates(group))
+        assert not (await review(b))["moments"]
+
+
+async def test_permissions_and_delivery_reasons(bridge):
+    b = bridge
+    await b.save(entry("simulation"))
+    await update(b, "settings", simulation=False, summaries=False, hours=None)
+    await receive_turn(b, 1, "reply")
+    await receive_turn(b, 2)
+    view = await review(b)
+    assert view["counts"]["silent"] == view["counts"]["reply_unavailable"] == 1
+    assert not view["summary"] and not view["simulation"] and not b.frames
+    await update(b, "settings", receiving=False)
+    await b.stop()
+    await b.start()
+    assert (await review(b))["state"] == "disabled"
+    await update(b, "settings", receiving=True, simulation=True, summaries=True)
+    await receive_turn(b, 3, "reply")
+    assert (await review(b))["counts"]["result_simulated"] == 1
+    await receive_turn(b, 4, "remember")
+    view = await review(b)
+    await update(b, "retract", source=view["moments"][0]["source"])
+    assert not (await review(b))["moments"]
