@@ -46,12 +46,12 @@ class Review:
                 counts = dict(db.execute("SELECT action,count(*)" + filters + " GROUP BY action", args))
                 events = db.execute("""SELECT t.seq,action,at,duration,calls FROM social_trace t
                     JOIN receipts USING(seq) JOIN encounters USING(seq)
-                    WHERE room=? AND generation=? AND body IS NOT NULL ORDER BY t.rowid DESC LIMIT 100""",
+                    WHERE room=? AND generation=? AND body IS NOT NULL ORDER BY t.rowid DESC""",
                     (room.key, grant.version)).fetchall()
                 counts["received"] = len(rows)
-                timeline = [dict(e) for e in events[:100]]
+                timeline = [dict(e) for e in events]
                 timeline.extend(dict(seq=r["seq"], action="received", at=r["arrived"], duration=0, calls=0)
-                                for r in rows[:100])
+                                for r in rows)
                 timeline.sort(key=lambda x: (x["at"], x["seq"]), reverse=True)
                 live = self.api.live(room)
                 people = self._people(db, room, key, rows) if live else []
@@ -60,7 +60,7 @@ class Review:
                     visibility=view["visibility"] if live else "none", configured=view["configured"],
                     stops=view.get("stops", []), route=self.api.summary_available, summary=bool(live and live.summarize), simulation=bool(live and live.reply_kinds and view["state"] == "simulation"),
                     counts=counts, unread=sum(not r["cleared"] for r in rows),
-                    timeline=timeline[:100], people=people))
+                    timeline=timeline, people=people))
         return result
 
     def _people(self, db, room, key, rows):

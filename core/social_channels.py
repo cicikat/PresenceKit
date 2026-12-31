@@ -174,8 +174,6 @@ class Channels:
     def trace(self, db, seq, action, *, elapsed=0, calls=0):
         db.execute("""INSERT INTO social_trace SELECT seq,?,?,?,? FROM encounters WHERE seq=?""",
                    (action, self.box.clock(), elapsed, calls, seq))
-        db.execute("""DELETE FROM social_trace WHERE seq=? AND rowid NOT IN
-                   (SELECT rowid FROM social_trace WHERE seq=? ORDER BY rowid DESC LIMIT 64)""", (seq, seq))
 
     def receive(self, item: Interaction):
         with self.box.transaction() as db:

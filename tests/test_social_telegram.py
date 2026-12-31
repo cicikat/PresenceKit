@@ -203,3 +203,16 @@ def test_no_implicit_owner_or_reply_and_no_history_revival(sandbox):
     tg.channels.restrict(ROOM, Controls(2))
     assert not tg.channels.contact(ROOM, seq)
     assert not attention.menu()
+
+
+def test_reopened_topic_allows_fresh_decisions_and_reconnect(sandbox):
+    tg, attention, _ = setup()
+    delivery, draft = prepare(tg, attention)
+    tg.webhook(tg.session, message(2, forum_topic_closed={}))
+    tg.webhook(tg.session, message(3, forum_topic_reopened={}))
+    assert not delivery.simulate(draft)
+    handle = delivery.role.choose(ROOM, 1, Situation("", "", "", ""), lambda _: "reply")
+    assert delivery.generate(handle, lambda _: {"text": "new decision"})
+    next_session = Telegram(tg.channels, tg.active_character, tg.bot)
+    assert tg.webhook(tg.session, message(4)) == (False, None)
+    assert next_session.webhook(next_session.session, message(4))[1]

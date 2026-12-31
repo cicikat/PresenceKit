@@ -82,8 +82,10 @@ def sender(msg):
 class Telegram:
     """A trusted host supplies one verified bot session, subscriptions and webhook updates."""
     def __init__(self, channels, active_character, bot: Bot):
+        # Reconnect on the same store while invalidating the old adapter's handles.
         if channels.telegram_session is not None:
-            raise ValueError("bind a fresh adapter for a new session")
+            from core.social_channels import Channels
+            channels = Channels(channels.box)
         self.channels, self.active_character, self.bot = channels, active_character, bot
         self.box = channels.box
         self.requests = []
@@ -223,7 +225,7 @@ class Telegram:
 
     def target(self, room, meta):
         group = self.groups.get(room)
-        if not group or not group.can_send or not group.replies or "message" not in self.bot.updates:
+        if not group or not group.can_send or not group.replies:
             return None
         topic = int(meta["topic"] or 0)
         prefix, mid = meta["native_id"].split(":")
@@ -233,15 +235,15 @@ class Telegram:
             if not self._active(db, sending=True) or self._closed(db, room, topic):
                 return None
             edge = db.execute("SELECT stamp FROM tg_closed WHERE room=? AND topic=?", (room.key, topic)).fetchone()
-            if edge and edge[0] >= meta["revision"]:
-                return None
-        return self.session, group.chat, topic, int(mid)
+        return self.session, group.chat, topic, int(mid), edge[0] if edge else None
 
     def simulate(self, destination, text, response):
-        session, chat, topic, mid = destination
+        session, chat, topic, mid, edge = destination
         room = Room(self.box.character, "telegram", str(self.bot.account), str(chat))
         with self.box.transaction() as db:
-            if (session != self.session or not self._active(db, sending=True)
+            current = db.execute("SELECT stamp FROM tg_closed WHERE room=? AND topic=?", (room.key, topic)).fetchone()
+            if (edge != (current[0] if current else None)
+                    or session != self.session or not self._active(db, sending=True)
                     or not self.channels.current(db, room) or self._closed(db, room, topic)):
                 return "failed"
         payload = dict(chat_id=chat, text=text, reply_parameters=dict(message_id=mid, allow_sending_without_reply=False))

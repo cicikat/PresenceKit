@@ -130,3 +130,18 @@ assert api.controls[room] == Controls(1, False, False, False, 12)
 assert api.box.snapshot(room).unread == 1
 """
     subprocess.run([sys.executable, "-c", script, str(sandbox._base)], timeout=30, check=True)
+
+
+def test_review_counts_all_retained_actions(sandbox):
+    from core.social_review import Review
+    api, room, seq, _ = setup()
+    conn = Connection("onebot", room.account, 1, frozenset({"group","ordinary"}), True, True)
+    adapter = QQInbox(api, lambda: room.character, lambda: conn)
+    adapter.subs[room] = Subscription(room, "text", 1, "members", True)
+    for _ in range(105):
+        assert api.contact(room, seq)
+    view = Review(adapter).overview()[0]
+    assert view["counts"]["original"] == 105
+    assert len(view["timeline"]) == 106
+    api.box.purge(room)
+    assert not Review(adapter).overview()[0]["timeline"]

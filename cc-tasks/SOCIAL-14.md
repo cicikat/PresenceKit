@@ -125,3 +125,7 @@
 ## 13 · QQ 主动发起
 
 - [x] 从相同经历选择沉默或自由起草、已展示摘要启发开口、未读不干扰、私信精确到人、暂停再恢复、撤权、拒绝和未知回执。真实外发零次，见 [13](SOCIAL-13.md)。
+
+## 11、12 复查 · 2026-12-31
+
+基线 94c2e1f。删除回放 64/100 项截断和强制另建接入对象。Telegram 关闭再开放后允许重新决策，旧候选无法投递。Windows Python 3.12，`.venv/Scripts/python -m pytest -q tests/test_social_controls.py tests/test_social_telegram.py tests/test_social_delivery.py --tb=short`，55 通过。回退 revert 此次复查提交。
