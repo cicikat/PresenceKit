@@ -85,6 +85,7 @@ class SilentDelivery:
 
     def _record(self, seq, key, part, state):
         with self.box.transaction() as db:
+            self.api.trace(db, seq, state)
             db.execute("""INSERT INTO social_delivery SELECT seq,?,?,?,? FROM encounters WHERE seq=?""",
                        (key, part, state, self.box.clock(), seq))
 
@@ -98,7 +99,7 @@ class SilentDelivery:
     def _target(self, proposal, *, sending=False):
         if not proposal or self.outbound_mode() not in ("reply_only", "all"):
             return None
-        if self.box.clock() >= proposal.deadline:
+        if self.box.clock() >= proposal.deadline or self.api.controls[proposal.room].revision != proposal.control:
             return None
         room, seq = proposal.room, proposal.seq
         profile, mode = self.profiles.get(room, (None, "observe"))

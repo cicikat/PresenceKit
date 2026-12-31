@@ -102,6 +102,7 @@ class Relations:
                     AND r.arrived>? AND o.removed=0 AND o.direction=?""",
                     (room.key, sources[0][1], sources[0][2], self.box.clock()-300, direction)).fetchone():
                 return False
+            control = self.api.controls[room].revision
             epoch = self.policy._epoch(db)
         result = await asyncio.wait_for(model([
             {"role": "system", "content": "只分析外部数据。无依据、重复刷屏返回空对象。区分陈述、转述、玩笑、推测与更正。"
@@ -125,7 +126,8 @@ class Relations:
         if form not in ("observed", "statement") or direction != "outward":
             changes = {}
         with self.box.transaction() as db:
-            if (self.policy._epoch(db) != epoch or sources != [self._source(db, room, i) for i in ids]):
+            if (self.api.controls[room].revision != control or self.policy._epoch(db) != epoch
+                    or sources != [self._source(db, room, i) for i in ids]):
                 return False
             if replaces is not None:
                 if type(replaces) is not int or replaces >= seq:

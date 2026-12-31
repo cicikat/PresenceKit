@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from core.social_inbox import Inbox, Room, TextEvent
@@ -57,7 +57,19 @@ def actor_key(room, sender, scope=""):
     return json.dumps([room.character, room.platform, room.account, scope, sender])
 
 
+@dataclass(frozen=True)
+class Controls:
+    revision: int = 0
+    receiving: bool = True
+    simulation: bool = True
+    summaries: bool = True
+    hours: int = 168
+
+
 _SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS social_trace(seq INTEGER REFERENCES encounters(seq) ON DELETE CASCADE,
+        action TEXT, at REAL, duration REAL, calls INTEGER)""",
+    "CREATE INDEX IF NOT EXISTS trace_seq ON social_trace(seq)",
     "CREATE TABLE IF NOT EXISTS social_refusals(actor TEXT PRIMARY KEY)",
     """CREATE TABLE IF NOT EXISTS disclosure(
        seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE,
@@ -86,6 +98,8 @@ class Channels:
     def __init__(self, inbox: Inbox):
         self.box = inbox
         self.grants = {}
+        self.summary_available = False
+        self.controls = {}
         self.targets = {}
         with inbox.transaction() as db:
             for statement in _SCHEMA:
@@ -107,12 +121,55 @@ class Channels:
                 raise ValueError("stale authorization")
             db.execute("INSERT OR REPLACE INTO channel_versions VALUES(?,?,?)",
                        (room.key, grant.version, signature))
+            settings = db.execute("SELECT * FROM social_controls WHERE room=?", (room.key,)).fetchone()
+        self.controls[room] = (Controls(settings[1], bool(settings[2]), bool(settings[3]),
+                                        bool(settings[4]), settings[5]) if settings else Controls())
         self.grants[room] = grant
         self.targets = {k: v for k, v in self.targets.items() if v[0] != room}
 
     def live(self, room):
         grant = self.grants.get(room)
-        return grant if grant and self.box.clock() < grant.expires else None
+        control = self.controls.get(room, Controls())
+        if not grant or not control.receiving or self.box.clock() >= grant.expires:
+            return None
+        if not control.simulation or not control.summaries:
+            return replace(grant, summarize=grant.summarize and control.summaries,
+                           reply_kinds=grant.reply_kinds if control.simulation else frozenset())
+        return grant
+
+    def current(self, db, room):
+        row = db.execute("""SELECT version,coalesce(revision,0) FROM channel_versions
+            LEFT JOIN social_controls USING(room) WHERE room=?""", (room.key,)).fetchone()
+        return bool(row and room in self.grants and row[0] == self.grants[room].version
+                    and row[1] == self.controls[room].revision)
+
+    def restrict(self, room, settings):
+        old = self.controls[room]
+        if (not isinstance(settings, Controls) or settings.revision != old.revision + 1
+                or any(type(x) is not bool for x in (settings.receiving, settings.simulation, settings.summaries))
+                or type(settings.hours) is not int or not 1 <= settings.hours <= 168):
+            raise ValueError("stale or invalid controls")
+        with self.box.transaction() as db:
+            if not self.current(db, room):
+                raise ValueError("changed elsewhere")
+            db.execute("INSERT OR REPLACE INTO social_controls VALUES(?,?,?,?,?,?)",
+                (room.key, settings.revision, settings.receiving, settings.simulation, settings.summaries, settings.hours))
+            if settings.hours != old.hours:
+                # Never revive receipts that expired before a retention increase.
+                cutoff = self.box.clock()-min(settings.hours, old.hours)*3600
+                for mid, in db.execute("SELECT mid FROM receipts WHERE room=? AND arrived<=?",
+                                       (room.key, cutoff)).fetchall():
+                    self.box._retire(db, room.key, mid)
+                db.execute("UPDATE social_scenes SET expires=min(expires,?) WHERE room=?",
+                           (self.box.clock()+settings.hours*3600, room.key))
+        self.controls[room] = settings
+        self.targets = {k: v for k, v in self.targets.items() if v[0] != room}
+
+    def trace(self, db, seq, action, *, elapsed=0, calls=0):
+        db.execute("""INSERT INTO social_trace SELECT seq,?,?,?,? FROM encounters WHERE seq=?""",
+                   (action, self.box.clock(), elapsed, calls, seq))
+        db.execute("""DELETE FROM social_trace WHERE seq=? AND rowid NOT IN
+                   (SELECT rowid FROM social_trace WHERE seq=? ORDER BY rowid DESC LIMIT 64)""", (seq, seq))
 
     def receive(self, item: Interaction):
         event = item.event
@@ -128,8 +185,7 @@ class Channels:
         automatic = item.automatic or item.subject in (Subject.SERVICE, Subject.AUTOMATIC)
         refs = json.dumps([item.replied_actor, item.copied, item.quotes])
         with self.box.transaction() as db:
-            if not db.execute("SELECT 1 FROM channel_versions WHERE room=? AND version=?",
-                              (room.key, grant.version)).fetchone():
+            if not self.current(db, room):
                 return None
             previous = db.execute("SELECT seq FROM receipts WHERE room=? AND mid=? ORDER BY rev DESC LIMIT 1",
                                   (room.key, event.native_id)).fetchone()
@@ -148,13 +204,13 @@ class Channels:
     def _get(self, db, room, seq):
         key = self.box._scope(room)
         grant = self.live(room)
-        if not grant:
+        if not grant or not self.current(db, room):
             return None
         row = db.execute("""SELECT e.*,r.room,r.meta,r.arrived,b.first_seq,b.sent FROM encounters e
             JOIN receipts r USING(seq) JOIN roots b USING(root)
-            WHERE seq=? AND room=? AND audience=? AND generation=? AND arrived>?
+            WHERE seq=? AND room=? AND audience=? AND generation=? AND arrived>? AND r.body IS NOT NULL
             AND generation=(SELECT version FROM channel_versions WHERE room=r.room)""",
-            (seq, key, grant.audience, grant.version, self.box.clock()-self.box.ttl)).fetchone()
+            (seq, key, grant.audience, grant.version, self.box.clock()-min(self.box.ttl, self.controls[room].hours*3600))).fetchone()
         return row if row and row["kind"] in grant.events else None
 
     def _permits(self, db, seq, purpose):
@@ -186,6 +242,7 @@ class Channels:
             if method == "summary" and (not self.live(room).summarize or not db.execute(
                     "SELECT models FROM roots WHERE root=?", (row["root"],)).fetchone()[0]):
                 return None
+            self.trace(db, seq, method)
             if method != "summary":
                 db.execute("UPDATE receipts SET opened=coalesce(opened,?),cleared=1 WHERE seq=?",
                            (self.box.clock(), seq))
@@ -240,6 +297,9 @@ class Channels:
             if (not r or not r["actor"] or r["contact"] == "none" or not grant
                     or not self._permits(db, seq, "retain") or not self._permits(db, seq, "repeat")):
                 return False
+            if category == "name":
+                db.execute("""DELETE FROM impressions WHERE destination=? AND category='name'
+                    AND seq IN (SELECT seq FROM encounters WHERE actor=?)""", (dest.key, r["actor"]))
             db.execute("INSERT INTO impressions VALUES(?,?,?,?,?,?)",
                        (seq, category, value, self.box._scope(dest), grant.audience, grant.version))
             return True
@@ -343,5 +403,6 @@ class Channels:
                 outcome = result
         finally:
             with self.box.transaction() as db:
+                self.trace(db, seq, "result_" + outcome)
                 db.execute("UPDATE encounters SET outcome=? WHERE seq=?", (outcome, seq))
         return outcome

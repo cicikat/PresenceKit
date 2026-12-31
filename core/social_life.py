@@ -89,6 +89,7 @@ class Life:
             evidence = self._evidence(db, room, seq)
             if not evidence or db.execute("SELECT 1 FROM social_experiences WHERE seq=?", (seq,)).fetchone():
                 return False
+            control = self.api.controls[room].revision
             epoch = self.policy._epoch(db)
             approval = self._approval(db, room, seq, evidence)
         self._busy = True
@@ -104,7 +105,7 @@ class Life:
                 or result["interest"] not in ("less", "normal", "more")):
             return False
         with self.box.transaction() as db:
-            if (self.box.clock() >= expires or epoch != self.policy._epoch(db)
+            if (self.api.controls[room].revision != control or self.box.clock() >= expires or epoch != self.policy._epoch(db)
                     or self._evidence(db, room, seq) != evidence
                     or self._approval(db, room, seq, evidence) != approval):
                 return False

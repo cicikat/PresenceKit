@@ -85,6 +85,9 @@ class History:
             refs = [(ref, json.loads(row["meta"])["native_id"]) for row, ref, _ in evidence]
             if previous is not None and not correction:
                 refs.extend(json.loads(db.execute("SELECT refs FROM social_scenes WHERE seq=?", (previous,)).fetchone()[0]))
+            control = self.api.controls[room]
+            if control.hours < 168:
+                expires = min(expires, self.box.clock()+control.hours*3600)
             values = (room.key, seq, source["generation"], source["audience"], kind, gist.strip(),
                       turn.thread, json.dumps(actors), json.dumps(refs), int(direct), int(explicit),
                       expires, previous)

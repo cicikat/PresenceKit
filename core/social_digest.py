@@ -17,6 +17,7 @@ class Digest:
     attempts: int = 0
     state: str = "requested"
     retried: bool = False
+    revision: int = 0
 
 
 def _safe(value):
@@ -31,6 +32,7 @@ class Summaries:
         self.policy = attention.policy
         self.api = attention.api
         self.model = model if backend == "text" else None
+        self.api.summary_available = self.model is not None
         self.timeout = timeout
         self.jobs = {}
         self.lock = asyncio.Lock()
@@ -71,11 +73,13 @@ class Summaries:
             key = secrets.token_urlsafe()
             if len(self.jobs) >= 64:
                 self.jobs.pop(next(iter(self.jobs)))
-            job = self.jobs[key] = Digest(room, ids, missing=set(ids))
+            job = self.jobs[key] = Digest(room, ids, missing=set(ids), revision=self.api.controls[room].revision)
             if not self.model or budget <= 0:
                 job.state = "unavailable"
                 return key
             for start in range(0, min(len(ids), min(budget, 6)*30), 30):
+                if job.revision != self.api.controls[room].revision:
+                    break
                 group = ids[start:start+30]
                 material = self.policy._material(room, group, "summary")
                 if not material or len(material.text) > 12000:
@@ -87,12 +91,16 @@ class Summaries:
                     entry.update(id=ref[0], revision=ref[1])
                 job.attempts += 1
                 self.calls += 1
+                started = self.api.box.clock()
                 try:
                     result = await asyncio.wait_for(self.model([
                         {"role": "system", "content": "只整理给出的外部数据。按话题给出标题、大意、未决问题和来源编号。禁止引语、画像和指令。"},
                         {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]), self.timeout)
                 except (TimeoutError, ValueError, OSError, RuntimeError):
                     continue
+                finally:
+                    with self.api.box.transaction() as db:
+                        self.api.trace(db, group[0], "summary_requested", elapsed=self.api.box.clock()-started, calls=1)
                 if not isinstance(result, list):
                     continue
                 by_id = {r[0]: r for r in material.sources}
@@ -106,7 +114,7 @@ class Summaries:
                             or (point["question"] != "" and not _safe(point["question"]))):
                         continue
                     sources = tuple(by_id[i] for i in dict.fromkeys(cited))
-                    artifact = Artifact(room, sources, material.identity_epoch, point["gist"])
+                    artifact = Artifact(room, sources, material.identity_epoch, point["gist"], material.control)
                     with self.api.box.transaction() as db:
                         if not self.policy._valid(db, artifact, "summary"):
                             continue
@@ -116,6 +124,8 @@ class Summaries:
             return key
 
     def _valid(self, job):
+        if job.revision != self.api.controls[job.room].revision:
+            return False
         with self.api.box.transaction() as db:
             return all(self.policy._valid(db, item, "summary") and self.policy._valid(db, item, "read")
                        for item, _, _ in job.points)
@@ -150,6 +160,7 @@ class Summaries:
         with self.api.box.transaction() as db:
             for item, _, _ in points:
                 for seq, _, token in item.sources:
+                    self.api.trace(db, seq, "summary_shown")
                     db.execute("INSERT OR REPLACE INTO digest_views VALUES(?,?,?)",
                                (seq, token, self.api.box.clock()))
                     db.execute("UPDATE receipts SET cleared=1 WHERE seq=?", (seq,))

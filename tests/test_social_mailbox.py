@@ -56,6 +56,7 @@ async def test_four_states_and_limits(inbox):
     assert await box.prior(current)==[first]
     assert not await box.prior(other)
     await box.change([current],"clear")
+    assert box.counts() == {"pending": 3, "unread": 2}
     assert not box.menu()[1]["unread"] and box.menu()[1]["contact"]=="none"
     assert not await box.read(current, "summary", pytest.fail)
     async def summary(messages):

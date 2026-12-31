@@ -15,6 +15,7 @@ class Batch:
     binding: str | None
     refs: tuple
     expires: float
+    revision: int
 
 
 class Attention:
@@ -40,12 +41,12 @@ class Attention:
         self.box._trim(db, key)
         binding = self.ids._binding(room)
         grant = self.api.live(room)
-        if not grant:
+        if not grant or not self.api.current(db, room):
             return []
         rows = db.execute("""SELECT seq,actor,meta,arrived,cleared,state,due,shown,special,refs
             FROM receipts JOIN encounters USING(seq) JOIN roots USING(root)
             LEFT JOIN attention USING(seq) WHERE room=? AND generation=? AND audience=?
-            AND first_seq=seq AND echo=0 AND automatic=0 AND cleared<=?
+            AND meta IS NOT NULL AND first_seq=seq AND echo=0 AND automatic=0 AND cleared<=?
             AND generation=(SELECT version FROM channel_versions WHERE room=?)
             ORDER BY seq""", (key, grant.version, grant.audience, int(history), key))
         result = []
@@ -93,7 +94,7 @@ class Attention:
                 if len(self.handles) >= 128:
                     self.handles.pop(next(iter(self.handles)))
                 self.handles[key] = Batch(room, self.api.live(room).version, self.ids._binding(room),
-                                          tuple(rows), now+300)
+                                          tuple(rows), now+300, self.api.controls[room].revision)
                 choices.append(dict(handle=key, group=room.place, platform=room.platform,
                                     latest=rows[-1][5], count=len(rows), owner=sum(r[1] for r in rows),
                                     mentions=sum(r[2] for r in rows), replies=sum(r[3] for r in rows),
@@ -109,7 +110,7 @@ class Attention:
             return False
         room = batch.room
         grant = self.api.live(room)
-        return (grant and grant.version == batch.generation and self.ids._binding(room) == batch.binding
+        return (grant and self.api.current(db, room) and self.api.controls[room].revision == batch.revision and grant.version == batch.generation and self.ids._binding(room) == batch.binding
                 and room.character == self.policy.active_character()
                 and db.execute("SELECT version FROM channel_versions WHERE room=?", (room.key,)).fetchone()[0]
                 == batch.generation)
@@ -122,6 +123,10 @@ class Attention:
                 return False
             self.box._trim(db, batch.room.key)
             refs = batch.refs
+            if action in ("shown", "later", "skip", "clear", "clear_ordinary"):
+                for ref in refs:
+                    if action != "clear_ordinary" or not any(ref[1:4]):
+                        self.api.trace(db, ref[0], action)
             if action in ("shown", "later", "skip"):
                 if action == "shown":
                     db.execute("UPDATE rotation SET turns=turns+1")
@@ -162,6 +167,7 @@ class Attention:
             for ref, _ in page:
                 if self.policy._source(db, batch.room, ref[0], "read") != ref:
                     continue
+                self.api.trace(db, ref[0], "original")
                 db.execute("UPDATE receipts SET opened=coalesce(opened,?),cleared=1 WHERE seq=?", (now, ref[0]))
                 db.execute("UPDATE encounters SET contact='original' WHERE seq=?", (ref[0],))
         self.handles.pop(handle, None)

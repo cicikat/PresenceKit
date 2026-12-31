@@ -6,7 +6,10 @@ from admin.auth import require_scopes
 from admin.config_control import read_config_file, write_config_file
 from core.config_loader import get_config, get_config_path, reload_config
 
+from admin.routers import social_review
+
 router = APIRouter()
+router.include_router(social_review.router)
 
 
 class ClientSettings(BaseModel):

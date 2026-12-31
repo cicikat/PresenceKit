@@ -51,6 +51,8 @@ class Snapshot:
 
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS social_controls(room TEXT PRIMARY KEY, revision INTEGER,
+        receiving INTEGER, simulation INTEGER, summaries INTEGER, hours INTEGER);
 CREATE TABLE IF NOT EXISTS receipts(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, mid TEXT NOT NULL,
  rev INTEGER NOT NULL, arrived REAL NOT NULL, meta TEXT, body TEXT,
@@ -108,11 +110,16 @@ class Inbox:
         db.execute("INSERT OR IGNORE INTO retired VALUES(?,?)", (key, mid))
         db.execute("DELETE FROM receipts WHERE room=? AND mid=?", (key, mid))
 
+    def retention(self, db, key):
+        row = db.execute("SELECT hours FROM social_controls WHERE room=?", (key,)).fetchone()
+        return min(self.ttl, row[0]*3600) if row else self.ttl
+
     def _trim(self, db, key):
+        ttl = self.retention(db, key)
         db.execute("DELETE FROM receipts WHERE room=? AND body IS NULL AND arrived<=?",
-                   (key, self.clock()-self.ttl))
+                   (key, self.clock()-ttl))
         for row in db.execute("SELECT DISTINCT mid FROM receipts WHERE room=? AND arrived<=?",
-                              (key, self.clock()-self.ttl)).fetchall():
+                              (key, self.clock()-ttl)).fetchall():
             self._retire(db, key, row[0], expired=True)
         count, size = db.execute("SELECT count(*),coalesce(sum(size),0) FROM receipts WHERE room=?",
                                  (key,)).fetchone()
@@ -147,7 +154,7 @@ class Inbox:
         old = db.execute("SELECT max(rev) FROM receipts WHERE room=? AND mid=?", (key, mid)).fetchone()[0]
         if old and old >= event.revision:
             return None
-        if event.timestamp is not None and event.timestamp <= self.clock()-self.ttl:
+        if event.timestamp is not None and event.timestamp <= self.clock()-self.retention(db, key):
             self._retire(db, key, mid)
             return None
         data = asdict(event)

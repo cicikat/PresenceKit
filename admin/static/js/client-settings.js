@@ -38,6 +38,7 @@ async function saveClientWechatSettings() {
 
 async function loadClientSettings() {
   const relay = loadMobileRelaySettings();
+  void loadSocialReview();
   try {
     const [clients, features] = await Promise.all([
       api('GET', '/settings/clients'), api('GET', '/settings/feature-flags'),

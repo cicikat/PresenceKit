@@ -96,9 +96,17 @@ class QQInbox:
             "partial", summarize=sub.summarize))
         self.subs[sub.room] = sub
 
+    def review_rooms(self):
+        for room, sub in self.subs.items():
+            if room.character != self.active_character():
+                continue
+            view = status(self.current_connection(), sub, self.last.get(room))
+            if not self.channels.live(room):
+                view.update(state="disabled", visibility="none", gap=True)
+            yield room, view
+
     def rows(self):
-        return [status(self.current_connection(), sub, self.last.get(sub.room))
-                for sub in self.subs.values()]
+        return [view for _, view in self.review_rooms()]
 
     def enqueue(self, connection, frame):
         if connection is not self.current_connection() or not isinstance(frame, dict):
@@ -115,16 +123,16 @@ class QQInbox:
             return False
         room = Room(self.active_character(), connection.platform, connection.account, group)
         sub = self.subs.get(room)
-        if not sub or status(connection, sub)["state"] != "receive_only" or self.queue.full():
+        if not sub or not self.channels.live(room) or status(connection, sub)["state"] != "receive_only" or self.queue.full():
             return False
-        self.queue.put_nowait((connection, sub, copy.deepcopy(frame)))
+        self.queue.put_nowait((connection, sub, copy.deepcopy(frame), self.channels.controls[room].revision))
         return True
 
     async def drain_one(self):
-        connection, sub, raw = await self.queue.get()
+        connection, sub, raw, revision = await self.queue.get()
         try:
             room = sub.room
-            if (connection is not self.current_connection() or self.subs.get(room) != sub
+            if (self.channels.controls[room].revision != revision or connection is not self.current_connection() or self.subs.get(room) != sub
                     or room.character != self.active_character()
                     or status(connection, sub)["state"] != "receive_only"):
                 return None

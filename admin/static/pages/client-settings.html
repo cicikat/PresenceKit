@@ -21,6 +21,10 @@
   <div id="qq-social-rooms" role="status" data-i18n="social.qq.none">未接入</div>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_other_users" data-action="toggleClientChannel" data-action-args='["qq_other_users"]'><span>允许回复其他用户私聊</span> <small id="client-qq_other_users-state"></small></label>
 </div></section>
+<section class="card" data-layout-key="client-social">
+  <div class="cardhead"><h3 data-i18n="ia.sec.client_social">社交与决策回放</h3></div>
+  <div class="cardbody" id="social-review" aria-live="polite"></div>
+</section>
 <section class="card" data-layout-key="client-qq-zone"><div class="cardhead"><h3>QQ · 空间说说与互动</h3></div><div class="cardbody">
   <div class="form-row"><label class="checkbox-row"><input type="checkbox" id="qzone-enabled">启用 QQ 空间</label><label class="checkbox-row"><input type="checkbox" id="qzone-write-enabled">允许发布、评论、点赞和删除</label></div>
   <label class="field"><span>桥接 REST 根地址（独立桥或 NapCat 代理插件地址）</span><input id="qzone-base-url" type="url" autocomplete="off"></label>

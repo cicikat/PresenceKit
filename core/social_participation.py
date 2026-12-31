@@ -28,6 +28,7 @@ class Proposal:
     action: str
     deadline: float
     remaining: int
+    control: int
 
 
 class Participation:
@@ -71,16 +72,21 @@ class Participation:
         deadline = _previous.deadline if _previous else now+120
         remaining = _previous.remaining-1 if _previous else 2
         axes = self.relations.rebuild(room, turn.speaker)[1] if self.relations and turn.speaker else {}
+        control = self.api.controls[room].revision
         decision = decide(dict(situation=situation, targets=turn.targets, question=turn.question,
                                relationship_axes=axes,
                                unanswered=tuple(thread.unanswered), recent=last,
                                participated=thread.participated, missing_parent=turn.missing_parent))
         if not isinstance(decision, str) or decision not in SPEECH | QUIET | {"wait"}:
             return None
+        with self.box.transaction() as db:
+            if control != self.api.controls[room].revision or not self.api.current(db, room):
+                return None
+            self.api.trace(db, seq, decision, elapsed=self.box.clock()-now)
         if remember or decision == "remember":
             with self.box.transaction() as db:
                 if self.policy._source(db, room, seq, "retain") == source:
-                    self.memory[(room, seq)] = (source, epoch)
+                    self.memory[(room, seq)] = (source, epoch, control)
         if decision in QUIET or self.box.clock() >= deadline:
             return None
         if decision == "wait" and remaining <= 0:
@@ -88,7 +94,7 @@ class Participation:
         if decision in SPEECH and last is not None and now-last < self.cooldown:
             return None
         key = secrets.token_urlsafe()
-        self.pending[key] = Proposal(room, seq, source, revision, epoch, decision, deadline, remaining)
+        self.pending[key] = Proposal(room, seq, source, revision, epoch, decision, deadline, remaining, control)
         return key
 
     async def remember_impression(self, room, seq, model, **selectors):
@@ -96,23 +102,29 @@ class Participation:
         if not intent or not self.relations:
             return False
         with self.box.transaction() as db:
-            if intent != (self.policy._source(db, room, seq, "retain"), self.policy._epoch(db)):
+            if intent != (self.policy._source(db, room, seq, "retain"), self.policy._epoch(db),
+                          self.api.controls[room].revision):
                 return False
         return await self.relations.extract(room, seq, model, **selectors)
 
     def cancel(self, handle):
-        self.pending.pop(handle, None)
+        old = self.pending.pop(handle, None)
+        if old:
+            with self.box.transaction() as db:
+                self.api.trace(db, old.seq, "cancel")
 
     def state(self, handle):
         proposal = self.pending.get(handle)
-        if not proposal or self.box.clock() >= proposal.deadline:
+        if (not proposal or self.box.clock() >= proposal.deadline
+                or self.api.controls[proposal.room].revision != proposal.control):
             self.cancel(handle)
             return "cancelled"
         room, seq = proposal.room, proposal.seq
         with self.box.transaction() as db:
             if (self.policy._epoch(db) != proposal.epoch
                     or self.policy._source(db, room, seq, "read") != proposal.source):
-                self.cancel(handle)
+                self.pending.pop(handle, None)
+                self.api.trace(db, seq, "cancel")
                 return "cancelled"
         context = self._context(room, seq)
         if not context or context[3] != proposal.revision:

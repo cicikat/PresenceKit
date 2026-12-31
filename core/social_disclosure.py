@@ -33,6 +33,7 @@ class Artifact:
     sources: tuple[tuple[int, int, str], ...]
     identity_epoch: int
     text: str = field(repr=False)
+    control: int
     kind: str = "summary"
 
 
@@ -88,7 +89,8 @@ class Disclosure:
         return seq, json.loads(row["meta"])["revision"], rule["token"]
 
     def _valid(self, db, item, purpose):
-        return (item and item.sources and item.identity_epoch == self._epoch(db)
+        return (item and item.sources and item.control == self.api.controls[item.room].revision
+                and item.identity_epoch == self._epoch(db)
                 and all(self._source(db, item.room, source[0], purpose) == source
                         for source in item.sources))
 
@@ -113,7 +115,7 @@ class Disclosure:
             if not lineage:
                 return None
             return Artifact(room, tuple(dict.fromkeys(lineage)), self._epoch(db),
-                            json.dumps(data, ensure_ascii=False))
+                            json.dumps(data, ensure_ascii=False), self.api.controls[room].revision)
 
     def _store(self, item):
         if len(self._cache) >= 256:
@@ -156,7 +158,7 @@ class Disclosure:
         with self.api.box.transaction() as db:
             if not self._valid(db, material, purpose):
                 return None
-        item = Artifact(room, material.sources, material.identity_epoch, output, "summary" if summary else "draft")
+        item = Artifact(room, material.sources, material.identity_epoch, output, material.control, "summary" if summary else "draft")
         key = self._store(item)
         if not summary:
             handle = self.api.draft(room, item.sources[0][0])
