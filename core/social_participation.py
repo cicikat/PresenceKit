@@ -31,11 +31,14 @@ class Proposal:
 
 
 class Participation:
-    def __init__(self, topics: Topics, *, cooldown=60):
+    def __init__(self, topics: Topics, *, cooldown=60, relations=None):
         self.topics = topics
         self.policy = topics.policy
         self.api = topics.api
         self.box = self.api.box
+        if relations is not None and relations.policy is not self.policy:
+            raise ValueError("foreign social context")
+        self.relations = relations
         self.cooldown = cooldown
         self.pending = {}
         self.memory = {}
@@ -67,7 +70,9 @@ class Participation:
         now = self.box.clock()
         deadline = _previous.deadline if _previous else now+120
         remaining = _previous.remaining-1 if _previous else 2
+        axes = self.relations.rebuild(room, turn.speaker)[1] if self.relations and turn.speaker else {}
         decision = decide(dict(situation=situation, targets=turn.targets, question=turn.question,
+                               relationship_axes=axes,
                                unanswered=tuple(thread.unanswered), recent=last,
                                participated=thread.participated, missing_parent=turn.missing_parent))
         if not isinstance(decision, str) or decision not in SPEECH | QUIET | {"wait"}:
@@ -85,6 +90,15 @@ class Participation:
         key = secrets.token_urlsafe()
         self.pending[key] = Proposal(room, seq, source, revision, epoch, decision, deadline, remaining)
         return key
+
+    async def remember_impression(self, room, seq, model, **selectors):
+        intent = self.memory.pop((room, seq), None)
+        if not intent or not self.relations:
+            return False
+        with self.box.transaction() as db:
+            if intent != (self.policy._source(db, room, seq, "retain"), self.policy._epoch(db)):
+                return False
+        return await self.relations.extract(room, seq, model, **selectors)
 
     def cancel(self, handle):
         self.pending.pop(handle, None)
