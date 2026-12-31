@@ -18,7 +18,9 @@ from core.mail import gmail, gmail_pending
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _MESSAGE_ID = re.compile(r"<[^\s<>@]+@[^\s<>@]+>")
-_HEADERS = ["Subject", "From", "To", "Date", "Reply-To", "Message-ID", "References", "Auto-Submitted"]
+_HEADERS = ["Subject", "From", "To", "Date", "Reply-To", "Message-ID", "References", "Auto-Submitted",
+            "In-Reply-To", "Cc", "Bcc", "Sender", "List-ID", "List-Unsubscribe", "Precedence",
+            "X-Autoreply", "X-Autorespond", "Resent-From", "Return-Path"]
 _TEXT_LIMIT = 1300
 
 
