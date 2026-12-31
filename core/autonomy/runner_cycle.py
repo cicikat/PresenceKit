@@ -260,3 +260,17 @@ async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_s
         store.finish_dream_blocked_with_signal_split(job, run)
     else:
         store.finish(job, run, retry=dream_blocked)
+
+def social_idle_cycle(uid, char_id, attention, present, *, available, limit=5):
+    """One isolated idle opportunity. The presenter returns actually displayed handles."""
+    from core.autonomy.signal_adapters import social_choices
+    from core.autonomy.context_builder import social_choice_context
+    from core.scheduler.triggers.dnd import is_dnd
+    if not available or is_dnd(uid) or attention.box.character != char_id:
+        return []
+    choices = social_choices(attention, limit=limit)
+    if not choices:
+        return []
+    shown = set(present(social_choice_context(choices)) or ())
+    return [row["handle"] for row in choices if row["handle"] in shown
+            and attention.decide(row["handle"], "shown")]
