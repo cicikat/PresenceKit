@@ -156,7 +156,7 @@ def _fingerprint(*values: str) -> str:
 
 async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: str,
                delivery_key: str, parent: dict | None = None, from_name: str = "",
-               expected_mailbox: str | None = None) -> dict:
+               expected_mailbox: str | None = None, replay=None) -> dict:
     """Persist an in-flight reservation before issuing the single POST."""
     recipient = gmail.normalize_address(recipient)
     if any(c in subject for c in "\r\n") or len(subject) > 400 or not 0 < len(body) <= 100_000:
@@ -179,7 +179,12 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
         key = _fingerprint(uid, char_id, sender, delivery_key)
         content = _fingerprint(uid, char_id, sender, recipient.casefold(), subject, body, str((parent or {}).get("id", "")))
         entries = record.setdefault("deliveries", {})
+        root = _fingerprint(uid, char_id, sender, parent["id"]) if parent and parent.get("id") else None
         existing = entries.get(key)
+        if root and not existing:
+            # Unknown autonomous outcomes cannot be retried through a different tool key.
+            existing = next((e for e in entries.values() if e.get("parent") == root and
+                             (replay or e.get("social") or e["content"] == content)), None)
         scheduled = delivery_key.startswith("scheduled:")
         now = int(time.time())
         if not existing and not scheduled:
@@ -193,6 +198,11 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
                 raise gmail.GmailError("outcome_unknown")
             return {"status": "already_sent", "receipt": existing["receipt"]}
 
+        if replay:
+            from core.sandbox import get_paths
+            if get_paths().mode != "test" or not root:
+                raise gmail.GmailError("sandbox_required")
+            budget = replay.validate(record, parent, recipient, now)
         if len(entries) >= 10000:
             raise gmail.GmailError("delivery_ledger_full")
         msg = EmailMessage(policy=SMTP)
@@ -221,17 +231,24 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
         receipt = key[:24]
         entries[key] = {"state": "pending", "content": content, "receipt": receipt, "at": now,
                         "mailbox": _fingerprint(uid, char_id, sender)}
+        if root:
+            entries[key]["parent"] = root
+        if replay:
+            entries[key]["social"] = budget
         gmail.save(record)
         try:
-            result = await gmail.request("POST", gmail.API + "messages/send", token=token,
-                                         sending=True, json=payload)
+            if replay:
+                result = await replay.simulate_post(payload)
+            else:
+                result = await gmail.request("POST", gmail.API + "messages/send", token=token,
+                                             sending=True, json=payload)
             if not result.get("id"):
                 raise gmail.GmailError("outcome_unknown")
         except asyncio.CancelledError:
             raise gmail.GmailError("outcome_unknown") from None
         except gmail.GmailError as exc:
             gmail.note_api_error(token, exc)
-            if str(exc) != "outcome_unknown":
+            if str(exc) != "outcome_unknown" and not replay:
                 del entries[key]
                 gmail.save(record)
             raise
