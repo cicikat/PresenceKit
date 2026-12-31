@@ -19,10 +19,16 @@ def outbound_mode():
 
 
 @contextmanager
-def reply_scope(target_id, is_group=False, *, recheck=None):
+def reply_scope(target_id, is_group=False, *, recheck=None, source="", peer="", created=None, generation=None):
     # A shared revocable object prevents child tasks retaining a completed turn.
-    scope = {'recheck': recheck, 'target': str(target_id), 'group': bool(is_group),
-             'task': asyncio.current_task(), 'active': True, 'expires': time.monotonic() + 300}
+    parent = _reply_scope.get() or {}
+    from core import qq_adapter
+    scope = {'created': parent.get('created', created if created is not None else time.time()),
+             'generation': parent.get('generation', generation or qq_adapter._generation),
+             'source': source or parent.get('source', ''), 'peer': peer or parent.get('peer', ''),
+             'expires': parent.get('expires', time.monotonic()+300), 'recheck': recheck,
+             'target': str(target_id), 'group': bool(is_group),
+             'task': asyncio.current_task(), 'active': True}
     token = _reply_scope.set(scope)
     try:
         yield
@@ -31,17 +37,26 @@ def reply_scope(target_id, is_group=False, *, recheck=None):
         _reply_scope.reset(token)
 
 
+def reply_origin():
+    scope = _reply_scope.get() or {}
+    return scope.get("source", ""), scope.get("peer", ""), scope.get("created")
+
+
 def message_delivery_allowed(target_id, is_group=False):
     if not delivery_allowed():
         return False
     mode = outbound_mode()
     scope = _reply_scope.get()
+    if scope:
+        from core import qq_adapter
+        if scope["generation"] != qq_adapter._generation or time.time() >= scope["created"]+300:
+            return False
     # External turns remain target-bound even in broadcast mode. Revalidate
     # each segment after typing delays, including account and permission changes.
     if scope and scope['recheck'] is not None:
         if not scope['recheck']():
             return False
-    elif mode == 'all':
+    elif mode == 'all' and not scope:
         return True
     return bool(mode in ('reply_only', 'all') and scope and scope['active']
                 and time.monotonic() < scope['expires']
@@ -53,7 +68,9 @@ def qq_reply_handler(handler):
     @wraps(handler)
     async def wrapped(message, *, ingress=None):
         if ingress is None or ingress.channel == 'qq':
-            with reply_scope(message.get('group_id') or message.get('user_id'), bool(message.get('group_id'))):
+            with reply_scope(message.get('group_id') or message.get('user_id'), bool(message.get('group_id')),
+                             source=message.get('event_id', ''), peer=message.get('user_id', ''),
+                             created=message.get('_qq_received'), generation=message.get('_qq_generation')):
                 return await handler(message, ingress=ingress)
         return await handler(message, ingress=ingress)
     return wrapped

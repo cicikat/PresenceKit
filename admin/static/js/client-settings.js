@@ -44,6 +44,7 @@ async function loadClientSettings() {
     ]);
     _clientFlags = features.flags;
     renderQQSocialRooms(clients.qq_social);
+    renderQQGuard(clients.qq_guard);
     const realtime = clients.mobile_realtime;
     document.getElementById('client-mobile_realtime').checked = Boolean(realtime?.enabled);
     document.getElementById('client-mobile-realtime-state').textContent =
@@ -305,5 +306,49 @@ function renderQQSocialRooms(rows) {
     line.textContent = [source, row.account, t('social.qq.group', '群 ') + row.group, modes[row.configured] || t('social.qq.unknown', '未知'),
       row.bound ? t('social.qq.bound', '已绑定') : t('social.qq.unbound', '未绑定'), states[row.state] || t('social.qq.unusable', '不可用'), visibility, t('social.qq.last', '最近交付 ') + last].join(' · ');
     root.append(line);
+  }
+}
+
+
+function renderQQGuard(guard) {
+  const root = document.getElementById('qq-guard');
+  if (!root) return;
+  root.replaceChildren();
+  if (!guard) {
+    root.textContent = t('social.qq.noAccount', '未核实桥接账号，禁止发送');
+    return;
+  }
+  const reasons = {
+    risk: t('social.qq.riskStop', '账号风险或验证'),
+    manual: t('social.qq.manual', '手动停发'),
+    group: t('social.qq.groupStop', '群禁言或已移出'),
+    refused: t('social.qq.refused', '对方拒收'),
+    rate: t('social.qq.rate', '平台限流'),
+    unclassified: t('social.qq.unclassified', '未识别的平台拒绝'),
+  };
+  function button(label, action, target = '') {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'btn btn-ghost';
+    el.textContent = label;
+    el.addEventListener('click', async () => {
+      const verified = action === 'resume';
+      if (verified && !window.confirm(t('social.qq.verify', '已人工核实限制解除？恢复不会重发旧消息。'))) return;
+      el.disabled = true;
+      try {
+        renderQQGuard(await api('POST', '/settings/clients/qq-guard',
+          {account: guard.account, action, target, verified}));
+      } catch (error) { toast(error.message, 'err'); el.disabled = false; }
+    });
+    root.append(el);
+  }
+  root.append('OneBot ' + guard.account + ' · ' + t('social.qq.blockCount', '拦截次数') + ' ' + guard.denied + ' ');
+  if (!guard.stops.some(s => !s.target)) button(t('social.qq.stop', '立即停发'), 'pause');
+  for (const stop of guard.stops) {
+    const line = document.createElement('div');
+    line.textContent = [stop.target || guard.account, reasons[stop.reason] || stop.reason,
+      stop.until ? new Date(stop.until * 1000).toLocaleString() : ''].join(' · ');
+    root.append(line);
+    if (!stop.until) button(t('social.qq.resume', '核实后恢复'), 'resume', stop.target);
   }
 }

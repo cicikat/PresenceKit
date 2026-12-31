@@ -37,7 +37,10 @@ async def send(
         return
 
     from core.config_loader import get_config
-    if get_config().get("chat", {}).get("multi_message", False):
+    from core.qq_service import reply_origin
+    if is_group and reply_origin()[0]:
+        segments = ["\n".join(seg.strip() for seg in segments if seg.strip())]
+    elif get_config().get("chat", {}).get("multi_message", False):
         segments = _split_by_newline(segments)
 
     if not segments:
@@ -49,6 +52,7 @@ async def send(
         f"{'群' if is_group else '私'}{target_id}"
     )
 
+    sent = False
     for i, segment in enumerate(segments):
         if is_expected_disabled():
             return
@@ -57,7 +61,9 @@ async def send(
             continue
         try:
             logger.debug("[text_output] 发送第 %d/%d 段（%d 字）", i + 1, len(segments), len(segment))
-            await qq_adapter.send_message(target_id, segment, is_group)
+            if not await qq_adapter.send_message(target_id, segment, is_group):
+                return False
+            sent = True
             logger.debug("[text_output] 第 %d/%d 段发送调用返回 -> %s", i + 1, len(segments), target_id)
         except Exception as e:
             if is_expected_disabled():
@@ -65,6 +71,8 @@ async def send(
                 return
             log_error("text_output.send", e)
             logger.error(f"[text_output] 第 {i+1} 段发送异常: {type(e).__name__}: {e}")
+
+            return False
 
         # 多段消息之间稍作停顿，避免消息顺序错乱
         if i < len(segments) - 1:
@@ -75,6 +83,9 @@ async def send(
             else:
                 await asyncio.sleep(_SEGMENT_DELAY)
     
+    return sent
+
+
 def _split_by_newline(segments: list[str]) -> list[str]:
     """
     开启 multi_message 时，把每个 segment 按换行拆成多条。

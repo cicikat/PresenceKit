@@ -70,6 +70,8 @@ REGISTRY: dict[str, PathMeta] = {
     "stream_collapse_signal": PathMeta("runtime",   "reality",         "per_char_user", "ignore"),
     "scheduler_cooldowns":    PathMeta("canonical", "shared",          "global",        "ignore"),
     "layout_version":         PathMeta("canonical", "shared",          "global",        "ignore"),
+    "social_store":           PathMeta("runtime",   "character_inner", "per_char",      "ignore"),
+    "qq_outbound_store":      PathMeta("runtime",   "shared",          "global",        "ignore"),
     "scheduler_user_state":   PathMeta("runtime",   "shared",          "global",        "ignore"),
     "service_state":          PathMeta("runtime",   "shared",          "global",        "ignore"),
     "proactive_ledger":       PathMeta("runtime",   "shared",          "global",        "ignore"),

@@ -694,6 +694,9 @@ class DataPaths:
         char_id = safe_character_id(char_id)
         return self._p("chars", char_id, "event_log")
 
+    def qq_outbound_store(self) -> Path:
+        return self._p("runtime", "qq", "outbound.sqlite3")
+
     def social_store(self, *, char_id: str) -> Path:
         return self.runtime_character_dir(char_id=char_id) / "social" / "inbox.sqlite3"
 

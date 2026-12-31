@@ -1,5 +1,5 @@
 """Connection settings without local installation paths or credential exposure."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Literal
 from admin.auth import require_scopes
@@ -32,7 +32,9 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
     social = getattr(get_service(), "social_inbox", None)
     result['qq'] = {'enabled': bool(cfg.get('qq', {}).get('enabled', False)), **operational_state()}
     from core.mobile_realtime import enabled as realtime_enabled
-    return {"qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
+    from core import qq_adapter, qq_guard
+    guard = qq_guard.snapshot(qq_adapter._self_id) if qq_adapter._self_id else None
+    return {"qq_guard": guard, "qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
             "effective": realtime_enabled(), "mode": "final_only", "default": True},
             "qq_host": cfg.get("qq", {}).get("host", "127.0.0.1"),
             "qq_port": cfg.get("qq", {}).get("port", 3001),
@@ -61,3 +63,22 @@ async def put_settings(body: ClientSettings, auth=Depends(require_scopes("admin"
     if service:
         await service.apply()
     return {**await get_settings(auth), "restart_required": False}
+
+
+class QQGuardAction(BaseModel):
+    account: str = Field(min_length=1, max_length=32)
+    target: str = Field(default="", pattern=r"^([gp]:[0-9]{1,32})?$")
+    action: Literal["pause", "resume"]
+    verified: bool = False
+
+
+@router.post("/settings/clients/qq-guard")
+async def change_qq_guard(body: QQGuardAction, auth=Depends(require_scopes("admin"))):
+    from core import qq_adapter, qq_guard
+    if body.account != qq_adapter._self_id:
+        raise HTTPException(409, "QQ account changed")
+    resume = body.action == "resume"
+    if resume and not body.verified:
+        raise HTTPException(400, "Verification required")
+    qq_guard.control(body.account, body.target, resume=resume)
+    return qq_guard.snapshot(body.account)

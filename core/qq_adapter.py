@@ -9,6 +9,7 @@ import base64
 import json
 import logging
 import re
+import secrets
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -33,6 +34,7 @@ _self_id: str = ""
 _startup_notify_sent: bool = False
 # 等待 WS 响应的 pending futures（echo → Future）
 _pending_responses: dict[str, "asyncio.Future"] = {}
+_generation = secrets.token_hex(12)
 _connection_state = {'last_error': '', 'retry_delay': 0, 'attempts': 0}
 
 
@@ -46,7 +48,8 @@ def is_connected() -> bool:
 
 async def disconnect():
     """Revoke a connection and release its waiting requests."""
-    global _ws, _self_id
+    global _ws, _self_id, _generation
+    _generation = secrets.token_hex(12)
     ws, _ws = _ws, None
     _self_id = ''
     for future in list(_pending_responses.values()):
@@ -109,6 +112,11 @@ def on_message(callback: Callable):
     _message_callback = callback
 
 
+async def _confirmed_send(action, params):
+    result = await ws_call(action, params)
+    return bool(result and result.get("status") == "ok" and result.get("retcode") == 0)
+
+
 async def send_message(target_id: str, content: str, is_group: bool = False):
     """
     发送消息到指定目标
@@ -134,22 +142,7 @@ async def send_message(target_id: str, content: str, is_group: bool = False):
         action = "send_private_msg"
         params = {"user_id": int(target_id), "message": content}
 
-    payload = {
-        "action": action,
-        "params": params,
-        "echo": f"send_{int(time.time() * 1000)}",
-    }
-
-    try:
-        await _ws.send_str(json.dumps(payload, ensure_ascii=False))
-        logger.debug("[qq_adapter] WS 帧已发出 -> %s target=%s chars=%d", action, target_id, len(content))
-    except Exception as e:
-        from core.qq_service import is_expected_disabled
-        if is_expected_disabled():
-            logger.debug('[qq_adapter] send interrupted by disable')
-            return
-        log_error("qq_adapter.send_message", e)
-        logger.error(f"[qq_adapter] WS 发送失败: {type(e).__name__}: {e}")
+    return await _confirmed_send(action, params)
 
 
 async def send_record(target_id: str, file: str, is_group: bool = False):
@@ -180,22 +173,7 @@ async def send_record(target_id: str, file: str, is_group: bool = False):
         action = "send_private_msg"
         params = {"user_id": int(target_id), "message": message_seg}
 
-    payload = {
-        "action": action,
-        "params": params,
-        "echo": f"record_{int(time.time() * 1000)}",
-    }
-
-    try:
-        await _ws.send_str(json.dumps(payload, ensure_ascii=False))
-        logger.debug(f"[qq_adapter] 语音消息帧已发出 -> {action} target={target_id}")
-    except Exception as e:
-        from core.qq_service import is_expected_disabled
-        if is_expected_disabled():
-            logger.debug('[qq_adapter] record interrupted by disable')
-            return
-        log_error("qq_adapter.send_record", e)
-        logger.error(f"[qq_adapter] 语音消息发送失败: {type(e).__name__}: {e}")
+    return await _confirmed_send(action, params)
 
 
 async def send_image(target_id: str, file_path: str, is_group: bool = False):
@@ -210,8 +188,9 @@ async def send_image(target_id: str, file_path: str, is_group: bool = False):
         logger.error("[qq_adapter] WebSocket 未连接，无法发送图片")
         return
 
+    generation = _generation
     encoded = base64.b64encode(await asyncio.to_thread(Path(file_path).read_bytes)).decode("ascii")
-    if not message_delivery_allowed(target_id, is_group):
+    if generation != _generation or not message_delivery_allowed(target_id, is_group):
         return
     file_uri = f"base64://{encoded}"
     message_seg = [{"type": "image", "data": {"file": file_uri}}]
@@ -223,21 +202,7 @@ async def send_image(target_id: str, file_path: str, is_group: bool = False):
         action = "send_private_msg"
         params = {"user_id": int(target_id), "message": message_seg}
 
-    payload = {
-        "action": action,
-        "params": params,
-        "echo": f"image_{int(time.time() * 1000)}",
-    }
-
-    try:
-        await _ws.send_str(json.dumps(payload, ensure_ascii=False))
-        logger.debug("[qq_adapter] 图片消息帧已发出 -> %s target=%s", action, target_id)
-    except Exception as e:
-        from core.qq_service import is_expected_disabled
-        if is_expected_disabled():
-            logger.debug('[qq_adapter] image interrupted by disable')
-            return
-        log_error("qq_adapter.send_image", e)
+    return await _confirmed_send(action, params)
 
 
 def _parse_event(raw: dict) -> dict | None:
@@ -319,6 +284,8 @@ def _parse_event(raw: dict) -> dict | None:
     return {
         "user_id": user_id,
         "_qq_account": _self_id,
+        "_qq_received": min(time.time(), raw["time"]) if type(raw.get("time")) in (int, float) else time.time(),
+        "_qq_generation": _generation,
         "group_id": group_id,
         "content": content,
         "sender_name": sender_name,
@@ -421,7 +388,7 @@ async def connect_and_listen():
     """
     from core.no_outbound import assert_outbound_allowed
     assert_outbound_allowed("qq_connect")
-    global _ws, _self_id
+    global _ws, _self_id, _generation
 
     from core.qq_service import connection_settings
     reason, signature = connection_settings()
@@ -449,6 +416,7 @@ async def connect_and_listen():
                     heartbeat=30,        # 30秒心跳，保活连接
                     timeout=aiohttp.ClientWSTimeout(ws_close=10),
                 ) as ws:
+                    _generation = secrets.token_hex(12)
                     _ws = ws
                     failures = 0
                     _connection_state.update(last_error='', retry_delay=0)
@@ -467,7 +435,7 @@ async def connect_and_listen():
                     # 开始监听消息
                     async for msg in ws:
                         if msg.type == aiohttp.WSMsgType.TEXT:
-                            await _handle_raw_message(msg.data)
+                            await _handle_raw_message(msg.data, socket=ws)
                         elif msg.type == aiohttp.WSMsgType.ERROR:
                             break
                         elif msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED):
@@ -544,56 +512,96 @@ async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0)
     返回：
         响应 dict（含 status / data），超时或未连接返回 None
     """
-    if action in {'send_msg', 'send_private_msg', 'send_group_msg', 'send_forward_msg', 'send_private_forward_msg', 'send_group_forward_msg'}:
-        from core.qq_service import message_delivery_allowed
-        values = params or {}
-        group = action.startswith('send_group_') or values.get('message_type') == 'group' or bool(values.get('group_id'))
-        if not message_delivery_allowed(values.get('group_id') if group else values.get('user_id'), group):
+    if not _delivery_allowed() or not is_connected():
+        return None
+    ws = _ws
+    echo = _generation + ":" + secrets.token_hex(16)
+    values = dict(params or {})
+    sending = action in {"send_msg", "send_private_msg", "send_group_msg", "send_forward_msg",
+                         "send_private_forward_msg", "send_group_forward_msg"}
+    if not sending and not action.startswith(("get_", "can_")):
+        return None
+    if sending:
+        from core.no_outbound import assert_outbound_allowed
+        from core.qq_service import message_delivery_allowed, reply_origin
+        from core import qq_guard
+        assert_outbound_allowed("qq_send")
+        group = action.startswith("send_group_") or (not action.startswith("send_private_") and
+                (values.get("message_type") == "group" or "group_id" in values))
+        target = str(values.get("group_id" if group else "user_id", ""))
+        if (not _self_id or not target.isascii() or not target.isdecimal() or target.startswith("0")
+                or ("user_id" if group else "group_id") in values
+                or values.get("message_type", "group" if group else "private") != ("group" if group else "private")
+                or not message_delivery_allowed(target, group)):
             return None
-    if not _delivery_allowed():
-        return None
-    if _ws is None or _ws.closed:
-        logger.warning(f"[qq_adapter.ws_call] WS 未连接，无法执行 {action}")
-        return None
+        body = values.get("messages" if "forward" in action else "message")
+        if not isinstance(body, (list, str)) or not body or (group and isinstance(body, str) and len(body) > 500):
+            return None
+        if isinstance(body, str) and group:
+            values["auto_escape"] = True
+        source, peer, created = reply_origin()
+        if not qq_guard.reserve(echo, _generation, _self_id, ("g:" if group else "p:")+target,
+                                body, source, peer, len(body) if isinstance(body, list) else 1, created):
+            return None
 
-    echo = f"{action}_{int(time.time() * 1000)}"
-    loop = asyncio.get_event_loop()
-    future: asyncio.Future = loop.create_future()
+    future = asyncio.get_running_loop().create_future()
     _pending_responses[echo] = future
-
-    payload = {"action": action, "params": params or {}, "echo": echo}
+    state, result = "unknown", None
     try:
-        await _ws.send_str(json.dumps(payload, ensure_ascii=False))
-        return await asyncio.wait_for(future, timeout=timeout)
-    except asyncio.TimeoutError:
-        from core.qq_service import is_expected_disabled
-        if not is_expected_disabled():
-            logger.warning(f"[qq_adapter.ws_call] {action} 超时（{timeout}s）")
+        if sending and (ws is not _ws or not message_delivery_allowed(target, group)):
+            state = "cancelled"
+            return None
+        payload = {"action": action, "params": values, "echo": echo}
+        async with aiohttp.helpers.ceil_timeout(timeout):
+            await ws.send_str(json.dumps(payload, ensure_ascii=False))
+        if sending:
+            qq_guard.finish(echo, "written")
+        result = await asyncio.wait_for(future, timeout)
+        if sending and result:
+            if result.get("status") == "failed" or result.get("retcode") not in (0, None, 1):
+                state = "rejected"
+            elif (result.get("status") == "ok" and result.get("retcode") == 0
+                  and isinstance(result.get("data"), dict) and result["data"].get("message_id") not in (None, "", 0)):
+                state = "confirmed"
+            else:
+                return None
+        return result
+    except (asyncio.TimeoutError, ConnectionError, aiohttp.ClientError):
         return None
     except Exception as e:
-        from core.qq_service import is_expected_disabled
-        if not is_expected_disabled():
-            log_error("qq_adapter.ws_call", e)
+        logger.warning("QQ request interrupted: %s", type(e).__name__)
         return None
     finally:
         _pending_responses.pop(echo, None)
+        if sending:
+            qq_guard.finish(echo, state, result)
 
 
-async def _handle_raw_message(raw_str: str, *, social=None, connection=None):
+async def _handle_raw_message(raw_str: str, *, social=None, connection=None, socket=None):
     """解析原始 WebSocket 消息，优先匹配 pending 请求，再分发为事件"""
     try:
         raw = json.loads(raw_str)
     except json.JSONDecodeError:
         return
 
+    if not isinstance(raw, dict) or (socket is not None and socket is not _ws):
+        return
     # 响应匹配：有 echo 且在等待队列中
     echo = raw.get("echo")
-    if echo and echo in _pending_responses:
+    if isinstance(echo, str) and echo in _pending_responses and "post_type" not in raw:
         fut = _pending_responses.pop(echo)
         if not fut.done():
             fut.set_result(raw)
         return  # 不再作为消息事件分发
 
+    if echo is not None:
+        return
+    if (raw.get("post_type") == "notice" and raw.get("notice_type") in ("group_ban", "group_decrease")
+            and _self_id and str(raw.get("self_id")) == _self_id and str(raw.get("user_id")) == _self_id
+            and raw.get("sub_type") != "lift_ban" and str(raw.get("group_id", "")).isdecimal()):
+        from core import qq_guard
+        qq_guard.control(_self_id, "g:"+str(raw["group_id"]), reason="group")
+        return
     # A selected external session owns group frames, even when admission fails.
     # Never fall through to a second generation pipeline.
     if social is not None and (raw.get("message_type") == "group"
@@ -627,6 +635,8 @@ async def send_startup_notify():
         return
 
     # 稍等一下，确保 WebSocket 连接稳定
+    generation = _generation
     await asyncio.sleep(1)
-    await send_message(target_qq, message, is_group=False)
-    logger.info(f"[qq_adapter] 启动通知已发送 -> {target_qq}: {message!r}")
+    if generation != _generation:
+        return False
+    return await send_message(target_qq, message, is_group=False)

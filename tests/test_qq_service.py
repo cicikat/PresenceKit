@@ -13,6 +13,7 @@ def config(monkeypatch):
     monkeypatch.setattr(qq_service, 'get_config', lambda: cfg)
     monkeypatch.setattr(qq_service, '_service', None)
     monkeypatch.setattr(qq_adapter, '_ws', None)
+    monkeypatch.setattr(qq_adapter, "_self_id", "88")
     monkeypatch.setattr(qq_adapter, '_pending_responses', {})
     return cfg
 
@@ -100,6 +101,7 @@ async def test_old_queued_and_running_turn_cannot_send_after_reenable(config, mo
     config['qq']['enabled'] = True
     await service.apply()
     monkeypatch.setattr(qq_adapter, '_ws', Socket())
+    monkeypatch.setattr(qq_adapter, '_self_id', '88')
     finish.set()
     await turn
     await service.handle({'content': 'queued', '_qq_runtime_generation': generation})

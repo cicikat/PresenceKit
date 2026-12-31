@@ -25,6 +25,23 @@ class Connection:
 
 
 @dataclass(frozen=True)
+class OfficialReply:
+    """Verified delivery metadata supplied by the sandbox transport, never the model."""
+    connection: Connection
+    room: Room
+    message_id: str
+    expires: float
+    remaining: int
+
+    def permits(self, room, message_id, now):
+        conn = self.connection
+        return (self.room == room and conn.platform == room.platform == "qq_official"
+                and conn.account == room.account and conn.authorized and conn.connected
+                and not conn.muted and AT in conn.subscriptions and message_id == self.message_id
+                and bool(message_id) and now < self.expires and self.remaining > 0)
+
+
+@dataclass(frozen=True)
 class Subscription:
     room: Room
     mode: str

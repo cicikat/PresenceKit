@@ -40,12 +40,13 @@ class Reply:
 
 
 class SilentDelivery:
-    def __init__(self, participation: Participation, outbound_mode):
+    def __init__(self, participation: Participation, outbound_mode, *, official_reply=None):
         self.role = participation
         self.policy = participation.policy
         self.api = participation.api
         self.box = participation.box
         self.outbound_mode = outbound_mode
+        self.official_reply = official_reply
         self.profiles = {}
         self.drafts = {}
         self.generating = set()
@@ -108,7 +109,16 @@ class SilentDelivery:
                 return None
             if mode == "mentions" and room.account not in meta["mentions"]:
                 return None
-            return (room, meta["native_id"], meta["revision"], meta["topic"], r["actor"])
+        generation = None
+        if room.platform == "qq_official":
+            from core.social_qq import OfficialReply
+            current = self.official_reply(room, seq) if self.official_reply else None
+            if (stamp is None or room.account not in meta["mentions"]
+                    or not isinstance(current, OfficialReply)
+                    or not current.permits(room, meta["native_id"], self.box.clock())):
+                return None
+            generation = current.connection.generation
+        return (room, meta["native_id"], meta["revision"], meta["topic"], generation, r["actor"])
 
     def generate(self, handle, model):
         if handle in self.generating or any(d.participation == handle for d in self.drafts.values()):
@@ -180,6 +190,8 @@ class SilentDelivery:
             self.policy.discard_draft(draft.artifact)
 
     def _simulate(self, key, draft, outcomes, segment_size):
+        if draft.room.platform == "qq_official" and segment_size != 500:
+            return None
         if type(segment_size) is not int or not 1 <= segment_size <= 500:
             return None
         if (self.profiles.get(draft.room) != (draft.profile, draft.mode)
