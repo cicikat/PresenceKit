@@ -53,6 +53,7 @@ class Disclosure:
                 return False
             db.execute("""DELETE FROM social_scenes WHERE seq IN
                        (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
+            db.execute("DELETE FROM social_moments WHERE seq IN (SELECT moment FROM moment_sources WHERE source=?)", (seq,))
             db.execute("DELETE FROM impressions WHERE seq=?", (seq,))
             db.execute("INSERT OR REPLACE INTO disclosure VALUES(?,?,?,?,?,?)",
                        (seq, secrets.token_hex(16), json.dumps(sorted(rule.uses)),

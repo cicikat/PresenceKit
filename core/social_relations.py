@@ -80,7 +80,7 @@ class Relations:
         if subject is None:
             subject = seq
         if (direction not in DIRECTIONS or (direction == "between") != (other is not None)
-                or type(seq) is not int or seq in self._busy or len(self._busy) >= 16):
+                or type(seq) is not int or seq in self._busy):
             return False
         self._busy.add(seq)
         try:
@@ -97,11 +97,6 @@ class Relations:
             sources = [self._source(db, room, i) for i in ids]
             if not all(sources) or (other is not None and sources[1][1] == sources[2][1]):
                 return False
-            if db.execute("""SELECT 1 FROM social_observations o JOIN receipts r USING(seq)
-                    JOIN encounters e USING(seq) WHERE r.room=? AND e.actor=? AND r.body=?
-                    AND r.arrived>? AND o.removed=0 AND o.direction=?""",
-                    (room.key, sources[0][1], sources[0][2], self.box.clock()-300, direction)).fetchone():
-                return False
             control = self.api.controls[room].revision
             epoch = self.policy._epoch(db)
         result = await asyncio.wait_for(model([
@@ -115,7 +110,7 @@ class Relations:
             return False
         form, note, changes = result.get("form"), result.get("note"), result.get("changes", {})
         if (not isinstance(form, str) or form not in FORMS or not isinstance(note, str)
-                or not 1 <= len(note.strip()) <= 100 or not isinstance(changes, dict)
+                or not note.strip() or not isinstance(changes, dict)
                 or any(k not in AXES or type(v) is not int or abs(v) != 1 for k, v in changes.items())):
             return False
         firsthand = sources[0][1] == sources[1][1]
@@ -149,6 +144,7 @@ class Relations:
                 return False
             db.execute("""DELETE FROM social_scenes WHERE seq IN
                        (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
+            db.execute("DELETE FROM social_moments WHERE seq IN (SELECT moment FROM moment_sources WHERE source=?)", (seq,))
             db.execute("INSERT OR IGNORE INTO social_forgotten VALUES(?)", (seq,))
             db.execute("DELETE FROM social_observations WHERE seq=? OR subject=? OR other=?", (seq, seq, seq))
             return True

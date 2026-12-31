@@ -35,7 +35,7 @@ class Draft:
 
 
 class Initiative:
-    """One grant per destination. No owner conversation, tool access or real transport."""
+    """One grant per destination."""
 
     def __init__(self, history, qq, *, available, quiet, willing, outbound, participation=None, life=None, summaries=None, context_chars=None):
         self.history = history

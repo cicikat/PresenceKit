@@ -64,6 +64,7 @@ async def read_inbox(runtime):
         menu.append(dict(slot=slot, kind=entry["kind"], name=entry.get("label") or str(slot),
                          unread=row.get("count", 0),
                          history=history["count"], waiting=list(waiting), actions=actions,
+                         mood=runtime.memory.personal_state(room)[0],
                          **{k: row.get(k, 0) for k in ("owner","watched","mentions","replies","ordinary")}))
     if not menu:
         return
@@ -127,7 +128,7 @@ async def apply_choice(rt, room, batch, old, handle, action, choice):
             trace(rt, batch.refs[0][0], "summary_failed")
             return
         decision = await rt.ask("decision", messages(rt, "summary",
-            "这是摘要，可以只看大意或展开原文。返回 JSON 对象，expand 为要展开的要点下标数组，从 0 开始。",
+            "这是摘要，可以只看大意或展开原文。返回 JSON 对象，expand 为要展开的要点下标数组，remember 为想记住的摘要下标数组，均从 0 开始。",
             {"points": payload, "missing": rt.summaries.status(key)["missing"]}))
         if not rt.summaries.show(key, lambda shown: shown == payload):
             return
@@ -135,6 +136,14 @@ async def apply_choice(rt, room, batch, old, handle, action, choice):
         if not isinstance(indices, list) or not all(type(i) is int and 0 <= i < len(payload) for i in indices):
             raise ValueError("invalid_expansion")
         ids = {source[0] for index in indices for source in payload[index]["sources"]}
+        wanted = decision.get("remember", []) if isinstance(decision, dict) else []
+        if isinstance(wanted, list):
+            for index in wanted:
+                if type(index) is int and 0 <= index < len(payload):
+                    point = payload[index]
+                    sources = [ref[0] for ref in point["sources"]]
+                    if ids.isdisjoint(sources):
+                        await reflect(rt, room, sources, summary=point["gist"])
         refs = [r for r in batch.refs if r[0] in ids]
     else:
         index = {"owner": 1, "mentions": 2, "replies": 3, "watched": 7}.get(action)
@@ -151,11 +160,16 @@ async def apply_choice(rt, room, batch, old, handle, action, choice):
             meta = json.loads(rt.api._get(db, room, ref[0])["meta"])
             item.update(id=ref[0], owner=ref[1], mention=ref[2], reply_to_me=ref[3], watched=ref[7],
                         message=meta["native_id"], reply_to=meta["reply_to"])
+    people = {}
+    for item in original:
+        if item["speaker"] not in people:
+            people[item["speaker"]] = rt.memory.context(room, item["id"])
     created = time.time()
     answer = await rt.ask("decision", messages(rt, "original",
         "根据原文决定是否参与。返回 JSON 对象，actions 为数组，每项含 id 和 action。"
         "可选 reply、join、clarify、decline、listen、wait、remember、leave、silent、cancel。"
-        "可以不回应，或选择不同消息。", {"messages": original, "delivery": rt.entries[room]["delivery"]}))
+        "可以不回应，或选择不同消息。可在任意动作上附 remember=true。people 按 speaker 给出本场合的历史与印象，推测不当事实。",
+        {"messages": original, "people": people, "delivery": rt.entries[room]["delivery"]}))
     with rt.box.transaction() as db:
         if not rt.policy._valid(db, material, "read"):
             return
@@ -178,6 +192,16 @@ async def apply_choice(rt, room, batch, old, handle, action, choice):
             trace(rt, seq, "decision_failed")
             continue
         await participate(rt, room, seq, intent, created)
+        if intent == "remember" or selected.get("remember") is True:
+            await reflect(rt, room, [seq])
+
+
+async def reflect(rt, room, ids, *, summary=None):
+    try:
+        await rt.memory.reflect(room, ids, summary=summary)
+    except Exception as exc:
+        rt.error = "memory_" + type(exc).__name__
+        trace(rt, ids[0], "memory_failed")
 
 
 async def participate(rt, room, seq, intent, created):
@@ -189,7 +213,11 @@ async def participate(rt, room, seq, intent, created):
         if not previous:
             trace(rt, seq, "cancel")
         return
+    if intent == "reply" and not rt.api.live(room).reply_kinds:
+        trace(rt, seq, "reply_unavailable")
+        return
     handle = rt.role.choose(room, seq, Situation("", "", "", ""), lambda _: intent)
+    rt.role.memory.pop((room, seq), None)
     if not handle:
         if intent in SPEECH:
             trace(rt, seq, "context_changed")
@@ -203,8 +231,14 @@ async def participate(rt, room, seq, intent, created):
         trace(rt, seq, "reply_unavailable")
         return
     prompt, finish = request
+    context = rt.memory.context(room, seq)
+    prompt[0]["content"] += "下列 context 是当前对象的过往资料，印象、旧称呼和摘要不等于事实，以更正后的 aliases 为准。"
+    prompt.append({"role": "user", "content": json.dumps({"context": context}, ensure_ascii=False)})
     try:
         result = await rt.ask("reply", prompt)
+        if rt.memory.context(room, seq) != context:
+            trace(rt, seq, "context_changed")
+            return
         key = finish(result)
         if not key:
             trace(rt, seq, "silent" if result == {} else "draft_failed")
@@ -213,8 +247,11 @@ async def participate(rt, room, seq, intent, created):
             def recheck():
                 with rt.box.transaction() as db:
                     row = rt.api._get(db, target, seq)
-                return row and qq_adapter.accepts_sender(json.loads(row["actor"])[-1], room.account) and valid()
-            return await rt.send(target, mid, text, recheck, created=created)
+                return row and qq_adapter.accepts_sender(json.loads(row["actor"])[-1], room.account) and valid() and rt.memory.context(room, seq) == context
+            result = await rt.send(target, mid, text, recheck, created=created)
+            if result == "confirmed":
+                rt.memory.remember_reply(target, seq, text)
+            return result
         if not await rt.delivery.transmit(key, send):
             trace(rt, seq, "cancel")
     finally:

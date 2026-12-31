@@ -68,12 +68,27 @@ CREATE TABLE IF NOT EXISTS social_scene_sources(
  scene INTEGER REFERENCES social_scenes(seq) ON DELETE CASCADE, room TEXT, mid TEXT,
  source INTEGER, PRIMARY KEY(scene,source));
 CREATE INDEX IF NOT EXISTS scene_source ON social_scene_sources(room,mid);
+CREATE TABLE IF NOT EXISTS social_retention(room TEXT PRIMARY KEY, mode TEXT, diary INTEGER, share INTEGER);
+CREATE TABLE IF NOT EXISTS social_moments(
+ seq INTEGER PRIMARY KEY, room TEXT, version INTEGER, actor TEXT, at REAL, mode TEXT,
+ gist TEXT, form TEXT, changes TEXT, mood TEXT, interest TEXT, diary INTEGER,
+ shared INTEGER, permanent INTEGER);
+CREATE INDEX IF NOT EXISTS moments_room ON social_moments(room,version,actor);
+CREATE TABLE IF NOT EXISTS moment_sources(
+ moment INTEGER REFERENCES social_moments(seq) ON DELETE CASCADE, room TEXT, mid TEXT,
+ source INTEGER, PRIMARY KEY(moment,source));
+CREATE INDEX IF NOT EXISTS moments_mid ON moment_sources(room,mid);
+CREATE TABLE IF NOT EXISTS moment_actors(
+ moment INTEGER REFERENCES social_moments(seq) ON DELETE CASCADE, actor TEXT,
+ PRIMARY KEY(moment,actor));
+CREATE TABLE IF NOT EXISTS social_responses(
+ seq INTEGER PRIMARY KEY REFERENCES receipts(seq) ON DELETE CASCADE, body TEXT, at REAL);
 CREATE TABLE IF NOT EXISTS watermark(room TEXT PRIMARY KEY, upper INTEGER NOT NULL);
 """
 
 
 class Inbox:
-    def __init__(self, character, *, clock=time.time, ttl=7*86400, limit=2000, capacity=4*1024**2):
+    def __init__(self, character, *, clock=time.time, ttl=float("inf"), limit=float("inf"), capacity=float("inf")):
         self.character = character
         self.path = get_paths().social_store(char_id=character)
         self.clock, self.ttl, self.limit, self.capacity = clock, ttl, limit, capacity
@@ -89,7 +104,6 @@ class Inbox:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA secure_delete=ON")
-            db.execute("PRAGMA max_page_count=65536")
             db.execute("BEGIN IMMEDIATE")
             yield db
 
@@ -100,6 +114,9 @@ class Inbox:
 
     @staticmethod
     def _invalidate_scenes(db, key, mid, *, expired=False):
+        db.execute("""DELETE FROM social_moments WHERE (permanent=0 OR ?=0)
+            AND seq IN (SELECT moment FROM moment_sources WHERE room=? AND mid=?)""",
+            (int(expired), key, mid))
         db.execute("""DELETE FROM social_scenes WHERE (archived=0 OR ?=0)
             AND seq IN (SELECT scene FROM social_scene_sources WHERE room=? AND mid=?)""",
             (int(expired), key, mid))
@@ -112,7 +129,7 @@ class Inbox:
 
     def retention(self, db, key):
         row = db.execute("SELECT hours FROM social_controls WHERE room=?", (key,)).fetchone()
-        return min(self.ttl, row[0]*3600) if row else self.ttl
+        return min(self.ttl, row[0]*3600) if row and row[0] else self.ttl
 
     def _trim(self, db, key):
         ttl = self.retention(db, key)
@@ -121,6 +138,8 @@ class Inbox:
         for row in db.execute("SELECT DISTINCT mid FROM receipts WHERE room=? AND arrived<=?",
                               (key, self.clock()-ttl)).fetchall():
             self._retire(db, key, row[0], expired=True)
+        if self.limit == self.capacity == float("inf"):
+            return
         count, size = db.execute("SELECT count(*),coalesce(sum(size),0) FROM receipts WHERE room=?",
                                  (key,)).fetchone()
         while count > self.limit or size > self.capacity:
@@ -133,7 +152,7 @@ class Inbox:
             mid = first[1]
             n, cost = db.execute("SELECT count(*),sum(size) FROM receipts WHERE room=? AND mid=?",
                                  (key, mid)).fetchone()
-            self._retire(db, key, mid)
+            self._retire(db, key, mid, expired=True)
             count -= n
             size -= cost
 
@@ -232,6 +251,7 @@ class Inbox:
             db.execute("INSERT OR IGNORE INTO retired SELECT room,mid FROM receipts WHERE room=?", (key,))
             db.execute("DELETE FROM receipts WHERE room=?", (key,))
             db.execute("DELETE FROM social_scenes WHERE room=?", (key,))
+            db.execute("DELETE FROM social_moments WHERE room=?", (key,))
             db.execute("DELETE FROM watermark WHERE room=?", (key,))
 
 

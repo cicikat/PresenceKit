@@ -133,7 +133,7 @@ class Participation:
         return self.choose(previous.room, previous.seq, situation, decide)
 
     def take(self, handle):
-        """Single use, immediately before simulated delivery. Updates invalidate the old draft."""
+        """Single use, immediately before delivery. Updates invalidate the old draft."""
         if self.state(handle) != "ready":
             self.cancel(handle)
             return None

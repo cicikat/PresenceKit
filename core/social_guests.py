@@ -104,12 +104,15 @@ class Guests:
             if (not isinstance(body, str) or not body.strip() or "[CQ:" in body
                     or type(stamp) not in (float, int) or not 0 < stamp <= self.api.box.clock()+30):
                 continue
-            item = TextEvent(room, mid, uid, body, timestamp=stamp, mentions=(conn.account,))
+            item = TextEvent(room, mid, uid, body, name=(raw.get("sender") or {}).get("nickname"),
+                             timestamp=stamp, mentions=(conn.account,))
             seq = self.api.receive(Interaction(item, "letter", room.place, subject=Subject.PERSON,
                                                 addressed=True, identity_scope=sender.scope))
             if seq:
                 grant = self.api.live(room)
                 uses = {"read", "repeat"} if grant.reply_kinds else {"read"}
+                if sender.kind == "confirmed":
+                    uses.add("retain")
                 if self.policy.authorize(room, seq, Rule(frozenset(uses), (uid,), grant.expires)):
                     with self.api.box.transaction() as db:
                         db.execute("INSERT INTO social_letters VALUES(?, 'new')", (seq,))
@@ -146,7 +149,7 @@ class Guests:
         if sender.kind != "confirmed":
             return ()
         return tuple((i, value) for i, kind, value in self.api.visible_sources(room, actor_key(room, sender.uid))
-                     if kind == "impression")[-3:]
+                     if kind == "impression")
 
     def draft(self, room, seq, situation, choose, model):
         context = self._context(room, seq)

@@ -91,12 +91,17 @@ class Runtime:
         self.topics = Topics(self.policy)
         self.role = Participation(self.topics)
         self.history = History(self.topics)
+        from core.qq_social_memory import Memory
+        self.memory = Memory(self)
+        self.role.relations = self.memory.relations
+        self.attention.life = self.memory
+        self.inbox.memory = self.memory
         self.delivery = SilentDelivery(self.role, qq_service.outbound_mode, history=self.history)
         self.guests = self.inbox.guests = Guests(self.delivery, lambda: self.connection)
         self.inbox.reply_lookup = self.reply_lookup
         self.initiative = Initiative(self.history, self.inbox, available=self.current,
             quiet=lambda room: False, willing=lambda room, actor: True,
-            outbound=qq_service.outbound_mode, participation=self.role, summaries=self.summaries)
+            outbound=qq_service.outbound_mode, participation=self.role, summaries=self.summaries, life=self.memory)
         with self.box.transaction() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS qq_sent_ids(
                 room TEXT, mid TEXT, at REAL, PRIMARY KEY(room,mid))""")
@@ -131,6 +136,7 @@ class Runtime:
                     self.delivery.configure(room, self.profile, entry["participation"])
                 self.attention.watch[room] = {actor_key(room, peer) for peer in entry["watch"]}
             self.entries[room] = entry
+        self.inbox.entries = self.entries
         self.worker = asyncio.create_task(self.consume(), name="qq-social-inbox")
         self.activity = None
 

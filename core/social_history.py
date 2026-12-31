@@ -48,10 +48,10 @@ class History:
     def record(self, room, seq, kind, gist, *, expires, explicit=False, participants=(),
                previous=None, correction=False, accepted=False):
         """Trusted, reviewed selection. No model has authority to confirm a commitment."""
-        if (kind not in CULTURE | EVENTS or not isinstance(gist, str) or not 0 < len(gist.strip()) <= 100
-                or not self.box.clock() < expires <= self.box.clock()+90*86400
+        if (kind not in CULTURE | EVENTS or not isinstance(gist, str) or not gist.strip()
+                or expires <= self.box.clock()
                 or (kind in {"agreement", "name", "public_relation"} and not explicit)
-                or (correction and previous is None) or len(participants) > 12):
+                or (correction and previous is None)):
             return False
         threads, turns = self.topics.snapshot(room)
         turn = turns.get(seq)
@@ -86,7 +86,7 @@ class History:
             if previous is not None and not correction:
                 refs.extend(json.loads(db.execute("SELECT refs FROM social_scenes WHERE seq=?", (previous,)).fetchone()[0]))
             control = self.api.controls[room]
-            if control.hours < 168:
+            if control.hours:
                 expires = min(expires, self.box.clock()+control.hours*3600)
             values = (room.key, seq, source["generation"], source["audience"], kind, gist.strip(),
                       turn.thread, json.dumps(actors), json.dumps(refs), int(direct), int(explicit),
@@ -103,7 +103,7 @@ class History:
 
     def archive(self, room, seq, approved_gist):
         """Independent, explicit summary authorization, never a copy of the original."""
-        if not isinstance(approved_gist, str) or not 1 <= len(approved_gist.strip()) <= 80:
+        if not isinstance(approved_gist, str) or not approved_gist.strip():
             return False
         with self.box.transaction() as db:
             item = self._get(db, room, seq)
@@ -147,7 +147,7 @@ class History:
         with self.box.transaction() as db:
             self.box._trim(db, self.box._scope(room))
             db.execute("DELETE FROM social_scenes WHERE expires<=?", (self.box.clock(),))
-            rows = db.execute("SELECT seq FROM social_scenes WHERE room=? ORDER BY seq DESC LIMIT 200", (room.key,))
+            rows = db.execute("SELECT seq FROM social_scenes WHERE room=? ORDER BY seq DESC", (room.key,))
             return tuple(item for seq, in rows if (item := self._get(db, room, seq, public=public)))
 
     def name(self, room, actor):

@@ -112,6 +112,7 @@ async def test_memory_intent_and_same_text_repetition(conversation):
     inputs = []
     role.choose(ROOM, second, situation, lambda data: inputs.append(data) or "remember")
     assert inputs[0]["relationship_axes"] == {"respect": 1}
-    assert not await role.remember_impression(ROOM, second, pytest.fail)
+    assert await role.remember_impression(ROOM, second, model("再次提起", form="report", respect=1))
+    assert len(rel.rebuild(ROOM, actor_key(ROOM, "a"))[0]) == 2
     assert rel.rebuild(ROOM, actor_key(ROOM, "a"))[1] == {"respect": 1}
     assert not role.pending
