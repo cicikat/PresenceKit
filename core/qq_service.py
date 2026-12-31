@@ -19,9 +19,9 @@ def outbound_mode():
 
 
 @contextmanager
-def reply_scope(target_id, is_group=False):
+def reply_scope(target_id, is_group=False, *, recheck=None):
     # A shared revocable object prevents child tasks retaining a completed turn.
-    scope = {'target': str(target_id), 'group': bool(is_group),
+    scope = {'recheck': recheck, 'target': str(target_id), 'group': bool(is_group),
              'task': asyncio.current_task(), 'active': True, 'expires': time.monotonic() + 300}
     token = _reply_scope.set(scope)
     try:
@@ -35,10 +35,15 @@ def message_delivery_allowed(target_id, is_group=False):
     if not delivery_allowed():
         return False
     mode = outbound_mode()
-    if mode == 'all':
-        return True
     scope = _reply_scope.get()
-    return bool(mode == 'reply_only' and scope and scope['active']
+    # External turns remain target-bound even in broadcast mode. Revalidate
+    # each segment after typing delays, including account and permission changes.
+    if scope and scope['recheck'] is not None:
+        if not scope['recheck']():
+            return False
+    elif mode == 'all':
+        return True
+    return bool(mode in ('reply_only', 'all') and scope and scope['active']
                 and time.monotonic() < scope['expires']
                 and scope['task'] is asyncio.current_task()
                 and scope['target'] == str(target_id) and scope['group'] == bool(is_group))
@@ -48,7 +53,7 @@ def qq_reply_handler(handler):
     @wraps(handler)
     async def wrapped(message, *, ingress=None):
         if ingress is None or ingress.channel == 'qq':
-            with reply_scope(message.get('group_id') or message['user_id'], bool(message.get('group_id'))):
+            with reply_scope(message.get('group_id') or message.get('user_id'), bool(message.get('group_id'))):
                 return await handler(message, ingress=ingress)
         return await handler(message, ingress=ingress)
     return wrapped
