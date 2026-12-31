@@ -58,6 +58,9 @@ def actor_key(room, sender, scope=""):
 
 
 _SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS disclosure(
+       seq INTEGER PRIMARY KEY REFERENCES encounters(seq) ON DELETE CASCADE,
+       token TEXT, uses TEXT, people TEXT, expires REAL, confidential INTEGER)""",
     """CREATE TABLE IF NOT EXISTS channel_versions(
        room TEXT PRIMARY KEY, version INTEGER, signature TEXT)""",
     """CREATE TABLE IF NOT EXISTS encounters(
@@ -153,6 +156,13 @@ class Channels:
             (seq, key, grant.audience, grant.version, self.box.clock()-self.box.ttl)).fetchone()
         return row if row and row["kind"] in grant.events else None
 
+    def _permits(self, db, seq, purpose):
+        rule = db.execute("SELECT * FROM disclosure WHERE seq=?", (seq,)).fetchone()
+        # Legacy replay events have no explicit rules. Once governed, all
+        # low-level operations honor the same restrictions as the model path.
+        return not rule or (self.box.clock() < rule["expires"] and purpose in json.loads(rule["uses"])
+                            and (not rule["confidential"] or purpose == "read"))
+
     def choices(self):
         result = {}
         with self.box.transaction() as db:
@@ -170,7 +180,7 @@ class Channels:
             raise ValueError("unknown contact")
         with self.box.transaction() as db:
             row = self._get(db, room, seq)
-            if not row or row["echo"] or (method == "summary" and row["automatic"]):
+            if not row or not self._permits(db, seq, "read") or row["echo"] or (method == "summary" and row["automatic"]):
                 return None
             if method == "summary" and (not self.live(room).summarize or not db.execute(
                     "SELECT models FROM roots WHERE root=?", (row["root"],)).fetchone()[0]):
@@ -226,7 +236,8 @@ class Channels:
         grant = self.live(dest)
         with self.box.transaction() as db:
             r = self._get(db, room, seq)
-            if not r or not r["actor"] or r["contact"] == "none" or not grant:
+            if (not r or not r["actor"] or r["contact"] == "none" or not grant
+                    or not self._permits(db, seq, "retain") or not self._permits(db, seq, "repeat")):
                 return False
             db.execute("INSERT INTO impressions VALUES(?,?,?,?,?,?)",
                        (seq, category, value, self.box._scope(dest), grant.audience, grant.version))
@@ -244,7 +255,8 @@ class Channels:
                     SELECT person FROM links WHERE actor=?)))""",
                 (room.key, grant.audience, grant.version, actor, actor)).fetchall()
             return [(r["category"], r["value"]) for r in rows
-                    if self._get(db, Room(*json.loads(r["room"])), r["seq"])]
+                    if self._get(db, Room(*json.loads(r["room"])), r["seq"])
+                    and self._permits(db, r["seq"], "repeat") and self._permits(db, r["seq"], "read")]
 
     def propagation(self, room, seq):
         """Operator audit only. Never include origins in a character notification."""
@@ -263,7 +275,7 @@ class Channels:
             return []
         with self.box.transaction() as db:
             grant = self.live(room)
-            if not grant or not grant.summarize:
+            if not grant or not grant.summarize or not all(self._permits(db, i, "summary") for i in ids):
                 return []
             rows = [self._get(db, room, seq) for seq in ids]
             if any(not r or r["echo"] or r["automatic"] or r["first_seq"] != r["seq"] for r in rows):
@@ -282,7 +294,7 @@ class Channels:
             r = self._get(db, room, seq)
             if not r or r["first_seq"] != seq or r["echo"] or r["automatic"]:
                 return False
-            if action == "sent" and (r["kind"] not in self.live(room).reply_kinds or r["contact"] == "none"):
+            if action == "sent" and (not self._permits(db, seq, "repeat") or r["kind"] not in self.live(room).reply_kinds or r["contact"] == "none"):
                 return False
             return bool(db.execute(f"UPDATE roots SET {action}=1 WHERE root=? AND {action}=0",
                                    (r["root"],)).rowcount)
