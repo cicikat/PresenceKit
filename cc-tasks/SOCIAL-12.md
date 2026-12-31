@@ -8,6 +8,14 @@
 
 按 02 的平台无关事件接入，核对 `core/im_ingress.py`、`channels/registry.py` 及管理面连接设置。施工时核验选用的 Telegram 接入方式、账号授权及事件能力。
 
+## Telegram 接线
+
+- [ ] 首期按 Bot API 设计。接入配置独立管理令牌和允许的群。每个实例只启用一种更新接收方式。按 bot 与 update_id 去重，持久接收后再推进游标或确认。断开与换 bot 使旧任务失效。
+- [ ] 以 chat.id、message_thread_id、message_id 定位消息。保留 from、sender_chat、entities、reply_to_message 和 edited_message 的区别。机器人用户名提及按实体解析，不能把转发署名或匿名管理员识别为主用户。按原话题和目标消息回复，失去目标不自动改发群根。
+- [ ] 区分实际隐私模式、权限和事件订阅，未交付的普通文本不记为已看到，不为获得更多输入自动提权。将回复结果映射为确认、拒绝或未知。频率限制遵守 retry_after，禁止盲重发。回放跨话题同名、编辑、重复更新、无权发送与响应丢失。
+
+核对 [Telegram Bot API](https://core.telegram.org/bots/api) 和 [机器人接收范围](https://core.telegram.org/bots/faq)。
+
 ## 施工清单
 
 - [ ] 明确文本、群、话题、引用、提及、匿名身份、编辑、撤回、回执和历史可用范围。能力缺失时标为未知或不可用，不能把未收到的内容说成无人讨论，也不绕过平台限制补拉。

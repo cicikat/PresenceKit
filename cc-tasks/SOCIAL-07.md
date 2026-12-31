@@ -8,6 +8,8 @@
 
 从 `main.py` 的 `_handle_group_message`、`core/character_loader.py`、`core/qq_service.py`、`core/output/text_output.py` 和 `core/qq_adapter.py` 检查生成到平台发送的完整路径。
 
+本单交付生成和模拟投递。QQ 新社交出口须完成 [QQ-02](SOCIAL-QQ-02.md) 的账号保护并核实平台资格，不能只靠本单放开真实发言。
+
 ## 施工清单
 
 - [ ] 建立可公开的人格视图，按场合使用性格、表达偏好、对话对象和获准的称呼。旧卡中私人经历和角色关系不得整段拼入。无公开设置时保守处理，保留现有自定义卡。08、09 就绪前使用明确设置和当前已读内容。
