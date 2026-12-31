@@ -8,6 +8,8 @@
 
 独立后续阶段。核对 `core/autonomy/runner_cycle.py`、`core/autonomy/talk_gate.py`、`core/qq_service.py` 和 07 投递边界。QQ 可独立验收，TG 开放前另需 [12](SOCIAL-12.md)。
 
+QQ 依赖 [QQ-03](SOCIAL-QQ-03.md)。主动新建邮件还需 [MAIL-02](SOCIAL-MAIL-02.md) 的邮箱独立授权。任何主动能力都不包含论坛发帖。
+
 ## 施工清单
 
 - [ ] 分别授权主动发起群话题、接收其他人私聊和主动向特定人私聊。新主动能力默认关闭，已有其他用户私聊设置不视为主动许可。好友申请、邀请、转发文件、私人设备及代替主用户承诺均不随之开放。
