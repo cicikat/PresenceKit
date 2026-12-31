@@ -47,6 +47,7 @@ class SilentDelivery:
         self.box = participation.box
         self.outbound_mode = outbound_mode
         self.official_reply = official_reply
+        self.guest_check = None
         self.profiles = {}
         self.drafts = {}
         self.generating = set()
@@ -68,6 +69,8 @@ class SilentDelivery:
         self.profiles[room] = (profile, mode)
 
     def _names(self, room, actor):
+        if room.platform == "onebot" and room.place.startswith("private:") and actor and json.loads(actor)[3]:
+            return ()
         return tuple((seq, value) for seq, kind, value in self.api.visible_sources(room, actor)
                      if kind == "name" and value and safe_text(value))
 
@@ -98,7 +101,7 @@ class SilentDelivery:
                 return None
         with self.box.transaction() as db:
             r = self.api._get(db, room, seq)
-            if (not r or (r["sent"] and not sending)
+            if (not r or not self.api._allowed(db, r["actor"]) or (r["sent"] and not sending)
                     or r["kind"] not in self.api.live(room).reply_kinds
                     or self.policy._source(db, room, seq, "repeat") != proposal.source):
                 return None
@@ -110,6 +113,12 @@ class SilentDelivery:
             if mode == "mentions" and room.account not in meta["mentions"]:
                 return None
         generation = None
+        if r["kind"] == "letter":
+            if self.guest_check is None:
+                return None
+            generation = self.guest_check(room, seq)
+            if generation is None:
+                return None
         if room.platform == "qq_official":
             from core.social_qq import OfficialReply
             current = self.official_reply(room, seq) if self.official_reply else None
