@@ -60,7 +60,7 @@ _BUILTIN_DEFAULT = {
     "nickname": None,
     "priority": 1,
     "permissions": {
-        "agent_control": True,
+        "agent_control": False,
         "image_gen": False,
     },
     "extra_prompt": "",
@@ -79,25 +79,20 @@ def get_relation(user_id: str, *, char_id: str | None = None) -> dict:
     relations = _get_relations(char_id)
     user_id_str = str(user_id)
 
-    if user_id_str in relations:
-        # 用内置默认填充缺失字段
-        config = dict(_BUILTIN_DEFAULT)
-        config.update(relations[user_id_str])
-        # 权限字段也要合并
-        default_perms = dict(_BUILTIN_DEFAULT["permissions"])
-        default_perms.update(config.get("permissions") or {})
-        config["permissions"] = default_perms
-        return config
-
-    if "default" in relations:
-        config = dict(_BUILTIN_DEFAULT)
-        config.update(relations["default"])
-        default_perms = dict(_BUILTIN_DEFAULT["permissions"])
-        default_perms.update(config.get("permissions") or {})
-        config["permissions"] = default_perms
-        return config
-
-    return dict(_BUILTIN_DEFAULT)
+    from core.config_loader import get_config
+    owner = str((get_config().get("scheduler") or {}).get("owner_id") or "").strip()
+    specific = relations.get(user_id_str) if user_id_str != "default" else None
+    entry = specific if specific is not None else relations.get("default", {})
+    config = {**_BUILTIN_DEFAULT, **entry}
+    permissions = {**_BUILTIN_DEFAULT["permissions"], **(entry.get("permissions") or {})}
+    # Old installations seeded default.agent_control=true. Never inherit
+    # this wildcard for guests. Keep owner overrides and legacy owner fallback.
+    if owner and user_id_str == owner:
+        permissions["agent_control"] = (entry.get("permissions") or {}).get("agent_control", True) is True
+    else:
+        permissions["agent_control"] = ((specific or {}).get("permissions") or {}).get("agent_control") is True
+    config["permissions"] = permissions
+    return config
 
 
 def has_configured_relation(user_id: str, *, char_id: str | None = None) -> bool:

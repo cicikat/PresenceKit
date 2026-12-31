@@ -359,9 +359,9 @@ def test_http_scopes_and_legacy_chat_signatures(configured):
 
 def test_qq_voice_only_is_accepted(monkeypatch):
     from core import qq_adapter
-    monkeypatch.setattr("core.qq_admission.get_config", lambda: {"scheduler": {"owner_id": "fixture"}})
+    monkeypatch.setattr("core.qq_admission.get_config", lambda: {"scheduler": {"owner_id": "12345"}})
     monkeypatch.setattr(qq_adapter, "is_blacklisted", lambda _: False)
-    value = qq_adapter._parse_event({"post_type": "message", "message_type": "private", "user_id": "fixture",
+    value = qq_adapter._parse_event({"post_type": "message", "message_type": "private", "user_id": "12345",
                                     "message": [{"type": "record", "data": {"url": "https://example.test/voice.amr"}}]})
     assert value["audio_url"].endswith("voice.amr")
 

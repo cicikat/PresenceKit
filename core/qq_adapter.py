@@ -85,6 +85,12 @@ def is_blacklisted(user_id: str) -> bool:
     return str(user_id) in _blacklist
 
 
+def accepts_sender(user_id, account=None) -> bool:
+    """Recheck queued events against the live account and blacklist."""
+    return (bool(user_id) and str(user_id) != _self_id and not is_blacklisted(user_id)
+            and (account is None or account == _self_id))
+
+
 def on_message(callback: Callable):
     """
     注册消息接收回调
@@ -247,16 +253,24 @@ def _parse_event(raw: dict) -> dict | None:
         return None
 
     message_type = raw.get("message_type", "")
+    if message_type not in ("group", "private"):
+        return None
     user_id = str(raw.get("user_id", ""))
+    if not user_id.isascii() or not user_id.isdecimal() or user_id.startswith("0"):
+        return None
+    if not accepts_sender(user_id, str(raw["self_id"]) if "self_id" in raw else None):
+        return None
+    if message_type == "private" and raw.get("group_id"):
+        return None
     group_id = str(raw.get("group_id", "")) if message_type == "group" else None
+
+    if group_id is not None and (
+        not group_id.isascii() or not group_id.isdecimal() or group_id.startswith("0")
+    ):
+        return None
 
     from core.qq_admission import allowed
     if not allowed(user_id, group_id):
-        return None
-
-    # 黑名单检查：命中则静默丢弃
-    if is_blacklisted(user_id):
-        logger.debug(f"[qq_adapter] 黑名单用户 {user_id}，消息已丢弃")
         return None
 
     # 提取消息内容
@@ -304,6 +318,7 @@ def _parse_event(raw: dict) -> dict | None:
 
     return {
         "user_id": user_id,
+        "_qq_account": _self_id,
         "group_id": group_id,
         "content": content,
         "sender_name": sender_name,
@@ -401,6 +416,7 @@ async def connect_and_listen():
                     logger.info(f"[qq_adapter] 已成功连接到 NapCat")
 
                     # 获取机器人自身 QQ 号
+                    _self_id = ''
                     await _fetch_self_id(ws)
 
                     # 发送启动通知（仅首次连接，重连时不重复发）

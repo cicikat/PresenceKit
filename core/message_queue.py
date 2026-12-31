@@ -81,7 +81,7 @@ async def _process_session(session_key: str):
             if _handler:
                 await _handler(message)
             else:
-                logger.warning(f"[message_queue] 未设置消息处理器，消息被丢弃: {message}")
+                logger.warning("[message_queue] 未设置消息处理器，消息被丢弃")
         except Exception as e:
             log_error(f"message_queue._process_session[{session_key}]", e)
             logger.error(f"[message_queue] 消息处理异常（已捕获）: {type(e).__name__}: {e}")
