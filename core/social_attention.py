@@ -18,7 +18,10 @@ class Batch:
 
 
 class Attention:
-    def __init__(self, identities: Identities, policy: Disclosure):
+    def __init__(self, identities: Identities, policy: Disclosure, *, life=None):
+        if life and life.policy is not policy:
+            raise ValueError("foreign character")
+        self.life = life
         self.ids = identities
         self.api = identities.api
         self.policy = policy
@@ -63,16 +66,22 @@ class Attention:
             return []
         now = self.box.clock()
         self.handles = {k: b for k, b in self.handles.items() if b.expires > now}
+        rooms = [r for r, grant in self.api.grants.items() if "letter" not in grant.events]
+        interests = {}
+        if self.life:
+            for room in rooms:
+                _, interest = self.life.personal_state(room)
+                interests[room] = {"less": 1, "normal": 0, "more": -1}[interest]
         with self.box.transaction() as db:
             groups = []
-            for room in self.api.grants:
+            for room in rooms:
                 rows = self._rows(db, room, history and browse)
                 available = [r for r in rows if browse or r[4]]
                 if not available:
                     continue
                 priority = 0 if any(r[1] for r in available) else 1 if any(r[2] or r[3] for r in available) else 2
                 groups.append((priority, min(r[0] for r in available), room, available))
-            groups.sort(key=lambda g: g[:2])
+            groups.sort(key=lambda g: (g[0], interests.get(g[2], 0), g[1]))
             turns = db.execute("SELECT turns FROM rotation").fetchone()[0]
             if len(groups) > limit and (limit > 1 or turns % 3 == 2):
                 ordinary = next((g for g in groups if g[0] == 2), None)
