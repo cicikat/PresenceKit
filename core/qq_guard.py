@@ -31,6 +31,7 @@ def transaction():
             account TEXT, target TEXT, reason TEXT, until REAL, PRIMARY KEY(account,target))""")
         db.execute("""CREATE TABLE IF NOT EXISTS fences (
             account TEXT, target TEXT, at REAL, PRIMARY KEY(account,target))""")
+        db.execute("CREATE TABLE IF NOT EXISTS risk_fences(account TEXT PRIMARY KEY, generation INTEGER)")
         db.execute("CREATE TABLE IF NOT EXISTS rejects (account TEXT PRIMARY KEY, total INTEGER)")
         db.execute("UPDATE attempts SET state='unknown' WHERE state IN ('reserved','written') AND at<?",
                    (time.time()-120,))
@@ -41,6 +42,11 @@ def transaction():
 
 
 def _stop(db, account, target, reason, until=0):
+    if not target and reason != "manual":
+        db.execute("""INSERT INTO risk_fences VALUES(?,1) ON CONFLICT(account)
+                      DO UPDATE SET generation=generation+1""", (account,))
+        db.execute("UPDATE stops SET reason=? WHERE account=? AND target='' AND reason='manual'",
+                   (reason, account))
     db.execute("INSERT OR REPLACE INTO fences VALUES(?,?,?)", (account, target, time.time()))
     db.execute("""INSERT INTO stops VALUES(?,?,?,?) ON CONFLICT(account,target) DO UPDATE SET
         reason=excluded.reason, until=excluded.until WHERE stops.until>0 AND

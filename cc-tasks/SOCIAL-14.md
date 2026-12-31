@@ -129,3 +129,7 @@
 ## 11、12 复查 · 2026-12-31
 
 基线 94c2e1f。删除回放 64/100 项截断和强制另建接入对象。Telegram 关闭再开放后允许重新决策，旧候选无法投递。Windows Python 3.12，`.venv/Scripts/python -m pytest -q tests/test_social_controls.py tests/test_social_telegram.py tests/test_social_delivery.py --tb=short`，55 通过。回退 revert 此次复查提交。
+
+## QZONE-01 · 选择性阅读
+
+- [x] 旧机会已领取后切换模式，生成前失效。新帖、二级回复与互评分别展示，自己回声不入列。模拟评论回到原评论，未知结果不重复，群输入无空间入口和正文。切换角色、关注、账号、到期、删除和风险暂停复验见 [QZONE-01](SOCIAL-QZONE-01.md)。
