@@ -11,30 +11,6 @@ const dreamStudio = (() => {
     selected = 0;
     generation++;
   }
-  function example() {
-    const stage = (id, name, dramatic_task, entry_pressure, exit_signs, destinations) => ({
-      id, name, dramatic_task, entry_pressure, exit_signs,
-      edges: destinations.map((to,i) => ({to, on_hit:'E' + (i+1)}))
-    });
-    return {
-      id:'rain_manor', title:'雨夜庄园', graph_version:1, director:true,
-      variables:[{id:'letter', label:'携带来信', type:'bool', initial:true, visibility:'public', writers:[]}],
-      npcs:[{id:'keeper', name:'守门人', description:'提着一盏快要熄灭的灯。'}],
-      assets:[{id:'seal', label:'带鸢尾印记的信封'}],
-      private_truths:[{id:'sender', truth:'寄信人是失踪的钟表匠。'}],
-      stages:[
-        {...stage('hall','雨中来信','决定是否相信守门人','雨点打湿了信封。',['跟随守门人','独自调查'],['trust','alone']),
-          variable_ids:['letter'], npc_ids:['keeper'], asset_ids:['seal']},
-        stage('trust','灯下长廊','跟上灯光','门锁转动了。',['走进书房'],['study']),
-        stage('alone','独自调查','比对印章','楼梯上传来脚步声。',['找到日记'],['study']),
-        stage('study','午夜书房','读完来信','挂钟即将敲响。',['拆开信封'],[])
-      ],
-      collection:{carry:[], endings:[
-        {id:'secret', kind:'hidden', requires:['alone'], title:'第十三响', text:'日记的最后一页藏着一把发条钥匙。', art:'moon'},
-        {id:'home', kind:'normal', title:'雨停时', text:'窗外的马车已经到了。', art:'dawn'}
-      ]}
-    };
-  }
   function diff(a,b,path='') {
     if (a === b) return [];
     if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) {
@@ -63,14 +39,9 @@ const dreamStudio = (() => {
     const graph = doc.graph_version === 1;
     const toolbar = element('div', {class:'admin-toolbar'},element('strong', {}, '剧情编排'));
     if (!graph) toolbar.append(button('enable','转为剧情图'));
-    if (!_dreamScenarioEditingId) toolbar.append(button('example','载入雨夜庄园'));
     toolbar.append(button('text','编辑全文 · JSON'),button('check','检查剧本'));
     root.replaceChildren(toolbar,element('div',{id:'ds-status',role:'status'}),
       element('div',{id:'ds-graph'}),element('div',{id:'ds-preview'}));
-    if (el('example')) el('example').onclick = () => {
-      if ((read().title || read().id || read().stages.some(s => s.dramatic_task)) && !confirm('用样例替换当前草稿？')) return;
-      _applyDreamScenarioDocument(example());
-    };
     if (!graph) el('enable').onclick = () => {
       const value = read();
       value.graph_version = 1;
@@ -254,8 +225,7 @@ const dreamStudio = (() => {
         edit.className = 'btn btn-ghost btn-sm';
         edit.textContent = '编辑'+label+'库';
         edit.onclick = () => {
-          const sample = example()[key];
-          panel(json(studio.source[key] || sample), async field => {
+          panel(json(studio.source[key] ?? []), async field => {
             const value = read();
             value[key] = JSON.parse(field.value);
             const snapshot = json(read());

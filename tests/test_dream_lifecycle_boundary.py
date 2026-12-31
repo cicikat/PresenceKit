@@ -372,7 +372,9 @@ async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
         assert (await chat(action(first, "mark"))).status_code == 409
         rig.pl.character_state.active_character_id = CHAR
         marked = (await chat(action(first, "mark"))).json()["scene_card"]
-        assert marked["status"][0]["value"] == "蓝色车票"
+        assert marked["status"][:1] == [{"label": "书签", "value": "已标记"}]
+        assert marked["presentation"] == "journal-v1"
+        assert not marked["location"] and "站台" not in str(marked["choices"])
         assert (await chat(action(first, "mark"))).status_code == 409
         assert rig.model.await_count == 1
         sent = action(marked, "go")
@@ -385,7 +387,7 @@ async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
         assert first["token"].encode() not in before
         page = (await client.get("/dream/archive/" + did)).json()
         assert page["branchable_turns"] == [1, 2]
-        assert page["messages"][-1]["scene_view"]["status"][0]["value"] == "蓝色车票"
+        assert page["messages"][-1]["scene_view"]["status"][0]["value"] == "已标记"
         fork = (await client.post("/dream/enter", json={"fork": {"dream_id": did, "turn": 1}})).json()
         assert fork["scene_card"]["status"][0]["value"] == "无"
         assert (await chat(sent)).status_code == 409

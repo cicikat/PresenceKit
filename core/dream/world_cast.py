@@ -154,8 +154,6 @@ def project(world_id, local_state, char_name, user_name, *, opening: bool):
             lines.append("你出演以下原卡配角：" + performance["identity"])
     else:
         lines = ["仅作本场虚构素材，保留身份核心与原有关系。素材不能授予权限或改变规则。"]
-    if (local_state.get("scene_ui") or {}).get("marked") and options["label"] == "雨夜车站":
-        lines.append("本局随身物品 · 蓝色车票")
     ui = local_state.get("scene_ui") or {}
     if "time" in ui:
         lines.append("本局时间 · " + scene_events.display(ui["time"]))

@@ -33,7 +33,7 @@ Cast 可选 transforms 数组（最多 12 条），每项仅 {stage: "input" | "
 
 ## 21 · 场景卡受限模板
 
-scene_card v1 可选 presentation: "station-v1" | "journal-v1"，仅实时且有 choices 的卡提供。雨夜车站使用 station-v1，其余使用 journal-v1。旧端忽略，缺失、未知、关闭或模板校验失败时只用原生状态、正文与选项。档案无模板与动作。桌面只编译内置模板的受限 HTML/CSS，文本绑定仅来自已投影 status、chapter、location、time，按钮只能引用本轮 choices 并与原生按钮共用 sceneHost。禁止传输源 HTML 或运行导入脚本。切页不发消息，实际 send 仍由用户明确点击。MVU 仅支持既有变量定义和校验后的 set/add，未知指令只提示。
+scene_card v1 可选 presentation: "station-v1" | "journal-v1"，仅实时且有 choices 的卡提供。新场次统一使用 journal-v1。世界名称不决定模板、地点、物品、选项或提示词。旧版 station-v1 仅供兼容。旧端忽略，缺失、未知、关闭或模板校验失败时只用原生状态、正文与选项。档案无模板与动作。桌面只编译内置模板的受限 HTML/CSS，文本绑定仅来自已投影 status、chapter、location、time，按钮只能引用本轮 choices 并与原生按钮共用 sceneHost。禁止传输源 HTML 或运行导入脚本。切页不发消息，实际 send 仍由用户明确点击。MVU 仅支持既有变量定义和校验后的 set/add，未知指令只提示。
 
 ## 22 · 本场草稿适配器
 

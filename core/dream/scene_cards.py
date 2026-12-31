@@ -38,17 +38,16 @@ def card(state, *, live=True):
     if not allowed:
         return {}
     turn, marked = local["turn"], local["marked"]
-    station = options["label"] == "雨夜车站"
     panel = dict(version=1, turn=turn, chapter=options["label"],
-                 location="候车厅" if station else "", time="雨夜" if station else "",
+                 location="", time="",
                  status=[], choices=[])
     if "time" in local:
         panel["time"] = scene_events.display(local["time"])
     if "timeline" in local:
         panel["timeline"] = local["timeline"]
     if "status" in allowed:
-        panel["status"] = [dict(label="随身物品" if station else "书签",
-                                value=("蓝色车票" if station else "已标记") if marked else "无")]
+        panel["status"] = [dict(label="书签",
+                                value="已标记" if marked else "无")]
     if "values" in local:
         panel["status"].extend(scene_variables.project(options, local["values"], "player"))
     if live and local.get("receipt"):
@@ -58,19 +57,19 @@ def card(state, *, live=True):
             public = scene_variables.project(options, local["values"], "public")
             if public:
                 panel["draft_adapter"] = {"version": 1, "rows": public}
-        panel["presentation"] = "station-v1" if station else "journal-v1"
+        panel["presentation"] = "journal-v1"
         panel.update(dream_id=state["dream_id"], token=_token(state, int(time.time()) + 600))
         if turn and state.get("branch_chain") and not state.get("branch_from"):
             from core.dream import branching
             if branching.enabled():
                 panel["can_save"] = True
         panel["choices"] = [
-            dict(id="ask", action="fill", label="问一问", text="下一班车什么时候到？" if station else "你怎么看？"),
-            dict(id="go", action="send", label="走向站台" if station else "继续往前",
-                 text="我向站台走去。" if station else "我继续往前走。"),
+            dict(id="ask", action="fill", label="问一问", text="你怎么看？"),
+            dict(id="go", action="send", label="继续往前",
+                 text="我继续往前走。"),
         ]
         if not local["state_used"] and "status" in allowed:
-            label = ("放下车票" if marked else "收好车票") if station else ("移除书签" if marked else "放入书签")
+            label = "移除书签" if marked else "放入书签"
             panel["choices"].append(dict(id="mark", action="state", label=label, text=""))
         if not local.get("receipt"):
             panel["choices"].extend(dict(id="var_" + action["id"], label=action["label"],
