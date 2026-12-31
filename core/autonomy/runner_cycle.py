@@ -265,7 +265,7 @@ def social_idle_cycle(uid, char_id, attention, present, *, available, limit=5):
     """One isolated idle opportunity. The presenter returns actually displayed handles."""
     from core.autonomy.signal_adapters import social_choices
     from core.autonomy.context_builder import social_choice_context
-    from core.scheduler.triggers.dnd import is_dnd
+    from core.proactive.dnd import is_dnd
     if not available or is_dnd(uid) or attention.box.character != char_id:
         return []
     choices = social_choices(attention, limit=limit)

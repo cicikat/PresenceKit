@@ -28,7 +28,13 @@ const base = process.env.ADMIN_TEST_URL;
       const method = request.method();
       const body = request.postDataJSON();
       if (method !== 'GET') writes.push({path:url.pathname, method, body});
-      if (url.pathname === '/auth/whoami') {
+      if (url.pathname === '/settings/clients') {
+        data = {clients:{qq:{}, desktop:{}, mobile:{}}, qq_guard:{account:'11', denied:7, stops:[]}};
+      } else if (url.pathname === '/settings/feature-flags') {
+        data = {flags:{}};
+      } else if (url.pathname === '/settings/clients/qq-guard') {
+        data = {account:'11', denied:7, stops:body.action === 'pause' ? [{target:'', reason:'manual', until:0}] : []};
+      } else if (url.pathname === '/auth/whoami') {
         status = request.headers().authorization === 'Bearer fixture-admin' ? 200 : 401;
         data = {scopes:['admin']};
       } else if (url.pathname === '/settings/setup-status') {
@@ -78,6 +84,17 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#key-input').fill('fixture-admin');
     await page.locator('[data-action="doLogin"]').click();
     await active('overview');
+    await page.evaluate(() => gotoSection('client-settings', 'client-qq-scope'));
+    const guard = page.locator('#qq-guard');
+    await guard.getByRole('button', {name:'立即停发'}).click();
+    await guard.getByText('手动停发', {exact:false}).waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await guard.getByRole('button', {name:'核实后恢复'}).click();
+    await guard.getByRole('button', {name:'立即停发'}).waitFor();
+    assert.deepEqual(writes.filter(w => w.path.endsWith('/qq-guard')).map(w => w.body), [
+      {account:'11', target:'', action:'pause', verified:false},
+      {account:'11', target:'', action:'resume', verified:true},
+    ]);
     await page.evaluate(() => goto('guide'));
     await active('guide');
     await page.reload({waitUntil:'networkidle'});

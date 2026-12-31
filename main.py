@@ -835,7 +835,8 @@ async def _handle_group_message(
         try:
             from core.qq_service import reply_scope
             with reply_scope(target_id, is_group, recheck=still_allowed):
-                await text_output.send(target_id, clean, is_group=is_group)
+                if not await text_output.send(target_id, clean, is_group=is_group):
+                    return
         except Exception as _e:
             _log_error("group_message.send", _e)
             return

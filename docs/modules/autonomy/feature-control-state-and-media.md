@@ -220,3 +220,5 @@ provider_kind 新增 venice。Base URL为 https://api.venice.ai/api/v1，原生P
 管理面状态卡通过 `GET /computer-use/status` 展示授权范围、模型路由、当前或最近任务、动作数、平均步时延和最后错误。状态不含用户目标、输入内容、UIA 文本或截图。
 
 QQ 外部收件的只读状态由管理员 GET /settings/clients 的 qq_social 返回。逐群显示来源、配置、绑定、最近交付和可见范围，未注册返回空列表。只收不发需要适配器已获接收许可，muted 表示停止连接。模拟不新增线上配置，不改原有 QQ 开关行为。
+
+QQ · 回复范围内的停发按钮只暂停当前 OneBot 账号发信，接收和全局模式保持原状。管理权限 GET /settings/clients 返回 qq_guard 的范围、原因、拒绝次数和各投递状态计数。POST /settings/clients/qq-guard 需当前账号及 pause 或 resume，恢复需显式 verified，账号变更拒绝旧请求。状态保存在账号运行库，跨重启即时生效。例行配置仍用 qq.outbound_mode，不提供绕开保护的配置。

@@ -21,6 +21,7 @@ async def test_image_payload_contains_bytes_without_host_path(tmp_path, monkeypa
     socket = AsyncMock()
     socket.closed = False
     monkeypatch.setattr(qq_adapter, "_ws", socket)
+    monkeypatch.setattr(qq_adapter, "_self_id", "88")
 
     from core.qq_service import reply_scope
     with reply_scope('12345', is_group):

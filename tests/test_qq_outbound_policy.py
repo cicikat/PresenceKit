@@ -15,6 +15,7 @@ def setup(monkeypatch):
     socket = AsyncMock()
     socket.closed = False
     monkeypatch.setattr(qq_adapter, '_ws', socket)
+    monkeypatch.setattr(qq_adapter, "_self_id", "88")
     return cfg, socket
 
 
