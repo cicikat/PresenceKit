@@ -28,10 +28,11 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
         channel = registry.get(name)
         connected = desktop_ws.is_connected() if name == "desktop" else bool(channel and channel.is_active)
         result[name] = {"enabled": enabled(name), "effective_state": "disabled" if not enabled(name) else "connected" if connected else "waiting_for_client"}
-    from core.qq_service import operational_state
+    from core.qq_service import operational_state, get_service
+    social = getattr(get_service(), "social_inbox", None)
     result['qq'] = {'enabled': bool(cfg.get('qq', {}).get('enabled', False)), **operational_state()}
     from core.mobile_realtime import enabled as realtime_enabled
-    return {"clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
+    return {"qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
             "effective": realtime_enabled(), "mode": "final_only", "default": True},
             "qq_host": cfg.get("qq", {}).get("host", "127.0.0.1"),
             "qq_port": cfg.get("qq", {}).get("port", 3001),

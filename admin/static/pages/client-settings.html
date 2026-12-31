@@ -14,6 +14,9 @@
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only" data-i18n="readiness.only_reply_to_the_current_qq_conversation_default">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all" data-i18n="readiness.receive_broadcasts_from_all_channels_legacy_behavior">接收所有通道广播（旧行为）</option></select></label>
   <button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_delivery_mode">保存 QQ 发送模式</button>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_group" data-action="toggleClientChannel" data-action-args='["qq_group"]'><span>开启群聊回复</span> <small id="client-qq_group-state"></small></label>
+  <h4 data-i18n="social.qq.title">QQ 群收件范围</h4>
+  <p class="muted" data-i18n="social.qq.note">OneBot 是第三方桥。只收不发需要单独授权。完全停止 QQ 时连接也会关闭。</p>
+  <div id="qq-social-rooms" role="status" data-i18n="social.qq.none">未接入</div>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_other_users" data-action="toggleClientChannel" data-action-args='["qq_other_users"]'><span>允许回复其他用户私聊</span> <small id="client-qq_other_users-state"></small></label>
 </div></section>
 <section class="card" data-layout-key="client-qq-zone"><div class="cardhead"><h3>QQ · 空间说说与互动</h3></div><div class="cardbody">

@@ -218,3 +218,5 @@ provider_kind 新增 venice。Base URL为 https://api.venice.ai/api/v1，原生P
 `computer_use.enabled` 默认 `false`，管理面「看屏幕与操作电脑」通过 `PUT /settings/feature-flags` 热更新。有效状态为 `disabled`、`no-active-device` 或 `ready`。关闭后撤销桌面执行租约，普通聊天照常。桌面「偏好 → 系统设置」提供本机授权开关，开启后由角色选择窗口。授权无固定倒计时，关闭、紧急停止、锁屏或失去后端连接都会结束本机授权。主人现实私聊可通过普通探针或工具循环调用，继承 `desktop` 类别和角色权限。
 
 管理面状态卡通过 `GET /computer-use/status` 展示授权范围、模型路由、当前或最近任务、动作数、平均步时延和最后错误。状态不含用户目标、输入内容、UIA 文本或截图。
+
+QQ 外部收件的只读状态由管理员 GET /settings/clients 的 qq_social 返回。逐群显示来源、配置、绑定、最近交付和可见范围，未注册返回空列表。只收不发需要适配器已获接收许可，muted 表示停止连接。模拟不新增线上配置，不改原有 QQ 开关行为。

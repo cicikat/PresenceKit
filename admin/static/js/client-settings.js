@@ -43,6 +43,7 @@ async function loadClientSettings() {
       api('GET', '/settings/clients'), api('GET', '/settings/feature-flags'),
     ]);
     _clientFlags = features.flags;
+    renderQQSocialRooms(clients.qq_social);
     const realtime = clients.mobile_realtime;
     document.getElementById('client-mobile_realtime').checked = Boolean(realtime?.enabled);
     document.getElementById('client-mobile-realtime-state').textContent =
@@ -282,4 +283,27 @@ function loadMobileRelaySettings() {
   });
   root._relayRefresh = () => run('refresh');
   return root._relayRefresh();
+}
+
+function renderQQSocialRooms(rows) {
+  const root = document.getElementById('qq-social-rooms');
+  if (!root) return;
+  root.replaceChildren();
+  if (!Array.isArray(rows) || !rows.length) {
+    root.textContent = t('social.qq.empty', '未接入 · 没有已授权的社交收件群');
+    return;
+  }
+  const states = {receive_only:t('social.qq.receive', '只收不发'), disabled:t('social.qq.off', '已关闭'), unbound:t('social.qq.unbound', '未绑定'), unauthorized:t('social.qq.denied', '未授权'),
+    muted:t('social.qq.muted', '已停连'), disconnected:t('social.qq.lost', '连接不可用'), unsubscribed:t('social.qq.missing', '缺少事件订阅'), invalid:t('social.qq.invalid', '配置无效')};
+  const modes = {mentions:t('social.qq.at', '仅点名'), text:t('social.qq.text', '普通文本'), off:t('social.qq.closed', '关闭')};
+  for (const row of rows) {
+    const line = document.createElement('p');
+    const source = row.platform === 'qq_official' ? t('social.qq.official', 'QQ 官方') : t('social.qq.bridge', 'OneBot 第三方桥');
+    const visibility = row.visibility === 'mentions' ? t('social.qq.partial', '仅能看到送达的点名，普通消息不可见')
+      : row.visibility === 'text' ? t('social.qq.full', '可收授权范围内的群文本') : t('social.qq.unavailable', '当前不可收件');
+    const last = row.last == null ? t('social.qq.never', '暂无交付') : new Date(row.last * 1000).toLocaleString();
+    line.textContent = [source, row.account, t('social.qq.group', '群 ') + row.group, modes[row.configured] || t('social.qq.unknown', '未知'),
+      row.bound ? t('social.qq.bound', '已绑定') : t('social.qq.unbound', '未绑定'), states[row.state] || t('social.qq.unusable', '不可用'), visibility, t('social.qq.last', '最近交付 ') + last].join(' · ');
+    root.append(line);
+  }
 }
