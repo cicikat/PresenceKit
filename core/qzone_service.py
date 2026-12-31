@@ -116,12 +116,23 @@ def settings() -> QzoneSettings:
     return QzoneSettings.model_validate(get_config().get("qzone") or {})
 
 
+def risk_state(account):
+    from core.qq_guard import transaction
+    from core.sandbox import get_paths
+    if not get_paths().qq_outbound_store().exists():
+        return False, 0
+    with transaction() as db:
+        return tuple(db.execute("""SELECT EXISTS(SELECT 1 FROM stops WHERE account=? AND target=''
+            AND reason!='manual'), COALESCE((SELECT generation FROM risk_fences WHERE account=?),0)""",
+            (account, account)).fetchone())
+
+
 def allowed(uid: str | None, char_id: str | None, *, write=False) -> bool:
     try:
         cfg = settings()
         owner = str(get_config().get("scheduler", {}).get("owner_id") or "")
         return bool(cfg.enabled and cfg.account_id and owner and str(uid or "") == owner
-                    and char_id in cfg.allowed_char_ids and (not write or cfg.write_enabled))
+                    and char_id in cfg.allowed_char_ids and (not write or (cfg.write_enabled and not risk_state(cfg.account_id)[0])))
     except (ValueError, TypeError):
         return False
 
@@ -162,6 +173,7 @@ async def call(action: str, params: dict, *, uid: str, char_id: str) -> dict:
     if not allowed(uid, char_id, write=write):
         return {"ok": False, "code": "qzone_not_authorized"}
     cfg = settings()
+    generation = risk_state(cfg.account_id)[1] if write else None
     # Bind every operation to the configured login, so replacing a bridge cannot
     # silently make another QQ account publish on the character's behalf.
     async def perform():
@@ -173,13 +185,17 @@ async def call(action: str, params: dict, *, uid: str, char_id: str) -> dict:
         if not allowed(uid, char_id, write=write) or settings().model_dump() != cfg.model_dump():
             return {"ok": False, "code": "qzone_settings_changed"}
         return await paced_request(cfg, action, params,
-                                   authorized=lambda: allowed(uid, char_id, write=write))
+                                   authorized=lambda: allowed(uid, char_id, write=write)
+                                   and (not write or risk_state(cfg.account_id) == (False, generation)))
     if write:
         async with _write_lock:
             if _now() < _pacing['write_until']:
                 _pacing['limited'] += 1
                 return {'ok': False, 'code': 'qzone_write_cooldown'}
             result = await perform()
+            if action == "delete_msg" and result.get("ok"):
+                from core.qzone_events import withdrawn
+                withdrawn(uid, char_id, cfg.account_id, params.get("message_id"))
     else:
         result = await perform()
     _state["calls"] += 1

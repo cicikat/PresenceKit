@@ -84,6 +84,18 @@ class Mailbox:
             record.get("binding_revision"), gmail.oauth_config().revision,
             record.get("poll", {}).get("enabled_since")]).encode()).hexdigest()
 
+    def counts(self):
+        record = gmail.load()
+        binding = self._binding(record)
+        if not binding:
+            return None
+        key = pending.mailbox_key(record)
+        rows = [r for r in pending._ledger(record).values() if r["mailbox"] == key
+                and r.get("availability") != "unavailable"]
+        return dict(pending=sum(r["status"] == "pending" for r in rows),
+                    unread=sum(not (r.get("social", {}).get("binding") == binding
+                                   and r["social"].get("cleared")) for r in rows))
+
     def menu(self, *, handled=False, offset=0):
         record = gmail.load()
         binding = self._binding(record)

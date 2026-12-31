@@ -1,3 +1,4 @@
+import asyncio
 import json
 from dataclasses import replace
 
@@ -135,3 +136,49 @@ async def test_manual_retry_only_missing(sandbox):
     assert not await service.retry_missing(first, handle)
     assert service.show(second, bool)
     assert api.box.snapshot(ROOM).unread == 2
+
+
+async def test_queued_summary_respects_clear_during_first_pass(sandbox):
+    api, attention = setup()
+    started, resume = asyncio.Event(), asyncio.Event()
+    seen = []
+
+    async def model(messages):
+        ids = [e["id"] for e in json.loads(messages[-1]["content"])]
+        seen.append(ids)
+        started.set()
+        await resume.wait()
+        return [point(ids)]
+
+    service = Summaries(attention, model)
+    handle = attention.menu()[0]["handle"]
+    first = asyncio.create_task(service.request(handle, scope="topic", selected=[1]))
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        queued = asyncio.create_task(service.request(handle))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert attention.decide(handle, "clear")
+    finally:
+        resume.set()
+        await first
+    assert await queued is None
+    assert seen == [[1]] and api.box.snapshot(ROOM).unread == 0
+    assert not api.box.evidence(ROOM)
+
+
+@pytest.mark.parametrize("budget", [0, 1])
+async def test_summary_budget_and_offline_recovery(sandbox, budget):
+    api, attention = setup()
+
+    async def offline(messages):
+        raise ConnectionError
+
+    service = Summaries(attention, offline)
+    handle = attention.menu()[0]["handle"]
+    key = await service.request(handle, budget=budget)
+    assert service.calls == budget
+    assert not service.show(key, pytest.fail)
+    assert api.box.snapshot(ROOM).unread == 3 and not api.box.evidence(ROOM)
+    assert attention.decide(handle, "recent", limit=1, display=bool)
+    assert api.box.evidence(ROOM) == [("3", 1)]

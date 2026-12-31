@@ -7,6 +7,7 @@ import json
 import time
 import uuid
 from threading import RLock
+from contextlib import contextmanager
 
 from core import qzone_service as service
 from core.autonomy import store
@@ -17,6 +18,38 @@ from core.sandbox import get_paths
 TTL = 20 * 60
 _lock = RLock()
 _poll_lock = asyncio.Lock()
+_views = {}
+
+
+@contextmanager
+def selective(view):
+    key = (view.uid, view.character)
+    with _lock:
+        if key in _views:
+            raise ValueError("reader already registered")
+        state = _load(*key)
+        if state:
+            state["epoch"] = uuid.uuid4().hex
+            _save(*key, state)
+        store.discard_pending_signals_by_source(*key, sources={"qzone"})
+        _views[key] = view
+    try:
+        yield view
+    finally:
+        with _lock:
+            _views.pop(key, None)
+            view.clear()
+            state = _load(*key)
+            if state:
+                state["epoch"] = uuid.uuid4().hex
+                _save(*key, state)
+
+
+def withdrawn(uid, char_id, author, post):
+    with _lock:
+        view = _views.get((uid, char_id))
+        if view:
+            view.withdraw(str(author), str(post))
 
 
 def revision(cfg=None):
@@ -80,6 +113,8 @@ def source_active(uid, char_id, signals):
     relevant = [s for s in signals if isinstance(s, dict) and s.get("source") == "qzone"]
     if not relevant:
         return True
+    if (uid, char_id) in _views:
+        return False
     cfg = service.settings()
     try:
         epoch = _load(uid, char_id).get("epoch")
@@ -129,6 +164,10 @@ def _receipt(state, *, group, identity, fact, now, timestamp, uid, char_id, warm
     from core.autonomy.effective_state import autonomy_enabled
     if not autonomy_enabled(uid, char_id, store.load(uid, char_id)):
         state["last_code"] = "autonomy_disabled"
+        return
+    view = _views.get((uid, char_id))
+    if view:
+        state["queued"] += int(view.receive(fact, state, now))
         return
     signal = Signal(source="qzone", evidence=[{**fact, "source_revision": state["revision"], "source_epoch": state["epoch"],
                     "trust": "external_untrusted", "observed_at": now}],
@@ -185,6 +224,9 @@ async def _tick(uid, char_id):
                 if not tid:
                     continue
                 created = _timestamp(post)
+                if post.get("deleted") is True:
+                    withdrawn(uid, char_id, author, tid)
+                    continue
                 if author in watched and author != cfg.account_id:
                     _receipt(state, group=group, identity=f"post:{author}:{tid}",
                              fact={"kind": "post", "author_id": author, "post_id": tid,
@@ -210,9 +252,9 @@ async def _tick(uid, char_id):
                 if data.get("availability") == "available_partial":
                     state.update(partial=True, last_code="comments_partial")
                 for comment in _rows(data, "commentlist", "comments", "comment_list"):
-                    candidates = [(comment, "")]
-                    candidates += [(reply, str(comment.get("uin") or "")) for reply in (comment.get("replies") or [])[:20] if isinstance(reply, dict)]
-                    for row, parent_author in candidates:
+                    candidates = [(comment, "", "")]
+                    candidates += [(reply, str(comment.get("uin") or ""), str(comment.get("commentId") or "")) for reply in (comment.get("replies") or [])[:20] if isinstance(reply, dict)]
+                    for row, parent_author, parent_id in candidates:
                         sender = str(row.get("uin") or "")
                         cid = str(row.get("commentId") or "")[:128]
                         mention = row.get("replyToMention")
@@ -221,7 +263,14 @@ async def _tick(uid, char_id):
                         fact = {"kind": "reply", "author_id": author, "post_id": tid,
                                 "comment_id": cid, "sender_id": sender,
                                 "reply_to_id": reply_to, "content": str(row.get("content") or "")[:2000]}
+                        if (uid, char_id) in _views and sender and sender != cfg.account_id:
+                            fact["parent_id"] = parent_id
+                            fact["kind"] = "reply" if (reply_to == cfg.account_id or
+                                (author == cfg.account_id and not reply_to)) else "comment"
+                            received = True
                         identity = f"comment:{author}:{tid}:{sender}:{cid or _hash([_timestamp(row), row.get('content')])}"
+                        if parent_id and _hash(identity) not in state["seen"]:
+                            identity += f":{parent_id}"
                         _receipt(state, group=cgroup, identity=identity, fact=fact if received else None,
                                  now=now, timestamp=_timestamp(row), uid=uid, char_id=char_id,
                                  warm=created > state["started_at"])

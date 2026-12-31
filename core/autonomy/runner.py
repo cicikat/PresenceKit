@@ -119,6 +119,10 @@ async def run_job(job: Job) -> Run:
         keeper.cancel()
 
 async def _run_locked(job: Job, state: dict, run: Run) -> Run:
+    from core.qzone_events import source_active
+    if not source_active(job.uid, job.char_id, (job.opportunity or {}).get("signals") or []):
+        run.disposition = Disposition.EXPIRED.value
+        return _finish(run)
     tools, self_context = _runtime_tools(job.uid, job.char_id, state)
     from core.video_call_presence import job_is_call_scoped
     call_char = job.char_id if job_is_call_scoped(job) else None

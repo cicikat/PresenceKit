@@ -105,7 +105,7 @@ async def test_recheck_after_generation(letters, change, monkeypatch):
     if change == "recall":
         await letters.send(post_type="notice", notice_type="friend_recall")
     elif change == "expire":
-        letters.now[0] += 121
+        letters.now[0] = 500
     elif change == "disabled":
         letters.cfg["qq"]["allow_other_users"] = False
     elif change == "blacklist":

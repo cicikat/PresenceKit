@@ -482,14 +482,55 @@ async def test_social_wire_stops_after_first_segment(social_replay, monkeypatch)
     monkeypatch.setattr(qq_service, "_service", None)
     monkeypatch.setattr(text_output, "send", sent.real_send)
     monkeypatch.setattr(text_output, "_SEGMENT_DELAY", 0)
-    monkeypatch.setattr(response_processor, "process", lambda reply, name: ["first", "second"])
+    monkeypatch.setattr(response_processor, "process_public", lambda reply, name: ["first", "second"])
     wire = []
 
     async def emit(frame):
         wire.append(json.loads(frame))
         cfg["qq"]["group_enabled"] = False
+        await qq_adapter._handle_raw_message(json.dumps(dict(echo=wire[-1]["echo"], status="ok",
+                                                             retcode=0, data={"message_id": 1})))
 
     monkeypatch.setattr(qq_adapter, "_ws", MagicMock(closed=False, send_str=emit))
     await main.handle_message(_make_group_msg())
     assert [(f["action"], f["params"]["group_id"], f["params"]["message"]) for f in wire] == [
-        ("send_group_msg", int(_GROUP_ID), "first")]
+        ("send_group_msg", int(_GROUP_ID), [{"type": "text", "data": {"text": "first"}}])]
+
+
+async def test_public_profile_followups_and_literal_text(social_replay, monkeypatch):
+    import json
+    import main
+    from core import qq_adapter, qq_guard, qq_service
+    from core.output import text_output
+    cfg, pipe, sent, _ = social_replay
+    cfg["qq"]["public_profiles"] = {
+        "test_char": dict(traits="率直", style="爱用比喻", interests="装帧", stance="偏爱手工"),
+        "other": dict(traits="OTHER_ROLE")}
+    pipe.character_state.character.personality = "PRIVATE_TRAIT"
+    body = "好" * 501 + "\n👩‍🎨 me@example.com @同学 [CQ:at,qq=all]"
+    pipe.generation.run_llm.side_effect = ["好", "好", body, "<silent/>", "重投"]
+    frames = []
+    now = [100.]
+    async def emit(payload):
+        frames.append(json.loads(payload))
+        await qq_adapter._handle_raw_message(json.dumps(dict(echo=frames[-1]["echo"], status="ok",
+            retcode=0, data={"message_id": len(frames)})))
+    monkeypatch.setattr(qq_guard, "time", type("Clock", (), {"time": lambda: now[0]}))
+    monkeypatch.setattr(qq_service, "_service", None)
+    monkeypatch.setattr(text_output, "send", sent.real_send)
+    monkeypatch.setattr(qq_adapter, "_ws", MagicMock(closed=False, send_str=emit))
+    for mid in (1, 2, 3, 4, 1):
+        raw = _make_raw_group(message_array=[{"type": "at", "data": {"qq": _SELF_ID}},
+                                {"type": "text", "data": {"text": f"第{mid}题？ @{_SELF_ID}"}}])
+        raw["message_id"] = mid
+        await main.handle_message(qq_adapter._parse_event(raw))
+        now[0] += 65
+    assert [f["params"]["message"] for f in frames] == [
+        [{"type": "text", "data": {"text": value}}] for value in ("好", "好", body)]
+    messages = pipe.generation.run_llm.await_args_list[0].args[0]
+    assert all(v in messages[0]["content"] for v in ("率直", "爱用比喻", "装帧", "偏爱手工"))
+    assert "PRIVATE_" not in str(messages) and "OTHER_ROLE" not in str(messages)
+    assert f"@{_SELF_ID}" in messages[-1]["content"]
+    assert not qq_adapter._parse_event({**raw, "sender": {"is_bot": True}})
+    literal = f"[CQ:at,qq={_SELF_ID}]"
+    assert not qq_adapter._parse_event(_make_raw_group(raw_message=literal, text=literal))
