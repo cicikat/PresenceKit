@@ -102,7 +102,7 @@ async def test_disconnect_retains_pending_across_new_instance(replay):
     assert len(gmail.load()["deliveries"])==1
 
 
-async def test_changing_threads_cannot_reset_contact_budget(replay):
+async def test_independent_human_letters_can_continue(replay):
     from test_gmail_pending import _seed
     service, rows = replay
     sent = []
@@ -119,12 +119,8 @@ async def test_changing_threads_cannot_reset_contact_budget(replay):
         handle = service.box.menu()[-1]["handle"]
         assert await service.box.read(handle, "new", lambda _: True)
         key = await service.prepare(handle, f"new reply {n}")
-        if n < 3:
-            assert (await service.simulate(key, post))["status"] == "sent"
-        else:
-            with pytest.raises(gmail.GmailError, match="correspondence_paused"):
-                await service.simulate(key, post)
-    assert len(sent) == 3
+        assert (await service.simulate(key, post))["status"] == "sent"
+    assert len(sent) == 4
 
 
 async def test_restart_does_not_repeat_uncertain(replay):

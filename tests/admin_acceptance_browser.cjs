@@ -23,6 +23,7 @@ const base = process.env.ADMIN_TEST_URL;
       counts:{received:3,silent:1,reply_unavailable:1},unread:1,watched_unread:1,
       timeline:[],moments:[{source:4,mode:'summary',diary:true}],
       people:[{id:'b'.repeat(24),person:'person-a',names:['绿','蓝'],seen:1,exchange:0,following:0,observations:[]}]};
+    const channels = {};
     let needsSetup = false;
     let oauth = {configured:false, source:'none', client_secret_set:false};
     let language = 'zh';
@@ -37,7 +38,16 @@ const base = process.env.ADMIN_TEST_URL;
       const method = request.method();
       const body = request.postDataJSON();
       if (method !== 'GET') writes.push({path:url.pathname, method, body});
-      if (url.pathname === '/settings/social/qq') {
+      if (url.pathname.startsWith('/settings/social/external/')) {
+        const kind = url.pathname.split('/').pop();
+        if (method === 'PUT') {
+          const {token, ...settings} = body.settings;
+          channels[kind] = {revision:body.revision+1,settings,state:'connected',token_configured:!!token,
+            privacy:true,rooms:{'-33':{visibility:'mentions', state:'live', stops:[]}}};
+        }
+        data = {character:'fixture_character',revision:0,settings:{},state:'disabled',drafts:0,replied:0,
+          watch:['67890'],account:12345,...channels[kind]};
+      } else if (url.pathname === '/settings/social/qq') {
         if (method === 'PUT') subs = {...subs,...body,revision:body.revision+1,
           states:body.entries.map(e=>({state:e.delivery,summary:e.summary,initiate:false}))};
         data = subs;
@@ -183,6 +193,28 @@ const base = process.env.ADMIN_TEST_URL;
     await activity.locator('summary').filter({hasText:'person-a'}).click();
     await activity.getByRole('button',{name:'拒绝联系'}).waitFor();
     await activity.screenshot({path:'.tmp/admin-navigation/qq-memory.png'});
+    const telegram = page.locator('#telegram-social');
+    await telegram.locator('summary').click();
+    await telegram.locator('[name=enabled]').check();
+    await telegram.locator('[name=token]').fill('123:synthetic');
+    await telegram.getByRole('button',{name:'添加 Telegram 群'}).click();
+    await telegram.locator('[name=chat]').fill('-33');
+    await telegram.locator('[name=topics]').fill('7,8');
+    await telegram.locator('[name=reply]').check();
+    await telegram.getByRole('button',{name:'保存渠道设置'}).click();
+    await telegram.getByText(/隐私模式开启/).waitFor();
+    assert.equal(await telegram.locator('[name=token]').inputValue(),'');
+    assert.deepEqual(channels.telegram.settings.groups[0].topics,[7,8]);
+    await telegram.screenshot({path:'.tmp/admin-navigation/telegram.png'});
+    await page.evaluate(() => gotoSection('client-settings','client-qq-zone'));
+    const zone = page.locator('#qzone-social');
+    await zone.locator('summary').click();
+    await zone.locator('[name=enabled]').check();
+    await zone.locator('[name=like]').check();
+    await zone.getByRole('button',{name:'保存渠道设置'}).click();
+    await zone.locator('summary').filter({hasText:'已连接'}).waitFor();
+    assert.deepEqual(channels.zone.settings,{enabled:true,like:true,memory:false,comment:false});
+    await zone.screenshot({path:'.tmp/admin-navigation/space.png'});
     await page.evaluate(() => goto('guide'));
     await active('guide');
     await page.reload({waitUntil:'networkidle'});
@@ -220,6 +252,16 @@ const base = process.env.ADMIN_TEST_URL;
     await page.locator('#setup-gmail-client-id').waitFor();
     await page.locator('#setup-gmail-oauth-status').filter({hasText:'未配置'}).waitFor();
     assert.equal(await page.locator('#setup-gmail-client-secret').getAttribute('type'), 'password');
+    const letters = page.locator('#setup-gmail-social');
+    await letters.locator('summary').click();
+    await letters.locator('[name=enabled]').check();
+    await letters.locator('[name=contacts]').fill('peer@example.test');
+    await letters.locator('[name=draft]').check();
+    await letters.getByRole('button',{name:'保存渠道设置'}).click();
+    await letters.locator('summary').filter({hasText:'已连接'}).waitFor();
+    assert.deepEqual(channels.gmail.settings.contacts,['peer@example.test']);
+    assert.equal(await letters.locator('[name=draft]').isChecked(),true);
+    await letters.screenshot({path:'.tmp/admin-navigation/letters.png'});
     await page.locator('#setup-gmail-client-id').fill('123-fixture.apps.googleusercontent.com');
     await page.locator('#setup-gmail-client-secret').fill('fixture-browser-secret');
     await page.locator('#setup-gmail-redirect-uri').fill('https://example.test/settings/gmail/oauth/callback');

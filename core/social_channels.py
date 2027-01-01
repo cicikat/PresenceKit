@@ -297,9 +297,13 @@ class Channels:
         actors = set(actors)
         if basis not in ("manual", "verified") or None in actors or len(actors) < 2:
             raise ValueError("verified identities required")
-        person = secrets.token_hex(16)
         with self.box.transaction() as db:
-            for actor in actors:
+            linked = {a: row[0] for a in actors if (row := db.execute(
+                "SELECT person FROM links WHERE actor=?", (a,)).fetchone())}
+            if len(set(linked.values())) > 1:
+                raise ValueError("conflicting identities")
+            person = next(iter(linked.values()), None) or secrets.token_hex(16)
+            for actor in actors - linked.keys():
                 fields = json.loads(actor)
                 if (len(fields) != 5 or fields[0] != self.box.character or not fields[-1]
                         or fields[3].startswith("delegated:")):

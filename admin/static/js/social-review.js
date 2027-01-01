@@ -5,7 +5,7 @@ async function loadSocialReview(root, selected = '', notice = '') {
   const request = ++socialRequest;
   const english = document.documentElement.lang.startsWith('en');
   const tr = (zh, en) => english ? en : zh;
-  const labels = {private:'好友私聊',memory_saved:'已记录经历',memory_failed:'经历整理失败',
+  const labels = {metadata:'接触记录',contacts:'已核实的往来',private:'好友私聊',memory_saved:'已记录经历',memory_failed:'经历整理失败',
     result_cancelled:'发送前已拦截', cancelled:'已撤销', start_confirmed:'主动投递确认',start_failed:'主动投递失败',
     start_simulated:'模拟主动发起',start_unknown:'主动投递未确认',start_cancelled:'主动发起已取消',
     participated:'已参与',summary:'仅看摘要',received:'收件', shown:'已呈现选择', later:'稍后', clear:'清未读', clear_ordinary:'清普通未读',
@@ -56,19 +56,20 @@ async function loadSocialReview(root, selected = '', notice = '') {
     const counts = room.counts;
     add(panel,'summary',[room.title || room.platform, '#'+room.label, name(room.state), name(room.visibility),
       tr('收件 ','Received ')+counts.received, tr('本地未读 ','Unread ')+room.unread, tr('关注未读 ','Watched unread ')+(room.watched_unread || 0)].join(' · '));
-    add(panel,'p',tr('授权 ','Authorized ')+name(room.configured)+tr(' · 当前会话 · ',' · Current conversation · ')+
+    if (room.configured === 'contacts') add(panel,'p',tr('这里只记录已核实的往来，读写权限在对应渠道设置中管理。','Verified contact history. Manage reading and delivery in channel settings.'),'muted');
+    else add(panel,'p',tr('授权 ','Authorized ')+name(room.configured)+tr(' · 当前会话 · ',' · Current conversation · ')+
       (room.summary ? tr('允许专用文本摘要','Text summaries permitted') : tr('摘要停用或未授权','Summaries disabled or unavailable'))+
       (room.live_send ? tr(' · 正式发送已接入',' · Live delivery connected') : room.simulation ? tr(' · 允许模拟回复',' · Simulated replies permitted') : tr(' · 无回复权限',' · No reply grant')), 'muted');
     if (room.stops?.length) add(panel,'p',tr('暂停原因 ','Paused ')+room.stops.join(' · '));
-    if (room.visibility !== 'none') add(panel,'p',tr('可选择延后、略过、清未读、按来源读原文','Defer, skip, clear or open originals')+
+    if (room.configured !== 'contacts' && room.visibility !== 'none') add(panel,'p',tr('可选择延后、略过、清未读、按来源读原文','Defer, skip, clear or open originals')+
       (room.summary && room.route ? tr('、委托文本摘要',' or request a text summary') : tr(' · 摘要不可用',' · Summaries unavailable')));
     const row = add(panel,'div','','form-row col-3');
-    const managed = room.platform === 'onebot' && room.managed;
+    const managed = room.managed;
     const options = [['receiving',tr('收件','Receive')],['simulation',tr('允许模拟发送','Allow simulated delivery')],
       ['summaries',tr('允许摘要','Allow summaries')],['hours',tr('原文缓存小时，留空不定期清理','Cache hours, blank for no expiry')]];
     if (managed) {
       options.push(['diary',tr('允许角色选为本地日记候选','Allow local diary candidates')]);
-      if (room.configured !== 'private') options.push(['share',tr('允许与已确认的发言人在私聊延续其公开话题','Continue approved public topics with the verified author in DMs')]);
+      if (room.platform === 'onebot' && room.configured !== 'private') options.push(['share',tr('允许与已确认的发言人在私聊延续其公开话题','Continue approved public topics with the verified author in DMs')]);
     }
     const fields = {};
     for (const [key, label] of options) {
@@ -112,6 +113,7 @@ async function loadSocialReview(root, selected = '', notice = '') {
       add(log,'div',[new Date(e.at*1000).toLocaleString(),'#'+e.seq,name(e.action),
         Math.round(e.duration*1000)+' ms',tr('调用 ','Calls ')+e.calls].join(' · '));
     }
+    if (room.configured === 'contacts') row.remove();
     if (managed) {
       add(panel,'h4',tr('角色经历','Experiences'));
       if (!room.moments.length) add(panel,'p',tr('暂无保留经历。清未读不会写入记忆。','No notes yet. Clearing unread creates no memories.'),'muted');
@@ -131,7 +133,7 @@ async function loadSocialReview(root, selected = '', notice = '') {
         p.alias ? tr('有称呼记录','Alias recorded') : tr('别名待核实','Alias unverified'),
         tr('关注 ','Following ')+p.following,tr('接触 ','Seen ')+p.seen,tr('往来 ','Exchanges ')+p.exchange].filter(Boolean).join(' · '));
       const tools = add(person,'div','','form-row');
-      if (!p.archived) {
+      if (!p.archived && room.configured !== 'contacts') {
         const alias = add(tools,'input');
         alias.placeholder = tr('本会话更正称呼','Correct local alias');
         button(tools,tr('更正称呼','Save alias'),() => alias.value.trim() && change('alias',{actor,alias:alias.value.trim()}));
@@ -142,7 +144,7 @@ async function loadSocialReview(root, selected = '', notice = '') {
       if (p.refusal_only) continue;
       if (p.linked) button(tools,tr('解除关联','Unlink'),() => change('split',{actor}));
       else {
-        const peers = data.rooms.flatMap(r => r.people.filter(x => !x.refusal_only && !x.linked && x.id !== actor && x.person !== p.person)
+        const peers = data.rooms.flatMap(r => r.people.filter(x => !x.refusal_only && x.id !== actor && x.person !== p.person)
           .map(x => [x.id,[r.platform,r.label,x.person].join(' · ')]));
         if (peers.length) {
           const select = add(tools,'select');

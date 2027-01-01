@@ -155,7 +155,7 @@ class Review:
             old = self.api.controls[room]
             from dataclasses import replace
             settings = replace(old, revision=old.revision+1, **request.settings.model_dump(exclude_unset=True))
-            if settings.share and room in getattr(self.adapter, "private_views", {}):
+            if settings.share and (room.platform != "onebot" or room in getattr(self.adapter, "private_views", {})):
                 raise ValueError
             self.api.restrict(room, settings)
             return 1

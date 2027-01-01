@@ -49,7 +49,11 @@ def _interval_due(uid: str, char_id: str, state: dict, now: float) -> int | None
 async def tick(uid: str, char_id: str, *, last_mentioned_reader=None, overflow_signal_reader=None) -> None:
     """Collect all due signals, merge one opportunity, then consume at most one job."""
     from core.qq_service import get_service
-    social = getattr(get_service(), "social", None)
+    service = get_service()
+    external = getattr(service, "external", None)
+    if external:
+        external.schedule(uid, char_id)
+    social = getattr(service, "social", None)
     if social and social.character == char_id:
         social.schedule(uid)
     state = store.load(uid, char_id)

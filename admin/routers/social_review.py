@@ -8,10 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from admin.auth import require_scopes
+from admin.routers import social_external
 from core import qq_service, qzone_service
 from core.social_review import Review
 
 router = APIRouter(prefix="/settings/social", dependencies=[Depends(require_scopes("admin", strict=True))])
+
+
+router.include_router(social_external.router)
 
 
 class Settings(BaseModel):
@@ -38,14 +42,21 @@ class Change(BaseModel):
 
 def adapters():
     service = qq_service.get_service()
-    return [a for name in ("social_inbox", "telegram_inbox") if (a := getattr(service, name, None))]
+    result = [a for name in ("social_inbox", "telegram_inbox") if (a := getattr(service, name, None))]
+    app = getattr(service, "external", None)
+    if app and app.current():
+        result.append(app.directory)
+    return result
 
 
 @router.get("")
 async def overview(response: Response):
     response.headers["Cache-Control"] = "no-store"
     zone = qzone_service.settings()
-    mailbox = getattr(qq_service.get_service(), "social_mailbox", None)
+    service = qq_service.get_service()
+    mailbox = getattr(service, "social_mailbox", None)
+    if getattr(service, "external", None) and not (service.external.mail and service.external.mail.bound()):
+        mailbox = None
     rooms = []
     from core import qq_guard
     for adapter in adapters():
@@ -73,6 +84,9 @@ async def update(body: Change):
                 service = qq_service.get_service()
                 if getattr(service, "social", None) and adapter is service.social_inbox:
                     service.refresh_social(force=True)
+                external = getattr(service, "external", None)
+                if external and adapter is service.telegram_inbox and body.action == "settings":
+                    external.configure(external.data, restart=("telegram",))
                 return {"affected": affected}
         except (ValueError, KeyError, sqlite3.IntegrityError):
             break

@@ -39,6 +39,8 @@ async function saveClientWechatSettings() {
 async function loadClientSettings() {
   const relay = loadMobileRelaySettings();
   void loadSocialReview(document.getElementById('social-review'));
+  void loadExternalSocial(document.getElementById('telegram-social'), 'telegram');
+  void loadExternalSocial(document.getElementById('qzone-social'), 'zone');
   void loadQQSubscriptions(document.getElementById('qq-subscriptions'), document.getElementById('social-review'));
   try {
     const [clients, features] = await Promise.all([

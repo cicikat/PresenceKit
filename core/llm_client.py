@@ -539,7 +539,7 @@ async def chat(
         messages, call_category=call_category, char_id=char_id, is_proactive=is_proactive, mc=mc,
     )
     semantic_messages = list(messages)
-    private_gmail = (call_category or "").startswith("qq_social_") or _private_gmail_context(semantic_messages)
+    private_gmail = (call_category or "").startswith(("qq_social_", "external_social_")) or _private_gmail_context(semantic_messages)
 
     def _prepare_chat(target: ModelClient) -> PreparedAttempt:
         styled = apply_prompt_style(semantic_messages, target.prompt_style)
@@ -907,7 +907,7 @@ async def chat_stream(
         messages, call_category=call_category, char_id=char_id, is_proactive=is_proactive, mc=mc,
     )
     semantic_messages = list(messages)
-    private_gmail = (call_category or "").startswith("qq_social_") or _private_gmail_context(semantic_messages)
+    private_gmail = (call_category or "").startswith(("qq_social_", "external_social_")) or _private_gmail_context(semantic_messages)
 
     def _prepare_stream(target: ModelClient) -> PreparedAttempt:
         styled = apply_prompt_style(semantic_messages, target.prompt_style)

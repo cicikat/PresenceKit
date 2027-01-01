@@ -48,17 +48,20 @@ class Disclosure:
     def authorize(self, room, seq, rule: Rule):
         """Trusted server operation only. Replacing any rule revokes old derivatives."""
         with self.api.box.transaction() as db:
-            row = self.api._get(db, room, seq)
-            if not row or row["echo"] or row["automatic"]:
-                return False
-            db.execute("""DELETE FROM social_scenes WHERE seq IN
-                       (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
-            db.execute("DELETE FROM social_moments WHERE seq IN (SELECT moment FROM moment_sources WHERE source=?)", (seq,))
-            db.execute("DELETE FROM impressions WHERE seq=?", (seq,))
-            db.execute("INSERT OR REPLACE INTO disclosure VALUES(?,?,?,?,?,?)",
-                       (seq, secrets.token_hex(16), json.dumps(sorted(rule.uses)),
-                        json.dumps(rule.people), rule.expires, rule.confidential))
-            return True
+            return self.authorize_in(db, room, seq, rule)
+
+    def authorize_in(self, db, room, seq, rule):
+        row = self.api._get(db, room, seq)
+        if not row or row["echo"] or row["automatic"]:
+            return False
+        db.execute("""DELETE FROM social_scenes WHERE seq IN
+                   (SELECT scene FROM social_scene_sources WHERE source=?)""", (seq,))
+        db.execute("DELETE FROM social_moments WHERE seq IN (SELECT moment FROM moment_sources WHERE source=?)", (seq,))
+        db.execute("DELETE FROM impressions WHERE seq=?", (seq,))
+        db.execute("INSERT OR REPLACE INTO disclosure VALUES(?,?,?,?,?,?)",
+                   (seq, secrets.token_hex(16), json.dumps(sorted(rule.uses)),
+                    json.dumps(rule.people), rule.expires, rule.confidential))
+        return True
 
     def approve_persona(self, room, public_text):
         grant = self.api.live(room)

@@ -124,6 +124,7 @@ async function loadSetupGmail() {
   const view = setupGmailView();
   if (!view) return;
   const {field, mounted} = view;
+  void loadExternalSocial(field('social'), 'gmail');
   const request = ++view.request;
   try {
     const state = await api('GET', '/settings/gmail');

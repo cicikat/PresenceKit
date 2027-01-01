@@ -168,7 +168,7 @@ async def probe(cfg: QzoneSettings | None = None) -> dict:
     return {"ok": code == "ready", "code": code, "account_id": account}
 
 
-async def call(action: str, params: dict, *, uid: str, char_id: str) -> dict:
+async def call(action: str, params: dict, *, uid: str, char_id: str, recheck=None) -> dict:
     write = action in WRITE_ACTIONS
     if not allowed(uid, char_id, write=write):
         return {"ok": False, "code": "qzone_not_authorized"}
@@ -185,7 +185,7 @@ async def call(action: str, params: dict, *, uid: str, char_id: str) -> dict:
         if not allowed(uid, char_id, write=write) or settings().model_dump() != cfg.model_dump():
             return {"ok": False, "code": "qzone_settings_changed"}
         return await paced_request(cfg, action, params,
-                                   authorized=lambda: allowed(uid, char_id, write=write)
+                                   authorized=lambda: (not recheck or recheck()) and allowed(uid, char_id, write=write)
                                    and (not write or risk_state(cfg.account_id) == (False, generation)))
     if write:
         async with _write_lock:

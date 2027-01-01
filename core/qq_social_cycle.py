@@ -23,7 +23,7 @@ def trace(runtime, seq, action):
 def remaining(runtime, room, refs):
     with runtime.box.transaction() as db:
         return [r for r in refs if runtime.policy._source(db, room, r[0], "read")
-                and not qq_adapter.is_blacklisted(json.loads(runtime.api._get(db, room, r[0])["actor"])[-1])]
+                and (room.platform != "onebot" or not qq_adapter.is_blacklisted(json.loads(runtime.api._get(db, room, r[0])["actor"])[-1]))]
 
 
 async def read_inbox(runtime):
@@ -159,10 +159,10 @@ async def apply_choice(rt, room, batch, old, handle, action, choice):
         for item, ref in zip(original, refs):
             meta = json.loads(rt.api._get(db, room, ref[0])["meta"])
             item.update(id=ref[0], owner=ref[1], mention=ref[2], reply_to_me=ref[3], watched=ref[7],
-                        message=meta["native_id"], reply_to=meta["reply_to"])
+                        message=meta["native_id"], topic=meta.get("topic"), reply_to=meta["reply_to"])
     people = {}
     for item in original:
-        if item["speaker"] not in people:
+        if "speaker" in item and item["speaker"] not in people:
             people[item["speaker"]] = rt.memory.context(room, item["id"])
     created = time.time()
     answer = await rt.ask("decision", messages(rt, "original",
@@ -247,7 +247,9 @@ async def participate(rt, room, seq, intent, created):
             def recheck():
                 with rt.box.transaction() as db:
                     row = rt.api._get(db, target, seq)
-                return row and qq_adapter.accepts_sender(json.loads(row["actor"])[-1], room.account) and valid() and rt.memory.context(room, seq) == context
+                return (row and (room.platform != "onebot" or qq_adapter.accepts_sender(
+                    json.loads(row["actor"])[-1], room.account)) and valid()
+                    and rt.memory.context(room, seq) == context)
             result = await rt.send(target, mid, text, recheck, created=created)
             if result == "confirmed":
                 rt.memory.remember_reply(target, seq, text)

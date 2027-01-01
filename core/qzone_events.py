@@ -161,13 +161,13 @@ def _receipt(state, *, group, identity, fact, now, timestamp, uid, char_id, warm
         return
     if _load(uid, char_id).get("epoch") != state["epoch"]:
         return
-    from core.autonomy.effective_state import autonomy_enabled
-    if not autonomy_enabled(uid, char_id, store.load(uid, char_id)):
-        state["last_code"] = "autonomy_disabled"
-        return
     view = _views.get((uid, char_id))
     if view:
         state["queued"] += int(view.receive(fact, state, now))
+        return
+    from core.autonomy.effective_state import autonomy_enabled
+    if not autonomy_enabled(uid, char_id, store.load(uid, char_id)):
+        state["last_code"] = "autonomy_disabled"
         return
     signal = Signal(source="qzone", evidence=[{**fact, "source_revision": state["revision"], "source_epoch": state["epoch"],
                     "trust": "external_untrusted", "observed_at": now}],
@@ -230,7 +230,7 @@ async def _tick(uid, char_id):
                 if author in watched and author != cfg.account_id:
                     _receipt(state, group=group, identity=f"post:{author}:{tid}",
                              fact={"kind": "post", "author_id": author, "post_id": tid,
-                                   "abstime": created, "content": str(post.get("content") or "")[:2000]},
+                                   "abstime": created, "content": str(post.get("content") or "")},
                              now=now, timestamp=created, uid=uid, char_id=char_id)
                 if not cfg.replies_enabled or tid not in comment_tids:
                     continue
@@ -262,7 +262,7 @@ async def _tick(uid, char_id):
                         received = sender and sender != cfg.account_id and (author == cfg.account_id or reply_to == cfg.account_id)
                         fact = {"kind": "reply", "author_id": author, "post_id": tid,
                                 "comment_id": cid, "sender_id": sender,
-                                "reply_to_id": reply_to, "content": str(row.get("content") or "")[:2000]}
+                                "reply_to_id": reply_to, "content": str(row.get("content") or "")}
                         if (uid, char_id) in _views and sender and sender != cfg.account_id:
                             fact["parent_id"] = parent_id
                             fact["kind"] = "reply" if (reply_to == cfg.account_id or
