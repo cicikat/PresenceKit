@@ -48,3 +48,5 @@
 - 首批后端 `d5acad878aab10a7aae16ba0697042c11b924308` 的浏览器与离线评测通过。追加故障测试发现跳过重试直接发言时，提交前重新读状态会丢失恢复的首句。修复后 session_spec、lifecycle_boundary、world_handoff 复测 36 通过，与上批有重叠。后端最终版本为含本节的修复提交。
 - 架构检查中两处原有梦境注册表读取位置已按实际调用更新，`test_t31_registry_sites_match_individual_review` 复测通过。另一项 `test_large_backend_modules_do_not_grow` 报 core/prompt_persona.py 490 行超过 480 行。该文件与交付前远端 a7c2478 一致，本轮未改。
 - 手机首批远端缺少本地已有的可选副标题支持。已按远端公共组件签名恢复设置页四个参数，修复提交 `3ab05e61d12aab4bbf190797a0a31bdec269e31f`。桌面前端 CI 已通过。其余检查以对应提交的 Actions 结果为准。
+- 桌面 CI 全部通过。手机 3ab05e6 静态分析通过，Flutter 730 通过、2 项结构检查失败、1 跳过，其中梦境 56 通过。拆分梦境场景卡模型、会话设置面板、分段展示后六个文件 dart analyze 无问题，交付 `086b1939a2d827d385a8ba15e0ac3f1697589346`。主聊天超限文件未动。
+- 后端 5e7f249 架构检查 377 通过，仅剩 prompt_persona 行数问题。全量检查还发现旧回放替身不再符合流式签名、安静回忆用例受进程内活跃时间污染。改用已挂载聊天接口验证首块、终稿与消息标识，隔离活跃时间，登记桌面专用会话修改路由。pytest 复测 test_activity_pseudo_stream、test_dream_recall_tools、test_admin_ui_route_coverage，16 通过、1 失败，剩余路由为 SOCIAL 外部设置及主聊天 moods。全量另有非梦境失败，浏览器一轮在提示词观测页失败，不作全绿结论。

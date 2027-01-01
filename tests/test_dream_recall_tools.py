@@ -128,6 +128,8 @@ async def test_private_loop_isolates_real_event(cfg, monkeypatch, sandbox, compa
 @pytest.mark.asyncio
 async def test_autonomy_silent(cfg, monkeypatch, sandbox):
     """A quiet job can look without sending, storing a snippet or keeping a pin."""
+    # Other tests can leave a recent owner turn in process-local activity.
+    monkeypatch.setattr("core.conversation_activity._last_user_message_time", 0.0)
     from core.autonomy import runner, store
     from core.autonomy.models import Job
     from core.tool_result_pins import candidates
