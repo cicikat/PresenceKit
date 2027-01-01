@@ -65,7 +65,14 @@ def checkpoint(uid, state, character, settings, preset, local, turn, user_msg, r
         return None
 
 
+def _opening(rows):
+    return bool(rows and isinstance(rows[0], dict) and rows[0].get("opening") is True
+                and rows[0].get("role") == "assistant" and rows[0].get("msg_id"))
+
+
 def _prefix(rows, uid, char_id, did, *, through=None):
+    if _opening(rows):
+        rows = rows[1:]
     chain = ""
     for turn in range(1, len(rows) // 2 + 1):
         user, assistant = rows[turn * 2 - 2:turn * 2]
@@ -130,6 +137,8 @@ def _slots(row, frame):
 
 
 def archive_options(rows, uid, char_id, did):
+    if _opening(rows):
+        rows = rows[1:]
     turns, saves = [], []
     worlds = {}
     graph = False
@@ -171,9 +180,9 @@ def save(uid, state):
         lines = path.read_text(encoding="utf8").split("\n")
         if lines and not lines[-1]:
             lines.pop()
-        if len(lines) != turn * 2:
-            raise ValueError
         rows = [json.loads(line) for line in lines]
+        if len(lines) != turn * 2 + int(_opening(rows)):
+            raise ValueError
         frame = next((f for f in _prefix(rows, uid, char, did) if f["turn"] == turn), None)
         if not frame or frame["v"] != 2:
             raise ValueError
@@ -278,7 +287,7 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
         with archive.open(encoding="utf8") as stream:
             for line in stream:
                 rows.append(json.loads(line))
-                if len(rows) == turn * 2:
+                if len(rows) == turn * 2 + int(_opening(rows)):
                     break
         frame = next((f for f in _prefix(rows, uid, char_id, source, through=turn)
                       if f["turn"] == turn), None)
@@ -286,8 +295,9 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
             frame = next((f for i, f in _slots(rows[-1], frame) if i == spec["slot"]), None)
         if not frame:
             raise DreamSessionError(409, "dream_branch_unavailable")
-        settings = load(uid, char_id=char_id)
-        presets = settings.get("jailbreak_presets") or [settings.get("jailbreak_preset", "default")]
+        spec_saved = frame["local"].get("session_spec")
+        settings = spec_saved["effective"] if spec_saved else load(uid, char_id=char_id)
+        presets = settings.get("jailbreak_presets", [settings.get("jailbreak_preset", "default")])
         graph = frame["v"] == 3
         if graph and (type(graph_version) is not int or graph_version != 1):
             raise DreamSessionError(409, "请升级客户端以支持此剧情图。")
@@ -295,6 +305,8 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
                                         graph=graph):
             raise DreamSessionError(409, "dream_branch_assets_changed")
         local = _restore(frame, {})
+        if spec_saved:
+            local["session_spec"] = spec_saved
     except DreamSessionError:
         raise
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -313,6 +325,7 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
     copied = [dream_state.apply_dream_artifact_sentinel({
         "dream_id": did, "role": row["role"], "content": row["content"], "ts": row.get("ts"),
         "branch_from": origin,
+        **{k: row[k] for k in ("opening", "msg_id", "char_id", "display_content") if k in row},
     }) for row in rows]
     if not safe_write_text(path, "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in copied)):
         raise DreamSessionError(503, "dream_log_write_failed")
@@ -323,6 +336,8 @@ def fork(uid, char_id, spec, character, *, graph_version=None):
                      dream_mode=mode, dream_started_at=time.time(), context_snapshot={},
                      frozen_world=frame["world"], lucid_mode=frame["lucid"], branch_from=origin,
                      flow_entries=[])
+        if _opening(copied):
+            state["opening_message"] = copied[0]
         from core.dream.handoff import visible_pairs
         state["dream_history_cursor"] = dict(id=did, turns=turn, visible=visible_pairs(rows[-12:]))
         if not dream_state.write_state_if_version(uid, state, expected_version=version):

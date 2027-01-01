@@ -186,9 +186,10 @@ async def dream_settings_get(
     data = _load(uid, char_id=cid)
     if response is None:
         return data
-    editor.publish(response, editor.revision("dream", uid, cid, data))
+    tag = editor.revision("dream", uid, cid, data)
+    editor.publish(response, tag)
     from core.character_context import selected_character_id_or_none
-    return {**data, "char_id": cid, "running_char_id": selected_character_id_or_none()}
+    return {**data, "etag": tag, "char_id": cid, "running_char_id": selected_character_id_or_none()}
 
 
 @router.patch("/dream/settings", summary="部分更新梦境设置（校验枚举值；仅影响下一场梦）")
@@ -214,6 +215,8 @@ async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activit
     from core.dream.dream_settings import load as _load, save as _save
 
     updates = {k: v for k, v in body.items() if k in _PATCH_ALLOWED}
+    if "jailbreak_preset" in body and "jailbreak_presets" not in updates:
+        updates["jailbreak_presets"] = [body["jailbreak_preset"]]
     if not updates:
         raise HTTPException(status_code=422, detail=f"可更新字段：{sorted(_PATCH_ALLOWED)}")
 
@@ -233,8 +236,8 @@ async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activit
         )
     if "jailbreak_presets" in updates:
         val = updates["jailbreak_presets"]
-        if not isinstance(val, list) or len(val) == 0 or len(val) > 10:
-            errors.append("jailbreak_presets 必须为非空列表（最多 10 项）")
+        if not isinstance(val, list):
+            errors.append("jailbreak_presets 必须为列表")
         else:
             for item in val:
                 if not isinstance(item, str) or not dream_common._SAFE_PRESET_RE.match(item):
@@ -256,8 +259,16 @@ async def dream_settings_patch(body: dict, _auth=Depends(require_scopes("activit
         raise HTTPException(status_code=422, detail="; ".join(errors))
 
     current = _load(uid, char_id=char_id)
-    editor.check(request, editor.revision("dream", uid, char_id, current))
+    tag = editor.revision("dream", uid, char_id, current)
+    editor.check(request, tag)
+    if "etag" in body and body["etag"] != tag:
+        raise HTTPException(412, "设置已有变化，请重新读取后核对")
     current.update(updates)
-    _save(uid, current, char_id=char_id)
-    editor.publish(response, editor.revision("dream", uid, char_id, current))
-    return {"ok": True, "settings": current}
+    try:
+        if not _save(uid, current, char_id=char_id) or _load(uid, char_id=char_id) != current:
+            raise HTTPException(500, "梦境偏好写入失败，请重试")
+    except OSError as exc:
+        raise HTTPException(500, "梦境偏好写入失败，请检查存储空间和权限") from exc
+    tag = editor.revision("dream", uid, char_id, current)
+    editor.publish(response, tag)
+    return {"ok": True, "settings": current, "char_id": char_id, "etag": tag}

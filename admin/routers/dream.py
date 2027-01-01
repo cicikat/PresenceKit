@@ -41,6 +41,8 @@ _ROUTE_ORDER = (
     'dream_recall_decision',
     'dream_enter',
     'dream_chat',
+    'session_options',
+    'revise_session',
     'dream_exit',
     'dream_wake',
     'dream_resume',

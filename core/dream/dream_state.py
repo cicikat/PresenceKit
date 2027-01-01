@@ -339,7 +339,7 @@ def clear_local_state(state: dict[str, Any]) -> dict[str, Any]:
     for key in (
         "emotional_tension", "scene_state", "symbolic_anchors",
         "body_state",  # her cyber body — dream-local, cleared at close
-        "context_snapshot", "dream_id", "dream_started_at", "dream_history_cursor",
+        "context_snapshot", "session_spec", "world_materials", "last_dream_delivery", "opening_message", "opening_pending", "dream_id", "dream_started_at", "dream_history_cursor",
         "long_home_id", "home_snapshot", "home_opening",
         "branch_chain", "branch_from", "scene_ui", "cast_traits", "cast_opening_index", "cast_performance",
         "frozen_world",  # re-frozen from settings at next enter_dream

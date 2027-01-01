@@ -9,7 +9,9 @@ async def test_second_device_recovers_after_lost_response_without_replaying_turn
     async with rig.client as api:
         did = await enter(api)
         start = (await api.get("/dream/state")).json()["handoff"]
-        assert start["version"] == 1 and start["messages"] == []
+        assert start["version"] == 1 and len(start["messages"]) == 1
+        first = start["messages"][0]
+        assert first == dict(opening=True, msg_id=first["msg_id"], role="assistant", content="窗外传来雨声。")
         body = dict(message="灯塔", dream_id=did, expected_revision=start["revision"])
         replies = await asyncio.gather(*(api.post("/dream/chat", json=body) for _ in range(2)))
         assert sorted(r.status_code for r in replies) == [200, 409]
@@ -17,7 +19,7 @@ async def test_second_device_recovers_after_lost_response_without_replaying_turn
         for _ in range(2):
             resumed = (await api.get("/dream/state")).json()["handoff"]
             assert resumed["revision"] > start["revision"]
-            assert resumed["messages"] == [dict(role="user", content="灯塔"),
+            assert resumed["messages"] == [first, dict(role="user", content="灯塔"),
                                            dict(role="assistant", content="fiction")]
         assert (await api.post("/dream/chat", json=body)).status_code == 409
         assert (await api.post("/dream/chat", json=dict(body, message="/stop"))).status_code == 409
@@ -42,7 +44,7 @@ async def test_handoff_excludes_uncommitted_tail_and_other_character(rig):
         for role in ("user", "assistant"):
             assert dream_log.append_turn(UID, did, role, "未提交", char_id=CHAR)
         state = (await api.get("/dream/state")).json()
-        assert [m["content"] for m in state["handoff"]["messages"]] == ["已提交", "fiction"]
+        assert [m["content"] for m in state["handoff"]["messages"]] == ["窗外传来雨声。", "已提交", "fiction"]
         rig.pl.character_state.active_character_id = "fixture_other"
         response = await api.get("/dream/state", params={"char_id": CHAR})
         assert "handoff" not in response.json() and "已提交" not in response.text

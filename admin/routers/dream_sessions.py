@@ -46,6 +46,16 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
         body.get("char_id"), fallback=_bind_character_reader(dream_common._active_dream_char_id, read_character=read_character),
     )
 
+    preview = body.get("preview") is True
+    if preview and ("improv" in body or "fork" in body):
+        raise HTTPException(422, "开局预览不执行建模组或分支操作")
+    if body.get("retry_opening") and not preview:
+        from core.dream import initiative, dream_state
+        state = dream_state.read_state(uid)
+        if not state.get("opening_pending") or body.get("dream_id") != state.get("dream_id") or char_id != state.get("char_id"):
+            raise HTTPException(409, "本场开场已结束")
+        initiative.start(uid, state["dream_id"], session_control.bind_view(read_character))
+        return {"ok": True}
     if "improv" in body:
         from core.dream import rpg_improv
         if (dream_mode != "rpg" or char_id != pl.active_character_id
@@ -73,12 +83,19 @@ async def dream_enter(body: dict = {}, _auth=Depends(require_scopes("activity"))
     result = await enter_dream(
         uid, entry_reason=entry_reason, char_id=char_id,
         dream_mode=dream_mode, script_id=script_id, view_guard=session_control.bind_view(read_character),
+        **({"session_choices": body["session_choices"]} if "session_choices" in body else {}),
+        **({"preview": True} if preview else {}),
         **({"graph_version": body["scenario_graph_version"]} if "scenario_graph_version" in body else {}),
         **({"party": body["rpg_party"]} if "rpg_party" in body else {}),
         **({"cast": body["cast"]} if "cast" in body else {}),
     )
     if not result.get("ok"):
         raise HTTPException(status_code=409, detail=result.get("error", "cannot enter dream"))
+    if result.get("dream_id") and not preview:
+        from core.dream import initiative
+        import asyncio
+        initiative.start(uid, result["dream_id"], session_control.bind_view(read_character))
+        await asyncio.sleep(0)
     return result
 
 
@@ -116,6 +133,12 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
             },
         )
 
+    import time
+    import uuid
+    started = time.perf_counter()
+    msg_id = body.get("msg_id", uuid.uuid4().hex)
+    if not isinstance(msg_id, str) or not msg_id:
+        raise HTTPException(422, "invalid message id")
     from core.conversation_gate import conversation_lock
     from core.dream.dream_pipeline import dream_turn, HARD_EXIT_KEYWORD
 
@@ -124,6 +147,16 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     try:
         from core.dream.handoff import check_revision
         session_control.check_request(current_state, body)
+        previous = current_state.get("last_dream_delivery") or {}
+        if previous.get("msg_id") == msg_id:
+            session_control.check_active_character(current_state, read_character)
+            if (previous["dream_id"] != body.get("dream_id") or previous["user"] != message
+                    or previous["revision"] != body.get("expected_revision")):
+                raise HTTPException(409, "dream_message_conflict")
+            from core.narrative_parser import parse_narrative_segments
+            parsed = parse_narrative_segments(previous["reply"])
+            return {"msg_id": msg_id, "dream_id": previous["dream_id"], "reply": previous["reply"],
+                    "segments": parsed["segments"], "segmented_content": parsed["content"]}
         check_revision(current_state, body)
         if message.lower() != HARD_EXIT_KEYWORD or "choice" in body:
             session_control.check_active_character(current_state, read_character)
@@ -137,7 +170,12 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     else:
         async with conversation_lock(uid):
             if not ingress.current(view_guard):
-                raise HTTPException(status_code=409, detail="dream_session_mismatch")
+                latest, ok = read_state_checked(uid)
+                if (not ok or not current_state.get("opening_pending") or not view_guard()
+                        or latest.get("dream_epoch") != ingress.epoch or latest.get("status") != "DREAM_ACTIVE"
+                        or (latest.get("opening_message") or {}).get("msg_id") != current_state["opening_pending"]
+                        or latest.get("dream_history_cursor") or "choice" in body or "pace" in body):
+                    raise HTTPException(status_code=409, detail="dream_session_mismatch")
             # ingress.current has re-read the committed version while holding the turn lock.
             if "pace" in body:
                 from core.dream.scenario_pace import change
@@ -154,7 +192,9 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
                 if not message:
                     saved = {"saved": True} if body["choice"]["id"] == "save" else {}
                     return {"dream_id": ingress.dream_id, "reply": "", "scene_card": scene_cards.card(current_state), **saved}
-            result = await dream_turn(uid, message, view_guard=view_guard)
+            timings = {"queue_ms": round((time.perf_counter() - started) * 1000)}
+            result = await dream_turn(uid, message, view_guard=view_guard, msg_id=msg_id, timings=timings,
+                                      request_revision=body.get("expected_revision"))
 
     scenario_reconcile_request = result.pop("scenario_reconcile_request", None)
 
@@ -172,29 +212,11 @@ async def dream_chat(body: dict, _auth=Depends(require_scopes("activity")),
     if state.get("scene_ui"):
         from core.dream import scene_cards
         result["scene_card"] = scene_cards.card(state)
-    # Brief 84: pseudo-stream typewriter replay for the dream reply. Generation
-    # already finished above (dream_turn is fully isolated, zero WS side effects
-    # by construction); the animation itself doesn't need conversation_lock.
-    # fail-open: pseudo_stream_push never raises, msg_id lets the client dedup
-    # against this HTTP response the same way owner chat's stream path does.
     reply = result.get("reply") or ""
     _char_id = outgoing.char_id
     if reply:
-        import uuid as _uuid
-
-        from channels import ui_push as _ui_push
-
-        _msg_id = _uuid.uuid4().hex
-        try:
-            await _ui_push.pseudo_stream_push(
-                reply, msg_id=_msg_id, char_id=_char_id, profile="dream",
-                still_current=lambda: outgoing.current(view_guard),
-            )
-        except Exception:
-            logger.debug("[dream_chat] pseudo_stream_push failed", exc_info=True)
-        if not outgoing.current(view_guard):
-            raise HTTPException(status_code=409, detail="dream_session_mismatch")
-        result["msg_id"] = _msg_id
+        result["msg_id"] = msg_id
+    result["timings"] = timings
 
     if scenario_reconcile_request:
         try:
@@ -281,3 +303,51 @@ async def dream_resume(body: dict = Body(default={}), _auth=Depends(require_scop
         return await session_control.resume(dream_common._owner_uid(), body, read_character=read_character)
     except session_control.DreamSessionError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+@router.get("/dream/session/options")
+async def session_options(_auth=Depends(require_scopes("activity"))):
+    from core.dream import session_spec as spec
+    return {"options": spec.OPTIONS, "flags": sorted(spec.FLAGS), "text": sorted(spec.TEXT),
+            "next_turn": sorted(spec.LIVE)}
+
+
+@router.patch("/dream/session")
+async def revise_session(body: dict, _auth=Depends(require_scopes("activity")),
+                         *, read_character=Depends(require_character_reader)):
+    from core.conversation_gate import conversation_lock
+    from core.dream import dream_state, session_spec
+    uid = dream_common._owner_uid()
+    changes = body.get("changes")
+    try:
+        session_spec.validate(changes)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    fixed = changes.keys() - session_spec.LIVE
+    if fixed:
+        raise HTTPException(422, f"下次开局生效 {sorted(fixed)}")
+    async with conversation_lock(uid):
+        state = dream_state.read_state(uid)
+        if state.get("status") != "DREAM_ACTIVE" or body.get("dream_id") != state.get("dream_id"):
+            raise HTTPException(409, "dream_session_mismatch")
+        try:
+            session_control.check_active_character(state, read_character)
+            session_control.check_request(state, body)
+        except session_control.DreamSessionError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+        spec = session_spec.current(state)
+        if body.get("revision", spec["revision"]) != spec["revision"]:
+            raise HTTPException(409, "本场选项已更改，请重新读取")
+        spec["revision"] += 1
+        spec["effective"].update(changes)
+        spec["choices"].update(changes)
+        spec["sources"].update(dict.fromkeys(changes, "next_turn"))
+        if "body_view" in changes:
+            spec["effective"]["boundary_level"] = changes["body_view"]
+        if changes.get("release_caps") is False and state.get("body_state"):
+            from core.dream.body_state import BodyState
+            old = BodyState.from_dict(state["body_state"])
+            state["body_state"] = BodyState(old.heat, old.sensitivity, old.tension).clamp().to_dict()
+        state["session_spec"] = spec
+        if not dream_state.write_state_if_version(uid, state, expected_version=state.get("state_version", 0)):
+            raise HTTPException(409, "dream_session_changed")
+        return {"ok": True, "session_spec": spec}

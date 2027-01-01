@@ -309,7 +309,7 @@ owner 同时仍只有一个单人梦境会话，state 保持既有会话指针�
 | `D3_dream_mes_example` | 世界对应 few-shot（与现实卡物理分离） | 轴2 |
 | `D4_frozen_reality` | 冻结现实上下文（只读） | memory_access |
 | `D4.5_hidden_state` | 用户隐性状态 bucket 只读快照（tag-gated，Phase 4）**Scenario Mode 下永远禁用** | tag: body_intimate / physical_closeness；`dream_mode != "scenario"` |
-| `D5_body_projection` | 她的身体感知投影 **Scenario Mode 下永远禁用** | 轴3，boundary_level + yexuan_tension；`dream_mode != "scenario"` |
+| `D5_body_projection` | 本场身体感知投影，剧本默认关闭 | 本场 body_view，与模拟分开 |
 | `D6_scene_anchors` | 场景状态 + 临时符号锚点 | dream-local |
 | `D7_dream_tension` | 梦内情绪张力（粗粒度分桶，dream-local；prompt 不暴露精确数值） | — |
 | `D8_dream_director` | 共享渲染/导演提示；不规定角色温柔/强硬，可消融对照 | always |

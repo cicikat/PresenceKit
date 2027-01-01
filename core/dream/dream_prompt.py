@@ -291,13 +291,25 @@ def build_dream_prompt(
            otherwise filtered; also logs the final assembled system message.
     """
     from core.dream.world_loader import load_world
-    world = load_world(world_id)
+    from core.dream.world_loader import WorldPackage
+    package = local_state.get("world_package")
+    world = WorldPackage(**package) if package else load_world(world_id)
 
     char_name: str = getattr(character, "name", None) or _pt('(角色未加载)')
     performance = local_state.get("cast_performance") or {}
-    isolated = performance.get("memory") is False
-    if isolated:
-        # Do not pass the resident card, owner name, presets or snapshot into a stranger role.
+    effective = (local_state.get("session_spec") or {}).get("effective")
+    isolated = effective["relationship"] != "reality" if effective else performance.get("memory") is False
+    if effective:
+        from types import SimpleNamespace
+        identity = effective["identity"]
+        if identity in {"full", "npc"}:
+            char_name = effective.get("role_name") or performance.get("identity") or "本场角色"
+            character = SimpleNamespace(name=char_name)
+        elif isolated:
+            character = SimpleNamespace(name=char_name, personality=getattr(character, "personality", ""),
+                                        gender=getattr(character, "gender", "neutral"))
+        char_name = effective.get("role_name") or char_name
+    elif isolated:
         from types import SimpleNamespace
         if performance["id"] != "immersive":
             char_name = "本场角色" if performance["id"] == "full" else "临时配角"
@@ -344,16 +356,17 @@ def build_dream_prompt(
                 value = "".join(str(item) for item in value)
             if isinstance(value, str) and value.strip():
                 d1_parts.append(f"{label}：\n{value.strip()}")
-    _d1_awareness = _D1_NON_LUCID_AWARENESS if lucid_mode == "non_lucid" else _D1_LUCID_AWARENESS
-    if isolated:
-        _d1_awareness = "{name}只知道本场经历，开场与对方是陌生人。沉浸当下，用我自称、你称呼对方，不替对方行动或发言。"
-    d1_parts.append(_pt(_d1_awareness).format(
-        name=char_name, pronoun=char_pronoun, user_clause=_format_user_clause(user_name),
-    ))
+    if effective:
+        from core.dream.session_spec import identity_text
+        d1_parts.append(identity_text(effective) + "。用我自称，用你称呼对方，只演自己的行动和发言。")
+    else:
+        awareness = _D1_NON_LUCID_AWARENESS if lucid_mode == "non_lucid" else _D1_LUCID_AWARENESS
+        if isolated:
+            awareness = "{name}只知道本场经历，开场与对方是陌生人。"
+        d1_parts.append(_pt(awareness).format(
+            name=char_name, pronoun=char_pronoun, user_clause=_format_user_clause(user_name)))
     if dream_mode == "scenario":
-        d1_parts.append(
-            _pt('剧本模式身份边界：保留核心人格与表达连续性，但当前剧本角色的公开立场、目标和可见行动以 DS 当前阶段为准。内在关心、依恋或犹豫可以存在，不能自动改写成放弃立场、解除限制或跳过剧情后果；只有当前阶段或用户的明确退出请求允许时才改变。')
-        )
+        d1_parts.append(_pt("本场公开立场、目标和可见行动以 DS 当前阶段为准。"))
     _dream_behavior = _format_character_dream_behavior(character, dream_mode)
     if _dream_behavior:
         d1_parts.append(_dream_behavior)
@@ -387,21 +400,21 @@ def build_dream_prompt(
         world.ruleset = world.mes_example = ""
     elif cast_world:
         from core.dream.world_cast import bind, project, materials
-        if performance:
+        if performance and not package:
             world.ruleset, world.mes_example, _ = materials(world_id, performance["id"])
-        preface = project(world_id, local_state, char_name, user_name, opening=dream_turn == 0)
+        preface = project(world_id, local_state, char_name, user_name, opening=dream_turn == 0 and not local_state.get("opening_done"))
         if preface:
             world.ruleset = preface + "\n" + bind(world.ruleset, char_name, user_name)
             if local_state.get("home_snapshot"):
                 world.ruleset += "\n" + local_state["home_snapshot"]
-                if dream_turn == 0 and local_state.get("home_opening"):
+                if dream_turn == 0 and not local_state.get("opening_done") and local_state.get("home_opening"):
                     world.ruleset += "\n本次开场：" + local_state["home_opening"]
             world.mes_example = bind(world.mes_example, char_name, user_name)
             lore_entries = [bind(text, char_name, user_name) for text in (lore_entries or [])]
         else:
             world.ruleset = world.mes_example = ""
             lore_entries = []
-    if world.ruleset and not _scenario_profile:
+    if world.ruleset and not _scenario_profile and not (isolated and world_id == "reality_derived"):
         _d2 = (_pt('# D2·今晚梦的世界规则\n') + f'{world.ruleset}')
         system_layers.append(_d2)
         _records.append(_LayerRec("D2_world_ruleset", len(_d2), _est_tokens(_d2), content=_d2))
@@ -414,7 +427,7 @@ def build_dream_prompt(
     # ── D3: dream_mes_example (loaded from world package) ────────────────────
     _mes_from_fallback = not bool(world.mes_example)
     example = world.mes_example or ("" if isolated else _get_dream_mes_example(char_name))
-    if example and not _scenario_profile:
+    if example and not _scenario_profile and not (isolated and world_id == "reality_derived"):
         _d3 = (_pt('# D3·梦境示例对话\n') + f'{example}')
         system_layers.append(_d3)
         _d3_flags = ["FALLBACK"] if _mes_from_fallback else []
@@ -426,13 +439,8 @@ def build_dream_prompt(
         ))
 
     # ── D4: frozen_reality (memory_access controlled) ────────────────────────
-    # Scenario is a scripted-story space: the current stage is its only
-    # context contract.  Do not even format the frozen snapshot here; this
-    # keeps recent reality, profile impressions, episodic/mid-term material,
-    # relationship state, and entry reasons out of the LLM messages by
-    # construction rather than relying on an inspector/UI filter.
     snapshot_block = ""
-    if dream_mode != "scenario":
+    if dream_mode != "scenario" or (effective and effective["memory_access"] != "card_only"):
         snapshot_block = _format_snapshot(
             context_snapshot,
             dream_turn=dream_turn,
@@ -450,9 +458,6 @@ def build_dream_prompt(
     # Injected only when body_intimate / physical_closeness tag is detected in scene.
     # Priority: lower than D4_frozen_reality; prune D4.5 before D4 if budget exceeded.
     # Dream NEVER writes back — DREAM_DIRECT_WRITABLE = frozenset().
-    # Scenario mode is a scripted-story space: never reads User Hidden State.
-    # Brief 100 §0: group dreams (dream_domain="group") hard-disable D4.5
-    # unconditionally — scenario-style guard, not merely a tag-gate miss.
     _d45_injected = False
     if dream_mode != "scenario" and dream_domain != "group":
         try:
@@ -475,12 +480,8 @@ def build_dream_prompt(
             _d45_note = ""
         _records.append(_LayerRec("D4.5_hidden_state", flags=["DISABLED"], note=_d45_note))
 
-    # ── D5: body_projection (injected by pipeline, 角色读投影文字) ───────────
-    # Scenario mode is a scripted-story space: body/intimate expression is driven by
-    # script stage text and narrative, not the general Dream body_state system.
-    # D5 is always skipped for scenario to prevent style/mode boundary pollution.
     _d5_injected = False
-    if body_projection_text and dream_mode != "scenario":
+    if body_projection_text and (effective or dream_mode != "scenario"):
         _d5 = (_pt('# D5·她的身体感知\n') + f'{body_projection_text}')
         system_layers.append(_d5)
         _records.append(_LayerRec("D5_body_projection", len(_d5), _est_tokens(_d5), content=_d5))
@@ -502,7 +503,7 @@ def build_dream_prompt(
         ))
 
     # ── D7: dream_tension ────────────────────────────────────────────────────
-    if yexuan_tension > 0.05 and not _scenario_profile:
+    if yexuan_tension > 0.05 and (effective or not _scenario_profile):
         _d7_bucket = _bucket_tension(yexuan_tension)
         _d7 = (
             ('# D7·' + f'{char_name}' + _pt('情绪张力\n当前情绪张力水位：') + f'{_d7_bucket}' + _pt('\n（这是梦内累积的情绪紧绷程度，影响') + f'{char_name}' + _pt('的表达方式和反应灵敏度。）'))
@@ -522,7 +523,7 @@ def build_dream_prompt(
         _d8 = (pacing + " 不代替用户选择，不泄露未公开剧情，保留原有表达格式。"
                if pacing else _pt('# D8S·剧本导演注记\n') + _pt(SCENARIO_DIRECTOR).format(name=char_name))
     else:
-        _d8_raw = _D8_DREAM_DIRECTOR_NON_LUCID if lucid_mode == "non_lucid" else _D8_DREAM_DIRECTOR
+        _d8_raw = _D8_DREAM_DIRECTOR_NON_LUCID if not effective and lucid_mode == "non_lucid" else _D8_DREAM_DIRECTOR
         _d8 = _pt('# D8·梦境导演注记\n') + _pt(_d8_raw).format(name=char_name)
     system_layers.append(_d8)
     _records.append(_LayerRec(
@@ -977,12 +978,7 @@ def _format_scenario_layer(
                 )
         target = stage.get("arc")
         if scenario_core.get("_arc_mode") == "arc" and target:
-            current = scenario_core.get("_tension_bucket", "low")
-            rank = {"low": 0, "rising": 1, "high": 2, "critical": 3}
-            if rank.get(current, 0) < rank.get(target, 0):
-                parts.append(_pt('张力导演：收紧节奏，推进冲突或靠近。'))
-            elif rank.get(current, 0) > rank.get(target, 0):
-                parts.append(_pt('张力导演：放缓，给彼此喘息，退半步。'))
+            parts.append(f"本阶段剧情弧线目标 {target}。根据可见事件和目标安排冲突节奏。")
         # Hidden turn note: v2 uses short IDs only. The system strips this
         # note before the user sees the reply; legacy parsers remain compatible.
         exit_signs = [

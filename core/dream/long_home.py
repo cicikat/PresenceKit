@@ -174,18 +174,18 @@ def act(uid, char_id, data):
         return home.view()
 
 
-def enter(uid, char_id, cast):
+def enter(uid, char_id, cast, *, preview=False):
     ref = cast.get("home")
     if (not isinstance(ref, dict) or set(ref) != {"id", "revision", "opening"}
             or type(ref["revision"]) is not int or type(ref["opening"]) is not int
             or ref["opening"] not in (0, 1)):
         raise ValueError("invalid home selection")
-    with _store(uid, char_id, write=True) as db:
+    with _store(uid, char_id, write=not preview) as db:
         home = _load(db, ref["id"], ref["revision"])
         base = dict(world=home.world, traits=[], opening="")
         if cast != dict(base, home=ref) or home.paused:
             raise Conflict("home unavailable")
-        if home.offline == "daily":
+        if not preview and home.offline == "daily":
             now = int(time.time())
             days = (now - home.settled) // 86400
             if days > 0:

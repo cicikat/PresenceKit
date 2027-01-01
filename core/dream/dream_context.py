@@ -9,7 +9,7 @@ Constraints (BY CONSTRUCTION):
   memory access is allowed (it never is).
 
 memory_access tiers:
-  card_only            → relationship_state + entry_reason only
+  card_only            → entry_reason only
   relationship_summary → + recent_reality_context + profile_impression
   full_snapshot        → all of the above + episodic_summary + mid_term_context
 """
@@ -22,7 +22,7 @@ from core.data_paths import DEFAULT_CHAR_ID
 logger = logging.getLogger(__name__)
 
 
-async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID, char_name: str = "(角色未加载)") -> dict[str, Any]:
+async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID, char_name: str = "(角色未加载)", settings=None, use_seed=True) -> dict[str, Any]:
     """
     Assemble and return the frozen dream context snapshot.
 
@@ -31,13 +31,14 @@ async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str =
     """
     from core.dream.dream_settings import load as _load_settings, MemoryAccess
 
-    settings = _load_settings(user_id, char_id=char_id)
+    if settings is None:
+        settings = _load_settings(user_id, char_id=char_id)
     memory_access: str = settings.get("memory_access", MemoryAccess.relationship_summary.value)
 
     snapshot: dict[str, Any] = {
         "created_at": time.time(),
         "user_id": user_id,
-        f"{char_id}_awareness": "lucid_shared",
+        f"{char_id}_awareness": settings.get("awareness", settings.get("lucid_mode", "lucid_shared")),
         "boundary": "dream_only",
         "entry_reason": entry_reason,
         "memory_access": memory_access,
@@ -47,7 +48,7 @@ async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str =
     # It is deliberately consumed at Dream entry and only affects entry_reason.
     try:
         from core.activity.dream_seed import consume_seed as _consume_seed
-        seed = _consume_seed(user_id, char_id=char_id)
+        seed = _consume_seed(user_id, char_id=char_id) if use_seed else None
         if seed:
             prefix = f"今晚的梦境设定：{seed}"
             snapshot["entry_reason"] = (
@@ -56,14 +57,6 @@ async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str =
             )
     except Exception as exc:
         logger.warning("[dream_context] dream_seed inject failed: %s", exc)
-
-    # relationship_state — always included regardless of tier
-    try:
-        from core import user_relation
-        snapshot["relationship_state"] = user_relation.get_relation(user_id, char_id=char_id)
-    except Exception as e:
-        logger.warning(f"[dream_context] relationship_state failed: {e}")
-        snapshot["relationship_state"] = {}
 
     if memory_access == MemoryAccess.card_only.value:
         # Minimal sandbox mode: no memory context whatsoever
@@ -74,6 +67,13 @@ async def build_snapshot(user_id: str, entry_reason: str = "", *, char_id: str =
         snapshot["profile_impression"] = ""
         return snapshot
 
+    if settings.get("relationship", "reality") == "reality":
+        try:
+            from core import user_relation
+            snapshot["relationship_state"] = user_relation.get_relation(user_id, char_id=char_id)
+        except Exception as e:
+            logger.warning(f"[dream_context] relationship_state failed: {e}")
+            snapshot["relationship_state"] = {}
     # relationship_summary and full_snapshot both include recent context + profile
     try:
         from core.memory import short_term

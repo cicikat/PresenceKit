@@ -109,6 +109,7 @@ async def _build_per_char_snapshots(stage: Stage, entry_reason: str) -> dict:
             char_name = char_id
         snapshot = await build_snapshot(
             stage.owner_uid, entry_reason=entry_reason, char_id=char_id, char_name=char_name,
+            settings={"memory_access": "card_only", "awareness": "shared"}, use_seed=False,
         )
         snapshots[char_id] = _force_card_only(snapshot)
     return snapshots
@@ -222,7 +223,9 @@ async def group_dream_enter(group_id: str, body: dict | None = None, _auth=Depen
     _audit(group_id, action="enter", result="accepted", dream_id=dream_id, group_status=DreamStatus.DREAM_ACTIVE.value)
 
     logger.info("[group_dream] entered group=%s dream_id=%s roster=%s", group_id, dream_id, stage.roster)
-    return {"ok": True, "dream_id": dream_id, "roster": list(stage.roster)}
+    from core.stage.dream_runtime import opening
+    first = await opening(group_id, dream_id)
+    return {"ok": True, "dream_id": dream_id, "roster": list(stage.roster), "opening": first}
 
 
 # ── send ─────────────────────────────────────────────────────────────────────
@@ -384,10 +387,8 @@ async def group_dream_settings_patch(group_id: str, body: dict, _auth=Depends(re
         errors.append(f"enable_dream_lorebook 必须为 bool，收到：{updates['enable_dream_lorebook']!r}")
 
     def _validate_presets(label: str, val) -> None:
-        # 空列表合法：D0 回退链（Brief 100 §1）允许 per_char / 群级同时缺失，
-        # 由 resolve_jailbreak_presets() 逐级回退到 default.md，不是错误状态。
-        if not isinstance(val, list) or len(val) > 10:
-            errors.append(f"{label} 必须为列表（最多 10 项，留空 = 回退默认）")
+        if not isinstance(val, list):
+            errors.append(f"{label} 必须为列表")
             return
         for item in val:
             if not isinstance(item, str) or not _SAFE_PRESET_RE.match(item):
@@ -416,5 +417,8 @@ async def group_dream_settings_patch(group_id: str, body: dict, _auth=Depends(re
 
     current = load_dream_group_settings(group_id)
     current.update(updates)
-    saved = save_dream_group_settings(group_id, current)
+    try:
+        saved = save_dream_group_settings(group_id, current)
+    except OSError as exc:
+        raise HTTPException(500, "群梦偏好写入失败，请重试") from exc
     return {"ok": True, "settings": saved}

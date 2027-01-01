@@ -42,7 +42,9 @@ async def test_seaside_restart_fresh_instance_and_archive_removal(route, sandbox
         assert "木桌" in home["furniture"]
         assert (await api.post("/dream/chat", json=dict(dream_id=did, message="回家"))).is_success
         system = str(route.model.await_args.args[0])
-        assert all(item in system for item in (home["openings"][0], home["house"], "木桌", "已播种"))
+        assert all(item in system for item in (home["house"], "木桌", "已播种"))
+        assert home["openings"][0] in str(route.initiative.await_args_list[0])
+        assert home["openings"][0] not in system
         assert (await api.post("/dream/exit")).is_success
         assert "long_home_id" not in (await api.get("/dream/state")).json()
         archive = sandbox.dreams_archive_dir(char_id=CHAR) / f"dream_{did}.jsonl"
@@ -57,7 +59,8 @@ async def test_seaside_restart_fresh_instance_and_archive_removal(route, sandbox
         restored = await enter(api, updated, 1)
         assert restored.is_success and restored.json()["dream_id"] != did
         assert (await api.post("/dream/chat", json={"message":"早安"})).is_success
-        assert all(text in str(route.model.await_args.args[0]) for text in (home["openings"][1], "木桌", "发芽"))
+        assert home["openings"][1] in str(route.initiative.await_args_list[-1])
+        assert all(text in str(route.model.await_args.args[0]) for text in ("木桌", "发芽"))
         assert second in (await api.get(URL)).json()["homes"]
 
 

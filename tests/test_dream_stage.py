@@ -460,8 +460,9 @@ def test_resolve_jailbreak_presets_fallback_chain():
 
     # both missing → hardcoded ["default"] (the final default.md link is
     # resolved inside core.dream.dream_pipeline._load_presets_text())
+    assert resolve_jailbreak_presets({"per_char": {}}, TEST_CHAR_ID) == ["default"]
     empty_settings = {"jailbreak_presets": [], "per_char": {}}
-    assert resolve_jailbreak_presets(empty_settings, TEST_CHAR_ID) == ["default"]
+    assert resolve_jailbreak_presets(empty_settings, TEST_CHAR_ID) == []
 
 
 # ── §2/§4 prompt-layer hard guards for dream_domain="group" ───────────────────
