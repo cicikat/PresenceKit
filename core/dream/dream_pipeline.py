@@ -404,6 +404,7 @@ async def dream_turn(
         return {"error": "dream_already_started", "reply": ""}
     # The transcript append may have survived a failed state write. Reuse that
     # exact opening on retry, or include it in the player's first turn.
+    recovered_opening = None
     if state.get("opening_pending") and not state.get("dream_history_cursor"):
         from core.dream.dream_log import read_current
         for row in read_current(uid, char_id=char_id):
@@ -419,6 +420,7 @@ async def dream_turn(
                 if not write_state_if_version(uid, state, expected_version=lease.version):
                     return {"error": "dream_state_unavailable"}
                 return {"reply": row.get("display_content", row["content"]), "msg_id": row["msg_id"], "dream_id": dream_id}
+            recovered_opening = state["opening_message"]
             break
     local_state["opening_done"] = bool(state.get("opening_message"))
     if state.get("long_home_id") and not state.get("branch_from"):
@@ -682,6 +684,8 @@ async def dream_turn(
     if local_state.get("scene_ui"):
         state["scene_ui"] = local_state["scene_ui"]
     state["session_spec"] = spec
+    if recovered_opening:
+        state["opening_message"] = recovered_opening
     state.pop("opening_pending", None)
     if body_update:
         from core.dream.dream_flow import generate_flow_entries, apply_flow_entries

@@ -1,3 +1,5 @@
+import pytest
+
 from core.dream import session_spec, turn_delivery
 from core.dream.dream_pipeline import _adjudicate_scenario_progress
 
@@ -114,7 +116,8 @@ async def test_bound_empty_presets(rig, monkeypatch):
         assert (await client.patch("/dream/settings", json=body)).status_code == 500
 
 
-async def test_retry_after_opening_state_write_failure(rig, monkeypatch):
+@pytest.mark.parametrize("retry_first", [True, False])
+async def test_retry_after_opening_state_write_failure(rig, monkeypatch, retry_first):
     import asyncio
     from core.dream import dream_state, dream_log
 
@@ -131,10 +134,17 @@ async def test_retry_after_opening_state_write_failure(rig, monkeypatch):
             assert dream_state.read_state(UID)["opening_pending"]
             original, = dream_log.read_current(UID, char_id=CHAR)
         rig.initiative.return_value = "第二次生成"
-        retry = await client.post("/dream/enter", json=dict(retry_opening=True, dream_id=did))
-        assert retry.status_code == 200
-        await asyncio.sleep(0)
-        assert dream_log.read_current(UID, char_id=CHAR) == [original]
+        if retry_first:
+            retry = await client.post("/dream/enter", json=dict(retry_opening=True, dream_id=did))
+            assert retry.status_code == 200
+            await asyncio.sleep(0)
+            assert dream_log.read_current(UID, char_id=CHAR) == [original]
+        else:
+            sent = await client.post("/dream/chat", json=dict(message="继续走", dream_id=did))
+            assert sent.status_code == 200
+            rows = dream_log.read_current(UID, char_id=CHAR)
+            assert rows[0] == original
+            assert [row["content"] for row in rows[1:]] == ["继续走", "fiction"]
         opening = dream_state.read_state(UID)["opening_message"]
         assert opening["msg_id"] == original["msg_id"]
         assert opening["content"] == original["content"]
