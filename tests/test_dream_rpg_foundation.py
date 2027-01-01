@@ -24,6 +24,8 @@ def test_rpg_requires_existing_script_and_writes_only_session_core(sandbox):
     assert "requires script_id" in missing["error"]
 
     result = _enter()
+    spec = result.pop("session_spec")
+    assert spec["gameplay"] == "rpg" and spec["assets"]["script"]
     assert result == {"ok": True, "dream_id": result["dream_id"], "dream_mode": "rpg", "script_id": "prison_demo"}
     path = sandbox.dream_rpg_session_path(_UID, result["dream_id"])
     assert path.is_file()

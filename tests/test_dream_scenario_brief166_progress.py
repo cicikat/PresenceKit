@@ -171,7 +171,7 @@ def test_satisfied_without_valid_exit_is_not_completion():
     assert decision["disposition"] == "satisfied_without_valid_exit_sign"
 
 
-def test_arc_block_has_fixed_reason_and_coarse_buckets():
+def test_arc_does_not_block_on_body_buckets():
     from core.dream.dream_pipeline import _adjudicate_scenario_progress, _normalize_scenario_control
 
     normalized = _normalize_scenario_control(
@@ -186,11 +186,7 @@ def test_arc_block_has_fixed_reason_and_coarse_buckets():
         scenario_arc_mode="arc",
         current_bucket="rising",
     )
-    assert decision["advance_to"] is None
-    assert decision["disposition"] == "arc_blocked"
-    assert decision["blocked_reason"] == "arc_target_not_reached"
-    assert decision["blocked_current_bucket"] == "rising"
-    assert decision["blocked_target_bucket"] == "high"
+    assert decision == {"advance_to": "next", "disposition": "advanced", "blocked_reason": None}
 
 
 def test_old_scenario_state_loads_with_new_observation_defaults():

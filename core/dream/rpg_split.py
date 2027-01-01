@@ -102,6 +102,8 @@ async def play(core, script, snapshot, events, lane, message, action, request_id
     from core.dream.rpg_runtime import _entry, _extract_json, _kp_prompt, _resolution, _load_context
 
     uid, did, cid = core.owner_uid, core.dream_id, core.char_id
+    from core.dream.session_spec import companion
+    profile = companion(core)
     auto = action == "auto"
     actor = "character" if auto else "player"
     view = rpg_views.view(script, events, core, actor)
@@ -117,6 +119,7 @@ async def play(core, script, snapshot, events, lane, message, action, request_id
         intent = None
         if auto:
             prompt = _intent_prompt(view, snapshot, character_party)
+            prompt[0]["content"] += profile.get("identity", "") + profile.get("background", "")
             intent = _extract_json(await _ask(prompt, "chat", core, stopped))
             kind = intent.get("kind")
             message = intent.get("text")
@@ -210,6 +213,7 @@ async def play(core, script, snapshot, events, lane, message, action, request_id
                         "message": message, "resolution": label,
                     }, ensure_ascii=False)},
                 ]
+                prompt[0]["content"] += profile.get("identity", "")
                 reply = await _ask(prompt, "chat", core, stopped)
                 if not isinstance(reply, str) or not reply.strip() or rpg_party.echoes_background(kp_party, reply):
                     raise ValueError

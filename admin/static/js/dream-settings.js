@@ -142,7 +142,9 @@ async function loadStandaloneDreamPresets(editor=dreamEditor) {
     const selected = new Set(settings.jailbreak_presets || []);
     const previous = _dreamCurrentPreset || select.value;
     select.innerHTML = '';
-    (assets.presets || []).forEach(preset => {
+    const options = new Map((assets.presets || []).map(p => [p.id,p]));
+    [...new Set([...selected,...options.keys()])].forEach(id => {
+      const preset = options.get(id) || {id,label:id};
       const option = document.createElement('option');
       option.value = preset.id;
       option.textContent = preset.label === preset.id ? preset.id : `${preset.label} (${preset.id})`;
@@ -210,10 +212,6 @@ async function createStandaloneDreamPreset() {
 async function saveStandaloneDreamPresetSelection() {
   const presets = [...document.getElementById('dream-preset-select').selectedOptions]
     .map(option => option.value);
-  if (!presets.length) {
-    toast(t('dynamic.dream.select_one_preset', 'Select at least one preset'), 'warn');
-    return;
-  }
   try {
     await patchDreamEditor({ jailbreak_presets: presets });
     toast(t('dynamic.dream.preset_selection_saved', 'Preset selection saved for the next dream'), 'ok');

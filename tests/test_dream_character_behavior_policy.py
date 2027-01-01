@@ -72,7 +72,8 @@ def test_character_card_directives_are_selected_by_dream_mode():
     assert "SANDBOX_ONLY" not in scenario
     assert "本轮行动契约" in scenario
     assert "只有口头威胁、重复警告或气氛描写不算行动推进" in scenario
-    assert "内在关心、依恋或犹豫" in scenario
+    assert "本场公开立场、目标和可见行动以 DS 当前阶段为准" in scenario
+    assert "内在关心、依恋或犹豫" not in scenario
 
 
 def test_malformed_character_behavior_is_ignored():

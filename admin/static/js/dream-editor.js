@@ -36,6 +36,24 @@ async function loadDreamScenarioInjectionMode(editor) {
     const settings = editor.settings;
     const state = await api('GET', '/dream/state?char_id='+encodeURIComponent(settings.char_id));
     if (editor !== dreamEditor) return;
+    const previous = document.getElementById('dream-effective-session');
+    previous?.remove();
+    if (state.session_spec) {
+      const details = document.createElement('details');
+      details.id = 'dream-effective-session';
+      const title = document.createElement('summary');
+      title.textContent = '本场生效设置';
+      details.append(title);
+      for (const field of state.session_fields || []) {
+        if (!field.modes.includes(state.dream_mode)) continue;
+        const value = state.session_spec.effective[field.key];
+        if (value == null) continue;
+        const row = document.createElement('div');
+        row.textContent = field.label + ' · ' + (field.options?.[value] ?? (field.flag ? (value ? '开' : '关') : value));
+        details.append(row);
+      }
+      status.after(details);
+    }
     const nextMode = settings.scenario_injection_mode === 'full_script' ? 'full_script' : 'strict_stage';
     toggle.checked = nextMode === 'full_script';
     const activeMode = state.dream_mode === 'scenario' ? (state.scenario_injection_mode || 'strict_stage') : null;

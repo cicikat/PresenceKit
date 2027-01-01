@@ -104,7 +104,10 @@ class DreamStageCharacterView:
         jailbreak_text, jailbreak_status = _load_presets_text(jailbreak_presets)
 
         char_name = getattr(self._character, "name", None) or self.char_id
-        if triggered_by in stage.roster and triggered_by != self.char_id:
+        if triggered_by == "opening" and not transcript:
+            from core.dream.initiative import OPENING
+            instruction = OPENING
+        elif triggered_by in stage.roster and triggered_by != self.char_id:
             peer_name = get_char_name(triggered_by)
             instruction = (
                 f"参考上面的共享梦境对话，你在回应{peer_name}刚才那句话。"

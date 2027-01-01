@@ -265,3 +265,27 @@ def _update_shared_state_after_round(
         write_dream_group_state(group_id, state)
     except Exception:
         logger.warning("[dream_runtime] shared state update failed group=%s", group_id, exc_info=True)
+
+
+async def opening(group_id, did):
+    from core.stage.arbiter import score_candidates
+    stage = _load_dream_stage(group_id)
+    if not stage or not reserve_round(group_id, did):
+        return None
+    try:
+        candidates = score_candidates(stage, [])
+        if not candidates:
+            return None
+        speaker = candidates[0].char_id
+        text = await _VIEWS.get(speaker).generate(stage, [], did, "opening")
+        state = read_dream_group_state(group_id)
+        if not text or state.get("dream_id") != did or state.get("status") != DreamStatus.DREAM_ACTIVE.value:
+            return None
+        entry = TranscriptEntry(speaker_id=speaker, content=text, timestamp=time.time(),
+                                turn_id=did, triggered_by="opening")
+        if _append_dream_transcript(stage, entry):
+            return entry.to_dict()
+    except Exception as exc:
+        logger.info("Group opening unavailable: %s", type(exc).__name__)
+    finally:
+        release_round(group_id, did)

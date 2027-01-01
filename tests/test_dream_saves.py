@@ -109,7 +109,8 @@ async def test_incomplete_v2_checkpoint_can_only_replay(enabled, sandbox, missin
         enabled.model.reset_mock()
         archive = sandbox.dreams_archive_dir(char_id=CHAR) / f"dream_{did}.jsonl"
         rows = [json.loads(line) for line in archive.read_bytes().splitlines()]
-        frame = rows[1]["branch_point"]
+        assert rows[0]["opening"]
+        frame = rows[2]["branch_point"]
         assert frame["v"] == 2
         if missing == "extensions":
             frame[missing] = {"future_node": {"v": 99}}
@@ -119,11 +120,11 @@ async def test_incomplete_v2_checkpoint_can_only_replay(enabled, sandbox, missin
             frame["local"]["scene_ui"].pop(missing)
         # Keep the chain valid so that missing state alone must block recovery.
         frame.pop("digest")
-        frame["digest"] = branching._hash(["", did, frame, rows[0]["content"], rows[1]["content"]])
+        frame["digest"] = branching._hash(["", did, frame, rows[1]["content"], rows[2]["content"]])
         incomplete = "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode()
         archive.write_bytes(incomplete)
         page = player_payload(await client.get("/dream/archive/" + did))
-        assert page["messages"][-1]["content"] == rows[1]["content"]
+        assert page["messages"][-1]["content"] == rows[2]["content"]
         assert not page.get("branchable_turns") and not page.get("saves")
         assert page["readonly_reason"].strip()
         result = await client.post("/dream/enter", json={"fork": {"dream_id": did, "turn": 1}})

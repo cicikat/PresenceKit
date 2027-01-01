@@ -19,6 +19,7 @@ import json
 import logging
 import re
 import time
+from time import perf_counter
 from dataclasses import replace
 from typing import Any
 
@@ -286,7 +287,7 @@ def _adjudicate_scenario_progress(
     next_stage: dict[str, Any] | None,
     ending_state: str | None,
     scenario_arc_mode: str,
-    current_bucket: str,
+    current_bucket: str | None = None,
 ) -> dict[str, Any]:
     """Make the deterministic stage decision for one normalized observation."""
     status = normalized.get("status")
@@ -314,21 +315,6 @@ def _adjudicate_scenario_progress(
     if ending_state == "completed":
         return {"advance_to": None, "disposition": "completed", "blocked_reason": None}
 
-    stage = current_stage if isinstance(current_stage, dict) else {}
-    target = stage.get("arc")
-    rank = {"low": 0, "rising": 1, "high": 2, "critical": 3}
-    if (
-        scenario_arc_mode == "arc"
-        and target in rank
-        and rank.get(current_bucket, 0) < rank[target]
-    ):
-        return {
-            "advance_to": None,
-            "disposition": "arc_blocked",
-            "blocked_reason": "arc_target_not_reached",
-            "blocked_current_bucket": current_bucket,
-            "blocked_target_bucket": target,
-        }
     if next_stage is not None and next_stage.get("id"):
         return {
             "advance_to": str(next_stage["id"]),
@@ -354,7 +340,7 @@ def _state_char_id(state: dict, handler: str, uid: str = "", dream_id: str = "")
 async def dream_turn(
     uid: str,
     user_msg: str,
-    *, view_guard=None,
+    *, view_guard=None, msg_id=None, timings=None, opening_turn=False, request_revision=None,
 ) -> dict[str, Any]:
     """
     Process one dream conversation turn.
@@ -411,8 +397,30 @@ async def dream_turn(
         return {"error": "dream_session_mismatch", "reply": ""}
     char_id = _state_char_id(state, "dream_turn", uid, dream_id)
 
-    from core.dream.dream_state import get_local_state
+    started = perf_counter()
+    from core.dream.dream_state import get_local_state, write_state_if_version
     local_state = get_local_state(state)
+    if opening_turn and (state.get("opening_message") or state.get("dream_history_cursor") or state.get("branch_from")):
+        return {"error": "dream_already_started", "reply": ""}
+    # The transcript append may have survived a failed state write. Reuse that
+    # exact opening on retry, or include it in the player's first turn.
+    if state.get("opening_pending") and not state.get("dream_history_cursor"):
+        from core.dream.dream_log import read_current
+        for row in read_current(uid, char_id=char_id):
+            if not (isinstance(row, dict) and row.get("opening") and row.get("role") == "assistant"
+                    and row.get("dream_id") == dream_id and row.get("char_id") == char_id
+                    and row.get("msg_id") == state["opening_pending"] and row.get("content")):
+                continue
+            state["opening_message"] = {key: row[key] for key in (
+                "opening", "entry_revision", "msg_id", "char_id", "display_content", "content", "role"
+            ) if key in row}
+            state.pop("opening_pending")
+            if opening_turn:
+                if not write_state_if_version(uid, state, expected_version=lease.version):
+                    return {"error": "dream_state_unavailable"}
+                return {"reply": row.get("display_content", row["content"]), "msg_id": row["msg_id"], "dream_id": dream_id}
+            break
+    local_state["opening_done"] = bool(state.get("opening_message"))
     if state.get("long_home_id") and not state.get("branch_from"):
         from core.dream.long_home import describe
         try:
@@ -424,38 +432,40 @@ async def dream_turn(
     from core.dream.dream_log import append_turn, prompt_history, save_cursor
     dream_history, _dream_turn_index, opening = prompt_history(uid, dream_id, state, char_id=char_id)
 
-    # Load settings (lorebook + boundary_level + reality_context_full_turns)
-    from core.dream.dream_settings import load as _load_settings
-    settings = _load_settings(uid, char_id=char_id)
-    _reality_context_full_turns = int(settings.get("reality_context_full_turns", 3))
-    # The setting is only a next-session preference.  An active Scenario uses
-    # the value frozen by enter_dream; legacy state without the field is strict.
-    scenario_injection_mode = state.get(
-        "scenario_injection_mode", settings.get("scenario_injection_mode", "strict_stage")
-    )
-    if scenario_injection_mode not in {"strict_stage", "full_script"}:
-        scenario_injection_mode = "strict_stage"
-
-    performance = state.get("cast_performance") or {}
-    if performance:
-        from core.dream.world_cast import materials
-        try:
-            _, _, cast_lore = materials(state["frozen_world"], performance["id"])
-        except (ValueError, KeyError):
-            return {"error": "dream_cast_unavailable", "reply": ""}
-
-    # Dream-local lorebook matching — pure function, separate from reality lorebook (C4)
-    lore_entries: list[str] = []
-    if settings.get("enable_dream_lorebook", True):
-        try:
-            from core.dream.world_loader import load_dream_lore_entries, match_dream_lore
-            _dream_lore = cast_lore if performance else load_dream_lore_entries(state.get("frozen_world", "reality_derived"))
-            if _dream_lore:
-                lore_entries = match_dream_lore(_dream_lore, user_msg, dream_history)
-        except Exception as e:
-            logger.debug(f"[dream_pipeline] dream lorebook match skipped: {e}")
-
-    jailbreak_presets = settings.get("jailbreak_presets") or [settings.get("jailbreak_preset", "default")]
+    from core.dream.session_spec import current
+    spec = current(state)
+    settings = spec["effective"]
+    local_state["session_spec"] = spec
+    frozen = state.get("world_materials")
+    if frozen:
+        local_state["world_package"] = frozen["package"]
+    if settings["relationship"] != "reality":
+        context_snapshot = {k: v for k, v in context_snapshot.items() if k != "relationship_state"}
+    if not settings["include_memory"] or settings["memory_access"] == "card_only":
+        context_snapshot = {"entry_reason": context_snapshot.get("entry_reason", "")}
+    _reality_context_full_turns = int(settings["reality_context_full_turns"])
+    scenario_injection_mode = settings["scenario_injection_mode"]
+    lore_entries = []
+    if settings["enable_dream_lorebook"] and state.get("dream_mode") != "scenario":
+        from core.dream.world_loader import load_dream_lore_entries, match_dream_lore
+        if frozen:
+            lore = frozen["lore"]
+            if "review" in frozen:
+                from .world_lore import ReviewedLore, LorePolicy
+                review = frozen["review"]
+                lore = ReviewedLore(lore, LorePolicy.model_validate(review["policy"]),
+                                    review["residents"], review["texts"])
+        elif state.get("cast_performance"):
+            from core.dream.world_cast import materials
+            try:
+                _, _, lore = materials(state["frozen_world"], settings["identity"])
+            except (ValueError, KeyError):
+                return {"error": "dream_cast_unavailable", "reply": ""}
+        else:
+            lore = load_dream_lore_entries(settings["world_layer"])
+        if lore:
+            lore_entries = match_dream_lore(lore, user_msg, dream_history)
+    jailbreak_presets = settings["jailbreak_presets"]
     jailbreak_text, jailbreak_preset_status = _load_presets_text(jailbreak_presets)
 
     from core.pipeline_registry import get as _get_pipeline2
@@ -474,19 +484,21 @@ async def dream_turn(
 
     # ── Body state: build D5/D7 projection for THIS turn's prompt ────────────
     from core.dream.body_state import BodyState
-    from core.dream.body_projection import project_body_for_yexuan, BoundaryLevel
+    from core.dream.body_projection import project_body_for_yexuan
 
-    current_body = BodyState.from_dict(local_state.get("body_state"))
+    simulate = settings["body_simulation"]
+    present = settings["body_view"] != "off"
+    boundary_level = settings["body_view"]
+    lucid_mode = settings["lucid_mode"]
     current_yexuan_tension = float(local_state.get("emotional_tension") or 0.0)
-    boundary_level = settings.get("boundary_level", BoundaryLevel.body_perceptible.value)
-
-    lucid_mode = state.get("lucid_mode") or settings.get("lucid_mode", "lucid_shared")
-
-    if boundary_level == BoundaryLevel.threshold_break.value:
-        from core.dream.body_state import apply_threshold_break as _apply_tb
-        current_body = _apply_tb(current_body)
-
-    projection = project_body_for_yexuan(current_body, boundary_level, current_yexuan_tension)
+    body_text = ""
+    if simulate or present:
+        current_body = BodyState.from_dict(local_state.get("body_state"))
+        if settings["release_caps"]:
+            from core.dream.body_state import apply_threshold_break
+            current_body = apply_threshold_break(current_body)
+        if present:
+            body_text = project_body_for_yexuan(current_body, boundary_level, current_yexuan_tension)["d5_text"]
 
     # If user is requesting a soft exit, append a redundant local-turn hint.
     # The authoritative contract also lives in dream_prompt's D8 layer so the
@@ -494,7 +506,8 @@ async def dream_turn(
     from core.dream import scene_cards
     next_scene = dict(state)
     try:
-        scene_cards.advance(next_scene, _dream_turn_index + 1)
+        if not opening_turn:
+            scene_cards.advance(next_scene, _dream_turn_index + 1)
     except ValueError:
         return {"error": "dream_event_rejected", "reply": ""}
 
@@ -524,7 +537,6 @@ async def dream_turn(
             **pacing,
             "_script": state.get("frozen_script"),
             "_arc_mode": settings.get("scenario_arc_mode", "linear"),
-            "_tension_bucket": _bucket_for_scenario(current_yexuan_tension),
         }
         scenario_recovery_injected = bool(
             state.get("dream_mode") == "scenario"
@@ -534,6 +546,9 @@ async def dream_turn(
     def _dream_capture_hook(data: dict) -> None:
         _dream_capture_data.update(data)
 
+    if opening_turn:
+        from core.dream.initiative import OPENING
+        user_msg_for_llm = OPENING
     messages = build_dream_prompt(
         character=character,
         user_id=uid,
@@ -545,8 +560,8 @@ async def dream_turn(
         jailbreak_text=jailbreak_text,
         jailbreak_preset_name=",".join(jailbreak_presets),
         jailbreak_preset_status=jailbreak_preset_status,
-        body_projection_text=projection["d5_text"],
-        yexuan_tension=current_yexuan_tension,
+        body_projection_text=body_text,
+        yexuan_tension=current_yexuan_tension if present else 0,
         world_id=state.get("frozen_world", "reality_derived"),
         lucid_mode=lucid_mode,
         dream_mode=state.get("dream_mode", "sandbox"),
@@ -555,12 +570,20 @@ async def dream_turn(
         _capture_hook=_dream_capture_hook,
         dream_turn=_dream_turn_index,
         reality_context_full_turns=_reality_context_full_turns,
-        scenario_injection_mode=scenario_injection_mode,
+        scenario_injection_mode="strict_stage" if opening_turn else scenario_injection_mode,
     )
 
-    # Call LLM — zero reality side-effects
-    from core import llm_client
-    reply = await llm_client.chat(messages, call_category="chat", char_id=char_id)
+    from core.dream import turn_delivery
+    if timings is None:
+        timings = {}
+    timings["context_ms"] = round((perf_counter() - started) * 1000)
+    if opening_turn:
+        from core.dream import initiative
+        reply = await initiative.ask(messages, char_id=char_id, call_category="chat")
+    else:
+        reply = await turn_delivery.generate(messages, char_id, None if transforms.rules else msg_id,
+                                             lambda: lease.current(view_guard), timings)
+    generated = perf_counter()
 
     # No suspension between this fence and the synchronous log/state commit.
     if not lease.current(view_guard):
@@ -604,6 +627,21 @@ async def dream_turn(
             reply, graph=bool((state.get("frozen_script") or {}).get("graph_version")),
         )
 
+    reply = turn_delivery.visible(reply)
+    if opening_turn:
+        if not reply:
+            return {"error": "empty_opening"}
+        displayed = transforms.project(reply, "display")
+        extra = {"opening": True, "entry_revision": lease.version, "msg_id": msg_id, "char_id": char_id, "display_content": displayed}
+        if not append_turn(uid, dream_id, "assistant", reply, extra=extra, char_id=char_id):
+            return {"error": "dream_log_write_failed"}
+        state["opening_message"] = {**extra, "content": reply, "role": "assistant"}
+        state.pop("opening_pending", None)
+        if not write_state_if_version(uid, state, expected_version=lease.version):
+            return {"error": "dream_state_unavailable"}
+        return {"reply": displayed, "msg_id": msg_id, "dream_id": dream_id}
+
+    state.pop("opening_pending", None)
     # Detect soft exit acceptance only from the structured control contract.
     exit_accepted = is_exit_request and exit_control.decision == DREAM_CONTROL_ACCEPT
     if is_exit_request and exit_control.status in {CONTROL_ABSENT, CONTROL_INVALID}:
@@ -626,11 +664,12 @@ async def dream_turn(
             observation_status, uid, dream_id,
         )
 
-    # ── Body tracker: update body_state + yexuan_tension AFTER reply ─────────
-    # Runs post-LLM so the character never sees raw numbers (by construction).
-    from core.dream.body_tracker import analyze_turn as _analyze_body
-    new_body = _analyze_body(user_msg, reply, current_body)
-    new_projection = project_body_for_yexuan(new_body, boundary_level, current_yexuan_tension)
+    body_update = {}
+    if simulate:
+        from core.dream.body_tracker import analyze_turn
+        new_body = analyze_turn(user_msg, reply, current_body)
+        projected = project_body_for_yexuan(new_body, boundary_level, current_yexuan_tension)
+        body_update = dict(body_state=new_body.to_dict(), emotional_tension=projected["yexuan_tension"])
 
     # Checkpoint the scene after applying the deterministic stage decision.
     from core.dream.branching import checkpoint
@@ -642,14 +681,13 @@ async def dream_turn(
     state = read_state(uid)
     if local_state.get("scene_ui"):
         state["scene_ui"] = local_state["scene_ui"]
-    _prev_flow_state = state
-    state = patch_local_state(
-        state,
-        emotional_tension=new_projection["yexuan_tension"],
-        body_state=new_body.to_dict(),
-    )
-    from core.dream.dream_flow import generate_flow_entries, apply_flow_entries
-    state = apply_flow_entries(state, generate_flow_entries(_prev_flow_state, state))
+    state["session_spec"] = spec
+    state.pop("opening_pending", None)
+    if body_update:
+        from core.dream.dream_flow import generate_flow_entries, apply_flow_entries
+        previous = state
+        state = patch_local_state(state, **body_update)
+        state = apply_flow_entries(state, generate_flow_entries(previous, state))
     # Scenario progression update (stage turns + deterministic Brief 166 decision)
     if state.get("dream_mode") == "scenario" and state.get("scenario_core") and not pacing.get("_hold"):
         from core.dream.scenario_core import ScenarioCore
@@ -687,7 +725,6 @@ async def dream_turn(
                 next_stage=next_stage,
                 ending_state=sc.ending_state,
                 scenario_arc_mode=str(settings.get("scenario_arc_mode", "linear")),
-                current_bucket=_bucket_for_scenario(current_yexuan_tension),
             )
             if (graph and current_stage["edges"] and decision["disposition"] == "completed"
                     and sc.ending_state != "completed"):
@@ -868,10 +905,12 @@ async def dream_turn(
         except ValueError:
             return {"error": "dream_collection_unavailable", "reply": ""}
     point = checkpoint(uid, state, character, settings, jailbreak_text, {
-        **local_state, "body_state": new_body.to_dict(), "emotional_tension": new_projection["yexuan_tension"],
+        **{k: v for k, v in local_state.items() if k != "world_package"}, **body_update,
     }, _dream_turn_index + 1, user_msg, reply)
     visible_scene = scene_cards.card(state, live=False)
     archive_extra = {**(point or {}), "scene_view": visible_scene} if visible_scene else point
+    if msg_id:
+        archive_extra = {**(archive_extra or {}), "msg_id": msg_id}
     displayed = transforms.project(reply, "display")
     if displayed != reply:
         archive_extra = {**(archive_extra or {}), "display_content": displayed}
@@ -884,8 +923,12 @@ async def dream_turn(
     if point:
         state["branch_chain"] = point["branch_point"]["digest"]
     save_cursor(uid, state, _dream_turn_index + 1, opening, user_msg, reply, char_id=char_id, displayed=displayed)
+    if msg_id:
+        state["last_dream_delivery"] = {"msg_id": msg_id, "dream_id": dream_id, "reply": displayed,
+                                        "user": user_msg, "revision": request_revision}
     if not write_state(uid, state):
         return {"error": "dream_state_unavailable", "reply": ""}
+    timings["commit_ms"] = round((perf_counter() - generated) * 1000)
     if scenario_reconcile_request is not None:
         scenario_reconcile_request["state_version"] = int(state.get("state_version") or 0)
 
@@ -1033,7 +1076,7 @@ def _force_exit_rpg_dream(uid: str, state: dict[str, Any], dream_id: str) -> dic
 
 async def enter_dream(
     uid: str, entry_reason: str = "", *, char_id: str = DEFAULT_CHAR_ID,
-    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None, graph_version=None, party=None,
+    dream_mode: str = "sandbox", script_id: str | None = None, view_guard=None, cast=None, graph_version=None, party=None, session_choices=None, preview=False,
 ) -> dict[str, Any]:
     """
     Transition uid into DREAM_ACTIVE.
@@ -1073,6 +1116,7 @@ async def enter_dream(
         return {"ok": False, "error": "dream_state_unavailable"}
     entry_version = state.get("state_version", 0)
     state["dream_epoch"] = uuid.uuid4().hex
+    state["opening_pending"] = uuid.uuid4().hex
 
     # ── Phase A: dream_mode mid-session write guard ───────────────────────────
     # Fail-loud with a specific error before the generic status barrier, so callers
@@ -1134,6 +1178,13 @@ async def enter_dream(
     if state.get("status") not in allowed:
         return {"ok": False, "error": f"cannot enter dream from status={state.get('status')}"}
 
+    from core.dream import dream_settings, session_spec
+    preferences = dream_settings.load(uid, char_id=char_id)
+    choices = {} if session_choices is None else session_choices
+    try:
+        session_spec.validate(choices)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
     if cast is not None and dream_mode != "sandbox":
         return {"ok": False, "error": "invalid_cast"}
     if dream_mode == "rpg":
@@ -1145,9 +1196,10 @@ async def enter_dream(
             from core.dream.rpg_models import RpgCore
             from core.dream.rpg_store import create
             script = rpg_improv.load(uid, char_id, script_id)
+            spec = session_spec.resolve(dream_mode, preferences, choices, script=script)
             if script.get("graph_version"):
                 return {"ok": False, "error": "剧情图仅支持单人剧本模式。"}
-            if "rpg_rules" in script and party is None:
+            if "rpg_rules" in script and party is None and not preview:
                 return {"ok": False, "error": "此模组需在新版桌面确认双方人物卡"}
             if party is not None:
                 try:
@@ -1156,21 +1208,29 @@ async def enter_dream(
                     return {"ok": False, "error": "请核对双方人物卡和模组分配点数"}
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"rpg scenario load failed: {exc}"}
+        if preview:
+            return {"ok": True, "session_spec": spec}
         dream_id = new_dream_id(uid)
         now = time.time()
         core = RpgCore(dream_id=dream_id, script_id=script_id, owner_uid=str(uid), char_id=char_id,
                        created_at=now, updated_at=now, party_version=1 if party else None,
                        rules=script.get("rpg_rules"))
+        background = {}
+        if spec["effective"]["memory_access"] != "card_only":
+            background = await build_snapshot(uid, entry_reason, char_id=char_id,
+                                              settings=spec["effective"], use_seed=False)
         if party and not rpg_party.save(core, party):
             return {"ok": False, "error": "人物卡写入失败，未开团"}
         if not create(core):
             return {"ok": False, "error": "rpg_session_create_failed"}
+        state["session_spec"] = spec
         state.update({"status": DreamStatus.DREAM_ACTIVE.value, "dream_id": dream_id, "dream_started_at": now,
                       "char_id": char_id, "dream_mode": "rpg", "frozen_script": script,
                       "rpg_session": {"script_id": script_id, "status": "active"}})
         for key in ("context_snapshot", "scenario_core", "mirror_core", "frozen_world", "lucid_mode"):
             state.pop(key, None)
-        if not write_state(uid, state):
+        state["context_snapshot"] = background
+        if not write_state_if_version(uid, state, expected_version=entry_version):
             from core.dream.rpg_store import mark_uncertain
             mark_uncertain(
                 uid,
@@ -1179,13 +1239,10 @@ async def enter_dream(
                 error_code="RPG_DREAM_STATE_WRITE_FAILED",
             )
             return {"ok": False, "error": "rpg_dream_state_write_failed"}
-        return {"ok": True, "dream_id": dream_id, "dream_mode": "rpg", "script_id": script_id}
+        return {"ok": True, "session_spec": spec, "dream_id": dream_id, "dream_mode": "rpg", "script_id": script_id}
 
     dream_id = new_dream_id(uid)
-    # Freeze world_layer and lucid_mode from settings for this dream session
-    from core.dream.dream_settings import load as _load_settings_enter
-    _settings_enter = _load_settings_enter(uid, char_id=char_id)
-    frozen_world = _settings_enter.get("world_layer", "reality_derived")
+    frozen_world = None
     performance = None
     state.pop("long_home_id", None)
     state.pop("home_opening", None)
@@ -1195,24 +1252,30 @@ async def enter_dream(
         try:
             if isinstance(cast, dict) and "home" in cast:
                 from core.dream.long_home import enter as enter_home
-                cast, state["long_home_id"], state["home_opening"] = enter_home(uid, char_id, cast)
+                home_request = cast
+                cast, state["long_home_id"], state["home_opening"] = enter_home(uid, char_id, cast, preview=True)
             frozen_world, state["cast_traits"], state["cast_opening_index"], performance = select(cast, dream_mode)
         except (ValueError, OSError):
             return {"ok": False, "error": "invalid_cast"}
-    lucid_mode_entry = _settings_enter.get("lucid_mode", "lucid_shared")
+    try:
+        if frozen_world and "identity" in choices:
+            from core.dream.world_cast import performances
+            from core.dream.world_loader import cast_options
+            performance = next((p for p in performances(cast_options(frozen_world))
+                                if p["id"] == choices["identity"]), None)
+            if not performance:
+                raise ValueError("该世界缺少所选身份，请更换身份或世界")
+        spec = session_spec.resolve(dream_mode, preferences, choices, world=frozen_world, performance=performance)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    effective = spec["effective"]
+    frozen_world = effective["world_layer"]
+    lucid_mode_entry = effective["lucid_mode"]
     if performance:
         state["cast_performance"] = performance
-        lucid_mode_entry = "lucid_shared" if performance["lucid"] else "non_lucid"
     else:
         state.pop("cast_performance", None)
-    if performance and not performance["memory"]:
-        snapshot = {}
-    else:
-        from core.character_name_provider import get_char_name
-        snapshot = await build_snapshot(uid, entry_reason=entry_reason, char_id=char_id, char_name=get_char_name(char_id))
-    if view_guard and not view_guard():
-        return {"ok": False, "error": "dream_session_mismatch"}
-    scenario_injection_mode = _settings_enter.get("scenario_injection_mode", "strict_stage")
+    scenario_injection_mode = effective["scenario_injection_mode"]
     if scenario_injection_mode not in {"strict_stage", "full_script"}:
         scenario_injection_mode = "strict_stage"
 
@@ -1220,15 +1283,6 @@ async def enter_dream(
     scenario_core_dict: dict | None = None
     # Build mirror_core for mirror mode: read-only snapshot, frozen at entry
     mirror_core_dict: dict | None = None
-    if dream_mode == "mirror":
-        try:
-            from core.dream.mirror_core import build_mirror_core as _build_mc
-            _hs_snapshot = snapshot.get("user_hidden_state_snapshot", {})
-            mirror_core_dict = _build_mc(_hs_snapshot).to_dict()
-        except Exception as _mc_exc:
-            logger.warning("[dream_pipeline] mirror_core build failed uid=%s: %s", uid, _mc_exc)
-            mirror_core_dict = None
-
     if dream_mode == "sandbox" or dream_mode == "mirror":
         pass  # no scenario kernel for sandbox/mirror
     elif dream_mode == "scenario":
@@ -1265,6 +1319,50 @@ async def enter_dream(
             scenario_core_dict = ScenarioCore.from_script(script).to_dict()
         except (FileNotFoundError, ValueError) as exc:
             return {"ok": False, "error": f"scenario load failed: {exc}"}
+
+    from core.dream import world_loader
+    from dataclasses import asdict
+    if frozen_world.startswith("cast_") and not world_loader.cast_options(frozen_world):
+        return {"ok": False, "error": "选角世界版本不可用，请重新选择"}
+    if scenario_core_dict is not None:
+        spec["assets"]["script"] = session_spec.revision(script)
+    elif not frozen_world.startswith("cast_") and frozen_world not in world_loader.valid_world_layer_values():
+        return {"ok": False, "error": f"世界 {frozen_world} 不存在，请重新选择"}
+    package = asdict(world_loader.load_world(frozen_world))
+    if performance:
+        from core.dream.world_cast import materials
+        package["ruleset"], package["mes_example"], lore = materials(frozen_world, performance["id"])
+    else:
+        lore = world_loader.load_dream_lore_entries(frozen_world) if dream_mode != "scenario" else []
+    from .world_lore import ReviewedLore
+    materials_snapshot = {"package": package, "lore": list(lore)}
+    if isinstance(lore, ReviewedLore):
+        materials_snapshot["review"] = {"policy": lore.policy.model_dump(),
+                                        "residents": lore.residents, "texts": lore.texts}
+    spec["assets"]["world"] = session_spec.revision(materials_snapshot)
+    if preview:
+        return {"ok": True, "session_spec": spec}
+    if state.get("long_home_id"):
+        try:
+            enter_home(uid, char_id, home_request)
+        except (ValueError, OSError):
+            return {"ok": False, "error": "invalid_cast"}
+    state["session_spec"] = spec
+    state["world_materials"] = materials_snapshot
+    from core.character_name_provider import get_char_name
+    snapshot = await build_snapshot(uid, entry_reason=entry_reason, char_id=char_id,
+                                    char_name=get_char_name(char_id), settings=effective,
+                                    use_seed=dream_mode != "scenario" and effective["relationship"] == "reality")
+    if view_guard and not view_guard():
+        return {"ok": False, "error": "dream_session_mismatch"}
+    if dream_mode == "mirror":
+        try:
+            from core.dream.mirror_core import build_mirror_core as _build_mc
+            _hs_snapshot = snapshot.get("user_hidden_state_snapshot", {}) if effective["include_memory"] else {}
+            mirror_core_dict = _build_mc(_hs_snapshot).to_dict()
+        except Exception as _mc_exc:
+            logger.warning("[dream_pipeline] mirror_core build failed uid=%s: %s", uid, _mc_exc)
+            mirror_core_dict = None
 
     state["status"] = DreamStatus.DREAM_ACTIVE.value
     state["dream_id"] = dream_id
@@ -1329,6 +1427,7 @@ async def enter_dream(
         "ok": True,
         "dream_id": dream_id,
         "dream_mode": dream_mode,
+        "session_spec": spec,
         "scenario_injection_mode": scenario_injection_mode if dream_mode == "scenario" else None,
         **({"scene_card": scene_cards.card(state)} if state.get("scene_ui") else {}),
     }
@@ -1402,7 +1501,7 @@ async def _do_close_dream(
     assistant_turns = 0
     if dream_id:
         current_turns = read_current(uid, char_id=char_id)
-        assistant_turns = sum(1 for turn in current_turns if turn.get("role") == "assistant")
+        assistant_turns = sum(1 for turn in current_turns if turn.get("role") == "assistant" and not turn.get("opening"))
 
     if exit_mechanism is None:
         if exit_type == "soft":
@@ -1469,6 +1568,8 @@ async def _do_close_dream(
         "dream_mode": dream_mode,
     }
 
+    if state.get("session_spec"):
+        exit_metadata["session_spec"] = state["session_spec"]
     if not state.get("char_id") or not state.get("dream_mode"):
         exit_metadata["recall_isolated"] = True
     branch = state.get("branch_from")
@@ -1590,6 +1691,8 @@ async def _generate_summary_bg(
 
 
 def _cast_isolated(state: dict) -> bool:
+    if state.get("session_spec"):
+        return not state["session_spec"]["effective"]["recall"]
     performance = state.get("cast_performance")
     return isinstance(performance, dict) and performance.get("recall") is not True
 
@@ -1614,7 +1717,7 @@ def _should_retain(state: dict) -> bool:
     # Immersion: count assistant turns in current dream log as proxy for valid turns
     try:
         history = read_current(uid, char_id=char_id)
-        turn_count = sum(1 for m in history if m.get("role") == "assistant")
+        turn_count = sum(1 for m in history if m.get("role") == "assistant" and not m.get("opening"))
     except Exception:
         turn_count = 0
 
@@ -1651,16 +1754,10 @@ async def _generate_retention_line(uid: str, state: dict) -> str | None:
         # Minimal dream-context messages: system card + instruction
         # We intentionally skip the full dream prompt build to keep this cheap.
         # The instruction itself carries enough context.
-        system_content = (
-            f"你是{char_name}，正在一场梦境会话中。"
-            "你的人格、语气、对她的依恋感保持不变，不受世界设定影响。"
-        )
-        instruction = (
-            "（你察觉到她正要醒来离开这场梦。此刻梦里气氛还浓、情绪还热。"
-            "你不想就这样让她走——说一句想留住她的话。"
-            "怎么说由你此刻的状态决定：可以是轻声的挽留、半开玩笑的不舍、"
-            "或一个「再待一会儿」的请求。只说一句，不要解释，不要括号动作。）"
-        )
+        from core.dream.session_spec import current, identity_text
+        e = current(state)["effective"]
+        system_content = identity_text(e)
+        instruction = "对方准备离开。按本场身份和关系表达此刻的感受或告别。"
 
         messages = [
             {"role": "system", "content": system_content},
@@ -1696,12 +1793,12 @@ def _load_preset_text(preset_name: str) -> tuple[str, str]:
     Load D0 jailbreak content from characters/dream_presets/{filename}.
     Uses the asset registry to resolve actual filename (handles Chinese-named presets).
     Returns (text, status): status is "" | "fallback" | "disabled".
-    Falls back to default.md if named preset is missing; returns disabled if default missing too.
+    Missing assets are skipped without substituting unrelated content.
     """
     import re
     if not re.match(r"^[a-zA-Z0-9_-]{1,64}$", preset_name):
-        logger.warning("[dream_pipeline] preset name %r rejected, using default", preset_name)
-        preset_name = "default"
+        logger.warning("[dream_pipeline] preset name %r rejected", preset_name)
+        return "", "disabled"
 
     def _resolve_path(name: str):
         try:
@@ -1730,13 +1827,7 @@ def _load_preset_text(preset_name: str) -> tuple[str, str]:
     if text is not None:
         return text, ""
 
-    if preset_name != "default":
-        default_text = _read("default")
-        if default_text is not None:
-            logger.warning("[dream_pipeline] preset %r missing, fallback to default", preset_name)
-            return default_text, "fallback"
-
-    logger.warning("[dream_pipeline] D0 disabled: preset %r and default both missing/empty", preset_name)
+    logger.warning("[dream_pipeline] missing or empty preset %r", preset_name)
     return "", "disabled"
 
 
@@ -1746,7 +1837,7 @@ def _load_presets_text(preset_names: list[str]) -> tuple[str, str]:
     Returns (combined_text, status).
     """
     if not preset_names:
-        return _load_preset_text("default")
+        return "", "disabled"
 
     texts: list[str] = []
     has_fallback = False

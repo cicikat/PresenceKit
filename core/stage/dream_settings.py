@@ -68,24 +68,19 @@ def save(group_id: str, settings: dict[str, Any]) -> dict[str, Any]:
         merged["per_char"] = {}
     path = get_paths().dream_group_settings_path(group_id=group_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    safe_write_json(path, merged)
+    if not safe_write_json(path, merged):
+        raise OSError("群梦偏好写入失败")
     return merged
 
 
 def resolve_jailbreak_presets(settings: dict[str, Any], char_id: str) -> list[str]:
-    """D0 fallback chain, first two links: per_char[char_id] → group-level.
-
-    Never returns an empty list — group-level `jailbreak_presets` always has
-    at least the schema default (["default"]), so the final "default.md
-    missing too" disabled case is only ever reached inside
-    `_load_presets_text()`, never here.
-    """
+    """An omitted selection inherits. An explicit empty selection disables D0."""
     per_char = settings.get("per_char") or {}
     entry = per_char.get(char_id) or {}
     presets = entry.get("jailbreak_presets")
-    if isinstance(presets, list) and presets:
+    if isinstance(presets, list):
         return [str(p) for p in presets]
     group_presets = settings.get("jailbreak_presets")
-    if isinstance(group_presets, list) and group_presets:
+    if isinstance(group_presets, list):
         return [str(p) for p in group_presets]
     return ["default"]

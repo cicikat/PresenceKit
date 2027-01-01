@@ -126,6 +126,7 @@ def test_threshold_break_pipeline_wiring(sandbox):
             "frozen_world": "reality_derived",
             "context_snapshot": dict(_SNAPSHOT, user_id=uid),
             "body_state": dict(initial_body),
+            "boundary_level": boundary_level,
             "emotional_tension": 0.0,
         })
         async def run():

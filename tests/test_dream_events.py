@@ -82,7 +82,8 @@ async def test_paused_clock_shop_keys_and_readonly_replay(rig):
         active = await open_world(client, coast())
         for _ in range(2):
             replay = player_payload(await client.get("/dream/archive/" + did))
-            times = [row["scene_view"]["time"] for row in replay["messages"] if row["role"] == "assistant"]
+            assert replay["messages"][0]["content"] == "窗外传来雨声。"
+            times = [row["scene_view"]["time"] for row in replay["messages"][1:] if row["role"] == "assistant"]
             assert times == ["第1天 17:50", "第1天 18:00", "第1天 18:10"]
             live = player_payload(await client.get("/dream/state"))["scene_card"]
             assert live["time"] == active["time"] and values(live) == values(active)
@@ -141,7 +142,7 @@ async def test_event_cycle_preserves_last_turn(rig, via_action):
         assert values(after) == values(current) and not after.get("receipt")
         assert (await client.post("/dream/exit")).json()["exited"]
         replay = player_payload(await client.get("/dream/archive/" + did))
-        assert [row["content"] for row in replay["messages"]] == ["沿街散步", rig.model.return_value]
+        assert [row["content"] for row in replay["messages"]] == ["窗外传来雨声。", "沿街散步", rig.model.return_value]
 
 
 @pytest.mark.parametrize("invalid", ["private_condition", "wrong_writer", "expression"])

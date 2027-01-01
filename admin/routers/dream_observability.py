@@ -61,7 +61,9 @@ async def dream_state_get(
 
     state = read_state(uid)
     body = BodyState.from_dict(state.get("body_state") or {})
-    settings = _load_settings(uid, char_id=selected_char)
+    from core.dream.session_spec import current, fields
+    spec = current(state) if state.get("dream_id") and state.get("char_id") == selected_char else None
+    settings = spec["effective"] if spec else _load_settings(uid, char_id=selected_char)
 
     dream_mode = state.get("dream_mode", "sandbox")
     scenario_info: dict | None = None
@@ -124,6 +126,8 @@ async def dream_state_get(
             except ValueError:
                 raise HTTPException(409, "本团人物卡损坏，请恢复备份") from None
     base = {
+        "session_fields": fields(),
+        **({"session_spec": spec} if spec else {}),
         **({"rpg_rules": rules} if rules else {}),
         **({"rpg_party": party} if party else {}),
         **({"galleries": galleries} if galleries else {}),
@@ -172,6 +176,12 @@ async def dream_state_get(
 
     from core.dream.handoff import project
     base.update(project(uid, state, selected_char, read_character))
+    if spec and callable(read_character) and getattr(read_character(), "active_character_id", None) == selected_char:
+        from core.dream import initiative
+        try:
+            base.update(initiative.project(uid, state))
+        except Exception as exc:
+            logger.debug("Dream draft unavailable: %s", type(exc).__name__)
     base.update(hud)
     return base
 

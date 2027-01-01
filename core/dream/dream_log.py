@@ -161,7 +161,11 @@ def prompt_history(uid: str, dream_id: str, state: dict, *, char_id: str):
     if (not isinstance(opening, list) or len(opening) != 2 or not _rounds(opening)
             or any(len(row["content"]) > 128 for row in opening)):
         opening = []
-    return _window(pairs, opening, truncated), count, opening
+    history = _window(pairs, opening, truncated)
+    first = state.get("opening_message")
+    if first:
+        history.insert(0, {"role": "assistant", "content": first["content"]})
+    return history, count, opening
 
 
 def save_cursor(uid, state, turns, opening, user_msg, reply, *, char_id, displayed=None):

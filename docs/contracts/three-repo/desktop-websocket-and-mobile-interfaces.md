@@ -123,3 +123,12 @@ ack 和游标推进，不得另造一套消息真值。
 - 可选 `recent_results` 提供最近 128 条完成或失败的执行摘要，按 `request_id` 核对并补读，缺失时沿用历史版本与原有回执。它不含正文，不替代送达确认。`recent_terminal` 保持停止和中断语义，客户端不能据超时重放工具。
 - `channel_message` 与 `message_segments` 新增可选字段 `turn_id`（落盘后由后端显式透传，包括主动消息与 wake 回复）；老客户端可忽略。客户端应在 WS 到达当下建立 `msg_id ↔ turn_id` 绑定，不要等 HTTP 回包补写。
 - `message_stream_start` 仍携带 `request_id` 顺序槽位；后端改为在首段可见文本到达时才发出该帧（工具活动先行时不再抢占工具卡片上方的位置），`message_stream_end` 仍无条件成对发出。
+
+
+### 单人梦境会话
+
+新局开场由服务端发起。`opening_status` 为 pending 时可继续输入，retry 时可用同一 dream_id 和 retry_opening=true 重试进入。开场消息不计玩家回合。状态里的 suggestion 仅供编辑，按角色、场次和场景更新。桌面双回车、手机点按采纳后均走原发送入口。
+
+单人聊天可用 msg_id 对齐 WS 增量与 HTTP 终稿。expected_revision 只允许跨过同一场次刚提交的开场，其他过期版本需刷新。长期偏好写入携带 char_id，缺目标返回 428，旧版本返回 412，显式空预设列表保持为空。
+
+POST /dream/enter 接收 session_choices。preview=true 仅解析新局，不建档、不结算家园、不消费梦境种子。成功返回 session_spec，GET /dream/state 返回同一结构及 session_fields。字段的 modes 指示玩法，live 表示本场可调。PATCH /dream/session 使用 dream_id、revision、changes，持有会话锁更新本场，下一轮生效。冲突重新读取本场。PATCH /dream/settings 修改角色长期偏好，下次开局使用。桌面和手机不自行合并角色预设。

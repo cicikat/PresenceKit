@@ -18,7 +18,13 @@ UID = "owner_dream_boundary"
 
 
 @pytest.fixture
-def rig(sandbox, monkeypatch):
+async def rig(sandbox, monkeypatch):
+    # A contended asyncio.Lock belongs to the test's event loop.
+    from core import conversation_gate
+    from core.dream import initiative as jobs
+    monkeypatch.setitem(conversation_gate._conversation_locks, UID, asyncio.Lock())
+    monkeypatch.setattr(jobs, "_openings", {})
+    monkeypatch.setattr(jobs, "_drafts", {})
     install_public_character_cards(sandbox)
     pipeline = SimpleNamespace(
         character_state=CharacterSession(MagicMock(), None, CHAR),
@@ -41,12 +47,19 @@ def rig(sandbox, monkeypatch):
     monkeypatch.setattr("core.dream.dream_pipeline._generate_summary_bg", AsyncMock())
     monkeypatch.setattr("core.dream.dream_pipeline._load_presets_text", lambda *_: ("", "ok"))
     model, push = AsyncMock(return_value="fiction"), AsyncMock()
+    # Keep autonomous calls observable independently of player-triggered turns.
+    initiative = AsyncMock(return_value="窗外传来雨声。")
+    monkeypatch.setattr("core.dream.initiative.ask", initiative)
     monkeypatch.setattr("core.llm_client.chat", model)
     monkeypatch.setattr("channels.ui_push.pseudo_stream_push", push)
-    return SimpleNamespace(
+    yield SimpleNamespace(
         app=app, client=httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://fixture"),
-        pl=pipeline, model=model, push=push,
+        pl=pipeline, model=model, push=push, initiative=initiative,
     )
+    pending = list(jobs._openings.values()) + [slot["task"] for slot in jobs._drafts.values()]
+    for job in pending:
+        job.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
 
 
 async def enter(client):
@@ -98,6 +111,11 @@ async def test_late_results_have_no_authority_over_next_session(rig, monkeypatch
             else:
                 closed = await asyncio.wait_for(client.post("/dream/exit"), 2)
                 assert closed.json()["exited"]
+            allow_next = asyncio.Event()
+            async def next_opening(*args, **kwargs):
+                await allow_next.wait()
+                return "新的雨声。"
+            rig.initiative.side_effect = next_opening
             assert await enter(client) != old
             for route in ("exit", "resume", "wake", "chat"):
                 denied = await client.post("/dream/" + route, json={**token, "message": "stale"})
@@ -106,7 +124,17 @@ async def test_late_results_have_no_authority_over_next_session(rig, monkeypatch
         release.set()
         assert (await asyncio.wait_for(task, 4)).status_code == 409
         assert before == ds.read_state(UID)
-        assert not dream_log.read_current(UID, char_id=CHAR)
+        if before["dream_id"] != old:
+            assert not dream_log.read_current(UID, char_id=CHAR)
+            allow_next.set()
+            from core.dream import initiative
+            await initiative._openings[UID, before["dream_id"]]
+            expected = "新的雨声。"
+        else:
+            expected = "窗外传来雨声。"
+        rows = dream_log.read_current(UID, char_id=CHAR)
+        assert len(rows) == 1 and rows[0]["opening"] and rows[0]["content"] == expected
+        assert rows[0]["dream_id"] == before["dream_id"]
         rig.push.assert_not_awaited()
 
 
@@ -117,7 +145,9 @@ async def test_archive_error_retry_preserves_legacy_transcript(rig, monkeypatch,
     async with rig.client as client:
         did = await enter(client)
         assert (await client.post("/dream/chat", json={"message": "legacy"})).status_code == 200
-        assert rig.push.await_args.kwargs["char_id"] == CHAR
+        rig.push.assert_not_awaited()
+        assert ds.read_state(UID)["char_id"] == CHAR
+        assert dream_log.read_current(UID, char_id=CHAR)[-1]["msg_id"]
         rig.push.reset_mock()
         rig.model.return_value = 'fixture\n<dream_control>{"exit":"accept"}</dream_control>'
         with monkeypatch.context() as m:
@@ -192,7 +222,9 @@ async def test_role_switch_does_not_rebind_dream(rig, monkeypatch):
         rig.pl.character_state.active_character_id = CHAR
         valid = await client.post("/dream/chat", json=original)
         assert valid.status_code == 200
-        assert rig.model.await_args.kwargs["char_id"] == rig.push.await_args.kwargs["char_id"] == CHAR
+        assert rig.model.await_args.kwargs["char_id"] == CHAR
+        assert dream_log.read_current(UID, char_id=CHAR)[-1]["msg_id"] == valid.json()["msg_id"]
+        rig.push.assert_not_awaited()
         assert not dream_log.read_current(UID, char_id="fixture_other")
         assert (await client.post("/dream/exit")).json()["exited"]
 
@@ -206,14 +238,19 @@ async def test_stream_stops_before_reentry_can_receive_old_content(rig, monkeypa
         await enter(client)
         rig.model.return_value = 'fiction\n<dream_control>{"exit":"accept"}</dream_control>'
 
-        async def switched(*args, still_current, **kwargs):
-            assert still_current()
+        async def switched(*args, **kwargs):
+            yield "fiction"
+            await client.post("/dream/exit")
             await enter(client)
-            assert not still_current()
+            yield "stale"
 
-        rig.push.side_effect = switched
+        stream = AsyncMock()
+        monkeypatch.setattr("channels.ui_push.any_connected", lambda: True)
+        monkeypatch.setattr("channels.ui_push.push_stream_delta", stream)
+        monkeypatch.setattr("core.llm_client.chat_stream", switched)
         assert (await client.post("/dream/chat", json={"message": "我要醒"})).status_code == 409
-        rig.push.assert_awaited_once()
+        assert [call.args[1] for call in stream.await_args_list] == ["fiction"]
+        rig.push.assert_not_awaited()
         queue.assert_not_called()
         assert ds.read_state(UID)["status"] == "DREAM_ACTIVE"
 
@@ -298,7 +335,7 @@ async def test_fork_from_visible_archive_restores_only_selected_prefix(rig, sand
             rig.model.return_value = 'end\n<dream_control>{"exit":"accept"}</dream_control>'
         reply = await client.post("/dream/chat", json={"dream_id": fresh, "message": "我要醒" if soft else "branch"})
         assert reply.status_code == 200 and not reply.json()["continuation_eligible"]
-        assert [r["content"] for r in prompts[-1]["dream_history"]] == ["opening", "fiction"]
+        assert [r["content"] for r in prompts[-1]["dream_history"]] == ["窗外传来雨声。", "opening", "fiction"]
         if not soft:
             hard = await client.post("/dream/exit", json={"dream_id": fresh})
             assert hard.json()["archive_only"]
@@ -310,7 +347,7 @@ async def test_fork_from_visible_archive_restores_only_selected_prefix(rig, sand
         dream_pipeline._generate_summary_bg.assert_not_called()
         assert original == archive.read_bytes()
         result = await client.get("/dream/archive/" + fresh)
-        assert result.status_code == 200 and len(result.json()["messages"]) == 4
+        assert result.status_code == 200 and len(result.json()["messages"]) == 5
         assert "future" not in result.text
         assert not branching.enabled()
 
@@ -372,7 +409,9 @@ async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
         assert (await chat(action(first, "mark"))).status_code == 409
         rig.pl.character_state.active_character_id = CHAR
         marked = (await chat(action(first, "mark"))).json()["scene_card"]
-        assert marked["status"][0]["value"] == "蓝色车票"
+        assert marked["status"][:1] == [{"label": "书签", "value": "已标记"}]
+        assert marked["presentation"] == "journal-v1"
+        assert not marked["location"] and "站台" not in str(marked["choices"])
         assert (await chat(action(first, "mark"))).status_code == 409
         assert rig.model.await_count == 1
         sent = action(marked, "go")
@@ -385,7 +424,7 @@ async def test_station_choices_and_fork(rig, sandbox, monkeypatch):
         assert first["token"].encode() not in before
         page = (await client.get("/dream/archive/" + did)).json()
         assert page["branchable_turns"] == [1, 2]
-        assert page["messages"][-1]["scene_view"]["status"][0]["value"] == "蓝色车票"
+        assert page["messages"][-1]["scene_view"]["status"][0]["value"] == "已标记"
         fork = (await client.post("/dream/enter", json={"fork": {"dream_id": did, "turn": 1}})).json()
         assert fork["scene_card"]["status"][0]["value"] == "无"
         assert (await chat(sent)).status_code == 409

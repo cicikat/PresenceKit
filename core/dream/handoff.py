@@ -66,6 +66,12 @@ def project(uid, state, selected, read_character):
     messages = committed(uid, state)
     if not lease.current(session_control.bind_view(read_character)) or read_character().active_character_id != selected:
         return {}
+    opening = state.get("opening_message")
+    if opening and len(messages) < 12:
+        room = 6000 - sum(len(row["content"]) for row in messages)
+        if room > 0:
+            messages.insert(0, {"role": "assistant", "opening": True, "msg_id": opening["msg_id"],
+                                "content": (opening.get("display_content") or opening["content"])[:room]})
     home = state.get("long_home_id")
     return {**({"long_home_id": home} if home and not state.get("branch_from") else {}),
             "handoff": {"version": 1, "revision": lease.version, "messages": messages}}
@@ -78,7 +84,12 @@ def check_revision(state, body):
     if (type(revision) is not int or revision < 0 or not isinstance(body.get("dream_id"), str)
             or not body["dream_id"] or "choice" in body or "pace" in body):
         raise session_control.DreamSessionError(422, "invalid_dream_revision")
+    # A player may have pressed send against the pre-opening revision.
+    # Only the single intervening opening commit may be crossed.
+    just_opened = (not state.get("dream_history_cursor")
+                   and (state.get("opening_message") or {}).get("entry_revision") == revision
+                   and state.get("state_version") == revision + 1)
     if (state.get("status") != "DREAM_ACTIVE" or body["dream_id"] != state.get("dream_id")
             or state.get("dream_mode") not in ("sandbox", "mirror", "scenario")
-            or revision != state.get("state_version")):
+            or (revision != state.get("state_version") and not just_opened)):
         raise session_control.DreamSessionError(409, "dream_revision_conflict")

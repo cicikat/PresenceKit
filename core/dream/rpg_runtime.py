@@ -149,13 +149,21 @@ def _kp_prompt(script: dict[str, Any], snapshot: dict[str, Any], *, lane: str, m
     ]
 
 
-def _character_prompt(character: Any, snapshot: dict[str, Any], *, message: str, entries: list[dict[str, Any]], check_intent: str | None = None, party: dict[str, Any] | None = None) -> list[dict[str, str]]:
+def _character_prompt(character: Any, snapshot: dict[str, Any], *, profile=None, message: str, entries: list[dict[str, Any]], check_intent: str | None = None, party: dict[str, Any] | None = None) -> list[dict[str, str]]:
     card = {
         "name": str(getattr(character, "name", "AI")),
         "description": str(getattr(character, "description", ""))[:4000],
         "personality": str(getattr(character, "personality", ""))[:4000],
         "scenario": str(getattr(character, "scenario", ""))[:2000],
     }
+    if profile:
+        if not profile["continuity"]:
+            card = {key: card[key] for key in ("name", "personality")}
+        if not profile["resident"]:
+            card = {}
+        card["session"] = profile["identity"]
+        if profile.get("background"):
+            card["background"] = profile["background"]
     visible_entries = [
         {"lane": row.get("lane"), "kind": row.get("kind"), "content": row.get("content", "")[:3000]}
         for row in entries[-_MAX_EVENT_TAIL:]
@@ -222,6 +230,12 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
             raise RpgKernelError("RPG_REVISION_CONFLICT")
         _INFLIGHT.add(key)
         try:
+            from core.dream.session_spec import companion
+            profile = companion(core)
+            from core.dream import dream_state
+            active_state = dream_state.read_state(uid)
+            if active_state.get("dream_id") == dream_id and active_state.pop("opening_pending", None):
+                dream_state.write_state_if_version(uid, active_state, expected_version=active_state.get("state_version", 0))
             round_id = f"round_{core.next_round_seq}"
             branch_id = core.active_branch_id or "root"
             entries: list[dict[str, Any]] = []
@@ -301,7 +315,7 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                 try:
                     from core import character_loader
                     character = character_loader.load(char_id)
-                    reply = await _call(_character_prompt(character, snapshot, message=message, entries=entries, party=character_party), category="chat", char_id=char_id, timeout=_CHARACTER_TIMEOUT)
+                    reply = await _call(_character_prompt(character, snapshot, profile=profile, message=message, entries=entries, party=character_party), category="chat", char_id=char_id, timeout=_CHARACTER_TIMEOUT)
                     if rpg_party.echoes_background(kp_party, reply):
                         raise ValueError("private character output")
                     marker = parse_character_marker(reply)
@@ -337,7 +351,7 @@ async def run_turn(uid: str, *, dream_id: str, request_id: str, lane: str, messa
                         if check_proposal.character_should_respond:
                             from core import character_loader
                             character = character_loader.load(char_id)
-                            followup = await _call(_character_prompt(character, snapshot, message=message, entries=entries, check_intent=pending_check, party=character_party), category="chat", char_id=char_id, timeout=_CHARACTER_TIMEOUT)
+                            followup = await _call(_character_prompt(character, snapshot, profile=profile, message=message, entries=entries, check_intent=pending_check, party=character_party), category="chat", char_id=char_id, timeout=_CHARACTER_TIMEOUT)
                             if rpg_party.echoes_background(kp_party, followup):
                                 raise ValueError("private character output")
                             followup_visible = parse_character_marker(followup).visible_text

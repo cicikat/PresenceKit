@@ -18,12 +18,12 @@ def _layer(bucket: str) -> str:
     })
 
 
-def test_arc_below_target_injects_pressure():
-    assert "张力导演：收紧节奏，推进冲突或靠近。" in _layer("low")
+def test_arc_director_uses_story_target():
+    assert "剧情弧线目标 rising" in _layer("low")
 
 
-def test_arc_above_target_injects_release():
-    assert "张力导演：放缓，给彼此喘息，退半步。" in _layer("high")
+def test_arc_director_is_independent_of_body():
+    assert _layer("high") == _layer("low")
 
 
 def test_arc_at_target_injects_no_director():
@@ -74,9 +74,9 @@ async def _run_two_satisfied_turns(sandbox, *, script_id: str, projected_tension
 
 
 @pytest.mark.asyncio
-async def test_arc_below_target_blocks_satisfied_advance(sandbox):
+async def test_arc_below_body_target_allows_satisfied_advance(sandbox):
     state = await _run_two_satisfied_turns(sandbox, script_id="test_short", projected_tension=0.0)
-    assert state["current_stage_id"] == "rooftop_meet"
+    assert state["current_stage_id"] == "unsaid_words"
 
 
 @pytest.mark.asyncio

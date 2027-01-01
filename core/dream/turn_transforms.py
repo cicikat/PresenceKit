@@ -16,9 +16,14 @@ class TurnTransforms:
             return
         from core.config_loader import get_user_display_name
         role = state.get("cast_performance") or {}
-        isolated = role.get("memory") is False
+        effective = (state.get("session_spec") or {}).get("effective")
+        isolated = effective["relationship"] != "reality" if effective else role.get("memory") is False
         char = getattr(character, "name", None) or "本场角色"
-        if isolated and role.get("id") != "immersive":
+        if effective:
+            if effective["identity"] in {"full", "npc"}:
+                char = role.get("identity") or "本场角色"
+            char = effective.get("role_name") or char
+        elif isolated and role.get("id") != "immersive":
             char = "本场角色" if role.get("id") == "full" else "临时配角"
         values = (state.get("scene_ui") or {}).get("values", {})
         variables = {}
