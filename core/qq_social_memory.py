@@ -26,7 +26,7 @@ class Memory:
             row = self.api._get(db, room, seq)
             if (not row or row["automatic"] or row["echo"] or not row["actor"]
                     or not self.api._allowed(db, row["actor"])
-                    or qq_adapter.is_blacklisted(json.loads(row["actor"])[-1])):
+                    or (room.platform == "onebot" and qq_adapter.is_blacklisted(json.loads(row["actor"])[-1]))):
                 return False
             if summary:
                 if (not self.rt.policy._source(db, room, seq, "summary")
@@ -113,7 +113,7 @@ class Memory:
         return [r for r in db.execute("""SELECT * FROM social_moments WHERE room=? AND version=? ORDER BY seq""",
                                       (room.key, grant.version))
                 if (r["mode"] != "summary" or grant.summarize)
-                and all(self.api._allowed(db, a) and not qq_adapter.is_blacklisted(json.loads(a)[-1])
+                and all(self.api._allowed(db, a) and (room.platform != "onebot" or not qq_adapter.is_blacklisted(json.loads(a)[-1]))
                         for a, in db.execute("SELECT actor FROM moment_actors WHERE moment=?", (r["seq"],)))]
 
     def personal_state(self, room):
@@ -129,7 +129,7 @@ class Memory:
     def context(self, room, seq):
         with self.box.transaction() as db:
             source = self.api._get(db, room, seq)
-            if not source or not self.api._allowed(db, source["actor"]):
+            if not source or not source["actor"] or not self.api._allowed(db, source["actor"]):
                 return {}
             actor = source["actor"]
             notes = self._notes(db, room)

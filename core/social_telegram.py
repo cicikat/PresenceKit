@@ -1,4 +1,4 @@
-"""Telegram Bot API webhook replay. No network, polling, private IM or broadcast."""
+"""Telegram Bot API message admission, original-topic delivery and offline replay."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -23,6 +23,8 @@ class Group:
     replies: bool = False
     administrator: bool = False
     can_send: bool = False
+    live: bool = False
+    topics: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,7 @@ class Telegram:
         self.channels, self.active_character, self.bot = channels, active_character, bot
         self.box = channels.box
         self.requests = []
+        self.policy = None
         self.groups = {}
         self.session = secrets.token_hex(16)
         with self.box.transaction() as db:
@@ -108,7 +111,8 @@ class Telegram:
             kinds = frozenset({"group_text"})
             self.channels.configure(room, Grant(group.version, group.audience, float("inf"),
                 kinds, "partial", summarize=group.summaries, receipt=True,
-                reply_kinds=kinds if group.replies and group.can_send else frozenset()))
+                reply_kinds=kinds if group.replies and (group.live or group.can_send) else frozenset(),
+                live_send=group.live and group.replies))
             self.groups[room] = group
             channels.telegram_rooms.add(room)
 
@@ -140,7 +144,8 @@ class Telegram:
             reason = ("disconnected" if not active else "disabled" if room.key in migrated
                       else "unsubscribed" if "message" not in self.bot.updates else "")
             yield room, dict(configured="text" if group.ordinary else "mentions",
-                state=reason or ("simulation" if group.replies and group.can_send and not paused
+                state=reason or ("live" if group.live and group.replies and group.can_send and not paused else
+                                     "simulation" if group.replies and group.can_send and not paused
                                  and self.channels.controls[room].simulation else "receive_only"),
                 visibility="none" if reason else "text" if self._ordinary(group) else "mentions",
                 stops=["retry_after"] if paused and active else [])
@@ -182,6 +187,8 @@ class Telegram:
                 DO UPDATE SET stamp=excluded.stamp,closed=excluded.closed WHERE excluded.stamp>stamp""",
                 (room.key, key, version, int(key == -1 or "forum_topic_closed" in msg)))
             return None
+        if group.topics and topic not in group.topics:
+            return None
         if "migrate_from_chat_id" in msg or self._closed(db, room, topic):
             return None
         text = msg.get("text")
@@ -215,8 +222,24 @@ class Telegram:
                           name=name if isinstance(name, str) else None, topic=str(topic) if topic else None,
                           mentions=(room.account,) if direct else (), reply_to=reply,
                           forwarded_author="unverified" if "forward_origin" in msg else None)
-        return self.channels.receive_in(db, Interaction(event, "group_text", group.audience,
-            addressed=addressed, replied_actor=replied, anonymous=not author))
+        origin = msg.get("forward_origin")
+        root = None
+        if (isinstance(origin, dict) and origin.get("type") == "channel" and positive(origin.get("message_id"))
+                and isinstance(origin.get("chat"), dict) and type(origin["chat"].get("id")) is int):
+            root = f"telegram:{origin['chat']['id']}:{origin['message_id']}"
+        seq = self.channels.receive_in(db, Interaction(event, "group_text", group.audience,
+            addressed=addressed, replied_actor=replied, anonymous=not author, verified_root=root))
+        if seq and self.policy:
+            from core.social_disclosure import Rule
+            uses = {"read"}
+            if author and "forward_origin" not in msg:
+                uses.add("retain")
+            if group.summaries:
+                uses.add("summary")
+            if group.replies:
+                uses.add("repeat")
+            self.policy.authorize_in(db, room, seq, Rule(frozenset(uses), (author,) if author else (), float("inf")))
+        return seq
 
     @staticmethod
     def _closed(db, room, topic):
@@ -229,7 +252,7 @@ class Telegram:
             return None
         topic = int(meta["topic"] or 0)
         prefix, mid = meta["native_id"].split(":")
-        if prefix != str(topic) or not positive(int(mid)):
+        if (group.topics and topic not in group.topics) or prefix != str(topic) or not positive(int(mid)):
             return None
         with self.box.transaction() as db:
             if not self._active(db, sending=True) or self._closed(db, room, topic):
@@ -237,7 +260,7 @@ class Telegram:
             edge = db.execute("SELECT stamp FROM tg_closed WHERE room=? AND topic=?", (room.key, topic)).fetchone()
         return self.session, group.chat, topic, int(mid), edge[0] if edge else None
 
-    def simulate(self, destination, text, response):
+    def payload(self, destination, text):
         session, chat, topic, mid, edge = destination
         room = Room(self.box.character, "telegram", str(self.bot.account), str(chat))
         with self.box.transaction() as db:
@@ -245,11 +268,22 @@ class Telegram:
             if (edge != (current[0] if current else None)
                     or session != self.session or not self._active(db, sending=True)
                     or not self.channels.current(db, room) or self._closed(db, room, topic)):
-                return "failed"
+                return None
         payload = dict(chat_id=chat, text=text, reply_parameters=dict(message_id=mid, allow_sending_without_reply=False))
         if topic:
             payload["message_thread_id"] = topic
+        return payload
+
+    def simulate(self, destination, text, response):
+        payload = self.payload(destination, text)
+        if not payload:
+            return "failed"
         self.requests.append(payload)
+        return self.receipt(destination, response)
+
+    def receipt(self, destination, response):
+        session, chat, topic, mid, edge = destination
+        room = Room(self.box.character, "telegram", str(self.bot.account), str(chat))
         if not isinstance(response, dict):
             return "unknown"
         if response.get("ok") is False:

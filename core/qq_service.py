@@ -153,6 +153,8 @@ class QQService:
         self.handler = handler
         self.character_state = character_state
         self.social_inbox = self.social = None
+        self.external = self.social_mailbox = self.telegram_inbox = None
+        self.external_retired = set()
         self.retired = set()
         self.social_error = ""
         self.connector = connector or qq_adapter.connect_and_listen
@@ -247,6 +249,9 @@ class QQService:
 
     async def apply(self):
         async with self.lock:
+            if self.running and self.character_state:
+                from core.social_external import refresh
+                refresh(self)
             reason, signature = connection_settings()
             desired = None if reason or not self.running else signature
             if desired == self.signature and (desired is None or self.task and not self.task.done()):
@@ -281,6 +286,10 @@ class QQService:
         finally:
             self.running = False
             async with self.lock:
+                if self.external:
+                    self.external.close()
+                if self.external_retired:
+                    await asyncio.gather(*self.external_retired, return_exceptions=True)
                 await self._stop()
                 self.signature = None
 

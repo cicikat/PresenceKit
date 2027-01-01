@@ -30,8 +30,19 @@ def _active(record: dict, uid: str, char_id: str) -> bool:
                 and record.get("poll", {}).get("enabled", True))
 
 
+def _social(uid, char_id):
+    from core.qq_service import get_service
+    service = get_service()
+    if getattr(service, "external", None) and not (service.external.mail and service.external.mail.bound()):
+        return False
+    box = getattr(service, "social_mailbox", None)
+    return box and (box.uid, box.character) == (uid, char_id)
+
+
 def source_active(uid: str, char_id: str, signals) -> bool:
     matching = [signal for signal in signals if isinstance(signal, dict) and signal.get("source") in {SOURCE, REMINDER}]
+    if matching and _social(uid, char_id):
+        return False
     if not matching:
         return True
     try:
@@ -162,6 +173,8 @@ async def tick(uid: str, char_id: str, *, now: float | None = None) -> None:
         # Store the inbox fact and scan cursor together before waking Autonomy.
         record["poll"] = poll
         gmail.save(record)
+        if _social(uid, char_id):
+            return
         state = store.load(uid, char_id) if candidates else {}
         if candidates and autonomy_enabled(uid, char_id, state):
             # Use per-message hashes for retry/restart deduplication. The signal
@@ -184,6 +197,8 @@ async def tick(uid: str, char_id: str, *, now: float | None = None) -> None:
 
 
 async def remind_pending(uid: str, char_id: str, *, now: float | None = None) -> None:
+    if _social(uid, char_id):
+        return
     now = time.time() if now is None else now
     if not scheduler_enabled() or not autonomy_enabled(uid, char_id, store.load(uid, char_id)):
         return

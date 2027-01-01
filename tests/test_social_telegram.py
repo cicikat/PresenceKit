@@ -216,3 +216,12 @@ def test_reopened_topic_allows_fresh_decisions_and_reconnect(sandbox):
     next_session = Telegram(tg.channels, tg.active_character, tg.bot)
     assert tg.webhook(tg.session, message(4)) == (False, None)
     assert next_session.webhook(next_session.session, message(4))[1]
+
+def test_channel_forward_receipts_share_only_verified_origin(sandbox):
+    tg, attention, _ = setup()
+    origin = dict(type="channel", chat=dict(id=-987), message_id=46)
+    accept(tg, attention, message(1, forward_origin=origin))
+    accept(tg, attention, message(2, forward_origin=origin, message_thread_id=8))
+    assert tg.channels.choices()[ROOM] == 1
+    accept(tg, attention, message(3, forward_origin={**origin, "message_id":47}))
+    assert tg.channels.choices()[ROOM] == 2

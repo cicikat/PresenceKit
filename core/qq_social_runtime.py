@@ -198,7 +198,7 @@ class Runtime:
         preset = routes(self.character, self.settings)[kind].get("effective_preset")
         if not preset:
             raise ValueError("text_route_unavailable")
-        answer = await chat(messages, call_category="qq_social_"+kind, char_id=self.character, preset_name=preset)
+        answer = await chat(messages, call_category=getattr(self, "category", "qq_social_")+kind, char_id=self.character, preset_name=preset)
         if not self.current():
             raise RuntimeError("session_changed")
         text = answer.strip()

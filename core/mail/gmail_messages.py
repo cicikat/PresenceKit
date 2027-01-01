@@ -32,7 +32,7 @@ def message_id(raw: str) -> str:
 
 def headers(message: dict) -> dict[str, str]:
     return {
-        str(item["name"]).casefold(): str(item.get("value", ""))[:2048]
+        str(item["name"]).casefold(): str(item.get("value", ""))
         for item in message.get("payload", {}).get("headers", [])
         if isinstance(item, dict) and "name" in item
     }
@@ -109,19 +109,20 @@ class _PlainHTML(HTMLParser):
             self.parts.append(data)
 
 
-def body_text(payload: dict) -> str:
+def body_text(payload: dict, *, complete=False) -> str:
     pending = [(payload, 0)]
     html = ""
-    for _ in range(40):
-        if not pending:
-            break
+    count = 0
+    parts = []
+    while pending and (complete or count < 40):
+        count += 1
         part, depth = pending.pop()
         mime = str(part.get("mimeType", "")).lower()
         part_headers = headers({"payload": part})
         if part.get("filename") or "attachment" in part_headers.get("content-disposition", "").lower():
             continue
-        if mime.startswith("multipart/") and depth < 6:
-            pending.extend((child, depth + 1) for child in reversed(part.get("parts", [])[:40]))
+        if mime.startswith("multipart/") and (complete or depth < 6):
+            pending.extend((child, depth + 1) for child in reversed(part.get("parts", [])[:None if complete else 40]))
         if mime not in {"text/plain", "text/html"}:
             continue
         data = part.get("body", {}).get("data", "")
@@ -129,7 +130,8 @@ def body_text(payload: dict) -> str:
             continue
         try:
             # A prefix whose length is divisible by four can be decoded independently.
-            data = data[:32768]
+            if not complete:
+                data = data[:32768]
             decoded = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
         except ValueError:
             continue
@@ -142,12 +144,14 @@ def body_text(payload: dict) -> str:
         except (LookupError, TypeError):
             text = decoded.decode("utf-8", errors="replace")
         if mime == "text/plain" and text.strip():
-            return text.strip()[:_TEXT_LIMIT]
+            if not complete:
+                return text.strip()[:_TEXT_LIMIT]
+            parts.append(text.strip())
         if mime == "text/html" and not html:
             parser = _PlainHTML()
             parser.feed(text)
-            html = "".join(parser.parts).strip()[:_TEXT_LIMIT]
-    return html
+            html = "".join(parser.parts).strip()[:None if complete else _TEXT_LIMIT]
+    return "\n".join(parts) or html
 
 
 def _fingerprint(*values: str) -> str:
@@ -159,9 +163,9 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
                expected_mailbox: str | None = None, replay=None) -> dict:
     """Persist an in-flight reservation before issuing the single POST."""
     recipient = gmail.normalize_address(recipient)
-    if any(c in subject for c in "\r\n") or len(subject) > 400 or not 0 < len(body) <= 100_000:
+    if any(c in subject for c in "\r\n") or not body or (not replay and (len(subject) > 400 or len(body) > 100_000)):
         raise gmail.GmailError("invalid_message")
-    if not 0 < len(delivery_key) <= 160:
+    if not delivery_key or (not replay and len(delivery_key) > 160):
         raise gmail.GmailError("invalid_delivery_key")
     scopes = (gmail.READ, gmail.SEND) if parent else (gmail.SEND,)
     token = await gmail.access_token(uid, char_id, *scopes)
@@ -187,7 +191,7 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
                              (replay or e.get("social") or e["content"] == content)), None)
         scheduled = delivery_key.startswith("scheduled:")
         now = int(time.time())
-        if not existing and not scheduled:
+        if not existing and not scheduled and not replay:
             # A model may invent a new request key when retrying a write.
             existing = next((row for row in entries.values() if row["content"] == content
                              and (row["state"] != "sent" or now - row["at"] < 3600)), None)
@@ -200,10 +204,10 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
 
         if replay:
             from core.sandbox import get_paths
-            if get_paths().mode != "test" or not root:
+            if not root or (replay.simulate_post is not None and get_paths().mode != "test"):
                 raise gmail.GmailError("sandbox_required")
             budget = replay.validate(record, parent, recipient, now)
-        if len(entries) >= 10000:
+        if not replay and len(entries) >= 10000:
             raise gmail.GmailError("delivery_ledger_full")
         msg = EmailMessage(policy=SMTP)
         try:
@@ -213,6 +217,8 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
             msg["Subject"] = subject
             msg["Message-ID"] = f"<{key}@{from_address.domain}>"
             msg["Date"] = formatdate(usegmt=True)
+            if replay:
+                msg["Auto-Submitted"] = "auto-replied"
             msg.set_content(body, charset="utf-8")
             payload = {}
             if parent:
@@ -237,7 +243,7 @@ async def send(uid: str, char_id: str, *, recipient: str, subject: str, body: st
             entries[key]["social"] = budget
         gmail.save(record)
         try:
-            if replay:
+            if replay and replay.simulate_post is not None:
                 result = await replay.simulate_post(payload)
             else:
                 result = await gmail.request("POST", gmail.API + "messages/send", token=token,

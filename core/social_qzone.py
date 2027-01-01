@@ -34,6 +34,8 @@ class Feed:
         self.frames.clear()
 
     def withdraw(self, author, post):
+        if getattr(self, "on_withdraw", None):
+            self.on_withdraw(author, post)
         for handle, item in list(self.items.items()):
             if item.fact["author_id"] == author and item.fact["post_id"] == post:
                 self.items.pop(handle)
@@ -118,7 +120,7 @@ class Feed:
             return None
         fact = item.fact
         if action == "comment":
-            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+            if not isinstance(text, str) or not text.strip():
                 return None
             params = dict(target_uin=fact["author_id"], target_tid=fact["post_id"], content=text)
             if fact["kind"] != "post":
@@ -133,6 +135,27 @@ class Feed:
         key = secrets.token_urlsafe()
         self.drafts[key] = (handle, action, params, service.risk_state(item.room.account)[1], identity)
         return key
+
+    async def deliver(self, key, current):
+        self._refresh()
+        draft = self.drafts.pop(key, None)
+        if not draft:
+            return None
+        handle, action, params, generation, identity = draft
+        item = self.items.get(handle)
+        def valid():
+            return (current() and self._allowed(item, action) and self.items.get(handle) is item
+                    and self._refresh() and self.items.get(handle) is item
+                    and service.risk_state(item.room.account) == (False, generation))
+        if identity in self.sent or not valid():
+            return None
+        self.sent[identity] = item.expires
+        response = await service.call("send_comment" if action == "comment" else "send_like",
+                                      params, uid=self.uid, char_id=self.character, recheck=valid)
+        result = "confirmed" if response.get("ok") else "failed" if response.get("code") else "unknown"
+        if self.items.get(handle) is item:
+            item.outcomes[action] = result
+        return result
 
     def simulate(self, key, *, outcome="unknown"):
         self._refresh()
