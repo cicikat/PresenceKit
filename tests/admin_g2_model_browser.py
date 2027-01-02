@@ -68,9 +68,16 @@ def main():
         expect(preview).to_have_count(1)
         checks["preview_aligned"] = abs(preview.bounding_box()["x"] -
                                         page.locator("#mr-thinking-fields").bounding_box()["x"]) < 1
+        diagnostics = page.locator("#mr-profiles-body tr").filter(has=edit).locator("details")
+        diagnostics.locator("summary").click()
+        relation = diagnostics.locator("li").filter(has_text="invariants_relation")
+        checks["relation_default"] = "primary" in relation.inner_text()
+        worker = diagnostics.locator("li").filter(has_text="sandbox_worker")
+        checks["sandbox_preview"] = all(
+            name in worker.inner_text() for name in ("default", "helper-a", "helper-b")
+        )
         edit.click()
         sandbox = page.locator("#mr-profile-cat-sandbox_worker")
-        relation = page.locator("#mr-profile-cat-invariants_relation")
         expect(sandbox).to_be_visible()
         primary = sandbox.locator("select").first.bounding_box()
         backup = sandbox.locator("select").last.bounding_box()
@@ -79,16 +86,13 @@ def main():
         else:
             checks["stacked_pair"] = backup["y"] >= primary["y"] + primary["height"] + 8
         monologue = page.locator("#mr-profile-cat-monologue")
-        expect(monologue.locator("summary")).to_have_text("前置独白")
+        expect(monologue.locator(".mr-purpose")).to_have_text("前置独白")
         expect(monologue.locator("select").first).to_have_value("")
         expect(monologue.locator("select").first.locator("option:checked")).to_have_text("继承")
-        monologue.locator("summary").press("Enter")
-        expect(monologue).to_contain_text("默认预设 → 聊天回复 → 首个预设")
-        checks["monologue_help"] = "回复前的内心独白" in monologue.inner_text()
-        checks["sandbox_preview"] = all(
-            name in sandbox.locator("label:first-child small").inner_text() for name in ("default", "helper-a", "helper-b")
+        expect(page.locator("#mr-profile-categories :is(details,summary,small,code)")).to_have_count(0)
+        expect(page.locator("#mr-profile-categories .mr-purpose")).to_have_count(
+            page.locator("#mr-profile-categories .pk-profile-cat-grid").count()
         )
-        checks["relation_default"] = "primary" in relation.locator("label:first-child small").inner_text()
         page.locator("#mr-profile-cat-select-summary").select_option("helper-a")
         with page.expect_response(lambda r: r.url.endswith(endpoint) and r.request.method == "PUT") as sent:
             page.locator('[data-action="submitProfileModal"]').click()
@@ -97,8 +101,10 @@ def main():
         page.reload()
         page.locator("#auth-overlay").wait_for(state="hidden")
         open_routes(page)
+        diagnostics.locator("summary").click()
+        checks["relation_summary"] = "helper-a" in relation.inner_text()
         edit.click()
-        checks["relation_summary"] = "helper-a" in relation.locator("label:first-child small").inner_text()
+        expect(page.locator("#mr-profile-cat-select-summary")).to_have_value("helper-a")
         actual = resolve_category_info("invariants_relation", char_id="fixture_a")
         checks["summary_consumer"] = actual["effective_preset"] == "helper-a"
         cfg = m.disk()["model_presets"]

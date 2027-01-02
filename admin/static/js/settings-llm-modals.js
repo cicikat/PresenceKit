@@ -241,23 +241,11 @@ function openProfileModal(name) {
   const catsEl = document.getElementById('mr-profile-categories');
   const primaryLabel = designText('主模型', 'Primary');
   const backupLabel = designText('备用模型', 'Backup');
-  const chain = cat => {
-    const defaults = designText('默认预设', 'Default preset');
-    const chat = mrPurpose('chat');
-    const intent = mrPurpose('intent');
-    const tail = designText('首个预设', 'First preset');
-    if (['role_helper', 'tool_executor', 'voice_judge'].includes(cat)) return '';
-    const order = ['ime_judge', 'minecraft_reaction'].includes(cat)
-      ? [mrPurpose('sensor_judge'), intent, chat, defaults]
-      : ['sensor_judge', 'scenario_reconcile'].includes(cat)
-        ? [intent, chat, defaults]
-        : cat === 'invariants_relation' ? [mrPurpose('summary'), defaults, chat] : [defaults, chat];
-    return designText('留空时：', 'When empty: ') + [...order, tail].join(' → ');
-  };
   catsEl.innerHTML = `<div class="mr-columns" aria-hidden="true">
     <strong>${designText('用途', 'Purpose')}</strong><strong>${primaryLabel}</strong><strong>${backupLabel}</strong>
   </div>` + MR_CATEGORIES.map(cat => `
     <div class="pk-profile-cat-grid" id="mr-profile-cat-${cat}" tabindex="-1">
+      <span class="mr-purpose">${mrPurpose(cat)}</span>
       <label class="field">
         <span>${primaryLabel}</span>
         <select aria-label="${mrPurpose(cat)} · ${primaryLabel}" id="mr-profile-cat-select-${cat}">
@@ -272,76 +260,13 @@ function openProfileModal(name) {
           ${presetNames.filter(p => _mrData.presets[p].api_protocol !== 'systemone').map(p => `<option value="${escapeHtml(p)}" ${existingFallback[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
         </select>
       </label>
-      <details>
-        <summary>${mrPurpose(cat)}</summary>
-        <div${['role_helper','tool_executor'].includes(cat) ? ` data-i18n="routing.category.${cat}"` : ''}>${designText(...MR_PURPOSES[cat].slice(2))}</div>
-        <div>${chain(cat)}</div>
-        <code>${cat}</code>
-      </details>
     </div>
   `).join('');
-  const decisionHintUpdates = [];
-  for (const cat of MR_CATEGORIES) {
-    const primary = document.getElementById(`mr-profile-cat-select-${cat}`);
+  for (const cat of ['tool_executor', 'role_helper']) {
     const fallback = document.getElementById(`mr-profile-fallback-${cat}`);
-    if (cat === 'tool_executor' || cat === 'role_helper') {
-      fallback.value = '';
-      fallback.disabled = true;
-      fallback.parentElement.hidden = true;
-      continue;
-    }
-    const hint = document.createElement('small');
-    primary.parentElement.appendChild(hint);
-    const protocolInfo = document.createElement('div');
-    document.querySelector(`#mr-profile-cat-${cat} details`).append(protocolInfo);
-    const update = () => {
-      if (cat === 'sandbox_worker' || cat === 'invariants_relation') {
-        const scope = cat === 'sandbox_worker' ? _mrData.active_routing : existingName;
-        const published = _mrData.routing_effective?.[scope]?.[cat];
-        if (!published) {
-          hint.textContent = t('g2.09.pending', '保存后显示实际连接');
-          return;
-        }
-        const names = {profile:published.effective_profile, preset:published.effective_preset,
-                       backup:published.fallback_preset || t('routing.fallback.off', '关闭')};
-        hint.textContent = cat === 'sandbox_worker'
-          ? t('g2.09.sandbox', '当前全局 {profile} · 主 {preset} · 备 {backup}', names)
-          : t('g2.09.relation', '已保存方案：{preset} · 备 {backup}', names);
-        return;
-      }
-      hint.textContent = '';
-      protocolInfo.textContent = '';
-      const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
-      if (cat === 'voice_judge' && !primary.value) {
-        return;
-      }
-      const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
-        ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
-        : cat === 'sensor_judge' || cat === 'scenario_reconcile'
-          ? selected('intent') || selected('chat') || _mrData.default_preset
-          : _mrData.default_preset || selected('chat');
-      const effective = primary.value || inherited || presetNames[0];
-      const protocol = _mrData.presets[effective]?.api_protocol || 'chat_completions';
-      protocolInfo.textContent = designText('协议：', 'Protocol: ') + protocol;
-      if (protocol !== 'systemone') return;
-      hint.textContent = fallback.value
-        ? designText('Jev 失败时最多尝试一次文本兜底。', 'On Jev failure, at most one text fallback is attempted.')
-        : designText('Jev 不可用时无文本兜底。', 'No text fallback if Jev is unavailable.');
-      if (cat === 'ime_judge') {
-        hint.textContent += fallback.value
-          ? designText('备用模型补写摘要与依据，保留判断结果。', ' The backup adds a summary and rationale without changing the decision.')
-          : designText('缺少补写摘要与依据的文本预设，判断通过也无法入队。', ' No text preset for the summary and rationale. Approved items cannot be queued.');
-      }
-      if (cat === 'probe') {
-        hint.textContent += fallback.value
-          ? designText('备用模型补写开放参数。MCP、开放对象或超过 32 个选项时改用文本探针。', ' The backup fills open parameters and handles MCP, open objects or more than 32 options.')
-          : designText('缺少开放参数时会询问。MCP、开放对象或超过 32 个选项时需指定文本预设，否则不执行。', ' Missing open parameters prompt a question. MCP, open objects or more than 32 options require a text preset to run.');
-      }
-    };
-    decisionHintUpdates.push(update);
-    primary.addEventListener('change', () => decisionHintUpdates.forEach(fn => fn()));
-    fallback.addEventListener('change', () => decisionHintUpdates.forEach(fn => fn()));
-    update();
+    fallback.value = '';
+    fallback.disabled = true;
+    fallback.parentElement.hidden = true;
   }
   const modal = document.getElementById('mr-profile-modal');
   modal.classList.add('open');

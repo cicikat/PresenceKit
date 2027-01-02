@@ -123,8 +123,8 @@ def test_model_routing_page_exposes_profile_rename_delete_and_default_preset():
     assert "confirmDeleteProfile" in source
     assert 'value=""' in source.split('id="mr-profile-cat-select-${cat}"', 1)[1].split('</select>', 1)[0]
     assert "designText('继承', 'Inherit')" in source
-    assert "designText('默认预设', 'Default preset')" in source
-    assert "designText('首个预设', 'First preset')" in source
+    assert 'id="mr-active-routing-current"' in page
+    assert 'id="mr-default-current"' in page
 
 
 def test_model_routing_editor_exposes_rpg_kp_sensor_judge_and_prefixed_monologue():
@@ -137,7 +137,8 @@ def test_model_routing_editor_exposes_rpg_kp_sensor_judge_and_prefixed_monologue
     assert "'sensor_judge'" in categories
     assert "'monologue'" in categories
     assert "monologue: ['前置独白', 'Monologue'" in source
-    assert "回复前的内心独白" in source and "inner monologue before replying" in source
+    editor = source.split("function openProfileModal(name)", 1)[1].split("function closeProfileModal()", 1)[0]
+    assert "<details" not in editor and "<summary" not in editor
     # The editor still supports these routes without the separate category guide.
     assert 'id="mr-profiles-body"' in page
     assert 'data-action="openProfileModal"' in page
