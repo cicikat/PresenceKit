@@ -4,7 +4,19 @@
 
 ## 给施工 Agent 的硬指令
 
-**只解决用户指出的三类问题：常驻说明过多、控件与容器排版失效、不同页面同类布局不一致。禁止替用户做产品决策。**
+**冻结范围优先于本单所有整改要求。只在具体设置页、详情页及其表单、抽屉和弹窗内解决常驻说明过多、控件贴边或粘连、同类布局不一致的问题。禁止替用户做产品决策。**
+
+### 用户指定冻结区（只做回归检查）
+
+- [ ] 所有页面的侧边栏和顶部导航，含搜索、面包屑及主题、语言、字体控件。
+- [ ] 概览首页　`overview`
+- [ ] 八个模块首页　`module-persona`、`module-memory`、`module-workbench`、`module-services`、`module-devices`、`module-security`、`module-system`、`module-other`
+
+用户截图中的「Agent 工作台」就是 `module-workbench`。保留主视觉卡、运行链路、下方入口卡片及快捷操作的原样。以上冻结区一律不改文案、布局、留白、样式和交互。即使标题和卡片重复同一句简介，也不删、不折叠、不重排。点击入口后进入的具体设置内容才属于整改范围。
+
+禁止通过全局 CSS、共享组件、翻译键、文案覆盖或动态渲染间接改变冻结区。共用代码按具体设置页或详情组件限定生效范围，挂在页面外层的弹窗按弹窗自身限定。无法隔离的改动先留原样，记录后继续其他项。
+
+### 整改区执行规则
 
 1. 每项改动必须能对应本单列出的现象，或逐页核查时发现的同类问题。写清页面、具体控件、可见问题和修改结果。没有问题的页面保持原样。禁止为了“统一”重写所有页面。
 2. 只允许修改管理面板展示层、对应翻译、必要的静态资源版本和直接相关的验证。优先在 `admin/static/` 内复用现有组件。禁止改后端、接口契约、路由解析、模型选择、提示词、数据存储、桌面端、手机端及冻结的管理面板文档。禁止借机换框架、引入新依赖或重做主题。
@@ -52,12 +64,11 @@
 
 从 `admin/static/pages/model-routing.html`、`admin/static/index.html` 及 `admin/static/js/` 下的 `settings-llm-routing.js`、`settings-llm-modals.js`、`settings-conversation-thinking.js`、`memory-event-control.js` 追踪渲染。验证新建、编辑、取消、保存、重新打开、切换方案与默认预设。保持原有请求方法、路径、字段、空值语义和未编辑映射。
 
-### 全面板清单
+### 整改区核查清单
 
-以下为立项时 `admin/static/pages/` 的 36 个模板。每行逐个核对，不能只看模块首页。包括各自的抽屉、弹窗、动态表单、刷新后内容和空状态。共享外壳只核查本单涉及的展示问题。
+立项时 `admin/static/pages/` 共 36 个模板。上列 9 个首页仅做回归检查。以下 27 个模板逐个核查具体设置和详情内容，包括关联抽屉、弹窗、动态表单、刷新后内容和空状态。列入清单不代表必须修改。
 
-- [ ] 总览与入口　`overview`、`guide`、`setup`
-- [ ] 模块首页　`module-persona`、`module-memory`、`module-workbench`、`module-services`、`module-devices`、`module-security`、`module-system`、`module-other`
+- [ ] 指南与设置　`guide`、`setup`
 - [ ] 模型与服务　`model-routing`、`integrations`、`mcp`、`owner-turn-api`
 - [ ] 角色与创作　`character`、`character-behavior`、`character-cleanup`、`lorebook`、`dream-settings`
 - [ ] 功能与客户端　`feature-center`、`frozen-features`、`autonomy-settings`、`client-settings`、`game-hub`、`sandbox-tasks`
@@ -67,6 +78,8 @@
 重点复查 QQ 连接端口与保存按钮、公开资料与保存按钮、QZone 登录输入与更新按钮、记忆事件查询与搜索、视觉连接操作组、游戏采集操作组。对初筛发现的零间距先确认真实入口和控件用途，禁止机械拆开目录列表。
 
 ## 第四步　集中验证与交付
+
+**冻结区单独验收。** 集中验收时用相同的隔离数据、窗口尺寸、主题、语言和字体，对比施工前版本与修改后的侧边栏、顶部导航及 9 个首页。逐页比对截图、可见文案和入口行为，核对从详情页返回后样式仍保持原样。发现本次变更引起的差异时，收窄整改区的改动并复测，禁止改冻结区迁就新样式。未比对的项目标记未验证。
 
 1. 在同一单内完成实现后集中验证。按 [测试与合并约束](../docs/modules/system/testing-and-merge.md) 和 [开发环境说明](../docs/modules/system/dev-environment.md) 选取相关用例。执行 `tests/test_admin_navigation_ui.py`、`tests/test_admin_i18n_assets.py` 和 `tests/admin_architecture_gate.cjs`，复用 `tests/admin_g2_model_browser.py` 等相关浏览器覆盖。仅为遗漏的真实回归补最小断言。
 2. 按仓库缓存规则统一更新受影响的静态版本。用隔离数据挂载管理面板，硬刷新后从真实入口操作。禁止用生产数据、真实投递、真实外部调用或生产部署验收。静态模板扫描不能替代动态页面验收。
