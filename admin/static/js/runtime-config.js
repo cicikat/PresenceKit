@@ -50,8 +50,15 @@ async function loadStateAuthoritySettings() {
     document.getElementById('state-authority-hidden-gating').checked = Boolean(s.hidden_state.confidence_gating);
     document.getElementById('state-authority-hidden-min').value = s.hidden_state.min_confidence;
     document.getElementById('state-authority-semantic-min').value = s.recall.semantic_min_similarity;
-    document.getElementById('state-authority-shadow-effective').textContent = `effective: ${s.state_composer_shadow.effective_state}`;
-    document.getElementById('state-authority-apply-mode').textContent = `apply: ${s.apply_mode}`;
+    const state = s.state_composer_shadow.effective_state;
+    const shadow = {
+      disabled: designText('已关闭', 'Disabled'),
+      'enabled-for-all': designText('已全局开启', 'Enabled for all'),
+      'allowlist-active': designText('仅对白名单生效', 'Allowlist only'),
+    };
+    document.getElementById('state-authority-shadow-effective').textContent = shadow[state] || state;
+    document.getElementById('state-authority-apply-mode').textContent = s.apply_mode === 'hot_reload'
+      ? designText('保存后立即生效', 'Applies on save') : s.apply_mode;
   } catch (error) { toast(error.message, 'err'); }
 }
 

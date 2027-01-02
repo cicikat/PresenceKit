@@ -8,11 +8,11 @@
 <p class="muted" id="client-mobile-realtime-state"></p>
 <p id="client-state" role="status"></p><button class="btn btn-ghost btn-sm" data-action="loadClientSettings" data-i18n="common.refresh">刷新</button>
 </div></section>
-<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><div class="pk-detail-fields"><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label></div><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button>
+<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><div class="pk-detail-fields"><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label></div><div class="pk-detail-actions"><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button></div>
 </div></section>
 <section class="card" data-layout-key="client-qq-scope"><div class="cardhead"><h3>QQ · 回复范围</h3></div><div class="cardbody">
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only" data-i18n="readiness.only_reply_to_the_current_qq_conversation_default">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all" data-i18n="readiness.receive_broadcasts_from_all_channels_legacy_behavior">接收所有通道广播（旧行为）</option></select></label>
-  <button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_delivery_mode">保存 QQ 发送模式</button>
+  <div class="pk-detail-actions"><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_delivery_mode">保存 QQ 发送模式</button></div>
   <label class="checkbox-row"><input type="checkbox" id="client-qq_group" data-action="toggleClientChannel" data-action-args='["qq_group"]'><span>开启群聊回复</span> <small id="client-qq_group-state"></small></label>
   <h4 data-i18n="social.qq.limits">防刷屏额度（每分钟发送次数）</h4>
   <p data-i18n="social.qq.nolimit" class="muted">留空不额外限次。单群和全部群聊的额度同时生效。</p>
@@ -31,7 +31,7 @@
     <label class="field"><span data-i18n="social.qq.interests">兴趣</span><textarea rows="2" id="qq-profile-interests"></textarea></label>
     <label class="field"><span data-i18n="social.qq.stance">立场</span><textarea rows="2" id="qq-profile-stance"></textarea></label>
   </div>
-  <button data-i18n="social.qq.save" type="button" class="btn btn-primary" data-action="saveQQPolicy">保存额度与公开资料</button>
+  <div class="pk-detail-actions"><button data-i18n="social.qq.save" type="button" class="btn btn-primary" data-action="saveQQPolicy">保存额度与公开资料</button></div>
   <h4 data-i18n="social.qq.title">QQ 群收件范围</h4>
   <p class="muted" data-i18n="social.qq.note">OneBot 是第三方桥。只收不发需要单独授权。完全停止 QQ 时连接也会关闭。</p>
   <p class="muted" data-i18n="social.qq.risk">优先使用已授权的官方机器人。第三方桥即使限流也可能受限。</p>
@@ -62,11 +62,14 @@
 </details>
   <p id="qzone-events-state" class="i18n-raw" role="status"></p>
   <p id="qzone-state" class="i18n-raw" role="status"></p>
+  <div class="pk-detail-actions">
   <button class="btn btn-primary" data-action="saveQzoneSettings" data-i18n="readiness.save_qzone_settings">保存空间设置</button>
   <button class="btn btn-ghost" data-action="probeQzone">检查登录与连接（只读）</button>
+  </div>
+  <details class="pk-detail-support"><summary data-i18n="qzone.diagnostics">扫描与调用详情</summary><p id="qzone-diagnostics" class="i18n-raw"></p></details>
   <details class="pk-detail-support"><summary>Cookie 续期</summary>
   <button class="btn btn-ghost" data-action="syncQzoneNapcatCookie">从 NapCat 同步登录 Cookie</button>
-<label class="field"><span>QZone Cookie</span><input id="qzone-cookie" type="password" autocomplete="new-password"></label><button class="btn btn-ghost" data-action="loginQzoneCookie">更新登录 Cookie</button></details>
+<label class="field pk-mt-12"><span>QZone Cookie</span><input id="qzone-cookie" type="password" autocomplete="new-password"></label><div class="pk-detail-actions"><button class="btn btn-ghost" data-action="loginQzoneCookie">更新登录 Cookie</button></div></details>
 </div></section>
 <section class="card" data-layout-key="client-wechat"><div class="cardhead"><h3 data-i18n="wechat.title">个人微信</h3><button class="btn btn-ghost btn-sm" data-action="loadClientWechatSettings" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
   

@@ -239,83 +239,38 @@ function openProfileModal(name) {
   const existingFallback = (existingName && (_mrData.fallback_routes || {})[existingName]) || {};
   const presetNames = Object.keys(_mrData.presets || {});
   const catsEl = document.getElementById('mr-profile-categories');
-  catsEl.innerHTML = MR_CATEGORIES.map(cat => `
+  const primaryLabel = designText('主模型', 'Primary');
+  const backupLabel = designText('备用模型', 'Backup');
+  catsEl.innerHTML = `<div class="mr-columns" aria-hidden="true">
+    <strong>${designText('用途', 'Purpose')}</strong><strong>${primaryLabel}</strong><strong>${backupLabel}</strong>
+  </div>` + MR_CATEGORIES.map(cat => `
     <div class="pk-profile-cat-grid" id="mr-profile-cat-${cat}" tabindex="-1">
+      <span class="mr-purpose">${mrPurpose(cat)}</span>
       <label class="field">
-        <span>${escapeHtml(cat)} <span class="pk-muted-sm">${escapeHtml(['tool_executor', 'role_helper'].includes(cat) ? t('routing.category.' + cat, MR_CATEGORY_DESC[cat]) : MR_CATEGORY_DESC[cat] || '')}</span></span>
-        <select id="mr-profile-cat-select-${cat}">
-          <option value="">${['voice_judge', 'role_helper'].includes(cat) ? t('routing.helper.off', '关闭，不回退主模型') : cat === 'tool_executor' ? t('routing.executor.off', '不派单') : cat === 'minecraft_reaction' ? '（清除映射：走 sensor_judge → intent → chat）' : t('routing.clear_mapping', '（清除映射：走 default_preset → chat → 第一个 preset）')}</option>
+        <span>${primaryLabel}</span>
+        <select aria-label="${mrPurpose(cat)} · ${primaryLabel}" id="mr-profile-cat-select-${cat}">
+          <option value="">${['voice_judge', 'role_helper'].includes(cat) ? t('routing.helper.off', '关闭，不回退主模型') : cat === 'tool_executor' ? t('routing.executor.off', '不派单') : designText('继承', 'Inherit')}</option>
           ${presetNames.filter(p => (cat !== 'tool_executor' || (_mrData.presets[p].tool_call_mode || 'function_calling') === 'function_calling') && _mrData.presets[p].api_protocol !== 'systemone' || ['sensor_judge', 'detect_emotion', 'minecraft_reaction', 'voice_judge', 'ime_judge', 'probe', 'scenario_reconcile', 'letter_eval', 'invariants_relation'].includes(cat)).map(p => `<option value="${escapeHtml(p)}" ${existing[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
         </select>
       </label>
       <label class="field">
-        <span>${t('routing.fallback.preset', '兜底 Preset（可不选）')}</span>
-        <select id="mr-profile-fallback-${cat}">
+        <span>${backupLabel}</span>
+        <select aria-label="${mrPurpose(cat)} · ${backupLabel}" id="mr-profile-fallback-${cat}">
           <option value="">${t('routing.fallback.off', '关闭')}</option>
           ${presetNames.filter(p => _mrData.presets[p].api_protocol !== 'systemone').map(p => `<option value="${escapeHtml(p)}" ${existingFallback[cat] === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
         </select>
       </label>
     </div>
   `).join('');
-  const decisionHintUpdates = [];
-  for (const cat of MR_CATEGORIES) {
-    const primary = document.getElementById(`mr-profile-cat-select-${cat}`);
+  for (const cat of ['tool_executor', 'role_helper']) {
     const fallback = document.getElementById(`mr-profile-fallback-${cat}`);
-    if (cat === 'tool_executor' || cat === 'role_helper') {
-      fallback.value = '';
-      fallback.disabled = true;
-      fallback.parentElement.hidden = true;
-      continue;
-    }
-    const hint = document.createElement('small');
-    primary.parentElement.appendChild(hint);
-    const update = () => {
-      if (cat === 'sandbox_worker' || cat === 'invariants_relation') {
-        const scope = cat === 'sandbox_worker' ? _mrData.active_routing : existingName;
-        const published = _mrData.routing_effective?.[scope]?.[cat];
-        if (!published) {
-          hint.textContent = t('g2.09.pending', '保存后显示实际连接');
-          return;
-        }
-        const names = {profile:published.effective_profile, preset:published.effective_preset,
-                       backup:published.fallback_preset || t('routing.fallback.off', '关闭')};
-        hint.textContent = cat === 'sandbox_worker'
-          ? t('g2.09.sandbox', '当前全局 {profile} · 主 {preset} · 备 {backup}', names)
-          : t('g2.09.relation', '已保存方案：{preset} · 备 {backup}', names);
-        return;
-      }
-      const selected = key => document.getElementById(`mr-profile-cat-select-${key}`)?.value || '';
-      if (cat === 'voice_judge' && !primary.value) {
-        hint.textContent = t('routing.helper.off', '关闭，不回退主模型');
-        return;
-      }
-      const inherited = ['ime_judge', 'minecraft_reaction'].includes(cat)
-        ? selected('sensor_judge') || selected('intent') || selected('chat') || _mrData.default_preset
-        : cat === 'sensor_judge' || cat === 'scenario_reconcile'
-          ? selected('intent') || selected('chat') || _mrData.default_preset
-          : _mrData.default_preset || selected('chat');
-      const effective = primary.value || inherited || presetNames[0];
-      const protocol = _mrData.presets[effective]?.api_protocol || 'chat_completions';
-      hint.textContent = protocol === 'systemone'
-        ? `实际协议：systemone；${fallback.value ? '失败时最多尝试一次已配置文本兜底' : '未配兜底；Jev 不可用将按本用途失败语义处理'}。`
-        : `实际协议：${protocol}；沿用文本判断。`;
-      if (protocol === 'systemone' && cat === 'ime_judge') {
-        hint.textContent += fallback.value
-          ? ' 判断通过后，同一文本预设补写摘要与依据；不得改写判断。'
-          : ' 判断通过后需要文本预设补写摘要与依据；当前缺少文案预设，将记录失败且不入队。';
-      }
-      if (protocol === 'systemone' && cat === 'probe') {
-        hint.textContent += fallback.value
-          ? ' 开放参数由该文本预设补写；MCP、开放对象或超过32个选项时完整回落文本探针。'
-          : ' 开放参数缺失沿用询问；MCP、开放对象或超过32个选项时需要显式文本预设，否则不执行。';
-      }
-    };
-    decisionHintUpdates.push(update);
-    primary.addEventListener('change', () => decisionHintUpdates.forEach(fn => fn()));
-    fallback.addEventListener('change', () => decisionHintUpdates.forEach(fn => fn()));
-    update();
+    fallback.value = '';
+    fallback.disabled = true;
+    fallback.parentElement.hidden = true;
   }
-  document.getElementById('mr-profile-modal').classList.add('open');
+  const modal = document.getElementById('mr-profile-modal');
+  modal.classList.add('open');
+  modal.querySelector('.modal').scrollTop = 0;
 }
 function closeProfileModal() {
   document.getElementById('mr-profile-modal').classList.remove('open');

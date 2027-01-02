@@ -9,7 +9,7 @@
 <details class="pk-detail-support"><summary data-i18n="pk.detail.memory_experiments">记忆与状态实验</summary>
 <div class="card"><div class="cardhead"><h3>状态权威与记忆解释开关</h3><button class="btn btn-ghost btn-sm" data-action="loadStateAuthoritySettings">刷新</button></div><div class="cardbody">
 
-  <div class="config-item-meta"><span id="state-authority-shadow-effective">effective: -</span><span id="state-authority-apply-mode">apply: -</span></div>
+  <div class="config-item-meta"><span id="state-authority-shadow-effective"></span><span id="state-authority-apply-mode"></span></div>
   <h4>StatePacket 影子记录（观察用）</h4>
 
   <div class="form-row">
@@ -35,13 +35,13 @@
 
     <label class="field"><span data-i18n="pk.detail.semantic_threshold">纯语义召回最低相似度（0–1，0 不过滤）</span><input type="number" id="state-authority-semantic-min" min="0" max="1" step="0.05"></label>
   </details>
-  <button class="btn btn-primary btn-sm" data-action="saveStateAuthoritySettings" data-i18n="common.save">保存</button>
+  <button class="btn btn-primary btn-sm pk-mt-12" data-action="saveStateAuthoritySettings" data-i18n="common.save">保存</button>
 </div></div>
-<div class="card"><div class="cardhead"><h3>EventContext observer</h3><button class="btn btn-ghost btn-sm" data-action="loadEventContextObserverSettings" data-i18n="common.refresh">Refresh</button></div><div class="cardbody">
+<div class="card"><div class="cardhead"><h3 data-i18n="experiment.event_title">事件上下文观测</h3><button class="btn btn-ghost btn-sm" data-action="loadEventContextObserverSettings" data-i18n="common.refresh">Refresh</button></div><div class="cardbody">
 
-  <div class="config-item-meta"><span id="event-context-observer-effective">effective: -</span><span id="event-context-observer-state">state: -</span></div>
+  <div class="config-item-meta"><span id="event-context-observer-effective"></span><span id="event-context-observer-state"></span></div>
   <div class="form-row">
-    <label class="checkbox-row"><input type="checkbox" id="event-context-observer-enabled"><span>Enable observation</span></label>
+    <label class="checkbox-row"><input type="checkbox" id="event-context-observer-enabled"><span data-i18n="experiment.observe">开启观测</span></label>
   </div>
   <button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveEventContextObserverSettings" data-i18n="common.save">Save</button>
 </div></div>

@@ -26,3 +26,55 @@
 #center-tools-global { min-inline-size:0; border:0; margin:0; }
 #dream-edit-role, [data-running-role] { overflow-wrap:anywhere; min-width:0; }
 #feature-flag-context { max-width:100%; }
+
+#page-model-routing {
+  & .mr-choices > div { display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; min-width:0; }
+  & .mr-choices .field { flex:1 1 16rem; min-width:0; margin:0; }
+  & .mr-choices [role=status] { flex-basis:100%; }
+  & :is(.mr-choices, #mr-profiles-body, #mr-thinking-card, #mr-sandbox-card, #mr-active-character-routing-warning, #mr-event-proposer-route-status) { overflow-wrap:anywhere; }
+  & #mr-presets-body table { min-width:50rem; }
+  & #mr-profiles-body table { min-width:35rem; }
+  & [data-layout-key="model-vision"] .tbl-wrap:has(#vision-connections-body) table { min-width:48rem; }
+  & :is(#mr-presets-body,#mr-profiles-body,#vision-connections-body) td:last-child > .pk-row-center-wrap-md { white-space:normal; }
+  & #mr-thinking-fields > .field + .field,
+  & #mr-thinking-route, & [data-voice-preview] { margin-top:12px; }
+  & #ig-reference-file { min-width:0; max-width:100%; }
+  & #mr-profiles-body .badge { white-space:normal; }
+  & #mr-profiles-body details { margin-top:8px; }
+  & #mr-profiles-body summary { cursor:pointer; }
+  & #mr-sandbox-card .field { min-width:0; max-width:100%; }
+}
+#page-observe-vector .event-fields {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));
+  gap:12px;
+  & label { min-width:0; }
+}
+#mr-profile-modal {
+  & .modal { width:660px; overflow-wrap:anywhere; }
+  & :is(.mr-columns,.pk-profile-cat-grid) {
+    display:grid; grid-template-columns:126px repeat(2,minmax(0,1fr));
+    gap:12px; align-items:center; margin:0; padding-block:10px;
+  }
+  & .pk-profile-cat-grid { border-top:1px solid var(--pk-border); }
+  & .mr-purpose { font-weight:500; }
+  & .field { min-width:0; margin:0; }
+  & select { width:100%; min-width:0; max-width:100%; }
+  & .field[hidden] { display:none; }
+  & :is(select,input,button,.pk-profile-cat-grid):focus-visible { outline:2px solid var(--pk-accent); outline-offset:3px; }
+  @media(min-width:641px){ & .pk-profile-cat-grid > .field > span { display:none; } }
+  @media(max-width:640px){
+    & .modal { padding:18px; }
+    & .mr-columns { display:none; }
+    & .pk-profile-cat-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+  }
+}
+
+#page-observe-vector [data-layout-key="observe-memory-events"] .card > .cardbody:first-child { padding-top:16px; }
+#page-game-hub #setup-coplay-games-list input { min-width:0; }
+#page-client-settings #service-center-list > .card:has(> button + button) {
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 20px;
+}
+#page-frozen-features #obs-segment-enforce-card .admin-card-actions { gap:12px; }
+#page-frozen-features #obs-segment-enforce-card .pk-muted-sm { display:flex; align-items:center; gap:8px; }
+#page-frozen-features #obs-segment-enforce-min-len { margin-left:0; max-width:100%; }

@@ -2,28 +2,53 @@ let _mrData = { presets: {}, routing_profiles: {}, fallback_routes: {}, routing_
 let _mrEditingPresetName = null;
 let _mrEditingProfileName = null;
 const MR_CATEGORIES = ['chat', 'role_helper', 'tool_executor', 'sandbox_worker', 'intent', 'probe', 'summary', 'detect_emotion', 'consolidation', 'perform', 'monologue', 'sensor_judge', 'voice_judge', 'ime_judge', 'minecraft_reaction', 'scenario_reconcile', 'letter_eval', 'invariants_relation', 'event_edge_proposer', 'rpg_kp'];
-const MR_CATEGORY_DESC = {
-  role_helper: "角色用小模型 · 表情选图与资料整理",
-  tool_executor: '私聊多步只读查询，需原生工具调用。留空不派单。',
-  minecraft_reaction: 'Minecraft 快速动作判断：可选小模型 JSON 或 Jev 原生 systemone 预设；3秒总预算、零SDK重试，失败回到本地规则。未分配沿用 sensor_judge → intent → chat。主模型仍负责角色表达。',
-  voice_judge: '日常对话闭集判断，支持文本 JSON 或 Jev。未设置时关闭。',
-  ime_judge: 'IME 活动和有价值线索判断；可选轻量模型，未配置时沿用 sensor_judge / intent / chat',
-  sensor_judge: '后台 sensor 裁决；未配置时沿用 intent / chat。短超时、零 SDK 重试。',
-  scenario_reconcile: 'Scenario assistant-turn semantic stage reconciliation; conservative background call.',
-  letter_eval: '信件质量1–5分：可用文本或 Jev 原生 score；写信正文仍用文本模型。',
-  invariants_relation: '梦境观察关系：same / contradicts / different；未映射沿用 summary，提取观察正文仍用文本。',
-  event_edge_proposer: 'Bounded background proposal of unreviewed Memory Event relations; this never changes recall or facts.',
-  rpg_kp: 'RPG Dream 中立裁决（KP）；未配置时回退 chat。30 秒超时、零 SDK 重试。',
-  chat:           '角色的正式回复，用户实际看到的每一句话（建议配主力模型）',
-  sandbox_worker: '云沙盒子代理（第三层）的专属模型：独立子代理在隔离沙盒里跑多步工具循环（写脚本/抓取/调试），不带角色人设与记忆。建议配强 Tool Calling 与代码推理的模型；未配置时回退 default_preset → chat。单次 120 秒、总墙钟 900 秒。',
-  intent:         '判断要不要触发某个动作的轻量辅助判断（便宜模型即可）',
-  probe:          '每轮先判断要不要调用工具的轻量探针（便宜模型即可）',
-  summary:        '生成摘要，如压缩长对话/总结一局陪玩（便宜模型即可）',
-  detect_emotion: '发送后的事件认知评价与混合情绪（含独立爱意探针，支持闭合决策模型）',
-  consolidation:  '短期记忆整理沉淀为长期记忆等后台整理（便宜模型即可）',
-  perform:        '回复文字映射成动作/表情演出指令（仅开启该功能时用到）',
-  monologue:      '前置独白（说话前的内心独白草稿；仅开启思考链功能时用到。未单独映射时按 default_preset → chat → 第一个 preset 解析）',
+const MR_PURPOSES = {
+  chat: ['聊天回复', 'Chat'],
+  role_helper: ['角色助手', 'Character helper'],
+  tool_executor: ['工具执行', 'Tool execution'],
+  sandbox_worker: ['云沙盒子代理', 'Sandbox worker'],
+  intent: ['意图判断', 'Intent'],
+  probe: ['工具探针', 'Tool probe'],
+  summary: ['摘要', 'Summary'],
+  detect_emotion: ['情绪识别', 'Emotion detection'],
+  consolidation: ['记忆整理', 'Memory consolidation'],
+  perform: ['动作与表情', 'Performance'],
+  monologue: ['前置独白', 'Monologue'],
+  sensor_judge: ['感知判断', 'Sensor decisions'],
+  voice_judge: ['日常对话判断', 'Conversation decisions'],
+  ime_judge: ['输入法线索', 'IME signals'],
+  minecraft_reaction: ['Minecraft 快速动作', 'Minecraft reactions'],
+  scenario_reconcile: ['场景校对', 'Scene review'],
+  letter_eval: ['信件评分', 'Letter rating'],
+  invariants_relation: ['梦境观察关系', 'Dream observations'],
+  event_edge_proposer: ['记忆事件关联', 'Memory event links'],
+  rpg_kp: ['RPG 梦境裁决', 'RPG adjudication'],
 };
+
+function mrPurpose(cat) {
+  const entry = MR_PURPOSES[cat];
+  return entry ? designText(entry[0], entry[1]) : cat;
+}
+
+function mrRefusal(code) {
+  const reasons = {
+    unknown_preset: designText('预设不存在', 'Preset not found'),
+    same_as_primary: designText('与主模型相同', 'Same as primary'),
+    unknown_profile: designText('方案不存在', 'Profile not found'),
+  };
+  return reasons[code] || code;
+}
+
+function mrTrackChoice(select, statusId, current) {
+  const status = document.getElementById(statusId);
+  const update = () => {
+    status.hidden = select.value === current;
+    status.textContent = status.hidden ? '' : designText('当前生效：', 'In effect: ') +
+      (current || designText('未设置', 'Not set'));
+  };
+  select.onchange = update;
+  update();
+}
 
 function _renderActiveCharacterRoutingWarning(override) {
   const el = document.getElementById('mr-active-character-routing-warning');
@@ -40,10 +65,10 @@ function _renderActiveCharacterRoutingWarning(override) {
   const scenarioPreset = String(override.resolved_scenario_reconcile_preset || '');
   el.textContent = t(
     'dynamic.routing.active_character_override_v2',
-    'Active character {character} is pinned to routing profile {profile} (chat -> {preset}; scenario_reconcile -> {scenarioPreset}).',
+    'Active character {character} is pinned to routing profile {profile} (chat -> {preset}; scene review -> {scenarioPreset}).',
     { character, profile, preset, scenarioPreset },
   );
-  el.style.display = '';
+  el.style.display = 'block';
 }
 
 window.addEventListener('admin-language-changed', () => {
@@ -62,9 +87,9 @@ async function loadModelRouting() {
 
     const sel = document.getElementById('mr-active-routing-select');
     sel.innerHTML = Object.keys(data.routing_profiles || {}).map(name =>
-      `<option value="${name}" ${name === data.active_routing ? 'selected' : ''}>${name}</option>`
+      `<option value="${escapeHtml(name)}" ${name === data.active_routing ? 'selected' : ''}>${escapeHtml(name)}</option>`
     ).join('');
-    document.getElementById('mr-active-routing-current').textContent = `当前: ${data.active_routing}`;
+    mrTrackChoice(sel, 'mr-active-routing-current', data.active_routing);
     const defaultSel = document.getElementById('mr-default-preset-select');
     if (defaultSel) {
       const currentDefault = data.default_preset || '';
@@ -72,6 +97,7 @@ async function loadModelRouting() {
         Object.keys(data.presets || {}).filter(name => data.presets[name].api_protocol !== 'systemone').map(name =>
           `<option value="${escapeHtml(name)}" ${name === currentDefault ? 'selected' : ''}>${escapeHtml(name)}</option>`
         ).join('');
+      mrTrackChoice(defaultSel, 'mr-default-current', currentDefault);
     }
     _renderActiveCharacterRoutingWarning(data.active_character_routing);
 
@@ -80,7 +106,7 @@ async function loadModelRouting() {
     _renderSandboxWorkerCard(data);
     if (typeof loadLlmFailoverStats === 'function') loadLlmFailoverStats();
   } catch (e) {
-    _renderActiveCharacterRoutingWarning(null);
+    _renderActiveCharacterRoutingWarning(_mrData.active_character_routing);
     document.getElementById('mr-presets-body').innerHTML = `<div class="empty">加载失败: ${e.message}</div>`;
     document.getElementById('mr-profiles-body').innerHTML = '';
   }
@@ -113,7 +139,7 @@ function _renderSandboxWorkerCard(data) {
     `${t('routing.sandbox.effective_preset', '实际命中 Preset')}: ${eff.effective_preset || '-'} · ${t('routing.sandbox.effective_model', '实际模型')}: ${eff.model || '-'}`,
   ];
   if (eff.fallback_refused_reason) {
-    lines.push(t('routing.sandbox.fallback_refused', '兜底未生效：{reason}', { reason: eff.fallback_refused_reason }));
+    lines.push(t('routing.sandbox.fallback_refused', '兜底未生效：{reason}', { reason: mrRefusal(eff.fallback_refused_reason) }));
   } else if (eff.fallback_preset) {
     lines.push(t('routing.sandbox.fallback_line', '失败兜底：{preset}', { preset: eff.fallback_preset }));
   } else {
@@ -145,7 +171,7 @@ async function _putSandboxWorkerRouting(primary, fallbackPreset, successKey, suc
     if (statusEl) statusEl.textContent = '';
     loadModelRouting();
   } catch (e) {
-    const msg = t('routing.sandbox.save_failed', '保存 sandbox_worker 路由失败：{error}', { error: e.message });
+    const msg = t('routing.sandbox.save_failed', '保存云沙盒子代理路由失败：{error}', { error: e.message });
     toast(msg, 'err');
     if (statusEl) statusEl.textContent = msg;
   }
@@ -155,7 +181,7 @@ async function saveSandboxWorkerRouting() {
   const primarySel = document.getElementById('mr-sandbox-primary');
   const fallbackSel = document.getElementById('mr-sandbox-fallback');
   if (!primarySel || !fallbackSel) return;
-  await _putSandboxWorkerRouting(primarySel.value, fallbackSel.value, 'routing.sandbox.saved', 'sandbox_worker 路由已保存到方案「{profile}」');
+  await _putSandboxWorkerRouting(primarySel.value, fallbackSel.value, 'routing.sandbox.saved', '云沙盒子代理路由已保存到方案「{profile}」');
 }
 
 async function resetSandboxWorkerRouting() {
@@ -167,10 +193,10 @@ async function switchActiveRouting() {
   if (!active_routing) return;
   try {
     await api('PUT', '/model-presets/active-routing', { active_routing });
-    toast(`已切换到路由方案 '${active_routing}'`, 'ok');
+    toast(designText(`已切换到路由方案 '${active_routing}'`, `Active profile: ${active_routing}`), 'ok');
     loadModelRouting();
   } catch (e) {
-    toast('切换失败: ' + e.message, 'err');
+    toast(designText('切换失败: ', 'Switch failed: ') + e.message, 'err');
   }
 }
 
@@ -179,10 +205,10 @@ async function saveDefaultPreset() {
   if (!sel) return;
   try {
     await api('PUT', '/model-presets/default-preset', { default_preset: sel.value });
-    toast(sel.value ? `默认 preset 已设为 '${sel.value}'` : '已清除默认 preset', 'ok');
+    toast(sel.value ? designText(`默认预设已设为 '${sel.value}'`, `Default preset: ${sel.value}`) : designText('已清除默认预设', 'Default preset cleared'), 'ok');
     loadModelRouting();
   } catch (e) {
-    toast('保存默认 preset 失败: ' + e.message, 'err');
+    toast(designText('保存默认预设失败: ', 'Could not save default preset: ') + e.message, 'err');
   }
 }
 
@@ -200,11 +226,11 @@ function _renderPresetsTable(presets) {
         <td><span class="badge">${escapeHtml(p.api_protocol || 'chat_completions')}</span></td>
         <td><code style="font-family:var(--mono);font-size:12px">${escapeHtml(p.model || '')}</code></td>
         <td style="font-size:12px;color:var(--muted)">${escapeHtml(p.base_url || '')}</td>
-        <td style="white-space:nowrap">
+        <td><div class="pk-row-center-wrap-md">
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="testPreset">测试</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="openPresetModal" data-action-args='${escapeHtml(JSON.stringify([name]))}'>编辑</button>
           <button class="btn btn-ghost btn-sm" data-preset-name="${escapedName}" data-action="confirmDeletePreset" data-action-args='${escapeHtml(JSON.stringify([name]))}'>删除</button>
-        </td>
+        </div></td>
       </tr>
       <tr class="mr-test-row" style="display:none"><td colspan="6" style="font-size:12px" data-preset-test-result></td></tr>
     `;
@@ -226,28 +252,35 @@ function _renderProfilesTable(profiles, presets, fallbackRoutes, routingEffectiv
     const profile = profiles[name] || {};
     const fallback = fallbacks[name] || {};
     const categoryLabel = cat => cat === 'sandbox_worker' && name !== effective[name]?.sandbox_worker?.effective_profile
-      ? t('g2.09.inactive', 'sandbox_worker（切为全局后）') : cat;
+      ? t('g2.09.inactive', '云沙盒子代理（切为全局后）') : mrPurpose(cat);
     const chips = Object.entries(profile).map(([cat, preset]) => {
       const fb = fallback[cat] || '';
       const fbLabel = fb ? ` / ${escapeHtml(fb)}` : '';
       return `<span class="badge pk-m-xs">${escapeHtml(categoryLabel(cat))}→${escapeHtml(preset)}${fbLabel}</span>`;
     }).join('');
     const extraFallback = Object.entries(fallback).filter(([cat]) => !profile[cat]).map(([cat, preset]) =>
-      `<span class="badge pk-m-xs">${escapeHtml(categoryLabel(cat))}→${t('routing.fallback.off', '关闭')} / ${escapeHtml(preset)}</span>`
+      `<span class="badge pk-m-xs">${escapeHtml(categoryLabel(cat))}→${escapeHtml(effective[name]?.[cat]?.effective_preset || (['voice_judge','role_helper','tool_executor'].includes(cat) ? t('routing.fallback.off', '关闭') : designText('继承', 'Inherit')))} / ${escapeHtml(preset)}</span>`
     ).join('');
     const escapedName = escapeHtml(name);
-    const refused = Object.values(effective[name] || {}).filter(info => info && info.fallback_refused_reason);
+    const diagnostics = Object.entries(effective[name] || {}).map(([cat, info]) => {
+      if (!info) return '';
+      const values = [cat, info.effective_profile, info.source, info.effective_preset, info.model,
+        info.api_protocol, info.fallback_preset, info.fallback_refused_reason].filter(Boolean);
+      return `<li>${escapeHtml(mrPurpose(cat))} · ${escapeHtml(values.join(' · '))}</li>`;
+    }).join('');
+    const refused = Object.entries(effective[name] || {}).filter(([, info]) => info?.fallback_refused_reason);
     const refuseHint = refused.length
-      ? `<div class="pk-muted-sm">${escapeHtml(t('routing.fallback.refused', '有 {count} 项兜底未生效', {count: refused.length}))}</div>`
+      ? `<div class="pk-muted-sm">${escapeHtml(t('routing.fallback.refused', '有 {count} 项兜底未生效', {count: refused.length}))} · ${escapeHtml(refused.map(([cat, info]) => mrPurpose(cat) + ' · ' + mrRefusal(info.fallback_refused_reason)).join(' / '))}</div>`
       : '';
+    const details = diagnostics ? `<details><summary>${designText('路由诊断', 'Routing details')}</summary><ul>${diagnostics}</ul></details>` : '';
     return `
       <tr>
-        <td><strong>${escapedName}</strong>${name === _mrData.active_routing ? ' <span class="badge badge-success">生效中</span>' : ''}</td>
-        <td>${chips}${extraFallback}${refuseHint}</td>
-        <td class="pk-nowrap">
+        <td><strong>${escapedName}</strong>${name === _mrData.active_routing ? ` <span class="badge badge-success">${designText('生效中', 'Active')}</span>` : ''}</td>
+        <td>${chips}${extraFallback}${refuseHint}${details}</td>
+        <td><div class="pk-row-center-wrap-md">
           <button class="btn btn-ghost btn-sm" data-profile-name="${escapedName}" data-action="openProfileModal">${t('common.edit', '编辑')}</button>
           <button class="btn btn-ghost btn-sm" data-profile-name="${escapedName}" data-action="confirmDeleteProfile">${t('common.delete', '删除')}</button>
-        </td>
+        </div></td>
       </tr>
     `;
   }).join('');
