@@ -12,6 +12,15 @@ router = APIRouter()
 router.include_router(social_review.router)
 
 
+BRIDGE_DEFAULTS = {"host": "127.0.0.1", "port": 3001, "scheme": "ws", "path": "/"}
+
+
+@router.post("/settings/clients/qq-test")
+async def test_qq_connection(auth=Depends(require_scopes("admin"))):
+    from core.qq_adapter import probe_bridge
+    return await probe_bridge(get_config().get("qq") or {})
+
+
 class QQLimits(BaseModel, extra="forbid"):
     owner: StrictInt | None = Field(None, gt=0)
     group: StrictInt | None = Field(None, gt=0)
@@ -33,6 +42,12 @@ class ClientSettings(BaseModel):
     desktop: bool | None = None
     mobile: bool | None = None
     mobile_realtime: bool | None = None
+    qq_expected_account: str | None = Field(None, pattern=r"^([1-9][0-9]*)?$")
+    qq_bridge: Literal["napcat", "llbot", "onebot"] | None = None
+    qq_scheme: Literal["ws", "wss"] | None = None
+    qq_path: str | None = Field(None, pattern=r"^/[^?#\s]*$")
+    qq_access_token: str | None = Field(None, pattern=r"^[^\r\n]*$")
+    standalone_mode: bool | None = None
     qq_host: str | None = Field(default=None, min_length=1, max_length=253, pattern=r"^[a-zA-Z0-9._:-]+$")
     qq_port: int | None = Field(default=None, ge=1, le=65535)
     qq_outbound_mode: Literal['reply_only', 'muted', 'all'] | None = None
@@ -61,6 +76,12 @@ async def get_settings(auth=Depends(require_scopes("admin"))):
     return {"qq_limits": qq.get("limits") or {}, "qq_profile": {**profile, "character": character},
             "qq_guard": guard, "qq_social": social.rows() if social else [], "clients": result, "mobile_realtime": {"enabled": bool(cfg.get("mobile_realtime", {}).get("enabled", True)),
             "effective": realtime_enabled(), "mode": "final_only", "default": True},
+            "qq_expected_account": str(qq.get("expected_account") or ""),
+            "qq_bridge": qq.get("bridge", "napcat"),
+            "qq_scheme": qq.get("scheme", "ws"),
+            "qq_path": qq.get("path", "/"),
+            "qq_token_set": bool(qq.get("access_token")),
+            "qq_account": qq_adapter._self_id if result["qq"]["connected"] else "",
             "qq_host": cfg.get("qq", {}).get("host", "127.0.0.1"),
             "qq_port": cfg.get("qq", {}).get("port", 3001),
             "standalone_mode": bool(cfg.get("standalone_mode", False)),
@@ -90,10 +111,18 @@ async def put_settings(body: ClientSettings, auth=Depends(require_scopes("admin"
         value = getattr(body, name)
         if value is not None:
             cfg.setdefault("client_channels", {})[name] = value
-    for key in ("host", "port", "outbound_mode"):
+    if body.standalone_mode is not None:
+        cfg["standalone_mode"] = body.standalone_mode
+    qq = cfg.setdefault("qq", {})
+    previous = tuple(qq.get(k, d) for k, d in BRIDGE_DEFAULTS.items())
+    for key in (*BRIDGE_DEFAULTS, "expected_account", "bridge", "outbound_mode"):
         value = getattr(body, "qq_" + key)
         if value is not None:
             cfg.setdefault("qq", {})[key] = value
+    if body.qq_access_token is not None:
+        qq["access_token"] = body.qq_access_token
+    elif qq.get("access_token") and previous != tuple(qq.get(k, d) for k, d in BRIDGE_DEFAULTS.items()):
+        raise HTTPException(400, "Re-enter or clear the OneBot token when changing the endpoint")
     write_config_file(get_config_path(), cfg)
     reload_config()
     from core.qq_service import get_service

@@ -29,12 +29,21 @@ function onVisionProviderChange() {
   if (section?.getClientRects().length) discoverVisionModels().catch(() => {});
 }
 
+let visionDiscoveryRevision = 0;
 async function discoverVisionModels() {
+  const revision = ++visionDiscoveryRevision;
   const status = document.getElementById('vision-model-discovery-status');
-  if (status) status.textContent = '读取中…';
   const base_url = document.getElementById('vision-base-url').value.trim();
+  if (status) status.textContent = base_url ? '读取中…' : '';
   if (!base_url) return;
-  const r = await api('POST', '/model-presets/discover', {base_url, api_key: document.getElementById('vision-api-key').value.trim(), api_protocol: document.getElementById('vision-api-protocol').value});
+  let r;
+  try {
+    r = await api('POST', '/model-presets/discover', {base_url, api_key: document.getElementById('vision-api-key').value.trim(), api_protocol: document.getElementById('vision-api-protocol').value});
+  } catch (error) {
+    if (revision === visionDiscoveryRevision && status) status.textContent = error.message;
+    return;
+  }
+  if (revision !== visionDiscoveryRevision) return;
   const list = document.getElementById('vision-model-options');
   if (list && Array.isArray(r.models)) list.innerHTML = r.models.map(m => `<option value="${escapeHtml(typeof m === 'string' ? m : m.id || '')}"></option>`).join('');
   if (status) status.textContent = `已读取 ${Array.isArray(r.models) ? r.models.length : 0} 个模型，可手动填写`;
@@ -46,10 +55,11 @@ async function loadVisionParams() {
   try {
     const data = await api('GET', '/vision-params');
     _visionConnections.general = data;
+    document.getElementById('vision-provider').onchange = onVisionProviderChange;
+    if (document.getElementById('vision-image-editor')?.classList.contains('open')) return;
     document.getElementById('vision-enabled').checked = data.enabled;
     const provider = data.provider || 'gemini';
     document.getElementById('vision-provider').value = provider;
-    document.getElementById('vision-provider').onchange = onVisionProviderChange;
     document.getElementById('vision-base-url').value = data.base_url || '';
     document.getElementById('vision-api-protocol').value = data.api_protocol || 'chat_completions';
     onVisionProviderChange();
@@ -102,12 +112,15 @@ async function loadImageRecognition() {
   try {
     const data = await api('GET', '/image-recognition');
     _visionConnections.ocr = data;
-    for (const [id, key] of Object.entries({
-      'image-recognition-mode': 'mode', 'ocr-provider': 'provider', 'ocr-protocol': 'api_protocol',
-      'ocr-model': 'model', 'ocr-base-url': 'base_url', 'ocr-endpoint': 'endpoint_url',
-    })) document.getElementById(id).value = data[key] || '';
-    document.getElementById('ocr-api-key').value = '';
-    document.getElementById('ocr-key-state').textContent = data.has_api_key ? '密钥已配置' : '密钥未配置';
+    document.getElementById('image-recognition-mode').value = data.mode || '';
+    if (!document.getElementById('vision-image-editor')?.classList.contains('open')) {
+      for (const [id, key] of Object.entries({
+        'ocr-provider': 'provider', 'ocr-protocol': 'api_protocol',
+        'ocr-model': 'model', 'ocr-base-url': 'base_url', 'ocr-endpoint': 'endpoint_url',
+      })) document.getElementById(id).value = data[key] || '';
+      document.getElementById('ocr-api-key').value = '';
+      document.getElementById('ocr-key-state').textContent = data.has_api_key ? '密钥已配置' : '密钥未配置';
+    }
     document.getElementById('image-recognition-state').textContent =
       `普通聊天图片用途：${data.mode === 'ocr' ? 'OCR 文字提取' : '图片理解'} · ${data.effective ? '配置就绪，未验证服务连接' : '配置不完整或未启用'}`;
     document.getElementById('ocr-protocol').onchange = renderOcrProtocol;

@@ -63,6 +63,20 @@ async function loadClientSettings() {
       document.getElementById('client-' + name).checked =
         Boolean(clients.clients[name]?.enabled ?? _clientFlags[name]?.enabled);
     }
+    const field = key => document.getElementById('client-qq-' + key);
+    field('expected').value = clients.qq_expected_account || '';
+    field('bridge').value = clients.qq_bridge || 'napcat';
+    field('scheme').value = clients.qq_scheme || 'ws';
+    field('path').value = clients.qq_path || '/';
+    field('token').value = '';
+    const en = document.documentElement.lang.startsWith('en');
+    field('token').placeholder = clients.qq_token_set
+      ? (en ? 'Saved · leave blank to keep' : '已设置，留空保留') : (en ? 'Unset' : '未设置');
+    field('clear').checked = false;
+    document.getElementById('client-standalone').checked = Boolean(clients.standalone_mode);
+    const qqState = clients.clients.qq;
+    field('status').textContent = [qqState.effective_state, clients.qq_account && 'QQ ' + clients.qq_account,
+      qqState.last_error, qqState.retry_delay && qqState.retry_delay + (en ? 's until retry' : 's 后重试')].filter(Boolean).join(' · ');
     document.getElementById('client-qq-host').value = clients.qq_host;
     document.getElementById('client-qq-port').value = clients.qq_port;
     document.getElementById('client-qq-outbound').value = clients.clients.qq.outbound_mode || 'reply_only';
@@ -87,9 +101,31 @@ async function toggleClientChannel(name) {
   finally { input.disabled = false; await loadClientSettings(); }
 }
 
+async function testClientQQConnection() {
+  const status = document.getElementById('client-qq-status');
+  const en = document.documentElement.lang.startsWith('en');
+  status.textContent = en ? 'Checking login…' : '正在查询登录账号…';
+  try {
+    const result = await api('POST', '/settings/clients/qq-test', {});
+    if (result.error === 'OneBotAccountMismatch') {
+      status.textContent = (en ? 'Wrong bot account · signed in as ' : '登录账号与绑定不符，当前 QQ 为 ') + result.account;
+      return;
+    }
+    status.textContent = result.ok ? (en ? 'Connected · QQ ' : '测试成功 · QQ ') + result.account
+      : (en ? 'Test failed · ' : '测试失败 · ') + result.error;
+  } catch (error) { status.textContent = error.message; }
+}
+
 async function saveClientConnection() {
   try {
     const result = await api('PUT', '/settings/clients', {
+      qq_expected_account: document.getElementById('client-qq-expected').value.trim(),
+      qq_bridge: document.getElementById('client-qq-bridge').value,
+      qq_scheme: document.getElementById('client-qq-scheme').value,
+      qq_path: document.getElementById('client-qq-path').value.trim() || '/',
+      qq_access_token: document.getElementById('client-qq-clear').checked ? '' :
+        (document.getElementById('client-qq-token').value.trim() || undefined),
+      standalone_mode: document.getElementById('client-standalone').checked,
       qq_host: document.getElementById('client-qq-host').value.trim(),
       qq_port: Number(document.getElementById('client-qq-port').value),
       qq_outbound_mode: document.getElementById('client-qq-outbound').value,

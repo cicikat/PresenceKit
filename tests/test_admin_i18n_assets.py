@@ -197,8 +197,10 @@ def test_status_page_and_feature_flags_use_semantic_i18n_keys():
     ):
         assert f'data-i18n="{key}"' in tts_config
 
-    for key in ("status.vision.title",):
+    for key in ("routing.images_heading", "routing.image_presets", "routing.image_profiles", "embed.dim"):
         assert f'data-i18n="{key}"' in routing
+    for key in ("routing.preset.modal_new", "dynamic.routing.edit_preset"):
+        assert f"t('{key}'" in index
 
     assert "t('flag.' + name, item.label)" in index
     for flag in (

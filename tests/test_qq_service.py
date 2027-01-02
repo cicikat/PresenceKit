@@ -195,19 +195,24 @@ async def test_real_socket_reconnect_and_close_bypass_proxy(config, monkeypatch)
         sessions.append(kwargs)
         return original_session(**kwargs)
 
+    # A changed token must replace the live socket, including on a tunnel path.
+    handshakes = []
+
     async def bridge(request):
+        handshakes.append((request.path, request.headers.get('Authorization')))
         ws = web.WebSocketResponse()
         await ws.prepare(request)
         await arrived.put(True)
         async for frame in ws:
             payload = json.loads(frame.data)
             if payload['action'] == 'get_login_info':
-                await ws.send_json({'status': 'ok', 'echo': 'get_self_id', 'data': {'user_id': '123456'}})
+                await ws.send_json({'status': 'ok', 'echo': payload['echo'], 'data': {'user_id': '123456'}})
         await closed.put(True)
         return ws
 
     app = web.Application()
     app.router.add_get('/', bridge)
+    app.router.add_get('/bridge', bridge)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, '127.0.0.1', 0)
@@ -235,6 +240,25 @@ async def test_real_socket_reconnect_and_close_bypass_proxy(config, monkeypatch)
         config['qq']['enabled'] = True
         await service.apply()
         await asyncio.wait_for(arrived.get(), 2)
+        await asyncio.wait_for(ready.get(), 2)
+        assert service.snapshot()['connected']
+        config['qq'].update(bridge='llbot', path='/bridge', access_token='fixture')
+        await service.apply()
+        await asyncio.wait_for(ready.get(), 2)
+        config['qq']['access_token'] = 'rotated'
+        await service.apply()
+        await asyncio.wait_for(ready.get(), 2)
+        assert await qq_adapter.probe_bridge(config['qq']) == {'ok': True, 'account': '123456'}
+        assert handshakes == [('/', None)] * 2 + [('/bridge', 'Bearer fixture')] + [
+            ('/bridge', 'Bearer rotated')] * 2
+        # Refuse the wrong login before the connection can receive or send.
+        config['qq']['expected_account'] = '654321'
+        assert (await qq_adapter.probe_bridge(config['qq']))['error'] == 'OneBotAccountMismatch'
+        await service.apply()
+        await asyncio.wait_for(ready.get(), 2)
+        assert not service.snapshot()['connected']
+        config['qq']['expected_account'] = '123456'
+        await service.apply()
         await asyncio.wait_for(ready.get(), 2)
         assert service.snapshot()['connected']
         assert all(item['trust_env'] is False for item in sessions)

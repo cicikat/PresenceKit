@@ -105,17 +105,28 @@ def exercise(m, width, theme):
     assert save.is_disabled() and preview.is_disabled() and url.input_value() == ""
     select.select_option(B)
     loaded(B)
+    assert url.is_hidden()
+    page.locator("#tts-advanced-panel").click()
+    assert page.locator("#tts-provider-api-key").evaluate("e=>e===document.activeElement")
+    url.fill("https://discard.invalid")
+    page.keyboard.press("Escape")
+    assert url.is_hidden() and url.input_value() == "https://node.invalid"
+    page.locator('[data-action=editVoicePreset]').first.click()
     page.route("**/tts-config", lambda r: r.fulfill(status=503, json={"detail": "fixture rejection"}), times=1)
     url.fill("https://rejected.invalid")
-    save.click()
+    page.locator("[data-action=saveVoiceEditor]").click()
     page.wait_for_function("document.querySelector('#tts-save-status').textContent.includes('失败')")
     assert url.input_value() == "https://rejected.invalid" and save.is_enabled()
     assert get_provider_config(resolve_tts_config(B))[1]["api_url"] == "https://node.invalid"
+    assert url.is_visible()
+    page.locator("#tts-editor [data-action=cancelModelEditor]").click()
+    assert url.input_value() == "https://node.invalid"
 
     search(page, "角色绑定与形象")
     chooser = page.locator("#binding-character")
     chooser.select_option(A)
     card = page.locator('[data-binding-asset="tts_preset"]')
+    page.locator('[aria-controls=binding-assets-editor]').click()
     card.fill("quiet")
     page.wait_for_function("document.querySelector('#voice-card-preview')?.textContent.includes('quiet')")
     page.locator('[data-action=saveRoleAssets]').click()
@@ -130,6 +141,7 @@ def exercise(m, width, theme):
     assert not resolve_tts_config(A)["enabled"] and resolve_tts_config(B)["enabled"]
     assert preview.is_disabled() and "角色" in status.text_content()
     search(page, "角色绑定与形象")
+    page.locator('[aria-controls=binding-assets-editor]').click()
     assert card.input_value() == "quiet"
     card.fill("")
     page.wait_for_function("document.querySelector('#voice-card-preview')?.textContent.includes('全局默认')")

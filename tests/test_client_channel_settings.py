@@ -48,6 +48,16 @@ async def test_client_setting_preserves_unrelated_config(monkeypatch):
     assert result['clients']['mobile']['effective_state'] == 'disabled'
     assert cfg['unrelated'] == {'keep': True}
     assert cfg['qq']['enabled']
+    # Never echo a saved token or silently forward it to a different endpoint.
+    result = await settings.put_settings(settings.ClientSettings(
+        qq_bridge='llbot', qq_scheme='wss', qq_path='/bridge', qq_access_token='fixture-secret'), None)
+    assert result['qq_token_set'] and 'fixture-secret' not in str(result)
+    assert (result['qq_bridge'], result['qq_scheme'], result['qq_path']) == ('llbot', 'wss', '/bridge')
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as error:
+        await settings.put_settings(settings.ClientSettings(qq_host='different.example'), None)
+    assert error.value.status_code == 400
+    assert not (await settings.put_settings(settings.ClientSettings(qq_access_token=''), None))['qq_token_set']
     assert cfg['qq']['outbound_mode'] == 'reply_only'
 
 

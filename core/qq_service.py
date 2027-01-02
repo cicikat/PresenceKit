@@ -1,5 +1,6 @@
 """Startup-owned QQ lifecycle and per-turn delivery revocation."""
 import asyncio
+import hashlib
 import time
 import logging
 from contextvars import ContextVar
@@ -117,7 +118,10 @@ def connection_settings():
               'standalone-blocked' if cfg.get('standalone_mode', False) else
               'muted' if qq.get('outbound_mode', 'reply_only') == 'muted' else '')
     return reason, (qq.get('host', '127.0.0.1'), qq.get('port', 3001),
-                    str((cfg.get('scheduler') or {}).get('owner_id') or ''))
+                    str((cfg.get('scheduler') or {}).get('owner_id') or ''),
+                    qq.get('bridge', 'napcat'), qq.get('scheme', 'ws'), qq.get('path', '/'),
+                    hashlib.sha256((qq.get('access_token') or '').encode()).digest(),
+                    str(qq.get('expected_account') or ''))
 
 
 def is_expected_disabled():

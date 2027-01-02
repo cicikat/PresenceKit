@@ -76,6 +76,36 @@ async function loadRoleBindings() {
   try {const data=await api('GET','/characters'); roleBindingCharacters=data.characters||[]; select.innerHTML=`<option value="">${t('role_bindings.global_voice','全局默认声音')}</option>`+roleBindingCharacters.filter(c=>!c.hidden).map(c=>`<option value="${escapeHtml(c.id)}" ${c.id===data.active_id?'selected':''}>${escapeHtml(c.label||c.id)}</option>`).join(''); await loadRoleBindingDetail();}
   catch(error){centerError(document.getElementById('role-binding-fields'),error);}
 }
+function bindingEditorCard(key, title, summary, fields, actions) {
+  const id = 'binding-' + key + '-editor';
+  return `<section class="card">
+    <div class="cardhead"><h3>${escapeHtml(title)}</h3>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="editRoleBinding" aria-controls="${id}">${t('common.edit', '编辑')}</button>
+    </div>
+    <div class="cardbody">${summary}</div>
+    <div class="modal-backdrop model-editor" id="${id}">
+      <div class="modal pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="${id}-title">
+        <h3 id="${id}-title">${escapeHtml(title)}</h3>
+        <div class="model-editor-fields">${fields}</div>
+        <div class="modal-footer">
+          <button class="btn btn-ghost" data-action="cancelModelEditor">${t('common.cancel', '取消')}</button>
+          ${actions}
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
+
+function editRoleBinding(button) {
+  const id = button.getAttribute('aria-controls');
+  const editor = document.getElementById(id);
+  const values = Array.from(editor.querySelectorAll('input,select'), node => [node, node.value]);
+  ModelEditor.open(id, () => {
+    for (const [node, value] of values) node.value = value;
+    if (editor.querySelector('[data-binding-asset]')) refreshVoiceCardPreview();
+  });
+}
+
 async function loadRoleBindingDetail() {
   const voiceLoad = loadRoleBindingVoice();
   const id=document.getElementById('binding-character').value, generation=++roleBindingGeneration;
@@ -84,7 +114,17 @@ async function loadRoleBindingDetail() {
     const [routing,profiles,assets]=await Promise.all([api('GET',`/character/${encodeURIComponent(id)}/model-routing`),api('GET','/model-presets/routing-profiles'),api('GET',`/character/${encodeURIComponent(id)}/asset-bindings`)]);
     if(generation!==roleBindingGeneration)return;
     const writable=/\.json$/i.test(roleBindingCharacters.find(c=>c.id===id)?.filename||'');
-    root.innerHTML=`<section class="card"><div class="cardhead"><h3>${t('settings_center.character_model_binding',"角色模型绑定")}</h3></div><div class="cardbody"><p>${escapeHtml(t('settings_center.routing_summary','当前方案：{profile} · 模型连接：{preset} · 当前模型：{model}',{profile:routing.effective_profile||'—',preset:routing.resolved_chat_preset||'—',model:routing.resolved_chat_model||t('settings_center.not_configured',"未配置")}))}</p><p>${routing.model_routing?t('settings_center.character_binding',"使用角色绑定"):t('settings_center.follow_global',"跟随全局")} · ${routing.chat_configured?t('common.configured',"已配置"):t('settings_center.incomplete_configuration',"配置不完整")}</p><label class="field">${t('settings_center.model_profile',"模型方案")}<select id="binding-profile"><option value="">${t('settings_center.follow_global',"跟随全局")}</option>${(profiles.profiles||[]).map(p=>`<option value="${escapeHtml(p.name)}" ${p.name===routing.model_routing?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></label><div class="admin-action-group"><button class="btn btn-primary" data-action="saveRoleBinding">${t('settings_center.save_binding',"保存绑定")}</button><button class="btn btn-ghost" data-action="resetRoleBinding">${t('settings_center.reset_to_global',"重置为跟随全局")}</button></div><p id="binding-save-status" role="status"></p></div></section><section class="card"><div class="cardhead"><h3>${t('settings_center.voice_and_appearance_bindings',"声音与形象绑定")}</h3></div><div class="cardbody">${[['tts_preset',t('settings_center.voice_preset',"语音预设")],['sticker_pack',t('settings_center.sticker_pack',"表情包池")],['live2d_model',t('settings_center.live2d_model',"Live2D 形象")],['model_3d',t('settings_center.3d_model',"3D 形象")]].map(([key,label])=>`<label class="field">${label}<input type="text" data-binding-asset="${key}" value="${escapeHtml(assets[key]||'')}" placeholder="${t('settings_center.leave_empty_to_use_defaults','留空跟随默认配置')}"></label>`).join('')}<button class="btn btn-primary" data-action="saveRoleAssets">${t('settings_center.save_asset_bindings',"保存资源绑定")}</button></div></section>`;
+    const assetFields = [['tts_preset',t('settings_center.voice_preset',"语音预设")],['sticker_pack',t('settings_center.sticker_pack',"表情包池")],['live2d_model',t('settings_center.live2d_model',"Live2D 形象")],['model_3d',t('settings_center.3d_model',"3D 形象")]];
+    const profileTitle = t('settings_center.character_model_binding', '角色模型绑定');
+    const assetTitle = t('settings_center.voice_and_appearance_bindings', '声音与形象绑定');
+    root.innerHTML = bindingEditorCard('profile', profileTitle,
+      `<p>${escapeHtml(t('settings_center.routing_summary','当前方案：{profile} · 模型连接：{preset} · 当前模型：{model}',{profile:routing.effective_profile||'—',preset:routing.resolved_chat_preset||'—',model:routing.resolved_chat_model||t('settings_center.not_configured',"未配置")}))}</p><p>${routing.model_routing?t('settings_center.character_binding',"使用角色绑定"):t('settings_center.follow_global',"跟随全局")} · ${routing.chat_configured?t('common.configured',"已配置"):t('settings_center.incomplete_configuration',"配置不完整")}</p>`,
+      `<label class="field">${t('settings_center.model_profile',"模型方案")}<select id="binding-profile"><option value="">${t('settings_center.follow_global',"跟随全局")}</option>${(profiles.profiles||[]).map(p=>`<option value="${escapeHtml(p.name)}" ${p.name===routing.model_routing?'selected':''}>${escapeHtml(p.name)}</option>`).join('')}</select></label>`,
+      `<button class="btn btn-primary" data-action="saveRoleBinding">${t('settings_center.save_binding',"保存绑定")}</button><button class="btn btn-ghost" data-action="resetRoleBinding">${t('settings_center.reset_to_global',"重置为跟随全局")}</button><p id="binding-save-status" role="status"></p>`) +
+      bindingEditorCard('assets', assetTitle,
+        assetFields.map(([key,label]) => `<div>${escapeHtml(label)} · <output data-binding-current="${key}">${escapeHtml(assets[key] || '—')}</output></div>`).join(''),
+        assetFields.map(([key,label]) => `<label class="field">${escapeHtml(label)}<input type="text" data-binding-asset="${key}" value="${escapeHtml(assets[key] || '')}" placeholder="${escapeHtml(t('settings_center.leave_empty_to_use_defaults','留空跟随默认配置'))}"></label>`).join(''),
+        `<button class="btn btn-primary" data-action="saveRoleAssets">${t('settings_center.save_asset_bindings','保存资源绑定')}</button>`);
     if(!writable){root.querySelectorAll('input,select,button').forEach(el=>el.disabled=true);root.insertAdjacentHTML('afterbegin',`<p role=\"status\">${t('settings_center.plain_text_character_cards_do_not_support_persistent_bindings_use_a_json_card_in_creation_first',"纯文本角色卡不支持持久绑定，请先在创作中使用 JSON 角色卡。")}</p>`);}
     bindPageActions(root);
     const preset = root.querySelector('[data-binding-asset="tts_preset"]');
@@ -100,9 +140,10 @@ async function loadRoleBindingDetail() {
   }catch(error){if(generation===roleBindingGeneration)centerError(root,error);}
 }
 async function persistRoleBinding(reset) {
+  const saved = ModelEditor.onSaved('binding-profile-editor');
   const select=document.getElementById('binding-character'),id=select.value; select.disabled=true;
   const root=document.getElementById('role-binding-fields'); const buttons=root.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
-  try {await api('PATCH',`/character/${encodeURIComponent(id)}/model-routing`,{model_routing:reset?null:document.getElementById('binding-profile').value||null}); if(document.getElementById('binding-character').value===id)await loadRoleBindingDetail();toast(reset?t('settings_center.reset_future_calls_follow_the_global_profile',"已重置，后续跟随全局模型方案"):t('settings_center.character_model_binding_saved',"已保存角色模型绑定"),'ok');}
+  try {await api('PATCH',`/character/${encodeURIComponent(id)}/model-routing`,{model_routing:reset?null:document.getElementById('binding-profile').value||null}); saved(); if(document.getElementById('binding-character').value===id)await loadRoleBindingDetail();toast(reset?t('settings_center.reset_future_calls_follow_the_global_profile',"已重置，后续跟随全局模型方案"):t('settings_center.character_model_binding_saved',"已保存角色模型绑定"),'ok');}
   catch(error){toast(t('settings_center.save_error','保存失败：{error}',{error:error.message}),'err');buttons.forEach(b=>b.disabled=false);}
   finally{select.disabled=false;}
 }
@@ -110,12 +151,13 @@ function saveRoleBinding(){return persistRoleBinding(false);}
 function resetRoleBinding(){return persistRoleBinding(true);}
 
 async function saveRoleAssets(){
+  const closeEditor = ModelEditor.onSaved('binding-assets-editor');
   const select=document.getElementById('binding-character'), id=select.value, generation=roleBindingGeneration;
   const root=document.getElementById('role-binding-fields'), body={};
   root.querySelectorAll('[data-binding-asset]').forEach(input=>{
     if(input.defaultValue !== input.value) body[input.dataset.bindingAsset]=input.value.trim()||null;
   });
-  if(!Object.keys(body).length)return;
+  if(!Object.keys(body).length)return closeEditor();
   const controls=[...root.querySelectorAll('button,input,select')]; controls.forEach(el=>el.disabled=true); select.disabled=true;
   try {
     const path = `/character/${encodeURIComponent(id)}/asset-bindings`;
@@ -126,7 +168,11 @@ async function saveRoleAssets(){
     if(Object.keys(body).some(key => (saved[key] || null) !== body[key])) {
       throw Error(voiceText('资源绑定回读不一致，请刷新核对', 'Binding readback mismatch. Refresh to check.'));
     }
-    root.querySelectorAll('[data-binding-asset]').forEach(input=>input.defaultValue=input.value);
+    root.querySelectorAll('[data-binding-asset]').forEach(input => {
+      input.defaultValue = input.value;
+      root.querySelector(`[data-binding-current="${input.dataset.bindingAsset}"]`).textContent = saved[input.dataset.bindingAsset] || '—';
+    });
+    closeEditor();
     if ('tts_preset' in body && voiceScope() === id) await loadTtsConfig();
     refreshVoiceCardPreview();
     toast(t('settings_center.asset_bindings_saved',"资源绑定已保存"),'ok');
@@ -188,6 +234,7 @@ function voiceBeginRead() {
   voiceLock(true);
   voiceEl('character-binding').textContent = t('settings_center.loading', '读取中…');
   voiceEl('provider-status').textContent = '—';
+  voiceEl('preset-current').textContent = '';
   voiceEl('provider-status').className = 'badge';
   voiceEl('inherit').hidden = true;
   voiceEl('card-route').hidden = true;
@@ -299,6 +346,8 @@ async function saveVoiceBinding() {
       const input = document.querySelector('[data-binding-asset="tts_preset"]');
       if (input && input.value === input.defaultValue) {
         input.value = input.defaultValue = preset || '';
+        const current = document.querySelector('[data-binding-current="tts_preset"]');
+        if (current) current.textContent = preset || '—';
         refreshVoiceCardPreview();
       }
     }
@@ -320,7 +369,7 @@ async function persistVoice(inherit = false) {
     const patch = inherit ? {inherit: true} : voicePatch(id);
     if (!Object.keys(patch).length) {
       message.textContent = voiceText('没有改动', 'No changes');
-      return;
+      return true;
     }
     voiceSaving = true;
     voiceLock(true);
@@ -333,6 +382,7 @@ async function persistVoice(inherit = false) {
     message.textContent = t('status.tts.saved', 'TTS 配置已保存');
     toast(message.textContent, 'ok');
     refreshVoiceCardPreview();
+    return true;
   } catch (error) {
     if (current()) {
       message.textContent = error.configSaved ? error.message

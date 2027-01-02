@@ -8,7 +8,21 @@
 <p class="muted" id="client-mobile-realtime-state"></p>
 <p id="client-state" role="status"></p><button class="btn btn-ghost btn-sm" data-action="loadClientSettings" data-i18n="common.refresh">刷新</button>
 </div></section>
-<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><div class="pk-detail-fields"><label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label></div><div class="pk-detail-actions"><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button></div>
+<section class="card" data-layout-key="client-qq-bridge"><div class="cardhead"><h3>QQ · OneBot 桥连接</h3></div><div class="cardbody"><div class="pk-detail-fields">
+  <label class="field"><span>协议端</span><select id="client-qq-bridge"><option value="napcat">NapCat</option><option value="llbot">LLBot</option><option value="onebot">OneBot 11</option></select></label>
+  <label class="field"><span>机器人 QQ（留空跟随登录账号）</span><input type="text" id="client-qq-expected" inputmode="numeric" autocomplete="off"></label>
+  <label class="field"><span>正向 WebSocket</span><select id="client-qq-scheme"><option value="ws">ws://</option><option value="wss">wss://</option></select></label>
+  <label class="field"><span>主机 / IP</span><input type="text" id="client-qq-host" autocomplete="off"></label><label class="field"><span>端口</span><input id="client-qq-port" type="number" min="1" max="65535"></label>
+  <label class="field"><span>连接路径</span><input id="client-qq-path" type="text" placeholder="/"></label>
+  <label class="field"><span>OneBot Access Token</span><input id="client-qq-token" type="password" autocomplete="new-password"></label>
+  <label><input type="checkbox" id="client-qq-clear"> 清除已保存的连接令牌</label>
+  <label><input type="checkbox" id="client-standalone"> 单机模式（开启时 QQ 不自动连接）</label>
+</div>
+<p class="muted">本机填 127.0.0.1，跨机填后端可达的隧道地址和端口。修改地址时请重新输入或清除令牌。保存后自动重连。</p>
+<p class="muted" id="client-qq-status" role="status"></p>
+<div class="pk-detail-actions"><button class="btn btn-primary" data-action="saveClientConnection" data-i18n="readiness.save_qq_connection">保存 QQ 连接</button>
+  <button class="btn btn-ghost" data-action="testClientQQConnection">测试已保存的连接</button>
+</div>
 </div></section>
 <section class="card" data-layout-key="client-qq-scope"><div class="cardhead"><h3>QQ · 回复范围</h3></div><div class="cardbody">
   <label class="field"><span>QQ 消息发送模式</span><select id="client-qq-outbound"><option value="reply_only" data-i18n="readiness.only_reply_to_the_current_qq_conversation_default">只回复 QQ 发起的当轮对话（默认）</option><option value="muted">完全停止 QQ 消息发送</option><option value="all" data-i18n="readiness.receive_broadcasts_from_all_channels_legacy_behavior">接收所有通道广播（旧行为）</option></select></label>

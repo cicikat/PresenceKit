@@ -1,6 +1,6 @@
 """
 QQ 协议适配器
-通过 WebSocket 连接 NapCat（OneBot 11 协议）
+通过 WebSocket 连接 OneBot（OneBot 11 协议）
 负责接收事件、发送消息、黑名单过滤
 """
 
@@ -390,9 +390,54 @@ def _extract_file(message_array: list):
     return None
 
 
+class OneBotAccountMismatch(ConnectionError):
+    pass
+
+
+def bridge_options(qq):
+    host = qq.get('host', '127.0.0.1')
+    host = f"[{host}]" if ":" in host else host
+    url = f"{qq.get('scheme', 'ws')}://{host}:{qq.get('port', 3001)}{qq.get('path', '/')}"
+    token = qq.get('access_token')
+    return url, {'Authorization': f'Bearer {token}'} if token else {}
+
+
+async def probe_bridge(qq):
+    from core.no_outbound import assert_outbound_allowed
+    assert_outbound_allowed("qq_connect")
+    url, headers = bridge_options(qq)
+
+    async def check():
+        async with aiohttp.ClientSession(trust_env=False) as session:
+            async with session.ws_connect(url, headers=headers) as ws:
+                echo = secrets.token_hex(12)
+                await ws.send_json({"action": "get_login_info", "echo": echo})
+                async for msg in ws:
+                    if msg.type != aiohttp.WSMsgType.TEXT:
+                        continue
+                    event = json.loads(msg.data)
+                    if not isinstance(event, dict) or event.get("echo") != echo:
+                        continue
+                    data = event.get("data") or {}
+                    account = str(data.get("user_id") or "") if isinstance(data, dict) else ""
+                    if event.get("status") == "ok" and account.isdecimal() and int(account):
+                        if qq.get("expected_account") and str(qq["expected_account"]) != account:
+                            return {"ok": False, "error": "OneBotAccountMismatch", "account": account}
+                        return {"ok": True, "account": account}
+                    return {"ok": False, "error": "login_unavailable"}
+                return {"ok": False, "error": "connection_closed"}
+
+    try:
+        return await asyncio.wait_for(check(), 8)
+    except aiohttp.WSServerHandshakeError as exc:
+        return {"ok": False, "error": f"HTTP {exc.status}"}
+    except (aiohttp.ClientError, OSError, ValueError, asyncio.TimeoutError) as exc:
+        return {"ok": False, "error": type(exc).__name__}
+
+
 async def connect_and_listen():
     """
-    连接 NapCat WebSocket 并持续监听事件
+    连接 OneBot WebSocket 并持续监听事件
 
     断线后退避重连；配置关闭、静音或切换地址后退出。
     """
@@ -406,11 +451,8 @@ async def connect_and_listen():
         logger.debug('[qq_adapter] connection skipped: %s', reason)
         return
     _load_blacklist()
-    host, port, _ = signature
-    ws_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
-    ws_url = f"ws://{ws_host}:{port}"
-
-    logger.info(f"[qq_adapter] 正在连接 NapCat: {ws_url}")
+    ws_url, headers = bridge_options(get_config().get('qq') or {})
+    logger.info("[qq_adapter] Connecting to OneBot (%s)", signature[3])
 
     backoff = (5, 15, 30, 60, 120, 300)
     failures = 0
@@ -422,19 +464,22 @@ async def connect_and_listen():
             _connection_state['attempts'] += 1
             async with aiohttp.ClientSession(trust_env=False) as session:
                 async with session.ws_connect(
-                    ws_url,
+                    ws_url, headers=headers,
                     heartbeat=30,        # 30秒心跳，保活连接
                     timeout=aiohttp.ClientWSTimeout(ws_close=10),
                 ) as ws:
                     _generation = secrets.token_hex(12)
+                    _self_id = ''
+                    await _fetch_self_id(ws)
+                    if not _self_id or _self_id == '0':
+                        raise ConnectionError('login_unavailable')
+                    if signature[-1] and _self_id != signature[-1]:
+                        raise OneBotAccountMismatch()
                     _ws = ws
                     failures = 0
                     _connection_state.update(last_error='', retry_delay=0)
-                    logger.info(f"[qq_adapter] 已成功连接到 NapCat")
+                    logger.info(f"[qq_adapter] 已成功连接到 OneBot")
 
-                    # 获取机器人自身 QQ 号
-                    _self_id = ''
-                    await _fetch_self_id(ws)
                     from core.qq_service import get_service
                     service = get_service()
                     if service and _self_id:
@@ -489,14 +534,18 @@ async def _wait_for_reconnect(delay, signature):
 
 
 async def _fetch_self_id(ws: aiohttp.ClientWebSocketResponse):
-    """向 NapCat 发送 get_login_info 请求，获取机器人自身 QQ 号"""
+    """向 OneBot 发送 get_login_info 请求，获取机器人自身 QQ 号"""
     global _self_id
     try:
         payload = {"action": "get_login_info", "echo": "get_self_id"}
         await ws.send_str(json.dumps(payload))
         # 等待响应（简单轮询，最多等3秒）
-        for _ in range(30):
-            msg = await asyncio.wait_for(ws.receive(), timeout=0.1)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 3
+        while loop.time() < deadline:
+            msg = await asyncio.wait_for(ws.receive(), timeout=deadline - loop.time())
+            if msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                break
             if msg.type == aiohttp.WSMsgType.TEXT:
                 data = json.loads(msg.data)
                 if data.get("echo") == "get_self_id" and data.get("status") == "ok":
@@ -517,7 +566,7 @@ async def _fetch_self_id(ws: aiohttp.ClientWebSocketResponse):
 
 async def ws_call(action: str, params: dict | None = None, timeout: float = 5.0, *, report_blocked=False) -> dict | None:
     """
-    向 NapCat 发送 WebSocket API 请求并等待响应。
+    向 OneBot 发送 WebSocket API 请求并等待响应。
 
     参数：
         action  — OneBot 11 动作名，如 "get_group_list"

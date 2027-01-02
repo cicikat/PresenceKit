@@ -156,9 +156,34 @@ function renderVoiceConfig(d, charId) {
     }});
   }
   voiceRender(d, charId);
+  voiceSnapshot.config = structuredClone(d);
+  voiceEl('preset-current').textContent = [
+    voiceEl('provider').selectedOptions[0]?.textContent, voiceEl('ref-audio').value,
+  ].filter(Boolean).join(' · ');
 }
 
 function saveTtsConfig() { return persistVoice(); }
+
+function editVoicePreset(button) {
+  const snapshot = voiceSnapshot;
+  ModelEditor.open('tts-editor', () => {
+    if (!snapshot || snapshot !== voiceSnapshot) return;
+    const switches = ['enabled', 'desktop-enabled', 'emotion-enabled', 'card-preset'];
+    const previous = switches.map(key => {
+      const control = voiceEl(key);
+      const prop = control.type === 'checkbox' ? 'checked' : 'value';
+      return [control, prop, control[prop]];
+    });
+    renderVoiceConfig(snapshot.config, snapshot.id);
+    for (const [control, prop, value] of previous) control[prop] = value;
+  });
+  if (button.id === 'tts-advanced-panel') voiceEl('provider-api-key').focus();
+}
+
+async function saveVoiceEditor() {
+  const saved = ModelEditor.onSaved('tts-editor');
+  if (await persistVoice()) saved();
+}
 function readVoiceForm(charId) {
   _storeTtsReferenceTextDraft();
   _storeTtsVersionDraft();
@@ -651,7 +676,24 @@ function selectSttConnection() {
   document.getElementById('stt-timeout').value = row.timeout_seconds ?? 12;
   document.getElementById('stt-direct').checked = row.direct === true;
 }
+function editSttConnection() {
+  selectSttConnection();
+  ModelEditor.open('stt-editor', selectSttConnection, document.getElementById('stt-saved').value);
+}
+
+function newSttConnection() {
+  const saved = document.getElementById('stt-saved');
+  const previous = saved.value;
+  saved.value = '';
+  selectSttConnection();
+  ModelEditor.open('stt-editor', () => {
+    saved.value = previous;
+    selectSttConnection();
+  }, '');
+}
+
 async function saveSttConnection() {
+  const saved = ModelEditor.onSaved('stt-editor');
   try {
     const name = document.getElementById('stt-name').value.trim();
     await api('PUT', '/stt-presets/presets/' + encodeURIComponent(name), {
@@ -661,8 +703,10 @@ async function saveSttConnection() {
       timeout_seconds: document.getElementById('stt-timeout').valueAsNumber,
       direct: document.getElementById('stt-direct').checked,
     });
-    document.getElementById('stt-key').value = '';
+    saved();
     await loadSttConfig();
+    const picker = document.getElementById('stt-saved');
+    if (_sttConnections[name]) picker.value = name;
   } catch (error) { toast(error.message, 'err'); }
 }
 async function saveSttPurpose() {

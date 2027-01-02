@@ -358,6 +358,7 @@ async function saveSetupOwner() {
 }
 
 async function saveSetupEmbedding() {
+  const saved = ModelEditor.onSaved('embed-editor');
   const body = {};
   const name = document.getElementById('embed-name').value.trim();
   if (name) body.preset = name;
@@ -377,6 +378,7 @@ async function saveSetupEmbedding() {
   try {
     await api('PUT', '/settings/embedding', body);
     toast(t('setup.embedding.saved', 'Embedding 配置已保存'), 'ok');
+    saved();
     await loadSetupEmbedding(name);
   } catch (e) {
     toast(t('common.save_failed', '保存失败: {error}', {error: _setupErrMsg(e)}), 'err');
@@ -529,12 +531,23 @@ function restoreNavGroups(){
 // ══════════════════════════════════════════════════════════
 
 let embeddingCatalog;
+function editEmbeddingPreset() {
+  selectEmbeddingPreset();
+  const name = document.getElementById('embed-saved').value || t('embed.current', '当前配置');
+  ModelEditor.open('embed-editor', selectEmbeddingPreset, name);
+}
+
 function newEmbeddingPreset() {
+  const saved = document.getElementById('embed-saved');
+  const previous = saved.value;
   document.getElementById('embed-saved').selectedIndex = -1;
   for (const id of ['embed-name', 'setup-embed-base-url', 'setup-embed-model', 'setup-embed-dim', 'setup-embed-api-key'])
     document.getElementById(id).value = '';
   document.getElementById('setup-embed-key-state').textContent = '';
-  document.getElementById('embed-name').focus();
+  ModelEditor.open('embed-editor', () => {
+    saved.value = previous;
+    selectEmbeddingPreset();
+  }, '');
 }
 
 function selectEmbeddingPreset() {
@@ -566,6 +579,7 @@ async function loadSetupEmbedding(selected = '') {
     embeddingCatalog = embed;
     const saved = document.getElementById('embed-saved');
     const route = document.getElementById('embed-route');
+    const selection = saved.selectedIndex < 0 ? null : saved.value;
     saved.replaceChildren(new Option(t('embed.current', '当前配置'), ''));
     const current = new Option(embed.model || '—', '');
     current.disabled = true;
@@ -575,8 +589,13 @@ async function loadSetupEmbedding(selected = '') {
       route.add(new Option(name + ' · ' + preset.model, name));
     }
     route.value = embed.active_preset || '';
-    saved.value = typeof selected === 'string' && selected ? selected : (embed.active_preset || '');
-    selectEmbeddingPreset();
+    if (document.getElementById('embed-editor').classList.contains('open')) {
+      if (selection === null) saved.selectedIndex = -1;
+      else saved.value = selection;
+    } else {
+      saved.value = typeof selected === 'string' && selected ? selected : (embed.active_preset || '');
+      selectEmbeddingPreset();
+    }
     document.getElementById('setup-embedding-status').innerHTML = embed.configured
       ? _setupBadge(true)
       : `<span class="badge">○ ${escapeHtml(t('common.not_configured', '未配置'))}</span>`;
