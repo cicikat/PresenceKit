@@ -189,10 +189,9 @@ function _bindImageLocalHint() {
     protocol.dataset.localBound = 'true';
   }
 }
-function openCreateImagePreset() {
+function resetImagePresetFields() {
+  visionDiscoveryRevision++;
   _editingImagePreset = null;
-  const editor = document.getElementById('vision-image-editor');
-  if (editor) editor.hidden = false;
   const name = document.getElementById('image-preset-name');
   if (name) { name.value = ''; name.disabled = false; }
   const kind = document.getElementById('image-preset-kind');
@@ -216,14 +215,20 @@ function openCreateImagePreset() {
   if (localBox) { localBox.checked = false; delete localBox.dataset.touched; }
   _toggleImageKindFields();
   refreshImageLocalHint(false);
-  name?.focus();
+  document.getElementById('ocr-key-state').textContent = '';
+
+  document.getElementById('vision-model-discovery-status').textContent = '';
+  document.getElementById('vision-model-options').replaceChildren();
+}
+function openCreateImagePreset() {
+  resetImagePresetFields();
+  ModelEditor.open('vision-image-editor', null, '');
 }
 function editImagePreset(name) {
   const preset = (_imagePresetCatalog.presets || {})[name];
   if (!preset) return;
+  resetImagePresetFields();
   _editingImagePreset = name;
-  const editor = document.getElementById('vision-image-editor');
-  if (editor) editor.hidden = false;
   const nameInput = document.getElementById('image-preset-name');
   if (nameInput) { nameInput.value = name; nameInput.disabled = false; }
   document.getElementById('image-preset-kind').value = preset.kind === 'ocr' ? 'ocr' : 'vision';
@@ -250,7 +255,7 @@ function editImagePreset(name) {
   if (localBox) { localBox.checked = preset.is_local === true; localBox.dataset.touched = 'true'; }
   _toggleImageKindFields();
   refreshImageLocalHint(false);
-  editor?.querySelector('input,select,button')?.focus();
+  ModelEditor.open('vision-image-editor', null, name);
 }
 async function saveImagePreset() {
   const nameInput = document.getElementById('image-preset-name');
@@ -294,8 +299,10 @@ async function saveImagePreset() {
     document.getElementById(kind === 'ocr' ? 'ocr-model' : 'vision-model-select').focus();
     return;
   }
+  const saved = ModelEditor.onSaved('vision-image-editor');
   try {
     await api('PUT', `/image-presets/presets/${encodeURIComponent(name)}`, body);
+    saved();
     await loadImageConnections();
     toast(t('common.saved', '已保存'), 'ok');
   } catch (e) {

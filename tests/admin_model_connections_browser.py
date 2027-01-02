@@ -17,6 +17,7 @@ def main():
     asset = "/character/fixture_a/asset-bindings"
     with mounted(lambda method, path: (method, path) in {
         ("PUT", "/settings/embedding"), ("PATCH", asset),
+        ("PUT", "/stt-presets/presets/sample"), ("PUT", "/image-presets/presets/sample"),
     }) as m:
         from core.config_loader import reload_config
         from core.output.voice_adapter import resolve_tts_config
@@ -52,9 +53,52 @@ def main():
             expect(vision).not_to_contain_text(phrase)
         expect(vision.locator('#vision-api-protocol option[value="chat_completions"]')).to_have_text("OpenAI Chat Completions")
         expect(landing).to_contain_text("命名图像连接")
+        # A discarded OCR draft must not appear in the next vision connection.
+        create = vision.locator('[data-action="openCreateImagePreset"]')
+        dialog = page.locator("#vision-image-editor")
+        expect(dialog).to_be_hidden()
+        create.click()
+        page.locator("#image-preset-kind").select_option("ocr")
+        page.locator("#ocr-model").fill("discard")
+        page.locator("#ocr-api-key").fill("fixture-discard")
+        page.keyboard.press("Escape")
+        expect(create).to_be_focused()
+        expect(page.locator("#ocr-api-key")).to_have_value("")
+        assert not m.writes
+        create.click()
+        expect(page.locator("#ocr-model")).to_have_value("")
+        page.locator("#image-preset-name").fill("sample")
+        page.locator("#vision-model-select").fill("fixture-vision")
+        page.locator("#vision-base-url").fill("https://vision.invalid/v1")
+        page.locator("#vision-api-key").fill("fixture-vision-key")
+        dialog.locator('[data-action="saveImagePreset"]').click()
+        expect(dialog).to_be_hidden()
+        page.locator("#vision-connections-body tr").filter(has_text="sample").locator('[data-action=editImagePreset]').click()
+        expect(page.locator("#vision-model-select")).to_have_value("fixture-vision")
+        expect(page.locator("#vision-api-key")).to_have_value("")
+        dialog.locator('[data-action=cancelModelEditor]').click()
+        open_section(page, "generation", "Presets")
+        page.locator('[data-action=editImageGeneration]').first.click()
+        expect(page.locator("#ig-name")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator("#ig-editor")).to_be_hidden()
         open_section(page, "stt", "Routing")
         expect(page.locator("#stt-route")).to_be_visible()
         expect(page.locator("#stt-fallback")).to_be_visible()
+        # Saving a connection must not assign the speech route.
+        route = page.locator("#stt-route").input_value()
+        page.locator('[data-action=newSttConnection]').click()
+        for key, value in (("name", "sample"), ("url", "https://speech.invalid/v1"),
+                           ("model", "fixture-speech"), ("key", "fixture-speech-key")):
+            page.locator("#stt-" + key).fill(value)
+        page.locator('[data-action=saveSttConnection]').click()
+        expect(page.locator("#stt-editor")).to_be_hidden()
+        expect(page.locator("#stt-saved")).to_have_value("sample")
+        expect(page.locator("#stt-route")).to_have_value(route)
+        page.locator('[data-action=editSttConnection]').click()
+        expect(page.locator("#stt-model")).to_have_value("fixture-speech")
+        expect(page.locator("#stt-key")).to_have_value("")
+        page.keyboard.press("Escape")
         open_section(page, "embedding", "Presets")
         expect(page.locator("#setup-embed-model")).to_have_value("original")
         page.locator('[data-action="newEmbeddingPreset"]').click()
@@ -70,10 +114,18 @@ def main():
             return response.value
 
         assert save().status == 422  # Never reuse the original key for a new host.
+        expect(page.locator("#embed-editor")).to_be_visible()
+        expect(page.locator("#embed-name")).to_have_value("second")
         page.locator("#setup-embed-api-key").fill("fixture-second-secret")
         response = save()
         assert response.ok and "fixture-second-secret" not in response.text()
         expect(page.locator("#embed-saved")).to_have_value("second")
+        expect(page.locator("#embed-editor")).to_be_hidden()
+        page.locator('[data-action=editEmbeddingPreset]').click()
+        expect(page.locator("#setup-embed-model")).to_have_value("replacement")
+        page.locator("#setup-embed-model").fill("discard")
+        page.keyboard.press("Escape")
+        expect(page.locator("#setup-embed-model")).to_have_value("replacement")
         assert m.disk()["embedding"]["model"] == "original"
         for name, model in [("second", "replacement"), ("default", "original")]:
             page.locator("#embed-route").select_option(name)

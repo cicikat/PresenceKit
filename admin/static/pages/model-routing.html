@@ -79,8 +79,10 @@
 <section class="card"><div class="cardhead"><h3 id="vision-connections-heading" data-i18n="routing.image_presets">Presets · 图像连接</h3><div class="pk-row-center-wrap-md"><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreateImagePreset" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadImageConnections" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
 
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.connection">连接</th><th data-i18n="routing.kind">类型</th><th>Provider</th><th data-i18n="status.vision.model">模型</th><th data-i18n="routing.is_local">本地模型</th><th data-i18n="common.status">状态</th><th data-i18n="common.actions">操作</th></tr></thead><tbody id="vision-connections-body"></tbody></table></div>
-      <div class="vision-editor" id="vision-image-editor" hidden>
-        <div class="cardhead"><h3 id="image-preset-editor-title" data-i18n="status.vision.title">视觉模型配置（图片识别）</h3><button class="btn btn-primary btn-sm" data-action="saveImagePreset" data-i18n="common.save">保存</button></div>
+  <div class="modal-backdrop model-editor" id="vision-image-editor">
+    <div class="modal pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="image-preset-editor-title">
+      <h3 id="image-preset-editor-title"></h3>
+      <div class="model-editor-fields">
         <div class="form-row"><label class="field"><span data-i18n="routing.connection_name">连接名</span><input id="image-preset-name" type="text" autocomplete="off"></label><label class="field"><span data-i18n="routing.kind">类型</span><select id="image-preset-kind"><option value="vision" data-i18n="routing.kind.vision">视觉理解</option><option value="ocr">OCR</option></select></label></div>
         <div id="image-vision-fields">
         <div class="form-row"><label class="field"><span data-i18n="status.vision.enable">启用</span><input type="checkbox" id="vision-enabled"></label><label class="field"><span data-i18n="settings_center.api_protocol">API 协议</span><select id="vision-api-protocol"><option value="chat_completions">OpenAI Chat Completions</option><option value="responses">OpenAI Responses</option><option value="anthropic_messages">Anthropic Messages</option></select></label></div>
@@ -96,6 +98,12 @@
         </div>
         <div class="form-row"><label class="field"><span data-i18n="routing.is_local">本地模型</span><input type="checkbox" id="image-preset-is-local"><small id="image-preset-is-local-warn" class="warn" role="status" hidden></small></label></div>
       </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-action="cancelModelEditor" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-primary" data-action="saveImagePreset" data-i18n="common.save">保存</button>
+      </div>
+    </div>
+  </div>
       <select id="image-recognition-mode" hidden><option value="vision">vision</option><option value="ocr">ocr</option></select>
       <button hidden data-action="saveImageRoute" data-i18n="common.save" type="button"></button>
 
@@ -179,16 +187,26 @@
 <section class="card behavior-section" data-layout-key="model-stt">
 
   <div class="cardhead"><h2 data-i18n="stt.title">语音识别（STT）</h2></div><div class="behavior-section-body cardbody">
-<div class="card" id="stt-config-card"><div class="cardhead"><h3 data-i18n="model.stt.presets">Presets · 转写连接</h3><button class="btn btn-ghost btn-sm" data-action="loadSttConfig" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+<div class="card" id="stt-config-card"><div class="cardhead"><h3 data-i18n="model.stt.presets">Presets · 转写连接</h3><div class="pk-row-center-wrap-md"><button class="btn btn-ghost btn-sm" data-action="newSttConnection" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadSttConfig" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
 
-  <label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="stt-saved" onchange="selectSttConnection()"></select></label>
+  <div class="model-preset-picker"><label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="stt-saved" onchange="selectSttConnection()"></select></label><button type="button" class="btn btn-ghost btn-sm" data-action="editSttConnection" data-i18n="common.edit">编辑</button></div>
+  <div class="modal-backdrop model-editor" id="stt-editor">
+    <div class="modal pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="stt-editor-title">
+      <h3 id="stt-editor-title"></h3>
+      <div class="model-editor-fields">
   <label class="field"><span data-i18n="stt.name">连接名</span><input id="stt-name" type="text"></label>
   <label class="field"><span data-i18n="stt.base_url">Base URL</span><input id="stt-url" type="url" placeholder="https://api.example.com/v1"></label>
   <label class="field"><span data-i18n="stt.model">转写模型</span><input id="stt-model" type="text"></label>
   <label class="field"><span data-i18n="stt.key">API key（留空保留）</span><input id="stt-key" type="password" autocomplete="new-password"></label>
   <label class="field"><span data-i18n="stt.timeout">单次超时（秒）</span><input id="stt-timeout" type="number" min="1" max="20" value="12"></label>
   <label class="checkbox-row"><input id="stt-direct" type="checkbox"><span data-i18n="stt.direct">此连接直连（可信私网，默认跟随全局代理）</span></label>
-  <button class="btn btn-primary" data-action="saveSttConnection" data-i18n="stt.save">保存连接</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-action="cancelModelEditor" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-primary" data-action="saveSttConnection" data-i18n="common.save">保存</button>
+      </div>
+    </div>
+  </div>
 </div></div>
 <div class="card"><div class="cardhead"><h3 id="stt-routing-heading" data-i18n="model.stt.route">Routing · 语音消息</h3></div><div class="cardbody">
   <label class="checkbox-row"><input id="stt-enabled" type="checkbox"><span data-i18n="stt.enabled">启用语音感知</span></label>
@@ -336,6 +354,15 @@
 </div></div>
 <div class="card"><div class="cardhead"><h3 id="tts-presets-heading" data-i18n="model.tts.presets">Presets · 合成连接与音色</h3><span id="tts-provider-status" class="badge">—</span></div><div class="cardbody">
 
+  <div class="model-preset-picker"><output id="tts-preset-current"></output>
+    <div class="pk-row-center-wrap-md"><button type="button" class="btn btn-ghost btn-sm" data-action="editVoicePreset" data-i18n="common.edit">编辑</button>
+      <button class="btn btn-ghost btn-sm" id="tts-advanced-panel" data-action="editVoicePreset" data-i18n="tts_config.advanced_title">高级 Provider 参数</button>
+    </div>
+  </div>
+  <div class="modal-backdrop model-editor" id="tts-editor">
+    <div class="modal pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="tts-editor-title">
+      <h3 id="tts-editor-title" data-i18n="model.tts.presets">Presets · 合成连接与音色</h3>
+      <div class="model-editor-fields">
   <div class="form-row">
     <label class="field"><span data-i18n="status.tts.provider">TTS Provider</span><select id="tts-provider" onchange="onTtsProviderChange()"><option value="gsv" data-i18n="status.tts.provider_gsv">GPT-SoVITS / GSV</option><option value="openai_compatible" data-i18n="status.tts.provider_openai_compatible">OpenAI-compatible（自建/云端，POST /audio/speech）</option></select></label>
     <label class="field"><span data-i18n="status.tts.api_url">API URL</span><input type="url" id="tts-api-url" placeholder="http://tts.example:9880"></label>
@@ -348,15 +375,20 @@
   </div>
   <label class="field"><span data-i18n="status.tts.ref_text">参考文本</span><input type="text" id="tts-prompt-text" placeholder="参考音频对应文本" data-i18n-placeholder="status.tts.ref_placeholder"></label>
   <label for="tts-speed" class="field config-range-field"><span data-i18n="status.tts.speed">语速</span><span class="config-range-value"><output id="tts-speed-val">1.00</output></span><input type="range" id="tts-speed" min="0.5" max="2" step="0.05" value="1" class="pk-range-full" oninput="document.getElementById('tts-speed-val').textContent = parseFloat(this.value).toFixed(2)"></label>
-</div></div>
-<details class="card tts-advanced" id="tts-advanced-panel">
-  <summary data-i18n="tts_config.advanced_title">高级 Provider 参数</summary>
+  <h4 data-i18n="tts_config.advanced_title">高级 Provider 参数</h4>
   <label class="field"><span data-i18n="tts_config.api_key">Provider API Key（只写入）</span><input type="password" id="tts-provider-api-key" autocomplete="new-password"></label>
   <label class="field"><span data-i18n="status.tts.provider_params">其他 Provider 参数</span><div id="tts-provider-params"></div></label>
   <label class="field"><span data-i18n="tts_config.gsv_node_url">GPT-SoVITS 私网节点 URL</span><input id="tts-gsv-node-url" type="url"></label>
   <button type="button" class="btn btn-ghost btn-sm" data-action="addTtsProviderParam" data-i18n="status.tts.add_param">新增参数</button>
   <label class="field"><span data-i18n="tts_config.emotion_tiers">情绪分档参数</span><div id="tts-emotion-tiers"></div></label>
-</details>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-action="cancelModelEditor" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-primary" data-action="saveVoiceEditor" data-i18n="common.save">保存</button>
+      </div>
+    </div>
+  </div>
+</div></div>
 <div class="card"><div class="cardhead"><h3 id="tts-verify-heading" data-i18n="tts_config.verify_title">试听与调用记录</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsCallLog" data-i18n="status.tts.call_log">最近合成记录</button></div><div class="cardbody">
 
   <output role="status" id="tts-save-status"></output>
@@ -376,41 +408,47 @@
   <button class="btn btn-primary btn-sm" data-action="activateEmbeddingPreset" data-i18n="pk.detail.switch_route">切换方案</button>
 </div></div>
 <div class="card"><div class="cardhead"><h3 id="embed-presets-heading" data-i18n="model.embed.presets">Presets · 向量连接</h3><button class="btn btn-ghost btn-sm" data-action="newEmbeddingPreset" data-i18n="routing.image_preset.new">+ 新建连接</button></div><div class="cardbody">
-        <div class="form-row">
-          <label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="embed-saved" onchange="selectEmbeddingPreset()"></select></label>
+  <div class="model-preset-picker"><label class="field"><span data-i18n="stt.saved">已保存连接</span><select id="embed-saved" onchange="selectEmbeddingPreset()"></select></label><button type="button" class="btn btn-ghost btn-sm" data-action="editEmbeddingPreset" data-i18n="common.edit">编辑</button></div>
+  <div class="modal-backdrop model-editor" id="embed-editor">
+    <div class="modal pk-detail-modal" role="dialog" aria-modal="true" aria-labelledby="embed-editor-title">
+      <h3 id="embed-editor-title"></h3>
+      <div class="model-editor-fields">
           <label class="field"><span data-i18n="stt.name">连接名</span><input type="text" id="embed-name" maxlength="64"></label>
-        </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>base_url</span>
+            <span>Base URL</span>
             <input type="text" id="setup-embed-base-url" placeholder="https://api.siliconflow.cn/v1">
           </label>
         </div>
         <div class="form-row">
           <label class="field">
-            <span>model</span>
+            <span data-i18n="status.vision.model">模型</span>
             <input type="text" id="setup-embed-model" placeholder="BAAI/bge-m3">
           </label>
           <label class="field">
-            <span>dim</span>
+            <span data-i18n="embed.dim">向量维度</span>
             <input type="number" id="setup-embed-dim" placeholder="1024">
           </label>
         </div>
         <div class="form-row col-1">
           <label class="field">
-            <span>api_key <span id="setup-embed-key-state" class="pk-muted-xs"></span></span>
-            <input type="password" id="setup-embed-api-key">
+            <span>API Key <span id="setup-embed-key-state" class="pk-muted-xs"></span></span>
+            <input type="password" id="setup-embed-api-key" autocomplete="new-password">
           </label>
         </div>
-        <div class="modal-footer pk-footer-start-xs">
-          <button class="btn btn-primary" data-action="saveSetupEmbedding" data-i18n="common.save">保存</button>
-        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-action="cancelModelEditor" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-primary" data-action="saveSetupEmbedding" data-i18n="common.save">保存</button>
+      </div>
+    </div>
+  </div>
       </div></div>
   </div>
 </section>
-<div class="modal-backdrop" id="ig-editor">
+<div class="modal-backdrop model-editor" id="ig-editor">
   <div class="modal pk-w-560" role="dialog" aria-modal="true" aria-labelledby="ig-editor-title">
-    <h3 id="ig-editor-title" data-i18n="ig.new">+ 新建 Preset</h3>
+    <h3 id="ig-editor-title"></h3>
     <div class="form-row">
       <label class="field"><span data-i18n="ig.name">连接名（字母开头）</span><input id="ig-name" type="text" autocomplete="off" maxlength="64"></label>
       <label class="field">

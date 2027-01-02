@@ -136,7 +136,7 @@ function editImageGeneration(name, trigger = name) {
   igStatus('', 'editor-error');
   resetImageGenerationDiscovery();
   const editor = igEl('editor');
-  editor.classList.add('open');
+  AdminModal.open(editor, closeImageGeneration);
   editor.querySelector('.modal').scrollTop = 0;
   igEl(imageGenerationEditing ? 'base_url' : 'name').focus({preventScroll: true});
 }
@@ -144,7 +144,7 @@ function editImageGeneration(name, trigger = name) {
 function closeImageGeneration() {
   resetImageGenerationDiscovery();
   igEl('api_key').value = '';
-  igEl('editor').classList.remove('open');
+  AdminModal.close(igEl('editor'));
   imageGenerationEditing = null;
   imageGenerationTrigger?.focus?.();
   imageGenerationTrigger = null;

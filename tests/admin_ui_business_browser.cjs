@@ -109,10 +109,13 @@ const origin = 'http://127.0.0.1:8769';
     await page.waitForFunction(() => document.getElementById('vision-connections-body').textContent.includes('fixture_connection'));
     assert.equal(writes.filter(w => w.path === '/image-presets/presets/fixture_connection').length, 1);
     await page.evaluate(() => gotoSection('model-routing', 'model-role'));
+    await page.locator('[aria-controls="binding-assets-editor"]').click();
     const fields = page.locator('[data-binding-asset]');
+    await fields.first().waitFor({state:'visible'});
     const boxes = await fields.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().left));
     assert.equal(boxes.length, 4);
     assert.ok(boxes.every(x => Math.abs(x - boxes[0]) < 1), 'all binding fields align');
+    await page.keyboard.press('Escape');
 
     // 3. mcp
     await openPage('mcp');
