@@ -9,19 +9,20 @@
   <div class="cardhead"><h2 data-i18n="routing.text_heading">文本模型</h2></div><div class="behavior-section-body cardbody">
 <div class="card pk-detail-primary"><div class="cardhead"><h3 data-i18n="ia.sec.active_routing" id="mr-active-heading">当前生效路由方案</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting">刷新</button></div><div class="cardbody">
 
-        <div class="pk-detail-fields">
+        <div class="pk-detail-fields mr-choices">
           <div>
             <label class="field"><span data-i18n="ia.sec.routing_profiles">Routing Profiles</span><select id="mr-active-routing-select"></select></label>
             <button class="btn btn-primary btn-sm" data-action="switchActiveRouting" data-i18n="pk.detail.switch_route">切换方案</button>
-            <span id="mr-active-routing-current" class="pk-muted-sm"></span>
+            <span id="mr-active-routing-current" role="status" hidden class="pk-muted-sm"></span>
           </div>
           <div>
             <label class="field"><span data-i18n="routing.default_preset">默认 Preset</span><select id="mr-default-preset-select"></select></label>
             <button class="btn btn-ghost btn-sm" data-action="saveDefaultPreset" data-i18n="routing.save_default_preset">保存默认</button>
+            <span id="mr-default-current" role="status" class="pk-muted-sm" hidden></span>
           </div>
         </div>
         <div id="mr-active-character-routing-warning" role="status" aria-live="polite" class="pk-muted-sm-mb-12 admin-routing-warning"></div>
-        <div id="mr-event-proposer-route-status" class="config-item-meta">event_edge_proposer: -</div>
+        <div id="mr-event-proposer-route-status" class="config-item-meta"></div>
       </div></div>
 <div class="card"><div class="cardhead"><h3 id="mr-presets-heading">Presets</h3><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreatePresetModal">+ 新建 Preset</button></div><div class="cardbody">
 
@@ -40,7 +41,7 @@
     <p role="status" id="mr-thinking-status"></p>
   </div>
 </div></section>
-<section class="card" id="mr-sandbox-card"><div class="cardhead"><h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由（sandbox_worker）</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
+<section class="card" id="mr-sandbox-card"><div class="cardhead"><h3 data-i18n="routing.sandbox.title">云沙盒子代理模型路由</h3><button class="btn btn-ghost btn-sm" data-action="loadModelRouting" data-i18n="common.refresh">刷新</button></div><div class="cardbody">
 
   <div id="mr-sandbox-effective" class="pk-muted-sm-mb-12"></div>
   <div class="pk-row-center-wrap-lg">
@@ -75,7 +76,7 @@
 <section class="card behavior-section" data-layout-key="model-vision">
 
   <div class="cardhead"><h2 data-i18n="routing.images_heading">图像识别模型（VLM / OCR）</h2></div><div class="behavior-section-body cardbody">
-<section class="card"><div class="cardhead"><h3 id="vision-connections-heading" data-i18n="routing.image_presets">Presets · 图像连接</h3><div><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreateImagePreset" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadImageConnections" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
+<section class="card"><div class="cardhead"><h3 id="vision-connections-heading" data-i18n="routing.image_presets">Presets · 图像连接</h3><div class="pk-row-center-wrap-md"><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="openCreateImagePreset" data-i18n="routing.image_preset.new">+ 新建连接</button><button class="btn btn-ghost btn-sm" data-action="loadImageConnections" data-i18n="common.refresh">刷新</button></div></div><div class="cardbody">
 
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.connection">连接</th><th data-i18n="routing.kind">类型</th><th>Provider</th><th data-i18n="status.vision.model">模型</th><th data-i18n="routing.is_local">本地模型</th><th data-i18n="common.status">状态</th><th data-i18n="common.actions">操作</th></tr></thead><tbody id="vision-connections-body"></tbody></table></div>
       <div class="vision-editor" id="vision-image-editor" hidden>
@@ -106,7 +107,7 @@
   <div class="tbl-wrap"><table><thead><tr><th data-i18n="routing.purpose">用途</th><th data-i18n="routing.connection">连接</th></tr></thead><tbody id="image-routes-body"></tbody></table></div>
 
 </div></section>
-<section class="card" id="inference-gpu-limits-card"><div class="cardhead"><h3 data-i18n="routing.gpu_limits">推理 GPU 并发组</h3><div><button class="btn btn-ghost btn-sm" data-action="loadInferenceGpuLimits" data-i18n="common.refresh">刷新</button><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveInferenceGpuLimits" data-i18n="common.save">保存</button></div></div><div class="cardbody">
+<section class="card" id="inference-gpu-limits-card"><div class="cardhead"><h3 data-i18n="routing.gpu_limits">推理 GPU 并发组</h3><div class="pk-row-center-wrap-md"><button class="btn btn-ghost btn-sm" data-action="loadInferenceGpuLimits" data-i18n="common.refresh">刷新</button><button class="btn btn-ghost pk-detail-secondary btn-sm" data-action="saveInferenceGpuLimits" data-i18n="common.save">保存</button></div></div><div class="cardbody">
 
   <label class="field"><span data-i18n="routing.gpu_limits">推理 GPU 并发组</span><textarea id="inference-gpu-limits" rows="5" placeholder="{&quot;gpu_a&quot;:{&quot;origins&quot;:[&quot;http://gpu.example:8000&quot;],&quot;max_concurrency&quot;:1}}">{}</textarea></label>
   <pre id="inference-gpu-status" role="status"></pre>
@@ -150,9 +151,11 @@
     <legend data-i18n="ig.reference">角色形象参考图（选用时发送给生图服务）</legend>
     <img id="ig-reference-preview" alt="当前角色形象参考图" data-i18n-alt="ig.referencePreview" width="160" hidden>
     <p id="ig-reference-status" role="status"></p>
+  <div class="pk-detail-actions">
     <input id="ig-reference-file" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择角色形象参考图" data-i18n-aria-label="ig.referenceSelect">
     <button type="button" class="btn btn-ghost pk-detail-secondary btn-sm" data-action="uploadImageGenerationReference" data-i18n="ig.referenceUpload">导入 / 替换参考图</button>
     <button type="button" class="btn btn-ghost btn-sm" id="ig-reference-remove" data-action="removeImageGenerationReference" data-i18n="ig.referenceRemove" disabled>移除参考图</button>
+  </div>
   </fieldset>
   <div class="admin-card-actions">
     <button class="btn btn-ghost pk-detail-secondary btn-sm" id="ig-save-character" data-action="saveImageGenerationCharacter" data-i18n="ig.saveChar" disabled>保存角色白名单</button>
@@ -357,8 +360,10 @@
 <div class="card"><div class="cardhead"><h3 id="tts-verify-heading" data-i18n="tts_config.verify_title">试听与调用记录</h3><button class="btn btn-ghost btn-sm" data-action="loadTtsCallLog" data-i18n="status.tts.call_log">最近合成记录</button></div><div class="cardbody">
 
   <output role="status" id="tts-save-status"></output>
+  <div class="pk-detail-actions">
   <button class="btn btn-primary btn-sm" data-action="saveTtsConfig" data-i18n="common.save">保存</button>
   <button class="btn btn-ghost btn-sm" data-action="testTtsConfig" data-i18n="status.tts.test">试听当前 Provider</button>
+  </div>
   <pre id="tts-call-log" class="pk-pre-compact"></pre>
 </div></div>
   </div>

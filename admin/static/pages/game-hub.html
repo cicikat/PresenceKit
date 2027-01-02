@@ -152,10 +152,10 @@
   <div class="cardhead"><h2 data-i18n="nav.page.coplay-config">陪玩游戏识别</h2></div><div class="behavior-section-body cardbody">
 <div class="card"><div class="cardhead"><h3><span data-i18n="setup.coplay.title">Coplay 后台游戏检测白名单</span> <span class="badge" data-i18n="common.optional">可选</span></h3></div><div class="cardbody">
 
-        <p id="setup-coplay-collection-status" role="status"></p>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="refreshSetupCoplayStatus" data-i18n="common.refresh">刷新采集状态</button>
-        <div id="setup-coplay-games-list"></div>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="addSetupCoplayGame">Add game</button>
+        <div class="pk-row-center-wrap-md"><p id="setup-coplay-collection-status" role="status"></p>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="refreshSetupCoplayStatus" data-i18n="common.refresh">刷新采集状态</button></div>
+        <div class="pk-mt-12" id="setup-coplay-games-list"></div>
+        <button type="button" class="btn btn-ghost btn-sm pk-mt-12" data-action="addSetupCoplayGame" data-i18n="setup.coplay.add_game">添加游戏</button>
         <div class="modal-footer pk-footer-start-xs">
           <button class="btn btn-primary" data-action="saveSetupCoplayGames" data-i18n="common.save">保存</button>
         </div>

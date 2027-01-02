@@ -36,23 +36,23 @@
 <section class="card behavior-section" data-layout-key="observe-memory-events">
 
   <div class="cardhead"><h2 data-i18n="nav.page.observe-memory-events">记忆的事件证据</h2></div><div class="behavior-section-body cardbody">
-<section class="card">
-  <div class="form-grid">
-    <label><span data-i18n="memory_events.uid">用户 ID</span><input id="event-query-uid" type="text" autocomplete="off"></label>
-    <label><span data-i18n="memory_events.char_id">角色 ID</span><input id="event-query-char-id" type="text" autocomplete="off"></label>
-    <label><span data-i18n="memory_events.event_id">事件 ID</span><input id="event-query-event-id" type="text" autocomplete="off"></label>
-    <label><span data-i18n="memory_events.search">搜索词</span><input id="event-query-text" type="search" autocomplete="off"></label>
-    <label><span data-i18n="memory_events.before">前序条数</span><input id="event-query-before" type="number" min="0" max="50" value="10"></label>
-    <label><span data-i18n="memory_events.after">后序条数</span><input id="event-query-after" type="number" min="0" max="50" value="10"></label>
+<section class="card"><div class="cardbody">
+  <div class="form-grid event-fields">
+    <label class="field"><span data-i18n="memory_events.uid">用户 ID</span><input id="event-query-uid" type="text" autocomplete="off"></label>
+    <label class="field"><span data-i18n="memory_events.char_id">角色 ID</span><input id="event-query-char-id" type="text" autocomplete="off"></label>
+    <label class="field"><span data-i18n="memory_events.event_id">事件 ID</span><input id="event-query-event-id" type="text" autocomplete="off"></label>
+    <label class="field"><span data-i18n="memory_events.search">搜索词</span><input id="event-query-text" type="search" autocomplete="off"></label>
+    <label class="field"><span data-i18n="memory_events.before">前序条数</span><input id="event-query-before" type="number" min="0" max="50" value="10"></label>
+    <label class="field"><span data-i18n="memory_events.after">后序条数</span><input id="event-query-after" type="number" min="0" max="50" value="10"></label>
   </div>
-  <div class="form-actions">
+  <div class="form-actions pk-detail-actions">
     <button type="button" class="btn btn-primary" data-action="loadMemoryEventSearch" data-i18n="memory_events.search">搜索</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEvent" data-i18n="memory_events.event">事件</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventWindow" data-i18n="memory_events.window">前后文</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventRelated" data-i18n="memory_events.related">关联</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventQueryTrace" data-i18n="memory_events.trace">审计</button>
     <button type="button" class="btn btn-ghost" data-action="loadMemoryEventMigrationStatus" data-i18n="memory_events.migration_status">迁移状态</button>
-  </div>
+  </div></div>
 </section>
 
 <section class="card"><div class="cardhead"><h3 data-i18n="pk.detail.diag.proposals">未审核的关联候选</h3><button type="button" class="btn btn-ghost btn-sm" data-action="loadMemoryEventProposerObservability">Refresh</button></div><div class="cardbody">
@@ -62,7 +62,7 @@
 </div></section>
 
 <section class="card">
-  <pre id="event-query-result" class="raw-output" data-i18n="memory_events.waiting">等待查询</pre>
+  <div class="cardbody"><pre id="event-query-result" class="raw-output" data-i18n="memory_events.waiting">等待查询</pre></div>
 </section>
 <details class="card"><summary data-i18n="pk.detail.diag.remove_event">移除事件</summary><div class="cardbody"><button type="button" class="btn btn-danger" data-action="tombstoneMemoryEvent" data-i18n="pk.detail.diag.remove_current_event">移除当前事件</button></div></details>
   </div>

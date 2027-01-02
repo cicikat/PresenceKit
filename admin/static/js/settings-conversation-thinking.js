@@ -79,7 +79,11 @@ function showThinkingVoicePreview(data, root) {
   box.dataset.voicePreview = 'true';
   const status = document.createElement('p');
   const stateLabel = voice.effective ? t('settings_center.enabled',"已启用") : t('settings_center.currently_unavailable',"未启用");
-  const reason = voice.blocking_reason || t('routing.thinking_with_main',"随主生成发送");
+  const reasons = {
+    thinking_disabled: designText('思考已关闭', 'Reasoning is off'),
+    voice_disabled: designText('心声已关闭', 'Inner voice is off'),
+  };
+  const reason = reasons[voice.blocking_reason] || voice.blocking_reason || t('routing.thinking_with_main',"随主生成发送");
   status.textContent = t('routing.thinking_voice_status','心声引导：{state} · {reason}',{state: stateLabel, reason});
   const details = document.createElement('details');
   const heading = document.createElement('summary');
@@ -89,7 +93,12 @@ function showThinkingVoicePreview(data, root) {
   prompt.textContent = voice.prompt || '';
   details.append(heading, prompt);
   box.append(status, details);
-  host.append(box);
+  if (voice.blocking_reason) {
+    const code = document.createElement('code');
+    code.textContent = voice.blocking_reason;
+    details.append(code);
+  }
+  (host.querySelector(':scope > .cardbody') || host).append(box);
 }
 function jumpToMonologueCategory() {
   _jumpToMonologueCategory();

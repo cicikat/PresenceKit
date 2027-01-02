@@ -52,14 +52,39 @@ def main():
         expect(edit).to_be_visible()
         checks = {}
         checks["character_route"] = resolve_routing_info("fixture_a")["effective_profile"] == "custom"
+        warning = page.locator("#mr-active-character-routing-warning")
+        expect(warning).to_be_visible()
+        checks["override_visible"] = all(value in warning.inner_text() for value in ("custom", "helper-b"))
         checks["global_sandbox"] = (
             page.locator("#mr-sandbox-primary").input_value() == "helper-a"
             and page.locator("#mr-sandbox-fallback").input_value() == "helper-b"
         )
+        for key, action in (("active-routing", "switchActiveRouting"), ("default-preset", "saveDefaultPreset")):
+            select = page.locator(f"#mr-{key}-select").bounding_box()
+            button = page.locator(f'[data-action="{action}"]').bounding_box()
+            checks[key] = max(button["x"] - select["x"] - select["width"],
+                              button["y"] - select["y"] - select["height"]) >= 8
+        preview = page.locator("#mr-thinking-card [data-voice-preview]")
+        expect(preview).to_have_count(1)
+        checks["preview_aligned"] = abs(preview.bounding_box()["x"] -
+                                        page.locator("#mr-thinking-fields").bounding_box()["x"]) < 1
         edit.click()
         sandbox = page.locator("#mr-profile-cat-sandbox_worker")
         relation = page.locator("#mr-profile-cat-invariants_relation")
         expect(sandbox).to_be_visible()
+        primary = sandbox.locator("select").first.bounding_box()
+        backup = sandbox.locator("select").last.bounding_box()
+        if backup["x"] > primary["x"] + primary["width"]:
+            checks["aligned_pair"] = abs(primary["y"] - backup["y"]) < 1
+        else:
+            checks["stacked_pair"] = backup["y"] >= primary["y"] + primary["height"] + 8
+        monologue = page.locator("#mr-profile-cat-monologue")
+        expect(monologue.locator("summary")).to_have_text("前置独白")
+        expect(monologue.locator("select").first).to_have_value("")
+        expect(monologue.locator("select").first.locator("option:checked")).to_have_text("继承")
+        monologue.locator("summary").press("Enter")
+        expect(monologue).to_contain_text("默认预设 → 聊天回复 → 首个预设")
+        checks["monologue_help"] = "回复前的内心独白" in monologue.inner_text()
         checks["sandbox_preview"] = all(
             name in sandbox.locator("label:first-child small").inner_text() for name in ("default", "helper-a", "helper-b")
         )

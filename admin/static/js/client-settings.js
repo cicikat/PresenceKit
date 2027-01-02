@@ -116,14 +116,47 @@ async function loadQzoneSettings() {
     document.getElementById('qzone-request-interval').value = s.request_interval_seconds || 3;
     document.getElementById('qzone-write-interval').value = s.write_interval_seconds || 60;
     const e = s.events || {};
-    document.getElementById('qzone-events-state').textContent = `事件：${e.last_code || '未扫描'} · 有效关注 ${(s.effective_watched_user_ids || []).join(', ') || '未绑定主用户 QQ'} · 入队 ${e.queued || 0} · 重复 ${e.duplicates || 0} · ${e.partial ? '部分扫描/评论不可用' : '有界扫描'} · 最近成功 ${e.last_success_at ? new Date(e.last_success_at * 1000).toLocaleString() : '无'}`;
-    if (!qzoneEventsSupported) document.getElementById('qzone-events-state').textContent = '后端尚未加载空间事件模块，请正常重启后端后设置。';
+    const tr = designText;
+    const states = {
+      disabled: tr('已关闭', 'Disabled'), ready: tr('就绪', 'Ready'),
+      binding_missing: tr('缺少账号或角色绑定', 'Account or character binding missing'),
+      scope_unavailable: tr('未确定主用户或角色', 'Owner or character unavailable'),
+      not_checked: tr('尚未检查', 'Not checked'), scanning: tr('扫描中', 'Scanning'),
+      watch_binding_missing: tr('未绑定关注账号', 'No watched account'),
+      autonomy_disabled: tr('主动活动已关闭', 'Autonomy disabled'),
+      inbox_unavailable: tr('收件箱不可用', 'Inbox unavailable'),
+      scan_failed: tr('扫描失败', 'Scan failed'), scan_interrupted: tr('扫描中断', 'Scan interrupted'),
+      settings_changed: tr('设置已变更', 'Settings changed'),
+      comments_partial: tr('仅获取部分评论', 'Partial comments'),
+      comments_unavailable: tr('无法获取评论', 'Comments unavailable'),
+    };
+    const eventStatus = document.getElementById('qzone-events-state');
+    const watched = (s.effective_watched_user_ids || []).join(', ') || tr('未绑定主用户 QQ', 'No owner QQ linked');
+    eventStatus.textContent = qzoneEventsSupported
+      ? [tr('事件：', 'Events: ') + (states[e.last_code] || e.last_code || tr('未扫描', 'Not scanned')),
+         tr('有效关注 ', 'Watching ') + watched, e.partial ? tr('部分扫描或评论不可用', 'Some scans or comments unavailable') : ''].filter(Boolean).join(' · ')
+      : tr('后端尚未加载空间事件模块，请正常重启后端后设置。', 'Restart the backend to load QZone events before configuring them.');
     document.getElementById('qzone-base-url').value = s.base_url;
     document.getElementById('qzone-account').value = s.account_id;
     document.getElementById('qzone-characters').value = s.allowed_char_ids.join(', ');
     document.getElementById('qzone-token').value = '';
-    root.textContent = `状态：${s.effective_state} · Token：${s.credential_configured ? '已配置' : '未配置'} · 调用 ${s.calls} / 失败 ${s.failures}`;
-    root.textContent += ` · 退避剩余 ${s.pacing?.backoff_remaining_seconds || 0} 秒 · 写冷却 ${s.pacing?.write_remaining_seconds || 0} 秒 · 限频拒绝 ${s.pacing?.limited || 0}`;
+    const pause = s.pacing?.backoff_remaining_seconds || 0;
+    const cooldown = s.pacing?.write_remaining_seconds || 0;
+    root.textContent = [tr('状态：', 'Status: ') + (states[s.effective_state] || s.effective_state),
+      s.credential_configured ? tr('已配置 Token', 'Token configured') : tr('未配置 Token', 'Token not configured'),
+      pause ? tr('退避剩余 ', 'Backoff remaining ') + pause + ' s' : '',
+      cooldown ? tr('写冷却 ', 'Write cooldown ') + cooldown + ' s' : '',
+      s.failures ? tr('失败 ', 'Failures ') + s.failures : '',
+      s.pacing?.limited ? tr('限频拒绝 ', 'Rate limited ') + s.pacing.limited : '',
+    ].filter(Boolean).join(' · ');
+    const last = e.last_success_at ? new Date(e.last_success_at * 1000).toLocaleString() : tr('无', 'None');
+    document.getElementById('qzone-diagnostics').textContent = [
+      s.effective_state, e.last_code, tr('调用 ', 'Calls ') + s.calls, tr('失败 ', 'Failures ') + s.failures,
+      tr('入队 ', 'Queued ') + (e.queued || 0), tr('重复 ', 'Duplicates ') + (e.duplicates || 0),
+      e.partial ? '' : tr('有界扫描', 'Bounded scan'), tr('最近成功 ', 'Last success ') + last,
+      tr('退避剩余 ', 'Backoff remaining ') + pause + ' s', tr('写冷却 ', 'Write cooldown ') + cooldown + ' s',
+      tr('限频拒绝 ', 'Rate limited ') + (s.pacing?.limited || 0),
+    ].filter(Boolean).join(' · ');
   } catch (error) { root.textContent = error.message; }
 }
 

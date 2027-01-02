@@ -4,8 +4,14 @@ async function loadEventContextObserverSettings() {
   try {
     const settings = await api('GET', '/settings/event-context-observer');
     enabled.checked = settings.desired === 'observe';
-    document.getElementById('event-context-observer-effective').textContent = `effective: ${settings.effective_state || 'unknown'}`;
-    document.getElementById('event-context-observer-state').textContent = `state: ${settings.run_state || 'unknown'}`;
+    const states = {
+      disabled: designText('已关闭', 'Disabled'), observe: designText('仅观测', 'Observation only'),
+      running: designText('运行中', 'Running'), not_run: designText('尚未运行', 'Not run'),
+      disabled_with_history: designText('已停用，保留历史', 'Disabled with history'),
+    };
+    const label = value => states[value] || value || designText('未知', 'Unknown');
+    document.getElementById('event-context-observer-effective').textContent = label(settings.effective_state);
+    document.getElementById('event-context-observer-state').textContent = label(settings.run_state);
   } catch (error) { toast(error.message, 'err'); }
 }
 
@@ -63,7 +69,9 @@ function renderMemoryEventProposerRoute(data) {
   const target = document.getElementById('mr-event-proposer-route-status');
   if (!target) return;
   const route = data.routing_effective?.[data.active_routing]?.event_edge_proposer || {};
-  target.textContent = `event_edge_proposer: ${route.effective_preset || 'unresolved'} / ${route.model || 'no model'}`;
+  target.textContent = [mrPurpose('event_edge_proposer'),
+    route.effective_preset || designText('未解析', 'Unresolved'),
+    route.model || designText('无模型', 'No model')].join(' · ');
 }
 
 const _loadModelRoutingWithMemoryEventStatus = loadModelRouting;
